@@ -1,0 +1,184 @@
+using Cis.Reactive;
+
+namespace Cis.Core.Tests;
+
+public class ReactiveTests
+{
+    [Fact]
+    public void Effect_runs_immediately_and_on_change()
+    {
+        var s = new Signal<int>(1);
+        var seen = new List<int>();
+        using var e = new Effect(() => seen.Add(s.Value));
+        s.Value = 2;
+        s.Value = 2; // unchanged: no re-run
+        s.Value = 3;
+        Assert.Equal([1, 2, 3], seen);
+    }
+
+    [Fact]
+    public void Computed_is_lazy_and_cached()
+    {
+        var s = new Signal<int>(2);
+        int runs = 0;
+        var c = new Computed<int>(() => { runs++; return s.Value * 10; });
+        Assert.Equal(0, runs);
+        Assert.Equal(20, c.Value);
+        Assert.Equal(20, c.Value);
+        Assert.Equal(1, runs);
+        s.Value = 3;
+        Assert.Equal(1, runs);
+        Assert.Equal(30, c.Value);
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public void Diamond_dependency_runs_effect_once_per_change()
+    {
+        var a = new Signal<int>(1);
+        var b = new Computed<int>(() => a.Value + 1);
+        var c = new Computed<int>(() => a.Value * 2);
+        var seen = new List<string>();
+        using var e = new Effect(() => seen.Add($"{b.Value},{c.Value}"));
+        a.Value = 5;
+        Assert.Equal(["2,2", "6,10"], seen);
+    }
+
+    [Fact]
+    public void Unchanged_computed_result_does_not_rerun_downstream()
+    {
+        var s = new Signal<int>(1);
+        var parity = new Computed<bool>(() => s.Value % 2 == 0);
+        int runs = 0;
+        using var e = new Effect(() => { _ = parity.Value; runs++; });
+        s.Value = 3; // parity still false
+        Assert.Equal(1, runs);
+        s.Value = 4;
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public void Dynamic_dependencies_are_rewired()
+    {
+        var useA = new Signal<bool>(true);
+        var a = new Signal<string>("a");
+        var b = new Signal<string>("b");
+        var seen = new List<string>();
+        using var e = new Effect(() => seen.Add(useA.Value ? a.Value : b.Value));
+        b.Value = "b2"; // not a dependency yet
+        useA.Value = false;
+        a.Value = "a2"; // no longer a dependency
+        b.Value = "b3";
+        Assert.Equal(["a", "b2", "b3"], seen);
+    }
+
+    [Fact]
+    public void Batch_defers_effects_until_the_end()
+    {
+        var x = new Signal<int>(0);
+        var y = new Signal<int>(0);
+        var seen = new List<int>();
+        using var e = new Effect(() => seen.Add(x.Value + y.Value));
+        Reactive.Reactive.Batch(() =>
+        {
+            x.Value = 1;
+            y.Value = 2;
+        });
+        Assert.Equal([0, 3], seen);
+    }
+
+    [Fact]
+    public void Untracked_reads_do_not_subscribe()
+    {
+        var tracked = new Signal<int>(0);
+        var untracked = new Signal<int>(0);
+        int runs = 0;
+        using var e = new Effect(() =>
+        {
+            _ = tracked.Value;
+            _ = Reactive.Reactive.Untracked(() => untracked.Value);
+            runs++;
+        });
+        untracked.Value = 1;
+        Assert.Equal(1, runs);
+        tracked.Value = 1;
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public void Cleanup_runs_before_rerun_and_on_dispose()
+    {
+        var s = new Signal<int>(0);
+        var log = new List<string>();
+        var e = new Effect(() =>
+        {
+            int v = s.Value;
+            log.Add($"run {v}");
+            Reactive.Reactive.OnCleanup(() => log.Add($"cleanup {v}"));
+        });
+        s.Value = 1;
+        e.Dispose();
+        s.Value = 2;
+        Assert.Equal(["run 0", "cleanup 0", "run 1", "cleanup 1"], log);
+    }
+
+    [Fact]
+    public void Disposing_owner_disposes_its_computations()
+    {
+        var s = new Signal<int>(0);
+        int runs = 0;
+        var owner = new Owner();
+        owner.Run(() => _ = new Effect(() => { _ = s.Value; runs++; }));
+        s.Value = 1;
+        owner.Dispose();
+        s.Value = 2;
+        Assert.Equal(2, runs);
+        Assert.Equal(0, s.ObserverCount);
+    }
+
+    [Fact]
+    public void Nested_effects_are_disposed_when_parent_reruns()
+    {
+        var outer = new Signal<int>(0);
+        var inner = new Signal<int>(0);
+        int innerRuns = 0;
+        using var e = new Effect(() =>
+        {
+            _ = outer.Value;
+            _ = new Effect(() => { _ = inner.Value; innerRuns++; });
+        });
+        outer.Value = 1; // old inner effect disposed, new one created
+        innerRuns = 0;
+        inner.Value = 1;
+        Assert.Equal(1, innerRuns); // only the live inner effect re-runs
+    }
+
+    [Fact]
+    public void Effect_writing_its_own_dependency_settles()
+    {
+        var s = new Signal<int>(0);
+        using var e = new Effect(() =>
+        {
+            if (s.Value < 5) s.Value = s.Value + 1;
+        });
+        Assert.Equal(5, s.Peek());
+    }
+
+    [Fact]
+    public void Infinite_effect_loop_is_detected()
+    {
+        var s = new Signal<int>(0);
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            using var e = new Effect(() => s.Value = s.Value + 1);
+        });
+    }
+
+    [Fact]
+    public async Task Access_from_another_thread_is_rejected()
+    {
+        var s = new Signal<int>(0);
+        var ex = await Task.Run(() => Record.Exception(() => s.Value = 1), TestContext.Current.CancellationToken);
+        Assert.IsType<InvalidOperationException>(ex);
+    }
+}

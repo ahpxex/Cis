@@ -1,0 +1,115 @@
+namespace Cis.Reactive;
+
+/// <summary>
+/// A lifetime scope for reactive computations. Computations and cleanups created while an owner is
+/// active are disposed together with it, so a UI subtree can release all of its bindings at once.
+/// </summary>
+public class Owner : IDisposable
+{
+    private List<IDisposable>? _children;
+    private List<Action>? _cleanups;
+    private bool _disposed;
+
+    public Owner()
+    {
+    }
+
+    /// <summary>Creates an owner that is itself owned by <paramref name="parent"/>.</summary>
+    public Owner(Owner? parent)
+    {
+        parent?.Adopt(this);
+    }
+
+    public bool IsDisposed => _disposed;
+
+    /// <summary>The owner active on the current thread, if any.</summary>
+    public static Owner? Current => ReactiveRuntime.Current.Owner;
+
+    /// <summary>Makes this owner current until the returned scope is disposed.</summary>
+    public Scope Enter()
+    {
+        var rt = ReactiveRuntime.Current;
+        var previous = rt.Owner;
+        rt.Owner = this;
+        return new Scope(rt, previous);
+    }
+
+    /// <summary>Runs <paramref name="action"/> with this owner current.</summary>
+    public void Run(Action action)
+    {
+        using var _ = Enter();
+        action();
+    }
+
+    public T Run<T>(Func<T> func)
+    {
+        using var _ = Enter();
+        return func();
+    }
+
+    internal void Adopt(IDisposable child)
+    {
+        if (_disposed)
+        {
+            child.Dispose();
+            return;
+        }
+        (_children ??= []).Add(child);
+    }
+
+    internal void Release(IDisposable child) => _children?.Remove(child);
+
+    internal void AddCleanup(Action cleanup)
+    {
+        if (_disposed)
+        {
+            cleanup();
+            return;
+        }
+        (_cleanups ??= []).Add(cleanup);
+    }
+
+    /// <summary>Disposes owned children and runs cleanups (in reverse registration order), keeping the owner usable.</summary>
+    protected void ResetOwned()
+    {
+        var children = _children;
+        var cleanups = _cleanups;
+        _children = null;
+        _cleanups = null;
+        if (children is not null)
+        {
+            for (int i = children.Count - 1; i >= 0; i--) children[i].Dispose();
+        }
+        if (cleanups is not null)
+        {
+            for (int i = cleanups.Count - 1; i >= 0; i--) cleanups[i]();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        ResetOwned();
+        OnDisposed();
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void OnDisposed()
+    {
+    }
+
+    public readonly struct Scope : IDisposable
+    {
+        private readonly ReactiveRuntime _runtime;
+        private readonly Owner? _previous;
+
+        internal Scope(ReactiveRuntime runtime, Owner? previous)
+        {
+            _runtime = runtime;
+            _previous = previous;
+        }
+
+        public void Dispose() => _runtime.Owner = _previous;
+    }
+}
