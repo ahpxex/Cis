@@ -1,4 +1,13 @@
 <Project>
+  <!-- Library projects (IsCisLibrary is set in the project body, hence targets, not props): trimming/AOT friendly, no reflection-driven code paths. -->
+  <PropertyGroup Condition="'$(IsCisLibrary)' == 'true'">
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <!-- PDBs are embedded in the assemblies, so debugging and Source Link work from the bundled Cis package
+         without a separate symbols package. -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
   <!-- Evaluated after each project body, so it sees the project's own IsPackable value. -->
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" Visible="false" />
