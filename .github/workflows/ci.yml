@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # macOS: the framework's first platform backend (Metal/AppKit) is built and, later, tested here.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build Cis.slnx -c Release
+
+      - name: Test
+        run: dotnet test Cis.slnx -c Release --no-build

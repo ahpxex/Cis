@@ -1,0 +1,61 @@
+name: Publish
+
+# Pushing a tag like v0.0.1-preview.1 builds, tests and publishes the NuGet packages.
+# Authentication uses nuget.org Trusted Publishing (GitHub OIDC -> short-lived API key); no secret is stored.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: macos-latest
+    # The nuget.org trusted publishing policy is restricted to this environment.
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write # lets the job request a GitHub OIDC token for NuGet/login
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Verify the tag matches the package version
+        run: |
+          version=$(dotnet msbuild src/Cis.Core/Cis.Core.csproj -getProperty:Version)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match <Version>$version</Version> in Directory.Build.props"
+            exit 1
+          fi
+
+      - name: Build
+        run: dotnet build Cis.slnx -c Release
+
+      - name: Test
+        run: dotnet test Cis.slnx -c Release --no-build
+
+      - name: Pack
+        run: dotnet pack Cis.slnx -c Release --no-build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/package/release/
+
+      # Requested right before the push: the temporary key is valid for one hour.
+      - name: NuGet login (OIDC -> temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push to nuget.org
+        run: >
+          dotnet nuget push "artifacts/package/release/*.nupkg"
+          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate

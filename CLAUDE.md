@@ -55,7 +55,9 @@ tests/*             各库对应的测试项目
 
 - 版本号统一在 `Directory.Build.props` 的 `<Version>` 中设置。项目默认不打包（`IsPackable=false`），只有需要发布的项目才在自己的 csproj 里开启。
 - 当前发布的包：`Cis`（只含依赖的伞包，`src/Cis`）、`Cis.Core`、`Cis.Graphics`。
-- `dotnet pack Cis.slnx -c Release` 会把包输出到 `artifacts/package/release/`，同时生成 snupkg 并嵌入 Source Link。打包前先提交代码，包里记录的 commit 才对得上。
+- `dotnet pack Cis.slnx -c Release` 会把包输出到 `artifacts/package/release/`，同时生成 snupkg 并嵌入 Source Link。
+- 正式发布走 `.github/workflows/publish.yml`：推送形如 `v0.0.1-preview.1` 的 tag 后，CI 会构建、测试、打包，再推送到 nuget.org。tag 必须和 `<Version>` 一致，否则 workflow 直接失败。
+- 鉴权使用 nuget.org Trusted Publishing：GitHub OIDC token 换取 1 小时有效的临时 key，仓库里不存任何 API key。nuget.org 上的 policy 限定为 `ahpxex/Cis` 仓库、`publish.yml`、`nuget` 环境；用户名放在仓库变量 `NUGET_USER` 里。
 - 仓库：https://github.com/ahpxex/Cis ，协议 MIT。
 
 ## 当前状态
