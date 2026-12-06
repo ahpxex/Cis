@@ -44,6 +44,7 @@ tests/*             各库对应的测试项目
 ## 约定
 
 - 包版本集中写在 `Directory.Packages.props`，公共构建属性写在 `Directory.Build.props`。
+- 依赖项目自身属性的条件（如 `IsCisLibrary`、`IsPackable`）必须写在 `Directory.Build.targets`。`Directory.Build.props` 在项目正文之前求值，那里的条件永远读不到项目里设置的值。
 - 分析器级别是 `latest-recommended`。遇到警告时优先修代码；确需关闭某条规则，就写进 `.editorconfig` 并附上理由，不要预先批量关闭。
 - 测试项目通过 `InternalsVisibleTo` 访问 internal 成员，不要用反射。
 - 颜色 API 使用 sRGB 直通 alpha（straight alpha），进入 GPU 时才转成预乘 alpha（premultiplied）。目标像素格式为 BGRA8Unorm。
@@ -53,9 +54,10 @@ tests/*             各库对应的测试项目
 
 ## 发布
 
-- 版本号统一在 `Directory.Build.props` 的 `<Version>` 中设置。项目默认不打包（`IsPackable=false`），只有需要发布的项目才在自己的 csproj 里开启。
-- 当前发布的包：`Cis`（只含依赖的伞包，`src/Cis`）、`Cis.Core`、`Cis.Graphics`。
-- `dotnet pack Cis.slnx -c Release` 会把包输出到 `artifacts/package/release/`，同时生成 snupkg 并嵌入 Source Link。
+- 版本号统一在 `Directory.Build.props` 的 `<Version>` 中设置。项目默认不打包（`IsPackable=false`）。
+- nuget.org 上只发布一个包 `Cis`（`src/Cis`）。各个库在仓库里仍是独立的程序集，打包时一起放进 `Cis` 包的 `lib/` 目录。原因是 `Cis.Core`、`Cis.Graphics` 这些 ID 已被别人（已删除的旧包）占用，推送会得到 409。以后新增要发布的库，就在 `src/Cis/Cis.csproj` 里加一条 `PrivateAssets="all"` 的 ProjectReference。
+- PDB 嵌入在 DLL 中（`DebugType=embedded`），不生成 snupkg，Source Link 照常可用。
+- `dotnet pack Cis.slnx -c Release` 会把包输出到 `artifacts/package/release/`。
 - 正式发布走 `.github/workflows/publish.yml`：推送形如 `v0.0.1-preview.1` 的 tag 后，CI 会构建、测试、打包，再推送到 nuget.org。tag 必须和 `<Version>` 一致，否则 workflow 直接失败。
 - 鉴权使用 nuget.org Trusted Publishing：GitHub OIDC token 换取 1 小时有效的临时 key，仓库里不存任何 API key。nuget.org 上的 policy 限定为 `ahpxex/Cis` 仓库、`publish.yml`、`nuget` 环境；用户名放在仓库变量 `NUGET_USER` 里。
 - 仓库：https://github.com/ahpxex/Cis ，协议 MIT。

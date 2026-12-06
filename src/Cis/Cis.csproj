@@ -1,21 +1,38 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Umbrella package: no assembly of its own, it only references the Cis libraries so applications can
-    depend on a single package. It will grow to include the UI layer and platform backends.
+    The single published package. The libraries stay separate assemblies in the repository (and in the
+    package's lib/ folder), but ship together under one package ID: per-library IDs such as Cis.Core are
+    held by other (deleted) packages on nuget.org.
+
+    This project compiles no code of its own. It references the libraries privately and copies their
+    assemblies and XML docs into lib/<tfm>/ at pack time.
   -->
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Description>Cis: a native GUI framework written in pure C#. Umbrella package referencing the Cis libraries.</Description>
+    <Description>Cis: a native GUI framework written in pure C#. Contains Cis.Core (geometry, color, reactive state, dispatcher) and Cis.Graphics (scene display list, paths, pure C# rasterizer).</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>
-    <IncludeSymbols>false</IncludeSymbols>
-    <!-- NU5128: a dependency-only package intentionally has no lib/ folder. -->
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackBundledLibraries</TargetsForTfmSpecificContentInPackage>
+    <!-- NU5128: the lib/ assemblies come from PackBundledLibraries, not from this project's build output. -->
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Cis.Core/Cis.Core.csproj" />
-    <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
+    <!-- PrivateAssets=all: bundle the assemblies instead of emitting NuGet dependencies on them. -->
+    <ProjectReference Include="../Cis.Core/Cis.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" PrivateAssets="all" />
   </ItemGroup>
+
+  <!-- GetTargetPath only reports the referenced assembly's path; unlike ResolveReferences it never builds,
+       so this also works when packing with the NoBuild option. -->
+  <Target Name="PackBundledLibraries">
+    <MSBuild Projects="@(ProjectReference)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_CisBundledAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_CisBundledAssembly)" PackagePath="lib/$(TargetFramework)/" />
+      <TfmSpecificPackageFile Include="@(_CisBundledAssembly->'%(RootDir)%(Directory)%(Filename).xml')" PackagePath="lib/$(TargetFramework)/" />
+    </ItemGroup>
+  </Target>
 
 </Project>

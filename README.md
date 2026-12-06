@@ -7,14 +7,19 @@ native third-party libraries such as Skia, HarfBuzz or FreeType: layout, path ra
 implemented in C#, and only operating-system APIs are called through P/Invoke. Applications describe their
 UI declaratively in C# on top of a retained element tree driven by fine-grained reactive signals.
 
-> **Status: early development.** The packages on NuGet are previews of the foundation libraries. There is
+> **Status: early development.** The NuGet package is a preview of the foundation libraries. There is
 > no windowing or UI layer yet, and APIs will change.
 
-## Packages
+## Package
 
-| Package | Contents |
+```sh
+dotnet add package Cis --prerelease
+```
+
+The `Cis` package contains these assemblies:
+
+| Assembly | Contents |
 | --- | --- |
-| `Cis` | Umbrella package referencing the libraries below. |
 | `Cis.Core` | Geometry, color, reactive state (`Signal`, `Computed`, `Effect`, `Owner`) and the UI-thread `Dispatcher`. |
 | `Cis.Graphics` | Scene display list and `DrawingContext`, vector paths and stroking, a pure C# anti-aliasing rasterizer and mask atlas. |
 

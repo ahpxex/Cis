@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <IsCisLibrary>true</IsCisLibrary>
-    <IsPackable>true</IsPackable>
     <Description>Platform-neutral 2D graphics model: paths, brushes, scenes and a pure C# coverage rasterizer.</Description>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
