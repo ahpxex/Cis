@@ -7,4 +7,11 @@
     <!-- macOS-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("macos")]). -->
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Interop surface is an implementation detail shared only with the Apple backends. -->
+    <InternalsVisibleTo Include="Cis.Rendering.Metal" />
+    <InternalsVisibleTo Include="Cis.Platform.MacOS" />
+    <InternalsVisibleTo Include="Cis.Rendering.Metal.Tests" />
+  </ItemGroup>
+
 </Project>

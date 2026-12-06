@@ -1,0 +1,41 @@
+using System.Runtime.InteropServices;
+
+namespace Cis.Interop.ObjC;
+
+/// <summary>Paths of the Apple system frameworks the backends bind to, and lazy loading of them.</summary>
+internal static class Frameworks
+{
+    public const string Foundation = "/System/Library/Frameworks/Foundation.framework/Foundation";
+    public const string AppKit = "/System/Library/Frameworks/AppKit.framework/AppKit";
+    public const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+    public const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
+    public const string QuartzCore = "/System/Library/Frameworks/QuartzCore.framework/QuartzCore";
+    public const string Metal = "/System/Library/Frameworks/Metal.framework/Metal";
+    public const string CoreText = "/System/Library/Frameworks/CoreText.framework/CoreText";
+
+    private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
+    private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
+    private static readonly Lazy<nint> s_coreFoundation = new(() => NativeLibrary.Load(CoreFoundation));
+    private static readonly Lazy<nint> s_coreGraphics = new(() => NativeLibrary.Load(CoreGraphics));
+    private static readonly Lazy<nint> s_quartzCore = new(() => NativeLibrary.Load(QuartzCore));
+    private static readonly Lazy<nint> s_metal = new(() => NativeLibrary.Load(Metal));
+    private static readonly Lazy<nint> s_coreText = new(() => NativeLibrary.Load(CoreText));
+
+    /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
+    public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
+
+    public static void EnsureQuartzCoreLoaded() => _ = s_quartzCore.Value;
+
+    public static void EnsureMetalLoaded() => _ = s_metal.Value;
+
+    public static nint AppKitHandle => s_appKit.Value;
+    public static nint FoundationHandle => s_foundation.Value;
+    public static nint CoreFoundationHandle => s_coreFoundation.Value;
+    public static nint CoreGraphicsHandle => s_coreGraphics.Value;
+    public static nint MetalHandle => s_metal.Value;
+    public static nint CoreTextHandle => s_coreText.Value;
+
+    /// <summary>Reads an exported Objective-C object constant such as <c>NSRunLoopCommonModes</c>.</summary>
+    public static unsafe nint ReadPointerConstant(nint library, string symbol) =>
+        *(nint*)NativeLibrary.GetExport(library, symbol);
+}
