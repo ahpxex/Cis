@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Pure C# OpenType parsing, glyph outlines, text shaping and layout.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Text.Tests" />
+  </ItemGroup>
+
+</Project>

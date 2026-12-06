@@ -1,0 +1,20 @@
+# Build output (see Directory.Build.props: UseArtifactsOutput)
+artifacts/
+bin/
+obj/
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# OS
+.DS_Store
+
+# Test & snapshot output
+TestResults/
+*.received.png
+/snapshots-out/

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>macOS (AppKit) platform backend for Cis.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- macOS-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("macos")]). -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" />
+    <ProjectReference Include="../Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" />
+    <ProjectReference Include="../Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Objective-C runtime interop used by the Apple platform backends.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- macOS-only: see Properties/AssemblyInfo.cs ([assembly: SupportedOSPlatform("macos")]). -->
+  </PropertyGroup>
+
+</Project>

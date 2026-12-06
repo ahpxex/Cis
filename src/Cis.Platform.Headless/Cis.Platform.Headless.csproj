@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Headless platform backend: in-memory windows with a manual frame clock, for tests and tooling.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" />
+  </ItemGroup>
+
+</Project>

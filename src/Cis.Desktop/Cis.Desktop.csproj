@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Entry point that selects the native platform backend for the current OS.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.UI/Cis.UI.csproj" />
+    <ProjectReference Include="../Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
+  </ItemGroup>
+
+</Project>

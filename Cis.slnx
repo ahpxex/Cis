@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Cis.Gallery/Cis.Gallery.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Cis.Core/Cis.Core.csproj" />
+    <Project Path="src/Cis.Desktop/Cis.Desktop.csproj" />
+    <Project Path="src/Cis.Graphics/Cis.Graphics.csproj" />
+    <Project Path="src/Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" />
+    <Project Path="src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
+    <Project Path="src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
+    <Project Path="src/Cis.Platform/Cis.Platform.csproj" />
+    <Project Path="src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
+    <Project Path="src/Cis.Text/Cis.Text.csproj" />
+    <Project Path="src/Cis.UI/Cis.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cis.Core.Tests/Cis.Core.Tests.csproj" />
+    <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
+    <Project Path="tests/Cis.Rendering.Metal.Tests/Cis.Rendering.Metal.Tests.csproj" />
+    <Project Path="tests/Cis.Text.Tests/Cis.Text.Tests.csproj" />
+    <Project Path="tests/Cis.UI.Tests/Cis.UI.Tests.csproj" />
+  </Folder>
+</Solution>
