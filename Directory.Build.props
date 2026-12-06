@@ -22,7 +22,22 @@
     <Authors>Cis contributors</Authors>
     <Product>Cis</Product>
     <Copyright>Copyright (c) Cis contributors</Copyright>
+
+    <!-- Packaging. Only projects that opt in with IsPackable=true produce NuGet packages. -->
+    <Version>0.0.1-preview.1</Version>
+    <IsPackable>false</IsPackable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/ahpxex/Cis</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ahpxex/Cis</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>gui;ui;native;metal;macos;cross-platform;desktop</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+
 
   <!-- Library projects: trimming/AOT friendly, no reflection-driven code paths. -->
   <PropertyGroup Condition="'$(IsCisLibrary)' == 'true'">

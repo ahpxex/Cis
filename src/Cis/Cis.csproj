@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Umbrella package: no assembly of its own, it only references the Cis libraries so applications can
+    depend on a single package. It will grow to include the UI layer and platform backends.
+  -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Cis: a native GUI framework written in pure C#. Umbrella package referencing the Cis libraries.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <!-- NU5128: a dependency-only package intentionally has no lib/ folder. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Core/Cis.Core.csproj" />
+    <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <IsCisLibrary>true</IsCisLibrary>
+    <IsPackable>true</IsPackable>
     <Description>Core primitives for Cis: geometry, color, reactive state and dispatching.</Description>
   </PropertyGroup>
 

@@ -51,6 +51,13 @@ tests/*             各库对应的测试项目
 - ObjC 互操作的要点：`objc_msgSend` 必须按确切原型转成函数指针调用（arm64 上它不是 variadic）；`BOOL` 用 `byte` 传递；`[UnmanagedCallersOnly]` 回调里要 try/catch，异常不能跨越原生边界。
 - 提交按逻辑拆分，一个提交只做一件事。
 
+## 发布
+
+- 版本号统一在 `Directory.Build.props` 的 `<Version>` 中设置。项目默认不打包（`IsPackable=false`），只有需要发布的项目才在自己的 csproj 里开启。
+- 当前发布的包：`Cis`（只含依赖的伞包，`src/Cis`）、`Cis.Core`、`Cis.Graphics`。
+- `dotnet pack Cis.slnx -c Release` 会把包输出到 `artifacts/package/release/`，同时生成 snupkg 并嵌入 Source Link。打包前先提交代码，包里记录的 commit 才对得上。
+- 仓库：https://github.com/ahpxex/Cis ，协议 MIT。
+
 ## 当前状态
 
 已完成并有测试覆盖：

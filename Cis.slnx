@@ -13,6 +13,7 @@
     <Project Path="src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
     <Project Path="src/Cis.Text/Cis.Text.csproj" />
     <Project Path="src/Cis.UI/Cis.UI.csproj" />
+    <Project Path="src/Cis/Cis.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cis.Core.Tests/Cis.Core.Tests.csproj" />
