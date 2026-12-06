@@ -7,6 +7,9 @@
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
     <!-- Test method names use underscores for readability. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- No tests yet (the library under test is still empty). Exit code 8 = "zero tests ran".
+         Remove this line as soon as the first test is added. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
   </PropertyGroup>
 
   <ItemGroup>
