@@ -1,0 +1,89 @@
+namespace Cis.Graphics;
+
+public enum PathVerb : byte
+{
+    MoveTo,
+    LineTo,
+    QuadTo,
+    CubicTo,
+    Close,
+}
+
+public enum FillRule : byte
+{
+    NonZero,
+    EvenOdd,
+}
+
+/// <summary>
+/// An immutable vector path made of lines and quadratic/cubic Bézier curves. Build one with <see cref="PathBuilder"/>.
+/// Paths are reference types with identity so renderers can cache their rasterized masks.
+/// </summary>
+public sealed class Path
+{
+    private readonly PathVerb[] _verbs;
+    private readonly Point[] _points;
+    private Rect? _bounds;
+
+    internal Path(PathVerb[] verbs, Point[] points, FillRule fillRule)
+    {
+        _verbs = verbs;
+        _points = points;
+        FillRule = fillRule;
+    }
+
+    public FillRule FillRule { get; }
+    public ReadOnlySpan<PathVerb> Verbs => _verbs;
+    public ReadOnlySpan<Point> Points => _points;
+    public bool IsEmpty => _verbs.Length == 0;
+
+    /// <summary>Conservative bounds (includes control points).</summary>
+    public Rect Bounds => _bounds ??= ComputeBounds();
+
+    private Rect ComputeBounds()
+    {
+        if (_points.Length == 0) return Rect.Empty;
+        float l = float.MaxValue, t = float.MaxValue, r = float.MinValue, b = float.MinValue;
+        foreach (var p in _points)
+        {
+            l = MathF.Min(l, p.X);
+            t = MathF.Min(t, p.Y);
+            r = MathF.Max(r, p.X);
+            b = MathF.Max(b, p.Y);
+        }
+        return Rect.FromLTRB(l, t, r, b);
+    }
+
+    /// <summary>Iterates segments, calling <paramref name="sink"/> for each verb.</summary>
+    public void Replay(IPathSink sink)
+    {
+        int pi = 0;
+        foreach (var verb in _verbs)
+        {
+            switch (verb)
+            {
+                case PathVerb.MoveTo: sink.MoveTo(_points[pi++]); break;
+                case PathVerb.LineTo: sink.LineTo(_points[pi++]); break;
+                case PathVerb.QuadTo: sink.QuadTo(_points[pi], _points[pi + 1]); pi += 2; break;
+                case PathVerb.CubicTo: sink.CubicTo(_points[pi], _points[pi + 1], _points[pi + 2]); pi += 3; break;
+                case PathVerb.Close: sink.Close(); break;
+            }
+        }
+    }
+
+    public static Path Rectangle(Rect r) => new PathBuilder().AddRect(r).Build();
+    public static Path RoundedRectangle(Rect r, CornerRadius radius) => new PathBuilder().AddRoundedRect(r, radius).Build();
+    public static Path Ellipse(Rect r) => new PathBuilder().AddEllipse(r).Build();
+    public static Path Circle(Point center, float radius) =>
+        new PathBuilder().AddEllipse(new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2)).Build();
+}
+
+/// <summary>Receives path segments (from a <see cref="Path"/>, a font outline, a transform stage...).</summary>
+public interface IPathSink
+{
+    void MoveTo(Point p);
+    void LineTo(Point p);
+    void QuadTo(Point control, Point end);
+    void CubicTo(Point control1, Point control2, Point end);
+    void Close();
+}

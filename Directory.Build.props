@@ -9,8 +9,8 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- Public API documentation is encouraged but not yet enforced on every member. -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Public API documentation is encouraged but not yet enforced on every member or parameter. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     <Deterministic>true</Deterministic>
 
     <!-- All build output lands in ./artifacts so it is a single directory to clean or offload. -->
