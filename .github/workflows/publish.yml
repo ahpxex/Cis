@@ -53,9 +53,10 @@ jobs:
         with:
           user: ${{ vars.NUGET_USER }}
 
+      # No --skip-duplicate: a 409 Conflict can also mean the ID belongs to someone else (e.g. a deleted
+      # package), and that must fail the release instead of being reported as success.
       - name: Push to nuget.org
         run: >
           dotnet nuget push "artifacts/package/release/*.nupkg"
           --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
           --source https://api.nuget.org/v3/index.json
-          --skip-duplicate
