@@ -3,9 +3,6 @@ namespace Cis.Graphics;
 /// <summary>Builds immutable <see cref="Path"/> instances.</summary>
 public sealed class PathBuilder : IPathSink
 {
-    /// <summary>Cubic Bézier control distance for approximating a quarter circle: 4/3 * (sqrt(2) - 1).</summary>
-    public const float Kappa = 0.5522847498f;
-
     private readonly List<PathVerb> _verbs = [];
     private readonly List<Point> _points = [];
     private FillRule _fillRule = FillRule.NonZero;
@@ -137,45 +134,20 @@ public sealed class PathBuilder : IPathSink
 
     public PathBuilder AddRect(Rect r)
     {
-        MoveTo(r.Left, r.Top);
-        LineTo(r.Right, r.Top);
-        LineTo(r.Right, r.Bottom);
-        LineTo(r.Left, r.Bottom);
-        return Close();
+        Outlines.AddRect(this, r);
+        return this;
     }
 
     public PathBuilder AddRoundedRect(Rect r, CornerRadius radius)
     {
-        radius = radius.ClampTo(r.Size);
-        if (radius.IsZero) return AddRect(r);
-        var k = 1 - Kappa;
-        MoveTo(r.Left + radius.TopLeft, r.Top);
-        LineTo(r.Right - radius.TopRight, r.Top);
-        if (radius.TopRight > 0)
-            CubicTo(new(r.Right - radius.TopRight * k, r.Top), new(r.Right, r.Top + radius.TopRight * k), new(r.Right, r.Top + radius.TopRight));
-        LineTo(r.Right, r.Bottom - radius.BottomRight);
-        if (radius.BottomRight > 0)
-            CubicTo(new(r.Right, r.Bottom - radius.BottomRight * k), new(r.Right - radius.BottomRight * k, r.Bottom), new(r.Right - radius.BottomRight, r.Bottom));
-        LineTo(r.Left + radius.BottomLeft, r.Bottom);
-        if (radius.BottomLeft > 0)
-            CubicTo(new(r.Left + radius.BottomLeft * k, r.Bottom), new(r.Left, r.Bottom - radius.BottomLeft * k), new(r.Left, r.Bottom - radius.BottomLeft));
-        LineTo(r.Left, r.Top + radius.TopLeft);
-        if (radius.TopLeft > 0)
-            CubicTo(new(r.Left, r.Top + radius.TopLeft * k), new(r.Left + radius.TopLeft * k, r.Top), new(r.Left + radius.TopLeft, r.Top));
-        return Close();
+        Outlines.AddRoundedRect(this, r, radius);
+        return this;
     }
 
     public PathBuilder AddEllipse(Rect r)
     {
-        float rx = r.Width / 2, ry = r.Height / 2;
-        float cx = r.X + rx, cy = r.Y + ry;
-        float kx = rx * Kappa, ky = ry * Kappa;
-        MoveTo(cx + rx, cy);
-        CubicTo(new(cx + rx, cy + ky), new(cx + kx, cy + ry), new(cx, cy + ry));
-        CubicTo(new(cx - kx, cy + ry), new(cx - rx, cy + ky), new(cx - rx, cy));
-        CubicTo(new(cx - rx, cy - ky), new(cx - kx, cy - ry), new(cx, cy - ry));
-        CubicTo(new(cx + kx, cy - ry), new(cx + rx, cy - ky), new(cx + rx, cy));
-        return Close();
+        Outlines.AddEllipse(this, r);
+        return this;
     }
 
     public PathBuilder AddPath(Path path)

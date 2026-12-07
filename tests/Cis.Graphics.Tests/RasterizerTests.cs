@@ -132,4 +132,66 @@ public class RasterizerTests
         var path = new PathBuilder().MoveTo(5, 20).ArcTo(10, 10, 0, false, true, new Point(25, 20)).Close().Build();
         Assert.Equal(Math.PI * 100 / 2, TotalCoverage(Fill(path, 30, 30)), 0.3);
     }
+
+    private static byte[] Stream(Action<IPathSink> outline, int w, int h, FillRule rule, Matrix3x2? transform = null)
+    {
+        var r = new CoverageRasterizer();
+        r.Reset(w, h);
+        var sink = new RasterizerSink();
+        sink.Begin(r, transform ?? Matrix3x2.Identity, 0.005f);
+        outline(sink);
+        sink.End();
+        var dst = new byte[w * h];
+        r.Resolve(dst, w, rule);
+        return dst;
+    }
+
+    [Fact]
+    public void Streaming_an_outline_matches_flattening_it_first()
+    {
+        // Quads, cubics, a contour left open and a contour closed explicitly, under a rotation.
+        var path = new PathBuilder()
+            .MoveTo(4, 4).QuadTo(new(30, 0), new(36, 20)).CubicTo(new(30, 40), new(10, 30), new(6, 36))
+            .MoveTo(12, 12).LineTo(24, 14).CubicTo(new(26, 20), new(20, 26), new(14, 22)).Close()
+            .Build();
+        var transform = Matrix3x2.CreateRotation(0.3f, new Vector2(20, 20));
+        Assert.Equal(Fill(path, 40, 40, transform), Stream(path.Replay, 40, 40, path.FillRule, transform));
+    }
+
+    [Fact]
+    public void Writing_to_a_sink_before_begin_is_rejected()
+    {
+        Assert.Throws<InvalidOperationException>(() => new RasterizerSink().LineTo(new Point(1, 1)));
+    }
+
+    [Theory]
+    [InlineData(LineCap.Butt, 20)]
+    [InlineData(LineCap.Square, 24)]
+    [InlineData(LineCap.Round, 20 + MathF.PI)]
+    public void Line_outlines_cover_their_body_and_caps(LineCap cap, float area)
+    {
+        var mask = Stream(s => Outlines.AddLine(s, new Point(5, 8), new Point(15, 8), 2, cap), 20, 16, FillRule.NonZero);
+        Assert.Equal(area, TotalCoverage(mask), 1);
+    }
+
+    [Fact]
+    public void Zero_length_lines_draw_only_with_caps()
+    {
+        Assert.Equal(0, TotalCoverage(Stream(s => Outlines.AddLine(s, new Point(5, 5), new Point(5, 5), 4, LineCap.Butt), 10, 10, FillRule.NonZero)));
+        Assert.Equal(16, TotalCoverage(Stream(s => Outlines.AddLine(s, new Point(5, 5), new Point(5, 5), 4, LineCap.Square), 10, 10, FillRule.NonZero)), 1);
+    }
+
+    [Fact]
+    public void Border_outline_covers_the_band_inside_the_rectangle()
+    {
+        var mask = Stream(s => Outlines.AddBorder(s, new Rect(2, 2, 10, 10), default, 2), 14, 14, FillRule.EvenOdd);
+        Assert.Equal(100 - 36, TotalCoverage(mask), 1);
+        Assert.Equal(0, mask[7 * 14 + 7]);
+        Assert.Equal(255, mask[2 * 14 + 7]);
+
+        // Wider than half the rectangle: the band fills it.
+        var full = Stream(s => Outlines.AddBorder(s, new Rect(2, 2, 10, 10), 3, 6), 14, 14, FillRule.EvenOdd);
+        var disc = Stream(s => Outlines.AddRoundedRect(s, new Rect(2, 2, 10, 10), 3), 14, 14, FillRule.NonZero);
+        Assert.Equal(disc, full);
+    }
 }

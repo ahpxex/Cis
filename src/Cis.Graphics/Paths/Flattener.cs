@@ -62,13 +62,10 @@ public sealed class Flattener : IPathSink
         var p0 = _last;
         var p1 = control.Transform(_transform);
         var p2 = end.Transform(_transform);
-        var dd = (p0 - 2 * p1 + p2).Length;
-        var n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(dd / (8 * _tolerance))), 1, 1000);
+        var n = QuadSegments(p0, p1, p2, _tolerance);
         for (var i = 1; i <= n; i++)
         {
-            float t = (float)i / n, mt = 1 - t;
-            var q = mt * mt * p0 + 2 * mt * t * p1 + t * t * p2;
-            _current!.Add(q);
+            _current!.Add(EvaluateQuad(p0, p1, p2, (float)i / n));
         }
         _last = p2;
     }
@@ -80,18 +77,44 @@ public sealed class Flattener : IPathSink
         var p1 = control1.Transform(_transform);
         var p2 = control2.Transform(_transform);
         var p3 = end.Transform(_transform);
-        var dd = MathF.Max((p0 - 2 * p1 + p2).Length, (p1 - 2 * p2 + p3).Length);
-        var n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(0.75f * dd / _tolerance)), 1, 1000);
+        var n = CubicSegments(p0, p1, p2, p3, _tolerance);
         for (var i = 1; i <= n; i++)
         {
-            float t = (float)i / n, mt = 1 - t;
-            var q = mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
-            _current!.Add(q);
+            _current!.Add(EvaluateCubic(p0, p1, p2, p3, (float)i / n));
         }
         _last = p3;
     }
 
     public void Close() => EndContour(true);
+
+    /// <summary>
+    /// The number of equal-parameter line segments that keep a quadratic curve (already in output space) within
+    /// <paramref name="tolerance"/>.
+    /// </summary>
+    internal static int QuadSegments(Point p0, Point p1, Point p2, float tolerance)
+    {
+        var dd = (p0 - 2 * p1 + p2).Length;
+        return Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(dd / (8 * tolerance))), 1, 1000);
+    }
+
+    /// <summary>The cubic counterpart of <see cref="QuadSegments"/>.</summary>
+    internal static int CubicSegments(Point p0, Point p1, Point p2, Point p3, float tolerance)
+    {
+        var dd = MathF.Max((p0 - 2 * p1 + p2).Length, (p1 - 2 * p2 + p3).Length);
+        return Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(0.75f * dd / tolerance)), 1, 1000);
+    }
+
+    internal static Point EvaluateQuad(Point p0, Point p1, Point p2, float t)
+    {
+        var mt = 1 - t;
+        return mt * mt * p0 + 2 * mt * t * p1 + t * t * p2;
+    }
+
+    internal static Point EvaluateCubic(Point p0, Point p1, Point p2, Point p3, float t)
+    {
+        var mt = 1 - t;
+        return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+    }
 
     private void EnsureContour()
     {
