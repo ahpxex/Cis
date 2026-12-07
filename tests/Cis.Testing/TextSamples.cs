@@ -13,6 +13,7 @@ public static class TextSamples
     private static readonly Lazy<FontFace> s_sourceSans = new(() => Load(TestFonts.SourceSans));
     private static readonly Lazy<FontFace> s_cjk = new(() => Load(TestFonts.NotoSansCjk));
     private static readonly Lazy<FontFace> s_cjkVariable = new(() => Load(TestFonts.NotoSansCjkVariable));
+    private static readonly Lazy<FontFace> s_emoji = new(() => Load(TestFonts.NotoColorEmoji));
 
     /// <summary>Noto Sans (TrueType, variable) at its default instance: regular weight and width.</summary>
     public static Typeface NotoSans { get; } = new(s_notoSans.Value);
@@ -34,6 +35,9 @@ public static class TextSamples
 
     /// <summary>Noto Sans CJK SC variable (CFF2) at its heaviest weight.</summary>
     public static Typeface NotoSansCjkBlack { get; } = new(s_cjkVariable.Value, new FontVariation("wght", 900));
+
+    /// <summary>Noto Color Emoji (COLR version 1).</summary>
+    public static Typeface NotoColorEmoji { get; } = new(s_emoji.Value);
 
     /// <summary>
     /// Lays out <paramref name="text"/> on one line from each glyph's advance: one glyph per code point, the missing

@@ -53,6 +53,8 @@ public static class RendererContracts
         ["stroke_path_miter"] = c => c.StrokePath(Star, new StrokeStyle(2), Colors.Black),
         ["stroke_path_round"] = c => c.StrokePath(Wave, new StrokeStyle(3, LineCap.Square, LineJoin.Round), Colors.Black),
         ["glyph_run"] = c => c.DrawGlyphRun(Face.CreateRun(17, TestTypeface.Ring, TestTypeface.Wedge, TestTypeface.Dot), new Point(0.4f, 12.7f), Colors.Black),
+        // The giant's plain outline reaches far past its color form: drawing it would ink the whole canvas.
+        ["color_glyph_run"] = c => c.DrawGlyphRun(Face.CreateRun(17, TestTypeface.Badge, TestTypeface.Picture, TestTypeface.Giant), new Point(0.4f, 12.7f), Colors.Black),
         ["bitmap"] = c => c.DrawBitmap(Checker, new Rect(0.25f, 0.75f, 17, 9)),
         ["layer_group"] = c =>
         {

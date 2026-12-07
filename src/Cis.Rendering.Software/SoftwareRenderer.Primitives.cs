@@ -166,6 +166,11 @@ public sealed partial class SoftwareRenderer
 
     // ---- text --------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Draws a glyph run: outline glyphs filled with the brush, then color glyphs in their own colors (both renderers
+    /// keep this order, so overlapping glyphs of the two kinds stack alike). A color glyph takes the brush's color at
+    /// its origin: its foreground parts in that color, all of it faded by that color's alpha.
+    /// </summary>
     private void DrawGlyphRun(in SceneOp op)
     {
         var run = (GlyphRun)op.Payload!;
@@ -177,8 +182,14 @@ public sealed partial class SoftwareRenderer
         // Cached masks are rasterized upright at one size: usable when the transform only scales uniformly and moves.
         var snap = transform.M12 == 0 && transform.M21 == 0 && transform.M11 == transform.M22 && transform.M11 > 0;
         var pixelSize = run.FontSize * transform.M11;
+        var hasColor = false;
         foreach (var glyph in run.Glyphs)
         {
+            if (face.IsColorGlyph(glyph.GlyphId))
+            {
+                hasColor = true;
+                continue;
+            }
             var ink = face.GetGlyphBounds(glyph.GlyphId);
             if (ink.IsEmpty) continue;
             var origin = new Point(op.Offset.X + glyph.X, op.Offset.Y + glyph.Y);
@@ -200,6 +211,52 @@ public sealed partial class SoftwareRenderer
             if (!TryBeginShape(ink, glyphTransform, out var window)) continue;
             face.TryGetGlyphOutline(glyph.GlyphId, _sink);
             FinishShape(window, FillRule.NonZero, paint, 1);
+        }
+        if (!hasColor) return;
+
+        foreach (var glyph in run.Glyphs)
+        {
+            if (!face.IsColorGlyph(glyph.GlyphId)) continue;
+            var ink = face.GetGlyphBounds(glyph.GlyphId);
+            if (ink.IsEmpty) continue;
+            var origin = new Point(op.Offset.X + glyph.X, op.Offset.Y + glyph.Y);
+            var glyphTransform = new Matrix3x2(unitScale, 0, 0, -unitScale, origin.X, origin.Y) * transform;
+            if (!IsVisible(ink, glyphTransform)) continue;
+            var color = op.Brush.ColorAt(origin);
+            var opacity = Math.Clamp(color.A, 0, 1);
+            if (opacity <= 0) continue;
+            var foreground = color with { A = 1 };
+
+            if (snap && _colors.FitsInAtlas(face, glyph.GlyphId, pixelSize))
+            {
+                ColorGlyphCache.SnapGlyphOrigin(origin.Transform(transform), out var x, out var y);
+                if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out var entry))
+                {
+                    _colors.Atlas.Reset();
+                    if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out entry)) continue;
+                }
+                if (entry.IsEmpty) continue;
+                var stride = _colors.Atlas.Stride;
+                var page = _colors.Atlas.GetPagePixels(entry.Page);
+                CompositeColor(page[((entry.Rect.Y * stride) + (entry.Rect.X * 4))..], stride,
+                    new PixelRect(x + entry.OffsetX, y + entry.OffsetY, entry.Rect.Width, entry.Rect.Height), opacity);
+                continue;
+            }
+            // Rotated, skewed or larger than a page: render the part inside the clip at the exact transform, in tiles
+            // laid from the clipped glyph's corner (never from the damage), so a partial redraw renders the same tiles.
+            var window = PixelRect.Enclosing(ink.TransformBounds(glyphTransform)).Intersect(Clip.Window);
+            for (var ty = window.Y; ty < window.Bottom; ty += ColorGlyphCache.TileSize)
+            {
+                for (var tx = window.X; tx < window.Right; tx += ColorGlyphCache.TileSize)
+                {
+                    var tile = new PixelRect(tx, ty, Math.Min(ColorGlyphCache.TileSize, window.Right - tx), Math.Min(ColorGlyphCache.TileSize, window.Bottom - ty));
+                    if (!tile.Intersects(WriteRegion)) continue;
+                    var size = tile.Width * tile.Height * 4;
+                    if (_colorScratch.Length < size) _colorScratch = new byte[Math.Max(size, _colorScratch.Length * 2)];
+                    _colors.RenderRegion(face, glyph.GlyphId, glyphTransform, foreground, tile, _colorScratch);
+                    CompositeColor(_colorScratch, tile.Width * 4, tile, opacity);
+                }
+            }
         }
     }
 

@@ -157,6 +157,56 @@ public class RendererTests
     }
 
     [Fact]
+    public void A_full_color_glyph_atlas_is_reset_without_changing_the_image()
+    {
+        // Color glyphs at many sizes, among outline glyphs, overflow a small RGBA page several times in one frame.
+        static void ManySizes(DrawingContext ctx)
+        {
+            for (var i = 0; i < 24; i++)
+            {
+                var run = Face.CreateRun(8 + i, TestTypeface.Badge, TestTypeface.Ring, TestTypeface.Picture, TestTypeface.Giant);
+                ctx.DrawGlyphRun(run, new Point((i % 4) * 60, 30 + ((i / 4) * 34)), Color.FromRgba(30, 60, 200, 255));
+            }
+        }
+        var tiny = new MaskAtlas(64, 1, 4);
+        var reference = Render(240, 240, ManySizes).Pixels.ToArray();
+        var constrained = Render(240, 240, ManySizes, renderer: new SoftwareRenderer(new MaskAtlas(), tiny));
+        Assert.True(tiny.Generation > 2, "The color atlas should have been reset several times during the frame.");
+        Assert.Equal(reference, constrained.Pixels.ToArray());
+    }
+
+    [Fact]
+    public void A_color_glyph_wider_than_a_tile_draws_whole()
+    {
+        // The giant glyph's color form is a 400-unit square: at 3000 pixels per em it spans 1200 pixels, past one
+        // 1024-pixel tile and too large to cache, so it is rendered in two tiles side by side.
+        static void Huge(DrawingContext ctx) =>
+            ctx.DrawGlyphRun(Face.CreateRun(3000, TestTypeface.Giant), new Point(-250, 1230), Colors.Black);
+        var r = Render(1300, 60, Huge);
+        var green = ((byte)0x57, (byte)0x8b, (byte)0x2e, (byte)255);
+        // The square covers x 50..1250 and y 30..1230 of a canvas 60 pixels tall.
+        for (var x = 0; x < 1300; x++)
+        {
+            for (var y = 0; y < 60; y++)
+            {
+                var inside = x is >= 50 and < 1250 && y >= 30;
+                Assert.True(PixelAt(r, x, y) == (inside ? green : ((byte)255, (byte)255, (byte)255, (byte)255)), $"Pixel ({x}, {y}) is {PixelAt(r, x, y)}.");
+            }
+        }
+    }
+
+    [Fact]
+    public void Color_glyphs_take_the_brush_alpha_and_draw_nothing_with_a_transparent_brush()
+    {
+        static Action<DrawingContext> Square(Color color) =>
+            ctx => ctx.DrawGlyphRun(Face.CreateRun(100, TestTypeface.Giant), new Point(0, 50), color);
+        // The giant's square covers x 10..50, y 10..50: green over white, faded by the brush's alpha.
+        Assert.Equal(((byte)0x57, (byte)0x8b, (byte)0x2e, (byte)255), PixelAt(Render(60, 60, Square(Colors.Black)), 30, 30));
+        Assert.Equal(((byte)171, (byte)197, (byte)151, (byte)255), PixelAt(Render(60, 60, Square(new Color(0, 0, 0, 0.5f))), 30, 30));
+        Assert.Equal(((byte)255, (byte)255, (byte)255, (byte)255), PixelAt(Render(60, 60, Square(Colors.Transparent)), 30, 30));
+    }
+
+    [Fact]
     public void Paths_too_large_for_the_atlas_render_like_paths_inside_it()
     {
         // With 64-pixel pages the star (120 pixels) takes the large-mask route; the default atlas holds it.

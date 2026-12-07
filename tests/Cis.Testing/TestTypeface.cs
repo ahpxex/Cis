@@ -1,3 +1,4 @@
+using System.Numerics;
 using Cis.Graphics;
 
 namespace Cis.Testing;
@@ -8,13 +9,18 @@ namespace Cis.Testing;
 /// </summary>
 /// <remarks>
 /// Glyphs: 0 has no outline (like a space); <see cref="Ring"/> is an "O" with a hole; <see cref="Wedge"/> is a
-/// quadratic-curved "V"; <see cref="Dot"/> is a small disc.
+/// quadratic-curved "V"; <see cref="Dot"/> is a small disc. Three are color glyphs: <see cref="Badge"/> is a ring
+/// filled with a gradient around a dot in the foreground color; <see cref="Picture"/> is an image, as bitmap glyphs
+/// are; <see cref="Giant"/> is a small square whose plain outline, which renderers must not draw, is far larger.
 /// </remarks>
 public sealed class TestTypeface : IGlyphTypeface
 {
     public const ushort Ring = 1;
     public const ushort Wedge = 2;
     public const ushort Dot = 3;
+    public const ushort Badge = 4;
+    public const ushort Picture = 5;
+    public const ushort Giant = 6;
 
     /// <summary>Horizontal distance between glyph origins that keeps the ink of neighboring glyphs apart.</summary>
     public const float Advance = 700;
@@ -40,6 +46,20 @@ public sealed class TestTypeface : IGlyphTypeface
             .LineTo(280, 0).QuadTo(new(210, 200), new(40, 700)).Close()
             .Build(),
         new PathBuilder().AddEllipse(Rect.FromLTRB(250, 0, 410, 160)).Build(),
+        // The color glyphs' plain outlines: the badge's is the ring, the picture has none, the giant's spans 40 ems.
+        new PathBuilder()
+            .AddEllipse(Rect.FromLTRB(60, -10, 600, 710))
+            .Build(),
+        new PathBuilder().Build(),
+        new PathBuilder().MoveTo(-20000, -20000).LineTo(20000, -20000).LineTo(20000, 20000).LineTo(-20000, 20000).Close().Build(),
+    ];
+
+    /// <summary>What each color glyph draws: the bounds of its color form.</summary>
+    private static readonly Rect[] s_colorBounds =
+    [
+        Rect.FromLTRB(60, -10, 600, 710),
+        Rect.FromLTRB(60, 0, 600, 700),
+        Rect.FromLTRB(100, 0, 500, 400),
     ];
 
     public int CacheId { get; } = Interlocked.Increment(ref s_nextId) | 0x4000_0000;
@@ -53,12 +73,43 @@ public sealed class TestTypeface : IGlyphTypeface
         return true;
     }
 
-    public bool IsColorGlyph(ushort glyphId) => false;
+    public bool IsColorGlyph(ushort glyphId) => glyphId is Badge or Picture or Giant;
 
-    public bool TryGetColorGlyph(ushort glyphId, float pixelsPerEm, IColorGlyphSink sink) => false;
+    public bool TryGetColorGlyph(ushort glyphId, float pixelsPerEm, IColorGlyphSink sink)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        switch (glyphId)
+        {
+            case Badge:
+                sink.PushClipGlyph(Ring);
+                sink.FillLinearGradient(new Point(60, 0), new Point(600, 700), new Point(-640, 540),
+                    [new GradientStop(0, GlyphColor.Palette(Color.Parse("#f5a623"))), new GradientStop(1, GlyphColor.Palette(Color.Parse("#d0021b")))], GradientExtend.Pad);
+                sink.PopClip();
+                // The dot, moved into the ring's hole.
+                sink.PushTransform(Matrix3x2.CreateTranslation(0, 270));
+                sink.PushClipGlyph(Dot);
+                sink.FillSolid(GlyphColor.Foreground(1));
+                sink.PopClip();
+                sink.PopTransform();
+                return true;
+            case Picture:
+                sink.DrawImage(TestScenes.Checker, Rect.FromLTRB(60, 0, 600, 700));
+                return true;
+            case Giant:
+                sink.PushClipRect(Rect.FromLTRB(100, 0, 500, 400));
+                sink.FillSolid(GlyphColor.Palette(Color.Parse("#2e8b57")));
+                sink.PopClip();
+                return true;
+            default:
+                return false;
+        }
+    }
 
-    public Rect GetGlyphBounds(ushort glyphId) =>
-        glyphId < s_glyphs.Length && !s_glyphs[glyphId].IsEmpty ? s_glyphs[glyphId].Bounds : Rect.Empty;
+    public Rect GetGlyphBounds(ushort glyphId)
+    {
+        if (IsColorGlyph(glyphId)) return s_colorBounds[glyphId - Badge];
+        return glyphId < s_glyphs.Length && !s_glyphs[glyphId].IsEmpty ? s_glyphs[glyphId].Bounds : Rect.Empty;
+    }
 
     /// <summary>A run of <paramref name="glyphs"/> laid out <see cref="Advance"/> apart.</summary>
     public GlyphRun CreateRun(float fontSize, params ReadOnlySpan<ushort> glyphs)

@@ -24,16 +24,20 @@ public sealed partial class MetalRenderer
     private const long BitmapBudget = 256L << 20;
 
     private readonly MaskCache _masks;
+    private readonly ColorGlyphCache _colors;
     private readonly LruCache<PathMaskKey, MaskTexture> _largeMasks;
     private readonly LruCache<int, nint> _bitmaps;
     private readonly List<nint> _retired = [];
     private readonly List<nint> _atlasTextures = [];
+    private readonly List<nint> _colorAtlasTextures = [];
     private readonly List<LayerPage> _layerPages = [];
     private readonly List<(int Page, PixelRect Region)> _dirtyRegions = [];
     private readonly CoverageRasterizer _rasterizer = new();
     private readonly RasterizerSink _sink = new();
     private TransientMasks? _transientMasks;
+    private TransientMasks? _transientImages;
     private byte[] _coverage = new byte[64 * 64];
+    private byte[] _colorScratch = [];
 
     // Recorded since the last flush.
     private readonly List<Upload> _uploads = [];
@@ -63,7 +67,10 @@ public sealed partial class MetalRenderer
     private float _alpha;
     private long _instancesThisFrame;
 
-    private TransientMasks Transient => _transientMasks ??= new TransientMasks(_context);
+    private TransientMasks Transient => _transientMasks ??= new TransientMasks(_context, MTL.PixelFormatR8Unorm);
+
+    /// <summary>Space for color glyph images rendered for one draw.</summary>
+    private TransientMasks TransientImages => _transientImages ??= new TransientMasks(_context, MTL.PixelFormatRGBA8Unorm);
 
     private void BeginFrame(FrameSlot slot, PixelRect bounds, PixelRect damage, float scale)
     {
@@ -422,6 +429,11 @@ public sealed partial class MetalRenderer
         AddClipped(ref instance, rect, large.Texture);
     }
 
+    /// <summary>
+    /// Draws a glyph run: outline glyphs filled with the brush, then color glyphs in their own colors, as the CPU
+    /// reference does (which also keeps the run to two texture batches). A color glyph takes the brush's color at its
+    /// origin: its foreground parts in that color, all of it faded by that color's alpha.
+    /// </summary>
     private void DrawGlyphRun(in SceneOp op)
     {
         var run = (GlyphRun)op.Payload!;
@@ -436,8 +448,14 @@ public sealed partial class MetalRenderer
         // Cached masks are rasterized upright at one size: usable when the transform only scales uniformly and moves.
         var snap = transform.M12 == 0 && transform.M21 == 0 && transform.M11 == transform.M22 && transform.M11 > 0;
         var pixelSize = run.FontSize * transform.M11;
+        var hasColor = false;
         foreach (var glyph in run.Glyphs)
         {
+            if (face.IsColorGlyph(glyph.GlyphId))
+            {
+                hasColor = true;
+                continue;
+            }
             var ink = face.GetGlyphBounds(glyph.GlyphId);
             if (ink.IsEmpty) continue;
             var origin = new Point(op.Offset.X + glyph.X, op.Offset.Y + glyph.Y);
@@ -468,6 +486,65 @@ public sealed partial class MetalRenderer
             _rasterizer.Resolve(_coverage, window.Width, FillRule.NonZero);
             AddTransientMask(ref instance, _coverage, window.Width, window);
         }
+        if (hasColor) DrawColorGlyphs(op, run, transform, snap, pixelSize);
+    }
+
+    private void DrawColorGlyphs(in SceneOp op, GlyphRun run, Matrix3x2 transform, bool snap, float pixelSize)
+    {
+        var face = run.Typeface;
+        var unitScale = run.FontSize / face.UnitsPerEm;
+        foreach (var glyph in run.Glyphs)
+        {
+            if (!face.IsColorGlyph(glyph.GlyphId)) continue;
+            var ink = face.GetGlyphBounds(glyph.GlyphId);
+            if (ink.IsEmpty) continue;
+            var origin = new Point(op.Offset.X + glyph.X, op.Offset.Y + glyph.Y);
+            var glyphTransform = new Matrix3x2(unitScale, 0, 0, -unitScale, origin.X, origin.Y) * transform;
+            if (!IsVisible(ink, glyphTransform)) continue;
+            var color = op.Brush.ColorAt(origin);
+            var opacity = Math.Clamp(color.A, 0, 1);
+            if (opacity <= 0) continue;
+            var foreground = color with { A = 1 };
+            // The image's premultiplied pixels, read one for one from the bound texture.
+            var instance = new GpuInstance { Opacity = _alpha * opacity };
+            instance.SetKind(CoverageKind.Full, PaintKind.Texture);
+
+            if (snap && _colors.FitsInAtlas(face, glyph.GlyphId, pixelSize))
+            {
+                ColorGlyphCache.SnapGlyphOrigin(origin.Transform(transform), out var x, out var y);
+                if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out var entry))
+                {
+                    FlushAndResetColorAtlas();
+                    if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out entry)) continue;
+                }
+                if (entry.IsEmpty) continue;
+                var rect = new PixelRect(x + entry.OffsetX, y + entry.OffsetY, entry.Rect.Width, entry.Rect.Height);
+                // The texture holds device pixel p at p - Tex.XY: the glyph's place in the atlas.
+                instance.Tex = new Int4(rect.X - entry.Rect.X, rect.Y - entry.Rect.Y, 0, 0);
+                AddClipped(ref instance, rect, ColorAtlasTexture(entry.Page));
+                continue;
+            }
+            // Rotated, skewed or larger than a page: render the part inside the clip at the exact transform, in tiles
+            // laid from the clipped glyph's corner (never from the damage), as the CPU reference does.
+            var window = PixelRect.Enclosing(ink.TransformBounds(glyphTransform)).Intersect(Clip.Window);
+            for (var ty = window.Y; ty < window.Bottom; ty += ColorGlyphCache.TileSize)
+            {
+                for (var tx = window.X; tx < window.Right; tx += ColorGlyphCache.TileSize)
+                {
+                    var tile = new PixelRect(tx, ty, Math.Min(ColorGlyphCache.TileSize, window.Right - tx), Math.Min(ColorGlyphCache.TileSize, window.Bottom - ty));
+                    var quad = tile.Intersect(WriteRegion);
+                    if (quad.IsEmpty) continue;
+                    var size = tile.Width * tile.Height * 4;
+                    if (_colorScratch.Length < size) _colorScratch = new byte[Math.Max(size, _colorScratch.Length * 2)];
+                    _colors.RenderRegion(face, glyph.GlyphId, glyphTransform, foreground, tile, _colorScratch);
+                    var texture = TransientImages.Allocate(quad.Width, quad.Height, out var sx, out var sy);
+                    var stride = tile.Width * 4;
+                    Stage(texture, new PixelRect(sx, sy, quad.Width, quad.Height), _colorScratch.AsSpan(((quad.Y - tile.Y) * stride) + ((quad.X - tile.X) * 4)), stride, 4);
+                    instance.Tex = new Int4(quad.X - sx, quad.Y - sy, 0, 0);
+                    Add(ref instance, quad, texture);
+                }
+            }
+        }
     }
 
     /// <summary>Encodes everything recorded so far, so the atlas masks it uses are uploaded, then empties the atlas.</summary>
@@ -475,6 +552,13 @@ public sealed partial class MetalRenderer
     {
         Flush();
         _masks.Atlas.Reset();
+    }
+
+    /// <summary>Encodes everything recorded so far, so the color glyphs it uses are uploaded, then empties their atlas.</summary>
+    private void FlushAndResetColorAtlas()
+    {
+        Flush();
+        _colors.Atlas.Reset();
     }
 
     private void AddAtlasMask(ref GpuInstance instance, MaskEntry entry, int x, int y)
@@ -686,6 +770,22 @@ public sealed partial class MetalRenderer
         Stage(AtlasTexture(page), region, _masks.Atlas.GetPagePixels(page)[((region.Y * size) + region.X)..], size);
     }
 
+    private void UploadColorAtlasRegion(int page, PixelRect region)
+    {
+        var stride = _colors.Atlas.Stride;
+        Stage(ColorAtlasTexture(page), region, _colors.Atlas.GetPagePixels(page)[((region.Y * stride) + (region.X * 4))..], stride, 4);
+    }
+
+    private nint ColorAtlasTexture(int page)
+    {
+        while (_colorAtlasTextures.Count <= page)
+        {
+            var size = _colors.Atlas.PageSize;
+            _colorAtlasTextures.Add(_context.NewTexture(MTL.PixelFormatRGBA8Unorm, size, size, MTL.TextureUsageShaderRead));
+        }
+        return _colorAtlasTextures[page];
+    }
+
     private nint AtlasTexture(int page)
     {
         while (_atlasTextures.Count <= page)
@@ -790,10 +890,11 @@ public sealed partial class MetalRenderer
     }
 
     /// <summary>
-    /// Space for masks rasterized for one draw (rotated glyphs, paths too large to cache): pages filled by a shelf
-    /// allocator and emptied after every flush, plus dedicated textures for masks larger than a page.
+    /// Space for images rendered for one draw (masks of rotated glyphs and of paths too large to cache, color glyphs
+    /// that cannot be cached), in one pixel format: pages filled by a shelf allocator and emptied after every flush,
+    /// plus dedicated textures for images larger than a page.
     /// </summary>
-    private sealed class TransientMasks(MetalContext context) : IDisposable
+    private sealed class TransientMasks(MetalContext context, nint pixelFormat) : IDisposable
     {
         private const int PageSize = 1024;
         private readonly List<nint> _pages = [];
@@ -817,7 +918,7 @@ public sealed partial class MetalRenderer
                     if (texture != 0) ObjCRuntime.objc_release(texture);
                     w = Math.Max(w, width);
                     h = Math.Max(h, height);
-                    texture = context.NewTexture(MTL.PixelFormatR8Unorm, w, h, MTL.TextureUsageShaderRead);
+                    texture = context.NewTexture(pixelFormat, w, h, MTL.TextureUsageShaderRead);
                     _oversize[_oversizeUsed] = (texture, w, h);
                 }
                 _oversizeUsed++;
@@ -834,7 +935,7 @@ public sealed partial class MetalRenderer
                 _page++;
                 _x = _y = _shelf = 0;
             }
-            while (_pages.Count <= _page) _pages.Add(context.NewTexture(MTL.PixelFormatR8Unorm, PageSize, PageSize, MTL.TextureUsageShaderRead));
+            while (_pages.Count <= _page) _pages.Add(context.NewTexture(pixelFormat, PageSize, PageSize, MTL.TextureUsageShaderRead));
             x = _x;
             y = _y;
             _x += width;

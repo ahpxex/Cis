@@ -115,6 +115,25 @@ public static class ReferenceScenes
             ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSansCjkThin, 18, "永国体「中文」，。、"), new Point(4, 52), Colors.Black);
             ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSansCjkBlack, 18, "永国体「中文」，。、"), new Point(4, 82), Colors.Red);
         }),
+        new("color_text", 160, 64, 1.5f, ctx =>
+        {
+            // COLR version 1 glyphs (gradients, clips, composites) upright, from the color glyph cache.
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoColorEmoji, 16, "😀❤🎉🌈🔥✨"), new Point(4, 19), Colors.Black);
+            // Color glyphs take the brush's color at their origin (here along a gradient) for their foreground parts,
+            // and its alpha for all of them; outline glyphs between them are filled with the brush as usual.
+            ctx.DrawGlyphRun(Face.CreateRun(14, TestTypeface.Badge, TestTypeface.Ring, TestTypeface.Badge, TestTypeface.Picture),
+                new Point(4, 40), Brush.LinearGradient(new(4, 0), new(44, 0), Colors.Blue, Colors.Red));
+            ctx.DrawGlyphRun(Face.CreateRun(14, TestTypeface.Badge, TestTypeface.Picture, TestTypeface.Giant), new Point(4, 59), Color.FromRgba(0, 128, 0, 128));
+            // Faded by a group, and rotated (drawn at the exact transform rather than from the cache).
+            using (ctx.PushOpacity(0.6f))
+            {
+                ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoColorEmoji, 14, "👍✨"), new Point(58, 44), Colors.Black);
+            }
+            using (ctx.PushTransform(Matrix3x2.CreateRotation(-0.3f, new Vector2(122, 46))))
+            {
+                ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoColorEmoji, 18, "🌈😀"), new Point(100, 54), Colors.Black);
+            }
+        }),
         new("bitmaps", 120, 48, 1, ctx =>
         {
             ctx.DrawBitmap(Checker, new Rect(4, 4, 4, 4));

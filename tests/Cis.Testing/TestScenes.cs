@@ -58,6 +58,8 @@ public static class TestScenes
         }
         ctx.DrawLine(new Point(4, 44), new Point(90, 52.5f), 2.5f, Colors.Teal, LineCap.Square);
         ctx.DrawGlyphRun(Face.CreateRun(14, TestTypeface.Ring, TestTypeface.Wedge, TestTypeface.Dot), new Point(10.3f, 66.6f), Colors.Black);
+        // Color glyphs, one of them in the foreground color.
+        ctx.DrawGlyphRun(Face.CreateRun(10, TestTypeface.Badge, TestTypeface.Picture, TestTypeface.Giant), new Point(40.4f, 73.8f), Colors.Indigo);
         using (ctx.PushClip(new Rect(60.5f, 40.25f, 34, 30), 8))
         using (ctx.PushOpacity(0.6f))
         {
@@ -71,6 +73,8 @@ public static class TestScenes
             {
                 c.FillRectangle(new Rect(0, 0, 14, 8), Colors.Yellow, 3);
                 c.DrawGlyphRun(Face.CreateRun(6, TestTypeface.Dot, TestTypeface.Dot), new Point(2, 7), Colors.Black);
+                // A color glyph, which the rotated copy draws at its exact transform.
+                c.DrawGlyphRun(Face.CreateRun(6, TestTypeface.Picture), new Point(8.6f, 7.5f), Colors.Black);
             }
         });
         ctx.DrawDisplayList(badge, Matrix3x2.CreateTranslation(70, 4));

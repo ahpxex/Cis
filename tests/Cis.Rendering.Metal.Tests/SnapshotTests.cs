@@ -32,6 +32,7 @@ public class SnapshotTests
         ["text"] = 2,
         ["latin_text"] = 2,
         ["cjk_text"] = 2,
+        ["color_text"] = 2,
         ["bitmaps"] = 6,
         ["clips"] = 30,
         ["opacity_groups"] = 16,
@@ -142,6 +143,23 @@ public class SnapshotTests
             using (ctx.PushTransform(Matrix3x2.CreateScale(1.6f, 1) * Matrix3x2.CreateTranslation(60, 0)))
             {
                 ctx.DrawGlyphRun(Face.CreateRun(16, TestTypeface.Wedge, TestTypeface.Ring), new Point(0, 64), Colors.Green);
+            }
+        }
+        ),
+        // Color glyphs drawn opaque under a translucent brush.
+        ["color_glyphs_ignore_brush_alpha"] = ("color_text", ctx =>
+        {
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoColorEmoji, 16, "😀❤🎉🌈🔥✨"), new Point(4, 19), Colors.Black);
+            ctx.DrawGlyphRun(Face.CreateRun(14, TestTypeface.Badge, TestTypeface.Ring, TestTypeface.Badge, TestTypeface.Picture),
+                new Point(4, 40), Brush.LinearGradient(new(4, 0), new(44, 0), Colors.Blue, Colors.Red));
+            ctx.DrawGlyphRun(Face.CreateRun(14, TestTypeface.Badge, TestTypeface.Picture, TestTypeface.Giant), new Point(4, 59), Color.FromRgba(0, 128, 0, 255));
+            using (ctx.PushOpacity(0.6f))
+            {
+                ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoColorEmoji, 14, "👍✨"), new Point(58, 44), Colors.Black);
+            }
+            using (ctx.PushTransform(Matrix3x2.CreateRotation(-0.3f, new Vector2(122, 46))))
+            {
+                ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoColorEmoji, 18, "🌈😀"), new Point(100, 54), Colors.Black);
             }
         }
         ),

@@ -14,7 +14,7 @@ namespace Cis.Rendering.Software;
 /// Blending happens on sRGB-encoded values, as GPU renderers do when they blend into a BGRA8Unorm target, so both
 /// produce the same image. Coverage comes from <see cref="CoverageRasterizer"/>: glyphs and paths through the same
 /// <see cref="MaskCache"/> (and therefore the same position quantization) as GPU renderers, everything else streamed
-/// through a <see cref="RasterizerSink"/>.
+/// through a <see cref="RasterizerSink"/>. Color glyphs are images from the same <see cref="ColorGlyphCache"/>.
 /// </para>
 /// <para>
 /// Damage: the target persists between frames, so <see cref="Render"/> redraws only the damaged region when given one.
@@ -36,6 +36,7 @@ public sealed partial class SoftwareRenderer : IRenderer
     private const long LargeMaskBudget = 64L << 20;
 
     private readonly MaskCache _masks;
+    private readonly ColorGlyphCache _colors;
     private readonly LruCache<PathMaskKey, LargeMask> _largeMasks = new(LargeMaskBudget, null);
     private readonly CoverageRasterizer _rasterizer = new();
     private readonly RasterizerSink _sink = new();
@@ -61,15 +62,20 @@ public sealed partial class SoftwareRenderer : IRenderer
     private readonly List<byte[]> _layers = [];
     private int _layerDepth;
     private byte[] _coverage = new byte[64 * 64];
+    private byte[] _colorScratch = [];
 
     public SoftwareRenderer() : this(new MaskAtlas())
     {
     }
 
-    /// <summary>Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>.</summary>
-    internal SoftwareRenderer(MaskAtlas atlas)
+    /// <summary>
+    /// Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in
+    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default).
+    /// </summary>
+    internal SoftwareRenderer(MaskAtlas atlas, MaskAtlas? colorAtlas = null)
     {
         _masks = new MaskCache(atlas);
+        _colors = new ColorGlyphCache(colorAtlas ?? new MaskAtlas(1024, 2, 4));
     }
 
     /// <summary>Width of the rendered image in device pixels.</summary>
@@ -356,6 +362,42 @@ public sealed partial class SoftwareRenderer : IRenderer
                     k *= m * (1f / 255f);
                 }
                 Blend(surface.Pixels, dst, solid ? color : paint.Sample(x, y), k);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Blends premultiplied RGBA8 pixels (<paramref name="stride"/> bytes per row) whose top-left pixel goes at
+    /// <paramref name="rect"/>'s origin, faded by <paramref name="opacity"/>, within the clip and the pixels that may be
+    /// written.
+    /// </summary>
+    private void CompositeColor(ReadOnlySpan<byte> rgba, int stride, PixelRect rect, float opacity)
+    {
+        var alpha = _alpha * opacity;
+        if (alpha <= 0) return;
+        var region = rect.Intersect(WriteRegion);
+        if (region.IsEmpty) return;
+        ref readonly var clip = ref Clip;
+        var mask = clip.Mask;
+        var surface = _surface;
+        for (var y = region.Y; y < region.Bottom; y++)
+        {
+            var src = ((y - rect.Y) * stride) + ((region.X - rect.X) * 4);
+            var dst = surface.Offset(region.X, y);
+            var maskIndex = mask is null ? 0 : clip.MaskIndex(region.X, y);
+            for (var x = region.X; x < region.Right; x++, src += 4, dst += 4, maskIndex++)
+            {
+                if (rgba[src + 3] == 0) continue;
+                var k = alpha;
+                if (mask is not null)
+                {
+                    var m = mask[maskIndex];
+                    if (m == 0) continue;
+                    k *= m * (1f / 255f);
+                }
+                // The target's bytes are B, G, R, A.
+                var source = new Vector4(rgba[src + 2], rgba[src + 1], rgba[src], rgba[src + 3]) * (1f / 255f);
+                Blend(surface.Pixels, dst, source, k);
             }
         }
     }

@@ -40,7 +40,8 @@ internal interface IMetalPresenter
 /// <remarks>
 /// <para>
 /// The image matches the CPU reference renderer within anti-aliasing differences along edges: glyph and path masks
-/// come from the same <see cref="MaskCache"/>, gradients and bitmaps are sampled with the same formulas, and blending
+/// come from the same <see cref="MaskCache"/>, color glyphs from the same <see cref="ColorGlyphCache"/>, gradients and
+/// bitmaps are sampled with the same formulas, and blending
 /// works on the same sRGB-encoded premultiplied values (see <see cref="Shaders"/>).
 /// </para>
 /// <para>
@@ -82,12 +83,13 @@ public sealed partial class MetalRenderer : IRenderer
     private nint _readback;
     private long _readbackSize;
 
-    private MetalRenderer(MetalContext context, IMetalPresenter? presenter, MaskAtlas atlas)
+    private MetalRenderer(MetalContext context, IMetalPresenter? presenter, MaskAtlas atlas, MaskAtlas? colorAtlas)
     {
         _context = context;
         _presenter = presenter;
         presenter?.Attach(context.Device);
         _masks = new MaskCache(atlas);
+        _colors = new ColorGlyphCache(colorAtlas ?? new MaskAtlas(1024, 2, 4));
         for (var i = 0; i < _slots.Length; i++) _slots[i] = new FrameSlot(context.Device);
         _largeMasks = new LruCache<PathMaskKey, MaskTexture>(LargeMaskBudget, (_, mask) => _retired.Add(mask.Texture));
         _bitmaps = new LruCache<int, nint>(BitmapBudget, (_, texture) => _retired.Add(texture));
@@ -99,11 +101,15 @@ public sealed partial class MetalRenderer : IRenderer
     /// <summary>Creates a renderer that draws offscreen, or returns null when there is no Metal device.</summary>
     public static MetalRenderer? TryCreate() => TryCreate(null, new MaskAtlas());
 
-    internal static MetalRenderer? TryCreate(IMetalPresenter? presenter, MaskAtlas atlas)
+    /// <summary>
+    /// Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>, and its color glyphs in
+    /// <paramref name="colorAtlas"/> (an RGBA atlas of two 1024-pixel pages by default).
+    /// </summary>
+    internal static MetalRenderer? TryCreate(IMetalPresenter? presenter, MaskAtlas atlas, MaskAtlas? colorAtlas = null)
     {
         ArgumentNullException.ThrowIfNull(atlas);
         var context = MetalContext.Acquire();
-        return context is null ? null : new MetalRenderer(context, presenter, atlas);
+        return context is null ? null : new MetalRenderer(context, presenter, atlas, colorAtlas);
     }
 
     /// <summary>Width of the rendered image in device pixels.</summary>
@@ -244,7 +250,10 @@ public sealed partial class MetalRenderer : IRenderer
         ReleaseRetired();
         foreach (var texture in _atlasTextures) ObjCRuntime.objc_release(texture);
         _atlasTextures.Clear();
+        foreach (var texture in _colorAtlasTextures) ObjCRuntime.objc_release(texture);
+        _colorAtlasTextures.Clear();
         _transientMasks?.Dispose();
+        _transientImages?.Dispose();
         foreach (var page in _layerPages) page.Dispose();
         _layerPages.Clear();
         if (_frameTexture != 0) ObjCRuntime.objc_release(_frameTexture);
@@ -286,6 +295,8 @@ public sealed partial class MetalRenderer : IRenderer
     {
         _masks.Atlas.TakeDirtyRegions(_dirtyRegions);
         foreach (var (page, region) in _dirtyRegions) UploadAtlasRegion(page, region);
+        _colors.Atlas.TakeDirtyRegions(_dirtyRegions);
+        foreach (var (page, region) in _dirtyRegions) UploadColorAtlasRegion(page, region);
         if (_uploads.Count == 0 && _batchCount == 0) return;
 
         _commandBuffer = _commandBuffer != 0 ? _commandBuffer : Msg.Send(_context.Queue, Sel.Get("commandBuffer"));
@@ -327,6 +338,7 @@ public sealed partial class MetalRenderer : IRenderer
         _passCount = 0;
         _currentPass = -1;
         _transientMasks?.Reset();
+        _transientImages?.Reset();
     }
 
     private unsafe void EncodePass(int index, FrameSlot slot, long instances, long clips)

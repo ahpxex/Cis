@@ -77,6 +77,58 @@ public class ContractTests
     }
 
     [Fact]
+    public void Resetting_a_full_color_glyph_atlas_mid_frame_changes_nothing()
+    {
+        // Color glyphs at many sizes, among outline glyphs and inside layers, overflow a small RGBA page repeatedly.
+        static void ManyColorGlyphs(DrawingContext ctx)
+        {
+            using (ctx.PushOpacity(0.9f))
+            {
+                for (var i = 0; i < 24; i++)
+                {
+                    var run = Face.CreateRun(8 + i, TestTypeface.Badge, TestTypeface.Ring, TestTypeface.Picture, TestTypeface.Giant);
+                    ctx.DrawGlyphRun(run, new Point((i % 4) * 60, 30 + ((i / 4) * 34)), Color.FromRgba(30, 60, 200, 255));
+                }
+            }
+        }
+        var scene = Record(ManyColorGlyphs, Colors.White);
+        var size = new Size(240, 240);
+        RenderedImage expected, actual;
+        using (var renderer = Gpu.CreateRenderer())
+        {
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
+            expected = Gpu.Read(renderer);
+        }
+        var tiny = new MaskAtlas(64, 1, 4);
+        using (var renderer = Gpu.CreateRenderer(colorAtlas: tiny))
+        {
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
+            actual = Gpu.Read(renderer);
+            Assert.True(tiny.Generation > 2, "The color atlas should have been reset several times during the frame.");
+        }
+        Assert.Equal(expected.Pixels, actual.Pixels);
+    }
+
+    [Fact]
+    public void A_color_glyph_wider_than_a_tile_draws_whole()
+    {
+        // 1200 pixels of the giant glyph's square: two tiles, neither cached.
+        var scene = Record(ctx => ctx.DrawGlyphRun(Face.CreateRun(3000, TestTypeface.Giant), new Point(-250, 1230), Colors.Black), Colors.White);
+        using var renderer = Gpu.CreateRenderer();
+        Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(1300, 60), 1, null));
+        var image = Gpu.Read(renderer);
+        var green = ((byte)0x57, (byte)0x8b, (byte)0x2e, (byte)255);
+        for (var x = 0; x < 1300; x++)
+        {
+            for (var y = 0; y < 60; y++)
+            {
+                var inside = x is >= 50 and < 1250 && y >= 30;
+                Assert.True(image.PixelAt(x, y) == (inside ? green : ((byte)255, (byte)255, (byte)255, (byte)255)), $"Pixel ({x}, {y}) is {image.PixelAt(x, y)}.");
+            }
+        }
+    }
+
+    [Fact]
     public void A_skipped_frame_is_drawn_with_the_next_one()
     {
         var size = new Size(60, 40);
