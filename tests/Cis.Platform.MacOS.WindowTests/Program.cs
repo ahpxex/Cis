@@ -1,9 +1,9 @@
 using Cis.Platform.MacOS;
 using Cis.Platform.MacOS.WindowTests;
 
-// Exit codes: 0 every check passed; 1 a check failed; 2 the backend threw; 3 timed out (a hang).
+// Exit codes: 0 every check passed; 1 a check failed; 2 the backend threw; 3 stalled (a hang).
 var script = new WindowScript();
-using var watchdog = new Timer(_ => script.TimedOut(), null, WindowScript.Timeout, Timeout.InfiniteTimeSpan);
+using var watchdog = new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 try
 {
     MacPlatform.Run(script);

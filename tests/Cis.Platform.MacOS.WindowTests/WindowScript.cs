@@ -10,9 +10,14 @@ namespace Cis.Platform.MacOS.WindowTests;
 /// handler as platform events, that live resizing renders synchronously without stalls, and that a view closing itself
 /// from inside an event handler tears down cleanly.
 /// </summary>
+/// <remarks>
+/// A watchdog (<see cref="CheckProgress"/>) ends the process when the script stops making progress for
+/// <see cref="StallLimit"/> while the window is visible; hidden, it gets no frames by design.
+/// </remarks>
 internal sealed partial class WindowScript : IApplication, IViewHandler
 {
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(40);
+    /// <summary>The longest wait for the next frame or step while the window is visible.</summary>
+    public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
 
     /// <summary>The longest acceptable time between frames while the window is resized on every frame.</summary>
     private static readonly TimeSpan s_maxResizeGap = TimeSpan.FromMilliseconds(250);
@@ -40,6 +45,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private bool _closeOnPointerUp;
     private bool _closed;
     private volatile string _step = "starting";
+    private volatile bool _hidden;
+
+    /// <summary>When the script last made progress, as a <see cref="Stopwatch"/> timestamp.</summary>
+    private long _progress = Stopwatch.GetTimestamp();
 
     public void OnLaunched(IPlatform platform)
     {
@@ -63,11 +72,11 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private async Task Script()
     {
         var view = _view!;
-        _step = "first frames";
+        Step("first frames");
         await Frames(3);
         Check(Msg.Send(view.Window, Sel.Get("firstResponder")) == view.ContentView, "the view is the first responder, so keys reach it");
 
-        _step = "keys";
+        Step("keys");
         Send(KeyEvent(KeyDown, 0x00, 0, "a"));
         Send(KeyEvent(KeyUp, 0x00, 0, "a"));
         Send(KeyEvent(FlagsChanged, 0x38, NS.ModifierShift | NS.DeviceLeftShift, ""));
@@ -83,7 +92,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             Check(_keys[3] is { Kind: KeyEventKind.Up, Key: Key.ShiftLeft, Modifiers: KeyModifiers.None }, $"shift up: {_keys[3]}");
         }
 
-        _step = "mouse";
+        Step("mouse");
         var height = view.Metrics.Size.Height;
         // Window coordinates have their origin at the bottom left; the view's are y-down.
         Send(MouseEvent(LeftMouseDown, 100, height - 50));
@@ -91,13 +100,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(Describe(_pointers) == "Enter@100,50 Down@100,50 Move@120,60", $"pointer events: {Describe(_pointers)}");
         Check(_pointers.Count == 3 && _pointers[1].Buttons == PointerButtons.Primary && _pointers[1].Pressure == 0.5f, "the press holds the primary button");
 
-        _step = "scroll";
+        Step("scroll");
         var wheel = CGEventCreateScrollWheelEvent2(0, 1, 1, -3, 0, 0);
         Msg.SendVoid(view.ContentView, Sel.Get("scrollWheel:"), Msg.Send(ObjCRuntime.GetClass("NSEvent"), Sel.Get("eventWithCGEvent:"), wheel));
         CoreFoundation.CFRelease(wheel);
         Check(_scrolls.Count == 1 && _scrolls[0] is { Unit: ScrollUnit.Line, Delta.Y: > 0 }, $"a wheel click scrolls down by lines: {string.Join(", ", _scrolls)}");
 
-        _step = "live resize";
+        Step("live resize");
         // As during a drag of the window's edge: every frame renders synchronously with the resize.
         Msg.SendVoid(view.ContentView, Sel.Get("viewWillStartLiveResize"));
         var presented = view.Statistics.Presented;
@@ -112,7 +121,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(_maxGap < s_maxResizeGap, $"no frame took longer than {s_maxResizeGap.TotalMilliseconds} ms while resizing (longest {_maxGap.TotalMilliseconds:F0} ms)");
         Check(view.Metrics.Size == new Size(400, 300), $"the last resize took effect: {view.Metrics.Size}");
 
-        _step = "close from a pointer handler";
+        Step("close from a pointer handler");
         _closeOnPointerUp = true;
         Send(MouseEvent(LeftMouseUp, 120, height - 60));
         Check(_closed, "releasing the button closed the view from inside its handler");
@@ -125,6 +134,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public Rect? OnFrame(Scene target, in FrameTiming timing)
     {
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
         var now = _clock.Elapsed;
         if (_measureGaps && _lastFrame != default && now - _lastFrame > _maxGap) _maxGap = now - _lastFrame;
         _lastFrame = now;
@@ -165,6 +175,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnVisibilityChanged(bool visible)
     {
+        _hidden = !visible;
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        // No frames come while hidden: the gap across it says nothing about resizing.
+        _lastFrame = default;
     }
 
     public void OnMetricsChanged(in ViewMetrics metrics)
@@ -188,6 +202,12 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------
+
+    private void Step(string name)
+    {
+        _step = name;
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+    }
 
     /// <summary>Completes after <paramref name="count"/> more frames were produced.</summary>
     private async Task Frames(int count)
@@ -236,9 +256,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         }
     }
 
-    public void TimedOut()
+    /// <summary>Called periodically on a thread pool thread; exits the process when the script stalled.</summary>
+    public void CheckProgress()
     {
-        Console.Error.WriteLine($"window tests: timed out during '{_step}' after {_frames} frames");
+        if (_hidden) return;
+        var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
+        if (idle < StallLimit) return;
+        Console.Error.WriteLine($"window tests: no progress for {idle.TotalSeconds:F0} s during '{_step}' after {Volatile.Read(ref _frames)} frames");
         Environment.Exit(3);
     }
 

@@ -88,9 +88,7 @@ internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
     {
     }
 
-    public void OnVisibilityChanged(bool visible)
-    {
-    }
+    public void OnVisibilityChanged(bool visible) => smoke?.OnVisibilityChanged(visible);
 
     public Rect? OnFrame(Scene target, in FrameTiming timing)
     {
