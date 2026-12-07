@@ -121,14 +121,13 @@ public class DrawingContextTests
     public void Opaque_groups_and_nested_groups_propagate_correctly()
     {
         var ctx = new DrawingContext();
-        using (ctx.PushOpacity(0.5f))
-        {
-            using (ctx.PushOpacity(1f))
-            {
-                ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
-                ctx.FillRectangle(new Rect(20, 0, 10, 10), Colors.Red);
-            }
-        }
+        ctx.PushOpacity(0.5f);
+        ctx.PushOpacity(1f);
+        ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+        ctx.FillRectangle(new Rect(20, 0, 10, 10), Colors.Red);
+        // Popping says whether the group needs a layer, as the push it completes records.
+        Assert.False(ctx.PopOpacity());
+        Assert.True(ctx.PopOpacity());
         var ops = ctx.FinishDisplayList().Ops;
         Assert.True(ops[0].RequiresLayer);
         Assert.Equal(Rect.FromLTRB(0, 0, 30, 10), ops[0].Rect);

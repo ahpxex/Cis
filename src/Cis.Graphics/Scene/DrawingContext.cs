@@ -85,7 +85,13 @@ public sealed class DrawingContext
         return new StateScope(this, SceneOpKind.PopOpacity);
     }
 
-    public void PopOpacity()
+    /// <summary>Ends the group started by the matching <see cref="PushOpacity"/>.</summary>
+    /// <returns>
+    /// Whether the group is composited through an offscreen layer (<see cref="SceneOp.RequiresLayer"/>). The two ways
+    /// of drawing a group agree only to within rounding, so a compositor that redraws just what changed must redraw
+    /// the whole group when this changes, even if nothing in it moved.
+    /// </returns>
+    public bool PopOpacity()
     {
         Unnest(SceneOpKind.PushOpacity);
         var group = _groups[--_groupDepth];
@@ -93,7 +99,8 @@ public sealed class DrawingContext
         // content inside it actually needs an offscreen layer.
         ref var push = ref _ops[group.PushIndex];
         var overlaps = group.Primitives > 1 || group.SelfOverlapping;
-        push = push with { Rect = group.Bounds, RequiresLayer = overlaps && push.Value < 1 };
+        var layer = overlaps && push.Value < 1;
+        push = push with { Rect = group.Bounds, RequiresLayer = layer };
         if (_groupDepth > 0)
         {
             ref var parent = ref _groups[_groupDepth - 1];
@@ -102,6 +109,7 @@ public sealed class DrawingContext
             parent.SelfOverlapping |= group.SelfOverlapping;
         }
         Append(new SceneOp { Kind = SceneOpKind.PopOpacity });
+        return layer;
     }
 
     // ---- primitives --------------------------------------------------------------------------------------
@@ -342,7 +350,7 @@ public sealed class DrawingContext
             {
                 case SceneOpKind.PopTransform: _context.PopTransform(); break;
                 case SceneOpKind.PopClip: _context.PopClip(); break;
-                case SceneOpKind.PopOpacity: _context.PopOpacity(); break;
+                case SceneOpKind.PopOpacity: _ = _context.PopOpacity(); break;
             }
         }
     }
