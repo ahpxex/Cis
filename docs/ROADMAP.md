@@ -4,7 +4,7 @@
 
 每个小阶段都有退出条件。框架以性能和稳定性优先，所以“做完”必须能被测试、快照或冒烟运行验证。
 
-已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）、`Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas）、`Cis.Interop.ObjC`、CPU 参考渲染器和 Headless 后端，都有测试覆盖。
+已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）、`Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas）、`Cis.Interop.ObjC`、CPU 参考渲染器、Headless 后端和 Metal 渲染器，都有测试覆盖。
 
 ## 阶段一：macOS
 
@@ -31,11 +31,12 @@
 
 **退出条件**：互操作测试覆盖上面列出的每一项；每种 `SceneOp` 在 CPU 渲染器上都有快照测试并通过；只重绘 damage 的结果与整帧重绘逐像素一致；Headless 后端实现 `IPlatform` 和 `IPlatformView`，能驱动完整的出帧流程。
 
-### 1.3 Metal 渲染器
+### 1.3 Metal 渲染器（已完成）
 
 - 离屏渲染与读回，实现全部 `SceneOp`。
 - mask atlas 上传、离屏图层，以及设备和资源的生命周期。
 - 拿不到 drawable 时返回 `Skipped`，把跳过的帧的 damage 并入下一帧。
+- 呈现到窗口（`CAMetalLayer`）的部分留到 1.4：渲染器通过内部的 presenter 接口拿 drawable，1.3 用测试替身验证了跳过和补画。
 
 **退出条件**：1.2 的整套快照在 Metal 上通过，与 CPU 参考的结果在误差范围内一致；记录典型场景的帧时间基线；长时间运行后内存不增长。
 

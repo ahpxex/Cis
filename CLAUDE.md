@@ -26,7 +26,9 @@ dotnet format Cis.slnx --verify-no-changes --severity warn  # 只检查不修改
 CIS_UPDATE_SNAPSHOTS=1 dotnet test tests/Cis.Rendering.Software.Tests  # 接受新的快照基准图
 ```
 
-快照基准图放在测试源文件旁的 `Snapshots/` 目录。不匹配时会在旁边写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张打开查看，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。
+各渲染器共用的参考场景和基准图在 `tests/Cis.Testing`（`ReferenceScenes`、`Snapshots/`），基准图由 CPU 参考渲染器写出；Metal 测试按每个场景测得的误差（平坦区域和边缘分开）与同一批基准图比较，永远不改写它们。其余测试自己的快照放在测试源文件旁的 `Snapshots/` 目录。不匹配时会写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张打开查看，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。
+
+没有 Metal 设备时 Metal 测试会跳过。设置 `CIS_REQUIRE_METAL=1` 让它们改为失败，本机验收时要设上，免得跳过的测试被当成通过。
 
 构建产物统一输出到 `artifacts/`（`UseArtifactsOutput`），已加入 gitignore。
 
@@ -138,10 +140,11 @@ tests/*             各库对应的测试项目
 - **Cis.Platform**：平台接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`PointerEvent`），契约由 Headless 后端的测试验证。
 - **Cis.Interop.ObjC**：msgSend 各类原型、运行时建类、NSString、CFRunLoop source、block。
 - **Cis.Rendering.Software**：实现全部 `SceneOp`，每类操作都有快照测试；只重绘 damage 与整帧重绘逐字节一致；稳定状态下每帧零分配。
+- **Cis.Rendering.Metal**：实现全部 `SceneOp`（实例化的统一着色器，图层按嵌套层级打包进共享页面），离屏渲染与读回，跳过的帧的 damage 并入下一帧，设备丢失后可重建；参考快照在误差范围内通过，只重绘 damage 与整帧重绘逐字节一致，稳定状态下零托管分配、显存不增长，帧时间基线记录在 `FrameTests`。
 - **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程。
 
-尚未开始或只是空项目：Metal 渲染器（目前只有 `MetalNative.cs` 里的结构体和枚举）、Text、macOS 后端、UI、Gallery。
+尚未开始或只是空项目：Text、macOS 后端、UI、Gallery。
 
-路线图进度：1.1、1.2 已完成，下一步是 1.3。
+路线图进度：1.1、1.2、1.3 已完成，下一步是 1.4。
 
-计划的验证方式：Metal 离屏渲染后读回，与 CPU 渲染器共用同一套快照基准图，在误差范围内比较；Gallery 加一个 `--smoke` 参数，渲染若干帧后自动退出。不要在前台运行会阻塞的 `[NSApp run]`。
+计划的验证方式：Gallery 加一个 `--smoke` 参数，渲染若干帧后自动退出。不要在前台运行会阻塞的 `[NSApp run]`。
