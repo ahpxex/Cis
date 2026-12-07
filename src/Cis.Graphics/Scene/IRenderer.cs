@@ -1,12 +1,52 @@
 namespace Cis.Graphics;
 
+/// <summary>The outcome of <see cref="IRenderer.Render"/>.</summary>
+public enum RenderResult
+{
+    /// <summary>The scene was drawn and handed to the display (or the offscreen target).</summary>
+    Presented,
+
+    /// <summary>
+    /// Nothing was drawn this time, e.g. no drawable was available or the target is hidden. The renderer stays
+    /// usable; the caller renders a new scene next frame.
+    /// </summary>
+    Skipped,
+
+    /// <summary>
+    /// The GPU device was lost (driver reset or update, GPU removed). The renderer is unusable: dispose it and create
+    /// a new one, falling back to the CPU renderer if no GPU renderer can be created.
+    /// </summary>
+    DeviceLost,
+}
+
 /// <summary>Draws scenes onto one render target (a window surface or an offscreen image).</summary>
+/// <remarks>
+/// <para>
+/// Threading: Cis renders on a dedicated render thread, so the UI thread can lay out and record the next frame
+/// while the current one is drawn. A renderer instance is confined to the thread that calls it and never touches
+/// UI state (signals, elements); everything it reads from a <see cref="Scene"/> is immutable. A renderer does not
+/// keep the scene after <see cref="Render"/> returns.
+/// </para>
+/// <para>
+/// Resources: renderers cache what they upload (glyph and path masks, bitmaps) keyed by the identity of immutable
+/// objects, and keep those caches within a memory budget, evicting least recently used entries.
+/// </para>
+/// <para>
+/// Failures: conditions of the GPU or the display are reported through <see cref="RenderResult"/>, never as
+/// exceptions. An exception from <see cref="Render"/> means a bug; the renderer must then be disposed.
+/// </para>
+/// </remarks>
 public interface IRenderer : IDisposable
 {
     /// <summary>
     /// Renders <paramref name="scene"/>. <paramref name="size"/> is the target size in logical units and
     /// <paramref name="scale"/> the number of device pixels per logical unit.
     /// </summary>
-    /// <returns>False if the frame was skipped (e.g. no drawable was available); the caller should retry next frame.</returns>
-    bool Render(Scene scene, Size size, float scale);
+    /// <param name="damage">
+    /// The region, in logical units, that may differ from the previous scene given to this renderer; null when
+    /// unknown or when everything changed. It is a hint: a renderer may always redraw more. A renderer that redraws
+    /// only the damage must itself account for frames it did not present (add their damage to the next frame) and
+    /// redraw everything after a change of size, scale or device.
+    /// </param>
+    RenderResult Render(Scene scene, Size size, float scale, Rect? damage);
 }
