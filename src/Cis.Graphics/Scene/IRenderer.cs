@@ -32,6 +32,11 @@ public enum RenderResult
 /// objects, and keep those caches within a memory budget, evicting least recently used entries.
 /// </para>
 /// <para>
+/// Bounds: the bounds recorded in display lists, opacity groups and damage are geometric. Anti-aliasing puts ink up
+/// to one device pixel outside them, so before sizing an offscreen layer or limiting drawing to damage, a renderer
+/// snaps the region outward to whole device pixels and pads it by one pixel.
+/// </para>
+/// <para>
 /// Failures: conditions of the GPU or the display are reported through <see cref="RenderResult"/>, never as
 /// exceptions. An exception from <see cref="Render"/> means a bug; the renderer must then be disposed.
 /// </para>

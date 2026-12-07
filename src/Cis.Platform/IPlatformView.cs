@@ -39,11 +39,14 @@ public interface IViewHandler
 
     /// <summary>
     /// Produces a frame: fill <paramref name="target"/> (e.g. with <see cref="DrawingContext.FinishScene"/>) and
-    /// return the damaged region in logical units, or null if everything may have changed.
+    /// return the region, in logical units, that changed since the previous frame this handler produced, or null if
+    /// everything may have changed.
     /// </summary>
     /// <remarks>
     /// The platform renders the scene on its render thread after this returns. It owns the scenes and never passes
     /// one that is still being rendered, so the handler may fill <paramref name="target"/> freely and must not keep it.
+    /// If the platform drops a produced scene without handing it to the renderer (e.g. a newer one replaced it), it
+    /// merges that scene's damage into the next one it renders.
     /// </remarks>
     Rect? OnFrame(Scene target, in FrameTiming timing);
 
