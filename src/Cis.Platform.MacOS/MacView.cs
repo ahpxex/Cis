@@ -42,6 +42,7 @@ internal sealed class MacView : IPlatformView
     private bool _frameRequested;
     private bool _visible = true;
     private bool _focused;
+    private bool _reportedVisible = true;
     private bool _liveResize;
     private bool _presentsWithTransaction;
     private bool _producing;
@@ -95,7 +96,7 @@ internal sealed class MacView : IPlatformView
         // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
         _frameRequested = true;
         _ready = true;
-        platform.Dispatcher.Post(SyncFocus);
+        platform.Dispatcher.Post(SyncState);
     }
 
     public ViewMetrics Metrics => _metrics;
@@ -358,8 +359,15 @@ internal sealed class MacView : IPlatformView
     internal void OnOcclusionChanged()
     {
         if (_closed) return;
-        _visible = (Msg.Send(_window, Sel.Get("occlusionState")) & NS.WindowOcclusionStateVisible) != 0;
-        UpdateDisplayLink();
+        var visible = (Msg.Send(_window, Sel.Get("occlusionState")) & NS.WindowOcclusionStateVisible) != 0;
+        if (visible != _visible)
+        {
+            // Hidden: the display link pauses, so a pending request waits until the window shows again.
+            _visible = visible;
+            UpdateDisplayLink();
+        }
+        // Before CreateView returned the handler hears nothing; SyncState catches it up.
+        if (_ready) ReportVisibility();
     }
 
     internal void OnKeyWindowChanged(bool isKey)
@@ -371,9 +379,18 @@ internal sealed class MacView : IPlatformView
     }
 
     /// <summary>Reports the focus the window got while the view was being created, once the handler may hear about it.</summary>
-    private void SyncFocus()
+    /// <summary>Tells the handler, once CreateView returned, the focus and visibility the window opened with.</summary>
+    private void SyncState()
     {
         if (!_closed) SetFocused(Msg.SendBool(_window, Sel.Get("isKeyWindow")));
+        ReportVisibility();
+    }
+
+    private void ReportVisibility()
+    {
+        if (_closed || _visible == _reportedVisible) return;
+        _reportedVisible = _visible;
+        _handler.OnVisibilityChanged(_visible);
     }
 
     private void SetFocused(bool focused)

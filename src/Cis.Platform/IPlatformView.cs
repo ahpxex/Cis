@@ -77,6 +77,14 @@ public interface IViewHandler
     void OnFocusChanged(bool focused);
 
     /// <summary>
+    /// The view became hidden or visible again. Hidden means nothing of it can be seen: on desktop, a window fully
+    /// covered, minimized, on another desktop, or on a display that is off. A view starts visible. While it is hidden
+    /// no frames are produced: a frame requested meanwhile is produced once it shows again. Pause work whose only
+    /// purpose is what the view shows, such as animations or video.
+    /// </summary>
+    void OnVisibilityChanged(bool visible);
+
+    /// <summary>
     /// Produces a frame: fill <paramref name="target"/> (e.g. with <see cref="DrawingContext.FinishScene"/>) and
     /// return the region, in logical units, that changed since the previous frame this handler produced, or null if
     /// everything may have changed.

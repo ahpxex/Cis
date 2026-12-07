@@ -163,6 +163,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     {
     }
 
+    public void OnVisibilityChanged(bool visible)
+    {
+    }
+
     public void OnMetricsChanged(in ViewMetrics metrics)
     {
     }

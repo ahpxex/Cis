@@ -40,6 +40,8 @@ public class HeadlessTests
 
         public void OnFocusChanged(bool focused) => Calls.Add($"focus {focused}");
 
+        public void OnVisibilityChanged(bool visible) => Calls.Add($"visible {visible}");
+
         public Rect? OnFrame(Scene target, in FrameTiming timing)
         {
             Calls.Add("frame");
@@ -211,6 +213,23 @@ public class HeadlessTests
         view.SendScroll(new ScrollEvent(new Point(1, 1), new System.Numerics.Vector2(0, 3), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, TimeSpan.Zero));
         view.SendGesture(new GestureEvent(GestureKind.Magnify, new Point(1, 1), 0.1f, GesturePhase.Began, KeyModifiers.None, TimeSpan.Zero));
         Assert.Equal(["focus True", "key Down Q", "key Up Unidentified", "focus False", "focus True", "scroll 3", "gesture Magnify"], handler.Calls);
+    }
+
+    [Fact]
+    public void A_hidden_view_produces_no_frames_and_shows_the_one_requested_meanwhile_once_visible()
+    {
+        var (platform, view, handler) = Open();
+        Assert.True(view.IsVisible);
+        Assert.Equal(1, platform.RenderFrames());
+        view.SetVisible(false);
+        view.SetVisible(false);
+        view.RequestFrame();
+        Assert.Equal(0, platform.RenderFrames());
+        Assert.True(view.IsFrameRequested);
+        view.SetVisible(true);
+        Assert.Equal(1, platform.RenderFrames());
+        Assert.Equal(0, platform.RenderFrames());
+        Assert.Equal(["frame", "visible False", "visible True", "frame"], handler.Calls);
     }
 
     [Fact]

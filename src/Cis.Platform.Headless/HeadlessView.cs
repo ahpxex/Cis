@@ -48,6 +48,9 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>Whether the view has keyboard focus. A new view starts without it; give it with <see cref="SetFocus"/>.</summary>
     public bool IsFocused { get; private set; }
 
+    /// <summary>Whether the view can be seen. A new view starts visible; hide it with <see cref="SetVisible"/>.</summary>
+    public bool IsVisible { get; private set; } = true;
+
     /// <summary>The damage the handler reported for the last frame (null: everything).</summary>
     public Rect? LastDamage { get; private set; }
 
@@ -65,14 +68,14 @@ public sealed class HeadlessView : IPlatformView
     }
 
     /// <summary>
-    /// Produces a frame if one was requested and the app is in the foreground: the handler fills a scene, which is
-    /// rendered right away. The request is cleared first, so the handler can request the next frame (an animation)
-    /// while producing this one.
+    /// Produces a frame if one was requested, the view is visible and the app is in the foreground: the handler fills a
+    /// scene, which is rendered right away. The request is cleared first, so the handler can request the next frame
+    /// (an animation) while producing this one.
     /// </summary>
     /// <returns>Whether a frame was produced.</returns>
     public bool RenderFrame()
     {
-        if (IsClosed || !IsFrameRequested || _platform.IsSuspended) return false;
+        if (IsClosed || !IsFrameRequested || !IsVisible || _platform.IsSuspended) return false;
         IsFrameRequested = false;
         var scene = _scenes[_nextScene];
         _nextScene ^= 1;
@@ -142,6 +145,18 @@ public sealed class HeadlessView : IPlatformView
         if (focused == IsFocused) return;
         IsFocused = focused;
         _handler.OnFocusChanged(focused);
+    }
+
+    /// <summary>
+    /// Simulates the view being covered, minimized or uncovered. Frames requested while it is hidden are produced once
+    /// it is visible again.
+    /// </summary>
+    public void SetVisible(bool visible)
+    {
+        ThrowIfClosed();
+        if (visible == IsVisible) return;
+        IsVisible = visible;
+        _handler.OnVisibilityChanged(visible);
     }
 
     /// <summary>

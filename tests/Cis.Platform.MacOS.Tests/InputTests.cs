@@ -229,6 +229,10 @@ public unsafe partial class InputTests
         {
         }
 
+        public void OnVisibilityChanged(bool visible)
+        {
+        }
+
         public Rect? OnFrame(Scene target, in FrameTiming timing) => null;
 
         public bool OnCloseRequested() => true;
