@@ -12,35 +12,60 @@ public readonly record struct MaskEntry(int Page, PixelRect Rect, int OffsetX, i
     public bool IsEmpty => Rect.IsEmpty;
 }
 
-/// <summary>A mask too large for an atlas page: rasterized for one draw and not cached.</summary>
-public sealed class StandaloneMask(int width, int height, byte[] pixels, int offsetX, int offsetY)
+/// <summary>
+/// A coverage mask outside the atlas, borrowed from <see cref="MaskCache"/>'s reusable buffer: valid until the next
+/// call to <see cref="MaskCache.TryRasterizeLarge"/> or <see cref="MaskCache.RasterizeClipped"/>. Its top-left pixel
+/// goes at (<see cref="OffsetX"/>, <see cref="OffsetY"/>) relative to the integer device origin it was rasterized for.
+/// </summary>
+public readonly ref struct MaskImage(ReadOnlySpan<byte> pixels, int width, int height, int offsetX, int offsetY)
 {
+    /// <summary>Row-major coverage, <see cref="Width"/> bytes per row.</summary>
+    public ReadOnlySpan<byte> Pixels { get; } = pixels;
+
     public int Width { get; } = width;
     public int Height { get; } = height;
-    public byte[] Pixels { get; } = pixels;
     public int OffsetX { get; } = offsetX;
     public int OffsetY { get; } = offsetY;
+    public bool IsEmpty => Width <= 0 || Height <= 0;
 }
+
+/// <summary>
+/// Identifies the mask of a path drawn under a device transform whose translation is reduced to its fractional part
+/// (see <see cref="MaskCache.SplitTranslation"/>), so moving a path by whole pixels reuses its mask.
+/// </summary>
+public readonly record struct PathMaskKey(Path Path, Matrix3x2 Transform, StrokeStyle? Stroke);
 
 /// <summary>
 /// Rasterizes glyphs and paths on demand into a <see cref="MaskAtlas"/> and remembers where each one went.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Glyphs are keyed by typeface instance, glyph, device pixel size and a quarter-pixel horizontal phase, so
-/// text keeps sub-pixel positioning without re-rasterizing per frame. Paths are keyed by identity plus the
-/// linear part of the device transform and its fractional translation.
+/// text keeps sub-pixel positioning without re-rasterizing per frame. Paths are keyed by <see cref="PathMaskKey"/>.
+/// </para>
+/// <para>
+/// Paths too large for an atlas page take one of two routes. Up to <see cref="MaxLargeMaskSide"/> pixels per side,
+/// <see cref="TryRasterizeLarge"/> produces the whole mask once; the renderer uploads it and keeps the texture in an
+/// <see cref="LruCache{TKey, TValue}"/> under its <see cref="PathMaskKey"/>, so the CPU keeps no copy. Larger paths
+/// are rasterized every draw by <see cref="RasterizeClipped"/>, limited to the visible pixels. Both reuse one buffer,
+/// so they allocate only when a mask is larger than any before it.
+/// </para>
 /// </remarks>
 public sealed class MaskCache
 {
     /// <summary>Number of horizontal sub-pixel phases glyphs are rasterized at.</summary>
     public const int SubpixelBins = 4;
 
+    /// <summary>Largest side, in device pixels, of a path mask that is rasterized whole for caching.</summary>
+    public const int MaxLargeMaskSide = 4096;
+
     private const float Tolerance = 0.1f;
 
     private readonly Dictionary<GlyphKey, MaskEntry> _glyphs = [];
-    private readonly Dictionary<PathKey, MaskEntry> _paths = [];
+    private readonly Dictionary<PathMaskKey, MaskEntry> _paths = [];
     private readonly CoverageRasterizer _rasterizer = new();
     private byte[] _scratch = new byte[64 * 64];
+    private byte[] _largeScratch = [];
     private int _generation;
 
     public MaskCache(MaskAtlas atlas)
@@ -74,15 +99,30 @@ public sealed class MaskCache
     }
 
     /// <summary>
-    /// Gets the mask of a filled (or, with <paramref name="stroke"/>, stroked) path under <paramref name="transform"/>,
-    /// whose translation must already be reduced to its fractional part.
+    /// Splits <paramref name="deviceTransform"/> into whole-pixel offsets and the remaining transform, whose
+    /// translation lies in [0, 1). Mask keys use the remainder; the offsets position the mask when drawing.
     /// </summary>
-    public bool TryGetPath(Path path, Matrix3x2 transform, StrokeStyle? stroke, out MaskEntry entry)
+    public static Matrix3x2 SplitTranslation(Matrix3x2 deviceTransform, out int offsetX, out int offsetY)
+    {
+        var fx = MathF.Floor(deviceTransform.M31);
+        var fy = MathF.Floor(deviceTransform.M32);
+        offsetX = (int)fx;
+        offsetY = (int)fy;
+        deviceTransform.M31 -= fx;
+        deviceTransform.M32 -= fy;
+        return deviceTransform;
+    }
+
+    /// <summary>
+    /// Gets the atlas mask of a filled (or, with a stroke, stroked) path. The key's transform must already have its
+    /// translation reduced to the fractional part (see <see cref="SplitTranslation"/>).
+    /// </summary>
+    /// <returns>False if the atlas is full: flush pending draws, reset the atlas and retry.</returns>
+    public bool TryGetPath(PathMaskKey key, out MaskEntry entry)
     {
         SyncGeneration();
-        var key = new PathKey(path, transform, stroke);
         if (_paths.TryGetValue(key, out entry)) return true;
-        var polygons = BuildPathPolygons(path, transform, stroke, out var rule);
+        var polygons = BuildPathPolygons(key.Path, key.Transform, key.Stroke, out var rule);
         if (!TryRasterizeToAtlas(polygons, rule, out entry)) return false;
         _paths[key] = entry;
         return true;
@@ -96,19 +136,53 @@ public sealed class MaskCache
         return b.Width + 4 < Atlas.PageSize && b.Height + 4 < Atlas.PageSize;
     }
 
-    /// <summary>Rasterizes a path into a one-off mask, restricted to <paramref name="clip"/> (device pixels).</summary>
-    public StandaloneMask? RasterizeStandalone(Path path, Matrix3x2 transform, StrokeStyle? stroke, PixelRect clip)
+    /// <summary>
+    /// Rasterizes the whole mask of a path too large for the atlas, for the renderer to upload and cache under
+    /// <paramref name="key"/> (whose translation is fractional, see <see cref="SplitTranslation"/>).
+    /// </summary>
+    /// <returns>
+    /// False when the mask would exceed <see cref="MaxLargeMaskSide"/> on either side; use
+    /// <see cref="RasterizeClipped"/> instead.
+    /// </returns>
+    public bool TryRasterizeLarge(PathMaskKey key, out MaskImage image)
     {
-        var polygons = BuildPathPolygons(path, transform, stroke, out var rule);
-        var bounds = Bounds(polygons);
-        if (bounds is not { } b) return null;
+        var polygons = BuildPathPolygons(key.Path, key.Transform, key.Stroke, out var rule);
+        if (Bounds(polygons) is not { } b)
+        {
+            image = default;
+            return true;
+        }
+        int x0 = (int)MathF.Floor(b.Left), y0 = (int)MathF.Floor(b.Top);
+        int w = (int)MathF.Ceiling(b.Right) - x0, h = (int)MathF.Ceiling(b.Bottom) - y0;
+        if (w > MaxLargeMaskSide || h > MaxLargeMaskSide)
+        {
+            image = default;
+            return false;
+        }
+        image = RasterizeLargeRegion(polygons, rule, x0, y0, w, h);
+        return true;
+    }
+
+    /// <summary>
+    /// Rasterizes only the part of a path that falls inside <paramref name="clip"/> (device pixels), for paths too
+    /// large to cache. <paramref name="deviceTransform"/> is the full transform, translation included.
+    /// </summary>
+    public MaskImage RasterizeClipped(Path path, Matrix3x2 deviceTransform, StrokeStyle? stroke, PixelRect clip)
+    {
+        var polygons = BuildPathPolygons(path, deviceTransform, stroke, out var rule);
+        if (Bounds(polygons) is not { } b) return default;
         int x0 = Math.Max(clip.X, (int)MathF.Floor(b.Left)), y0 = Math.Max(clip.Y, (int)MathF.Floor(b.Top));
         int x1 = Math.Min(clip.Right, (int)MathF.Ceiling(b.Right)), y1 = Math.Min(clip.Bottom, (int)MathF.Ceiling(b.Bottom));
-        if (x1 <= x0 || y1 <= y0) return null;
-        int w = x1 - x0, h = y1 - y0;
-        var pixels = new byte[w * h];
+        return x1 <= x0 || y1 <= y0 ? default : RasterizeLargeRegion(polygons, rule, x0, y0, x1 - x0, y1 - y0);
+    }
+
+    private MaskImage RasterizeLargeRegion(List<Polyline> polygons, FillRule rule, int x0, int y0, int w, int h)
+    {
+        var size = w * h;
+        if (_largeScratch.Length < size) _largeScratch = new byte[size];
+        var pixels = _largeScratch.AsSpan(0, size);
         Rasterize(polygons, x0, y0, w, h, rule, pixels);
-        return new StandaloneMask(w, h, pixels, x0, y0);
+        return new MaskImage(pixels, w, h, x0, y0);
     }
 
     private static List<Polyline> BuildPathPolygons(Path path, Matrix3x2 transform, StrokeStyle? stroke, out FillRule rule)
@@ -201,5 +275,4 @@ public sealed class MaskCache
 
     private readonly record struct GlyphKey(int Face, ushort Glyph, float PixelSize, int Bin);
 
-    private readonly record struct PathKey(Path Path, Matrix3x2 Transform, StrokeStyle? Stroke);
 }
