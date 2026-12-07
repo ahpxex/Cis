@@ -12,6 +12,7 @@
     <InternalsVisibleTo Include="Cis.Rendering.Metal" />
     <InternalsVisibleTo Include="Cis.Platform.MacOS" />
     <InternalsVisibleTo Include="Cis.Rendering.Metal.Tests" />
+    <InternalsVisibleTo Include="Cis.Interop.ObjC.Tests" />
   </ItemGroup>
 
 </Project>
