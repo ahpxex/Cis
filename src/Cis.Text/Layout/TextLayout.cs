@@ -23,7 +23,8 @@ namespace Cis.Text;
 /// again at another width; the shaper and the bidi algorithm's buffers are shared by the layouts of a thread.
 /// <see cref="Draw"/> makes a <see cref="GlyphRun"/> for a run the first time it draws it after the lines are laid
 /// out, and keeps it (a scene holds glyph runs for its render thread), so drawing an unchanged layout again allocates
-/// nothing. Not thread-safe: one thread at a time uses a layout.
+/// nothing; a run whose glyphs come out the same when the lines are broken again (at a width that moves no break, or
+/// in another alignment) keeps its glyph run too. Not thread-safe: one thread at a time uses a layout.
 /// </para>
 /// <para>
 /// Spaces at the end of a line hang: they don't count toward its width or its alignment, and extend past its text in
@@ -81,6 +82,10 @@ public sealed class TextLayout
     private int[] _glyphClusters = [];
     private int _glyphCount;
     private GlyphRun?[] _glyphRuns = [];
+    // The glyph runs drawn before the lines were last broken, by their runs' starts, for runs that come out the same.
+    private int[] _drawnStarts = [];
+    private GlyphRun[] _drawnRuns = [];
+    private int _drawnCount;
     private float _width;
     private float _height;
 
@@ -242,7 +247,7 @@ public sealed class TextLayout
 
     /// <summary>
     /// Draws the text with its top left corner at <paramref name="origin"/>. The glyph runs are made on the first draw
-    /// after a change and kept.
+    /// after a change (or kept from before it, for runs it left the same) and kept.
     /// </summary>
     public void Draw(DrawingContext context, Point origin, Brush brush)
     {
@@ -255,7 +260,7 @@ public sealed class TextLayout
             {
                 var run = _runs[r];
                 if (run.Typeface is null || run.GlyphCount == 0) continue;
-                var glyphRun = _glyphRuns[r] ??= new GlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
+                var glyphRun = _glyphRuns[r] ??= DrawnRun(run) ?? new GlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
                 context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline), brush);
             }
         }
@@ -514,6 +519,7 @@ public sealed class TextLayout
         var n = _text.Length;
         Grow(ref _work, n);
         _advances.AsSpan(0, n).CopyTo(_work);
+        KeepDrawnRuns();
         _lineCount = 0;
         _runCount = 0;
         _glyphCount = 0;
@@ -537,6 +543,44 @@ public sealed class TextLayout
         Align();
         Grow(ref _glyphRuns, _runCount);
         _glyphRuns.AsSpan(0, _runCount).Clear();
+    }
+
+    /// <summary>
+    /// Keeps the glyph runs drawn since the lines were last broken, so that runs the new lines have unchanged (all of
+    /// them when no line's text changes, as for most widths a resizing window passes through, or when only the
+    /// alignment does) draw with them rather than new ones. Lines broken again before being drawn keep those drawn
+    /// before.
+    /// </summary>
+    private void KeepDrawnRuns()
+    {
+        var drawn = 0;
+        for (var r = 0; r < _runCount; r++)
+        {
+            if (_glyphRuns[r] is not null) drawn++;
+        }
+        if (drawn == 0) return;
+        Grow(ref _drawnStarts, drawn);
+        Grow(ref _drawnRuns, drawn);
+        _drawnRuns.AsSpan(drawn).Clear();
+        _drawnCount = 0;
+        for (var r = 0; r < _runCount; r++)
+        {
+            if (_glyphRuns[r] is not { } glyphRun) continue;
+            // Runs that draw glyphs hold text, and runs don't overlap, so their starts differ.
+            _drawnStarts[_drawnCount] = _runs[r].Start;
+            _drawnRuns[_drawnCount++] = glyphRun;
+        }
+        _drawnStarts.AsSpan(0, _drawnCount).Sort(_drawnRuns.AsSpan(0, _drawnCount));
+    }
+
+    /// <summary>The glyph run drawn before for the text <paramref name="run"/> holds, if its glyphs are the same.</summary>
+    private GlyphRun? DrawnRun(in TextLayoutRun run)
+    {
+        var i = _drawnStarts.AsSpan(0, _drawnCount).BinarySearch(run.Start);
+        if (i < 0) return null;
+        var drawn = _drawnRuns[i];
+        return ReferenceEquals(drawn.Typeface, run.Typeface) && drawn.FontSize == run.FontSize &&
+            drawn.Glyphs.SequenceEqual(_glyphs.AsSpan(run.GlyphStart, run.GlyphCount)) ? drawn : null;
     }
 
     /// <summary>

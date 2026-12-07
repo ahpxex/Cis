@@ -528,6 +528,51 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void Breaking_again_keeps_the_glyph_runs_of_runs_it_leaves_the_same_and_draws_as_a_fresh_layout()
+    {
+        var text = "Mixed \u6C49\u5B57\u6392\u7248 and \u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \U0001F600\U0001F44D\U0001F3FD!\tabc \u05D0\u05D1\u05D2 supercalifragilistic\nAVATAR office";
+        var layout = Layout(text, 90);
+        var context = new DrawingContext();
+        var scene = new Scene();
+        void BreakAndDraw(float width, TextAlignment alignment)
+        {
+            layout.MaxWidth = width;
+            layout.Alignment = alignment;
+            layout.Draw(context, new Point(5, 5), Colors.Black);
+            context.FinishScene(scene, Colors.White);
+        }
+
+        BreakAndDraw(90, TextAlignment.Start);
+        var lines = LineTexts(layout);
+        BreakAndDraw(91, TextAlignment.Start);
+        Assert.Equal(lines, LineTexts(layout));
+        // Each attempt breaks the lines again before drawing them, at widths that move no break and in other
+        // alignments, so making the glyph runs again would allocate in every one.
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            BreakAndDraw(90, TextAlignment.Start);
+            BreakAndDraw(91, TextAlignment.Start);
+            BreakAndDraw(91, TextAlignment.Center);
+            BreakAndDraw(90, TextAlignment.End);
+        }));
+
+        // Where the lines do change, the text draws as a layout that was never drawn at another width.
+        foreach (var width in (ReadOnlySpan<float>)[37, 200, 90, float.PositiveInfinity, 64, 91])
+        {
+            BreakAndDraw(width, TextAlignment.Center);
+            Assert.Equal(Render(Layout(text, width, alignment: TextAlignment.Center)), Render(layout));
+        }
+
+        static byte[] Render(TextLayout layout)
+        {
+            using var renderer = new SoftwareRenderer();
+            var scene = TestScenes.Record(context => layout.Draw(context, new Point(5, 5), Colors.Black), Colors.White);
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(260, 640), 1, null));
+            return renderer.Pixels.ToArray();
+        }
+    }
+
+    [Fact]
     public void Paragraphs_draw_as_laid_out()
     {
         const int Width = 320, Height = 240;
