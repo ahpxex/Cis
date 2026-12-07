@@ -78,6 +78,8 @@ internal sealed class MacView : IPlatformView
         Msg.SendVoid(_view, Sel.Get("setWantsLayer:"), true);
         Msg.SendVoid(_window, Sel.Get("setContentView:"), _view);
         Msg.SendVoid(_window, Sel.Get("setDelegate:"), _view);
+        // Keys go to the first responder, which is the window itself until something takes it.
+        Msg.SendBool(_window, Sel.Get("makeFirstResponder:"), _view);
 
         _metrics = ReadMetrics();
         SetContentsScale(_metrics.Scale);
