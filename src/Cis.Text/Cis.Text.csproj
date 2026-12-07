@@ -15,4 +15,10 @@
     <InternalsVisibleTo Include="Cis.Text.Tests" />
   </ItemGroup>
 
+  <!-- The character tables derive from the Unicode Character Database, whose licence must travel with copies of the
+       data: when this library joins the Cis package, pack Unicode/UNICODE-LICENSE with it. -->
+  <ItemGroup>
+    <None Include="Unicode/UNICODE-LICENSE" />
+  </ItemGroup>
+
 </Project>
