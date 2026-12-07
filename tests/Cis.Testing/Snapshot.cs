@@ -76,7 +76,7 @@ public static class Snapshot
         else
         {
             var expected = PixelFormats.StraightRgbaToPremultipliedBgra(baseRgba);
-            var result = Compare(premultipliedBgra, expected, baseRgba, width, height, new SnapshotTolerance(tolerance, tolerance));
+            var result = Compare(premultipliedBgra, expected, baseRgba, width, height, new SnapshotTolerance(tolerance, tolerance), classify: false);
             diff = result.Diff;
             if (result.Mismatched > 0)
                 failure = $"Snapshot '{name}': {result.Mismatched} pixels differ by more than {tolerance} (largest difference {result.Worst}).";
@@ -102,7 +102,8 @@ public static class Snapshot
     /// <summary>
     /// Compares an image from a renderer other than the reference with the reference's baseline at
     /// <paramref name="baselinePath"/>, within <paramref name="tolerance"/>. Never writes baselines: on failure it
-    /// writes <c>name.actual.png</c> and <c>name.diff.png</c> into <paramref name="outputDirectory"/>.
+    /// writes <c>name.actual.png</c> and <c>name.diff.png</c> into <paramref name="outputDirectory"/>, and when it
+    /// passes it deletes them.
     /// </summary>
     /// <returns>The largest differences found in flat regions and at edges, for calibrating tolerances.</returns>
     public static (int Flat, int Edge) MatchReference(
@@ -111,9 +112,9 @@ public static class Snapshot
         int height,
         string baselinePath,
         string outputDirectory,
+        string name,
         SnapshotTolerance tolerance)
     {
-        var name = System.IO.Path.GetFileNameWithoutExtension(baselinePath);
         var actualPath = System.IO.Path.Combine(outputDirectory, name + ".actual.png");
         var diffPath = System.IO.Path.Combine(outputDirectory, name + ".diff.png");
         if (!File.Exists(baselinePath)) throw new SnapshotMismatchException($"No baseline at {baselinePath}.");
@@ -125,7 +126,7 @@ public static class Snapshot
             throw new SnapshotMismatchException($"'{name}' is {width}x{height} but its baseline is {baseWidth}x{baseHeight}. See {actualPath}.");
         }
         var expected = PixelFormats.StraightRgbaToPremultipliedBgra(baseRgba);
-        var result = Compare(premultipliedBgra, expected, baseRgba, width, height, tolerance);
+        var result = Compare(premultipliedBgra, expected, baseRgba, width, height, tolerance, classify: true);
         if (result.Mismatched == 0)
         {
             File.Delete(actualPath);
@@ -142,7 +143,7 @@ public static class Snapshot
     private readonly record struct Comparison(int Mismatched, int Worst, int WorstFlat, int WorstEdge, byte[] Diff);
 
     private static Comparison Compare(
-        ReadOnlySpan<byte> actual, byte[] expected, byte[] baseRgba, int width, int height, SnapshotTolerance tolerance)
+        ReadOnlySpan<byte> actual, byte[] expected, byte[] baseRgba, int width, int height, SnapshotTolerance tolerance, bool classify)
     {
         var diff = new byte[width * height * 4];
         int mismatched = 0, worstFlat = 0, worstEdge = 0;
@@ -150,7 +151,7 @@ public static class Snapshot
         {
             var delta = 0;
             for (var c = 0; c < 4; c++) delta = Math.Max(delta, Math.Abs(actual[i * 4 + c] - expected[i * 4 + c]));
-            var edge = tolerance.Edge != tolerance.Flat && IsEdge(expected, width, height, i % width, i / width);
+            var edge = classify && IsEdge(expected, width, height, i % width, i / width);
             if (edge) worstEdge = Math.Max(worstEdge, delta);
             else worstFlat = Math.Max(worstFlat, delta);
             if (delta > (edge ? tolerance.Edge : tolerance.Flat))
