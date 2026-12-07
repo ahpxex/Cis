@@ -19,6 +19,26 @@ public static class Reactive
         rt.FlushIfIdle();
     }
 
+    /// <summary>
+    /// Applies several writes as one transaction, passing <paramref name="state"/> to <paramref name="action"/> so a
+    /// static lambda can do the work without allocating a closure (as input dispatch does for every event).
+    /// </summary>
+    public static void Batch<TState>(TState state, Action<TState> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var rt = ReactiveRuntime.Current;
+        rt.BatchDepth++;
+        try
+        {
+            action(state);
+        }
+        finally
+        {
+            rt.BatchDepth--;
+        }
+        rt.FlushIfIdle();
+    }
+
     /// <summary>Evaluates <paramref name="func"/> without subscribing the running computation to what it reads.</summary>
     public static T Untracked<T>(Func<T> func)
     {

@@ -89,6 +89,28 @@ public class ReactiveTests
     }
 
     [Fact]
+    public void Batch_with_state_defers_effects_and_allocates_nothing()
+    {
+        var a = new Signal<int>(0);
+        var b = new Signal<int>(0);
+        var runs = 0;
+        using var e = new Effect(() =>
+        {
+            _ = a.Value + b.Value;
+            runs++;
+        });
+        var signals = (a, b);
+        void Write() => Reactive.Reactive.Batch(signals, static s =>
+        {
+            s.a.Value++;
+            s.b.Value++;
+        });
+        Write();
+        Assert.Equal(2, runs);
+        Assert.Equal(0, Allocations.Measure(Write));
+    }
+
+    [Fact]
     public void Untracked_reads_do_not_subscribe()
     {
         var tracked = new Signal<int>(0);
