@@ -13,6 +13,12 @@ namespace Cis.Graphics.Rasterization;
 /// are 8-bit coverage masks from <see cref="CoverageRasterizer"/>, multiplied together as they nest.
 /// </para>
 /// <para>
+/// The space is the specification's, not a choice: CPAL's "Interpolation of Colors" requires gradients to be
+/// interpolated in linear light with premultiplied alpha, and COLR's PaintComposite section requires compositing and
+/// blending to be computed "after applying the inverse transfer function to derive linear-light RGB values".
+/// Browsers composite in sRGB instead, so translucent layers and gradients draw slightly differently there.
+/// </para>
+/// <para>
 /// Not thread-safe: use one instance per thread. Buffers grow to the largest glyph drawn and are reused, so steady
 /// rendering allocates nothing. Nesting beyond <see cref="MaxDepth"/> layers or clips draws nothing for the nested
 /// part.
