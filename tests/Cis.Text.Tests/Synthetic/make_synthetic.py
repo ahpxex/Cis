@@ -31,6 +31,9 @@ Valid fonts (checked against fontTools through the reference data):
                         corner of their outline's bounds, through dupe records (chained and cyclic), mirrored
                         through a flip record, in only one strike, and in forms that cannot be drawn (JPEG data, a
                         corrupt PNG, with and without an outline to fall back on)
+  match-*.ttf           the faces of two families for font matching: "Cis Match", static faces of several weights,
+                        widths and styles, and "Cis Match Variable", a roman with weight, width, optical size and
+                        slant axes (and a named instance) and an italic with a weight axis
 Fonts whose expected results the tests state themselves (fontTools cannot draw or map them):
   cff-arithmetic.otf    the Type 2 arithmetic and storage operators, random, and glyphs using reserved operators
   cff-fontmatrix.otf    a font matrix other than 1/unitsPerEm
@@ -1086,6 +1089,75 @@ def write_sbix():
     font.save(path)
 
 
+MATCH_STATIC = [
+    # (file, style name, weight class, width class, fsSelection style bits, italic angle)
+    ("match-regular.ttf", "Regular", 400, 5, 0, 0),
+    ("match-light.ttf", "Light", 300, 5, 0, 0),
+    ("match-bold.ttf", "Bold", 700, 5, 0, 0),
+    ("match-black.ttf", "Black", 900, 5, 0, 0),
+    ("match-italic.ttf", "Italic", 400, 5, 1, -12),
+    ("match-bold-italic.ttf", "Bold Italic", 700, 5, 1, -12),
+    ("match-condensed.ttf", "Condensed", 400, 3, 0, 0),
+    ("match-expanded.ttf", "Expanded", 400, 7, 0, 0),
+    ("match-medium-oblique.ttf", "Medium Oblique", 500, 5, 0x200, -12),
+    ("match-light-oblique.ttf", "Light Oblique", 300, 5, 0x200, -6),
+]
+
+
+def match_face(family, style, weight, width, selection, italic_angle=0):
+    """A face with a square for A, named and classed as the style asks (in OS/2 and head's macStyle)."""
+    fb = FontBuilder(1000, isTTF=True)
+    fb.setupGlyphOrder([".notdef", "A"])
+    fb.setupCharacterMap({0x41: "A"})
+    fb.setupGlyf({".notdef": square(50, 0, 500), "A": square(100, 0, 600)})
+    fb.setupHorizontalMetrics({".notdef": (600, 50), "A": (800, 100)})
+    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    ps_family = family.replace(" ", "")
+    fb.setupNameTable({"familyName": family, "styleName": style, "typographicFamily": family,
+                       "typographicSubfamily": style, "psName": ps_family + "-" + style.replace(" ", "")})
+    regular = 0x40 if weight == 400 and selection == 0 else 0
+    bold = 0x20 if weight == 700 else 0
+    fb.setupOS2(version=4, usWeightClass=weight, usWidthClass=width, fsSelection=selection | regular | bold,
+                sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    fb.setupHead(macStyle=(1 if bold else 0) | (2 if selection & 1 else 0))
+    fb.setupPost(italicAngle=italic_angle)
+    return fb
+
+
+def add_axes(fb, axes, instances=()):
+    """fvar axes, (tag, minimum, default, maximum), and named instances, (style name, {tag: value})."""
+    from fontTools.ttLib.tables._f_v_a_r import Axis, NamedInstance
+    font = fb.font
+    fvar = newTable("fvar")
+    fvar.axes, fvar.instances = [], []
+    for tag, minimum, default, maximum in axes:
+        axis = Axis()
+        axis.axisTag, axis.minValue, axis.defaultValue, axis.maxValue = tag, minimum, default, maximum
+        axis.axisNameID = font["name"].addMultilingualName({"en": tag}, mac=False)
+        fvar.axes.append(axis)
+    ps_family = font["name"].getDebugName(16).replace(" ", "")
+    for style, coordinates in instances:
+        instance = NamedInstance()
+        instance.subfamilyNameID = font["name"].addMultilingualName({"en": style}, mac=False)
+        instance.postscriptNameID = font["name"].addMultilingualName({"en": ps_family + "-" + style}, mac=False)
+        instance.coordinates = coordinates
+        fvar.instances.append(instance)
+    font["fvar"] = fvar
+
+
+def write_match_fonts():
+    for name, style, weight, width, selection, angle in MATCH_STATIC:
+        fb = match_face("Cis Match", style, weight, width, selection, italic_angle=angle)
+        fb.save(os.path.join(HERE, name))
+    roman = match_face("Cis Match Variable", "Regular", 400, 5, 0)
+    add_axes(roman, [("wght", 200, 400, 800), ("wdth", 75, 100, 125), ("opsz", 8, 12, 48), ("slnt", -12, 0, 0)],
+             [("Bold", {"wght": 700, "wdth": 100, "opsz": 12, "slnt": 0})])
+    roman.save(os.path.join(HERE, "match-variable.ttf"))
+    italic = match_face("Cis Match Variable", "Italic", 400, 5, 1, italic_angle=-10)
+    add_axes(italic, [("wght", 200, 400, 800)])
+    italic.save(os.path.join(HERE, "match-variable-italic.ttf"))
+
+
 def main():
     write_composites()
     write_cff_operators()
@@ -1110,6 +1182,7 @@ def main():
     write_colr_variable()
     write_colr_malformed()
     write_sbix()
+    write_match_fonts()
     for name in sorted(os.listdir(HERE)):
         if name.endswith((".ttf", ".otf", ".ttc")):
             print(f"{name}: {os.path.getsize(os.path.join(HERE, name))} bytes")

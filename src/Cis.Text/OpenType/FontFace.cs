@@ -111,6 +111,8 @@ public sealed class FontFace
         Weight = weight;
         Width = width;
         Style = style;
+        var post = Table("post");
+        ItalicAngle = post.Length >= 8 && float.IsFinite(post.Fixed(4)) ? post.Fixed(4) : 0f;
 
         Axes = VariationAxes.Read(Table("fvar"), Table("avar"), names, out var variationAxes);
         Variations = variationAxes;
@@ -164,6 +166,12 @@ public sealed class FontFace
     public int Width { get; }
 
     public FontStyle Style { get; }
+
+    /// <summary>
+    /// The slant of upright strokes in degrees, counter-clockwise from vertical (<c>post</c>): negative for glyphs that
+    /// lean right, as italics do; 0 when upright or not given.
+    /// </summary>
+    public float ItalicAngle { get; }
 
     /// <summary>Font design units per em.</summary>
     public int UnitsPerEm { get; }
