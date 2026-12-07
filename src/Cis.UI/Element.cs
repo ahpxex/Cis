@@ -690,9 +690,24 @@ public abstract partial class Element : Owner
         {
             if ((element._dirty & Dirty.Measure) != 0) return;
             element._dirty |= Dirty.Measure | Dirty.Arrange;
+            if (element.Parent is { } parent && !parent.SizeDependsOnChildren)
+            {
+                // The parent's size stays the same: arranging it measures the child again (Arrange measures what is
+                // invalidated), and nothing above it is laid out again.
+                parent.InvalidateArrange();
+                return;
+            }
             if (element.Parent is null) element.Window?.RequestFrame();
         }
     }
+
+    /// <summary>
+    /// Whether what the element asks for depends on what its children ask for. An element whose size doesn't (a
+    /// virtualized list of fixed-height rows) answers false: a child measured again is then only arranged again,
+    /// and nothing above the element is laid out again for it.
+    /// </summary>
+    private protected virtual bool SizeDependsOnChildren => true;
+
 
     /// <summary>Arranges the element's children again in the next frame, keeping what it asked for.</summary>
     public void InvalidateArrange()
