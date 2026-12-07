@@ -129,6 +129,16 @@ public class LoadingTests
         Assert.Throws<FileNotFoundException>(() => FontFile.LoadFace("/no/such/font.ttf", "Any", mapped: true));
     }
 
+    [Fact]
+    public void A_bitmap_only_font_is_rejected_as_one()
+    {
+        // Apple's bitmap-only fonts name their header bhed; the reader draws no embedded bitmaps.
+        var font = File.ReadAllBytes(System.IO.Path.Combine(SyntheticTests.Directory, "composites.ttf"));
+        ReferenceTests.RenameTable(font, "head", "bhed");
+        var error = Assert.Throws<InvalidFontException>(() => FontFile.Load(font));
+        Assert.Equal("The font has only embedded bitmaps (bhed), which are not supported.", error.Message);
+    }
+
     private static int FaceOffset(byte[] collection, int face) => (int)BinaryPrimitives.ReadUInt32BigEndian(collection.AsSpan(12 + (4 * face)));
 
     /// <summary>Where the table directory record of <paramref name="tag"/> is, for the face at <paramref name="face"/>.</summary>

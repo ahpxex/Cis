@@ -83,6 +83,9 @@ public sealed class FontFace
         Index = index;
         _tables = ReadTableDirectory(file, offset);
 
+        // Apple bitmap-only fonts carry their header as bhed, so that readers without bitmap support skip them.
+        if (!_tables.ContainsKey(Tags.Make("head")) && _tables.ContainsKey(Tags.Make("bhed")))
+            InvalidFontException.Throw("The font has only embedded bitmaps (bhed), which are not supported.");
         var head = Required("head");
         if (head.Length < 54) InvalidFontException.Throw("The head table is too short.");
         UnitsPerEm = head.U16(18);
