@@ -14,7 +14,7 @@ obj/
 # OS
 .DS_Store
 
-# Test & snapshot output
+# Test output, and the images a failing snapshot leaves next to its baseline
 TestResults/
-*.received.png
-/snapshots-out/
+*.actual.png
+*.diff.png
