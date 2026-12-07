@@ -56,12 +56,12 @@ tests/*             各库对应的测试项目
   Cis.Core               （无依赖）
   Cis.Graphics           → Core
   Cis.Text               → Graphics
-  Cis.Platform           → Graphics, Text
+  Cis.Platform           → Graphics
   Cis.UI                 → Platform
 
 平台相关
   Cis.Interop.ObjC       （无依赖）
-  Cis.Rendering.Metal    → Graphics, Text, Interop.ObjC
+  Cis.Rendering.Metal    → Graphics, Interop.ObjC
   Cis.Platform.MacOS     → Platform, Interop.ObjC, Rendering.Metal
   Cis.Platform.Headless  → Platform
 

@@ -7,7 +7,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
-    <ProjectReference Include="../Cis.Text/Cis.Text.csproj" />
   </ItemGroup>
 
 </Project>
