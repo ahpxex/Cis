@@ -30,13 +30,23 @@ public sealed class FuzzTests
     /// </summary>
     private const long AllocationBudget = 256L << 20;
 
-    public static TheoryData<string> Fonts { get; } = new(TestFonts.All.Select(System.IO.Path.GetFileName)!);
+    /// <summary>
+    /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subset has COLR layers,
+    /// solid fills and one gradient, while these reach every paint format, variable paints and clip boxes.
+    /// </summary>
+    private static readonly string[] s_corpus =
+    [
+        .. TestFonts.All,
+        .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
+    ];
+
+    public static TheoryData<string> Fonts { get; } = new(s_corpus.Select(System.IO.Path.GetFileName)!);
 
     [Theory]
     [MemberData(nameof(Fonts))]
     public void Mutated_fonts_fail_only_with_InvalidFontException(string font)
     {
-        var original = File.ReadAllBytes(TestFonts.Font(font));
+        var original = File.ReadAllBytes(PathOf(font));
         var iterations = int.TryParse(Environment.GetEnvironmentVariable("CIS_FUZZ_ITERATIONS"), CultureInfo.InvariantCulture, out var n) ? n : DefaultIterations;
         var fontSeed = StableHash(font);
         var loaded = 0;
@@ -54,7 +64,7 @@ public sealed class FuzzTests
     [MemberData(nameof(Fonts))]
     public void Truncated_fonts_fail_only_with_InvalidFontException(string font)
     {
-        var original = File.ReadAllBytes(TestFonts.Font(font));
+        var original = File.ReadAllBytes(PathOf(font));
         var random = new Random(StableHash(font));
         // Every short prefix, then prefixes throughout the file (cutting tables, then glyph data, short).
         var lengths = Enumerable.Range(0, 64).Concat(Enumerable.Range(0, 200).Select(_ => random.Next(original.Length)));
@@ -64,7 +74,7 @@ public sealed class FuzzTests
     [Fact]
     public void Unmutated_fonts_load_and_exercise_cleanly()
     {
-        foreach (var path in TestFonts.All) Assert.True(Run(File.ReadAllBytes(path), System.IO.Path.GetFileName(path), 0, "unmutated"));
+        foreach (var path in s_corpus) Assert.True(Run(File.ReadAllBytes(path), System.IO.Path.GetFileName(path), 0, "unmutated"));
     }
 
     /// <summary>Exercises one input on its own thread, failing on a foreign exception, a hang or a runaway allocation.</summary>
@@ -190,6 +200,8 @@ public sealed class FuzzTests
         var toPixels = new Matrix3x2(scale, 0, 0, -scale, 0, Size * 0.8f);
         rasterizer.Render(typeface, glyph, toPixels, Colors.Black, pixels, Size, Size, Size * 4, out _);
     }
+
+    private static string PathOf(string font) => s_corpus.Single(path => System.IO.Path.GetFileName(path) == font);
 
     private static IEnumerable<Typeface> Instances(FontFace face)
     {
