@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using Cis.Text;
+
 namespace Cis.Platform.MacOS.Tests;
 
 /// <summary>
@@ -84,6 +87,50 @@ public class FontTests
             File.Delete(temporary);
         }
         Assert.False(MacSystemFonts.IsOnReadOnlyVolume("/no/such/file.ttf"));
+    }
+
+    /// <summary>
+    /// The text engine reads every face the system lists: each loads (files on the read-only system volume mapped,
+    /// others read) and answers for a glyph at its instance, or is reported malformed. Faces in formats the engine
+    /// does not read (such as old Mac resource fonts) are listed in the test output.
+    /// </summary>
+    [Fact]
+    public void Every_installed_face_loads_or_is_reported_malformed()
+    {
+        var fonts = _fonts.GetFonts();
+        var failures = new List<string>();
+        var stopwatch = Stopwatch.StartNew();
+        foreach (var file in fonts.GroupBy(f => f.Path))
+        {
+            var data = file.First().IsImmutable ? default : File.ReadAllBytes(file.Key);
+            foreach (var font in file)
+            {
+                try
+                {
+                    var face = font.IsImmutable
+                        ? FontFile.LoadFace(font.Path, font.PostScriptName, font.FamilyName, mapped: true)
+                        : FontFile.LoadFace(data, font.PostScriptName, font.FamilyName);
+                    var typeface = new Typeface(face, [.. font.Variations]);
+                    Assert.True(float.IsFinite(typeface.Metrics.Ascent));
+                    if (face.TryGetGlyph('A', out var glyph) || face.TryGetGlyph(0x6C38, out glyph))
+                    {
+                        _ = typeface.GetGlyphBounds(glyph);
+                        _ = typeface.GetAdvanceWidth(glyph);
+                    }
+                }
+                catch (InvalidFontException ex)
+                {
+                    failures.Add($"{font}: {ex.Message}");
+                }
+            }
+        }
+        var output = TestContext.Current.TestOutputHelper;
+        output?.WriteLine($"{fonts.Count - failures.Count} of {fonts.Count} faces loaded in {stopwatch.ElapsedMilliseconds} ms.");
+        foreach (var failure in failures) output?.WriteLine(failure);
+        // Every face of the fonts macOS ships in /System/Library/Fonts is one the engine reads, except bitmap-only
+        // fonts (embedded bitmaps are not drawn, so loading one would map characters to glyphs that draw nothing).
+        Assert.All(failures.Where(f => f.Contains("(/System/Library/Fonts/", StringComparison.Ordinal)),
+            f => Assert.EndsWith(": The font has only embedded bitmaps (bhed), which are not supported.", f, StringComparison.Ordinal));
     }
 
     [Fact]
