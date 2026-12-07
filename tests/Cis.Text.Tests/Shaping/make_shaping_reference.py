@@ -135,6 +135,17 @@ KERX_TEXT = [
     "oT eT aW aY .Y aK oK oF ,F aL eToT dcb",
 ]
 
+# For the morx and mort test fonts (aat_fonts.py): each subtable's state machine (rearranging p..q, r and v
+# stretches, substituting f..g and a marked h at the end, forming ligatures of x y z, x y and s t u with marks
+# between, inserting around m..n, n, i and k, and endlessly at Z and R), the features' glyphs (a to e, o, j, n), the directions W..L and K..E
+# run in, and texts with and without the glyphs that start each subtable, under four glyphs (where HarfBuzz looks
+# for them glyph by glyph) and over (where it keeps a set of the text's glyphs).
+MORX_TEXT = [
+    "pabq pabcdr pr pabcdv qab", "fg fxg hx hfg fh g", "h", "xyz x\u0301yz xy. xy x stu xxyz", "mn m n mxn i k m",
+    "abcde onj", "LW WL KE EK ik", "ab", "abc", "abcd", "abcde", "mab", "aaaam", "x\u0301y\u0323 b",
+    "pq\u0301 st\u0300u", "kk", "Z", "aZ", "R", "fg", "x yz", "xy", "pawbcq", "ea", "sttu", "tu", "gyy", "y", "gRy", "",
+]
+
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
 
 
@@ -254,6 +265,7 @@ def _cases():
     cases.append(dict(font=SYNTHETIC_ARABIC, script="Syrc", direction="rtl", texts=ARABIC_TEXT))
     cases.extend(_kern_cases())
     cases.extend(_kerx_cases())
+    cases.extend(_morx_cases())
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     cases.extend(_random_cases([hebrew, korean], seed=20261210))
@@ -342,6 +354,53 @@ def _kerx_cases():
     add("AatTest-KerxOld.ttf", {"kerx": False})
     add("AatTest-KerxBadAnchors.ttf", {"kerx": True, "ankr": False})
     add("AatTest-KerxBadVector.ttf", {"kerx": False})
+    return cases
+
+
+def _morx_cases():
+    """
+    Apple's morx and mort tables in their forms (aat_fonts.py), with features through the feat table, and when they
+    take GSUB's place. `changes` says which tables change what HarfBuzz makes of the group, as for the kern table.
+    """
+    morx, mort = "AatTest-Morx.ttf", "AatTest-Mort.ttf"
+    cases = []
+
+    def add(font, changes, **case):
+        cases.append(dict(case, font=font, texts=MORX_TEXT, changes=changes))
+
+    # Glyphs a ligature deletes are removed before GPOS positions, or after positioning without it.
+    for font, table in ((morx, "morx"), (mort, "mort")):
+        add(font, {table: True})
+        add(font, {table: True}, direction="rtl")
+        add(font, {table: True}, drop=["GPOS"])
+        add(font, {table: True}, drop=["GDEF"])
+        add(font, {table: True}, features="-liga")
+        add(font, {table: True}, features="liga[2:20]=0")
+        # A stretch without ligatures in the middle of x y z sends the state machine back to its start.
+        add(font, {table: True}, features="liga[1:2]=0")
+        add(font, {table: True}, features="smcp")
+        add(font, {table: True}, features="smcp[1:3],aalt[5:30]=2")
+        add(font, {table: True}, features="dlig,-liga")
+        # The first asked for of a setting and its opposite counts, and of an exclusive type's settings.
+        add(font, {table: True}, features="-liga,liga")
+        add(font, {table: True}, features="aalt=2,aalt=1")
+        add(font, {table: True}, features="aalt=1,aalt=2")
+        add(font, {table: True}, features="aalt=1,aalt[0:4]=2")
+        # The feat table doesn't offer onum's type, so its chain flags are never set.
+        add(font, {table: True}, features="onum")
+        # A script shaper gives way to the plain one, apart from how it treats marks.
+        add(font, {table: True}, script="Arab", direction="rtl")
+        add(font, {table: True}, script="Deva")
+        add(font, {table: True}, script="Hang")
+        # Without GPOS, a script that zeroes marks early and doesn't place them by fallback leaves their offsets.
+        add(font, {table: True}, script="Bali", drop=["GPOS"])
+    # Without feat, features don't change morx.
+    add("AatTest-MorxNoFeat.ttf", {"morx": True}, features="smcp,-liga,aalt=1")
+    # A malformed morx table is ignored, and mort used instead.
+    add("AatTest-MorxBad.ttf", {"morx": False, "mort": True})
+    # morx takes GSUB's place, unless it is AALMAGHRIBI.ttf's.
+    add("AatTest-MorxGsub.ttf", {"morx": True, "GSUB": False, "kerx": True})
+    add("AatTest-MorxBlocked.ttf", {"morx": False, "GSUB": True})
     return cases
 
 

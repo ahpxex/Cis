@@ -1,8 +1,9 @@
 namespace Cis.Text;
 
 /// <summary>
-/// A face's layout tables (GSUB, GPOS, GDEF, the legacy <c>kern</c>, and Apple's <c>kerx</c> and <c>ankr</c>), read when shaping first uses the face, and the shape plans
-/// made for it. Safe to use from any thread.
+/// A face's layout tables (GSUB, GPOS, GDEF, the legacy <c>kern</c>, and Apple's <c>morx</c> or <c>mort</c>,
+/// <c>feat</c>, <c>kerx</c> and <c>ankr</c>), read when shaping first uses the face, and the shape plans made for it.
+/// Safe to use from any thread.
 /// </summary>
 /// <remarks>
 /// Plans are kept in a small array that is replaced, never changed, when a plan is added: finding a plan reads it
@@ -27,6 +28,8 @@ internal sealed class FontLayout
         Kerning = KerningTable.Read(face.Table("kern"), face.GlyphCount);
         ExtendedKerning = KerningTable.ReadExtended(face.Table("kerx"), face.GlyphCount);
         Anchors = AnchorTable.Read(face.Table("ankr"), face.GlyphCount);
+        Metamorphosis = ReadMetamorphosis(face);
+        FeatureNames = FeatureNameTable.Read(face.Table("feat"));
     }
 
     public FontFace Face { get; }
@@ -46,8 +49,27 @@ internal sealed class FontLayout
     /// <summary>Apple's <c>ankr</c> table, the anchor points <c>kerx</c> attaches glyphs by.</summary>
     public AnchorTable? Anchors { get; }
 
+    /// <summary>Apple's <c>morx</c> table, or else its <c>mort</c> table, which substitutes instead of GSUB.</summary>
+    public MetamorphosisTable? Metamorphosis { get; }
+
+    /// <summary>Apple's <c>feat</c> table, the features <c>morx</c> offers: without it, requested features don't change <c>morx</c>.</summary>
+    public FeatureNameTable? FeatureNames { get; }
+
     /// <summary>GSUB (0) or GPOS (1).</summary>
     public LayoutTable? Table(int table) => table == 0 ? Substitution : Positioning;
+
+    /// <summary>
+    /// The <c>morx</c> table, unless it is malformed or one HarfBuzz blocks (a font whose <c>morx</c> and GSUB disagree,
+    /// known by the lengths of its tables); else the <c>mort</c> table.
+    /// </summary>
+    private static MetamorphosisTable? ReadMetamorphosis(FontFace face)
+    {
+        var morx = face.Table("morx");
+        // AALMAGHRIBI.ttf (harfbuzz/harfbuzz#4108).
+        var blocked = morx.Length == 19892 && face.Table("GSUB").Length == 2794 && face.Table("GDEF").Length == 340;
+        return (blocked ? null : MetamorphosisTable.Read(morx, extended: true, face.GlyphCount))
+            ?? MetamorphosisTable.Read(face.Table("mort"), extended: false, face.GlyphCount);
+    }
 
     /// <summary>The plan for shaping a run with these properties, made on first use.</summary>
     public ShapePlan GetPlan(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)

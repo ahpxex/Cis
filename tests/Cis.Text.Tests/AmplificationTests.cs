@@ -126,6 +126,96 @@ public sealed class AmplificationTests
         Assert.Null(table);
     }
 
+    [Fact]
+    public void Contextual_substitution_lookups_sharing_one_lookup_are_not_checked_without_bound()
+    {
+        // A morx contextual subtable whose one entry names lookup 65534, so that all 65535 lookups must be there, and
+        // every one is the same lookup of some 10900 segments: checking each would take 700 million steps for 460 KB.
+        var lookup = SharedSegmentsLookup(out _);
+        const int Lookups = 65535;
+        const int Header = 8 + 16 + 12, Machine = 16 + 4, ClassLookup = 8, Classes = 4;
+        var states = Machine + ClassLookup;
+        var entries = states + (2 * 2 * Classes);
+        var substitutions = entries + 8;
+        var shared = substitutions + (4 * Lookups);
+        var length = shared + lookup.Length;
+        var morx = new byte[Header + length];
+        var s = morx.AsSpan();
+        BinaryPrimitives.WriteUInt16BigEndian(s, 2);
+        BinaryPrimitives.WriteUInt32BigEndian(s[4..], 1);
+        // The chain: default flags, length, no features, one subtable.
+        BinaryPrimitives.WriteUInt32BigEndian(s[8..], 1);
+        BinaryPrimitives.WriteUInt32BigEndian(s[12..], (uint)(16 + 12 + length));
+        BinaryPrimitives.WriteUInt32BigEndian(s[20..], 1);
+        // The subtable: length, contextual, flags.
+        BinaryPrimitives.WriteUInt32BigEndian(s[24..], (uint)(12 + length));
+        BinaryPrimitives.WriteUInt32BigEndian(s[28..], 1);
+        BinaryPrimitives.WriteUInt32BigEndian(s[32..], 1);
+        var machine = s[Header..];
+        BinaryPrimitives.WriteUInt32BigEndian(machine, Classes);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[4..], Machine);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[8..], (uint)states);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[12..], (uint)entries);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[16..], (uint)substitutions);
+        // A format 8 class lookup of one glyph.
+        BinaryPrimitives.WriteUInt16BigEndian(machine[Machine..], 8);
+        BinaryPrimitives.WriteUInt16BigEndian(machine[(Machine + 4)..], 1);
+        BinaryPrimitives.WriteUInt16BigEndian(machine[(Machine + 6)..], 1);
+        // Every state goes to entry 0, which substitutes the marked glyph by the last lookup.
+        BinaryPrimitives.WriteUInt16BigEndian(machine[(entries + 4)..], Lookups - 1);
+        BinaryPrimitives.WriteUInt16BigEndian(machine[(entries + 6)..], 0xFFFF);
+        for (var i = 0; i < Lookups; i++) BinaryPrimitives.WriteUInt32BigEndian(machine[(substitutions + (4 * i))..], (uint)(shared - substitutions));
+        lookup.CopyTo(machine[shared..]);
+
+        var watch = Stopwatch.StartNew();
+        var table = MetamorphosisTable.Read(new FontBytes(morx), extended: true, numGlyphs: 65535);
+        Assert.True(watch.Elapsed < s_limit, $"Reading took {watch.Elapsed}.");
+        Assert.Null(table);
+    }
+
+    [Fact]
+    public void Many_small_metamorphosis_subtables_cannot_allocate_far_more_than_the_table()
+    {
+        // 20000 glyph-for-glyph subtables of 36 bytes, each substituting every glyph: the glyphs that start each one
+        // would allocate some 50 MB for a 720 KB table if their sets weren't bounded by the table's size.
+        const int Count = 20000, Size = 36;
+        var morx = new byte[8 + 16 + (Count * Size)];
+        var s = morx.AsSpan();
+        BinaryPrimitives.WriteUInt16BigEndian(s, 2);
+        BinaryPrimitives.WriteUInt32BigEndian(s[4..], 1);
+        BinaryPrimitives.WriteUInt32BigEndian(s[8..], 1);
+        BinaryPrimitives.WriteUInt32BigEndian(s[12..], (uint)(16 + (Count * Size)));
+        BinaryPrimitives.WriteUInt32BigEndian(s[20..], Count);
+        for (var i = 0; i < Count; i++)
+        {
+            var at = s[(24 + (i * Size))..];
+            BinaryPrimitives.WriteUInt32BigEndian(at, Size);
+            BinaryPrimitives.WriteUInt32BigEndian(at[4..], 4);
+            BinaryPrimitives.WriteUInt32BigEndian(at[8..], 1);
+            // A format 2 lookup with one segment, glyphs 0 to 65534, and the terminating one.
+            var lookup = at[12..];
+            BinaryPrimitives.WriteUInt16BigEndian(lookup, 2);
+            BinaryPrimitives.WriteUInt16BigEndian(lookup[2..], 6);
+            BinaryPrimitives.WriteUInt16BigEndian(lookup[4..], 2);
+            BinaryPrimitives.WriteUInt16BigEndian(lookup[12..], 65534);
+            BinaryPrimitives.WriteUInt16BigEndian(lookup[16..], 1);
+            BinaryPrimitives.WriteUInt32BigEndian(lookup[18..], 0xFFFFFFFF);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var table = MetamorphosisTable.Read(new FontBytes(morx), extended: true, numGlyphs: 65535);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Null(table);
+        Assert.True(allocated < 80L * morx.Length, $"Reading allocated {allocated} bytes for a {morx.Length}-byte table.");
+
+        // A few such subtables are well within the budget, and substitute every glyph.
+        BinaryPrimitives.WriteUInt32BigEndian(s[12..], 16 + (4 * Size));
+        BinaryPrimitives.WriteUInt32BigEndian(s[20..], 4);
+        var few = MetamorphosisTable.Read(new FontBytes(morx.AsMemory(0, 8 + 16 + (4 * Size))), extended: true, numGlyphs: 65535);
+        Assert.NotNull(few);
+        Assert.True(few.Chains[0].Subtables[3].FirstSet.Contains(65534));
+    }
+
     /// <summary>
     /// A format 4 lookup of 16-bit values with as many segments as 16-bit offsets allow, each covering glyphs 0 to
     /// 65534 with the one array of zeros after them.

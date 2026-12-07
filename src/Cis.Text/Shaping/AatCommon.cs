@@ -64,6 +64,9 @@ internal sealed class GlyphSet
         return page is not null && (page[(glyph & (PageSize - 1)) >> 6] & (1UL << (glyph & 63))) != 0;
     }
 
+    /// <summary>The bits of the glyphs from 256 × <paramref name="index"/>, four words of 64; null when none is in the set.</summary>
+    public ulong[]? Page(int index) => _pages?[index];
+
     private ulong[]?[] Directory()
     {
         if (_pages is null)
@@ -74,6 +77,74 @@ internal sealed class GlyphSet
         return _pages;
     }
 }
+
+/// <summary>
+/// The glyphs a buffer has had while an Apple table applies to it: those it had at the start, and every glyph a
+/// subtable has put in since (HarfBuzz's buffer glyph set). It never shrinks, so it can hold glyphs no longer there.
+/// One per apply context, reused from run to run: clearing it touches only the pages glyphs were added to.
+/// </summary>
+internal sealed class BufferGlyphSet
+{
+    private const int PageBits = 8;
+    private const int PageWords = (1 << PageBits) / 64;
+    private const int PageCount = (ushort.MaxValue + 1) >> PageBits;
+
+    private readonly ulong[] _bits = new ulong[(ushort.MaxValue + 1) / 64];
+    private Pages _used;
+
+    public void Clear()
+    {
+        for (var w = 0; w < PageCount / 64; w++)
+        {
+            for (var used = _used[w]; used != 0; used &= used - 1)
+            {
+                var page = (w << 6) | System.Numerics.BitOperations.TrailingZeroCount(used);
+                Array.Clear(_bits, page * PageWords, PageWords);
+            }
+            _used[w] = 0;
+        }
+    }
+
+    public void Add(int glyph)
+    {
+        if ((uint)glyph > ushort.MaxValue) return;
+        _bits[glyph >> 6] |= 1UL << (glyph & 63);
+        var page = glyph >> PageBits;
+        _used[page >> 6] |= 1UL << (page & 63);
+    }
+
+    /// <summary>Whether a glyph of this set is in <paramref name="glyphs"/>.</summary>
+    public bool Intersects(GlyphSet glyphs)
+    {
+        if (glyphs.IsEmpty) return false;
+        for (var w = 0; w < PageCount / 64; w++)
+        {
+            for (var used = _used[w]; used != 0; used &= used - 1)
+            {
+                var page = (w << 6) | System.Numerics.BitOperations.TrailingZeroCount(used);
+                if (glyphs.Page(page) is not { } other) continue;
+                for (var i = 0; i < PageWords; i++)
+                {
+                    if ((_bits[(page * PageWords) + i] & other[i]) != 0) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    [System.Runtime.CompilerServices.InlineArray(PageCount / 64)]
+    private struct Pages
+    {
+        private ulong _element;
+    }
+}
+
+/// <summary>
+/// The flags a <c>morx</c> chain's subtables run under for the glyphs whose clusters are from
+/// <see cref="ClusterFirst"/> to <see cref="ClusterLast"/> (HarfBuzz's <c>range_flags_t</c>). A chain's ranges
+/// follow one another from cluster 0 to <see cref="uint.MaxValue"/>, with no gap.
+/// </summary>
+internal readonly record struct AatRangeFlags(uint Flags, uint ClusterFirst, uint ClusterLast);
 
 /// <summary>
 /// The classes of a state machine that can leave its start state, as HarfBuzz keeps them in one 512-bit page: a class
@@ -106,7 +177,7 @@ internal readonly record struct TableRange(int Start, int End)
 
 /// <summary>
 /// An AAT lookup table (formats 0, 2, 4, 6, 8 and 10): a value for each glyph it covers, of
-/// <see cref="ValueSize"/> bytes. Ported from HarfBuzz's <c>AAT::Lookup</c>; read with <see cref="TryRead"/>, which
+/// <see cref="ValueSize"/> bytes. Ported from HarfBuzz's <c>AAT::Lookup</c>; read with <c>TryRead</c>, which
 /// checks it as HarfBuzz's sanitizer does, then looked up straight from the font's bytes.
 /// </summary>
 internal readonly struct AatLookup
@@ -143,8 +214,32 @@ internal readonly struct AatLookup
     /// </summary>
     public static bool TryRead(FontBytes data, int offset, int valueSize, int numGlyphs, TableRange range, out AatLookup lookup, bool allowFormat10 = true)
     {
+        var budget = long.MaxValue;
+        return TryRead(data, offset, valueSize, numGlyphs, range, ref budget, out lookup, allowFormat10, checkSegments: true);
+    }
+
+    /// <summary>
+    /// Reads the lookup at <paramref name="offset"/> as the method without a budget does, charging
+    /// <paramref name="budget"/> for the work: one for the lookup and one for each unit of its binary search table.
+    /// </summary>
+    public static bool TryRead(FontBytes data, int offset, int valueSize, int numGlyphs, TableRange range, ref long budget, out AatLookup lookup) =>
+        TryRead(data, offset, valueSize, numGlyphs, range, ref budget, out lookup, allowFormat10: true, checkSegments: true);
+
+    /// <summary>
+    /// Reads a lookup that reading with a budget already checked in <paramref name="range"/>, without checking it again: in constant time, so a subtable can
+    /// find its lookups as it applies. A lookup that doesn't read has no values.
+    /// </summary>
+    public static AatLookup ReadChecked(FontBytes data, int offset, int valueSize, int numGlyphs, TableRange range)
+    {
+        var budget = long.MaxValue;
+        return TryRead(data, offset, valueSize, numGlyphs, range, ref budget, out var lookup, allowFormat10: true, checkSegments: false) ? lookup : default;
+    }
+
+    private static bool TryRead(FontBytes data, int offset, int valueSize, int numGlyphs, TableRange range, ref long budget, out AatLookup lookup,
+        bool allowFormat10, bool checkSegments)
+    {
         lookup = default;
-        if (!range.Contains(offset, 2)) return false;
+        if (--budget <= 0 || !range.Contains(offset, 2)) return false;
         var format = data.U16(offset);
         int unitSize = 0, units = 0, first = 0, count = 0;
         switch (format)
@@ -162,6 +257,8 @@ internal readonly struct AatLookup
                     units = data.U16(offset + 4);
                     var minUnit = format == 6 ? 2 + valueSize : format == 2 ? 4 + valueSize : 6;
                     if (unitSize < minUnit || !range.Contains(offset + 12, (long)units * unitSize)) return false;
+                    budget -= units;
+                    if (budget <= 0) return false;
                     var terminationWords = format == 6 ? 1 : 2;
                     if (units > 0)
                     {
@@ -170,7 +267,7 @@ internal readonly struct AatLookup
                         for (var i = 0; i < terminationWords; i++) terminator &= data.U16(last + (2 * i)) == 0xFFFF;
                         if (terminator) units--;
                     }
-                    if (format == 4)
+                    if (format == 4 && checkSegments)
                     {
                         // Each segment's values are an array at a 16-bit offset from the lookup.
                         for (var i = 0; i < units; i++)
@@ -635,6 +732,7 @@ internal sealed class AatStateTable
             // HarfBuzz checks negative states for overflow as unsigned numbers, which always overflows.
             if (minState < 0) return false;
         }
+        EntryCount = entry;
         return true;
     }
 
@@ -654,7 +752,15 @@ internal sealed class AatStateTable
     public AatEntry GetEntry(int state, uint klass)
     {
         if (klass >= (uint)_classCount) klass = ClassOutOfBounds;
-        var index = StateAt((state * (long)_classCount) + klass);
+        return EntryAt(StateAt((state * (long)_classCount) + klass));
+    }
+
+    /// <summary>The number of entries the states the start state leads to use; reading checked that they are there.</summary>
+    public int EntryCount { get; private set; }
+
+    /// <summary>The entry at <paramref name="index"/>, less than <see cref="EntryCount"/>.</summary>
+    public AatEntry EntryAt(int index)
+    {
         var at = _entries + (index * _entrySize);
         return new AatEntry(NewState(_data.U16(at)), _data.U16(at + 2),
             _entryDataCount > 0 ? _data.U16(at + 4) : 0, _entryDataCount > 1 ? _data.U16(at + 6) : 0);
@@ -690,15 +796,20 @@ internal sealed class AatStateTable
     /// the text would change what the machine does as unsafe to break.
     /// </summary>
     /// <remarks>
-    /// A run of glyphs of one class that keeps the machine in its start state without acting is passed over as
-    /// HarfBuzz passes over it, and so is how that ends: when the run reaches the end of the text, the transition for
-    /// the end of the text isn't taken. (Nothing that transition could do is an action, but it may set a mark.)
+    /// A <c>morx</c> subtable applies only to the glyphs in the ranges of <see cref="AatApplyContext.Ranges"/> whose
+    /// flags have one of <see cref="AatApplyContext.SubtableFlags"/>: at a glyph outside them, the machine goes back to
+    /// its start state and moves on. With one range (or none, for the other tables), a run of glyphs of one class that
+    /// keeps the machine in its start state without acting is passed over as HarfBuzz passes over it, and so is how
+    /// that ends: when the run reaches the end of the text, the transition for the end of the text isn't taken.
+    /// (Nothing that transition could do is an action, but it may set a mark or flag glyphs.)
     /// </remarks>
     public void Drive<T>(AatApplyContext context, ref T actions) where T : struct, IAatMachineActions
     {
         var buffer = context.Buffer;
         if (!actions.InPlace) buffer.ClearOutput();
         var state = StartOfText;
+        var ranges = context.Ranges;
+        var range = ranges.Length > 1 ? 0 : -1;
         var startSafeToBreakAtEnd = !actions.IsActionable(GetEntry(StartOfText, ClassEndOfText));
         buffer.Index = 0;
         while (buffer.Successful)
@@ -709,7 +820,24 @@ internal sealed class AatStateTable
             var nextState = entry.NewState;
             var advances = (entry.Flags & DontAdvance) == 0;
 
-            if (state == StartOfText && nextState == StartOfText && startSafeToBreakAtEnd && advances && !actions.IsActionable(entry))
+            if (range >= 0)
+            {
+                // The range of the glyph's cluster, walked to from the last glyph's; at the end of the text, the last one.
+                if (buffer.Index < buffer.Length)
+                {
+                    var cluster = (uint)buffer.Current.Cluster;
+                    while (cluster < ranges[range].ClusterFirst) range--;
+                    while (cluster > ranges[range].ClusterLast) range++;
+                }
+                if ((ranges[range].Flags & context.SubtableFlags) == 0)
+                {
+                    if (buffer.Index == buffer.Length) break;
+                    state = StartOfText;
+                    buffer.NextGlyph();
+                    continue;
+                }
+            }
+            else if (state == StartOfText && nextState == StartOfText && startSafeToBreakAtEnd && advances && !actions.IsActionable(entry))
             {
                 // Going from the start state back to it without acting: carry on while the class stays the same.
                 var runClass = klass;
@@ -759,6 +887,11 @@ internal sealed class AatStateTable
 /// </summary>
 internal sealed class AatApplyContext
 {
+    private readonly BufferGlyphSet _bufferGlyphs = new();
+    private bool _usingBufferGlyphs;
+    private AatRangeFlags[] _ranges = [];
+    private int _rangeStart, _rangeCount;
+
     public GlyphBuffer Buffer { get; private set; } = null!;
 
     public ShapePlan Plan { get; private set; } = null!;
@@ -774,11 +907,17 @@ internal sealed class AatApplyContext
     /// <summary>The part of the table the current subtable may read.</summary>
     public TableRange Range;
 
-    /// <summary>The glyphs the current subtable can kern first and second in a pair.</summary>
+    /// <summary>The glyphs the current subtable can kern first and second in a pair, or start its state machine with.</summary>
     public GlyphSet? FirstSet, SecondSet;
 
     /// <summary>The face's anchor points (<c>ankr</c>), for <c>kerx</c> attachments.</summary>
     public AnchorTable? Anchors { get; private set; }
+
+    /// <summary>The flags of the current <c>morx</c> chain over the clusters of the text; empty for the other tables.</summary>
+    public ReadOnlySpan<AatRangeFlags> Ranges => _ranges.AsSpan(_rangeStart, _rangeCount);
+
+    /// <summary>The flags of the current <c>morx</c> subtable: it applies where a range has one of them.</summary>
+    public uint SubtableFlags;
 
     public void Start(ShapePlan plan, Typeface typeface, GlyphBuffer buffer, ApplyContext layout)
     {
@@ -790,6 +929,17 @@ internal sealed class AatApplyContext
         Range = default;
         FirstSet = SecondSet = null;
         Anchors = plan.Layout.Anchors;
+        SubtableFlags = 0;
+        _rangeCount = 0;
+        _usingBufferGlyphs = false;
+    }
+
+    /// <summary>Sets the flags the current chain's subtables run under: <paramref name="count"/> ranges of <paramref name="ranges"/> from <paramref name="start"/>.</summary>
+    public void SetRanges(AatRangeFlags[] ranges, int start, int count)
+    {
+        _ranges = ranges;
+        _rangeStart = start;
+        _rangeCount = count;
     }
 
     public void ReverseBuffer()
@@ -798,14 +948,95 @@ internal sealed class AatApplyContext
         BufferIsReversed = !BufferIsReversed;
     }
 
-    /// <summary>Whether any glyph of the buffer is in <paramref name="glyphs"/>.</summary>
-    public bool BufferIntersects(GlyphSet glyphs)
+    /// <summary>
+    /// Starts keeping the set of glyphs the buffer has had, when <paramref name="available"/> (HarfBuzz keeps one for
+    /// <c>kerx</c> and <c>morx</c>, not for <c>kern</c> and <c>mort</c>) and the buffer has at least four glyphs;
+    /// shorter buffers are searched glyph by glyph.
+    /// </summary>
+    public void SetupBufferGlyphSet(bool available)
     {
+        _usingBufferGlyphs = available && Buffer.Length >= 4;
+        if (!_usingBufferGlyphs) return;
+        _bufferGlyphs.Clear();
+        var info = Buffer.Info;
+        for (var i = 0; i < Buffer.Length; i++) _bufferGlyphs.Add(info[i].Codepoint);
+    }
+
+    /// <summary>
+    /// Whether the buffer may have a glyph of <see cref="FirstSet"/>: one it has had, when the set of those is kept
+    /// (it can hold glyphs since replaced), else one it has now.
+    /// </summary>
+    public bool BufferIntersectsMachine()
+    {
+        var glyphs = FirstSet!;
+        if (_usingBufferGlyphs) return _bufferGlyphs.Intersects(glyphs);
         var info = Buffer.Info;
         for (var i = 0; i < Buffer.Length; i++)
         {
             if (glyphs.Contains(info[i].Codepoint)) return true;
         }
         return false;
+    }
+
+    /// <summary>Replaces the current glyph with <paramref name="glyph"/> in the output and moves on; 0xFFFF deletes it.</summary>
+    public bool ReplaceGlyph(int glyph)
+    {
+        var buffer = Buffer;
+        if (glyph == AatStateTable.DeletedGlyph) MarkDeleted(ref buffer.Current);
+        if (_usingBufferGlyphs) _bufferGlyphs.Add(glyph);
+        var definitions = Plan.Layout.Definitions;
+        if (definitions.HasGlyphClasses) buffer.Current.GlyphProps = definitions.PropsOf(glyph);
+        return buffer.ReplaceGlyph(glyph);
+    }
+
+    /// <summary>Replaces the current glyph with the deleted glyph, 0xFFFF, which is removed once substitution is over.</summary>
+    public bool DeleteGlyph()
+    {
+        var buffer = Buffer;
+        MarkDeleted(ref buffer.Current);
+        return buffer.ReplaceGlyph(AatStateTable.DeletedGlyph);
+    }
+
+    /// <summary>Replaces glyph <paramref name="i"/> of the buffer with <paramref name="glyph"/>, in place.</summary>
+    public void ReplaceGlyphInPlace(int i, int glyph)
+    {
+        ref var info = ref Buffer.Info[i];
+        info.Codepoint = glyph;
+        if (glyph == AatStateTable.DeletedGlyph) MarkDeleted(ref info);
+        if (_usingBufferGlyphs) _bufferGlyphs.Add(glyph);
+        var definitions = Plan.Layout.Definitions;
+        if (definitions.HasGlyphClasses) info.GlyphProps = definitions.PropsOf(glyph);
+    }
+
+    /// <summary>
+    /// Writes the <paramref name="count"/> 16-bit glyph ids at <paramref name="at"/> in <paramref name="data"/> to the
+    /// output. As in HarfBuzz, each new glyph's class (or its being deleted) is set on the current glyph before the
+    /// glyph is copied from it, so the current glyph keeps the last one's; at the end of the text, on the new glyph.
+    /// </summary>
+    public bool OutputGlyphs(FontBytes data, long at, int count)
+    {
+        var buffer = Buffer;
+        if (_usingBufferGlyphs)
+        {
+            for (var i = 0; i < count; i++) _bufferGlyphs.Add(data.U16((int)(at + (2 * i))));
+        }
+        var definitions = Plan.Layout.Definitions;
+        for (var i = 0; i < count; i++)
+        {
+            int glyph = data.U16((int)(at + (2 * i)));
+            var atEnd = buffer.Index == buffer.Length;
+            if (atEnd && !buffer.OutputGlyph(glyph)) return false;
+            ref var info = ref atEnd ? ref buffer.Previous : ref buffer.Current;
+            if (glyph == AatStateTable.DeletedGlyph) MarkDeleted(ref info);
+            else if (definitions.HasGlyphClasses) info.GlyphProps = definitions.PropsOf(glyph);
+            if (!atEnd && !buffer.OutputGlyph(glyph)) return false;
+        }
+        return true;
+    }
+
+    private void MarkDeleted(ref GlyphInfo info)
+    {
+        Buffer.Scratch |= ScratchFlags.AatHasDeleted;
+        info.SetAatDeleted();
     }
 }

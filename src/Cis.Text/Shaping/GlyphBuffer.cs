@@ -29,6 +29,8 @@ internal static class UnicodeProps
     public const ushort Zwj = 0x0100;
     public const ushort Zwnj = 0x0200;
     public const ushort VariationSelector = 0x0400;
+    /// <summary>A glyph a <c>morx</c> subtable deleted (replaced with glyph 0xFFFF), removed once substitution is over.</summary>
+    public const ushort AatDeleted = 0x0800;
     // For marks the high byte holds the modified combining class; for spaces (Zs), the space fallback type.
 }
 
@@ -70,8 +72,9 @@ internal struct GlyphInfo
 
     public readonly GeneralCategory GeneralCategory => (GeneralCategory)(UnicodeProps & Text.UnicodeProps.GeneralCategory);
 
+    /// <summary>Sets the general category, clearing the high byte, whose meaning depends on the category (as HarfBuzz does).</summary>
     public void SetGeneralCategory(GeneralCategory category) =>
-        UnicodeProps = (ushort)((UnicodeProps & ~Text.UnicodeProps.GeneralCategory) | (int)category);
+        UnicodeProps = (ushort)((int)category | (UnicodeProps & (0xFF & ~Text.UnicodeProps.GeneralCategory)));
 
     public readonly bool IsUnicodeMark => GeneralCategory is GeneralCategory.SpacingMark or GeneralCategory.EnclosingMark or GeneralCategory.NonspacingMark;
 
@@ -99,6 +102,16 @@ internal struct GlyphInfo
     public readonly bool IsZwj => IsFormat && (UnicodeProps & Text.UnicodeProps.Zwj) != 0;
 
     public readonly bool IsVariationSelector => IsFormat && (UnicodeProps & Text.UnicodeProps.VariationSelector) != 0;
+
+    /// <summary>Whether a <c>morx</c> subtable deleted the glyph.</summary>
+    public readonly bool IsAatDeleted => IsFormat && (UnicodeProps & Text.UnicodeProps.AatDeleted) != 0;
+
+    /// <summary>Marks the glyph deleted by a <c>morx</c> subtable: a hidden format character, no longer a joiner or variation selector.</summary>
+    public void SetAatDeleted()
+    {
+        SetGeneralCategory(GeneralCategory.Format);
+        UnicodeProps |= Text.UnicodeProps.AatDeleted | Text.UnicodeProps.Hidden;
+    }
 
     /// <summary>
     /// Marks a variation selector the font has no glyph for, so that it can be replaced by an invisible glyph after
@@ -949,4 +962,6 @@ internal enum ScratchFlags
     HasBrokenSyllable = 1 << 8,
     /// <summary>The Arabic shaper recorded glyphs that <c>stch</c> stretches.</summary>
     ArabicHasStretch = 1 << 9,
+    /// <summary>A <c>morx</c> subtable deleted glyphs.</summary>
+    AatHasDeleted = 1 << 10,
 }

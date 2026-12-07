@@ -2,10 +2,10 @@ namespace Cis.Text;
 
 /// <summary>
 /// Turns a run of text in one font, script and direction into positioned glyphs: OpenType shaping with the font's
-/// GSUB and GPOS tables (or Apple's <c>kerx</c> in place of GPOS, and the legacy <c>kern</c> table where GPOS
-/// doesn't kern) and the script's shaper, ported from HarfBuzz's <c>hb-ot-shape.cc</c>. The result matches
-/// HarfBuzz's (with its OpenType font functions) glyph for glyph and unit for unit. Apple's <c>morx</c> and
-/// <c>trak</c> tables aren't applied yet.
+/// GSUB and GPOS tables (or Apple's <c>morx</c> in place of GSUB, Apple's <c>kerx</c> in place of GPOS, and the
+/// legacy <c>kern</c> table where GPOS doesn't kern) and the script's shaper, ported from HarfBuzz's
+/// <c>hb-ot-shape.cc</c>. The result matches HarfBuzz's (with its OpenType font functions) glyph for glyph and unit
+/// for unit. Apple's <c>trak</c> table isn't applied yet.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,6 +24,7 @@ internal sealed class TextShaper
     private readonly GlyphBuffer _buffer = new();
     private readonly ApplyContext _context = new();
     private readonly AatApplyContext _aatContext = new();
+    private readonly AatFeatureMap _aatMap = new();
     private ShapePlan _plan = null!;
     private Typeface _typeface = null!;
     private FeatureSetting[] _features = [];
@@ -112,8 +113,20 @@ internal sealed class TextShaper
         MapGlyphs();
         SubstituteStart();
         if (plan.FallbackGlyphClasses) SynthesizeGlyphClasses();
-        // The stages run even without GSUB: their pauses can do a shaper's work (Arabic's fallback forms).
-        ApplyLookups(0, plan.Layout.Substitution, null);
+        if (plan.ApplyMorx)
+        {
+            ApplyMorx();
+            if (plan.ApplyGpos)
+            {
+                buffer.UpdateDigest();
+                RemoveDeletedGlyphs();
+            }
+        }
+        else
+        {
+            // The stages run even without GSUB: their pauses can do a shaper's work (Arabic's fallback forms).
+            ApplyLookups(0, plan.Layout.Substitution, null);
+        }
 
         // Position.
         buffer.ClearPositions();
@@ -121,7 +134,8 @@ internal sealed class TextShaper
         PositionPlan(instance);
         if (buffer.Direction == TextDirection.RightToLeft) buffer.Reverse();
 
-        // Clean up.
+        // Clean up. Without GPOS, the glyphs morx deleted were positioned (with no advance) and go only now.
+        if (plan.ApplyMorx && !plan.ApplyGpos) RemoveDeletedGlyphs();
         HideDefaultIgnorables();
         plan.Shaper.PostprocessGlyphs(plan, buffer, _typeface);
         PropagateFlags();
@@ -350,6 +364,26 @@ internal sealed class TextShaper
             var mark = info[i].GeneralCategory == GeneralCategory.NonspacingMark && !info[i].IsDefaultIgnorable;
             info[i].GlyphProps = mark ? GlyphProps.Mark : GlyphProps.BaseGlyph;
         }
+    }
+
+    /// <summary>
+    /// Applies <c>morx</c> (or <c>mort</c>) under the chains' default flags, or under those the requested features set
+    /// over their ranges when the font's <c>feat</c> table offers any of them.
+    /// </summary>
+    private void ApplyMorx()
+    {
+        var layout = _plan.Layout;
+        var table = layout.Metamorphosis!;
+        var map = Features.Length > 0 && layout.FeatureNames is { } names && _aatMap.Compile(table, names, Features) ? _aatMap : null;
+        _aatContext.Start(_plan, _typeface, _buffer, _context);
+        table.Apply(_aatContext, map);
+    }
+
+    /// <summary>Removes the glyphs <c>morx</c> deleted, merging their clusters into their neighbors'.</summary>
+    private void RemoveDeletedGlyphs()
+    {
+        var buffer = _buffer;
+        if ((buffer.Scratch & ScratchFlags.AatHasDeleted) != 0) buffer.DeleteGlyphsInPlace(static info => info.IsAatDeleted);
     }
 
     /// <summary>Applies the plan's lookups of GSUB (0) or GPOS (1), stage by stage, running the pause after each.</summary>

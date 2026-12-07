@@ -34,13 +34,14 @@ public sealed class FuzzTests
 
     /// <summary>
     /// The fonts with the most layout: every lookup type (the synthetic font), the script fonts, the legacy kern
-    /// table's subtable formats in its OpenType and Apple forms, and kerx's formats with ankr.
+    /// table's subtable formats in its OpenType and Apple forms, kerx's formats with ankr, and every subtable type of
+    /// morx and of mort, with feat.
     /// </summary>
     private static readonly string[] s_layoutFonts =
     [
         "NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf",
         "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf", "AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
-        "AatTest-Kerx.ttf",
+        "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf",
     ];
 
     /// <summary>
@@ -66,7 +67,7 @@ public sealed class FuzzTests
     public static TheoryData<string> LayoutFonts { get; } = new(s_layoutFonts);
 
     /// <summary>Tables that shaping reads, which <see cref="Mutated_layout_tables_fail_only_with_InvalidFontException"/> aims at.</summary>
-    private static readonly string[] s_layoutTables = ["GSUB", "GPOS", "GDEF", "cmap", "kern", "kerx", "ankr"];
+    private static readonly string[] s_layoutTables = ["GSUB", "GPOS", "GDEF", "cmap", "kern", "kerx", "ankr", "morx", "mort", "feat"];
 
     [Theory]
     [MemberData(nameof(Fonts))]
@@ -257,6 +258,8 @@ public sealed class FuzzTests
         ("AVA Tote TTo T-o Te-a abcd bcd K, Ka LT P, P. Wa, x T\u0301o", Script.Latin, TextDirection.LeftToRight),
         ("AVA Tote TTo abcd bcd K, Ka LT P, P. x", Script.Latin, TextDirection.RightToLeft),
         ("Tea Wa Yo Ka Qa Fa La a\u0300 a,\u0300 A\u0323 i\u0323 \u0323A", Script.Latin, TextDirection.LeftToRight),
+        ("pabq pabcdr qab fg hx xyz x\u0301yz xy. stu mn mxn i kk LW KE abcde onj", Script.Latin, TextDirection.LeftToRight),
+        ("pabcdv fxg hfg xxyz st\u0300u m n k LW WL EK ik", Script.Latin, TextDirection.RightToLeft),
         ("oT eT aW aY aK oF a\u0300 i\u0323", Script.Hebrew, TextDirection.RightToLeft),
         ("\u0645\u0631\u062D\u0628\u0627 \u0644\u0627 \u0628\u0651\u064E \u0640\u0640 \u0661\u0662", Script.Arabic, TextDirection.RightToLeft),
         ("\u0628\u0644\u0622 \u0628\u0651\u064C \u0644\u0645\u062D\u0628 \u0627\u064F\u0654\u0655 \u0601\u0661\u0662\u0663 \u0628\u200D\u0627\u0628\u0631", Script.Arabic, TextDirection.RightToLeft),
@@ -270,7 +273,7 @@ public sealed class FuzzTests
     [
         [],
         [.. Enumerable.Range(1, 23).Select(i => new FeatureSetting(Tags.Make($"ss{i:00}"), 1))],
-        [new(Tags.Make("aalt"), 2), new(Tags.Make("smcp"), 1), new(Tags.Make("liga"), 0, 2, 6), new(Tags.Make("ss03"), 3)],
+        [new(Tags.Make("aalt"), 2), new(Tags.Make("smcp"), 1), new(Tags.Make("liga"), 0, 2, 6), new(Tags.Make("ss03"), 3), new(Tags.Make("dlig"), 1)],
     ];
 
     /// <summary>

@@ -188,12 +188,13 @@ internal sealed class KerningTable
         var buffer = c.Buffer;
         var backward = buffer.Direction == TextDirection.RightToLeft;
         var seenCrossStream = false;
+        c.SetupBufferGlyphSet(available: _extended);
         foreach (var subtable in _subtables)
         {
             if ((!_extended && subtable.Variation) || !subtable.Horizontal) continue;
             c.FirstSet = subtable.FirstSet;
             c.SecondSet = subtable.SecondSet;
-            if (!c.BufferIntersects(subtable.FirstSet)) continue;
+            if (!c.BufferIntersectsMachine()) continue;
             var reverse = subtable.Backwards != backward;
             if (!seenCrossStream && subtable.CrossStream)
             {

@@ -33,9 +33,9 @@ namespace Cis.Testing;
 /// <item><c>NotoSansArabic-Synthetic.ttf</c>: <c>NotoSansArabic-Subset.ttf</c> with its GSUB replaced by one compiled from
 /// <c>synthetic-arabic.fea</c>, which checks the order of the Arabic shaper's stages.</item>
 /// <item><c>AatTest-*.ttf</c>: rectangles for ASCII letters, a few punctuation marks and three combining marks, with GDEF
-/// and in some a GPOS that attaches the marks (and a GSUB), plus legacy <c>kern</c> tables and Apple's <c>kerx</c> and
-/// <c>ankr</c> tables assembled byte by byte in each form and subtable format, some malformed on purpose
-/// (<c>aat_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
+/// and in some a GPOS that attaches the marks (and a GSUB), plus legacy <c>kern</c> tables and Apple's <c>kerx</c>,
+/// <c>ankr</c>, <c>morx</c>, <c>mort</c> and <c>feat</c> tables assembled byte by byte in each form and subtable type,
+/// some malformed on purpose (<c>aat_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
 /// </list>
 /// </remarks>
 public static class TestFonts

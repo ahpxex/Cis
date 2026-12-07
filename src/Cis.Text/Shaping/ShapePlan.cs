@@ -83,13 +83,16 @@ internal sealed class ShapePlan
 
         FallbackGlyphClasses = !layout.Definitions.HasGlyphClasses;
 
+        // Who substitutes: morx (or mort) instead of GSUB, since text is laid out horizontally.
+        ApplyMorx = layout.Metamorphosis is not null;
+
         // Who positions: kerx unless the font has both GSUB and GPOS, else GPOS; and where GPOS doesn't kern, kerx or
         // the legacy kern table (HarfBuzz's planner, whose order matters). What the script's shaper asks for counts,
         // not what a shaper it is replaced by does.
         var scriptZeroMarks = builder.ScriptShaper.ZeroWidthMarks != ZeroWidthMarks.None;
         var scriptFallbackPosition = builder.ScriptShaper.FallbackPosition;
         var hasKerx = layout.ExtendedKerning is not null;
-        var hasGsub = layout.Substitution is not null;
+        var hasGsub = !ApplyMorx && layout.Substitution is not null;
         var hasGpos = !disableGpos && layout.Positioning is not null;
         if (hasKerx && !(hasGsub && hasGpos)) ApplyKerx = true;
         else if (hasGpos) ApplyGpos = true;
@@ -102,8 +105,11 @@ internal sealed class ShapePlan
         // kerx and a kern state machine place marks themselves, and kerning across the line moves them where they are.
         ZeroMarks = scriptZeroMarks && !ApplyKerx && (!ApplyKern || !layout.Kerning!.HasStateMachine);
         HasGposMark = GetOneMask(Tags.Make("mark")) != 0;
-        AdjustMarkPositioningWhenZeroing = !ApplyGpos && !ApplyKerx && (!ApplyKern || !layout.Kerning!.HasCrossStream);
-        FallbackMarkPositioning = AdjustMarkPositioningWhenZeroing && scriptFallbackPosition;
+        var adjustMarks = !ApplyGpos && !ApplyKerx && (!ApplyKern || !layout.Kerning!.HasCrossStream);
+        FallbackMarkPositioning = adjustMarks && scriptFallbackPosition;
+        // Not under morx: Apple Color Emoji places the marks of its sequences expecting them not to move
+        // (harfbuzz/harfbuzz#2967).
+        AdjustMarkPositioningWhenZeroing = adjustMarks && !ApplyMorx;
 
         Data = Shaper.CreatePlanData(this);
     }
@@ -153,6 +159,9 @@ internal sealed class ShapePlan
 
     /// <summary>The font has no glyph classes: they are guessed from the characters.</summary>
     public bool FallbackGlyphClasses { get; }
+
+    /// <summary>Apple's <c>morx</c> (or <c>mort</c>) substitutes instead of GSUB: the font has one.</summary>
+    public bool ApplyMorx { get; }
 
     /// <summary>GPOS positions: the font has it, and no <c>kerx</c> or GSUB too.</summary>
     public bool ApplyGpos { get; }
@@ -363,7 +372,8 @@ internal sealed class ShapePlanBuilder
             if (_scriptIndex[table] != LayoutTable.NotFound) _languageIndex[table] = SelectLanguage(t, _scriptIndex[table], key.Language);
         }
         ScriptShaper = ScriptShaper.For(key.Script, key.Direction, ChosenScript[0]);
-        Shaper = ScriptShaper;
+        // The font's morx does a script's own shaping (harfbuzz/harfbuzz#1528).
+        Shaper = layout.Metamorphosis is not null && ScriptShaper != DefaultShaper.Instance ? DumberShaper.Instance : ScriptShaper;
     }
 
     public ShapePlanKey Key { get; }
