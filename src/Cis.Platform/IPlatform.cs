@@ -42,6 +42,8 @@ public interface IPlatform
     /// call to <see cref="IPlatformView.RequestFrame"/>.
     /// </remarks>
     IPlatformView CreateView(ViewOptions options, IViewHandler handler);
+
+    IClipboard Clipboard { get; }
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

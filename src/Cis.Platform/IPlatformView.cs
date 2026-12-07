@@ -16,6 +16,17 @@ public readonly record struct ViewMetrics(Size Size, float Scale, Thickness Safe
 /// <param name="RefreshInterval">The display's current refresh interval.</param>
 public readonly record struct FrameTiming(TimeSpan TargetTime, TimeSpan RefreshInterval);
 
+/// <summary>Counters of a view's frames since it opened, for diagnostics, benchmarks and smoke tests.</summary>
+/// <param name="Produced">Frames the handler produced (<see cref="IViewHandler.OnFrame"/> calls).</param>
+/// <param name="Presented">Frames that reached the display.</param>
+/// <param name="Skipped">
+/// Frames drawn but not shown, because the display had no buffer free or the view was hidden; a later frame shows
+/// them.
+/// </param>
+/// <param name="DeviceLosses">Times the GPU device was lost and the renderer recreated.</param>
+/// <param name="Renderer">The renderer drawing the view now (e.g. "Metal", "Software").</param>
+public readonly record struct ViewStatistics(long Produced, long Presented, long Skipped, int DeviceLosses, string Renderer);
+
 /// <summary>A surface the platform shows and renders into: a window on desktop, the app's screen on mobile.</summary>
 /// <remarks>Members must be called on the UI thread.</remarks>
 public interface IPlatformView : IDisposable
@@ -27,6 +38,9 @@ public interface IPlatformView : IDisposable
     /// produced when requested, so an idle UI costs nothing.
     /// </summary>
     void RequestFrame();
+
+    /// <summary>The view's frame counters. Rendering happens on another thread, so they may lag the latest frame.</summary>
+    ViewStatistics Statistics { get; }
 }
 
 /// <summary>Receives a view's events. Implemented by the UI layer; every call arrives on the UI thread.</summary>
@@ -36,6 +50,23 @@ public interface IViewHandler
     void OnMetricsChanged(in ViewMetrics metrics);
 
     void OnPointer(in PointerEvent e);
+
+    void OnScroll(in ScrollEvent e);
+
+    void OnGesture(in GestureEvent e);
+
+    /// <summary>A key went down or up while the view has keyboard focus.</summary>
+    /// <returns>
+    /// Whether the key was used. An unused key goes on to the system (menus, the platform's default behavior, such as
+    /// the alert sound on macOS).
+    /// </returns>
+    bool OnKey(in KeyEvent e);
+
+    /// <summary>
+    /// The view gained or lost keyboard focus (on desktop: its window became or stopped being the active one). After
+    /// losing it, no key ups arrive for keys still held: treat every key and modifier as released.
+    /// </summary>
+    void OnFocusChanged(bool focused);
 
     /// <summary>
     /// Produces a frame: fill <paramref name="target"/> (e.g. with <see cref="DrawingContext.FinishScene"/>) and

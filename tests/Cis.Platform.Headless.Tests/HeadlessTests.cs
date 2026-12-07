@@ -28,6 +28,18 @@ public class HeadlessTests
             Pointers.Add(e);
         }
 
+        public void OnScroll(in ScrollEvent e) => Calls.Add($"scroll {e.Delta.Y}");
+
+        public void OnGesture(in GestureEvent e) => Calls.Add($"gesture {e.Kind}");
+
+        public bool OnKey(in KeyEvent e)
+        {
+            Calls.Add($"key {e.Kind} {e.Key}");
+            return e.Key != Key.Unidentified;
+        }
+
+        public void OnFocusChanged(bool focused) => Calls.Add($"focus {focused}");
+
         public Rect? OnFrame(Scene target, in FrameTiming timing)
         {
             Calls.Add("frame");
@@ -181,6 +193,37 @@ public class HeadlessTests
         view.SendPointer(Event(PointerEventKind.Up, 4));
         Assert.Equal([PointerEventKind.Down, PointerEventKind.Move, PointerEventKind.Up], handler.Pointers.Select(p => p.Kind));
         Assert.Equal(new Point(4, 5), handler.Pointers[^1].Position);
+    }
+
+    [Fact]
+    public void Keys_reach_only_a_focused_view_and_report_whether_they_were_used()
+    {
+        var (_, view, handler) = Open();
+        Assert.True(view.IsFocused);
+        Assert.True(view.SendKey(new KeyEvent(KeyEventKind.Down, Key.Q, Key.A, KeyModifiers.Meta, false, TimeSpan.Zero)));
+        Assert.False(view.SendKey(new KeyEvent(KeyEventKind.Up, Key.Unidentified, Key.Digit2, KeyModifiers.None, false, TimeSpan.Zero)));
+        view.SetFocus(false);
+        view.SetFocus(false);
+        Assert.Throws<InvalidOperationException>(() => view.SendKey(default));
+        view.SetFocus(true);
+        view.SendScroll(new ScrollEvent(new Point(1, 1), new System.Numerics.Vector2(0, 3), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, TimeSpan.Zero));
+        view.SendGesture(new GestureEvent(GestureKind.Magnify, new Point(1, 1), 0.1f, GesturePhase.Began, KeyModifiers.None, TimeSpan.Zero));
+        Assert.Equal(["key Down Q", "key Up Unidentified", "focus False", "focus True", "scroll 3", "gesture Magnify"], handler.Calls);
+    }
+
+    [Fact]
+    public async Task Statistics_count_frames_and_the_clipboard_keeps_text()
+    {
+        var (platform, view, _) = Open();
+        platform.RenderFrames();
+        view.RequestFrame();
+        platform.RenderFrames();
+        Assert.Equal(new ViewStatistics(2, 2, 0, 0, "Software"), view.Statistics);
+
+        var clipboard = ((IPlatform)platform).Clipboard;
+        Assert.Null(await clipboard.GetTextAsync());
+        clipboard.SetText("héllo");
+        Assert.Equal("héllo", await clipboard.GetTextAsync());
     }
 
     [Fact]

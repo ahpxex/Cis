@@ -41,6 +41,13 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>The number of frames produced so far.</summary>
     public int FrameCount { get; private set; }
 
+    /// <inheritdoc/>
+    /// <remarks>Rendering is synchronous and always presents, so every produced frame counts as presented.</remarks>
+    public ViewStatistics Statistics => new(FrameCount, FrameCount, 0, 0, "Software");
+
+    /// <summary>Whether the view has keyboard focus. A new view has it, as a newly opened window does.</summary>
+    public bool IsFocused { get; private set; } = true;
+
     /// <summary>The damage the handler reported for the last frame (null: everything).</summary>
     public Rect? LastDamage { get; private set; }
 
@@ -95,6 +102,36 @@ public sealed class HeadlessView : IPlatformView
     {
         ThrowIfClosed();
         _handler.OnPointer(e);
+    }
+
+    public void SendScroll(in ScrollEvent e)
+    {
+        ThrowIfClosed();
+        _handler.OnScroll(e);
+    }
+
+    public void SendGesture(in GestureEvent e)
+    {
+        ThrowIfClosed();
+        _handler.OnGesture(e);
+    }
+
+    /// <summary>Delivers a key event, as if the user pressed or released a key while the view has focus.</summary>
+    /// <returns>Whether the handler used the key.</returns>
+    public bool SendKey(in KeyEvent e)
+    {
+        ThrowIfClosed();
+        if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
+        return _handler.OnKey(e);
+    }
+
+    /// <summary>Gives the view keyboard focus or takes it away, as activating another window would.</summary>
+    public void SetFocus(bool focused)
+    {
+        ThrowIfClosed();
+        if (focused == IsFocused) return;
+        IsFocused = focused;
+        _handler.OnFocusChanged(focused);
     }
 
     /// <summary>

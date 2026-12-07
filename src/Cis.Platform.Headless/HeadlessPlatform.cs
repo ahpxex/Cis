@@ -49,6 +49,11 @@ public sealed class HeadlessPlatform : IPlatform
 
     public bool SupportsMultipleViews => Options.SupportsMultipleViews;
 
+    /// <summary>An in-memory clipboard shared by the platform's views.</summary>
+    public HeadlessClipboard Clipboard { get; } = new();
+
+    IClipboard IPlatform.Clipboard => Clipboard;
+
     /// <summary>The open views, in creation order.</summary>
     public IReadOnlyList<HeadlessView> Views => _views;
 
@@ -125,4 +130,18 @@ public sealed class HeadlessPlatform : IPlatform
         _application ?? throw new InvalidOperationException("Launch an application before driving its lifecycle.");
 
     internal void Remove(HeadlessView view) => _views.Remove(view);
+}
+
+/// <summary>A clipboard held in memory: reads complete synchronously with what was last set.</summary>
+public sealed class HeadlessClipboard : IClipboard
+{
+    public string? Text { get; set; }
+
+    public Task<string?> GetTextAsync() => Task.FromResult(Text);
+
+    public void SetText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        Text = text;
+    }
 }
