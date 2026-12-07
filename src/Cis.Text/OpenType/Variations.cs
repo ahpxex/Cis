@@ -1,3 +1,5 @@
+using Cis.Graphics;
+
 namespace Cis.Text;
 
 /// <summary>

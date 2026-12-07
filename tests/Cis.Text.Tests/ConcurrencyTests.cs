@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Testing;
 
 namespace Cis.Text.Tests;

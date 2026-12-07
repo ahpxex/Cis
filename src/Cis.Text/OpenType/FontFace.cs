@@ -35,9 +35,6 @@ public readonly record struct FontMetrics(
 /// <param name="IsHidden">The font asks not to show this axis in user interfaces.</param>
 public sealed record VariationAxis(string Tag, string Name, float Minimum, float Default, float Maximum, bool IsHidden);
 
-/// <summary>A value for one axis of a variable font, in user-space units.</summary>
-public readonly record struct FontVariation(string Tag, float Value);
-
 /// <summary>
 /// One face of a font file: its names, style, metrics, character map and glyph data. Immutable and safe to use from
 /// any thread. Draw it through a <see cref="Typeface"/>, which also picks the instance of a variable font.

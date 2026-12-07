@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Cis.Graphics;
 
 namespace Cis.Text.Tests;
 
