@@ -21,4 +21,9 @@
     <None Include="Unicode/UNICODE-LICENSE" />
   </ItemGroup>
 
+  <!-- Shaping ports HarfBuzz's OpenType layout and shaping logic; HarfBuzz's licence travels with it the same way. -->
+  <ItemGroup>
+    <None Include="Shaping/HARFBUZZ-LICENSE" />
+  </ItemGroup>
+
 </Project>
