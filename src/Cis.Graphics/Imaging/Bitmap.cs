@@ -68,6 +68,17 @@ public sealed class Bitmap
         return new Bitmap(width, height, dst);
     }
 
+    /// <summary>
+    /// Takes ownership of <paramref name="premultipliedRgba"/> (exactly <c>width * height * 4</c> bytes) without
+    /// copying it; the caller must not touch the array afterwards.
+    /// </summary>
+    internal static Bitmap Adopt(int width, int height, byte[] premultipliedRgba)
+    {
+        if (premultipliedRgba.Length != (long)width * height * 4)
+            throw new ArgumentException("Pixel buffer size does not match the dimensions.", nameof(premultipliedRgba));
+        return new Bitmap(width, height, premultipliedRgba);
+    }
+
     /// <summary>Reads pixel (x, y) as a straight-alpha color.</summary>
     public Color GetPixel(int x, int y)
     {
