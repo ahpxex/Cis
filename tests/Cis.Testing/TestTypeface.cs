@@ -1,5 +1,4 @@
 using Cis.Graphics;
-using Path = Cis.Graphics.Path;
 
 namespace Cis.Testing;
 

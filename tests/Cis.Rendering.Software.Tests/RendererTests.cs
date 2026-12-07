@@ -3,6 +3,7 @@ using Cis.Graphics;
 using Cis.Graphics.Rasterization;
 using Cis.Testing;
 using static Cis.Rendering.Software.Tests.Scenes;
+using static Cis.Testing.TestScenes;
 
 namespace Cis.Rendering.Software.Tests;
 

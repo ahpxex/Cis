@@ -6,6 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Implicit usings bring in System.IO, whose Path would clash with the graphics Path used throughout. -->
+    <Using Include="Cis.Graphics.Path" Alias="Path" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Cis.Graphics/Cis.Graphics.csproj" />
   </ItemGroup>
 

@@ -39,11 +39,15 @@ public static class Snapshot
         int height,
         string name,
         int tolerance = 1,
-        [CallerFilePath] string callerFile = "")
+        [CallerFilePath] string callerFile = "") =>
+        MatchIn(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(callerFile)!, "Snapshots"), premultipliedBgra, width, height, name, tolerance);
+
+    /// <summary>Matches against the baseline <c>name.png</c> in <paramref name="directory"/>.</summary>
+    /// <param name="tolerance">The largest difference allowed in any channel of any pixel.</param>
+    public static void MatchIn(string directory, ReadOnlySpan<byte> premultipliedBgra, int width, int height, string name, int tolerance = 1)
     {
         if (premultipliedBgra.Length != width * height * 4)
             throw new ArgumentException($"Expected {width}x{height} BGRA pixels.", nameof(premultipliedBgra));
-        var directory = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(callerFile)!, "Snapshots");
         var baselinePath = System.IO.Path.Combine(directory, name + ".png");
         var actualPath = System.IO.Path.Combine(directory, name + ".actual.png");
         var diffPath = System.IO.Path.Combine(directory, name + ".diff.png");
@@ -72,32 +76,10 @@ public static class Snapshot
         else
         {
             var expected = PixelFormats.StraightRgbaToPremultipliedBgra(baseRgba);
-            diff = new byte[width * height * 4];
-            int mismatched = 0, worst = 0;
-            for (var i = 0; i < width * height; i++)
-            {
-                var delta = 0;
-                for (var c = 0; c < 4; c++) delta = Math.Max(delta, Math.Abs(premultipliedBgra[i * 4 + c] - expected[i * 4 + c]));
-                worst = Math.Max(worst, delta);
-                if (delta > tolerance)
-                {
-                    mismatched++;
-                    diff[i * 4] = 255;
-                    diff[i * 4 + 3] = 255;
-                }
-                else
-                {
-                    // Matching pixels: the baseline over white, faded to a quarter, for orientation.
-                    for (var c = 0; c < 3; c++)
-                    {
-                        var onWhite = 255 - (baseRgba[i * 4 + 3] * (255 - baseRgba[i * 4 + c]) / 255);
-                        diff[i * 4 + c] = (byte)(255 - ((255 - onWhite) / 4));
-                    }
-                    diff[i * 4 + 3] = 255;
-                }
-            }
-            if (mismatched > 0)
-                failure = $"Snapshot '{name}': {mismatched} pixels differ by more than {tolerance} (largest difference {worst}).";
+            var result = Compare(premultipliedBgra, expected, baseRgba, width, height, new SnapshotTolerance(tolerance, tolerance));
+            diff = result.Diff;
+            if (result.Mismatched > 0)
+                failure = $"Snapshot '{name}': {result.Mismatched} pixels differ by more than {tolerance} (largest difference {result.Worst}).";
         }
 
         if (failure is null)
@@ -117,6 +99,113 @@ public static class Snapshot
         if (diff is not null) File.WriteAllBytes(diffPath, Png.Encode(width, height, diff));
         throw new SnapshotMismatchException($"{failure} See {actualPath}.");
     }
+    /// <summary>
+    /// Compares an image from a renderer other than the reference with the reference's baseline at
+    /// <paramref name="baselinePath"/>, within <paramref name="tolerance"/>. Never writes baselines: on failure it
+    /// writes <c>name.actual.png</c> and <c>name.diff.png</c> into <paramref name="outputDirectory"/>.
+    /// </summary>
+    /// <returns>The largest differences found in flat regions and at edges, for calibrating tolerances.</returns>
+    public static (int Flat, int Edge) MatchReference(
+        ReadOnlySpan<byte> premultipliedBgra,
+        int width,
+        int height,
+        string baselinePath,
+        string outputDirectory,
+        SnapshotTolerance tolerance)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(baselinePath);
+        var actualPath = System.IO.Path.Combine(outputDirectory, name + ".actual.png");
+        var diffPath = System.IO.Path.Combine(outputDirectory, name + ".diff.png");
+        if (!File.Exists(baselinePath)) throw new SnapshotMismatchException($"No baseline at {baselinePath}.");
+        var (baseWidth, baseHeight, baseRgba) = Png.Decode(File.ReadAllBytes(baselinePath));
+        Directory.CreateDirectory(outputDirectory);
+        if (baseWidth != width || baseHeight != height)
+        {
+            File.WriteAllBytes(actualPath, Png.Encode(width, height, PixelFormats.PremultipliedBgraToStraightRgba(premultipliedBgra)));
+            throw new SnapshotMismatchException($"'{name}' is {width}x{height} but its baseline is {baseWidth}x{baseHeight}. See {actualPath}.");
+        }
+        var expected = PixelFormats.StraightRgbaToPremultipliedBgra(baseRgba);
+        var result = Compare(premultipliedBgra, expected, baseRgba, width, height, tolerance);
+        if (result.Mismatched == 0)
+        {
+            File.Delete(actualPath);
+            File.Delete(diffPath);
+            return (result.WorstFlat, result.WorstEdge);
+        }
+        File.WriteAllBytes(actualPath, Png.Encode(width, height, PixelFormats.PremultipliedBgraToStraightRgba(premultipliedBgra)));
+        File.WriteAllBytes(diffPath, Png.Encode(width, height, result.Diff));
+        throw new SnapshotMismatchException(
+            $"'{name}': {result.Mismatched} pixels beyond tolerance (largest difference {result.WorstFlat} in flat regions, " +
+            $"allowed {tolerance.Flat}; {result.WorstEdge} at edges, allowed {tolerance.Edge}). See {actualPath}.");
+    }
+
+    private readonly record struct Comparison(int Mismatched, int Worst, int WorstFlat, int WorstEdge, byte[] Diff);
+
+    private static Comparison Compare(
+        ReadOnlySpan<byte> actual, byte[] expected, byte[] baseRgba, int width, int height, SnapshotTolerance tolerance)
+    {
+        var diff = new byte[width * height * 4];
+        int mismatched = 0, worstFlat = 0, worstEdge = 0;
+        for (var i = 0; i < width * height; i++)
+        {
+            var delta = 0;
+            for (var c = 0; c < 4; c++) delta = Math.Max(delta, Math.Abs(actual[i * 4 + c] - expected[i * 4 + c]));
+            var edge = tolerance.Edge != tolerance.Flat && IsEdge(expected, width, height, i % width, i / width);
+            if (edge) worstEdge = Math.Max(worstEdge, delta);
+            else worstFlat = Math.Max(worstFlat, delta);
+            if (delta > (edge ? tolerance.Edge : tolerance.Flat))
+            {
+                mismatched++;
+                diff[i * 4] = 255;
+                diff[i * 4 + 3] = 255;
+            }
+            else
+            {
+                // Matching pixels: the baseline over white, faded to a quarter, for orientation.
+                for (var c = 0; c < 3; c++)
+                {
+                    var onWhite = 255 - (baseRgba[i * 4 + 3] * (255 - baseRgba[i * 4 + c]) / 255);
+                    diff[i * 4 + c] = (byte)(255 - ((255 - onWhite) / 4));
+                }
+                diff[i * 4 + 3] = 255;
+            }
+        }
+        return new Comparison(mismatched, Math.Max(worstFlat, worstEdge), worstFlat, worstEdge, diff);
+    }
+
+    /// <summary>
+    /// Whether a baseline pixel lies at an edge: some pixel of its 3x3 neighborhood differs from it by more than
+    /// <see cref="SnapshotTolerance.EdgeContrast"/> in a channel. Gradients change more slowly and stay flat.
+    /// </summary>
+    private static bool IsEdge(byte[] bgra, int width, int height, int x, int y)
+    {
+        var center = ((y * width) + x) * 4;
+        for (var dy = -1; dy <= 1; dy++)
+        {
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                int nx = x + dx, ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+                var n = ((ny * width) + nx) * 4;
+                for (var c = 0; c < 4; c++)
+                {
+                    if (Math.Abs(bgra[n + c] - bgra[center + c]) > SnapshotTolerance.EdgeContrast) return true;
+                }
+            }
+        }
+        return false;
+    }
+}
+
+/// <summary>
+/// How far an image may differ from a baseline, per channel: <see cref="Flat"/> where the baseline is locally flat or
+/// a gradient, <see cref="Edge"/> where it has an edge (see <see cref="EdgeContrast"/>). Renderers that anti-alias
+/// with a different method than the reference agree in flat regions and differ only along edges.
+/// </summary>
+public readonly record struct SnapshotTolerance(int Flat, int Edge)
+{
+    /// <summary>The smallest difference between neighboring baseline pixels that counts as an edge.</summary>
+    public const int EdgeContrast = 8;
 }
 
 /// <summary>Conversions between the renderers' pixel format and the snapshot files' format.</summary>
