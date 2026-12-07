@@ -18,6 +18,13 @@ public sealed record HeadlessOptions
     /// <summary>Safe-area insets of every new view (a simulated notch or system bars).</summary>
     public Thickness SafeArea { get; init; }
 
+    /// <summary>
+    /// Whether to check every frame's damage: the frame is also drawn in full by a second renderer, and a pixel that
+    /// differs from the image drawn with only the damage repainted (something changed outside the damage the handler
+    /// reported) fails the frame with an <see cref="InvalidOperationException"/>. It doubles the cost of a frame.
+    /// </summary>
+    public bool CheckDamage { get; init; }
+
     /// <summary>The refresh interval reported in <see cref="FrameTiming"/>.</summary>
     public TimeSpan RefreshInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
 

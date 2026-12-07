@@ -12,6 +12,7 @@ public sealed class HeadlessView : IPlatformView
     private readonly HeadlessPlatform _platform;
     private readonly IViewHandler _handler;
     private readonly SoftwareRenderer _renderer = new();
+    private SoftwareRenderer? _fullRenderer;
 
     // Two scenes, as a real backend fills one while the other is being rendered: a handler that wrongly keeps a scene
     // sees it change under it here too.
@@ -84,7 +85,22 @@ public sealed class HeadlessView : IPlatformView
         LastDamage = damage;
         _renderer.Render(scene, _metrics.Size, _metrics.Scale, damage);
         FrameCount++;
+        if (_platform.Options.CheckDamage) CheckDamage(scene, damage);
         return true;
+    }
+
+    private void CheckDamage(Scene scene, Rect? damage)
+    {
+        _fullRenderer ??= new SoftwareRenderer();
+        _fullRenderer.Render(scene, _metrics.Size, _metrics.Scale, null);
+        var drawn = _renderer.Pixels;
+        var full = _fullRenderer.Pixels;
+        var index = drawn.CommonPrefixLength(full);
+        if (index == drawn.Length && drawn.Length == full.Length) return;
+        var pixel = index / 4;
+        throw new InvalidOperationException(
+            $"Frame {FrameCount} of view '{Title}' reported damage {damage?.ToString() ?? "everything"}, but a full redraw differs outside it, " +
+            $"first at device pixel ({pixel % _renderer.PixelWidth}, {pixel / _renderer.PixelWidth}).");
     }
 
     /// <summary>Changes the view's metrics, as a window resize or a rotation would; the handler is told and a frame requested.</summary>

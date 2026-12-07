@@ -183,6 +183,24 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void Checking_damage_fails_a_frame_that_changed_outside_the_damage_it_reported()
+    {
+        var (platform, view, handler) = Open(new HeadlessOptions { CheckDamage = true });
+        platform.RenderFrames();
+        // Honest damage: everything that changed.
+        handler.Fill = Colors.Blue;
+        handler.Damage = new Rect(0, 0, view.Metrics.Size.Width, view.Metrics.Size.Height);
+        view.RequestFrame();
+        platform.RenderFrames();
+        // The fill changes everywhere, but only a corner is reported.
+        handler.Fill = Colors.Green;
+        handler.Damage = new Rect(0, 0, 3, 3);
+        view.RequestFrame();
+        var error = Assert.Throws<InvalidOperationException>(() => platform.RenderFrames());
+        Assert.Contains("device pixel", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Pointer_events_arrive_in_order()
     {
         var (_, view, handler) = Open();
