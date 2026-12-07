@@ -72,21 +72,21 @@ public class FontTests
     }
 
     [Fact]
-    public void Only_files_on_a_read_only_volume_are_immutable()
+    public void Only_files_on_the_read_only_system_volume_are_immutable()
     {
-        Assert.True(MacSystemFonts.IsOnReadOnlyVolume(Helvetica));
+        Assert.True(MacSystemFonts.IsOnSystemVolume(Helvetica));
         Assert.True(Assert.Single(_fonts.GetFamily("Helvetica"), f => f.PostScriptName == "Helvetica").IsImmutable);
 
         var temporary = System.IO.Path.GetTempFileName();
         try
         {
-            Assert.False(MacSystemFonts.IsOnReadOnlyVolume(temporary));
+            Assert.False(MacSystemFonts.IsOnSystemVolume(temporary));
         }
         finally
         {
             File.Delete(temporary);
         }
-        Assert.False(MacSystemFonts.IsOnReadOnlyVolume("/no/such/file.ttf"));
+        Assert.False(MacSystemFonts.IsOnSystemVolume("/no/such/file.ttf"));
     }
 
     /// <summary>

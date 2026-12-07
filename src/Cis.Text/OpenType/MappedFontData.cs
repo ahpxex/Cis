@@ -14,8 +14,9 @@ namespace Cis.Text;
 /// stale span would crash rather than throw. Keeping them costs only address space.
 /// </para>
 /// <para>
-/// Map only files that cannot change while the app runs (on a read-only volume): a mapped file truncated under the
-/// process makes the next read of a lost page fault, which no exception handler can catch.
+/// Map only files that cannot change or go away while the app runs (on the system's own read-only volume): a mapped
+/// file truncated or unmounted under the process makes the next read of a lost page fault, which no exception
+/// handler can catch.
 /// </para>
 /// </remarks>
 internal sealed unsafe class MappedFontData : MemoryManager<byte>

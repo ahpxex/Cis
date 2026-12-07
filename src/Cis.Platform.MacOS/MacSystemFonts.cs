@@ -77,16 +77,22 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
         }
     }
 
-    /// <summary>Whether the file at <paramref name="path"/> is on a volume mounted read-only (false if that cannot be told).</summary>
+    /// <summary>
+    /// Whether the file at <paramref name="path"/> is on the read-only volume the system booted from (the sealed
+    /// system volume), whose contents cannot change and which cannot go away while the app runs; false if that
+    /// cannot be told.
+    /// </summary>
     /// <remarks>
-    /// Asks the file system itself: the path alone does not tell, since parts of <c>/System</c> are firmlinks into
-    /// the writable data volume, and CoreFoundation's volume-is-read-only resource key answers false even for the
-    /// sealed system volume.
+    /// Read-only alone is not enough: a read-only disk image can be ejected, and a read-only network share can change
+    /// on its server. The path does not tell either, since parts of <c>/System</c> are firmlinks into the writable
+    /// data volume; and CoreFoundation's volume-is-read-only resource key answers false even for the system volume.
+    /// So the file system itself is asked, and must be the root one.
     /// </remarks>
-    internal static bool IsOnReadOnlyVolume(string path)
+    internal static bool IsOnSystemVolume(string path)
     {
-        Statvfs info;
-        return statvfs(path, &info) == 0 && (info.Flag & ReadOnlyFlag) != 0;
+        Statvfs file, root;
+        return statvfs(path, &file) == 0 && (file.Flag & ReadOnlyFlag) != 0
+            && statvfs("/", &root) == 0 && (root.Flag & ReadOnlyFlag) != 0 && file.FileSystemId == root.FileSystemId;
     }
 
     /// <summary>Describes each descriptor in <paramref name="array"/> (a <c>CFArray</c> the caller owned; released here).</summary>
@@ -118,7 +124,7 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
         var postScriptName = CopyString(descriptor, CoreText.NameAttribute);
         if (string.IsNullOrEmpty(postScriptName)) return null;
         var familyName = CopyString(descriptor, CoreText.FamilyNameAttribute) ?? "";
-        return new SystemFont(path, postScriptName, familyName, Variations(descriptor), IsOnReadOnlyVolume(path));
+        return new SystemFont(path, postScriptName, familyName, Variations(descriptor), IsOnSystemVolume(path));
     }
 
     private static string? CopyString(nint descriptor, nint attribute)

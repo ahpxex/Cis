@@ -47,7 +47,7 @@ public sealed class SystemFont
     /// </param>
     /// <param name="familyName">The family name the system groups the face under.</param>
     /// <param name="variations">The instance's axis values, for a named instance of a variable font; empty otherwise.</param>
-    /// <param name="isImmutable">See <see cref="IsImmutable"/>.</param>
+    /// <param name="isImmutable">Whether the file cannot change or go away while the app runs: see <see cref="IsImmutable"/>.</param>
     public SystemFont(string path, string postScriptName, string familyName, IReadOnlyList<FontVariation>? variations = null, bool isImmutable = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -73,9 +73,10 @@ public sealed class SystemFont
     public IReadOnlyList<FontVariation> Variations { get; }
 
     /// <summary>
-    /// Whether the file is on a read-only volume, so its contents cannot change while the app runs. Only such a file
-    /// is safe to memory-map: a mapped file that shrinks under the process faults on the next read of a lost page,
-    /// which no exception handler can catch.
+    /// Whether the file cannot change or go away while the app runs: it is on the system's own read-only volume (on
+    /// macOS, the sealed system volume; not a read-only disk image or share, which can be ejected or change on the
+    /// server). Only such a file is safe to memory-map: a mapped file that shrinks or vanishes under the process
+    /// faults on the next read of a lost page, which no exception handler can catch.
     /// </summary>
     public bool IsImmutable { get; }
 

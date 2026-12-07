@@ -94,8 +94,9 @@ public sealed class FontFile
     /// <param name="familyName">The face's family, for faces the name does not find.</param>
     /// <param name="mapped">
     /// Map the file into memory instead of reading all of it: only the pages read get loaded, and the system can drop
-    /// them under memory pressure. Only for files that cannot change while the app runs, such as fonts on a
-    /// read-only system volume: a mapped file truncated under the process crashes it on the next read of a lost page.
+    /// them under memory pressure. Only for files that cannot change or go away while the app runs, such as fonts on
+    /// the read-only system volume: a mapped file truncated or unmounted under the process crashes it on the next
+    /// read of a lost page.
     /// Mappings are kept for the life of the process and shared by every load of the same file.
     /// </param>
     /// <exception cref="InvalidFontException">No face matches, or the one that does is malformed.</exception>
