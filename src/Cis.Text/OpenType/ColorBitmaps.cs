@@ -1,0 +1,236 @@
+using System.Numerics;
+using Cis.Graphics;
+using Cis.Graphics.Rasterization;
+
+namespace Cis.Text;
+
+/// <summary>
+/// The <c>sbix</c> table: color bitmap glyphs (PNG images) in strikes designed for particular sizes, as Apple's color
+/// emoji use.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The table's structure is checked when the face loads, and each glyph is classified by its records' types alone: it
+/// has a bitmap when some strike holds a PNG record for it, directly or through <c>dupe</c> and <c>flip</c>
+/// references. Images are decoded only when drawn. One that fails to decode is skipped for the next strike, and when
+/// none decodes the glyph falls back to its outline, as CoreText does; other graphic types (JPEG, TIFF, PDF) are not
+/// read, so a glyph with only those draws its outline too.
+/// </para>
+/// <para>
+/// Placement follows the specification, which CoreText agrees with: an image's bottom-left corner sits at its
+/// record's origin offset, in the strike's pixels, from the glyph's origin, or, when the glyph has an outline, from
+/// the outline's bottom-left corner (xMin, yMin). Records reached through a reference use the target's offsets.
+/// </para>
+/// <para>
+/// <c>flip</c> is Apple's: the referenced glyph's image mirrored left to right in place.
+/// </para>
+/// </remarks>
+internal sealed class ColorBitmaps
+{
+    /// <summary>How many <c>dupe</c> and <c>flip</c> references may lead to an image; a longer chain, or a cycle, has none.</summary>
+    public const int MaxReferences = 8;
+
+    /// <summary>How many strikes drawing a glyph tries before falling back to its outline, when their images fail to decode.</summary>
+    public const int MaxAttempts = 4;
+
+    private const ushort DrawOutlinesFlag = 2;
+
+    private static readonly uint s_png = Tags.Make("png ");
+    private static readonly uint s_dupe = Tags.Make("dupe");
+    private static readonly uint s_flip = Tags.Make("flip");
+
+    private readonly FontBytes _sbix;
+    private readonly int _glyphCount;
+
+    /// <summary>The strikes' offsets in the table, ordered by size.</summary>
+    private readonly long[] _strikes;
+    private readonly ushort[] _ppems;
+
+    /// <summary>For each glyph, whether some strike resolves it to a PNG record.</summary>
+    private readonly bool[] _hasBitmap;
+
+    /// <summary>
+    /// Reads the table, or returns null when its version is not one this reads. Throws
+    /// <see cref="InvalidFontException"/> when its structure is malformed: data past its end, strikes that overlap,
+    /// or glyph data offsets out of order.
+    /// </summary>
+    public static ColorBitmaps? Read(FontBytes sbix, int glyphCount)
+    {
+        if (sbix.Length < 8) InvalidFontException.Throw("The sbix table is too short.");
+        return sbix.U16(0) == 1 ? new ColorBitmaps(sbix, glyphCount) : null;
+    }
+
+    private ColorBitmaps(FontBytes sbix, int glyphCount)
+    {
+        _sbix = sbix;
+        _glyphCount = glyphCount;
+        DrawsOutlines = (sbix.U16(2) & DrawOutlinesFlag) != 0;
+
+        var count = sbix.U32(4);
+        sbix.CheckArray(8, count, 4, "sbix strike offsets");
+        _strikes = new long[count];
+        _ppems = new ushort[count];
+        var headerSize = 4 + (4L * (glyphCount + 1));
+        for (var i = 0; i < count; i++)
+        {
+            var strike = sbix.U32(8 + (4L * i));
+            sbix.CheckArray(strike, 1, headerSize, "sbix strike");
+            _strikes[i] = strike;
+        }
+
+        // Strike headers may not overlap: then the work classifying glyphs, and the strikes a glyph can try, are
+        // bounded by the table's size, where aliased offsets could repeat one strike without limit.
+        Array.Sort(_strikes);
+        for (var i = 1; i < _strikes.Length; i++)
+        {
+            if (_strikes[i] - _strikes[i - 1] < headerSize) InvalidFontException.Throw("The sbix strikes overlap.");
+        }
+        foreach (var strike in _strikes)
+        {
+            var previous = sbix.U32(strike + 4);
+            for (var g = 1; g <= glyphCount; g++)
+            {
+                var next = sbix.U32(strike + 4 + (4L * g));
+                if (next < previous) InvalidFontException.Throw("The sbix glyph data offsets are out of order.");
+                previous = next;
+            }
+            if (!sbix.Contains(strike, previous)) InvalidFontException.Throw("The sbix glyph data runs past the end of the table.");
+        }
+        for (var i = 0; i < _strikes.Length; i++) _ppems[i] = sbix.U16(_strikes[i]);
+        Array.Sort(_ppems, _strikes);
+
+        _hasBitmap = new bool[glyphCount];
+        for (var g = 0; g < glyphCount; g++)
+        {
+            foreach (var strike in _strikes)
+            {
+                if (!Resolve(strike, (ushort)g, out _, out _)) continue;
+                _hasBitmap[g] = true;
+                break;
+            }
+        }
+    }
+
+    /// <summary>Whether the table's flags ask for the outline to be drawn over the bitmap (bit 1).</summary>
+    public bool DrawsOutlines { get; }
+
+    /// <summary>Whether some strike has a PNG image for the glyph. Its image may still fail to decode.</summary>
+    public bool HasBitmap(ushort glyphId) => glyphId < _glyphCount && _hasBitmap[glyphId];
+
+    /// <summary>
+    /// Draws the glyph's image from the strike that suits <paramref name="pixelsPerEm"/>: the smallest at least that
+    /// size, else the largest. Strikes whose image fails to decode give way to the next suitable one, up to
+    /// <see cref="MaxAttempts"/>. Returns false, writing nothing, when no image was drawn.
+    /// </summary>
+    /// <param name="corner">The glyph's outline's bottom-left corner, or the origin for a glyph without one.</param>
+    public bool Emit(ushort glyphId, float pixelsPerEm, float unitsPerEm, Point corner, IColorGlyphSink sink)
+    {
+        if (!HasBitmap(glyphId)) return false;
+        var first = Preferred(pixelsPerEm);
+        var attempts = 0;
+        for (var n = 0; n < _strikes.Length && attempts < MaxAttempts; n++)
+        {
+            var i = Candidate(first, n);
+            if (!Resolve(_strikes[i], glyphId, out var record, out var mirrored)) continue;
+            attempts++;
+            if (!PngDecoder.TryDecode(Image(record), out var image, ColorGlyphRasterizer.MaxPixels)) continue;
+            var destination = Place(record, image.Width, image.Height, unitsPerEm / _ppems[i], corner);
+            if (mirrored)
+            {
+                // Mirror about the image's vertical center line: x -> 2c - x.
+                var center = destination.X + (destination.Width / 2);
+                sink.PushTransform(new Matrix3x2(-1, 0, 0, 1, 2 * center, 0));
+                sink.DrawImage(image, destination);
+                sink.PopTransform();
+            }
+            else
+            {
+                sink.DrawImage(image, destination);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The union of where the glyph's images lie in every strike, in font units with y up; empty when it has none
+    /// whose size can be read. Mirroring keeps an image in place, so it does not change the bounds.
+    /// </summary>
+    public Rect Bounds(ushort glyphId, float unitsPerEm, Point corner)
+    {
+        var bounds = Rect.Empty;
+        if (!HasBitmap(glyphId)) return bounds;
+        for (var i = 0; i < _strikes.Length; i++)
+        {
+            if (!Resolve(_strikes[i], glyphId, out var record, out _) || !PngDecoder.TryReadSize(Image(record), out var width, out var height)) continue;
+            var placed = Place(record, width, height, unitsPerEm / _ppems[i], corner);
+            bounds = bounds.IsEmpty ? placed : bounds.Union(placed);
+        }
+        return bounds;
+    }
+
+    /// <summary>
+    /// Where the image of <paramref name="record"/> lies: from its origin offset, <paramref name="unitsPerPixel"/>
+    /// font units to each of the strike's pixels.
+    /// </summary>
+    private Rect Place(PngRecord record, int width, int height, float unitsPerPixel, Point corner)
+    {
+        var left = corner.X + (_sbix.I16(record.Offset) * unitsPerPixel);
+        var bottom = corner.Y + (_sbix.I16(record.Offset + 2) * unitsPerPixel);
+        return new Rect(left, bottom, width * unitsPerPixel, height * unitsPerPixel);
+    }
+
+    /// <summary>The index of the strike to try first: the smallest at least <paramref name="pixelsPerEm"/>, else the largest.</summary>
+    private int Preferred(float pixelsPerEm)
+    {
+        // A size that is not a positive number (a degenerate transform) takes the largest strike.
+        if (!(pixelsPerEm > 0) || !float.IsFinite(pixelsPerEm)) return _ppems.Length - 1;
+        for (var i = 0; i < _ppems.Length; i++)
+        {
+            if (_ppems[i] >= pixelsPerEm) return i;
+        }
+        return _ppems.Length - 1;
+    }
+
+    /// <summary>
+    /// The <paramref name="n"/>th strike in order of preference after <paramref name="first"/>: the larger strikes in
+    /// increasing size, then the smaller ones in decreasing size, as downscaling an image loses less than upscaling.
+    /// </summary>
+    private int Candidate(int first, int n) => first + n < _ppems.Length ? first + n : first - (n - (_ppems.Length - 1 - first));
+
+    /// <summary>The image data of a PNG record: what follows its 8-byte header.</summary>
+    private ReadOnlySpan<byte> Image(PngRecord record) => _sbix.Span.Slice((int)record.Offset + 8, record.Length - 8);
+
+    /// <summary>
+    /// Follows the glyph's record in one strike through <c>dupe</c> and <c>flip</c> references to a PNG record.
+    /// Returns false when there is none: no data, another graphic type, a reference to a glyph that does not exist, or
+    /// more than <see cref="MaxReferences"/> references (which a cycle always is).
+    /// </summary>
+    private bool Resolve(long strike, ushort glyphId, out PngRecord record, out bool mirrored)
+    {
+        mirrored = false;
+        for (var hops = 0; hops <= MaxReferences; hops++)
+        {
+            // The offsets were checked to be in order and inside the table when it loaded.
+            var start = strike + _sbix.U32(strike + 4 + (4L * glyphId));
+            var end = strike + _sbix.U32(strike + 8 + (4L * glyphId));
+            if (end - start < 8) break;
+            var type = _sbix.U32(start + 4);
+            if (type == s_png)
+            {
+                record = new PngRecord(start, (int)(end - start));
+                return true;
+            }
+            if ((type != s_dupe && type != s_flip) || end - start < 10) break;
+            var target = _sbix.U16(start + 8);
+            if (target >= _glyphCount) break;
+            if (type == s_flip) mirrored = !mirrored;
+            glyphId = target;
+        }
+        record = default;
+        return false;
+    }
+
+    /// <summary>A PNG glyph record: where it starts in the table, and its length with its header.</summary>
+    private readonly record struct PngRecord(long Offset, int Length);
+}

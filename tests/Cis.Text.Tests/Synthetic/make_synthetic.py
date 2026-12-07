@@ -25,6 +25,10 @@ Valid fonts (checked against fontTools through the reference data):
   colr-variable.ttf     every variable version 1 paint and a variable clip box, through a DeltaSetIndexMap that
                         stores the deltas out of order
   colr-variable-nomap.ttf the same deltas in order, with no map: the paints' indices name the deltas directly
+  sbix.ttf              bitmap glyphs in two strikes with different colors: placed by their origin offsets, by the
+                        corner of their outline's bounds, through dupe records (chained and cyclic), mirrored
+                        through a flip record, in only one strike, and in forms that cannot be drawn (JPEG data, a
+                        corrupt PNG, with and without an outline to fall back on)
 Fonts whose expected results the tests state themselves (fontTools cannot draw or map them):
   cff-arithmetic.otf    the Type 2 arithmetic and storage operators, random, and glyphs using reserved operators
   cff-fontmatrix.otf    a font matrix other than 1/unitsPerEm
@@ -918,6 +922,84 @@ def write_colr_malformed():
     patch.save()
 
 
+# ---- sbix ----------------------------------------------------------------------------------------------------
+
+def sbix_image(ppem, colors):
+    """An image 3/4 of the strike's em wide and the em tall, asymmetric so mirroring and orientation show: the top
+    left quarter in the first color, the top right in the second, the bottom half in the third, and a notch of the
+    first color in the bottom right corner."""
+    import io
+    from PIL import Image, ImageDraw
+    width, height = ppem * 3 // 4, ppem
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, width // 2 - 1, height // 2 - 1), fill=colors[0])
+    draw.rectangle((width // 2, 0, width - 1, height // 2 - 1), fill=colors[1])
+    draw.rectangle((0, height // 2, width - 1, height - 1), fill=colors[2])
+    draw.rectangle((width * 3 // 4, height * 3 // 4, width - 1, height - 1), fill=colors[0])
+    data = io.BytesIO()
+    image.save(data, "PNG")
+    return data.getvalue()
+
+
+def write_sbix():
+    from fontTools.ttLib.tables import sbixGlyph, sbixStrike
+
+    def box(x0, y0, x1, y1):
+        pen = TTGlyphPen(None)
+        pen.moveTo((x0, y0))
+        pen.lineTo((x0, y1))
+        pen.lineTo((x1, y1))
+        pen.lineTo((x1, y0))
+        pen.closePath()
+        return pen.glyph()
+
+    # name: (outline box or None, origin offset in strike pixels, record type, reference). The references' own
+    # offsets differ from their targets' to show whose apply.
+    records = {
+        "plain": (None, (2, -3), "png ", None),
+        "boxed": ((0, 0, 1000, 1000), (0, 0), "png ", None),
+        "boxed_offset": ((100, -200, 700, 600), (2, -3), "png ", None),
+        "dupe": (None, (7, 7), "dupe", "plain"),
+        "dupe_chain": (None, (0, 0), "dupe", "dupe"),
+        "dupe_cycle": (None, (0, 0), "dupe", "dupe_cycle"),
+        "flip": (None, (6, 4), "flip", "plain"),
+        "only_small": (None, (0, 0), "png ", None),
+        "jpeg": ((0, 0, 500, 500), (0, 0), "jpg ", None),
+        "corrupt": (None, (0, 0), "png ", None),
+        "corrupt_boxed": ((0, 0, 500, 500), (0, 0), "png ", None),
+    }
+    glyphs = {".notdef": Glyph()}
+    for name, (outline, _, _, _) in records.items():
+        glyphs[name] = box(*outline) if outline is not None else Glyph()
+    path = os.path.join(HERE, "sbix.ttf")
+    # The left side bearings are the outlines' xMin, as in any font with outlines.
+    metrics = {name: (1000, records[name][0][0] if name in records and records[name][0] else 0) for name in glyphs}
+    font = truetype(path, "Cis Sbix", glyphs, {0x41 + i: name for i, name in enumerate(records)}, metrics=metrics)
+    strikes = {20: [(220, 40, 40, 255), (40, 160, 60, 255), (40, 70, 220, 255)],
+               64: [(250, 210, 0, 255), (0, 200, 220, 255), (210, 0, 200, 255)]}
+    sbix = newTable("sbix")
+    sbix.version, sbix.flags = 1, 1
+    sbix.strikes = {}
+    for ppem, colors in strikes.items():
+        strike = sbixStrike.Strike(ppem=ppem, resolution=72)
+        for name, (_, (ox, oy), kind, reference) in records.items():
+            if name == "only_small" and ppem != 20:
+                continue
+            if kind in ("dupe", "flip"):
+                record = sbixGlyph.Glyph(glyphName=name, graphicType=kind, referenceGlyphName=reference, originOffsetX=ox, originOffsetY=oy)
+            elif kind == "jpg ":
+                record = sbixGlyph.Glyph(glyphName=name, graphicType=kind, imageData=b"\xff\xd8\xff\xe0not really a jpeg", originOffsetX=ox, originOffsetY=oy)
+            elif name.startswith("corrupt"):
+                record = sbixGlyph.Glyph(glyphName=name, graphicType=kind, imageData=sbix_image(ppem, colors)[:40], originOffsetX=ox, originOffsetY=oy)
+            else:
+                record = sbixGlyph.Glyph(glyphName=name, graphicType=kind, imageData=sbix_image(ppem, colors), originOffsetX=ox, originOffsetY=oy)
+            strike.glyphs[name] = record
+        sbix.strikes[ppem] = strike
+    font["sbix"] = sbix
+    font.save(path)
+
+
 def main():
     write_composites()
     write_cff_operators()
@@ -940,6 +1022,7 @@ def main():
     write_colr()
     write_colr_variable()
     write_colr_malformed()
+    write_sbix()
     for name in sorted(os.listdir(HERE)):
         if name.endswith((".ttf", ".otf", ".ttc")):
             print(f"{name}: {os.path.getsize(os.path.join(HERE, name))} bytes")

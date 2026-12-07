@@ -32,12 +32,13 @@ public sealed class FuzzTests
 
     /// <summary>
     /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subset has COLR layers,
-    /// solid fills and one gradient, while these reach every paint format, variable paints and clip boxes.
+    /// solid fills and one gradient, while these reach every paint format, variable paints and clip boxes, and sbix
+    /// bitmaps in several strikes.
     /// </summary>
     private static readonly string[] s_corpus =
     [
         .. TestFonts.All,
-        .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
+        .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf", "sbix.ttf" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
     ];
 
     public static TheoryData<string> Fonts { get; } = new(s_corpus.Select(System.IO.Path.GetFileName)!);
@@ -191,14 +192,20 @@ public sealed class FuzzTests
         renderer.Render(scene, new Size(200, 200), 1, null);
     }
 
-    /// <summary>Paints a color glyph into a small bitmap, as the renderers' glyph caches will.</summary>
+    /// <summary>
+    /// Paints a color glyph into a small bitmap, as the renderers' glyph caches will: at its size, and at a smaller and
+    /// a larger em, which bitmap glyphs draw from other strikes.
+    /// </summary>
     private static void RenderColor(ColorGlyphRasterizer rasterizer, Typeface typeface, ushort glyph)
     {
         const int Size = 24;
         var pixels = new byte[Size * Size * 4];
-        var scale = Size / (float)typeface.Face.UnitsPerEm;
-        var toPixels = new Matrix3x2(scale, 0, 0, -scale, 0, Size * 0.8f);
-        rasterizer.Render(typeface, glyph, toPixels, Colors.Black, pixels, Size, Size, Size * 4, out _);
+        foreach (var em in (ReadOnlySpan<float>)[Size, 9, 90])
+        {
+            var scale = em / typeface.Face.UnitsPerEm;
+            var toPixels = new Matrix3x2(scale, 0, 0, -scale, 0, Size * 0.8f);
+            rasterizer.Render(typeface, glyph, toPixels, Colors.Black, pixels, Size, Size, Size * 4, out _);
+        }
     }
 
     private static string PathOf(string font) => s_corpus.Single(path => System.IO.Path.GetFileName(path) == font);

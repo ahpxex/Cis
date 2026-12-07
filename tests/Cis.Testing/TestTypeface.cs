@@ -55,7 +55,7 @@ public sealed class TestTypeface : IGlyphTypeface
 
     public bool IsColorGlyph(ushort glyphId) => false;
 
-    public bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink) => false;
+    public bool TryGetColorGlyph(ushort glyphId, float pixelsPerEm, IColorGlyphSink sink) => false;
 
     public Rect GetGlyphBounds(ushort glyphId) =>
         glyphId < s_glyphs.Length && !s_glyphs[glyphId].IsEmpty ? s_glyphs[glyphId].Bounds : Rect.Empty;

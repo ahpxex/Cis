@@ -114,6 +114,7 @@ public sealed class FontFace
             var palettes = _tables.TryGetValue(Tags.Make("CPAL"), out var cpal) ? new ColorPalettes(cpal) : null;
             Colr = new ColorGlyphs(colr, GlyphCount, palettes, Variations?.AxisCount ?? 0);
         }
+        if (_tables.TryGetValue(Tags.Make("sbix"), out var sbix)) Sbix = ColorBitmaps.Read(sbix, GlyphCount);
         _default = new Lazy<Typeface>(() => new Typeface(this));
     }
 
@@ -175,6 +176,9 @@ public sealed class FontFace
 
     /// <summary>The COLR color glyphs (with their CPAL palettes), or null.</summary>
     internal ColorGlyphs? Colr { get; }
+
+    /// <summary>The sbix bitmap glyphs, or null.</summary>
+    internal ColorBitmaps? Sbix { get; }
 
     /// <summary>
     /// Maps a Unicode code point to its glyph. Returns false (and glyph 0) when the face has no glyph for it.

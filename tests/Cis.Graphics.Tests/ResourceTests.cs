@@ -21,7 +21,7 @@ public class ResourceTests
 
         public bool IsColorGlyph(ushort glyphId) => false;
 
-        public bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink) => false;
+        public bool TryGetColorGlyph(ushort glyphId, float pixelsPerEm, IColorGlyphSink sink) => false;
 
         public Rect GetGlyphBounds(ushort glyphId) => glyphId == 0 ? Rect.Empty : new Rect(0, -200, 500, 1000);
     }

@@ -38,7 +38,7 @@ internal sealed class FakeColorTypeface(Action<IColorGlyphSink> paint) : IGlyphT
 
     public bool IsColorGlyph(ushort glyphId) => glyphId == Color;
 
-    public bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink)
+    public bool TryGetColorGlyph(ushort glyphId, float pixelsPerEm, IColorGlyphSink sink)
     {
         if (glyphId != Color) return false;
         paint(sink);

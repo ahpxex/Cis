@@ -88,7 +88,9 @@ public sealed class ColorGlyphRasterizer : IColorGlyphSink
         _layerDepth = 1;
         try
         {
-            face.TryGetColorGlyph(glyphId, this);
+            // The em's size in pixels: the square root of the area an em square covers.
+            var pixelsPerEm = MathF.Sqrt(MathF.Abs(fontToPixels.GetDeterminant())) * face.UnitsPerEm;
+            face.TryGetColorGlyph(glyphId, pixelsPerEm, this);
         }
         finally
         {

@@ -44,7 +44,7 @@ public sealed class ColorGlyphTests
         // Still a color glyph: drawing its outline instead would show something the font never meant to show.
         Assert.True(typeface.IsColorGlyph(glyph));
         var recorder = new PaintRecorder();
-        Assert.True(typeface.TryGetColorGlyph(glyph, recorder));
+        Assert.True(typeface.TryGetColorGlyph(glyph, 64, recorder));
         Assert.Empty(recorder.Lines);
         Assert.True(typeface.GetGlyphBounds(glyph).IsEmpty);
     }
@@ -59,7 +59,7 @@ public sealed class ColorGlyphTests
     {
         var typeface = new Typeface(SyntheticTests.Load("colr-malformed.ttf"));
         var recorder = new PaintRecorder();
-        Assert.True(typeface.TryGetColorGlyph(Glyph(name), recorder));
+        Assert.True(typeface.TryGetColorGlyph(Glyph(name), 64, recorder));
         Assert.Equal(lines, recorder.Lines.Count);
     }
 
@@ -161,7 +161,7 @@ public sealed class ColorGlyphTests
     private static List<string> Paint(string name)
     {
         var recorder = new PaintRecorder();
-        Assert.True(new Typeface(SyntheticTests.Load("colr-malformed.ttf")).TryGetColorGlyph(Glyph(name), recorder));
+        Assert.True(new Typeface(SyntheticTests.Load("colr-malformed.ttf")).TryGetColorGlyph(Glyph(name), 64, recorder));
         return recorder.Lines;
     }
 
@@ -179,7 +179,7 @@ public sealed class ColorGlyphTests
         first.CopyTo(records.Slice(size, size));
     }
 
-    private static int TableOffset(byte[] font, string tag)
+    internal static int TableOffset(byte[] font, string tag)
     {
         var count = (font[4] << 8) | font[5];
         for (var i = 0; i < count; i++)

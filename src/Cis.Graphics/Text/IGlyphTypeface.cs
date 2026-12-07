@@ -31,15 +31,19 @@ public interface IGlyphTypeface
 
     /// <summary>
     /// Writes the color glyph's paint operations to <paramref name="sink"/>. Returns false, writing nothing, when the
-    /// glyph is not a color glyph. A color glyph whose data is malformed writes nothing and draws nothing, as a
-    /// malformed outline does.
+    /// glyph is not a color glyph. A color glyph whose data is malformed draws what its format prescribes for that:
+    /// nothing for a malformed paint graph, as for a malformed outline; the outline for a bitmap that fails to decode.
     /// </summary>
-    bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink);
+    /// <param name="pixelsPerEm">
+    /// The size the glyph will be drawn at, in device pixels per em. Bitmap glyphs pick the bitmap made for the size
+    /// closest to it; vector color glyphs do not depend on it.
+    /// </param>
+    bool TryGetColorGlyph(ushort glyphId, float pixelsPerEm, IColorGlyphSink sink);
 
     /// <summary>
     /// Conservative bounds of what the glyph draws (its color form for a color glyph, else its outline) in font
-    /// units with y pointing up: <see cref="Rect.X"/> and <see cref="Rect.Y"/> are the minimum x and y. Returns
-    /// <see cref="Rect.Empty"/> when the glyph draws nothing.
+    /// units with y pointing up, at every size: <see cref="Rect.X"/> and <see cref="Rect.Y"/> are the minimum x and
+    /// y. Returns <see cref="Rect.Empty"/> when the glyph draws nothing.
     /// </summary>
     Rect GetGlyphBounds(ushort glyphId);
 }

@@ -124,11 +124,11 @@ public sealed class ColorGlyphBoundsTests
     [Fact]
     public void A_glyph_that_is_not_a_color_glyph_measures_empty()
     {
-        Assert.True(new ColorGlyphBounds().Measure(new FakeColorTypeface(_ => { }), FakeColorTypeface.LowerHalf).IsEmpty);
+        Assert.True(new ColorGlyphBounds().Measure(new FakeColorTypeface(_ => { }), FakeColorTypeface.LowerHalf, 64).IsEmpty);
     }
 
     private static Rect Measure(Action<IColorGlyphSink> paint) =>
-        new ColorGlyphBounds().Measure(new FakeColorTypeface(paint), FakeColorTypeface.Color);
+        new ColorGlyphBounds().Measure(new FakeColorTypeface(paint), FakeColorTypeface.Color, 64);
 
     private sealed class RectComparer : IEqualityComparer<Rect>
     {

@@ -36,7 +36,7 @@ public sealed class ColorReferenceTests
             var isColor = expected.TryGetValue(glyph, out var reference);
             if (typeface.IsColorGlyph(glyph) != isColor) failures.Add($"glyph {glyph}: IsColorGlyph is {!isColor}");
             var recorder = new PaintRecorder();
-            if (typeface.TryGetColorGlyph(glyph, recorder) != isColor)
+            if (typeface.TryGetColorGlyph(glyph, 64, recorder) != isColor)
             {
                 failures.Add($"glyph {glyph}: TryGetColorGlyph returned {!isColor}");
                 continue;

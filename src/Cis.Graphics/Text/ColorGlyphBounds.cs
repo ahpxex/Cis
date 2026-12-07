@@ -22,8 +22,11 @@ public sealed class ColorGlyphBounds : IColorGlyphSink
     private IGlyphTypeface? _face;
     private Rect _result;
 
-    /// <summary>The bounds of <paramref name="face"/>'s color glyph, or <see cref="Rect.Empty"/> when it draws nothing.</summary>
-    public Rect Measure(IGlyphTypeface face, ushort glyphId)
+    /// <summary>
+    /// The bounds of <paramref name="face"/>'s color glyph drawn at <paramref name="pixelsPerEm"/>, or
+    /// <see cref="Rect.Empty"/> when it draws nothing.
+    /// </summary>
+    public Rect Measure(IGlyphTypeface face, ushort glyphId, float pixelsPerEm)
     {
         ArgumentNullException.ThrowIfNull(face);
         _face = face;
@@ -34,7 +37,7 @@ public sealed class ColorGlyphBounds : IColorGlyphSink
         _result = Rect.Empty;
         try
         {
-            face.TryGetColorGlyph(glyphId, this);
+            face.TryGetColorGlyph(glyphId, pixelsPerEm, this);
         }
         finally
         {
