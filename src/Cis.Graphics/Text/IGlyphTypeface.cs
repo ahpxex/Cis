@@ -1,7 +1,7 @@
 namespace Cis.Graphics;
 
 /// <summary>
-/// The minimal view of a font that rendering needs: glyph outlines and their bounds, in font units.
+/// The minimal view of a font that rendering needs: glyph outlines, color glyphs and their bounds, in font units.
 /// Implemented by the text engine; one instance per (font file, face, variation instance).
 /// </summary>
 /// <remarks>
@@ -18,13 +18,28 @@ public interface IGlyphTypeface
 
     /// <summary>
     /// Writes the outline of <paramref name="glyphId"/> to <paramref name="sink"/> in font units with y pointing up.
-    /// Returns false when the glyph has no outline (e.g. a space).
+    /// Returns false when the glyph has no outline (e.g. a space). For a color glyph this is its plain outline, which
+    /// renderers do not draw.
     /// </summary>
     bool TryGetGlyphOutline(ushort glyphId, IPathSink sink);
 
     /// <summary>
-    /// Conservative bounds of the glyph's outline in font units with y pointing up: <see cref="Rect.X"/> and
-    /// <see cref="Rect.Y"/> are the minimum x and y. Returns <see cref="Rect.Empty"/> when the glyph has no outline.
+    /// Whether the glyph draws in its own colors (<see cref="TryGetColorGlyph"/>) instead of filling its outline with
+    /// the run's brush. Only glyphs whose color form the typeface can draw are color glyphs; the answer never changes.
+    /// </summary>
+    bool IsColorGlyph(ushort glyphId);
+
+    /// <summary>
+    /// Writes the color glyph's paint operations to <paramref name="sink"/>. Returns false, writing nothing, when the
+    /// glyph is not a color glyph. A color glyph whose data is malformed writes nothing and draws nothing, as a
+    /// malformed outline does.
+    /// </summary>
+    bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink);
+
+    /// <summary>
+    /// Conservative bounds of what the glyph draws (its color form for a color glyph, else its outline) in font
+    /// units with y pointing up: <see cref="Rect.X"/> and <see cref="Rect.Y"/> are the minimum x and y. Returns
+    /// <see cref="Rect.Empty"/> when the glyph draws nothing.
     /// </summary>
     Rect GetGlyphBounds(ushort glyphId);
 }

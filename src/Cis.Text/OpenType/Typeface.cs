@@ -98,6 +98,16 @@ public sealed class Typeface : IGlyphTypeface
         }
     }
 
+    /// <summary>Whether the glyph has a color form; this reader does not read color glyph tables yet.</summary>
+    public bool IsColorGlyph(ushort glyphId) => false;
+
+    /// <summary>Writes the glyph's color form; this reader does not read color glyph tables yet.</summary>
+    public bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        return false;
+    }
+
     public Rect GetGlyphBounds(ushort glyphId)
     {
         if (glyphId >= Face.GlyphCount || !Face.HasOutlines) return Rect.Empty;

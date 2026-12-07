@@ -19,6 +19,10 @@ public class ResourceTests
             return true;
         }
 
+        public bool IsColorGlyph(ushort glyphId) => false;
+
+        public bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink) => false;
+
         public Rect GetGlyphBounds(ushort glyphId) => glyphId == 0 ? Rect.Empty : new Rect(0, -200, 500, 1000);
     }
 
