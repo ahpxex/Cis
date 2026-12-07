@@ -689,6 +689,31 @@ def write_colr():
     }
     for name, paint in transforms.items():
         color_glyphs[name] = paint
+
+    # Gradients with hard stops between opaque colors (two stops at each offset): what they draw depends on
+    # geometry alone, not on the space colors interpolate in, so a renderer that interpolates differently still
+    # draws the same picture (Reference/render_colr.py compares them with a browser's).
+    hard = lambda extend: color_line(extend, (0, 0, 1.0), (0.25, 0, 1.0), (0.25, 1, 1.0), (0.6, 1, 1.0), (0.6, 2, 1.0), (1, 2, 1.0))
+    for extend, extend_name in ((0, "pad"), (1, "repeat"), (2, "reflect")):
+        color_glyphs[f"hard_linear_{extend_name}"] = glyph("square", {
+            "Format": F.PaintLinearGradient, "ColorLine": hard(extend),
+            "x0": 250, "y0": 150, "x1": 400, "y1": 250, "x2": 200, "y2": 400})
+        # Concentric, a focal point inside the outer circle, and circles apart (a cone, transparent outside it).
+        for kind, (x0, y0, r0, x1, y1, r1) in (("concentric", (350, 250, 40, 350, 250, 160)),
+                                                ("focal", (280, 200, 0, 350, 250, 180)),
+                                                ("cone", (200, 150, 30, 450, 300, 90))):
+            color_glyphs[f"hard_radial_{kind}_{extend_name}"] = glyph("square", {
+                "Format": F.PaintRadialGradient, "ColorLine": hard(extend),
+                "x0": x0, "y0": y0, "r0": r0, "x1": x1, "y1": y1, "r1": r1})
+        color_glyphs[f"hard_sweep_{extend_name}"] = glyph("square", {
+            "Format": F.PaintSweepGradient, "ColorLine": hard(extend),
+            "centerX": 330, "centerY": 230, "startAngle": 30, "endAngle": 200})
+    # Porter-Duff operators on opaque shapes: what is left of each depends on geometry alone.
+    color_glyphs["porter_duff"] = layers(*[
+        {"Format": F.PaintComposite, "CompositeMode": mode,
+         "SourcePaint": {"Format": F.PaintTranslate, "dx": dx, "dy": 0, "Paint": glyph("triangle", solid(1))},
+         "BackdropPaint": {"Format": F.PaintTranslate, "dx": dx, "dy": 0, "Paint": glyph("blob", solid(2))}}
+        for mode, dx in ((5, 0), (8, 250), (11, 500), (10, 750))])
     clip_boxes = {"solid": (100, 0, 600, 500), "radial_reflect": (0, -100, 700, 600), "colr_glyph": (0, 0, 650, 550)}
     colr_font(os.path.join(HERE, "colr.ttf"), "Cis COLR", color_glyphs, clip_boxes)
 

@@ -490,3 +490,210 @@ clip-glyph 3
 solid 26 178 51 1
 pop-clip
 pop-transform
+glyph 33 9 100 0 600 500
+clip-glyph 1
+linear 250 150 400 250 200 400 0 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 34 9 100 0 600 500
+clip-glyph 1
+radial 350 250 40 350 250 160 0 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 35 9 100 0 600 500
+clip-glyph 1
+radial 280 200 0 350 250 180 0 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 36 9 100 0 600 500
+clip-glyph 1
+radial 200 150 30 450 300 90 0 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 37 9 100 0 600 500
+clip-glyph 1
+sweep 330 230 30.0037 199.9951 0 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 38 9 100 0 600 500
+clip-glyph 1
+linear 250 150 400 250 200 400 1 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 39 9 100 0 600 500
+clip-glyph 1
+radial 350 250 40 350 250 160 1 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 40 9 100 0 600 500
+clip-glyph 1
+radial 280 200 0 350 250 180 1 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 41 9 100 0 600 500
+clip-glyph 1
+radial 200 150 30 450 300 90 1 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 42 9 100 0 600 500
+clip-glyph 1
+sweep 330 230 30.0037 199.9951 1 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 43 9 100 0 600 500
+clip-glyph 1
+linear 250 150 400 250 200 400 2 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 44 9 100 0 600 500
+clip-glyph 1
+radial 350 250 40 350 250 160 2 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 45 9 100 0 600 500
+clip-glyph 1
+radial 280 200 0 350 250 180 2 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 46 9 100 0 600 500
+clip-glyph 1
+radial 200 150 30 450 300 90 2 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 47 9 100 0 600 500
+clip-glyph 1
+sweep 330 230 30.0037 199.9951 2 6
+stop 0 230 26 26 1
+stop 0.25 230 26 26 1
+stop 0.25 26 178 51 1
+stop 0.6 26 178 51 1
+stop 0.6 26 76 230 1
+stop 1 26 76 230 1
+pop-clip
+glyph 48 56 50 0 1350 600
+layer
+transform 1 0 0 1 0 0
+clip-glyph 2
+solid 26 76 230 1
+pop-clip
+pop-transform
+layer
+transform 1 0 0 1 0 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+pop-layer 5
+pop-layer 3
+layer
+transform 1 0 0 1 250 0
+clip-glyph 2
+solid 26 76 230 1
+pop-clip
+pop-transform
+layer
+transform 1 0 0 1 250 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+pop-layer 8
+pop-layer 3
+layer
+transform 1 0 0 1 500 0
+clip-glyph 2
+solid 26 76 230 1
+pop-clip
+pop-transform
+layer
+transform 1 0 0 1 500 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+pop-layer 11
+pop-layer 3
+layer
+transform 1 0 0 1 750 0
+clip-glyph 2
+solid 26 76 230 1
+pop-clip
+pop-transform
+layer
+transform 1 0 0 1 750 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+pop-layer 10
+pop-layer 3
