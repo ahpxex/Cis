@@ -52,9 +52,6 @@ public sealed class Typeface : IGlyphTypeface
     /// <summary>Whether this is a variable font away from its default instance.</summary>
     public bool IsVariationInstance => _coordinates.Length > 0;
 
-    /// <summary>The normalized coordinates (-1 to 1 per axis), or empty at the default instance.</summary>
-    internal ReadOnlySpan<float> Coordinates => _coordinates;
-
     /// <summary>The glyph's advance width in font units at this instance; 0 for a glyph that does not exist.</summary>
     public float GetAdvanceWidth(ushort glyphId)
     {
@@ -64,7 +61,8 @@ public sealed class Typeface : IGlyphTypeface
         if (_hvarScalars is not null)
         {
             // HVAR data was checked when the face loaded; a delta set index past the data reads as no delta.
-            return advance + Face.Hvar!.AdvanceDelta(glyphId, _hvarScalars);
+            var varied = advance + Face.Hvar!.AdvanceDelta(glyphId, _hvarScalars);
+            return Sane(varied) ? MathF.Max(0, varied) : advance;
         }
         if (Face.Glyf is null || Face.Gvar is null) return advance;
         // Without HVAR, a TrueType glyph's advance moves with its phantom points: decode it once and keep it.
@@ -110,13 +108,16 @@ public sealed class Typeface : IGlyphTypeface
 
     /// <summary>
     /// Decodes a glyph into <paramref name="points"/>, throwing <see cref="InvalidFontException"/> if its data is
-    /// malformed. Returns its advance from the outline data (phantom points), or NaN where outlines carry none.
+    /// malformed or its coordinates are out of range. Returns its advance from the outline data (phantom points), or
+    /// NaN where outlines carry none.
     /// </summary>
     internal float Decode(ushort glyphId, GlyphPoints points)
     {
-        if (Face.Glyf is { } glyf) return glyf.Decode(glyphId, points, Face.HorizontalMetrics, Face.Gvar, _coordinates);
-        Face.Cff?.Decode(glyphId, points, _cffScalars);
-        return float.NaN;
+        var advance = float.NaN;
+        if (Face.Glyf is { } glyf) advance = glyf.Decode(glyphId, points, Face.HorizontalMetrics, Face.Gvar, _coordinates);
+        else Face.Cff?.Decode(glyphId, points, _cffScalars);
+        points.CheckCoordinates();
+        return advance;
     }
 
     private ref GlyphEntry Entry(ushort glyphId)
@@ -147,7 +148,7 @@ public sealed class Typeface : IGlyphTypeface
                 (advance, bounds) = (float.NaN, Rect.Empty);
             }
             entry.Bounds = bounds;
-            entry.Advance = float.IsNaN(advance) ? Face.HorizontalMetrics.Advance(glyphId) : MathF.Max(0, advance);
+            entry.Advance = Sane(advance) ? MathF.Max(0, advance) : Face.HorizontalMetrics.Advance(glyphId);
             Interlocked.Or(ref entry.Flags, BoundsKnown | AdvanceKnown);
         }
         finally
@@ -155,6 +156,9 @@ public sealed class Typeface : IGlyphTypeface
             points.Return();
         }
     }
+
+    /// <summary>Whether a varied value is usable: finite and within the range glyph coordinates may take.</summary>
+    private static bool Sane(float value) => MathF.Abs(value) <= GlyphPoints.MaxCoordinate;
 
     private static FontMetrics VaryMetrics(FontFace face, float[] coordinates)
     {

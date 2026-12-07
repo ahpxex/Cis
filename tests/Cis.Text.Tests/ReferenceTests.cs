@@ -221,9 +221,21 @@ internal sealed class OutlineRecorder : IPathSink
         return commands;
     }
 
+    /// <summary>The glyph's whole outline as text (empty when it draws nothing).</summary>
+    public static string Of(Typeface typeface, ushort glyph)
+    {
+        var recorder = new OutlineRecorder();
+        typeface.TryGetGlyphOutline(glyph, recorder);
+        return Text(recorder.Commands);
+    }
+
+    /// <summary>The outline as text for a failure message, cut short if long.</summary>
     public static string Format(List<Command> commands)
     {
-        var text = string.Join(" ", commands.Select(c => c.Verb + string.Concat(c.Values.Select(v => " " + v.ToString("0.####", CultureInfo.InvariantCulture)))));
+        var text = Text(commands);
         return text.Length > 400 ? text[..400] + "…" : text;
     }
+
+    private static string Text(List<Command> commands) =>
+        string.Join(" ", commands.Select(c => c.Verb + string.Concat(c.Values.Select(v => " " + v.ToString("0.####", CultureInfo.InvariantCulture)))));
 }

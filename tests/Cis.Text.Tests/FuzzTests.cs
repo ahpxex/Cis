@@ -1,5 +1,6 @@
 using System.Globalization;
 using Cis.Graphics;
+using Cis.Rendering.Software;
 using Cis.Testing;
 
 namespace Cis.Text.Tests;
@@ -7,7 +8,8 @@ namespace Cis.Text.Tests;
 /// <summary>
 /// Feeds corrupted and randomly mutated fonts to the reader. A font may fail to load, but only with
 /// <see cref="InvalidFontException"/>; one that loads must answer every query (names, metrics, character map,
-/// advances, bounds, outlines, at several instances) without throwing, within a time and allocation budget.
+/// advances, bounds, outlines, at several instances) without throwing, within a time and allocation budget, and
+/// with sane answers: finite geometry within range, which the CPU renderer then draws.
 /// </summary>
 /// <remarks>
 /// Inputs are seeded, so a failure names the seed that reproduces it and saves the input. Set
@@ -82,7 +84,7 @@ public sealed class FuzzTests
                 failure = ex;
             }
             allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        }, 16 << 20)
+        })
         { IsBackground = true, Name = "Fuzz input" };
         thread.Start();
         var finished = thread.Join(s_inputTimeout);
@@ -122,20 +124,57 @@ public sealed class FuzzTests
 
             foreach (var typeface in Instances(face))
             {
-                _ = typeface.Metrics;
-                var sink = new CountingSink();
+                var m = typeface.Metrics;
+                Sane("metrics", m.Ascent, m.Descent, m.LineGap, m.CapHeight, m.XHeight, m.UnderlinePosition, m.UnderlineThickness, m.StrikeoutPosition, m.StrikeoutThickness);
+                var sink = new CheckingSink();
                 for (var g = 0; g <= face.GlyphCount; g++)
                 {
                     var glyph = (ushort)Math.Min(g, ushort.MaxValue);
-                    _ = typeface.GetGlyphBounds(glyph);
-                    _ = typeface.GetAdvanceWidth(glyph);
+                    var bounds = typeface.GetGlyphBounds(glyph);
+                    if (!bounds.IsEmpty) Sane("bounds", bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+                    var advance = typeface.GetAdvanceWidth(glyph);
+                    Sane("advance", advance);
+                    if (advance < 0) throw new InvalidOperationException($"Glyph {glyph} has a negative advance {advance}.");
                     typeface.TryGetGlyphOutline(glyph, sink);
                 }
                 // Asking again reads the caches the first pass filled.
                 for (var g = 0; g < face.GlyphCount; g++) _ = typeface.GetGlyphBounds((ushort)g);
+                // Drawing is the slow part; the default instance exercises the renderer's side of every glyph.
+                if (!typeface.IsVariationInstance) Render(typeface);
             }
         }
         return true;
+    }
+
+    /// <summary>The largest magnitude a reader's answer may have: the reader's own bound on glyph coordinates.</summary>
+    private const float MaxMagnitude = 16 * 16384;
+
+    private static void Sane(string what, params ReadOnlySpan<float> values)
+    {
+        foreach (var value in values)
+        {
+            if (!(MathF.Abs(value) <= MaxMagnitude)) throw new InvalidOperationException($"The {what} include {value}.");
+        }
+    }
+
+    /// <summary>Draws every glyph (in runs, at two sizes) with the CPU renderer, as an app would.</summary>
+    private static void Render(Typeface typeface)
+    {
+        using var renderer = new SoftwareRenderer();
+        var placements = new GlyphPlacement[Math.Min(typeface.Face.GlyphCount, 512)];
+        var scene = TestScenes.Record(context =>
+        {
+            for (var first = 0; first < typeface.Face.GlyphCount; first += placements.Length)
+            {
+                var count = Math.Min(placements.Length, typeface.Face.GlyphCount - first);
+                for (var i = 0; i < count; i++) placements[i] = new GlyphPlacement((ushort)(first + i), i % 16 * 12, i / 16 * 12);
+                foreach (var size in (ReadOnlySpan<float>)[9, 48])
+                {
+                    context.DrawGlyphRun(new GlyphRun(typeface, size, placements.AsSpan(0, count)), new Point(2, 10), Colors.Black);
+                }
+            }
+        }, Colors.White);
+        renderer.Render(scene, new Size(200, 200), 1, null);
     }
 
     private static IEnumerable<Typeface> Instances(FontFace face)
@@ -159,19 +198,20 @@ public sealed class FuzzTests
         return hash & 0x3FFFFFFF;
     }
 
-    private sealed class CountingSink : IPathSink
+    /// <summary>Accepts outlines, failing on a coordinate that is not finite or out of range.</summary>
+    private sealed class CheckingSink : IPathSink
     {
-        public long Count { get; private set; }
+        public void MoveTo(Point p) => Sane("outline", p.X, p.Y);
 
-        public void MoveTo(Point p) => Count++;
+        public void LineTo(Point p) => Sane("outline", p.X, p.Y);
 
-        public void LineTo(Point p) => Count++;
+        public void QuadTo(Point control, Point end) => Sane("outline", control.X, control.Y, end.X, end.Y);
 
-        public void QuadTo(Point control, Point end) => Count++;
+        public void CubicTo(Point control1, Point control2, Point end) => Sane("outline", control1.X, control1.Y, control2.X, control2.Y, end.X, end.Y);
 
-        public void CubicTo(Point control1, Point control2, Point end) => Count++;
-
-        public void Close() => Count++;
+        public void Close()
+        {
+        }
     }
 }
 

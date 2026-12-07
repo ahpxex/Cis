@@ -7,11 +7,20 @@ namespace Cis.Text;
 /// </summary>
 internal sealed class GlyfOutlines
 {
-    /// <summary>How deep composites may nest. Real fonts use two or three levels; this also stops reference cycles.</summary>
-    private const int MaxDepth = 8;
+    /// <summary>
+    /// How deep composites may nest. Real fonts use two or three levels; this stops reference cycles, and the
+    /// component and variation budgets bound the work of anything that nests legitimately.
+    /// </summary>
+    internal const int MaxDepth = 16;
 
     /// <summary>How many components one glyph may expand to, so nesting cannot multiply the work without bound.</summary>
     private const int MaxComponents = 4096;
+
+    /// <summary>
+    /// The gvar work one glyph may take (see <see cref="GlyphVariations.Apply"/>): far above a real glyph (a thousand
+    /// points times a few dozen tuples), far below what crafted data could otherwise demand.
+    /// </summary>
+    private const int MaxVariationWork = 1 << 23;
 
     private const int OnCurve = 0x01;
     private const int XShort = 0x02;
@@ -53,9 +62,8 @@ internal sealed class GlyfOutlines
     /// <returns>The glyph's advance width (the distance between its phantom points).</returns>
     public float Decode(int glyph, GlyphPoints points, HorizontalMetrics metrics, GlyphVariations? gvar, ReadOnlySpan<float> coordinates)
     {
-        var budget = MaxComponents;
         var context = new Context(points, metrics, coordinates.IsEmpty ? null : gvar);
-        Load(glyph, 0, ref context, coordinates, ref budget, out var left, out var right);
+        Load(glyph, 0, ref context, coordinates, out var left, out var right);
         if (left != 0)
         {
             foreach (ref var x in points.X) x -= left;
@@ -63,11 +71,14 @@ internal sealed class GlyfOutlines
         return right - left;
     }
 
-    private readonly ref struct Context(GlyphPoints points, HorizontalMetrics metrics, GlyphVariations? gvar)
+    /// <summary>What one glyph's decoding shares across its components, including the budgets they draw on.</summary>
+    private ref struct Context(GlyphPoints points, HorizontalMetrics metrics, GlyphVariations? gvar)
     {
         public readonly GlyphPoints Points = points;
         public readonly HorizontalMetrics Metrics = metrics;
         public readonly GlyphVariations? Gvar = gvar;
+        public int Components = MaxComponents;
+        public int VariationWork = MaxVariationWork;
     }
 
     private FontBytes GlyphData(int glyph)
@@ -80,7 +91,7 @@ internal sealed class GlyfOutlines
         return end == start ? default : _glyf.Slice(start, end - start);
     }
 
-    private void Load(int glyph, int depth, ref Context context, ReadOnlySpan<float> coordinates, ref int budget, out float left, out float right)
+    private void Load(int glyph, int depth, ref Context context, ReadOnlySpan<float> coordinates, out float left, out float right)
     {
         var data = GlyphData(glyph);
         var lsb = context.Metrics.LeftSideBearing(glyph);
@@ -90,7 +101,7 @@ internal sealed class GlyfOutlines
             // No outline, but the phantom points still vary (the advance of a space can change).
             Span<float> px = [-lsb, advance - lsb, 0, 0];
             Span<float> py = [0, 0, 0, 0];
-            context.Gvar?.Apply(glyph, coordinates, px, py, []);
+            context.Gvar?.Apply(glyph, coordinates, px, py, [], ref context.VariationWork);
             (left, right) = (px[0], px[1]);
             return;
         }
@@ -99,7 +110,7 @@ internal sealed class GlyfOutlines
         var xMin = data.I16(2);
         var leftX = xMin - lsb;
         if (contours >= 0) LoadSimple(glyph, data, contours, leftX, leftX + advance, ref context, coordinates, out left, out right);
-        else LoadComposite(glyph, data, depth, leftX, leftX + advance, ref context, coordinates, ref budget, out left, out right);
+        else LoadComposite(glyph, data, depth, leftX, leftX + advance, ref context, coordinates, out left, out right);
     }
 
     private static void LoadSimple(int glyph, FontBytes data, int contours, float leftX, float rightX, ref Context context, ReadOnlySpan<float> coordinates, out float left, out float right)
@@ -166,13 +177,13 @@ internal sealed class GlyfOutlines
         }
 
         SetPhantoms(xs[count..], ys[count..], flags[count..], leftX, rightX);
-        context.Gvar?.Apply(glyph, coordinates, xs, ys, localEnds);
+        context.Gvar?.Apply(glyph, coordinates, xs, ys, localEnds, ref context.VariationWork);
         (left, right) = (xs[count], xs[count + 1]);
         points.Truncate(start + count);
         foreach (var end in localEnds) points.AddContourEnd(start + end);
     }
 
-    private void LoadComposite(int glyph, FontBytes data, int depth, float leftX, float rightX, ref Context context, ReadOnlySpan<float> coordinates, ref int budget, out float left, out float right)
+    private void LoadComposite(int glyph, FontBytes data, int depth, float leftX, float rightX, ref Context context, ReadOnlySpan<float> coordinates, out float left, out float right)
     {
         if (depth >= MaxDepth) InvalidFontException.Throw($"Glyph {glyph} nests composites more than {MaxDepth} deep.");
         var components = ArrayPool<Component>.Shared.Rent(16);
@@ -216,7 +227,7 @@ internal sealed class GlyfOutlines
                     (a, b, c, d) = (data.F2Dot14(at), data.F2Dot14(at + 2), data.F2Dot14(at + 4), data.F2Dot14(at + 6));
                     at += 8;
                 }
-                if (--budget < 0) InvalidFontException.Throw($"Glyph {glyph} expands to more than {MaxComponents} components.");
+                if (--context.Components < 0) InvalidFontException.Throw($"Glyph {glyph} expands to more than {MaxComponents} components.");
                 if (count == components.Length)
                 {
                     var larger = ArrayPool<Component>.Shared.Rent(count * 2);
@@ -234,7 +245,7 @@ internal sealed class GlyfOutlines
             Span<byte> unusedFlags = stackalloc byte[4];
             for (var i = 0; i < count; i++) (offsetsX[i], offsetsY[i]) = (components[i].Arg1, components[i].Arg2);
             SetPhantoms(offsetsX.AsSpan(count, 4), offsetsY.AsSpan(count, 4), unusedFlags, leftX, rightX);
-            context.Gvar?.Apply(glyph, coordinates, offsetsX.AsSpan(0, count + 4), offsetsY.AsSpan(0, count + 4), []);
+            context.Gvar?.Apply(glyph, coordinates, offsetsX.AsSpan(0, count + 4), offsetsY.AsSpan(0, count + 4), [], ref context.VariationWork);
             (left, right) = (offsetsX[count], offsetsX[count + 1]);
 
             var points = context.Points;
@@ -243,7 +254,7 @@ internal sealed class GlyfOutlines
             {
                 var component = components[i];
                 var start = points.Count;
-                Load(component.Glyph, depth + 1, ref context, coordinates, ref budget, out _, out _);
+                Load(component.Glyph, depth + 1, ref context, coordinates, out _, out _);
                 var xs = points.X[start..];
                 var ys = points.Y[start..];
                 var transformed = component.A != 1 || component.B != 0 || component.C != 0 || component.D != 1;

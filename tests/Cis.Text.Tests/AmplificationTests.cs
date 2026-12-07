@@ -1,0 +1,164 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+
+namespace Cis.Text.Tests;
+
+/// <summary>
+/// Structures that many records may share by offset, which a reader must not process once per reference: a few
+/// hundred kilobytes would otherwise cost billions of steps. Each test builds such data by hand and requires it to
+/// load quickly.
+/// </summary>
+public sealed class AmplificationTests
+{
+    private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(2);
+
+    [Fact]
+    public void Variation_data_shared_by_every_entry_is_checked_once()
+    {
+        // 65535 entries all pointing at one data set with 65535 region indices: 4 billion checks if done per entry.
+        var count = 65535;
+        var regionList = 8 + (4 * count);
+        var regions = count;
+        var data = regionList + 4 + (6 * regions);
+        var store = new byte[data + 6 + (2 * regions)];
+        BinaryPrimitives.WriteUInt16BigEndian(store, 1);
+        BinaryPrimitives.WriteUInt32BigEndian(store.AsSpan(2), (uint)regionList);
+        BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(6), (ushort)count);
+        for (var i = 0; i < count; i++) BinaryPrimitives.WriteUInt32BigEndian(store.AsSpan(8 + (4 * i)), (uint)data);
+        BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(regionList), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(regionList + 2), (ushort)regions);
+        // Item count 0, no word deltas, and every region index 0 (already zero).
+        BinaryPrimitives.WriteUInt16BigEndian(store.AsSpan(data + 4), (ushort)regions);
+
+        var watch = Stopwatch.StartNew();
+        var parsed = new ItemVariationStore(new FontBytes(store), axisCount: 1);
+        Assert.True(watch.Elapsed < s_limit, $"Loading took {watch.Elapsed}.");
+        Assert.Equal(count, parsed.DataCount);
+        Assert.Equal(regions, parsed.RegionIndices(count - 1).Length);
+    }
+
+    [Fact]
+    public void A_private_dict_shared_by_every_font_dict_is_parsed_once()
+    {
+        // 4096 font dicts all naming one 200 KB private dict: 400 million entries if each parsed it again.
+        var font = SfntBuilder.Build(SfntBuilder.MinimalTables(glyphCount: 1, ("CFF2", Cff2WithSharedPrivate(fontDicts: 4096, privateSize: 200_000))));
+        var watch = Stopwatch.StartNew();
+        var face = FontFile.Load(font).Faces[0];
+        Assert.True(watch.Elapsed < s_limit, $"Loading took {watch.Elapsed}.");
+        Assert.False(new Typeface(face).TryGetGlyphOutline(0, new OutlineRecorder()));
+    }
+
+    /// <summary>A CFF2 table with one empty glyph and many font dicts sharing a large private dict.</summary>
+    private static byte[] Cff2WithSharedPrivate(int fontDicts, int privateSize)
+    {
+        var topLength = 20;
+        var globalSubrs = 5 + topLength;
+        var charStrings = globalSubrs + 4;
+        var fdSelect = charStrings + 7;
+        var fdArray = fdSelect + 8;
+        var fdData = fdArray + 4 + 1 + (4 * (fontDicts + 1));
+        var privateDict = fdData + (11 * fontDicts);
+        var table = new byte[privateDict + privateSize];
+        var s = table.AsSpan();
+
+        (s[0], s[1], s[2]) = (2, 0, 5);
+        BinaryPrimitives.WriteUInt16BigEndian(s[3..], (ushort)topLength);
+        var at = 5;
+        void Operand(Span<byte> span, ref int position, int value)
+        {
+            span[position] = 29;
+            BinaryPrimitives.WriteInt32BigEndian(span[(position + 1)..], value);
+            position += 5;
+        }
+        Operand(s, ref at, charStrings);
+        s[at++] = 17;
+        Operand(s, ref at, fdArray);
+        (s[at], s[at + 1]) = (12, 36);
+        at += 2;
+        Operand(s, ref at, fdSelect);
+        (s[at], s[at + 1]) = (12, 37);
+        at += 2;
+        Assert.Equal(globalSubrs, at);
+
+        // Global subroutines: none. CharStrings: one empty charstring.
+        BinaryPrimitives.WriteUInt32BigEndian(s[charStrings..], 1);
+        (s[charStrings + 4], s[charStrings + 5], s[charStrings + 6]) = (1, 1, 1);
+        // FDSelect format 3: one range, glyph 0 in font dict 0, sentinel 1.
+        s[fdSelect] = 3;
+        BinaryPrimitives.WriteUInt16BigEndian(s[(fdSelect + 1)..], 1);
+        BinaryPrimitives.WriteUInt16BigEndian(s[(fdSelect + 3)..], 0);
+        s[fdSelect + 5] = 0;
+        BinaryPrimitives.WriteUInt16BigEndian(s[(fdSelect + 6)..], 1);
+
+        // FDArray: every font dict is "size offset Private".
+        BinaryPrimitives.WriteUInt32BigEndian(s[fdArray..], (uint)fontDicts);
+        s[fdArray + 4] = 4;
+        for (var i = 0; i <= fontDicts; i++) BinaryPrimitives.WriteUInt32BigEndian(s[(fdArray + 5 + (4 * i))..], (uint)(1 + (11 * i)));
+        for (var i = 0; i < fontDicts; i++)
+        {
+            var dict = fdData + (11 * i);
+            Operand(s, ref dict, privateSize);
+            Operand(s, ref dict, privateDict);
+            s[dict] = 18;
+        }
+        // The private dict: StdHW 0, over and over.
+        for (var i = 0; i + 1 < privateSize; i += 2) (s[privateDict + i], s[privateDict + i + 1]) = (139, 10);
+        return table;
+    }
+}
+
+/// <summary>Assembles font files from raw tables, for inputs no font tool would write.</summary>
+internal static class SfntBuilder
+{
+    public static byte[] Build(IReadOnlyList<(string Tag, byte[] Data)> tables)
+    {
+        var sorted = tables.OrderBy(t => t.Tag, StringComparer.Ordinal).ToList();
+        var offset = 12 + (16 * sorted.Count);
+        var size = offset + sorted.Sum(t => (t.Data.Length + 3) & ~3);
+        var font = new byte[size];
+        var cff = sorted.Any(t => t.Tag is "CFF " or "CFF2");
+        BinaryPrimitives.WriteUInt32BigEndian(font, cff ? 0x4F54544Fu : 0x00010000u);
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(4), (ushort)sorted.Count);
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var (tag, data) = sorted[i];
+            var record = font.AsSpan(12 + (16 * i));
+            System.Text.Encoding.ASCII.GetBytes(tag, record);
+            BinaryPrimitives.WriteUInt32BigEndian(record[8..], (uint)offset);
+            BinaryPrimitives.WriteUInt32BigEndian(record[12..], (uint)data.Length);
+            data.CopyTo(font, offset);
+            offset += (data.Length + 3) & ~3;
+        }
+        return font;
+    }
+
+    /// <summary>head, maxp, hhea, hmtx and an empty cmap, plus <paramref name="extra"/>.</summary>
+    public static List<(string, byte[])> MinimalTables(int glyphCount, params (string Tag, byte[] Data)[] extra)
+    {
+        var head = new byte[54];
+        BinaryPrimitives.WriteUInt16BigEndian(head.AsSpan(18), 1000);
+        var maxp = new byte[6];
+        BinaryPrimitives.WriteUInt32BigEndian(maxp, 0x00005000);
+        BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(4), (ushort)glyphCount);
+        var hhea = new byte[36];
+        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(4), 800);
+        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(6), -200);
+        BinaryPrimitives.WriteUInt16BigEndian(hhea.AsSpan(34), 1);
+        var hmtx = new byte[4];
+        BinaryPrimitives.WriteUInt16BigEndian(hmtx, 500);
+        // cmap: one format 4 subtable holding only the closing 0xFFFF segment.
+        var cmap = new byte[12 + 24];
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(2), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(4), 3);
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(6), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(8), 12);
+        var sub = cmap.AsSpan(12);
+        BinaryPrimitives.WriteUInt16BigEndian(sub, 4);
+        BinaryPrimitives.WriteUInt16BigEndian(sub[2..], 24);
+        BinaryPrimitives.WriteUInt16BigEndian(sub[6..], 2);
+        BinaryPrimitives.WriteUInt16BigEndian(sub[14..], 0xFFFF);
+        BinaryPrimitives.WriteUInt16BigEndian(sub[18..], 0xFFFF);
+        BinaryPrimitives.WriteUInt16BigEndian(sub[20..], 1);
+        return [("head", head), ("maxp", maxp), ("hhea", hhea), ("hmtx", hmtx), ("cmap", cmap), .. extra];
+    }
+}

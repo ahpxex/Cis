@@ -6,6 +6,12 @@ namespace Cis.Text;
 /// </summary>
 internal sealed class VariationAxes
 {
+    /// <summary>
+    /// The most axes a font may have. Real fonts have a handful (parametric ones a dozen or two); every variation
+    /// lookup costs time per axis, so the count is bounded rather than taken from the data.
+    /// </summary>
+    public const int MaxAxes = 128;
+
     private readonly uint[] _tags;
     private readonly float[] _minimum;
     private readonly float[] _default;
@@ -34,6 +40,7 @@ internal sealed class VariationAxes
         var count = fvar.U16(8);
         var size = fvar.U16(10);
         if (count == 0) return [];
+        if (count > MaxAxes) InvalidFontException.Throw($"The font has {count} variation axes; at most {MaxAxes} are supported.");
         if (size < 20) InvalidFontException.Throw("The fvar axis records are too short.");
         fvar.CheckArray(arrayOffset, count, size, "fvar axis list");
 
@@ -174,16 +181,23 @@ internal sealed class ItemVariationStore
         _regionCount = store.U16(_regionList + 2);
         store.CheckArray(_regionList + 4, _regionCount, 6L * _axisCount, "variation region list");
         _regionIndices = new int[_dataCount][];
+        // Entries may share one data set; check each set once, so the work stays proportional to the table's size.
+        var checkedSets = new Dictionary<uint, int[]>();
         for (var i = 0; i < _dataCount; i++)
         {
             _regionIndices[i] = [];
             var data = store.U32(8 + (4L * i));
             if (data == 0) continue;
+            if (checkedSets.TryGetValue(data, out var known))
+            {
+                _regionIndices[i] = known;
+                continue;
+            }
             var items = store.U16(data);
             var wordCount = store.U16(data + 2);
             var regions = store.U16(data + 4);
             store.CheckArray(data + 6, regions, 2, "item variation data region indices");
-            var indices = _regionIndices[i] = new int[regions];
+            var indices = _regionIndices[i] = checkedSets[data] = new int[regions];
             for (var r = 0; r < regions; r++)
             {
                 indices[r] = store.U16(data + 6 + (2L * r));

@@ -46,7 +46,12 @@ internal sealed class GlyphVariations
     /// For a simple glyph, the index of each contour's last point: points a tuple leaves out are inferred from their
     /// neighbors (IUP). Empty for a composite, whose untouched "points" (component offsets) stay put.
     /// </param>
-    public void Apply(int glyph, ReadOnlySpan<float> coordinates, Span<float> x, Span<float> y, ReadOnlySpan<int> contourEnds)
+    /// <param name="budget">
+    /// Work left for the glyph being decoded, in axis and point visits: each tuple costs its axes, and each applied one
+    /// its points. A glyph declares up to 4095 tuples, so without a budget a few kilobytes could demand billions of
+    /// steps (more so through composites that apply each component's deltas again).
+    /// </param>
+    public void Apply(int glyph, ReadOnlySpan<float> coordinates, Span<float> x, Span<float> y, ReadOnlySpan<int> contourEnds, ref int budget)
     {
         if (glyph >= _glyphCount) return;
         var (start, end) = _longOffsets
@@ -69,6 +74,7 @@ internal sealed class GlyphVariations
         // Inferred deltas interpolate between the original points, not ones earlier tuples already moved.
         var originalX = contourEnds.IsEmpty ? [] : ArrayPool<float>.Shared.Rent(pointCount);
         var originalY = contourEnds.IsEmpty ? [] : ArrayPool<float>.Shared.Rent(pointCount);
+        var tuples = ArrayPool<float>.Shared.Rent(3 * _axisCount);
         try
         {
             if (!contourEnds.IsEmpty)
@@ -78,12 +84,14 @@ internal sealed class GlyphVariations
             }
             var sharedCount = -1;
             if ((header & SharedPointNumbers) != 0) sharedCount = ReadPoints(data, ref serialized, pointCount, sharedPoints);
-            Span<float> peak = stackalloc float[_axisCount];
-            Span<float> startTuple = stackalloc float[_axisCount];
-            Span<float> endTuple = stackalloc float[_axisCount];
+            var peak = tuples.AsSpan(0, _axisCount);
+            var startTuple = tuples.AsSpan(_axisCount, _axisCount);
+            var endTuple = tuples.AsSpan(2 * _axisCount, _axisCount);
 
             for (var t = 0; t < tupleCount; t++)
             {
+                budget -= _axisCount;
+                if (budget < 0) InvalidFontException.Throw($"Glyph {glyph} has too much variation data.");
                 var size = data.U16(headerAt);
                 var index = data.U16(headerAt + 2);
                 headerAt += 4;
@@ -119,6 +127,8 @@ internal sealed class GlyphVariations
                     scalar *= VariationAxes.AxisScalar(coordinates[a], s, p, e);
                 }
                 if (scalar == 0) continue;
+                budget -= pointCount;
+                if (budget < 0) InvalidFontException.Throw($"Glyph {glyph} has too much variation data.");
 
                 var tuple = data.Slice(tupleData, size);
                 long at = 0;
@@ -161,6 +171,7 @@ internal sealed class GlyphVariations
             ArrayPool<int>.Shared.Return(sharedPoints);
             if (originalX.Length > 0) ArrayPool<float>.Shared.Return(originalX);
             if (originalY.Length > 0) ArrayPool<float>.Shared.Return(originalY);
+            ArrayPool<float>.Shared.Return(tuples);
         }
     }
 

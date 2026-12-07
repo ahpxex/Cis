@@ -9,7 +9,7 @@ namespace Cis.Text;
 internal sealed class CffOutlines
 {
     /// <summary>Subroutine nesting the specification allows.</summary>
-    private const int MaxSubroutineDepth = 10;
+    internal const int MaxSubroutineDepth = 10;
 
     /// <summary>
     /// Operators one glyph may execute. Real glyphs use a few hundred; the budget stops charstrings that loop
@@ -70,12 +70,13 @@ internal sealed class CffOutlines
             var fdArray = CffIndex.Read(cff, top.Offset(Op.FdArray), cff2: false);
             if (fdArray.Count == 0) InvalidFontException.Throw("The CID-keyed CFF font has no font dicts.");
             localSubrs = new CffIndex[fdArray.Count];
-            for (var i = 0; i < fdArray.Count; i++) localSubrs[i] = ReadPrivate(cff, Dict.Parse(fdArray[i], cff2: false), cff2: false, null, out _);
+            var privates = new Dictionary<(double, double), (CffIndex, int)>();
+            for (var i = 0; i < fdArray.Count; i++) localSubrs[i] = ReadPrivate(cff, Dict.Parse(fdArray[i], cff2: false), cff2: false, null, privates, out _);
             (fdSelect, fdSelectFormat) = ReadFdSelect(cff, top.Offset(Op.FdSelect), glyphCount, fdArray.Count, cff2: false);
         }
         else
         {
-            localSubrs = [ReadPrivate(cff, top, cff2: false, null, out _)];
+            localSubrs = [ReadPrivate(cff, top, cff2: false, null, new(), out _)];
         }
 
         // seac accents name their glyphs by standard-encoding code, which the charset maps back to glyphs.
@@ -119,7 +120,8 @@ internal sealed class CffOutlines
         if (fdArray.Count == 0) InvalidFontException.Throw("The CFF2 font has no font dicts.");
         var localSubrs = new CffIndex[fdArray.Count];
         var vsIndex = new int[fdArray.Count];
-        for (var i = 0; i < fdArray.Count; i++) localSubrs[i] = ReadPrivate(cff2, Dict.Parse(fdArray[i], cff2: true), cff2: true, store, out vsIndex[i]);
+        var privates = new Dictionary<(double, double), (CffIndex, int)>();
+        for (var i = 0; i < fdArray.Count; i++) localSubrs[i] = ReadPrivate(cff2, Dict.Parse(fdArray[i], cff2: true), cff2: true, store, privates, out vsIndex[i]);
         FontBytes fdSelect = default;
         var fdSelectFormat = -1;
         if (top.Has(Op.FdSelect)) (fdSelect, fdSelectFormat) = ReadFdSelect(cff2, top.Offset(Op.FdSelect), glyphCount, fdArray.Count, cff2: true);
@@ -129,16 +131,25 @@ internal sealed class CffOutlines
             ReadMatrix(top, unitsPerEm));
     }
 
-    private static CffIndex ReadPrivate(FontBytes table, Dict fontDict, bool cff2, ItemVariationStore? store, out int vsIndex)
+    /// <param name="parsed">
+    /// Private DICTs already read, by (size, offset): font dicts may all share one, which is then parsed once, so the
+    /// work stays proportional to the table's size.
+    /// </param>
+    private static CffIndex ReadPrivate(FontBytes table, Dict fontDict, bool cff2, ItemVariationStore? store, Dictionary<(double, double), (CffIndex, int)> parsed, out int vsIndex)
     {
         vsIndex = 0;
         if (!fontDict.TryGetOperands(Op.Private, out var size, out var offset)) return default;
+        if (parsed.TryGetValue((size, offset), out var known))
+        {
+            vsIndex = known.Item2;
+            return known.Item1;
+        }
         var privateDict = Dict.Parse(table.Slice((long)offset, (long)size), cff2, store);
         vsIndex = (int)privateDict.Number(Op.VsIndex, 0);
-        if (vsIndex != 0 && (store is null || vsIndex < 0 || vsIndex >= store.DataCount)) InvalidFontException.Throw("A CFF2 private DICT selects variation data that does not exist.");
-        if (!privateDict.Has(Op.Subrs)) return default;
         // Subrs are relative to the private dict.
-        return CffIndex.Read(table, (long)offset + privateDict.Offset(Op.Subrs), cff2);
+        var subrs = privateDict.Has(Op.Subrs) ? CffIndex.Read(table, (long)offset + privateDict.Offset(Op.Subrs), cff2) : default;
+        parsed[(size, offset)] = (subrs, vsIndex);
+        return subrs;
     }
 
     private static (FontBytes Data, int Format) ReadFdSelect(FontBytes table, long offset, int glyphCount, int fdCount, bool cff2)
@@ -910,7 +921,15 @@ internal sealed class Dict
                     operands.RemoveRange(operands.Count - (int)total + (int)n, (int)total - (int)n);
                     continue;
                 }
-                if (op == Op.VsIndex && operands.Count > 0) vsIndex = (int)Math.Clamp(operands[^1], 0, ushort.MaxValue);
+                if (op == Op.VsIndex && operands.Count > 0)
+                {
+                    var value = operands[^1];
+                    if (value < 0 || value != Math.Floor(value) || (value > 0 && (store is null || value >= store.DataCount)))
+                    {
+                        InvalidFontException.Throw("A DICT selects variation data that does not exist.");
+                    }
+                    vsIndex = (int)value;
+                }
                 dict._entries[op] = [.. operands];
                 operands.Clear();
                 continue;

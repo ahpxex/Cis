@@ -183,8 +183,6 @@ public sealed class FontFace
 
     internal static FontFace Parse(FontBytes file, long offset, int index) => new(file, offset, index);
 
-    internal bool TryGetTable(string tag, out FontBytes table) => _tables.TryGetValue(Tags.Make(tag), out table);
-
     private FontBytes Required(string tag)
     {
         if (!_tables.TryGetValue(Tags.Make(tag), out var table)) InvalidFontException.Throw($"The font has no {tag} table.");

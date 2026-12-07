@@ -18,6 +18,13 @@ internal sealed class GlyphPoints
     /// </summary>
     public const int MaxPoints = 1 << 16;
 
+    /// <summary>
+    /// The largest coordinate magnitude, in font units, a glyph may reach: sixteen times the largest em the format
+    /// allows. Anything beyond it (or not finite, which charstring arithmetic can produce) is malformed data, and
+    /// would otherwise reach layout and rasterization as huge or meaningless geometry.
+    /// </summary>
+    public const float MaxCoordinate = 16 * 16384;
+
     [ThreadStatic]
     private static GlyphPoints? s_current;
 
@@ -91,9 +98,6 @@ internal sealed class GlyphPoints
         Count += count;
     }
 
-    /// <summary>Ends a contour at the last point added.</summary>
-    public void EndContour() => AddContourEnd(Count - 1);
-
     /// <summary>Ends a contour at point <paramref name="index"/>.</summary>
     public void AddContourEnd(int index)
     {
@@ -112,6 +116,16 @@ internal sealed class GlyphPoints
         Array.Resize(ref _x, size);
         Array.Resize(ref _y, size);
         Array.Resize(ref _flags, size);
+    }
+
+    /// <summary>Throws <see cref="InvalidFontException"/> if any coordinate is not finite or exceeds <see cref="MaxCoordinate"/>.</summary>
+    public void CheckCoordinates()
+    {
+        for (var i = 0; i < Count; i++)
+        {
+            // Written so NaN fails too.
+            if (!(MathF.Abs(_x[i]) <= MaxCoordinate && MathF.Abs(_y[i]) <= MaxCoordinate)) InvalidFontException.Throw("A glyph has coordinates out of range.");
+        }
     }
 
     /// <summary>The bounds of every point (control points included, so the outline lies inside).</summary>
