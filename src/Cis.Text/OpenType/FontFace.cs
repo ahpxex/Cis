@@ -10,8 +10,14 @@ public enum FontStyle
 
 /// <summary>
 /// A face's vertical metrics, in font units. <see cref="Ascent"/> and <see cref="Descent"/> are both distances from
-/// the baseline (descent is positive below it); positions are y-up from the baseline.
+/// the baseline (descent is positive below it); positions are y-up from the baseline, and a decoration's position is
+/// the top of its stroke.
 /// </summary>
+/// <remarks>
+/// Values a font leaves out are derived: x-height and cap height from the heights of "x" and "H" (or 0.5 and 0.7 em),
+/// an underline 1/20 em thick 1/10 em below the baseline, and a strikeout as thick as the underline, centered on half
+/// the x-height.
+/// </remarks>
 public readonly record struct FontMetrics(
     float UnitsPerEm,
     float Ascent,
@@ -49,7 +55,7 @@ public sealed class FontFace
     private readonly Dictionary<uint, FontBytes> _tables;
     private readonly CharacterMap _cmap;
     private readonly HorizontalMetrics _hmtx;
-    private readonly FontMetrics _metrics;
+    private readonly Lazy<Typeface> _default;
 
     private FontFace(FontBytes file, long offset, int index)
     {
@@ -76,7 +82,7 @@ public sealed class FontFace
         FullName = names.Get(NameTable.FullName) ?? "";
         PostScriptName = names.Get(NameTable.PostScriptName) ?? "";
 
-        _metrics = ReadMetrics(head, Table("OS/2"), Required("hhea"), Table("post"), out var weight, out var width, out var style);
+        TableMetrics = ReadMetrics(head, Table("OS/2"), Required("hhea"), Table("post"), out var weight, out var width, out var style);
         Weight = weight;
         Width = width;
         Style = style;
@@ -103,6 +109,7 @@ public sealed class FontFace
             if (_tables.TryGetValue(Tags.Make("HVAR"), out var hvar)) Hvar = new HorizontalVariations(hvar, Variations.AxisCount);
             if (_tables.TryGetValue(Tags.Make("MVAR"), out var mvar)) Mvar = new MetricVariations(mvar, Variations.AxisCount);
         }
+        _default = new Lazy<Typeface>(() => new Typeface(this));
     }
 
     /// <summary>The face's position in its font file (0 unless the file is a collection).</summary>
@@ -133,7 +140,13 @@ public sealed class FontFace
     public int GlyphCount { get; }
 
     /// <summary>Metrics of the default instance; <see cref="Typeface.Metrics"/> has those of a variable instance.</summary>
-    public FontMetrics Metrics => _metrics;
+    public FontMetrics Metrics => _default.Value.Metrics;
+
+    /// <summary>
+    /// The metrics as the tables give them at the default instance, with NaN for each value the font leaves out
+    /// (<see cref="Typeface"/> derives those, at its own instance).
+    /// </summary>
+    internal FontMetrics TableMetrics { get; }
 
     /// <summary>The design axes of a variable font; empty for a static one.</summary>
     public IReadOnlyList<VariationAxis> Axes { get; }
@@ -154,9 +167,6 @@ public sealed class FontFace
     internal MetricVariations? Mvar { get; }
 
     internal HorizontalMetrics HorizontalMetrics => _hmtx;
-
-    /// <summary>Whether <see cref="Metrics"/> took ascent, descent and line gap from OS/2 rather than hhea.</summary>
-    internal bool UsesTypographicMetrics { get; private set; }
 
     /// <summary>
     /// Maps a Unicode code point to its glyph. Returns false (and glyph 0) when the face has no glyph for it.
@@ -222,8 +232,7 @@ public sealed class FontFace
         style = (macStyle & 2) != 0 ? FontStyle.Italic : FontStyle.Normal;
 
         float ascent = hhea.I16(4), descent = -hhea.I16(6), lineGap = hhea.I16(8);
-        float capHeight = UnitsPerEm * 0.7f, xHeight = UnitsPerEm * 0.5f;
-        float strikeoutThickness = UnitsPerEm / 20f, strikeoutPosition = UnitsPerEm * 0.25f;
+        float capHeight = float.NaN, xHeight = float.NaN, strikeoutThickness = float.NaN, strikeoutPosition = float.NaN;
         if (os2.Length >= 78)
         {
             var weightClass = os2.U16(4);
@@ -232,12 +241,10 @@ public sealed class FontFace
             if (widthClass is >= 1 and <= 9) width = widthClass;
             var selection = os2.U16(62);
             style = (selection & 0x200) != 0 ? FontStyle.Oblique : (selection & 1) != 0 ? FontStyle.Italic : style;
-            strikeoutThickness = os2.I16(26);
-            strikeoutPosition = os2.I16(28);
+            if (os2.I16(26) > 0) (strikeoutThickness, strikeoutPosition) = (os2.I16(26), os2.I16(28));
             // USE_TYPO_METRICS, or an hhea without vertical metrics, makes the typographic metrics authoritative.
             if ((selection & 0x80) != 0 || (ascent == 0 && descent == 0))
             {
-                UsesTypographicMetrics = true;
                 ascent = os2.I16(68);
                 descent = -os2.I16(70);
                 lineGap = os2.I16(72);
@@ -249,12 +256,8 @@ public sealed class FontFace
             }
         }
 
-        float underlinePosition = -UnitsPerEm / 10f, underlineThickness = UnitsPerEm / 20f;
-        if (post.Length >= 12)
-        {
-            underlinePosition = post.I16(8);
-            underlineThickness = post.I16(10);
-        }
+        float underlinePosition = float.NaN, underlineThickness = float.NaN;
+        if (post.Length >= 12 && post.I16(10) > 0) (underlinePosition, underlineThickness) = (post.I16(8), post.I16(10));
         return new FontMetrics(UnitsPerEm, ascent, descent, lineGap, capHeight, xHeight, underlinePosition, underlineThickness, strikeoutPosition, strikeoutThickness);
     }
 }

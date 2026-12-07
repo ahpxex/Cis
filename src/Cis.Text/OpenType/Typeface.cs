@@ -37,7 +37,7 @@ public sealed class Typeface : IGlyphTypeface
         _coordinates = Array.TrueForAll(coordinates, c => c == 0) ? [] : coordinates;
         if (_coordinates.Length > 0 && face.Hvar is { } hvar) _hvarScalars = hvar.Store.RegionScalars(_coordinates);
         if (_coordinates.Length > 0 && face.Cff?.Store is { } cffStore) _cffScalars = cffStore.RegionScalars(_coordinates);
-        Metrics = VaryMetrics(face, _coordinates);
+        Metrics = DeriveMissing(VaryMetrics(face, _coordinates));
     }
 
     public FontFace Face { get; }
@@ -160,19 +160,40 @@ public sealed class Typeface : IGlyphTypeface
     /// <summary>Whether a varied value is usable: finite and within the range glyph coordinates may take.</summary>
     private static bool Sane(float value) => MathF.Abs(value) <= GlyphPoints.MaxCoordinate;
 
+    /// <summary>Fills in the values the font leaves out (NaN), as <see cref="FontMetrics"/> describes.</summary>
+    private FontMetrics DeriveMissing(FontMetrics m)
+    {
+        var em = Face.UnitsPerEm;
+        if (float.IsNaN(m.XHeight)) m = m with { XHeight = MeasureTop('x', em * 0.5f) };
+        if (float.IsNaN(m.CapHeight)) m = m with { CapHeight = MeasureTop('H', em * 0.7f) };
+        if (float.IsNaN(m.UnderlineThickness)) m = m with { UnderlinePosition = -em / 10f, UnderlineThickness = em / 20f };
+        if (float.IsNaN(m.StrikeoutThickness)) m = m with { StrikeoutPosition = (m.XHeight + m.UnderlineThickness) / 2, StrikeoutThickness = m.UnderlineThickness };
+        return m;
+    }
+
+    /// <summary>The top of the glyph for <paramref name="character"/> at this instance, or the fallback.</summary>
+    private float MeasureTop(char character, float fallback)
+    {
+        if (!Face.TryGetGlyph(character, out var glyph)) return fallback;
+        var bounds = GetGlyphBounds(glyph);
+        // Font units are y-up: the glyph's top is its bounds' maximum y.
+        return bounds.IsEmpty || bounds.Bottom <= 0 ? fallback : bounds.Bottom;
+    }
+
     private static FontMetrics VaryMetrics(FontFace face, float[] coordinates)
     {
-        var m = face.Metrics;
+        var m = face.TableMetrics;
         if (coordinates.Length == 0 || face.Mvar is not { Store: { } store } mvar) return m;
         var scalars = store.RegionScalars(coordinates);
         float Delta(string tag) => mvar.Delta(tag, scalars);
-        var typographic = face.UsesTypographicMetrics;
         return m with
         {
-            // Descent is stored as a positive distance; the font's deltas move the (negative) descender.
-            Ascent = m.Ascent + Delta(typographic ? "tasc" : "hasc"),
-            Descent = m.Descent - Delta(typographic ? "tdsc" : "hdsc"),
-            LineGap = m.LineGap + Delta(typographic ? "tlgp" : "hlgp"),
+            // MVAR defines hasc, hdsc and hlgp against the OS/2 typographic values; like HarfBuzz, they vary the line
+            // metrics whichever table those came from (variable fonts keep hhea and OS/2 in step). Descent is a
+            // positive distance; the deltas move the (negative) descender.
+            Ascent = m.Ascent + Delta("hasc"),
+            Descent = m.Descent - Delta("hdsc"),
+            LineGap = m.LineGap + Delta("hlgp"),
             CapHeight = m.CapHeight + Delta("cpht"),
             XHeight = m.XHeight + Delta("xhgt"),
             UnderlinePosition = m.UnderlinePosition + Delta("undo"),

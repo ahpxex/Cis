@@ -33,6 +33,8 @@ public sealed class ReferenceTests
         var typeface = new Typeface(face, variations);
         var reference = Reference.Read(System.IO.Path.Combine(Directory, file));
         var failures = new List<string>();
+        CheckFace(face, typeface, reference, failures);
+        if (!typeface.IsVariationInstance) Assert.Equal(typeface.Metrics, face.Metrics);
 
         foreach (var (codePoint, glyph) in reference.Cmap)
         {
@@ -84,6 +86,77 @@ public sealed class ReferenceTests
         }
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
+
+    /// <summary>Checks names, style, axes and metrics against the header fontTools wrote.</summary>
+    private static void CheckFace(FontFace face, Typeface typeface, Reference reference, List<string> failures)
+    {
+        var header = reference.Header;
+        string Value(string key) => header.Single(l => l.StartsWith(key + " ", StringComparison.Ordinal))[(key.Length + 1)..];
+        float[] Numbers(string key) => [.. Value(key).Split(' ').Select(F)];
+        void Expect<T>(string what, T actual, T expected)
+        {
+            if (!EqualityComparer<T>.Default.Equals(actual, expected)) failures.Add($"{what} is {actual}, expected {expected}");
+        }
+
+        Expect("family", face.FamilyName, Value("name family"));
+        Expect("subfamily", face.SubfamilyName, Value("name subfamily"));
+        Expect("full name", face.FullName, Value("name full"));
+        Expect("PostScript name", face.PostScriptName, Value("name postscript"));
+        var style = Value("style").Split(' ').Select(p => p.Split('=')).ToDictionary(p => p[0], p => int.Parse(p[1], CultureInfo.InvariantCulture));
+        Expect("weight", face.Weight, style["weight"]);
+        Expect("width", face.Width, style["width"]);
+        Expect("units per em", face.UnitsPerEm, style["upem"]);
+        var selection = style["selection"];
+        Expect("style", face.Style, (selection & 0x200) != 0 ? FontStyle.Oblique : (selection & 1) != 0 ? FontStyle.Italic : FontStyle.Normal);
+
+        var axes = header.Where(l => l.StartsWith("axis ", StringComparison.Ordinal)).Select(l => l.Split(' ', 7)).ToList();
+        Expect("axis count", face.Axes.Count, axes.Count);
+        foreach (var (axis, record) in face.Axes.Zip(axes))
+        {
+            Expect("axis", axis, new VariationAxis(record[1], record[6], F(record[2]), F(record[3]), F(record[4]), record[5] == "1"));
+        }
+
+        // The metrics policy: OS/2 typographic line metrics when the font asks for them (or hhea has none), else
+        // hhea; then the MVAR deltas at the instance. Values the font leaves out (zero) are derived as FontMetrics
+        // documents: heights from the "x" and "H" glyphs, decorations from the em and the x-height.
+        var mvar = header.Where(l => l.StartsWith("mvar ", StringComparison.Ordinal)).Select(l => l.Split(' ')).ToDictionary(p => p[1], p => F(p[2]));
+        float Delta(string tag) => mvar.GetValueOrDefault(tag);
+        var hhea = Numbers("hhea");
+        var typo = Numbers("typo");
+        var line = (selection & 0x80) != 0 || (hhea[0] == 0 && hhea[1] == 0) ? typo : hhea;
+        var heights = Value("heights").Split(' ').Select(p => F(p.Split('=')[1])).ToArray();
+        var underline = Numbers("underline");
+        var strikeout = Numbers("strikeout");
+        float em = face.UnitsPerEm;
+        float Top(char c, float fallback)
+        {
+            var glyph = reference.Cmap.FirstOrDefault(m => m.CodePoint == c).Glyph;
+            return glyph != 0 && reference.Glyphs[glyph].Bounds is { Bottom: > 0 } b ? b.Bottom : fallback;
+        }
+        var xHeight = heights[0] > 0 ? heights[0] + Delta("xhgt") : Top('x', em / 2);
+        var capHeight = heights[1] > 0 ? heights[1] + Delta("cpht") : Top('H', em * 0.7f);
+        var (underlinePosition, underlineThickness) = underline[1] > 0 ? (underline[0] + Delta("undo"), underline[1] + Delta("unds")) : (-em / 10, em / 20);
+        var (strikeoutPosition, strikeoutThickness) = strikeout[1] > 0
+            ? (strikeout[0] + Delta("stro"), strikeout[1] + Delta("strs"))
+            : ((xHeight + underlineThickness) / 2, underlineThickness);
+        var expected = new FontMetrics(
+            face.UnitsPerEm,
+            line[0] + Delta("hasc"),
+            -line[1] - Delta("hdsc"),
+            line[2] + Delta("hlgp"),
+            capHeight,
+            xHeight,
+            underlinePosition,
+            underlineThickness,
+            strikeoutPosition,
+            strikeoutThickness);
+        var m = typeface.Metrics;
+        float[] actualValues = [m.Ascent, m.Descent, m.LineGap, m.CapHeight, m.XHeight, m.UnderlinePosition, m.UnderlineThickness, m.StrikeoutPosition, m.StrikeoutThickness];
+        float[] expectedValues = [expected.Ascent, expected.Descent, expected.LineGap, expected.CapHeight, expected.XHeight, expected.UnderlinePosition, expected.UnderlineThickness, expected.StrikeoutPosition, expected.StrikeoutThickness];
+        if (actualValues.Zip(expectedValues).Any(p => MathF.Abs(p.First - p.Second) > Tolerance)) failures.Add($"metrics are {m}, expected {expected}");
+    }
+
+    private static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
     /// <summary>Opens the font a reference file describes, at the location its name gives.</summary>
     private static (FontFace Face, FontVariation[] Variations) Open(string file, bool removeHvar)
@@ -142,17 +215,23 @@ public sealed class ReferenceTests
 
     private sealed record ReferenceGlyph(int Id, float Advance, Rect? Bounds, List<OutlineRecorder.Command> Outline);
 
-    private sealed record Reference(List<(int CodePoint, ushort Glyph)> Cmap, List<ReferenceGlyph> Glyphs)
+    private sealed record Reference(List<string> Header, List<(int CodePoint, ushort Glyph)> Cmap, List<ReferenceGlyph> Glyphs)
     {
         public static Reference Read(string path)
         {
             using var stream = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
             using var reader = new StreamReader(stream, Encoding.UTF8);
+            var header = new List<string>();
             var cmap = new List<(int, ushort)>();
             var glyphs = new List<ReferenceGlyph>();
             while (reader.ReadLine() is { } line)
             {
                 if (line.StartsWith('#')) continue;
+                if (cmap.Count == 0 && !line.StartsWith("cmap ", StringComparison.Ordinal) && !char.IsAsciiDigit(line[0]))
+                {
+                    header.Add(line);
+                    continue;
+                }
                 if (line.StartsWith("cmap ", StringComparison.Ordinal))
                 {
                     var count = int.Parse(line[5..], CultureInfo.InvariantCulture);
@@ -171,10 +250,8 @@ public sealed class ReferenceTests
                     : Rect.FromLTRB(F(head[2]), F(head[3]), F(head[4]), F(head[5]));
                 glyphs.Add(new ReferenceGlyph(int.Parse(head[0], CultureInfo.InvariantCulture), F(head[1]), bounds, OutlineRecorder.Parse(line[(bar + 1)..])));
             }
-            return new Reference(cmap, glyphs);
+            return new Reference(header, cmap, glyphs);
         }
-
-        private static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
     }
 }
 

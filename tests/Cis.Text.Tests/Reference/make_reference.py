@@ -22,6 +22,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from fontTools.varLib.iup import iup_delta
 from fontTools.varLib.models import supportScalar
+from fontTools.varLib.varStore import VarStoreInstancer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "..", "..", "Cis.Testing", "Fonts")
@@ -115,6 +116,38 @@ def draw(glyph_set, name, pen):
         glyph.draw(pen)
 
 
+def face_lines(font, glyph_set):
+    """The face's names, style classes, axes, raw metrics and (at a location) its MVAR deltas."""
+    name = font["name"]
+    os2 = font["OS/2"]
+    hhea = font["hhea"]
+    post = font["post"]
+    lines = [
+        f"name family {name.getBestFamilyName()}",
+        f"name subfamily {name.getBestSubFamilyName()}",
+        f"name full {name.getDebugName(4) or ''}",
+        f"name postscript {name.getDebugName(6) or ''}",
+        f"style weight={os2.usWeightClass} width={os2.usWidthClass} selection={os2.fsSelection} upem={font['head'].unitsPerEm}",
+        f"hhea {hhea.ascent} {hhea.descent} {hhea.lineGap}",
+        f"typo {os2.sTypoAscender} {os2.sTypoDescender} {os2.sTypoLineGap}",
+        f"heights x={getattr(os2, 'sxHeight', 0) if os2.version >= 2 else 0} cap={getattr(os2, 'sCapHeight', 0) if os2.version >= 2 else 0}",
+        f"underline {post.underlinePosition} {post.underlineThickness}",
+        f"strikeout {os2.yStrikeoutPosition} {os2.yStrikeoutSize}",
+    ]
+    if "fvar" in font:
+        for axis in font["fvar"].axes:
+            lines.append(
+                f"axis {axis.axisTag} {number(axis.minValue)} {number(axis.defaultValue)} {number(axis.maxValue)} "
+                f"{axis.flags & 1} {name.getDebugName(axis.axisNameID)}"
+            )
+    if "MVAR" in font and glyph_set.location:
+        mvar = font["MVAR"].table
+        instancer = VarStoreInstancer(mvar.VarStore, font["fvar"].axes, glyph_set.location)
+        for record in mvar.ValueRecord:
+            lines.append(f"mvar {record.ValueTag} {number(instancer[record.VarIdx])}")
+    return lines
+
+
 def location_name(location):
     return ",".join(f"{tag}={number(value)}" for tag, value in sorted(location.items())) or "default"
 
@@ -124,6 +157,7 @@ def write(font_name, location):
     glyph_set = font.getGlyphSet(location=location or None, normalized=False)
     order = font.getGlyphOrder()
     lines = [f"# {font_name} at {location_name(location)}, from fontTools {__import__('fontTools').version}"]
+    lines += face_lines(font, glyph_set)
     cmap = font["cmap"].getBestCmap()
     lines.append(f"cmap {len(cmap)}")
     for code, name in sorted(cmap.items()):
