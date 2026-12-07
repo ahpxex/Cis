@@ -106,19 +106,22 @@ public sealed class MaskAtlas
         p.Dirty = p.Dirty.Union(new PixelRect(rect.X - Padding, rect.Y - Padding, rect.Width + Padding * 2, rect.Height + Padding * 2));
     }
 
-    /// <summary>Returns and clears the region of each page changed since the last call.</summary>
-    public List<(int Page, PixelRect Region)> TakeDirtyRegions()
+    /// <summary>
+    /// Replaces the contents of <paramref name="regions"/> with the region of each page changed since the last call,
+    /// and clears them. Renderers pass the same list every frame, so collecting them allocates nothing.
+    /// </summary>
+    public void TakeDirtyRegions(List<(int Page, PixelRect Region)> regions)
     {
-        var list = new List<(int, PixelRect)>();
+        ArgumentNullException.ThrowIfNull(regions);
+        regions.Clear();
         for (var i = 0; i < _pages.Count; i++)
         {
             var d = _pages[i].Dirty;
             if (d.IsEmpty) continue;
             int x = Math.Max(0, d.X), y = Math.Max(0, d.Y);
-            list.Add((i, new PixelRect(x, y, Math.Min(PageSize, d.Right) - x, Math.Min(PageSize, d.Bottom) - y)));
+            regions.Add((i, new PixelRect(x, y, Math.Min(PageSize, d.Right) - x, Math.Min(PageSize, d.Bottom) - y)));
             _pages[i].Dirty = default;
         }
-        return list;
     }
 
     /// <summary>Forgets every allocation and clears all pages (marking them fully dirty).</summary>

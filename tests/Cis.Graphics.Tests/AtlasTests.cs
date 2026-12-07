@@ -41,8 +41,10 @@ public class AtlasTests
         var atlas = new MaskAtlas(64, 1);
         Assert.True(atlas.TryAllocate(4, 4, out var page, out var rect));
         atlas.Write(page, rect, new byte[16], 4);
-        var dirty = atlas.TakeDirtyRegions();
-        Assert.Single(dirty);
-        Assert.Empty(atlas.TakeDirtyRegions());
+        var dirty = new List<(int Page, PixelRect Region)> { (7, default) };
+        atlas.TakeDirtyRegions(dirty);
+        Assert.Equal((page, new PixelRect(rect.X - 1, rect.Y - 1, 6, 6)), Assert.Single(dirty));
+        atlas.TakeDirtyRegions(dirty);
+        Assert.Empty(dirty);
     }
 }
