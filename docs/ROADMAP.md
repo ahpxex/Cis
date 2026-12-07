@@ -4,7 +4,7 @@
 
 每个小阶段都有退出条件。框架以性能和稳定性优先，所以“做完”必须能被测试、快照或冒烟运行验证。
 
-已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）、`Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas）、`Cis.Interop.ObjC`、CPU 参考渲染器、Headless 后端和 Metal 渲染器，都有测试覆盖。
+已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）、`Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas）、`Cis.Interop.ObjC`、CPU 参考渲染器、Headless 后端、Metal 渲染器和 macOS 后端，都有测试覆盖。
 
 ## 阶段一：macOS
 
@@ -40,13 +40,15 @@
 
 **退出条件**：1.2 的整套快照在 Metal 上通过，与 CPU 参考的结果在误差范围内一致；记录典型场景的帧时间基线；长时间运行后内存不增长。
 
-### 1.4 macOS 平台后端
+### 1.4 macOS 平台后端（已实现，CI 运行与手动检查待验证）
 
 - NSApplication 和 NSWindow，绘制目标用 `CAMetalLayer`。
 - 独立的渲染线程，按显示器刷新节奏出帧；`Dispatcher` 接入 CFRunLoop。
 - 鼠标、触控板、滚轮、键盘事件；缩放比例变化；剪贴板；调整窗口大小。
 
 **退出条件**：`Cis.Gallery --smoke` 能开窗、渲染若干帧后以 0 退出，并在 CI 的 macOS 机器上运行；手动检查调整窗口大小时没有空白帧和闪烁。
+
+本机验收：冒烟运行在 Metal 和 CPU 渲染器上都通过，期间两次以程序改变窗口大小，走同步出帧的路径。CI 步骤已加上，要等推送后才能确认 CI 机器能开窗（没有 Metal 时会用 CPU 渲染器）。拖动改变窗口大小只能手动检查。
 
 ### 1.5 字体
 
