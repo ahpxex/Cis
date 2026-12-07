@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Cis.Graphics;
 
 /// <summary>
@@ -93,9 +95,24 @@ public sealed class GlyphRun
 
     private static Rect Measure(IGlyphTypeface typeface, float fontSize, GlyphPlacement[] glyphs, out bool overlapping)
     {
+        // The ink boxes' edges, on the stack for short runs.
+        const int StackEdges = 256;
+        float[]? rented = null;
+        var edges = glyphs.Length * 2 <= StackEdges ? stackalloc float[StackEdges] : (rented = ArrayPool<float>.Shared.Rent(glyphs.Length * 2));
+        try
+        {
+            return Measure(typeface, fontSize, glyphs, edges[..glyphs.Length], edges[glyphs.Length..(glyphs.Length * 2)], out overlapping);
+        }
+        finally
+        {
+            if (rented is not null) ArrayPool<float>.Shared.Return(rented);
+        }
+    }
+
+    private static Rect Measure(IGlyphTypeface typeface, float fontSize, GlyphPlacement[] glyphs, Span<float> lefts, Span<float> rights,
+        out bool overlapping)
+    {
         var scale = fontSize / typeface.UnitsPerEm;
-        var lefts = new float[glyphs.Length];
-        var rights = new float[glyphs.Length];
         var inked = 0;
         float top = float.MaxValue, bottom = float.MinValue;
         foreach (var g in glyphs)
@@ -111,7 +128,7 @@ public sealed class GlyphRun
         }
 
         // Sweep the boxes in order of their left edge: one starting before an earlier one ends overlaps it.
-        Array.Sort(lefts, rights, 0, inked);
+        lefts[..inked].Sort(rights[..inked]);
         overlapping = false;
         float left = float.MaxValue, right = float.MinValue;
         for (var i = 0; i < inked; i++)

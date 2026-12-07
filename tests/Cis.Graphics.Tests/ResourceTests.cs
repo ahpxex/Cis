@@ -53,6 +53,22 @@ public class ResourceTests
         Assert.False(new GlyphRun(face, 20, [new(1, 0, 0), new(0, 2, 0)]).HasOverlappingGlyphs);
     }
 
+    [Theory]
+    [InlineData(128)]
+    [InlineData(129)]
+    [InlineData(5000)]
+    public void Glyph_runs_of_any_length_measure_their_glyphs(int count)
+    {
+        // Short runs measure on the stack and long ones in a rented buffer: both see every glyph, and only those.
+        var face = new BoxTypeface();
+        var glyphs = Enumerable.Range(0, count).Select(i => new GlyphPlacement(1, i * 10, 0)).ToArray();
+        var touching = new GlyphRun(face, 20, glyphs);
+        Assert.False(touching.HasOverlappingGlyphs);
+        Assert.Equal(Rect.FromLTRB(0, -16, count * 10, 4), touching.Bounds);
+        glyphs[^1] = new GlyphPlacement(1, 5, 0);
+        Assert.True(new GlyphRun(face, 20, glyphs).HasOverlappingGlyphs);
+    }
+
     [Fact]
     public void Glyph_run_copies_its_glyphs()
     {
