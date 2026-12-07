@@ -84,15 +84,13 @@ public static class Snapshot
 
         if (failure is null)
         {
-            File.Delete(actualPath);
-            File.Delete(diffPath);
+            DeleteOutputs(actualPath, diffPath);
             return;
         }
         if (Updating)
         {
             File.WriteAllBytes(baselinePath, Png.Encode(width, height, actualRgba));
-            File.Delete(actualPath);
-            File.Delete(diffPath);
+            DeleteOutputs(actualPath, diffPath);
             return;
         }
         File.WriteAllBytes(actualPath, Png.Encode(width, height, actualRgba));
@@ -152,9 +150,7 @@ public static class Snapshot
         var result = Compare(actual, expectedBgra, baseRgba, width, height, tolerance, classify: true);
         if (result.Mismatched == 0)
         {
-            File.Delete(actualPath);
-            File.Delete(expectedPath);
-            File.Delete(diffPath);
+            DeleteOutputs(actualPath, expectedPath, diffPath);
             return (result.WorstFlat, result.WorstEdge);
         }
         Directory.CreateDirectory(outputDirectory);
@@ -221,6 +217,15 @@ public static class Snapshot
             }
         }
         return false;
+    }
+
+    /// <summary>Removes outputs a previous failing run left behind; the directory may not exist yet (a fresh checkout).</summary>
+    private static void DeleteOutputs(params ReadOnlySpan<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 }
 
