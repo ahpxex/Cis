@@ -1,0 +1,53 @@
+using System.Runtime.CompilerServices;
+
+namespace Cis.Testing;
+
+/// <summary>
+/// Real font files for tests, subset to what the tests draw so they stay small. Each is under its own license (the
+/// SIL Open Font License; see the license files beside them in <c>tests/Cis.Testing/Fonts</c>).
+/// </summary>
+/// <remarks>
+/// Made with fontTools' <c>pyftsubset</c> (keeping every layout feature) from the upstream releases:
+/// <list type="bullet">
+/// <item><see cref="NotoSansVariable"/>: Noto Sans [wdth,wght] (google/fonts), Latin-1 plus common punctuation.</item>
+/// <item><see cref="SourceSans"/>: Source Sans 3 Regular OTF (adobe-fonts/source-sans), the same characters.</item>
+/// <item><see cref="NotoSansCjk"/>: Noto Sans CJK SC Regular OTF (notofonts/noto-cjk), ASCII plus
+/// <see cref="CjkSample"/>.</item>
+/// <item><see cref="NotoSansCjkVariable"/>: Noto Sans CJK SC VF OTF (CFF2), the same characters.</item>
+/// <item><see cref="NotoColorEmoji"/>: Noto Color Emoji COLRv1 (googlefonts/noto-emoji), <see cref="EmojiSample"/>
+/// with the variation selector and skin tone modifier they use.</item>
+/// </list>
+/// </remarks>
+public static class TestFonts
+{
+    /// <summary>The CJK text the CJK fonts cover (beyond ASCII).</summary>
+    public const string CjkSample = "汉字排版测试中文日本語한국어，。、「」永国体";
+
+    /// <summary>The emoji the emoji font covers.</summary>
+    public const string EmojiSample = "😀👍🏽❤️🎉🌈🔥✨";
+
+    public static string Directory { get; } = System.IO.Path.Combine(SourceDirectory(), "Fonts");
+
+    /// <summary>TrueType outlines with gvar, HVAR, MVAR and avar; axes wght 100–900 and wdth 62.5–100.</summary>
+    public static string NotoSansVariable => Font("NotoSans-VF-Subset.ttf");
+
+    /// <summary>Name-keyed CFF outlines.</summary>
+    public static string SourceSans => Font("SourceSans3-Subset.otf");
+
+    /// <summary>CID-keyed CFF outlines with several font dicts.</summary>
+    public static string NotoSansCjk => Font("NotoSansCJKsc-Subset.otf");
+
+    /// <summary>CFF2 outlines with blends, HVAR and avar; axis wght 100–900 (default 100).</summary>
+    public static string NotoSansCjkVariable => Font("NotoSansCJKsc-VF-Subset.otf");
+
+    /// <summary>COLRv1 color glyphs with CPAL palettes.</summary>
+    public static string NotoColorEmoji => Font("NotoColorEmoji-Subset.ttf");
+
+    /// <summary>Every font file, for tests that run over all of them.</summary>
+    public static IReadOnlyList<string> All { get; } =
+        [NotoSansVariable, SourceSans, NotoSansCjk, NotoSansCjkVariable, NotoColorEmoji];
+
+    public static string Font(string fileName) => System.IO.Path.Combine(Directory, fileName);
+
+    private static string SourceDirectory([CallerFilePath] string path = "") => System.IO.Path.GetDirectoryName(path)!;
+}

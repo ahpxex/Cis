@@ -1,0 +1,177 @@
+"""Writes the reference data Cis.Text is checked against, using fontTools as the independent oracle.
+
+Run from the repository root after changing a test font or the locations below:
+
+    python3 -I tests/Cis.Text.Tests/Reference/make_reference.py
+
+For each font and variation location it writes `<font>@<location>.txt.gz`: the face's character map, then every
+glyph's advance, control bounds and outline. Outlines use M/L/Q/C/Z commands in font units, y up; quadratic
+TrueType contours are split at their implied on-curve points, and a closing line back to the contour's start is
+left to Z. The text is gzipped (deterministically, so regenerating unchanged data changes no bytes) because it runs
+to megabytes; `gzcat` shows it.
+"""
+
+import gzip
+import os
+import sys
+
+from fontTools.pens.basePen import BasePen
+from fontTools.pens.boundsPen import ControlBoundsPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+from fontTools.varLib.iup import iup_delta
+from fontTools.varLib.models import supportScalar
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FONTS = os.path.join(HERE, "..", "..", "Cis.Testing", "Fonts")
+
+CASES = {
+    "NotoSans-VF-Subset.ttf": [{}, {"wght": 900}, {"wght": 100, "wdth": 62.5}, {"wght": 550, "wdth": 80}],
+    "SourceSans3-Subset.otf": [{}],
+    "NotoSansCJKsc-Subset.otf": [{}],
+    "NotoSansCJKsc-VF-Subset.otf": [{}, {"wght": 400}, {"wght": 900}, {"wght": 550}],
+}
+
+# Advances that come from gvar phantom points: the font is read with its HVAR table removed (the tests remove it the
+# same way, by renaming its tag), so these check the fallback path that fonts without HVAR take.
+PHANTOM_CASES = {
+    "NotoSans-VF-Subset.ttf": [{"wght": 900}, {"wght": 550, "wdth": 80}],
+}
+
+
+def number(value):
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+class RecordingPen(BasePen):
+    """Records decomposed segments, dropping a final line that only returns to the contour's start."""
+
+    def __init__(self, glyphSet):
+        super().__init__(glyphSet)
+        self.commands = []
+        self.start = None
+
+    def _moveTo(self, p):
+        self.start = p
+        self.commands.append(("M", p))
+
+    def _lineTo(self, p):
+        self.commands.append(("L", p))
+
+    def _qCurveToOne(self, p1, p2):
+        self.commands.append(("Q", p1, p2))
+
+    def _curveToOne(self, p1, p2, p3):
+        self.commands.append(("C", p1, p2, p3))
+
+    def _closePath(self):
+        if self.commands and self.commands[-1][0] == "L" and self.commands[-1][1] == self.start:
+            self.commands.pop()
+        self.commands.append(("Z",))
+
+    def _endPath(self):
+        self._closePath()
+
+    def text(self):
+        return " ".join(c[0] + "".join(f" {number(x)} {number(y)}" for x, y in c[1:]) for c in self.commands)
+
+
+def left_phantom_x(glyph_set, name):
+    """The glyph's left phantom point at the glyph set's location, unrounded (as fontTools computes it)."""
+    glyf = glyph_set.glyfTable
+    coordinates, control = glyf._getCoordinatesAndControls(name, glyph_set.hMetrics, glyph_set.vMetrics)
+    original = GlyphCoordinates(coordinates)
+    ends = control[1] if control[0] >= 1 else list(range(len(control[1])))
+    for variation in glyph_set.gvarTable.variations.get(name, []):
+        scalar = supportScalar(glyph_set.location, variation.axes)
+        if not scalar:
+            continue
+        delta = variation.coordinates
+        if None in delta:
+            delta = iup_delta(delta, original, ends)
+        coordinates += GlyphCoordinates(delta) * scalar
+    return coordinates[-4][0]
+
+
+def draw(glyph_set, name, pen):
+    """Draws a glyph with its origin at its left phantom point.
+
+    fontTools places a varied TrueType glyph at its left side bearing rounded to an integer (and a varied composite
+    without any shift), which moves outlines by up to half a unit. The specification, FreeType and HarfBuzz put the
+    origin exactly at the left phantom point, so the varied glyph is drawn here with that exact offset.
+    """
+    glyph = glyph_set[name]
+    if glyph_set.location and getattr(glyph_set, "gvarTable", None) is not None:
+        instance, _ = glyph._getGlyphAndOffset()
+        offset = -left_phantom_x(glyph_set, name)
+        with glyph_set.pushDepth():
+            if instance.isComposite():
+                instance.draw(TransformPen(pen, (1, 0, 0, 1, offset, 0)), glyph_set.glyfTable)
+            else:
+                instance.draw(pen, glyph_set.glyfTable, offset)
+    else:
+        glyph.draw(pen)
+
+
+def location_name(location):
+    return ",".join(f"{tag}={number(value)}" for tag, value in sorted(location.items())) or "default"
+
+
+def write(font_name, location):
+    font = TTFont(os.path.join(FONTS, font_name))
+    glyph_set = font.getGlyphSet(location=location or None, normalized=False)
+    order = font.getGlyphOrder()
+    lines = [f"# {font_name} at {location_name(location)}, from fontTools {__import__('fontTools').version}"]
+    cmap = font["cmap"].getBestCmap()
+    lines.append(f"cmap {len(cmap)}")
+    for code, name in sorted(cmap.items()):
+        lines.append(f"{code:04X} {font.getGlyphID(name)}")
+    lines.append(f"glyphs {len(order)}")
+    for gid, name in enumerate(order):
+        glyph = glyph_set[name]
+        pen = RecordingPen(glyph_set)
+        draw(glyph_set, name, pen)
+        bounds_pen = ControlBoundsPen(glyph_set)
+        draw(glyph_set, name, bounds_pen)
+        bounds = bounds_pen.bounds
+        box = "empty" if bounds is None else " ".join(number(v) for v in bounds)
+        lines.append(f"{gid} {number(glyph.width)} {box} | {pen.text()}")
+    base = os.path.splitext(font_name)[0]
+    path = os.path.join(HERE, f"{base}@{location_name(location)}.txt.gz")
+    with open(path, "wb") as file, gzip.GzipFile(filename="", mode="wb", fileobj=file, mtime=0) as packed:
+        packed.write(("\n".join(lines) + "\n").encode("utf-8"))
+    print(f"{path}: {len(order)} glyphs, {os.path.getsize(path)} bytes")
+
+
+def write_phantom_advances(font_name, location):
+    font = TTFont(os.path.join(FONTS, font_name))
+    del font["HVAR"]
+    glyph_set = font.getGlyphSet(location=location, normalized=False)
+    order = font.getGlyphOrder()
+    lines = [f"# {font_name} at {location_name(location)} without HVAR, from fontTools {__import__('fontTools').version}"]
+    for gid, name in enumerate(order):
+        glyph = glyph_set[name]
+        # fontTools updates the advance from the phantom points only once it has varied the glyph's points.
+        glyph._getGlyphAndOffset()
+        lines.append(f"{gid} {number(glyph.width)}")
+    base = os.path.splitext(font_name)[0]
+    path = os.path.join(HERE, f"{base}@{location_name(location)}.no-hvar.txt")
+    with open(path, "w", encoding="utf-8", newline="\n") as file:
+        file.write("\n".join(lines) + "\n")
+    print(f"{path}: {len(order)} advances")
+
+
+def main():
+    for font_name, locations in CASES.items():
+        for location in locations:
+            write(font_name, location)
+    for font_name, locations in PHANTOM_CASES.items():
+        for location in locations:
+            write_phantom_advances(font_name, location)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
