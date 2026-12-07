@@ -146,9 +146,13 @@ public unsafe partial class InputTests
     {
         // NSEvent.timestamp counts from system startup like systemUptime; display link times come from
         // CACurrentMediaTime. FrameTiming promises they are the same clock.
-        var uptime = Msg.SendDouble(Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")), Sel.Get("systemUptime"));
+        var processInfo = Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo"));
+        _ = CoreAnimation.CACurrentMediaTime(); // loads QuartzCore, which would otherwise fall between the readings
+        var before = Msg.SendDouble(processInfo, Sel.Get("systemUptime"));
         var media = CoreAnimation.CACurrentMediaTime();
-        Assert.InRange(media - uptime, -0.05, 0.05);
+        var after = Msg.SendDouble(processInfo, Sel.Get("systemUptime"));
+        // Read between two uptimes, the media time lies between them (to rounding) only if it is the same clock.
+        Assert.InRange(media, before - 0.001, after + 0.001);
     }
 
     [Fact]
