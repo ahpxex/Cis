@@ -12,7 +12,13 @@ public enum SceneOpKind : byte
     PushClip,
     PopClip,
 
-    /// <summary>Multiplies the alpha of subsequent primitives by <see cref="SceneOp.Value"/>.</summary>
+    /// <summary>
+    /// Starts a group faded as a whole by opacity <see cref="SceneOp.Value"/>: overlapping content inside the group
+    /// does not show through itself. <see cref="SceneOp.Rect"/> holds the bounds of the group's content in the
+    /// coordinates of the containing display list. When <see cref="SceneOp.RequiresLayer"/> is false the group holds
+    /// at most one primitive (or is fully opaque), so multiplying each primitive's alpha gives the same result as an
+    /// offscreen layer and renderers should take that cheaper path.
+    /// </summary>
     PushOpacity,
     PopOpacity,
 
@@ -25,24 +31,30 @@ public enum SceneOpKind : byte
     /// <summary>A blurred box shadow behind <see cref="SceneOp.Rect"/>.</summary>
     BoxShadow,
 
-    /// <summary>A straight line from <see cref="SceneOp.Rect"/>.TopLeft to .BottomRight-as-point (see <see cref="SceneOp.LineEnd"/>).</summary>
+    /// <summary>A straight line from <see cref="SceneOp.Rect"/>.TopLeft to <see cref="SceneOp.LineEnd"/>.</summary>
     Line,
 
     FillPath,
     StrokePath,
     GlyphRun,
     Bitmap,
+
+    /// <summary>
+    /// Draws the retained <see cref="DisplayList"/> in <see cref="SceneOp.Payload"/> with <see cref="SceneOp.Transform"/>
+    /// applied. Lists are immutable, so one list can be drawn from many places and from any number of frames.
+    /// </summary>
+    DrawDisplayList,
 }
 
 /// <summary>
-/// One display-list operation. A flat value type so a frame's scene is a single array with no per-op allocation.
+/// One display-list operation. A flat value type so a display list is a single array with no per-op allocation.
 /// Which fields are meaningful depends on <see cref="Kind"/>.
 /// </summary>
 public readonly struct SceneOp
 {
     public SceneOpKind Kind { get; init; }
 
-    /// <summary>Geometry: shape bounds, clip rect, bitmap destination, or line start (X, Y).</summary>
+    /// <summary>Geometry: shape bounds, clip rect, bitmap destination, line start (X, Y), or opacity-group bounds.</summary>
     public Rect Rect { get; init; }
 
     public CornerRadius Radius { get; init; }
@@ -57,13 +69,18 @@ public readonly struct SceneOp
     /// <summary>Shadow offset, glyph-run origin.</summary>
     public Point Offset { get; init; }
 
+    /// <summary>The transform pushed by <see cref="SceneOpKind.PushTransform"/> or applied to a drawn display list.</summary>
     public Matrix3x2 Transform { get; init; }
+
     public StrokeStyle Stroke { get; init; }
 
     /// <summary>Bitmap source rectangle in pixels.</summary>
     public Rect SourceRect { get; init; }
 
-    /// <summary><see cref="Path"/>, <see cref="Graphics.GlyphRun"/> or <see cref="Graphics.Bitmap"/>.</summary>
+    /// <summary>For <see cref="SceneOpKind.PushOpacity"/>: whether the group needs an offscreen layer.</summary>
+    public bool RequiresLayer { get; init; }
+
+    /// <summary><see cref="Path"/>, <see cref="Graphics.GlyphRun"/>, <see cref="Graphics.Bitmap"/> or <see cref="DisplayList"/>.</summary>
     public object? Payload { get; init; }
 
     /// <summary>For <see cref="SceneOpKind.Line"/>: the end point.</summary>

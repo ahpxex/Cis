@@ -1,27 +1,39 @@
 namespace Cis.Graphics;
 
 /// <summary>
-/// An immutable display list for one frame, in logical coordinates. Produced by <see cref="DrawingContext"/>
-/// and consumed by a renderer.
+/// The root display list of one frame, in logical coordinates, filled by <see cref="DrawingContext.FinishScene"/>
+/// and consumed by an <see cref="IRenderer"/>.
 /// </summary>
+/// <remarks>
+/// <para>
+/// A scene is reused from frame to frame so steady-state frames do not allocate: its buffer only grows. The root
+/// usually holds one <see cref="SceneOpKind.DrawDisplayList"/> per visible element, referencing retained lists.
+/// </para>
+/// <para>
+/// Ownership: the producer must not refill a scene while a renderer is rendering it. A renderer never keeps a scene
+/// after <see cref="IRenderer.Render"/> returns, so a producer handing frames to a render thread needs two scenes:
+/// one being rendered and one being filled.
+/// </para>
+/// </remarks>
 public sealed class Scene
 {
-    private readonly SceneOp[] _ops;
-    private readonly int _count;
-
-    internal Scene(SceneOp[] ops, int count, Color background)
-    {
-        _ops = ops;
-        _count = count;
-        Background = background;
-    }
-
-    public static Scene Empty(Color background) => new([], 0, background);
-
-    /// <summary>The color the target is cleared to before drawing.</summary>
-    public Color Background { get; }
+    private SceneOp[] _ops = [];
+    private int _count;
 
     public ReadOnlySpan<SceneOp> Ops => _ops.AsSpan(0, _count);
 
     public int Count => _count;
+
+    /// <summary>The color the target is cleared to before drawing.</summary>
+    public Color Background { get; private set; }
+
+    internal void Fill(ReadOnlySpan<SceneOp> ops, Color background)
+    {
+        if (_ops.Length < ops.Length) _ops = new SceneOp[Math.Max(ops.Length, _ops.Length * 2)];
+        ops.CopyTo(_ops);
+        // Drop references left over from a longer previous frame so their payloads can be collected.
+        if (_count > ops.Length) Array.Clear(_ops, ops.Length, _count - ops.Length);
+        _count = ops.Length;
+        Background = background;
+    }
 }

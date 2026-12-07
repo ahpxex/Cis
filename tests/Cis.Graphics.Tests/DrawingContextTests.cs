@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Cis.Graphics.Tests;
 
 public class DrawingContextTests
@@ -11,17 +13,25 @@ public class DrawingContextTests
             Assert.Equal(10, ctx.CurrentTransform.M31);
             ctx.FillRectangle(new Rect(0, 0, 5, 5), Colors.Red);
         }
-        var scene = ctx.Finish(Colors.White);
+        var scene = new Scene();
+        ctx.FinishScene(scene, Colors.White);
         Assert.Equal([SceneOpKind.PushTransform, SceneOpKind.FillRect, SceneOpKind.PopTransform], scene.Ops.ToArray().Select(o => o.Kind));
+        Assert.Equal(Colors.White, scene.Background);
     }
 
     [Fact]
-    public void Unbalanced_state_is_rejected()
+    public void Unbalanced_state_is_rejected_and_reset_recovers()
     {
         var ctx = new DrawingContext();
         ctx.PushClip(new Rect(0, 0, 1, 1));
-        Assert.Throws<InvalidOperationException>(() => ctx.Finish(Colors.White));
+        Assert.Throws<InvalidOperationException>(() => ctx.FinishDisplayList());
         Assert.Throws<InvalidOperationException>(() => new DrawingContext().PopOpacity());
+        Assert.Throws<InvalidOperationException>(() => new DrawingContext().PopTransform());
+        Assert.Throws<InvalidOperationException>(() => new DrawingContext().PopClip());
+
+        ctx.Reset();
+        ctx.FillRectangle(new Rect(0, 0, 1, 1), Colors.Red);
+        Assert.Equal(1, ctx.FinishDisplayList().Count);
     }
 
     [Fact]
@@ -30,6 +40,165 @@ public class DrawingContextTests
         var ctx = new DrawingContext();
         ctx.FillRectangle(new Rect(0, 0, 0, 10), Colors.Red);
         ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Transparent);
-        Assert.Equal(0, ctx.Finish(Colors.White).Count);
+        Assert.Same(DisplayList.Empty, ctx.FinishDisplayList());
+    }
+
+    [Fact]
+    public void Bounds_follow_transforms_and_clips()
+    {
+        var ctx = new DrawingContext();
+        using (ctx.PushTranslate(100, 0))
+        {
+            ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+        }
+        using (ctx.PushClip(new Rect(0, 0, 5, 5)))
+        {
+            ctx.FillRectangle(new Rect(0, 0, 50, 50), Colors.Red);
+        }
+        var list = ctx.FinishDisplayList();
+        Assert.Equal(Rect.FromLTRB(0, 0, 110, 10), list.Bounds);
+        Assert.Equal(2, list.PrimitiveCount);
+    }
+
+    [Fact]
+    public void Stroke_and_shadow_bounds_cover_their_reach()
+    {
+        var ctx = new DrawingContext();
+        ctx.DrawBoxShadow(new Rect(0, 0, 10, 10), default, new BoxShadow(Colors.Black, 5, 0, Blur: 2, Spread: 1));
+        Assert.Equal(Rect.FromLTRB(1, -4, 19, 14), ctx.FinishDisplayList().Bounds);
+
+        ctx.StrokePath(Path.Rectangle(new Rect(0, 0, 10, 10)), new StrokeStyle(2, MiterLimit: 3), Colors.Black);
+        Assert.Equal(Rect.FromLTRB(-3, -3, 13, 13), ctx.FinishDisplayList().Bounds);
+    }
+
+    [Fact]
+    public void Single_primitive_opacity_group_needs_no_layer()
+    {
+        var ctx = new DrawingContext();
+        using (ctx.PushOpacity(0.5f))
+        {
+            ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+        }
+        var push = ctx.FinishDisplayList().Ops[0];
+        Assert.Equal(SceneOpKind.PushOpacity, push.Kind);
+        Assert.False(push.RequiresLayer);
+        Assert.Equal(new Rect(0, 0, 10, 10), push.Rect);
+    }
+
+    [Fact]
+    public void Overlapping_opacity_group_needs_a_layer_with_its_bounds()
+    {
+        var ctx = new DrawingContext();
+        using (ctx.PushOpacity(0.5f))
+        {
+            ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+            using (ctx.PushTranslate(5, 5))
+            {
+                ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Blue);
+            }
+        }
+        var push = ctx.FinishDisplayList().Ops[0];
+        Assert.True(push.RequiresLayer);
+        Assert.Equal(Rect.FromLTRB(0, 0, 15, 15), push.Rect);
+    }
+
+    [Fact]
+    public void Opaque_groups_and_nested_groups_propagate_correctly()
+    {
+        var ctx = new DrawingContext();
+        using (ctx.PushOpacity(0.5f))
+        {
+            using (ctx.PushOpacity(1f))
+            {
+                ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+                ctx.FillRectangle(new Rect(20, 0, 10, 10), Colors.Red);
+            }
+        }
+        var ops = ctx.FinishDisplayList().Ops;
+        Assert.True(ops[0].RequiresLayer);
+        Assert.Equal(Rect.FromLTRB(0, 0, 30, 10), ops[0].Rect);
+        Assert.False(ops[1].RequiresLayer);
+    }
+
+    [Fact]
+    public void Nested_list_contributes_transformed_bounds_and_primitives()
+    {
+        var ctx = new DrawingContext();
+        ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+        ctx.FillRectangle(new Rect(0, 0, 4, 4), Colors.Blue);
+        var child = ctx.FinishDisplayList();
+
+        using (ctx.PushTranslate(0, 100))
+        {
+            ctx.DrawDisplayList(child, Matrix3x2.CreateScale(2));
+        }
+        var parent = ctx.FinishDisplayList();
+        Assert.Equal(new Rect(0, 100, 20, 20), parent.Bounds);
+        Assert.Equal(2, parent.PrimitiveCount);
+        Assert.Same(child, parent.Ops[1].Payload);
+    }
+
+    [Fact]
+    public void Re_recording_a_child_leaves_its_parent_list_untouched()
+    {
+        var ctx = new DrawingContext();
+        var parentContent = Record(ctx, Colors.White);
+        var childContent = Record(ctx, Colors.Red);
+        var scene = new Scene();
+
+        Compose(ctx, scene, parentContent, childContent);
+        var firstChild = scene.Ops[1].Payload;
+
+        // Only the child changes: it records a new list, the parent's list is reused as is.
+        childContent = Record(ctx, Colors.Blue);
+        Compose(ctx, scene, parentContent, childContent);
+
+        Assert.Same(parentContent, scene.Ops[0].Payload);
+        Assert.Same(childContent, scene.Ops[1].Payload);
+        Assert.NotSame(firstChild, childContent);
+
+        static DisplayList Record(DrawingContext ctx, Color color)
+        {
+            ctx.FillRectangle(new Rect(0, 0, 10, 10), color);
+            return ctx.FinishDisplayList();
+        }
+
+        static void Compose(DrawingContext ctx, Scene scene, DisplayList parent, DisplayList child)
+        {
+            ctx.DrawDisplayList(parent);
+            ctx.DrawDisplayList(child, Matrix3x2.CreateTranslation(5, 5));
+            ctx.FinishScene(scene, Colors.White);
+        }
+    }
+
+    [Fact]
+    public void Steady_state_frames_do_not_allocate()
+    {
+        var ctx = new DrawingContext();
+        ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+        var list = ctx.FinishDisplayList();
+        var scene = new Scene();
+        RecordFrame(ctx, scene, list);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        RecordFrame(ctx, scene, list);
+        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(200 * 5 + 2, scene.Count);
+
+        static void RecordFrame(DrawingContext ctx, Scene scene, DisplayList list)
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                using (ctx.PushTranslate(i, 0))
+                using (ctx.PushClip(new Rect(0, 0, 100, 100)))
+                {
+                    ctx.DrawDisplayList(list);
+                }
+            }
+            using (ctx.PushOpacity(0.5f))
+            {
+            }
+            ctx.FinishScene(scene, Colors.White);
+        }
     }
 }

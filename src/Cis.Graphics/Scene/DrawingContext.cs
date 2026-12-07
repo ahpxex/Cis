@@ -3,26 +3,37 @@ using System.Numerics;
 namespace Cis.Graphics;
 
 /// <summary>
-/// Records drawing operations into a <see cref="Scene"/>. Coordinates are logical units; state changes
-/// (transform, clip, opacity) are pushed and popped and must balance before <see cref="Finish"/>.
+/// Records drawing operations into a retained <see cref="DisplayList"/> or into a frame's <see cref="Scene"/>.
+/// Coordinates are logical units; state changes (transform, clip, opacity) are pushed and popped and must balance
+/// before the recording is finished.
 /// </summary>
+/// <remarks>
+/// A context is meant to be kept and reused: its buffers survive <see cref="FinishDisplayList"/> and
+/// <see cref="FinishScene"/>, so recording a frame of the same size again allocates nothing. While recording it
+/// tracks conservative bounds of everything drawn, in the coordinates of the recording's root.
+/// </remarks>
 public sealed class DrawingContext
 {
-    private SceneOp[] _ops = new SceneOp[256];
+    private const float Sqrt2 = 1.41421356f;
+
+    private SceneOp[] _ops = new SceneOp[64];
     private int _count;
-    private int _transformDepth;
-    private int _clipDepth;
-    private int _opacityDepth;
     private readonly Stack<Matrix3x2> _transforms = new();
+    private readonly Stack<Rect> _clips = new();
+    private GroupState[] _groups = new GroupState[8];
+    private int _groupDepth;
+    private Rect _bounds;
+    private int _primitiveCount;
 
     public DrawingContext()
     {
-        _transforms.Push(Matrix3x2.Identity);
+        ResetState();
     }
 
-    /// <summary>The accumulated transform from the current local space to the scene's root space.</summary>
+    /// <summary>The accumulated transform from the current local space to the recording's root space.</summary>
     public Matrix3x2 CurrentTransform => _transforms.Peek();
 
+    /// <summary>Number of operations recorded so far.</summary>
     public int Count => _count;
 
     // ---- state -------------------------------------------------------------------------------------------
@@ -31,7 +42,6 @@ public sealed class DrawingContext
     {
         Append(new SceneOp { Kind = SceneOpKind.PushTransform, Transform = transform });
         _transforms.Push(transform * _transforms.Peek());
-        _transformDepth++;
         return new StateScope(this, SceneOpKind.PopTransform);
     }
 
@@ -39,8 +49,8 @@ public sealed class DrawingContext
 
     public void PopTransform()
     {
-        if (_transformDepth == 0) throw new InvalidOperationException("PopTransform without a matching PushTransform.");
-        _transformDepth--;
+        // The bottom entry is the root's identity transform, which is never popped.
+        if (_transforms.Count == 1) throw new InvalidOperationException("PopTransform without a matching PushTransform.");
         _transforms.Pop();
         Append(new SceneOp { Kind = SceneOpKind.PopTransform });
     }
@@ -48,32 +58,43 @@ public sealed class DrawingContext
     public StateScope PushClip(Rect rect, CornerRadius radius = default)
     {
         Append(new SceneOp { Kind = SceneOpKind.PushClip, Rect = rect, Radius = radius.ClampTo(rect.Size) });
-        _clipDepth++;
+        _clips.Push(rect.TransformBounds(CurrentTransform).Intersect(_clips.Peek()));
         return new StateScope(this, SceneOpKind.PopClip);
     }
 
     public void PopClip()
     {
-        if (_clipDepth == 0) throw new InvalidOperationException("PopClip without a matching PushClip.");
-        _clipDepth--;
+        if (_clips.Count == 1) throw new InvalidOperationException("PopClip without a matching PushClip.");
+        _clips.Pop();
         Append(new SceneOp { Kind = SceneOpKind.PopClip });
     }
 
     /// <summary>
-    /// Multiplies the alpha of everything drawn until the matching pop. Overlapping primitives inside the scope
-    /// are blended individually (no offscreen group).
+    /// Fades everything drawn until the matching pop as one group: overlapping content inside the group does not
+    /// show through itself. Groups holding a single primitive cost no more than drawing it with reduced alpha.
     /// </summary>
     public StateScope PushOpacity(float opacity)
     {
+        if (_groupDepth == _groups.Length) Array.Resize(ref _groups, _groups.Length * 2);
+        _groups[_groupDepth++] = new GroupState(_count, Rect.Empty, 0);
         Append(new SceneOp { Kind = SceneOpKind.PushOpacity, Value = Math.Clamp(opacity, 0, 1) });
-        _opacityDepth++;
         return new StateScope(this, SceneOpKind.PopOpacity);
     }
 
     public void PopOpacity()
     {
-        if (_opacityDepth == 0) throw new InvalidOperationException("PopOpacity without a matching PushOpacity.");
-        _opacityDepth--;
+        if (_groupDepth == 0) throw new InvalidOperationException("PopOpacity without a matching PushOpacity.");
+        var group = _groups[--_groupDepth];
+        // The push was recorded before its content was known: fill in the group's bounds and whether overlapping
+        // content inside it actually needs an offscreen layer.
+        ref var push = ref _ops[group.PushIndex];
+        push = push with { Rect = group.Bounds, RequiresLayer = group.Primitives > 1 && push.Value < 1 };
+        if (_groupDepth > 0)
+        {
+            ref var parent = ref _groups[_groupDepth - 1];
+            parent.Bounds = parent.Bounds.Union(group.Bounds);
+            parent.Primitives += group.Primitives;
+        }
         Append(new SceneOp { Kind = SceneOpKind.PopOpacity });
     }
 
@@ -82,7 +103,7 @@ public sealed class DrawingContext
     public void FillRectangle(Rect rect, Brush brush, CornerRadius radius = default)
     {
         if (rect.IsEmpty || brush.IsTransparent) return;
-        Append(new SceneOp { Kind = SceneOpKind.FillRect, Rect = rect, Brush = brush, Radius = radius.ClampTo(rect.Size) });
+        AddPrimitive(new SceneOp { Kind = SceneOpKind.FillRect, Rect = rect, Brush = brush, Radius = radius.ClampTo(rect.Size) }, rect);
     }
 
     /// <summary>Fills a circle (exactly, via the rounded-rectangle primitive).</summary>
@@ -93,94 +114,174 @@ public sealed class DrawingContext
     public void DrawBorder(Rect rect, float width, Brush brush, CornerRadius radius = default)
     {
         if (rect.IsEmpty || width <= 0 || brush.IsTransparent) return;
-        Append(new SceneOp { Kind = SceneOpKind.StrokeRect, Rect = rect, Brush = brush, Value = width, Radius = radius.ClampTo(rect.Size) });
+        AddPrimitive(new SceneOp { Kind = SceneOpKind.StrokeRect, Rect = rect, Brush = brush, Value = width, Radius = radius.ClampTo(rect.Size) }, rect);
     }
 
     public void DrawCircleOutline(Point center, float radius, float width, Brush brush) =>
         DrawBorder(new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2), width, brush, radius);
 
-    /// <summary>Draws the shadow cast by a (rounded) rectangle. Draw it before the shape itself.</summary>
+    /// <summary>
+    /// Draws the shadow cast by a (rounded) rectangle. Draw it before the shape itself. The blur is a Gaussian with
+    /// a standard deviation of half the blur radius (as in CSS); renderers draw it within three standard deviations.
+    /// </summary>
     public void DrawBoxShadow(Rect rect, CornerRadius radius, BoxShadow shadow)
     {
         if (!shadow.IsVisible || rect.IsEmpty) return;
-        Append(new SceneOp
-        {
-            Kind = SceneOpKind.BoxShadow,
-            Rect = rect,
-            Radius = radius.ClampTo(rect.Size),
-            Brush = shadow.Color,
-            Value = MathF.Max(0, shadow.Blur),
-            Spread = shadow.Spread,
-            Offset = new Point(shadow.OffsetX, shadow.OffsetY),
-        });
+        var blur = MathF.Max(0, shadow.Blur);
+        var offset = new Point(shadow.OffsetX, shadow.OffsetY);
+        AddPrimitive(
+            new SceneOp
+            {
+                Kind = SceneOpKind.BoxShadow,
+                Rect = rect,
+                Radius = radius.ClampTo(rect.Size),
+                Brush = shadow.Color,
+                Value = blur,
+                Spread = shadow.Spread,
+                Offset = offset,
+            },
+            rect.Offset(offset).Inflate(MathF.Max(0, shadow.Spread) + blur * 1.5f));
     }
 
     /// <summary>Draws a straight line segment. Only butt and round caps are supported for lines.</summary>
     public void DrawLine(Point from, Point to, float width, Brush brush, LineCap cap = LineCap.Butt)
     {
         if (width <= 0 || brush.IsTransparent) return;
-        Append(new SceneOp
-        {
-            Kind = SceneOpKind.Line,
-            Rect = new Rect(from.X, from.Y, 0, 0),
-            Offset = to,
-            Value = width,
-            Brush = brush,
-            Stroke = new StrokeStyle(width, cap),
-        });
+        AddPrimitive(
+            new SceneOp
+            {
+                Kind = SceneOpKind.Line,
+                Rect = new Rect(from.X, from.Y, 0, 0),
+                Offset = to,
+                Value = width,
+                Brush = brush,
+                Stroke = new StrokeStyle(width, cap),
+            },
+            Rect.FromPoints(from, to).Inflate(width * 0.5f));
     }
 
     /// <summary>Fills an arbitrary path. Reuse <see cref="Path"/> instances across frames so their masks stay cached.</summary>
     public void FillPath(Path path, Brush brush)
     {
         if (path.IsEmpty || brush.IsTransparent) return;
-        Append(new SceneOp { Kind = SceneOpKind.FillPath, Payload = path, Brush = brush, Rect = path.Bounds });
+        AddPrimitive(new SceneOp { Kind = SceneOpKind.FillPath, Payload = path, Brush = brush, Rect = path.Bounds }, path.Bounds);
     }
 
     public void StrokePath(Path path, StrokeStyle stroke, Brush brush)
     {
         if (path.IsEmpty || brush.IsTransparent || stroke.Width <= 0) return;
-        Append(new SceneOp { Kind = SceneOpKind.StrokePath, Payload = path, Brush = brush, Stroke = stroke, Rect = path.Bounds.Inflate(stroke.Width) });
+        // Miter joins reach MiterLimit half-widths from the path; square caps reach sqrt(2) half-widths.
+        var reach = stroke.Width * 0.5f * MathF.Max(stroke.MiterLimit, Sqrt2);
+        var bounds = path.Bounds.Inflate(reach);
+        AddPrimitive(new SceneOp { Kind = SceneOpKind.StrokePath, Payload = path, Brush = brush, Stroke = stroke, Rect = bounds }, bounds);
     }
 
     /// <summary>Draws glyphs with their baseline origin at <paramref name="origin"/>.</summary>
     public void DrawGlyphRun(GlyphRun run, Point origin, Brush brush)
     {
-        if (run.Glyphs.Length == 0 || brush.IsTransparent) return;
-        Append(new SceneOp { Kind = SceneOpKind.GlyphRun, Payload = run, Offset = origin, Brush = brush });
+        if (run.Bounds.IsEmpty || brush.IsTransparent) return;
+        AddPrimitive(new SceneOp { Kind = SceneOpKind.GlyphRun, Payload = run, Offset = origin, Brush = brush }, run.Bounds.Offset(origin));
     }
 
     /// <summary>Draws (part of) a bitmap scaled into <paramref name="destination"/>.</summary>
     public void DrawBitmap(Bitmap bitmap, Rect destination, Rect? source = null, float opacity = 1f)
     {
         if (destination.IsEmpty || opacity <= 0) return;
-        Append(new SceneOp
-        {
-            Kind = SceneOpKind.Bitmap,
-            Payload = bitmap,
-            Rect = destination,
-            SourceRect = source ?? new Rect(0, 0, bitmap.Width, bitmap.Height),
-            Value = Math.Clamp(opacity, 0, 1),
-        });
+        AddPrimitive(
+            new SceneOp
+            {
+                Kind = SceneOpKind.Bitmap,
+                Payload = bitmap,
+                Rect = destination,
+                SourceRect = source ?? new Rect(0, 0, bitmap.Width, bitmap.Height),
+                Value = Math.Clamp(opacity, 0, 1),
+            },
+            destination);
     }
+
+    /// <summary>Draws a retained list with <paramref name="transform"/> applied to it.</summary>
+    public void DrawDisplayList(DisplayList list, Matrix3x2 transform)
+    {
+        if (list.PrimitiveCount == 0) return;
+        AddPrimitiveInRoot(
+            new SceneOp { Kind = SceneOpKind.DrawDisplayList, Payload = list, Transform = transform },
+            list.Bounds.TransformBounds(transform * CurrentTransform),
+            list.PrimitiveCount);
+    }
+
+    public void DrawDisplayList(DisplayList list) => DrawDisplayList(list, Matrix3x2.Identity);
 
     // ---- lifecycle ---------------------------------------------------------------------------------------
 
-    /// <summary>Produces the scene and resets the context for the next frame.</summary>
-    public Scene Finish(Color background)
+    /// <summary>Returns what was recorded as an immutable list and resets the context.</summary>
+    public DisplayList FinishDisplayList()
     {
-        if (_transformDepth != 0 || _clipDepth != 0 || _opacityDepth != 0)
+        VerifyBalanced();
+        var list = _primitiveCount == 0 ? DisplayList.Empty : new DisplayList(_ops.AsSpan(0, _count).ToArray(), _bounds, _primitiveCount);
+        ResetState();
+        return list;
+    }
+
+    /// <summary>Copies what was recorded into <paramref name="scene"/> (reusing its buffer) and resets the context.</summary>
+    public void FinishScene(Scene scene, Color background)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        VerifyBalanced();
+        scene.Fill(_ops.AsSpan(0, _count), background);
+        ResetState();
+    }
+
+    /// <summary>Discards the current recording, including unbalanced state, e.g. after an exception while drawing.</summary>
+    public void Reset() => ResetState();
+
+    private void VerifyBalanced()
+    {
+        if (_transforms.Count != 1 || _clips.Count != 1 || _groupDepth != 0)
             throw new InvalidOperationException("Unbalanced Push/Pop operations in the drawing context.");
-        var scene = new Scene(_ops, _count, background);
-        _ops = new SceneOp[Math.Max(256, _count)];
+    }
+
+    private void ResetState()
+    {
+        // Clear references so recorded paths, runs, bitmaps and lists can be collected.
+        Array.Clear(_ops, 0, _count);
         _count = 0;
-        return scene;
+        _transforms.Clear();
+        _transforms.Push(Matrix3x2.Identity);
+        _clips.Clear();
+        _clips.Push(Rect.Infinite);
+        _groupDepth = 0;
+        _bounds = Rect.Empty;
+        _primitiveCount = 0;
+    }
+
+    private void AddPrimitive(in SceneOp op, Rect localBounds) =>
+        AddPrimitiveInRoot(op, localBounds.TransformBounds(CurrentTransform), 1);
+
+    private void AddPrimitiveInRoot(in SceneOp op, Rect rootBounds, int primitives)
+    {
+        var bounds = rootBounds.Intersect(_clips.Peek());
+        Append(op);
+        _primitiveCount += primitives;
+        _bounds = _bounds.Union(bounds);
+        if (_groupDepth > 0)
+        {
+            ref var group = ref _groups[_groupDepth - 1];
+            group.Bounds = group.Bounds.Union(bounds);
+            group.Primitives += primitives;
+        }
     }
 
     private void Append(in SceneOp op)
     {
         if (_count == _ops.Length) Array.Resize(ref _ops, _ops.Length * 2);
         _ops[_count++] = op;
+    }
+
+    private struct GroupState(int pushIndex, Rect bounds, int primitives)
+    {
+        public readonly int PushIndex = pushIndex;
+        public Rect Bounds = bounds;
+        public int Primitives = primitives;
     }
 
     /// <summary>Pops the state pushed by the call that returned it.</summary>
