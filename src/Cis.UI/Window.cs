@@ -43,6 +43,7 @@ public partial class Window : IViewHandler
     private int _frame = 1;
     private bool _fullDamage = true;
     private Rect _damage;
+    private Rect _detachedDamage;
     private Color _lastBackground;
     private Element[] _drawn = new Element[64];
     private int _drawnCount;
@@ -290,7 +291,8 @@ public partial class Window : IViewHandler
     private Rect? Compose(Scene target)
     {
         _frame++;
-        _damage = Rect.Empty;
+        _damage = _detachedDamage;
+        _detachedDamage = Rect.Empty;
         (_drawn, _drawnBefore) = (_drawnBefore, _drawn);
         (_drawnCount, _drawnBeforeCount) = (0, _drawnCount);
 
@@ -302,12 +304,13 @@ public partial class Window : IViewHandler
             var view = new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height);
             _ = ComposeElement(content, 0, 0, view, 1);
         }
-        // What was drawn before and isn't now (removed, hidden, scrolled out of a clip) leaves its pixels to repaint.
+        // What was drawn before and isn't now (hidden, scrolled out of a clip) leaves its pixels to repaint. What left
+        // the tree was accounted for as it left, and may since be drawn by another window, in the state read here.
         for (var i = 0; i < _drawnBeforeCount; i++)
         {
             var element = _drawnBefore[i];
             _drawnBefore[i] = null!;
-            if (element.Composition.Frame == _frame) continue;
+            if (element.Window != this || element.Composition.Frame == _frame) continue;
             _damage = _damage.Union(element.Composition.Painted);
             element.Composition = default;
         }
@@ -356,8 +359,8 @@ public partial class Window : IViewHandler
         {
             // Clipping or opacity of the subtree changed: everything it covered, before and now.
             if (compositionChanged) _damage = _damage.Union(Covered(state.Area, state.Clip)).Union(Covered(area, clip));
-            if (state.Moved || state.RenderVersion != element.RenderVersion || state.X != x || state.Y != y ||
-                state.Clip != clip || state.Opacity != effectiveOpacity)
+            if (state.RenderVersion != element.RenderVersion || state.X != x || state.Y != y || state.Clip != clip ||
+                state.Opacity != effectiveOpacity)
             {
                 _damage = _damage.Union(state.Painted).Union(painted);
             }
@@ -411,7 +414,20 @@ public partial class Window : IViewHandler
     internal void OnDetaching(Element element)
     {
         ReleaseInput(element);
+        ForgetComposition(element);
         if (element == _content) _content = null;
+    }
+
+    /// <summary>
+    /// What <paramref name="element"/>'s subtree drew in the last frame is repainted in the next, and the subtree is
+    /// forgotten: wherever it is drawn next (here, elsewhere in the drawing order, or in another window), it is new
+    /// there.
+    /// </summary>
+    private void ForgetComposition(Element element)
+    {
+        if (element.Composition.Frame == _frame) _detachedDamage = _detachedDamage.Union(element.Composition.Painted);
+        element.Composition = default;
+        foreach (var child in element.Children) ForgetComposition(child);
     }
 
     /// <summary>The content was disposed: it leaves the window.</summary>

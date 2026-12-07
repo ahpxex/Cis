@@ -174,9 +174,6 @@ public abstract partial class Element : Owner
         Window = window;
         // Laid out and drawn afresh in the new place, whose theme may differ.
         _dirty |= Dirty.Measure | Dirty.Arrange | Dirty.Render;
-        // Its place in the drawing order changed: what it covered and what it covers now must both be composed again,
-        // even if it draws the same in the same spot.
-        Composition.Moved = true;
         for (var i = 0; i < _childCount; i++) _children[i].Attach(window);
         OnAttached();
     }
@@ -778,13 +775,6 @@ internal struct CompositionState
 
     /// <summary>The product of the opacities of the element and its ancestors.</summary>
     public float Opacity;
-
-    /// <summary>
-    /// Whether the element joined the tree (or moved within it) since: its place in the drawing order changed.
-    /// Inserting or removing other elements doesn't change the order of the rest relative to each other, so only
-    /// what moved needs composing again.
-    /// </summary>
-    public bool Moved;
 
     /// <summary>What the element's own display list covered, in the window, within the clip.</summary>
     public Rect Painted;

@@ -76,6 +76,32 @@ public class RenderingTests
     }
 
     [Fact]
+    public void An_element_moved_to_another_window_leaves_nothing_behind_in_either()
+    {
+        var box = new TestBox(30, 20, Colors.Red) { Margin = new Thickness(10), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var child = new TestBox(10, 10, Colors.Blue) { Margin = new Thickness(5), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        box.AddChild(child);
+        var first = new TestBox();
+        first.AddChild(box);
+        using var ui = new UIHarness(first);
+        var second = new TestBox();
+        var other = new Window(second) { InitialSize = new Size(200, 150) };
+        other.Open(ui.Platform, ui.Fonts);
+        ui.Frames();
+
+        for (var i = 0; i < 4; i++)
+        {
+            // Back and forth: the first window composes first, so half the time the one the element joins does.
+            var (from, to, toWindow) = i % 2 == 0 ? (first, second, other) : (second, first, ui.Window);
+            from.RemoveChild(box);
+            to.AddChild(box);
+            ui.Frames();
+            Assert.Same(toWindow, box.Window);
+        }
+        Assert.Equal(0, ui.Frames());
+    }
+
+    [Fact]
     public void Opacity_clipping_and_rounded_clips_damage_the_subtree_they_change()
     {
         var child = new TestBox(40, 40, Colors.Blue) { Margin = new Thickness(-10, -10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
@@ -197,7 +223,7 @@ public class RenderingTests
             for (var c = 0; c < changes; c++)
             {
                 var box = Pick();
-                var change = random.Next(14);
+                var change = random.Next(15);
                 switch (change)
                 {
                     case 0 when all.Count < 40:
@@ -247,6 +273,11 @@ public class RenderingTests
                         box.HorizontalAlignment = (Alignment)random.Next(4);
                         box.VerticalAlignment = (Alignment)random.Next(4);
                         break;
+                    case 14 when box.Parent is TestBox from && Pick() is var to && !IsWithin(to, box):
+                        // Move it to another parent.
+                        from.RemoveChild(box);
+                        to.InsertChild(random.Next(to.ChildCount + 1), box);
+                        break;
                     default:
                         continue;
                 }
@@ -265,6 +296,15 @@ public class RenderingTests
             {
                 throw new InvalidOperationException($"Step {step} ({string.Join(", ", log)}): {e.Message}", e);
             }
+        }
+
+        static bool IsWithin(Element element, Element ancestor)
+        {
+            for (var e = element; e is not null; e = e.Parent)
+            {
+                if (e == ancestor) return true;
+            }
+            return false;
         }
 
         void Removed(TestBox box)
