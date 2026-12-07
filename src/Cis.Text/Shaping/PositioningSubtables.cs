@@ -22,11 +22,6 @@ internal static class PositioningSubtables
         };
     }
 
-    /// <summary>Adds with saturation, as positions accumulate from many lookups.</summary>
-    public static int Add(int a, int b) => (int)Math.Clamp((long)a + b, int.MinValue, int.MaxValue);
-
-    /// <summary>Rounds half away from zero, as C's <c>roundf</c>.</summary>
-    public static int Round(float value) => (int)MathF.Round(value, MidpointRounding.AwayFromZero);
 }
 
 /// <summary>
@@ -62,7 +57,7 @@ internal sealed class DeviceTables
     {
         var index = devices[number - 1];
         if (index == NoVariation || c.Scalars is null || c.Definitions.VariationStore is not { } store) return 0;
-        return PositioningSubtables.Round(store.GetDelta((int)(index >>> 16), (int)(index & 0xFFFF), c.Scalars));
+        return Saturating.Round(store.GetDelta((int)(index >>> 16), (int)(index & 0xFFFF), c.Scalars));
     }
 }
 
@@ -112,19 +107,19 @@ internal static class ValueRecords
         {
             var value = (short)values[i++];
             applied |= value != 0;
-            position.XOffset = PositioningSubtables.Add(position.XOffset, value);
+            position.XOffset = Saturating.Add(position.XOffset, value);
         }
         if ((format & YPlacement) != 0)
         {
             var value = (short)values[i++];
             applied |= value != 0;
-            position.YOffset = PositioningSubtables.Add(position.YOffset, value);
+            position.YOffset = Saturating.Add(position.YOffset, value);
         }
         if ((format & XAdvance) != 0)
         {
             var value = (short)values[i++];
             applied |= value != 0;
-            position.XAdvance = PositioningSubtables.Add(position.XAdvance, value);
+            position.XAdvance = Saturating.Add(position.XAdvance, value);
         }
         // Vertical advances don't apply to horizontal text.
         if ((format & YAdvance) != 0) i++;
@@ -134,19 +129,19 @@ internal static class ValueRecords
         {
             var device = values[i++];
             applied |= device != 0;
-            if (device != 0) position.XOffset = PositioningSubtables.Add(position.XOffset, DeviceTables.Delta(c, devices, device));
+            if (device != 0) position.XOffset = Saturating.Add(position.XOffset, DeviceTables.Delta(c, devices, device));
         }
         if ((format & YPlacementDevice) != 0)
         {
             var device = values[i++];
             applied |= device != 0;
-            if (device != 0) position.YOffset = PositioningSubtables.Add(position.YOffset, DeviceTables.Delta(c, devices, device));
+            if (device != 0) position.YOffset = Saturating.Add(position.YOffset, DeviceTables.Delta(c, devices, device));
         }
         if ((format & XAdvanceDevice) != 0)
         {
             var device = values[i];
             applied |= device != 0;
-            if (device != 0) position.XAdvance = PositioningSubtables.Add(position.XAdvance, DeviceTables.Delta(c, devices, device));
+            if (device != 0) position.XAdvance = Saturating.Add(position.XAdvance, DeviceTables.Delta(c, devices, device));
         }
         return applied;
     }
@@ -482,24 +477,24 @@ internal sealed class CursivePositioning : LookupSubtable
         // Along the line: the previous glyph ends at its exit, this one starts at its entry.
         if (buffer.Direction == TextDirection.LeftToRight)
         {
-            pos[i].XAdvance = PositioningSubtables.Add(PositioningSubtables.Round(exitX), pos[i].XOffset);
-            var d = PositioningSubtables.Add(PositioningSubtables.Round(entryX), pos[j].XOffset);
-            pos[j].XAdvance = PositioningSubtables.Add(pos[j].XAdvance, -d);
-            pos[j].XOffset = PositioningSubtables.Add(pos[j].XOffset, -d);
+            pos[i].XAdvance = Saturating.Add(Saturating.Round(exitX), pos[i].XOffset);
+            var d = Saturating.Add(Saturating.Round(entryX), pos[j].XOffset);
+            pos[j].XAdvance = Saturating.Add(pos[j].XAdvance, -d);
+            pos[j].XOffset = Saturating.Add(pos[j].XOffset, -d);
         }
         else
         {
-            var d = PositioningSubtables.Add(PositioningSubtables.Round(exitX), pos[i].XOffset);
-            pos[i].XAdvance = PositioningSubtables.Add(pos[i].XAdvance, -d);
-            pos[i].XOffset = PositioningSubtables.Add(pos[i].XOffset, -d);
-            pos[j].XAdvance = PositioningSubtables.Add(PositioningSubtables.Round(entryX), pos[j].XOffset);
+            var d = Saturating.Add(Saturating.Round(exitX), pos[i].XOffset);
+            pos[i].XAdvance = Saturating.Add(pos[i].XAdvance, -d);
+            pos[i].XOffset = Saturating.Add(pos[i].XOffset, -d);
+            pos[j].XAdvance = Saturating.Add(Saturating.Round(entryX), pos[j].XOffset);
         }
 
         // Across it: the child is attached to the parent, which stays put. Right-to-left lookups attach the first
         // glyph to the second.
         var child = i;
         var parent = j;
-        var yOffset = PositioningSubtables.Round(entryY - exitY);
+        var yOffset = Saturating.Round(entryY - exitY);
         if ((c.LookupProps & LookupFlags.RightToLeft) == 0)
         {
             (child, parent) = (parent, child);
@@ -760,8 +755,8 @@ internal sealed class MarkPositioning : LookupSubtable
         }
         mark.AttachChain = (short)chain;
         mark.AttachType = CursivePositioning.AttachMark;
-        mark.XOffset = PositioningSubtables.Round(baseX - markX);
-        mark.YOffset = PositioningSubtables.Add(PositioningSubtables.Round(baseY - markY), baseOffset);
+        mark.XOffset = Saturating.Round(baseX - markX);
+        mark.YOffset = Saturating.Add(Saturating.Round(baseY - markY), baseOffset);
         buffer.Scratch |= ScratchFlags.HasGposAttachment;
         buffer.Index++;
         return true;
@@ -778,7 +773,7 @@ internal sealed class MarkPositioning : LookupSubtable
             var parent = glyph + chain;
             if ((uint)parent >= (uint)length) break;
             glyph = parent;
-            offset = PositioningSubtables.Add(offset, pos[glyph].YOffset);
+            offset = Saturating.Add(offset, pos[glyph].YOffset);
         }
         return offset;
     }

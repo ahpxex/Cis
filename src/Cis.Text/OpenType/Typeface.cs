@@ -88,10 +88,10 @@ public sealed class Typeface : IGlyphTypeface
         if (_hvarScalars is not null)
         {
             var delta = Face.Hvar!.AdvanceDelta(glyph, _hvarScalars);
-            return Sane(delta) ? Math.Max(0, advance + (int)MathF.Round(delta, MidpointRounding.AwayFromZero)) : advance;
+            return Sane(delta) ? Math.Max(0, advance + Saturating.Round(delta)) : advance;
         }
         if (!exists || Face.Glyf is null || Face.Gvar is null) return advance;
-        return (int)MathF.Round(GetAdvanceWidth((ushort)glyph), MidpointRounding.AwayFromZero);
+        return Math.Max(0, Saturating.Round(GetAdvanceWidth((ushort)glyph)));
     }
 
     /// <summary>
@@ -105,10 +105,10 @@ public sealed class Typeface : IGlyphTypeface
         if ((uint)glyph >= (uint)Face.GlyphCount) return false;
         var bounds = GetGlyphBounds((ushort)glyph);
         if (bounds.IsEmpty) return true;
-        var xBearing = (int)MathF.Round(bounds.X, MidpointRounding.AwayFromZero);
-        var yBearing = (int)MathF.Round(bounds.Bottom, MidpointRounding.AwayFromZero);
-        var width = (int)MathF.Round(bounds.Right, MidpointRounding.AwayFromZero) - xBearing;
-        var height = (int)MathF.Round(bounds.Y, MidpointRounding.AwayFromZero) - yBearing;
+        var xBearing = Saturating.Round(bounds.X);
+        var yBearing = Saturating.Round(bounds.Bottom);
+        var width = Saturating.Subtract(Saturating.Round(bounds.Right), xBearing);
+        var height = Saturating.Subtract(Saturating.Round(bounds.Y), yBearing);
         // An unvaried TrueType outline is placed at its left side bearing, which HarfBuzz reports as its x bearing.
         if (_coordinates.Length == 0 && Face.Glyf is not null && !IsColorGlyph((ushort)glyph)) xBearing = Face.HorizontalMetrics.LeftSideBearing(glyph);
         extents = new GlyphExtents(xBearing, yBearing, width, height);

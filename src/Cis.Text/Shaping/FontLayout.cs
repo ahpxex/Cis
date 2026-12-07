@@ -79,7 +79,7 @@ internal sealed class TypefaceLayout
 
         // Feature variation conditions compare normalized coordinates in 2.14 units, which the coordinates already are.
         var units = coordinates.Length <= 64 ? stackalloc int[coordinates.Length] : new int[coordinates.Length];
-        for (var i = 0; i < coordinates.Length; i++) units[i] = (int)MathF.Round(coordinates[i] * 16384);
+        for (var i = 0; i < coordinates.Length; i++) units[i] = Saturating.Round(coordinates[i] * 16384);
         var store = layout.Definitions.VariationStore;
         if (store is not null) DefinitionScalars = store.RegionScalars(coordinates);
         // Conditions on values vary with GDEF's store.

@@ -617,15 +617,3 @@ internal sealed class TextShaper
         }
     }
 }
-
-/// <summary>Arithmetic on positions that saturates rather than overflows, as HarfBuzz's does.</summary>
-internal static class Saturating
-{
-    public static int Add(int a, int b) => (int)Math.Clamp((long)a + b, int.MinValue, int.MaxValue);
-
-    public static int Subtract(int a, int b) => (int)Math.Clamp((long)a - b, int.MinValue, int.MaxValue);
-
-    public static int Negate(int a) => a == int.MinValue ? int.MaxValue : -a;
-
-    public static int Clamp(long value) => (int)Math.Clamp(value, int.MinValue, int.MaxValue);
-}
