@@ -78,11 +78,11 @@ public class Owner : IDisposable
         _cleanups = null;
         if (children is not null)
         {
-            for (int i = children.Count - 1; i >= 0; i--) children[i].Dispose();
+            for (var i = children.Count - 1; i >= 0; i--) children[i].Dispose();
         }
         if (cleanups is not null)
         {
-            for (int i = cleanups.Count - 1; i >= 0; i--) cleanups[i]();
+            for (var i = cleanups.Count - 1; i >= 0; i--) cleanups[i]();
         }
     }
 

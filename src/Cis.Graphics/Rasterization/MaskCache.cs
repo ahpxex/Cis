@@ -59,7 +59,7 @@ public sealed class MaskCache
         var key = new GlyphKey(face.CacheId, glyphId, pixelSize, subpixelBin);
         if (_glyphs.TryGetValue(key, out entry)) return true;
 
-        float s = pixelSize / face.UnitsPerEm;
+        var s = pixelSize / face.UnitsPerEm;
         var transform = new Matrix3x2(s, 0, 0, -s, subpixelBin / (float)SubpixelBins, 0);
         var flattener = new Flattener(Tolerance, transform);
         if (!face.TryGetGlyphOutline(glyphId, flattener))
@@ -91,7 +91,7 @@ public sealed class MaskCache
     /// <summary>Whether a path under <paramref name="transform"/> fits in an atlas page.</summary>
     public bool FitsInAtlas(Path path, Matrix3x2 transform, StrokeStyle? stroke)
     {
-        float grow = stroke is { } st ? st.Width * MathF.Max(st.MiterLimit, 1) : 0;
+        var grow = stroke is { } st ? st.Width * MathF.Max(st.MiterLimit, 1) : 0;
         var b = path.Bounds.Inflate(grow).TransformBounds(transform);
         return b.Width + 4 < Atlas.PageSize && b.Height + 4 < Atlas.PageSize;
     }
@@ -119,8 +119,8 @@ public sealed class MaskCache
             return Flattener.Flatten(path, transform, Tolerance);
         }
         // Stroke in local space so the pen is transformed with the geometry (non-uniform scale widens it correctly).
-        float scale = MathF.Sqrt(MathF.Abs(transform.M11 * transform.M22 - transform.M12 * transform.M21));
-        float localTol = Tolerance / MathF.Max(scale, 1e-3f);
+        var scale = MathF.Sqrt(MathF.Abs(transform.M11 * transform.M22 - transform.M12 * transform.M21));
+        var localTol = Tolerance / MathF.Max(scale, 1e-3f);
         var local = Flattener.Flatten(path, Matrix3x2.Identity, localTol);
         var outline = Stroker.Stroke(local, style, localTol);
         var result = new List<Polyline>(outline.Count);
@@ -148,7 +148,7 @@ public sealed class MaskCache
             entry = MaskEntry.Empty;
             return true;
         }
-        if (!Atlas.TryAllocate(w, h, out int page, out var rect))
+        if (!Atlas.TryAllocate(w, h, out var page, out var rect))
         {
             entry = default;
             return false;
@@ -167,7 +167,7 @@ public sealed class MaskCache
         foreach (var pl in polygons)
         {
             var pts = pl.Points;
-            for (int i = 0; i < pts.Count; i++)
+            for (var i = 0; i < pts.Count; i++)
             {
                 _rasterizer.AddLine(pts[i] - offset, pts[(i + 1) % pts.Count] - offset);
             }

@@ -17,7 +17,7 @@ internal sealed class ObjCClassBuilder
     public ObjCClassBuilder(string name, string superclassName)
     {
         Name = name;
-        nint super = ObjCRuntime.GetClass(superclassName);
+        var super = ObjCRuntime.GetClass(superclassName);
         _class = ObjCRuntime.objc_allocateClassPair(super, name, 0);
         if (_class == 0) throw new InvalidOperationException($"Objective-C class '{name}' already exists.");
         if (ObjCRuntime.class_addIvar(_class, PeerIvarName, (nuint)nint.Size, (byte)Math.Log2(nint.Size), "^v") == 0)
@@ -39,7 +39,7 @@ internal sealed class ObjCClassBuilder
 
     public ObjCClassBuilder AddProtocol(string protocolName)
     {
-        nint protocol = ObjCRuntime.objc_getProtocol(protocolName);
+        var protocol = ObjCRuntime.objc_getProtocol(protocolName);
         if (protocol == 0) throw new InvalidOperationException($"Objective-C protocol '{protocolName}' is not available.");
         ObjCRuntime.class_addProtocol(_class, protocol);
         return this;
@@ -49,7 +49,7 @@ internal sealed class ObjCClassBuilder
     {
         ObjCRuntime.objc_registerClassPair(_class);
         _registered = true;
-        nint ivar = ObjCRuntime.class_getInstanceVariable(_class, PeerIvarName);
+        var ivar = ObjCRuntime.class_getInstanceVariable(_class, PeerIvarName);
         return new ObjCClass(_class, SuperClass, ObjCRuntime.ivar_getOffset(ivar));
     }
 }
@@ -63,7 +63,7 @@ internal sealed unsafe class ObjCClass(nint handle, nint superClass, nint peerOf
     /// <summary>Allocates and <c>init</c>s an instance (+1 retained) linked to <paramref name="peer"/>.</summary>
     public nint CreateInstance(object peer, string initSelector = "init")
     {
-        nint obj = Msg.Send(Msg.Send(Handle, Sel.Get("alloc")), Sel.Get(initSelector));
+        var obj = Msg.Send(Msg.Send(Handle, Sel.Get("alloc")), Sel.Get(initSelector));
         SetPeer(obj, peer);
         return obj;
     }
@@ -89,7 +89,7 @@ internal sealed unsafe class ObjCClass(nint handle, nint superClass, nint peerOf
 
     public T? GetPeer<T>(nint obj) where T : class
     {
-        nint h = *(nint*)(obj + peerOffset);
+        var h = *(nint*)(obj + peerOffset);
         return h == 0 ? null : GCHandle.FromIntPtr(h).Target as T;
     }
 }

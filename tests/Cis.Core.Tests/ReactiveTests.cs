@@ -20,7 +20,7 @@ public class ReactiveTests
     public void Computed_is_lazy_and_cached()
     {
         var s = new Signal<int>(2);
-        int runs = 0;
+        var runs = 0;
         var c = new Computed<int>(() => { runs++; return s.Value * 10; });
         Assert.Equal(0, runs);
         Assert.Equal(20, c.Value);
@@ -49,7 +49,7 @@ public class ReactiveTests
     {
         var s = new Signal<int>(1);
         var parity = new Computed<bool>(() => s.Value % 2 == 0);
-        int runs = 0;
+        var runs = 0;
         using var e = new Effect(() => { _ = parity.Value; runs++; });
         s.Value = 3; // parity still false
         Assert.Equal(1, runs);
@@ -92,7 +92,7 @@ public class ReactiveTests
     {
         var tracked = new Signal<int>(0);
         var untracked = new Signal<int>(0);
-        int runs = 0;
+        var runs = 0;
         using var e = new Effect(() =>
         {
             _ = tracked.Value;
@@ -112,7 +112,7 @@ public class ReactiveTests
         var log = new List<string>();
         var e = new Effect(() =>
         {
-            int v = s.Value;
+            var v = s.Value;
             log.Add($"run {v}");
             Reactive.Reactive.OnCleanup(() => log.Add($"cleanup {v}"));
         });
@@ -126,7 +126,7 @@ public class ReactiveTests
     public void Disposing_owner_disposes_its_computations()
     {
         var s = new Signal<int>(0);
-        int runs = 0;
+        var runs = 0;
         var owner = new Owner();
         owner.Run(() => _ = new Effect(() => { _ = s.Value; runs++; }));
         s.Value = 1;
@@ -141,7 +141,7 @@ public class ReactiveTests
     {
         var outer = new Signal<int>(0);
         var inner = new Signal<int>(0);
-        int innerRuns = 0;
+        var innerRuns = 0;
         using var e = new Effect(() =>
         {
             _ = outer.Value;
@@ -159,7 +159,7 @@ public class ReactiveTests
         var s = new Signal<int>(0);
         using var e = new Effect(() =>
         {
-            if (s.Value < 5) s.Value = s.Value + 1;
+            if (s.Value < 5) s.Value++;
         });
         Assert.Equal(5, s.Peek());
     }
@@ -170,7 +170,7 @@ public class ReactiveTests
         var s = new Signal<int>(0);
         Assert.Throws<InvalidOperationException>(() =>
         {
-            using var e = new Effect(() => s.Value = s.Value + 1);
+            using var e = new Effect(() => ++s.Value);
         });
     }
 

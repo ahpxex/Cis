@@ -57,7 +57,7 @@ public sealed class Path
     /// <summary>Iterates segments, calling <paramref name="sink"/> for each verb.</summary>
     public void Replay(IPathSink sink)
     {
-        int pi = 0;
+        var pi = 0;
         foreach (var verb in _verbs)
         {
             switch (verb)

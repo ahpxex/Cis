@@ -62,9 +62,9 @@ public sealed class Flattener : IPathSink
         var p0 = _last;
         var p1 = control.Transform(_transform);
         var p2 = end.Transform(_transform);
-        float dd = (p0 - 2 * p1 + p2).Length;
-        int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(dd / (8 * _tolerance))), 1, 1000);
-        for (int i = 1; i <= n; i++)
+        var dd = (p0 - 2 * p1 + p2).Length;
+        var n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(dd / (8 * _tolerance))), 1, 1000);
+        for (var i = 1; i <= n; i++)
         {
             float t = (float)i / n, mt = 1 - t;
             var q = mt * mt * p0 + 2 * mt * t * p1 + t * t * p2;
@@ -80,9 +80,9 @@ public sealed class Flattener : IPathSink
         var p1 = control1.Transform(_transform);
         var p2 = control2.Transform(_transform);
         var p3 = end.Transform(_transform);
-        float dd = MathF.Max((p0 - 2 * p1 + p2).Length, (p1 - 2 * p2 + p3).Length);
-        int n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(0.75f * dd / _tolerance)), 1, 1000);
-        for (int i = 1; i <= n; i++)
+        var dd = MathF.Max((p0 - 2 * p1 + p2).Length, (p1 - 2 * p2 + p3).Length);
+        var n = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(0.75f * dd / _tolerance)), 1, 1000);
+        for (var i = 1; i <= n; i++)
         {
             float t = (float)i / n, mt = 1 - t;
             var q = mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
@@ -95,10 +95,7 @@ public sealed class Flattener : IPathSink
 
     private void EnsureContour()
     {
-        if (_current is null)
-        {
-            _current = [_last];
-        }
+        _current ??= [_last];
     }
 
     private void EndContour(bool closed)

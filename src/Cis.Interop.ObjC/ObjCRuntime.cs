@@ -61,7 +61,7 @@ internal static unsafe partial class ObjCRuntime
     /// <summary>Returns the class named <paramref name="name"/>, throwing if it is not loaded.</summary>
     public static nint GetClass(string name)
     {
-        nint cls = objc_getClass(name);
+        var cls = objc_getClass(name);
         if (cls == 0) throw new InvalidOperationException($"Objective-C class '{name}' is not available.");
         return cls;
     }

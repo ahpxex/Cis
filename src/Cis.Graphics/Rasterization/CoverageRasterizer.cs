@@ -25,7 +25,7 @@ public sealed class CoverageRasterizer
         _width = width;
         _height = height;
         _stride = width + 2; // one cell of slack on the right: edges at x == width deposit there
-        int needed = _stride * height;
+        var needed = _stride * height;
         if (_acc.Length < needed) _acc = new float[needed];
         else Array.Clear(_acc, 0, needed);
     }
@@ -34,7 +34,7 @@ public sealed class CoverageRasterizer
     public void AddPolygon(ReadOnlySpan<Point> points)
     {
         if (points.Length < 2) return;
-        for (int i = 0; i < points.Length - 1; i++) AddLine(points[i], points[i + 1]);
+        for (var i = 0; i < points.Length - 1; i++) AddLine(points[i], points[i + 1]);
         AddLine(points[^1], points[0]);
     }
 
@@ -51,7 +51,7 @@ public sealed class CoverageRasterizer
     public void AddLine(Point p0, Point p1)
     {
         if (MathF.Abs(p0.Y - p1.Y) <= float.Epsilon) return;
-        float dir = 1f;
+        var dir = 1f;
         if (p0.Y > p1.Y)
         {
             (p0, p1) = (p1, p0);
@@ -65,39 +65,39 @@ public sealed class CoverageRasterizer
         p0 = new Point(Math.Clamp(p0.X, 0, maxX), p0.Y);
         p1 = new Point(Math.Clamp(p1.X, 0, maxX), p1.Y);
 
-        float dxdy = (p1.X - p0.X) / (p1.Y - p0.Y);
-        float x = p0.X;
-        int yStart = (int)MathF.Max(0, MathF.Floor(p0.Y));
+        var dxdy = (p1.X - p0.X) / (p1.Y - p0.Y);
+        var x = p0.X;
+        var yStart = (int)MathF.Max(0, MathF.Floor(p0.Y));
         if (p0.Y < 0) x -= p0.Y * dxdy;
-        int yEnd = Math.Min(_height, (int)MathF.Ceiling(p1.Y));
+        var yEnd = Math.Min(_height, (int)MathF.Ceiling(p1.Y));
         var a = _acc;
 
-        for (int y = yStart; y < yEnd; y++)
+        for (var y = yStart; y < yEnd; y++)
         {
-            int row = y * _stride;
-            float dy = MathF.Min(y + 1, p1.Y) - MathF.Max(y, p0.Y);
-            float xNext = x + dxdy * dy;
-            float d = dy * dir;
+            var row = y * _stride;
+            var dy = MathF.Min(y + 1, p1.Y) - MathF.Max(y, p0.Y);
+            var xNext = x + dxdy * dy;
+            var d = dy * dir;
             float x0 = MathF.Min(x, xNext), x1 = MathF.Max(x, xNext);
-            float x0Floor = MathF.Floor(x0);
-            int x0i = (int)x0Floor;
-            float x1Ceil = MathF.Ceiling(x1);
-            int x1i = (int)x1Ceil;
+            var x0Floor = MathF.Floor(x0);
+            var x0i = (int)x0Floor;
+            var x1Ceil = MathF.Ceiling(x1);
+            var x1i = (int)x1Ceil;
 
             if (x1i <= x0i + 1)
             {
                 // The edge stays within one pixel column in this row.
-                float xmf = 0.5f * (x + xNext) - x0Floor;
+                var xmf = 0.5f * (x + xNext) - x0Floor;
                 a[row + x0i] += d - d * xmf;
                 a[row + x0i + 1] += d * xmf;
             }
             else
             {
-                float s = 1f / (x1 - x0);
-                float x0f = x0 - x0Floor;
-                float a0 = 0.5f * s * (1 - x0f) * (1 - x0f);
-                float x1f = x1 - x1Ceil + 1;
-                float am = 0.5f * s * x1f * x1f;
+                var s = 1f / (x1 - x0);
+                var x0f = x0 - x0Floor;
+                var a0 = 0.5f * s * (1 - x0f) * (1 - x0f);
+                var x1f = x1 - x1Ceil + 1;
+                var am = 0.5f * s * x1f * x1f;
                 a[row + x0i] += d * a0;
                 if (x1i == x0i + 2)
                 {
@@ -105,10 +105,10 @@ public sealed class CoverageRasterizer
                 }
                 else
                 {
-                    float a1 = s * (1.5f - x0f);
+                    var a1 = s * (1.5f - x0f);
                     a[row + x0i + 1] += d * (a1 - a0);
-                    for (int xi = x0i + 2; xi < x1i - 1; xi++) a[row + xi] += d * s;
-                    float a2 = a1 + (x1i - x0i - 3) * s;
+                    for (var xi = x0i + 2; xi < x1i - 1; xi++) a[row + xi] += d * s;
+                    var a2 = a1 + (x1i - x0i - 3) * s;
                     a[row + x1i - 1] += d * (1 - a2 - am);
                 }
                 a[row + x1i] += d * am;
@@ -121,12 +121,12 @@ public sealed class CoverageRasterizer
     public void Resolve(Span<byte> destination, int stride, FillRule rule)
     {
         var a = _acc;
-        for (int y = 0; y < _height; y++)
+        for (var y = 0; y < _height; y++)
         {
             float acc = 0;
-            int row = y * _stride;
+            var row = y * _stride;
             var dst = destination.Slice(y * stride, _width);
-            for (int x = 0; x < _width; x++)
+            for (var x = 0; x < _width; x++)
             {
                 acc += a[row + x];
                 float cov;
@@ -136,7 +136,7 @@ public sealed class CoverageRasterizer
                 }
                 else
                 {
-                    float m = MathF.Abs(acc) % 2f;
+                    var m = MathF.Abs(acc) % 2f;
                     cov = m > 1f ? 2f - m : m;
                 }
                 dst[x] = (byte)(cov * 255f + 0.5f);

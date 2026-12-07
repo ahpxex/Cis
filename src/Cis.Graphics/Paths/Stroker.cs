@@ -14,7 +14,7 @@ public static class Stroker
     public static List<Point[]> Stroke(List<Polyline> polylines, StrokeStyle style, float tolerance)
     {
         var output = new List<Point[]>();
-        float hw = style.Width / 2;
+        var hw = style.Width / 2;
         if (hw <= 0) return output;
         foreach (var pl in polylines)
         {
@@ -27,18 +27,18 @@ public static class Stroker
                 else if (style.Cap == LineCap.Square) output.Add(Square(pts[0], hw));
                 continue;
             }
-            bool closed = pl.Closed && pts.Count > 2;
-            int segCount = closed ? pts.Count : pts.Count - 1;
-            for (int i = 0; i < segCount; i++)
+            var closed = pl.Closed && pts.Count > 2;
+            var segCount = closed ? pts.Count : pts.Count - 1;
+            for (var i = 0; i < segCount; i++)
             {
                 var a = pts[i];
                 var b = pts[(i + 1) % pts.Count];
                 var n = Normal(a, b) * hw;
                 Emit(output, [a + n, b + n, b - n, a - n]);
             }
-            int joinStart = closed ? 0 : 1;
-            int joinEnd = closed ? pts.Count : pts.Count - 1;
-            for (int i = joinStart; i < joinEnd; i++)
+            var joinStart = closed ? 0 : 1;
+            var joinEnd = closed ? pts.Count : pts.Count - 1;
+            for (var i = joinStart; i < joinEnd; i++)
             {
                 var prev = pts[(i - 1 + pts.Count) % pts.Count];
                 var cur = pts[i];
@@ -68,7 +68,7 @@ public static class Stroker
     private static Point Normal(Point a, Point b)
     {
         var d = b - a;
-        float len = d.Length;
+        var len = d.Length;
         return len == 0 ? Point.Zero : new Point(-d.Y / len, d.X / len);
     }
 
@@ -76,7 +76,7 @@ public static class Stroker
     {
         var n0 = Normal(prev, cur);
         var n1 = Normal(cur, next);
-        float cross = Point.Cross(cur - prev, next - cur);
+        var cross = Point.Cross(cur - prev, next - cur);
         if (MathF.Abs(cross) < 1e-9f && Point.Dot(n0, n1) > 0) return; // collinear, no gap to fill
 
         if (style.Join == LineJoin.Round)
@@ -85,17 +85,17 @@ public static class Stroker
             return;
         }
         // The outer side of the turn is opposite to the turn direction.
-        float side = cross > 0 ? -1f : 1f;
+        var side = cross > 0 ? -1f : 1f;
         var o0 = cur + n0 * (hw * side);
         var o1 = cur + n1 * (hw * side);
         if (style.Join == LineJoin.Miter)
         {
             var bisector = n0 + n1;
-            float bl = bisector.Length;
+            var bl = bisector.Length;
             if (bl > 1e-6f)
             {
-                float cosHalf = bl / 2; // cos of half the angle between the normals
-                float miterLength = 1f / cosHalf; // in units of half-width
+                var cosHalf = bl / 2; // cos of half the angle between the normals
+                var miterLength = 1f / cosHalf; // in units of half-width
                 if (miterLength <= style.MiterLimit)
                 {
                     var tip = cur + bisector / bl * (hw * miterLength * side);
@@ -127,12 +127,12 @@ public static class Stroker
     private static Point[] Circle(Point c, float r, float tolerance)
     {
         // Segment count so the chord error r(1 - cos(θ/2)) stays within tolerance.
-        float theta = 2 * MathF.Acos(MathF.Max(-1, 1 - tolerance / MathF.Max(r, tolerance)));
-        int n = Math.Clamp((int)MathF.Ceiling(2 * MathF.PI / MathF.Max(theta, 1e-3f)), 8, 256);
+        var theta = 2 * MathF.Acos(MathF.Max(-1, 1 - tolerance / MathF.Max(r, tolerance)));
+        var n = Math.Clamp((int)MathF.Ceiling(2 * MathF.PI / MathF.Max(theta, 1e-3f)), 8, 256);
         var pts = new Point[n];
-        for (int i = 0; i < n; i++)
+        for (var i = 0; i < n; i++)
         {
-            float a = 2 * MathF.PI * i / n;
+            var a = 2 * MathF.PI * i / n;
             pts[i] = new Point(c.X + r * MathF.Cos(a), c.Y + r * MathF.Sin(a));
         }
         return pts;
@@ -150,7 +150,7 @@ public static class Stroker
     private static float SignedArea(ReadOnlySpan<Point> p)
     {
         float a = 0;
-        for (int i = 0; i < p.Length; i++)
+        for (var i = 0; i < p.Length; i++)
         {
             var q = p[(i + 1) % p.Length];
             a += p[i].X * q.Y - q.X * p[i].Y;

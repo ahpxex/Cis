@@ -30,7 +30,7 @@ public readonly record struct Color(float R, float G, float B, float A = 1f)
         if (string.IsNullOrEmpty(hex)) return false;
         var s = hex.AsSpan();
         if (s[0] == '#') s = s[1..];
-        if (!uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint v)) return false;
+        if (!uint.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v)) return false;
         switch (s.Length)
         {
             case 3:
@@ -55,8 +55,8 @@ public readonly record struct Color(float R, float G, float B, float A = 1f)
     {
         hue = ((hue % 360f) + 360f) % 360f / 360f;
         if (saturation <= 0) return new Color(lightness, lightness, lightness, alpha);
-        float q = lightness < 0.5f ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation;
-        float p = 2 * lightness - q;
+        var q = lightness < 0.5f ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation;
+        var p = 2 * lightness - q;
         static float Hue(float p, float q, float t)
         {
             if (t < 0) t += 1;
@@ -86,7 +86,7 @@ public readonly record struct Color(float R, float G, float B, float A = 1f)
     /// <summary>Source-over composite of <paramref name="top"/> onto this color.</summary>
     public Color Over(Color top)
     {
-        float a = top.A + A * (1 - top.A);
+        var a = top.A + A * (1 - top.A);
         if (a <= 0) return Transparent;
         return new Color(
             (top.R * top.A + R * A * (1 - top.A)) / a,

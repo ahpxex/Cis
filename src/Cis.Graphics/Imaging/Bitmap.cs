@@ -44,7 +44,7 @@ public sealed class Bitmap
     {
         var bmp = new Bitmap(width, height);
         var dst = bmp.Pixels;
-        for (int i = 0; i < dst.Length; i += 4)
+        for (var i = 0; i < dst.Length; i += 4)
         {
             int a = rgba[i + 3];
             dst[i] = (byte)((rgba[i] * a + 127) / 255);
@@ -58,8 +58,8 @@ public sealed class Bitmap
     /// <summary>Reads pixel (x, y) as a straight-alpha color.</summary>
     public Color GetPixel(int x, int y)
     {
-        int i = (y * Width + x) * 4;
-        float a = Pixels[i + 3] / 255f;
+        var i = (y * Width + x) * 4;
+        var a = Pixels[i + 3] / 255f;
         if (a <= 0) return Color.Transparent;
         return new Color(Pixels[i] / 255f / a, Pixels[i + 1] / 255f / a, Pixels[i + 2] / 255f / a, a);
     }

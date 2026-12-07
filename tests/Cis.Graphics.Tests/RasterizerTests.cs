@@ -29,11 +29,13 @@ public class RasterizerTests
     public void Pixel_aligned_square_has_full_interior_and_no_bleed()
     {
         var mask = Fill(Path.Rectangle(new Rect(2, 2, 4, 4)), 8, 8);
-        for (int y = 0; y < 8; y++)
-        for (int x = 0; x < 8; x++)
+        for (var y = 0; y < 8; y++)
         {
-            byte expected = x is >= 2 and < 6 && y is >= 2 and < 6 ? (byte)255 : (byte)0;
-            Assert.Equal(expected, mask[y * 8 + x]);
+            for (var x = 0; x < 8; x++)
+            {
+                var expected = x is >= 2 and < 6 && y is >= 2 and < 6 ? (byte)255 : (byte)0;
+                Assert.Equal(expected, mask[y * 8 + x]);
+            }
         }
     }
 
@@ -57,7 +59,7 @@ public class RasterizerTests
     public void Triangle_area_is_exact()
     {
         var path = new PathBuilder().MoveTo(1.3f, 1.1f).LineTo(17.7f, 4.2f).LineTo(6.1f, 15.9f).Close().Build();
-        double expected = Math.Abs((17.7 - 1.3) * (15.9 - 1.1) - (6.1 - 1.3) * (4.2 - 1.1)) / 2;
+        var expected = Math.Abs((17.7 - 1.3) * (15.9 - 1.1) - (6.1 - 1.3) * (4.2 - 1.1)) / 2;
         Assert.Equal(expected, TotalCoverage(Fill(path, 20, 20)), 0.1);
     }
 

@@ -17,7 +17,7 @@ public readonly record struct CornerRadius(float TopLeft, float TopRight, float 
     public CornerRadius ClampTo(Size size)
     {
         if (IsZero) return this;
-        float f = 1f;
+        var f = 1f;
         static float Ratio(float edge, float r1, float r2) => r1 + r2 > edge && r1 + r2 > 0 ? edge / (r1 + r2) : 1f;
         f = MathF.Min(f, Ratio(size.Width, TopLeft, TopRight));
         f = MathF.Min(f, Ratio(size.Width, BottomLeft, BottomRight));

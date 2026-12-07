@@ -36,7 +36,7 @@ internal sealed class ReactiveRuntime
         _flushing = true;
         try
         {
-            int iterations = 0;
+            var iterations = 0;
             while (_pendingEffects.TryDequeue(out var effect))
             {
                 if (++iterations > MaxFlushIterations)

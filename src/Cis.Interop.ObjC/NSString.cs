@@ -10,8 +10,8 @@ internal static unsafe class NSString
     {
         fixed (char* p = value)
         {
-            nint alloc = Msg.Send(s_class, Sel.Get("alloc"));
-            nint str = Msg.Send(alloc, Sel.Get("initWithCharacters:length:"), (nint)p, value.Length);
+            var alloc = Msg.Send(s_class, Sel.Get("alloc"));
+            var str = Msg.Send(alloc, Sel.Get("initWithCharacters:length:"), (nint)p, value.Length);
             return ObjCRuntime.objc_autorelease(str);
         }
     }
@@ -22,7 +22,7 @@ internal static unsafe class NSString
         if (nsString == 0) return string.Empty;
         if (Msg.SendBool(nsString, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSAttributedString")))
             nsString = Msg.Send(nsString, Sel.Get("string"));
-        nint length = Msg.Send(nsString, Sel.Get("length"));
+        var length = Msg.Send(nsString, Sel.Get("length"));
         if (length == 0) return string.Empty;
         return string.Create((int)length, nsString, static (span, s) =>
         {

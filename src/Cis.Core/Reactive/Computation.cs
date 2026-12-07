@@ -32,7 +32,7 @@ public abstract class Computation : SourceNode, IDisposable
     internal virtual void MarkStale(NodeState state)
     {
         if (State >= state) return;
-        bool wasClean = State == NodeState.Clean;
+        var wasClean = State == NodeState.Clean;
         State = state;
         if (wasClean) OnBecameStale();
     }

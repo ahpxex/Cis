@@ -45,7 +45,7 @@ public sealed class MaskAtlas
         int w = width + Padding * 2, h = height + Padding * 2;
         if (w > PageSize || h > PageSize)
             throw new ArgumentException($"A {width}x{height} mask does not fit in a {PageSize}px atlas page.");
-        for (int i = 0; i < _pages.Count; i++)
+        for (var i = 0; i < _pages.Count; i++)
         {
             if (_pages[i].TryAllocate(w, h, out var r))
             {
@@ -77,7 +77,7 @@ public sealed class MaskAtlas
     public void Write(int page, PixelRect rect, ReadOnlySpan<byte> mask, int maskStride)
     {
         var p = _pages[page];
-        for (int y = 0; y < rect.Height; y++)
+        for (var y = 0; y < rect.Height; y++)
         {
             mask.Slice(y * maskStride, rect.Width).CopyTo(p.Pixels.AsSpan((rect.Y + y) * PageSize + rect.X, rect.Width));
         }
@@ -88,7 +88,7 @@ public sealed class MaskAtlas
     public List<(int Page, PixelRect Region)> TakeDirtyRegions()
     {
         var list = new List<(int, PixelRect)>();
-        for (int i = 0; i < _pages.Count; i++)
+        for (var i = 0; i < _pages.Count; i++)
         {
             var d = _pages[i].Dirty;
             if (d.IsEmpty) continue;

@@ -86,42 +86,42 @@ public sealed class PathBuilder : IPathSink
         if (rx < 1e-6f || ry < 1e-6f) return LineTo(end);
 
         // SVG implementation notes, appendix B.2.4: endpoint to center parameterization.
-        float phi = rotationDegrees * MathF.PI / 180f;
+        var phi = rotationDegrees * MathF.PI / 180f;
         float cos = MathF.Cos(phi), sin = MathF.Sin(phi);
         float dx2 = (start.X - end.X) / 2, dy2 = (start.Y - end.Y) / 2;
-        float x1p = cos * dx2 + sin * dy2;
-        float y1p = -sin * dx2 + cos * dy2;
-        float lambda = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry);
+        var x1p = cos * dx2 + sin * dy2;
+        var y1p = -sin * dx2 + cos * dy2;
+        var lambda = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry);
         if (lambda > 1)
         {
-            float s = MathF.Sqrt(lambda);
+            var s = MathF.Sqrt(lambda);
             rx *= s;
             ry *= s;
         }
-        float num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
-        float den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
-        float coef = MathF.Sqrt(MathF.Max(0, num / den)) * (largeArc == sweep ? -1 : 1);
-        float cxp = coef * rx * y1p / ry;
-        float cyp = -coef * ry * x1p / rx;
-        float cx = cos * cxp - sin * cyp + (start.X + end.X) / 2;
-        float cy = sin * cxp + cos * cyp + (start.Y + end.Y) / 2;
+        var num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+        var den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+        var coef = MathF.Sqrt(MathF.Max(0, num / den)) * (largeArc == sweep ? -1 : 1);
+        var cxp = coef * rx * y1p / ry;
+        var cyp = -coef * ry * x1p / rx;
+        var cx = cos * cxp - sin * cyp + (start.X + end.X) / 2;
+        var cy = sin * cxp + cos * cyp + (start.Y + end.Y) / 2;
 
         static float Angle(float ux, float uy, float vx, float vy)
         {
-            float a = MathF.Atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+            var a = MathF.Atan2(ux * vy - uy * vx, ux * vx + uy * vy);
             return a;
         }
-        float theta1 = Angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
-        float dTheta = Angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+        var theta1 = Angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+        var dTheta = Angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
         if (!sweep && dTheta > 0) dTheta -= 2 * MathF.PI;
         else if (sweep && dTheta < 0) dTheta += 2 * MathF.PI;
 
-        int segments = (int)MathF.Ceiling(MathF.Abs(dTheta) / (MathF.PI / 2) - 1e-4f);
+        var segments = (int)MathF.Ceiling(MathF.Abs(dTheta) / (MathF.PI / 2) - 1e-4f);
         segments = Math.Max(1, segments);
-        float delta = dTheta / segments;
-        float t = 4f / 3f * MathF.Tan(delta / 4);
-        float theta = theta1;
-        for (int i = 0; i < segments; i++)
+        var delta = dTheta / segments;
+        var t = 4f / 3f * MathF.Tan(delta / 4);
+        var theta = theta1;
+        for (var i = 0; i < segments; i++)
         {
             float c1 = MathF.Cos(theta), s1 = MathF.Sin(theta);
             float c2 = MathF.Cos(theta + delta), s2 = MathF.Sin(theta + delta);
@@ -148,7 +148,7 @@ public sealed class PathBuilder : IPathSink
     {
         radius = radius.ClampTo(r.Size);
         if (radius.IsZero) return AddRect(r);
-        float k = 1 - Kappa;
+        var k = 1 - Kappa;
         MoveTo(r.Left + radius.TopLeft, r.Top);
         LineTo(r.Right - radius.TopRight, r.Top);
         if (radius.TopRight > 0)

@@ -100,9 +100,9 @@ public sealed class Dispatcher
     {
         VerifyAccess();
         Volatile.Write(ref _wakePending, 0);
-        int count = 0;
+        var count = 0;
         // Bound the drain to what is queued now so callbacks that re-post cannot starve the event loop.
-        int budget = _queue.Count;
+        var budget = _queue.Count;
         while (count < budget && _queue.TryDequeue(out var action))
         {
             count++;
