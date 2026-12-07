@@ -9,11 +9,11 @@
 - **优先级**：性能和稳定性优先。每个架构决策都要先过这两关：会不会拖慢帧、会不会引入崩溃或未定义行为。
 - **渲染**：自绘 + GPU，不包装系统控件。布局、绘制、文字排版都由框架自己完成，通过 P/Invoke 调系统 GPU API（macOS 用 Metal）。
 - **依赖**：不依赖 Skia、HarfBuzz、FreeType 之类的原生第三方库。路径光栅化、OpenType 解析、排版都用 C# 实现。系统框架（AppKit、Metal、CoreText 字体发现）可以调用。
-- **平台**：一套应用代码跑在所有目标平台上。先做 macOS，平台层从一开始就抽象好，之后再加 Windows/Linux 后端。是否包含移动端（iOS/Android）尚未决定。
+- **平台**：一套应用代码跑在所有目标平台上，分三个大阶段推进：先 macOS，再 Linux 和 Windows，最后移动端（iOS、Android）。平台层从一开始就抽象好；移动端现在不做，但抽象不能堵死它。
 - **API 风格**：保留模式控件树 + 声明式 C#（类似 SwiftUI 的流式写法），不用 XAML。状态用细粒度 signal（`Cis.Reactive`）驱动，不做虚拟树 diff。
 - **AOT**：库项目开启 `IsAotCompatible` 和 `IsTrimmable`，AOT/裁剪分析器的警告会让构建失败。
 
-路线图（与 README 一致）：Metal 渲染器 → 纯 C# 的 OpenType 解析、整形与排版 → macOS（AppKit）后端，含 IME 输入 → UI 层（布局、输入路由、焦点、主题、控件）→ Windows/Linux 后端。
+路线图见 `docs/ROADMAP.md`：三个大阶段已经确定，各阶段内部的小阶段还是草案。
 
 ## 常用命令
 

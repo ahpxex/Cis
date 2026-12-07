@@ -25,11 +25,15 @@ The `Cis` package contains these assemblies:
 
 ## Roadmap
 
-- Metal renderer (instanced SDF primitives, glyph/path mask atlas)
-- Pure C# OpenType parsing, shaping and text layout
-- macOS (AppKit) platform backend, including IME text input
-- UI layer: layout, input routing, focus, theming and controls
-- Windows and Linux backends
+Cis aims to run one codebase on every major platform, delivered in three phases:
+
+1. **macOS**
+   - Metal renderer (instanced SDF primitives, glyph/path mask atlas)
+   - Pure C# OpenType parsing, shaping and text layout
+   - macOS (AppKit) platform backend, including IME text input
+   - UI layer: layout, input routing, focus, theming and controls
+2. **Linux and Windows** backends
+3. **Mobile**: iOS and Android
 
 ## Building
 
