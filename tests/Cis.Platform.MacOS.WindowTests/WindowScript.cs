@@ -7,17 +7,21 @@ namespace Cis.Platform.MacOS.WindowTests;
 
 /// <summary>
 /// Opens a window and checks, through AppKit's own dispatch (<c>-[NSWindow sendEvent:]</c>), that input reaches the
-/// handler as platform events, that live resizing renders synchronously without stalls, and that a view closing itself
-/// from inside an event handler tears down cleanly.
+/// handler as platform events, that live resizing renders synchronously without stalls, that sleeping screens hide the
+/// view until they wake, and that a view closing itself from inside an event handler tears down cleanly.
 /// </summary>
 /// <remarks>
 /// A watchdog (<see cref="CheckProgress"/>) ends the process when the script stops making progress for
-/// <see cref="StallLimit"/> while the window is visible; hidden, it gets no frames by design.
+/// <see cref="StallLimit"/> while the window is visible; hidden, it gets no frames by design, but hidden for longer than
+/// <see cref="HiddenLimit"/> (the screen is locked or asleep) the run cannot proceed and ends too.
 /// </remarks>
 internal sealed partial class WindowScript : IApplication, IViewHandler
 {
     /// <summary>The longest wait for the next frame or step while the window is visible.</summary>
     public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>The longest the window may stay hidden before the run gives up.</summary>
+    public static readonly TimeSpan HiddenLimit = TimeSpan.FromSeconds(30);
 
     /// <summary>The longest acceptable time between frames while the window is resized on every frame.</summary>
     private static readonly TimeSpan s_maxResizeGap = TimeSpan.FromMilliseconds(250);
@@ -49,6 +53,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     /// <summary>When the script last made progress, as a <see cref="Stopwatch"/> timestamp.</summary>
     private long _progress = Stopwatch.GetTimestamp();
+
+    /// <summary>When the window was last hidden, as a <see cref="Stopwatch"/> timestamp.</summary>
+    private long _hiddenSince;
 
     public void OnLaunched(IPlatform platform)
     {
@@ -121,6 +128,17 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(_maxGap < s_maxResizeGap, $"no frame took longer than {s_maxResizeGap.TotalMilliseconds} ms while resizing (longest {_maxGap.TotalMilliseconds:F0} ms)");
         Check(view.Metrics.Size == new Size(400, 300), $"the last resize took effect: {view.Metrics.Size}");
 
+        Step("screens asleep");
+        // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.
+        PostWorkspaceNotification("NSWorkspaceScreensDidSleepNotification");
+        Check(_hidden, "sleeping screens hid the view");
+        var framesBefore = _frames;
+        await Task.Delay(300);
+        Check(_frames == framesBefore, $"a hidden view produces no frames ({_frames - framesBefore} came)");
+        PostWorkspaceNotification("NSWorkspaceScreensDidWakeNotification");
+        Check(!_hidden, "waking screens showed the view again");
+        await Frames(2);
+
         Step("close from a pointer handler");
         _closeOnPointerUp = true;
         Send(MouseEvent(LeftMouseUp, 120, height - 60));
@@ -175,6 +193,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnVisibilityChanged(bool visible)
     {
+        if (!visible) Volatile.Write(ref _hiddenSince, Stopwatch.GetTimestamp());
         _hidden = !visible;
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
         // No frames come while hidden: the gap across it says nothing about resizing.
@@ -220,6 +239,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         }
     }
 
+    private static void PostWorkspaceNotification(string name)
+    {
+        var workspace = Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace"));
+        Msg.SendVoid(Msg.Send(workspace, Sel.Get("notificationCenter")), Sel.Get("postNotificationName:object:"),
+            Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, name), workspace);
+    }
+
     private void Send(nint e)
     {
         using var pool = AutoreleasePool.Push();
@@ -259,7 +285,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     /// <summary>Called periodically on a thread pool thread; exits the process when the script stalled.</summary>
     public void CheckProgress()
     {
-        if (_hidden) return;
+        if (_hidden)
+        {
+            var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
+            if (hidden < HiddenLimit) return;
+            Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}' (is the screen locked or asleep?)");
+            Environment.Exit(4);
+        }
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
         if (idle < StallLimit) return;
         Console.Error.WriteLine($"window tests: no progress for {idle.TotalSeconds:F0} s during '{_step}' after {Volatile.Read(ref _frames)} frames");

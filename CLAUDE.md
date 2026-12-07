@@ -29,7 +29,7 @@ CIS_RENDERER=software dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll  
 dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.WindowTests.dll  # 单独跑 macOS 窗口端到端测试，0 为通过
 ```
 
-冒烟运行会开一个真实窗口，自带看门狗：窗口可见时 10 秒没有新帧就算卡住，以非零退出；窗口被遮住、最小化时按设计不出帧，不算卡住。看门狗只查卡死不查快慢，总时长由外面限制，本机跑时套一层 `timeout`。不要在前台直接运行会阻塞的 Gallery（不带 `--smoke`）：要看窗口就放到后台启动，用 `screencapture -l <窗口号>` 只截这个窗口，看完结束进程。
+冒烟运行会开一个真实窗口，自带看门狗：窗口可见时 10 秒没有新帧就算卡住，以非零退出；窗口被遮住、最小化时按设计不出帧，不算卡住；锁屏或显示器休眠时窗口一直不可见，30 秒后以 4 退出，表示没法检查。窗口端到端测试同样如此，所以这两项都要在解锁、亮屏时跑。看门狗只查卡死不查快慢，总时长由外面限制，本机跑时套一层 `timeout`。不要在前台直接运行会阻塞的 Gallery（不带 `--smoke`）：要看窗口就放到后台启动，用 `screencapture -l <窗口号>` 只截这个窗口，看完结束进程。
 
 测试进程的主线程不跑事件循环，需要主线程的 AppKit 调用（建窗口、按键盘布局取字符）直接写进单元测试会死锁。这类检查写在 `tests/Cis.Platform.MacOS.WindowTests`：它是独立的程序，在自己的主线程上运行 `MacPlatform`，通过 `-[NSWindow sendEvent:]` 送入合成的 AppKit 事件，全部通过时以 0 退出。`Cis.Platform.MacOS.Tests` 里的 `WindowTests` 会启动它，所以 `dotnet test` 会开一个真实窗口，CI 的测试步骤也是。
 

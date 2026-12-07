@@ -16,7 +16,10 @@ namespace Cis.Gallery;
 /// frames keep coming. Time the window spends hidden (covered by another window, on another desktop) does not count,
 /// since no frames are produced then by design. Bounding the total time is left to whatever runs the smoke test.
 /// </para>
-/// <para>Exit codes: 0 passed; 1 no frame reached the display; 2 Metal required but not used; 3 stalled (a hang).</para>
+/// <para>
+/// Exit codes: 0 passed; 1 no frame reached the display; 2 Metal required but not used; 3 stalled (a hang); 4 the
+/// window stayed hidden longer than <see cref="HiddenLimit"/> (the screen is locked or asleep), so nothing was checked.
+/// </para>
 /// </remarks>
 public sealed class SmokeTest
 {
@@ -24,6 +27,9 @@ public sealed class SmokeTest
 
     /// <summary>The longest wait for the next frame (or, once all were produced, for one to reach the display).</summary>
     public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>The longest the window may stay hidden before the run gives up.</summary>
+    public static readonly TimeSpan HiddenLimit = TimeSpan.FromSeconds(30);
 
     private IPlatformView? _view;
     private int _frames;
@@ -33,6 +39,9 @@ public sealed class SmokeTest
     private long _progress = Stopwatch.GetTimestamp();
 
     private volatile bool _hidden;
+
+    /// <summary>When the window was last hidden, as a <see cref="Stopwatch"/> timestamp.</summary>
+    private long _hiddenSince;
 
     public int ExitCode { get; private set; } = 3;
 
@@ -64,6 +73,7 @@ public sealed class SmokeTest
     /// <summary>Called on the UI thread when the window is hidden or shown again.</summary>
     public void OnVisibilityChanged(bool visible)
     {
+        if (!visible) Volatile.Write(ref _hiddenSince, Stopwatch.GetTimestamp());
         _hidden = !visible;
         // Frames resume once the window shows again: the wait for them starts then.
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
@@ -72,7 +82,13 @@ public sealed class SmokeTest
     /// <summary>Called periodically by the watchdog timer, on a thread pool thread; exits the process on a stall.</summary>
     public void CheckProgress()
     {
-        if (_hidden) return;
+        if (_hidden)
+        {
+            var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
+            if (hidden < HiddenLimit || Interlocked.Exchange(ref _done, 1) != 0) return;
+            Console.Error.WriteLine($"smoke: the window stayed hidden for {hidden.TotalSeconds:F0} s (is the screen locked or asleep?).");
+            Environment.Exit(4);
+        }
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
         if (idle < StallLimit || Interlocked.Exchange(ref _done, 1) != 0) return;
         var frames = Volatile.Read(ref _frames);
