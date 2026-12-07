@@ -59,12 +59,54 @@ public sealed class CoverageRasterizer
         }
         if (p1.Y <= 0 || p0.Y >= _height) return;
 
-        // Horizontal clamping keeps the winding contribution: an edge left of the canvas still covers
-        // everything to its right, so it is equivalent to an edge on the left border.
-        float maxX = _width;
-        p0 = new Point(Math.Clamp(p0.X, 0, maxX), p0.Y);
-        p1 = new Point(Math.Clamp(p1.X, 0, maxX), p1.Y);
+        AddClippedEdge(p0, p1, dir);
+    }
 
+    /// <summary>
+    /// Splits an edge (with <paramref name="p0"/> above <paramref name="p1"/>) where it crosses the canvas's left or
+    /// right border, so the part inside keeps its exact slope. A part left of the canvas becomes a vertical edge on the
+    /// left border: it still adds its winding to every pixel to its right. A part right of the canvas lands in the slack
+    /// column, which <see cref="Resolve"/> never reads.
+    /// </summary>
+    private void AddClippedEdge(Point p0, Point p1, float dir)
+    {
+        if (p1.Y - p0.Y <= float.Epsilon) return;
+        float width = _width;
+        if (Crosses(p0.X, p1.X, 0))
+        {
+            var mid = AtX(p0, p1, 0);
+            AddClippedEdge(p0, mid, dir);
+            AddClippedEdge(mid, p1, dir);
+            return;
+        }
+        if (Crosses(p0.X, p1.X, width))
+        {
+            var mid = AtX(p0, p1, width);
+            AddClippedEdge(p0, mid, dir);
+            AddClippedEdge(mid, p1, dir);
+            return;
+        }
+        if (p0.X <= 0 && p1.X <= 0)
+        {
+            RasterizeEdge(new Point(0, p0.Y), new Point(0, p1.Y), dir);
+        }
+        else if (p0.X >= width && p1.X >= width)
+        {
+            RasterizeEdge(new Point(width, p0.Y), new Point(width, p1.Y), dir);
+        }
+        else
+        {
+            RasterizeEdge(p0, p1, dir);
+        }
+
+        static bool Crosses(float a, float b, float x) => (a < x && b > x) || (a > x && b < x);
+
+        static Point AtX(Point a, Point b, float x) => new(x, a.Y + ((x - a.X) * (b.Y - a.Y) / (b.X - a.X)));
+    }
+
+    /// <summary>Deposits an edge that lies within [0, width] horizontally, with <paramref name="p0"/> above <paramref name="p1"/>.</summary>
+    private void RasterizeEdge(Point p0, Point p1, float dir)
+    {
         var dxdy = (p1.X - p0.X) / (p1.Y - p0.Y);
         var x = p0.X;
         var yStart = (int)MathF.Max(0, MathF.Floor(p0.Y));

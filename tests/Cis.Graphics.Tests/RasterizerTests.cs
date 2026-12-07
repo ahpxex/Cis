@@ -25,6 +25,29 @@ public class RasterizerTests
 
     private static double TotalCoverage(byte[] mask) => mask.Sum(b => b / 255.0);
 
+    [Theory]
+    [InlineData(9, 40)]
+    [InlineData(0, 27)]
+    [InlineData(6, 31)]
+    [InlineData(17, 23)]
+    public void Rasterizing_a_window_matches_the_same_pixels_of_a_full_rasterization(int x0, int x1)
+    {
+        // A star whose edges cross both window borders at many slopes.
+        var star = new PathBuilder().MoveTo(20, 1).LineTo(25, 38).LineTo(2, 14).LineTo(38, 14).LineTo(14, 38).Close().Build();
+        var full = Fill(star, 40, 40);
+
+        // Rasterize only columns x0..x1: edges cross the window's left border, right border, or both.
+        var width = x1 - x0;
+        var window = Fill(star, width, 40, Matrix3x2.CreateTranslation(-x0, 0));
+        for (var y = 0; y < 40; y++)
+        {
+            for (var x = x0; x < x1; x++)
+            {
+                Assert.InRange(window[y * width + (x - x0)] - full[y * 40 + x], -1, 1);
+            }
+        }
+    }
+
     [Fact]
     public void Pixel_aligned_square_has_full_interior_and_no_bleed()
     {
