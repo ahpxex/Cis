@@ -217,6 +217,9 @@ public sealed class FontFace
     /// <summary>The sbix bitmap glyphs, or null.</summary>
     internal ColorBitmaps? Sbix { get; }
 
+    /// <summary>Whether the glyph has a color form: COLR layers or an sbix bitmap.</summary>
+    internal bool IsColorGlyph(ushort glyph) => Colr?.IsColorGlyph(glyph) == true || Sbix?.HasBitmap(glyph) == true;
+
     /// <summary>
     /// Maps a Unicode code point to its glyph. Returns false (and glyph 0) when the face has no glyph for it.
     /// </summary>

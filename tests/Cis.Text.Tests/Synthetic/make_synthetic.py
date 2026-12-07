@@ -34,6 +34,8 @@ Valid fonts (checked against fontTools through the reference data):
   match-*.ttf           the faces of two families for font matching: "Cis Match", static faces of several weights,
                         widths and styles, and "Cis Match Variable", a roman with weight, width, optical size and
                         slant axes (and a named instance) and an italic with a weight axis
+  symbols.ttf           plain glyphs for emoji (and a text-default heart and smile), to tell emoji presentation from
+                        text presentation in fallback
 Fonts whose expected results the tests state themselves (fontTools cannot draw or map them):
   cff-arithmetic.otf    the Type 2 arithmetic and storage operators, random, and glyphs using reserved operators
   cff-fontmatrix.otf    a font matrix other than 1/unitsPerEm
@@ -1158,6 +1160,13 @@ def write_match_fonts():
     italic.save(os.path.join(HERE, "match-variable-italic.ttf"))
 
 
+def write_symbols():
+    """Plain (not color) glyphs for emoji, to tell emoji presentation from text presentation in fallback."""
+    cmap = {0x2764: "heart", 0x263A: "smile", 0x1F600: "grin", 0x41: "A"}
+    glyphs = {".notdef": square(50, 0, 500), **{name: square(100, 0, 600) for name in cmap.values()}}
+    truetype(os.path.join(HERE, "symbols.ttf"), "Cis Symbols", glyphs, cmap)
+
+
 def main():
     write_composites()
     write_cff_operators()
@@ -1183,6 +1192,7 @@ def main():
     write_colr_malformed()
     write_sbix()
     write_match_fonts()
+    write_symbols()
     for name in sorted(os.listdir(HERE)):
         if name.endswith((".ttf", ".otf", ".ttc")):
             print(f"{name}: {os.path.getsize(os.path.join(HERE, name))} bytes")

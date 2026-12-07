@@ -56,6 +56,9 @@ public sealed class Typeface : IGlyphTypeface
     /// <summary>Whether this is a variable font away from its default instance.</summary>
     public bool IsVariationInstance => _coordinates.Length > 0;
 
+    /// <summary>The instance's normalized coordinates, one per axis; empty at the default instance.</summary>
+    internal ReadOnlySpan<float> Coordinates => _coordinates;
+
     /// <summary>The glyph's advance width in font units at this instance; 0 for a glyph that does not exist.</summary>
     public float GetAdvanceWidth(ushort glyphId)
     {
@@ -155,7 +158,7 @@ public sealed class Typeface : IGlyphTypeface
     /// Whether the glyph has a color form, which renderers draw instead of its outline: a COLR glyph, or else an sbix
     /// bitmap.
     /// </summary>
-    public bool IsColorGlyph(ushort glyphId) => IsColrGlyph(glyphId) || Face.Sbix?.HasBitmap(glyphId) == true;
+    public bool IsColorGlyph(ushort glyphId) => Face.IsColorGlyph(glyphId);
 
     /// <summary>
     /// Writes the glyph's color form: a COLR glyph in palette 0 at this instance, or else the sbix bitmap from the
