@@ -1,0 +1,458 @@
+using Cis.Platform;
+using Cis.Reactive;
+
+namespace Cis.UI.Tests;
+
+/// <summary>How a window routes pointers, keys and focus to its elements.</summary>
+public class InputTests
+{
+    private static TestBox At(float x, float y, float width, float height) =>
+        new(width, height) { Margin = new Thickness(x, y, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+
+    [Fact]
+    public void A_pointer_hits_the_topmost_element_that_takes_it_and_falls_through_what_doesnt()
+    {
+        var below = At(0, 0, 100, 100);
+        below.Background = Colors.Red;
+        var above = At(50, 50, 100, 100);
+        above.Background = Colors.Blue;
+        var bare = At(0, 0, 40, 40);
+        var clipped = At(0, 0, 0, 0);
+        clipped.Width = clipped.Height = 20;
+        clipped.ClipToBounds = true;
+        var overflowing = At(10, 10, 50, 50);
+        overflowing.Background = Colors.Green;
+        clipped.AddChild(overflowing);
+        var root = new TestBox();
+        root.AddChild(below);
+        root.AddChild(above);
+        root.AddChild(bare);
+        root.AddChild(clipped);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        Assert.Same(above, ui.Window.HitTest(new Point(60, 60)));
+        Assert.Same(below, ui.Window.HitTest(new Point(30, 60)));
+        // Nothing drawn and nothing listening: the pointer goes through to what is under it.
+        Assert.Same(below, ui.Window.HitTest(new Point(5, 30)));
+        // A clipped element's children are only hit inside it.
+        Assert.Same(overflowing, ui.Window.HitTest(new Point(15, 15)));
+        Assert.Same(below, ui.Window.HitTest(new Point(25, 25)));
+        Assert.Null(ui.Window.HitTest(new Point(160, 20)));
+
+        above.IsHitTestVisible = false;
+        Assert.Same(below, ui.Window.HitTest(new Point(60, 60)));
+        below.IsVisible = false;
+        ui.Frames();
+        Assert.Null(ui.Window.HitTest(new Point(60, 60)));
+    }
+
+    [Fact]
+    public void Pointer_events_bubble_from_the_element_hit_until_one_handles_them()
+    {
+        var log = new List<string>();
+        var leaf = At(10, 10, 20, 20).Listen(log, "leaf");
+        var middle = At(0, 0, 50, 50).Listen(log, "middle", handle: true);
+        middle.AddChild(leaf);
+        var root = new TestBox().Listen(log, "root");
+        root.AddChild(middle);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Down(15, 15);
+        Assert.Equal(["leaf down", "middle down"], log);
+        log.Clear();
+        ui.Up(15, 15);
+        Assert.Equal(["leaf up", "middle up"], log);
+        log.Clear();
+        ui.Down(100, 100);
+        Assert.Equal(["root down"], log);
+    }
+
+    [Fact]
+    public void The_element_pressed_gets_the_pointer_until_it_goes_up_wherever_it_moves()
+    {
+        var log = new List<string>();
+        var a = At(0, 0, 50, 50).Listen(log, "a");
+        var b = At(60, 0, 50, 50).Listen(log, "b");
+        var root = new TestBox();
+        root.AddChild(a);
+        root.AddChild(b);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Down(10, 10);
+        Assert.Same(a, ui.Window.GetCapture(1));
+        ui.Move(80, 10, buttons: PointerButtons.Primary);
+        ui.Up(80, 10);
+        Assert.Equal(["a down", "a move", "a up"], log);
+        Assert.Null(ui.Window.GetCapture(1));
+        log.Clear();
+        // Released, the pointer goes where it is again.
+        ui.Move(80, 10);
+        Assert.Equal(["b move"], log);
+
+        // Each pointer has its own capture.
+        log.Clear();
+        ui.Down(10, 10, id: 1, type: PointerType.Touch);
+        ui.Down(80, 10, id: 2, type: PointerType.Touch);
+        ui.Move(80, 20, id: 1, type: PointerType.Touch, buttons: PointerButtons.Primary);
+        ui.Move(10, 20, id: 2, type: PointerType.Touch, buttons: PointerButtons.Primary);
+        Assert.Equal(["a down", "b down", "a move", "b move"], log);
+    }
+
+    [Fact]
+    public void An_element_that_loses_a_pointers_capture_is_told_without_it_going_up()
+    {
+        var log = new List<string>();
+        var a = At(0, 0, 50, 50).Listen(log, "a");
+        var b = At(60, 0, 50, 50).Listen(log, "b");
+        var root = new TestBox().Listen(log, "root");
+        root.AddChild(a);
+        root.AddChild(b);
+        // The root takes the pointer from the element pressed, as a scroller does once the pointer drags.
+        root.PointerMove += e => e.Capture(root);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Down(10, 10);
+        ui.Move(20, 10, buttons: PointerButtons.Primary);
+        Assert.Equal(["a down", "root down", "a move", "root move", "a cancel"], log);
+        Assert.Same(root, ui.Window.GetCapture(1));
+
+        // Hidden, disabled or removed while holding the capture: told once, and nothing more reaches it.
+        foreach (var lose in new Action[] { () => b.IsVisible = false, () => b.IsEnabled = false, () => root.RemoveChild(b) })
+        {
+            ui.Up(20, 10);
+            b.IsVisible = true;
+            b.IsEnabled = true;
+            if (b.Parent is null) root.AddChild(b);
+            ui.Frames();
+            log.Clear();
+            ui.Down(70, 10);
+            lose();
+            ui.Up(70, 10);
+            Assert.Equal(["b down", "root down", "b cancel"], log.Take(3));
+            Assert.DoesNotContain("b up", log);
+        }
+
+        // The system taking the pointer away tells only the holder.
+        root.AddChild(b);
+        ui.Frames();
+        log.Clear();
+        ui.Down(70, 10);
+        ui.Pointer(PointerEventKind.Cancel, 70, 10);
+        Assert.Equal(["b down", "root down", "b cancel"], log);
+        Assert.Null(ui.Window.GetCapture(1));
+    }
+
+    [Fact]
+    public void A_disabled_element_takes_the_pointer_but_nothing_it_receives_reaches_it_or_its_ancestors()
+    {
+        var log = new List<string>();
+        var child = At(0, 0, 50, 50).Listen(log, "child");
+        var parent = new TestBox().Listen(log, "parent");
+        parent.AddChild(child);
+        using var ui = new UIHarness(parent);
+        ui.Frames();
+
+        child.IsEnabled = false;
+        ui.Move(10, 10);
+        ui.Click(10, 10);
+        Assert.Empty(log);
+        Assert.True(child.IsPointerOver);
+
+        // Disabling an ancestor disables the subtree.
+        child.IsEnabled = true;
+        parent.IsEnabled = false;
+        Assert.False(child.IsEffectivelyEnabled);
+        ui.Click(10, 10);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public void Hover_covers_the_element_under_the_pointer_and_its_ancestors_and_follows_it()
+    {
+        var a = At(0, 0, 50, 50);
+        a.Background = Colors.Red;
+        var b = At(60, 0, 50, 50);
+        b.Background = Colors.Blue;
+        var root = new TestBox();
+        root.AddChild(a);
+        root.AddChild(b);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Pointer(PointerEventKind.Enter, 10, 10);
+        Assert.True(a.IsPointerOver);
+        Assert.True(root.IsPointerOver);
+        ui.Move(70, 10);
+        Assert.False(a.IsPointerOver);
+        Assert.True(b.IsPointerOver);
+        Assert.True(root.IsPointerOver);
+        ui.Pointer(PointerEventKind.Leave, 70, 10);
+        Assert.False(b.IsPointerOver);
+        Assert.False(root.IsPointerOver);
+
+        // Two pointers over one element: it stays hovered until both leave.
+        ui.Move(10, 10, id: 1);
+        ui.Move(20, 10, id: 2, type: PointerType.Pen);
+        ui.Pointer(PointerEventKind.Leave, 10, 10, id: 1);
+        Assert.True(a.IsPointerOver);
+        ui.Pointer(PointerEventKind.Leave, 20, 10, id: 2, type: PointerType.Pen);
+        Assert.False(a.IsPointerOver);
+
+        // A finger that lifts hovers nowhere.
+        ui.Down(10, 10, id: 3, type: PointerType.Touch);
+        Assert.True(a.IsPointerOver);
+        ui.Up(10, 10, id: 3, type: PointerType.Touch);
+        Assert.False(a.IsPointerOver);
+
+        // Hiding what a pointer hovers lets go of it.
+        ui.Move(10, 10);
+        a.IsVisible = false;
+        Assert.False(a.IsPointerOver);
+        Assert.False(root.IsPointerOver);
+    }
+
+    [Fact]
+    public void Drawing_that_reads_interaction_states_is_redrawn_when_they_change()
+    {
+        var box = At(0, 0, 50, 50);
+        box.Background = Colors.White;
+        box.Focusable = true;
+        box.RenderWith = c =>
+        {
+            if (box.IsPointerOver) c.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+            if (box.IsFocusVisible) c.DrawBorder(new Rect(0, 0, 50, 50), 2, Colors.Blue);
+        };
+        var other = At(60, 0, 50, 50);
+        other.Background = Colors.White;
+        var root = new TestBox();
+        root.AddChild(box);
+        root.AddChild(other);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        var renders = box.Renders;
+
+        ui.Move(10, 10);
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal(renders + 1, box.Renders);
+        // The element is drawn anew, all of it.
+        Assert.Equal(new Rect(0, 0, 50, 50), ui.View.LastDamage);
+        ui.Press(Key.Tab);
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal(renders + 2, box.Renders);
+        // A state nothing drew with changes nothing.
+        ui.Move(70, 10);
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal(renders + 3, box.Renders);
+        _ = other.IsPointerOver;
+        Assert.Equal(0, ui.Frames());
+    }
+
+    [Fact]
+    public void Tab_moves_focus_through_focusable_shown_enabled_elements_in_tree_order_and_wraps()
+    {
+        var a = new TestBox { Focusable = true };
+        var group = new TestBox();
+        var b = new TestBox { Focusable = true };
+        var hidden = new TestBox { Focusable = true, IsVisible = false };
+        var disabledGroup = new TestBox { IsEnabled = false };
+        var inDisabled = new TestBox { Focusable = true };
+        disabledGroup.AddChild(inDisabled);
+        var notFocusable = new TestBox();
+        var c = new TestBox { Focusable = true };
+        group.AddChild(b);
+        group.AddChild(hidden);
+        group.AddChild(disabledGroup);
+        group.AddChild(notFocusable);
+        var root = new TestBox();
+        root.AddChild(a);
+        root.AddChild(group);
+        root.AddChild(c);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        var order = new List<Element?>();
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(ui.Press(Key.Tab));
+            order.Add(ui.Window.FocusedElement);
+        }
+        Assert.Equal([a, b, c, a], order);
+        order.Clear();
+        for (var i = 0; i < 4; i++)
+        {
+            ui.Press(Key.Tab, KeyModifiers.Shift);
+            order.Add(ui.Window.FocusedElement);
+        }
+        Assert.Equal([c, b, a, c], order);
+
+        // Focus given by the keyboard shows.
+        Assert.True(c.IsFocused);
+        Assert.True(c.IsFocusVisible);
+        // Tab with another modifier isn't a focus move.
+        Assert.False(ui.Press(Key.Tab, KeyModifiers.Control));
+        Assert.Same(c, ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void Tab_with_nothing_focusable_does_nothing_and_ends()
+    {
+        var root = new TestBox();
+        root.AddChild(new TestBox());
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        Assert.Null(ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void A_press_focuses_the_nearest_focusable_element_without_showing_it_and_elsewhere_takes_focus_away()
+    {
+        var log = new List<string>();
+        var inner = At(10, 10, 20, 20);
+        inner.Background = Colors.Red;
+        var field = At(0, 0, 50, 50).Listen(log, "field");
+        field.Focusable = true;
+        field.AddChild(inner);
+        var root = new TestBox { Background = Colors.White };
+        root.AddChild(field);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Click(15, 15);
+        Assert.Same(field, ui.Window.FocusedElement);
+        Assert.True(field.IsFocused);
+        Assert.False(field.IsFocusVisible);
+        Assert.Contains("field got focus", log);
+
+        // Tab then shows it; a press hides it again.
+        ui.Press(Key.Tab);
+        Assert.True(field.IsFocusVisible);
+        ui.Click(15, 15);
+        Assert.False(field.IsFocusVisible);
+
+        log.Clear();
+        ui.Click(100, 100);
+        Assert.Null(ui.Window.FocusedElement);
+        Assert.Equal(["field lost focus"], log);
+    }
+
+    [Fact]
+    public void Keys_go_to_the_focused_element_and_up_and_the_window_says_whether_they_were_used()
+    {
+        var log = new List<string>();
+        var leaf = new TestBox { Focusable = true }.Listen(log, "leaf");
+        var root = new TestBox().Listen(log, "root");
+        root.AddChild(leaf);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        // Nothing focused: keys go to the root.
+        Assert.False(ui.Press(Key.A));
+        Assert.Equal(["root key A"], log);
+        log.Clear();
+        Assert.True(leaf.Focus());
+        log.Clear();
+        Assert.False(ui.Press(Key.A));
+        Assert.Equal(["leaf key A", "root key A"], log);
+
+        log.Clear();
+        root.KeyDown += e => e.Handled = e.Key == Key.Enter;
+        Assert.True(ui.Press(Key.Enter));
+        // An element that handles Tab keeps focus where it is.
+        leaf.KeyDown += e => e.Handled = e.Key == Key.Tab;
+        Assert.True(ui.Press(Key.Tab));
+        Assert.Same(leaf, ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void Focus_follows_the_view_and_leaves_elements_that_can_no_longer_have_it()
+    {
+        var log = new List<string>();
+        var box = new TestBox { Focusable = true }.Listen(log, "box");
+        var root = new TestBox();
+        root.AddChild(box);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        ui.Press(Key.Tab);
+        Assert.Equal(["box got focus"], log);
+
+        log.Clear();
+        ui.View.SetFocus(false);
+        Assert.False(box.IsFocused);
+        Assert.False(box.IsFocusVisible);
+        Assert.Same(box, ui.Window.FocusedElement);
+        ui.View.SetFocus(true);
+        Assert.True(box.IsFocused);
+        Assert.True(box.IsFocusVisible);
+        Assert.Equal(["box lost focus", "box got focus"], log);
+
+        foreach (var lose in new Action[] { () => box.IsVisible = false, () => box.IsEnabled = false, () => box.Focusable = false, () => root.RemoveChild(box) })
+        {
+            box.IsVisible = true;
+            box.IsEnabled = true;
+            box.Focusable = true;
+            if (box.Parent is null) root.AddChild(box);
+            Assert.True(box.Focus());
+            lose();
+            Assert.Null(ui.Window.FocusedElement);
+            Assert.False(box.IsFocused);
+        }
+
+        // What can't have focus doesn't take it.
+        box.IsVisible = true;
+        box.IsEnabled = false;
+        Assert.False(box.Focus());
+        Assert.False(new TestBox { Focusable = true }.Focus());
+    }
+
+    [Fact]
+    public void A_handler_that_causes_more_input_gets_arguments_of_its_own()
+    {
+        var log = new List<string>();
+        var box = At(0, 0, 50, 50).Listen(log, "box");
+        box.Focusable = true;
+        using var ui = new UIHarness(box);
+        ui.Frames();
+        box.Focus();
+        log.Clear();
+        PointerEventArgs? outer = null;
+        box.PointerDown += e =>
+        {
+            outer = e;
+            ui.Press(Key.A);
+            // The key's arguments didn't overwrite the pointer's.
+            Assert.Same(box, e.Source);
+            Assert.Equal(PointerEventKind.Down, e.Kind);
+        };
+        ui.Down(10, 10);
+        Assert.NotNull(outer);
+        Assert.Equal(["box down", "box key A"], log);
+    }
+
+    [Fact]
+    public void Input_handlers_run_as_a_batch()
+    {
+        var count = new Signal<int>(0);
+        var runs = 0;
+        using var effect = new Effect(() =>
+        {
+            _ = count.Value;
+            runs++;
+        });
+        var box = At(0, 0, 50, 50);
+        box.PointerDown += _ =>
+        {
+            count.Value++;
+            count.Value++;
+        };
+        using var ui = new UIHarness(box);
+        ui.Frames();
+        ui.Down(10, 10);
+        Assert.Equal(2, runs);
+    }
+}

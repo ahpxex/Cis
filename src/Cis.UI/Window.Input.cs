@@ -1,0 +1,507 @@
+using Cis.Platform;
+
+namespace Cis.UI;
+
+public partial class Window
+{
+    private readonly Dictionary<long, PointerCapture> _captures = new();
+    private readonly Dictionary<long, Element> _hovered = new();
+    private readonly PointerEventArgs _pointerArgs = new();
+    private readonly KeyEventArgs _keyArgs = new();
+    private readonly ScrollEventArgs _scrollArgs = new();
+    private readonly GestureEventArgs _gestureArgs = new();
+    private int _dispatchDepth;
+    private Element? _focused;
+    private bool _viewFocused;
+    private bool _focusVisible;
+    private bool _lastInputWasKeyboard;
+    private bool _keyHandled;
+
+    /// <summary>The element that receives key events, if any; it has visible focus only while the view has the platform's.</summary>
+    public Element? FocusedElement => _focused;
+
+    /// <summary>Whether the view has the platform's keyboard focus (its window is the active one).</summary>
+    public bool HasFocus => _viewFocused;
+
+    /// <summary>
+    /// The element a pointer at <paramref name="point"/> (in window coordinates) would hit: the topmost shown element
+    /// that hit-tests there, as last arranged; null for none.
+    /// </summary>
+    public Element? HitTest(Point point) => _content is { } content ? HitTest(content, point) : null;
+
+    private static Element? HitTest(Element element, Point point)
+    {
+        if (!element.IsVisible || !element.IsHitTestVisible) return null;
+        var bounds = element.Bounds;
+        var local = new Point(point.X - bounds.X, point.Y - bounds.Y);
+        var inside = local.X >= 0 && local.Y >= 0 && local.X < bounds.Width && local.Y < bounds.Height;
+        if (element.ClipToBounds && !inside) return null;
+        var children = element.Children;
+        for (var i = children.Length - 1; i >= 0; i--)
+        {
+            if (HitTest(children[i], local) is { } hit) return hit;
+        }
+        return inside && element.HitTestCore(local) ? element : null;
+    }
+
+    // ---- Pointers --------------------------------------------------------------------------------------------
+
+    void IViewHandler.OnPointer(in PointerEvent e) =>
+        Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
+
+    private void DispatchPointer(in PointerEvent e)
+    {
+        _lastInputWasKeyboard = false;
+        var id = e.PointerId;
+        Element? captured = null;
+        if (_captures.TryGetValue(id, out var capture))
+        {
+            captured = capture.Element;
+            _captures[id] = capture with { Event = e };
+        }
+        switch (e.Kind)
+        {
+            case PointerEventKind.Enter:
+                SetHovered(id, HitTest(e.Position));
+                break;
+            case PointerEventKind.Move:
+                {
+                    var hit = HitTest(e.Position);
+                    SetHovered(id, hit);
+                    Route(captured ?? hit, e);
+                    break;
+                }
+            case PointerEventKind.Down:
+                {
+                    var hit = HitTest(e.Position);
+                    SetHovered(id, hit);
+                    if (captured is null && hit is not null) _captures[id] = new PointerCapture(hit, e);
+                    if (e.ChangedButton == PointerButtons.Primary) FocusFromPointer(hit);
+                    Route(captured ?? hit, e);
+                    break;
+                }
+            case PointerEventKind.Up:
+                {
+                    var hit = HitTest(e.Position);
+                    Route(captured ?? hit, e);
+                    if (e.Buttons == PointerButtons.None) _captures.Remove(id);
+                    // A finger that lifts hovers nowhere; a mouse or pen still hovers where it is.
+                    SetHovered(id, e.Type == PointerType.Touch ? null : hit);
+                    break;
+                }
+            case PointerEventKind.Cancel:
+                _captures.Remove(id);
+                if (captured is not null) Cancel(captured, e);
+                SetHovered(id, null);
+                break;
+            case PointerEventKind.Leave:
+                SetHovered(id, null);
+                break;
+        }
+    }
+
+    private void Route(Element? target, in PointerEvent e)
+    {
+        if (target is null || !target.IsEffectivelyEnabled) return;
+        var args = _dispatchDepth == 0 ? _pointerArgs : new PointerEventArgs();
+        args.Window = this;
+        args.Event = e;
+        args.Source = target;
+        args.Handled = false;
+        _dispatchDepth++;
+        try
+        {
+            for (var element = target; element is not null && !args.Handled; element = element.Parent)
+            {
+                switch (e.Kind)
+                {
+                    case PointerEventKind.Down:
+                        element.OnPointerDown(args);
+                        break;
+                    case PointerEventKind.Move:
+                        element.OnPointerMove(args);
+                        break;
+                    case PointerEventKind.Up:
+                        element.OnPointerUp(args);
+                        break;
+                }
+                // An element may leave the tree in its handler.
+                if (element.Window != this) break;
+            }
+        }
+        finally
+        {
+            _dispatchDepth--;
+            args.Source = null!;
+        }
+    }
+
+    /// <summary>
+    /// Sends the events of <paramref name="e"/>'s pointer to <paramref name="element"/> until it goes up; an element
+    /// that held its capture before is told it lost the pointer.
+    /// </summary>
+    internal void Capture(in PointerEvent e, Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (element.Window != this) throw new InvalidOperationException("Only an element in the window can capture its pointers.");
+        _captures.TryGetValue(e.PointerId, out var old);
+        _captures[e.PointerId] = new PointerCapture(element, e);
+        if (old.Element is { } previous && previous != element) Cancel(previous, e);
+    }
+
+    /// <summary>The element holding pointer <paramref name="pointerId"/>'s capture, if any.</summary>
+    public Element? GetCapture(long pointerId) => _captures.TryGetValue(pointerId, out var capture) ? capture.Element : null;
+
+    /// <summary>
+    /// Tells <paramref name="element"/>, which held the capture of <paramref name="last"/>'s pointer, that it lost the
+    /// pointer without it going up. Only the element is told (a cancel doesn't bubble), and even a disabled one is,
+    /// so a control can always let go of its pressed state.
+    /// </summary>
+    private void Cancel(Element element, in PointerEvent last)
+    {
+        var args = _dispatchDepth == 0 ? _pointerArgs : new PointerEventArgs();
+        args.Window = this;
+        args.Event = last with { Kind = PointerEventKind.Cancel, Buttons = PointerButtons.None, ChangedButton = PointerButtons.None };
+        args.Source = element;
+        args.Handled = false;
+        _dispatchDepth++;
+        try
+        {
+            element.OnPointerCancel(args);
+        }
+        finally
+        {
+            _dispatchDepth--;
+            args.Source = null!;
+        }
+    }
+
+    /// <summary>The element holding a pointer's capture, and the pointer's last event.</summary>
+    private readonly record struct PointerCapture(Element Element, PointerEvent Event);
+
+    /// <summary>Moves pointer <paramref name="pointerId"/>'s hover to <paramref name="hit"/> and its ancestors.</summary>
+    private void SetHovered(long pointerId, Element? hit)
+    {
+        _hovered.TryGetValue(pointerId, out var old);
+        if (old == hit) return;
+        if (hit is null) _hovered.Remove(pointerId);
+        else _hovered[pointerId] = hit;
+        // Count the new path first, so ancestors both paths share never flicker out.
+        for (var element = hit; element is not null; element = element.Parent)
+        {
+            if (element.HoverCount++ == 0) element.SetState(InteractionStates.PointerOver, true);
+        }
+        for (var element = old; element is not null; element = element.Parent)
+        {
+            if (--element.HoverCount == 0) element.SetState(InteractionStates.PointerOver, false);
+        }
+    }
+
+    // ---- Scrolling and gestures --------------------------------------------------------------------------------
+
+    void IViewHandler.OnScroll(in ScrollEvent e) =>
+        Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchScroll(state.e));
+
+    private void DispatchScroll(in ScrollEvent e)
+    {
+        var target = HitTest(e.Position);
+        if (target is null || !target.IsEffectivelyEnabled) return;
+        var args = _dispatchDepth == 0 ? _scrollArgs : new ScrollEventArgs();
+        args.Event = e;
+        args.Source = target;
+        args.Handled = false;
+        _dispatchDepth++;
+        try
+        {
+            for (var element = target; element is not null && !args.Handled; element = element.Parent)
+            {
+                element.OnScroll(args);
+                if (element.Window != this) break;
+            }
+        }
+        finally
+        {
+            _dispatchDepth--;
+            args.Source = null!;
+        }
+    }
+
+    void IViewHandler.OnGesture(in GestureEvent e) =>
+        Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchGesture(state.e));
+
+    private void DispatchGesture(in GestureEvent e)
+    {
+        var target = HitTest(e.Position);
+        if (target is null || !target.IsEffectivelyEnabled) return;
+        var args = _dispatchDepth == 0 ? _gestureArgs : new GestureEventArgs();
+        args.Event = e;
+        args.Source = target;
+        args.Handled = false;
+        _dispatchDepth++;
+        try
+        {
+            for (var element = target; element is not null && !args.Handled; element = element.Parent)
+            {
+                element.OnGesture(args);
+                if (element.Window != this) break;
+            }
+        }
+        finally
+        {
+            _dispatchDepth--;
+            args.Source = null!;
+        }
+    }
+
+    // ---- Keyboard and focus ------------------------------------------------------------------------------------
+
+    bool IViewHandler.OnKey(in KeyEvent e)
+    {
+        Reactive.Reactive.Batch((this, e), static state => state.Item1._keyHandled = state.Item1.DispatchKey(state.e));
+        return _keyHandled;
+    }
+
+    private bool DispatchKey(in KeyEvent e)
+    {
+        _lastInputWasKeyboard = true;
+        var target = _focused ?? _content;
+        var handled = false;
+        if (target is not null && target.IsEffectivelyEnabled)
+        {
+            var args = _dispatchDepth == 0 ? _keyArgs : new KeyEventArgs();
+            args.Event = e;
+            args.Source = target;
+            args.Handled = false;
+            _dispatchDepth++;
+            try
+            {
+                for (var element = target; element is not null && !args.Handled; element = element.Parent)
+                {
+                    if (e.Kind == KeyEventKind.Down) element.OnKeyDown(args);
+                    else element.OnKeyUp(args);
+                    if (element.Window != this) break;
+                }
+            }
+            finally
+            {
+                _dispatchDepth--;
+                args.Source = null!;
+            }
+            handled = args.Handled;
+        }
+        if (!handled && e.Kind == KeyEventKind.Down && e.Key == Key.Tab && (e.Modifiers & ~KeyModifiers.Shift) == 0)
+        {
+            MoveFocus(forward: (e.Modifiers & KeyModifiers.Shift) == 0);
+            handled = true;
+        }
+        return handled;
+    }
+
+    void IViewHandler.OnFocusChanged(bool focused) =>
+        Reactive.Reactive.Batch((this, focused), static state => state.Item1.SetViewFocus(state.focused));
+
+    private void SetViewFocus(bool focused)
+    {
+        if (_viewFocused == focused) return;
+        _viewFocused = focused;
+        if (_focused is not { } element) return;
+        element.SetState(InteractionStates.Focused, focused);
+        element.SetState(InteractionStates.FocusVisible, focused && _focusVisible);
+        if (focused) element.OnGotFocus();
+        else element.OnLostFocus();
+    }
+
+    /// <summary>Gives <paramref name="element"/> focus, shown if the last input was from the keyboard.</summary>
+    internal bool Focus(Element element)
+    {
+        if (!CanFocus(element)) return false;
+        SetFocus(element, _lastInputWasKeyboard);
+        return true;
+    }
+
+    private bool CanFocus(Element element)
+    {
+        if (element.Window != this || !element.Focusable || !element.IsEffectivelyEnabled) return false;
+        for (var e = element; e is not null; e = e.Parent)
+        {
+            if (!e.IsVisible) return false;
+        }
+        return true;
+    }
+
+    private void SetFocus(Element? element, bool visible)
+    {
+        _focusVisible = element is not null && visible;
+        if (_focused == element)
+        {
+            element?.SetState(InteractionStates.FocusVisible, _viewFocused && _focusVisible);
+            return;
+        }
+        var old = _focused;
+        _focused = element;
+        if (old is not null)
+        {
+            old.SetState(InteractionStates.Focused | InteractionStates.FocusVisible, false);
+            if (_viewFocused) old.OnLostFocus();
+        }
+        if (element is not null && _focused == element)
+        {
+            element.SetState(InteractionStates.Focused, _viewFocused);
+            element.SetState(InteractionStates.FocusVisible, _viewFocused && _focusVisible);
+            if (_viewFocused) element.OnGotFocus();
+        }
+    }
+
+    /// <summary>A press focuses the nearest focusable element at or above what it hit, or takes focus away.</summary>
+    private void FocusFromPointer(Element? hit)
+    {
+        for (var element = hit; element is not null; element = element.Parent)
+        {
+            if (CanFocus(element))
+            {
+                SetFocus(element, visible: false);
+                return;
+            }
+        }
+        SetFocus(null, visible: false);
+    }
+
+    /// <summary>
+    /// Moves focus to the next (or previous) focusable element in tree order, wrapping around, and shows it. With only
+    /// the focused element focusable, focus stays there and shows.
+    /// </summary>
+    /// <returns>Whether an element has focus now.</returns>
+    public bool MoveFocus(bool forward)
+    {
+        if (_content is not { } root) return false;
+        var start = _focused;
+        var element = start;
+        Element? first = null;
+        // Once around the tree: back at the focused element, or at the first one visited when none had focus.
+        while (true)
+        {
+            element = forward ? NextInOrder(root, element) : PreviousInOrder(root, element);
+            if (element is not null && element == start)
+            {
+                SetFocus(start, visible: true);
+                return true;
+            }
+            if (element is null || element == first) return false;
+            first ??= element;
+            if (CanFocus(element))
+            {
+                SetFocus(element, visible: true);
+                return true;
+            }
+        }
+    }
+
+    /// <summary>The element after <paramref name="element"/> in pre-order, skipping hidden and disabled subtrees, wrapping to the root; the root after null.</summary>
+    private static Element? NextInOrder(Element root, Element? element)
+    {
+        if (element is null) return root;
+        if (element.IsVisible && element.IsEnabled && element.ChildCount > 0) return element.GetChild(0);
+        while (element != root)
+        {
+            var parent = element.Parent!;
+            var index = parent.IndexOfChild(element);
+            if (index + 1 < parent.ChildCount) return parent.GetChild(index + 1);
+            element = parent;
+        }
+        return root;
+    }
+
+    /// <summary>The element before <paramref name="element"/> in pre-order, skipping hidden and disabled subtrees, wrapping to the last one.</summary>
+    private static Element? PreviousInOrder(Element root, Element? element)
+    {
+        if (element is null || element == root) return LastInOrder(root);
+        var parent = element.Parent!;
+        var index = parent.IndexOfChild(element);
+        return index > 0 ? LastInOrder(parent.GetChild(index - 1)) : parent;
+    }
+
+    private static Element LastInOrder(Element element)
+    {
+        while (element.IsVisible && element.IsEnabled && element.ChildCount > 0) element = element.GetChild(element.ChildCount - 1);
+        return element;
+    }
+
+    // ---- Elements leaving ----------------------------------------------------------------------------------------
+
+    /// <summary><paramref name="element"/> was hidden: it and its subtree let go of focus, captures and hover.</summary>
+    internal void OnHidden(Element element) => ReleaseInput(element);
+
+    /// <summary><paramref name="element"/> can't keep focus any more (it stopped being focusable).</summary>
+    internal void OnFocusLost(Element element)
+    {
+        if (_focused is { } focused && IsWithin(focused, element)) SetFocus(null, visible: false);
+    }
+
+    /// <summary>
+    /// Lets go of <paramref name="element"/>'s subtree, which left the tree or was hidden: it no longer has focus,
+    /// captures (their holders get a cancel) or hover.
+    /// </summary>
+    /// <remarks>
+    /// What is told may run code that changes input again, even release more of it, so each pointer is looked up
+    /// afresh rather than from a list made before. There are only ever a few pointers.
+    /// </remarks>
+    private void ReleaseInput(Element element)
+    {
+        ReleaseFocusAndCaptures(element);
+        // The pointers hover again where they are at their next move.
+        while (FindHover(element) is { } id) SetHovered(id, null);
+    }
+
+    private void ReleaseFocusAndCaptures(Element element)
+    {
+        OnFocusLost(element);
+        while (FindCapture(element) is { } id)
+        {
+            var capture = _captures[id];
+            _captures.Remove(id);
+            Cancel(capture.Element, capture.Event);
+        }
+    }
+
+    private long? FindCapture(Element subtree)
+    {
+        foreach (var (id, capture) in _captures)
+        {
+            if (IsWithin(capture.Element, subtree)) return id;
+        }
+        return null;
+    }
+
+    private long? FindHover(Element subtree)
+    {
+        foreach (var (id, hovered) in _hovered)
+        {
+            if (IsWithin(hovered, subtree)) return id;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// <paramref name="element"/>'s subtree was disabled: it gives up focus and captures. Pointers still hover over it
+    /// (a disabled control can still show a tooltip), though they reach it with no events.
+    /// </summary>
+    internal void OnDisabled(Element element) => ReleaseFocusAndCaptures(element);
+
+    /// <summary>Forgets every pointer and the focus (the view closed).</summary>
+    private void ResetInput()
+    {
+        if (_content is { } content) ReleaseInput(content);
+        _captures.Clear();
+        _focused = null;
+        _viewFocused = false;
+    }
+
+    private static bool IsWithin(Element element, Element ancestor)
+    {
+        for (var e = element; e is not null; e = e.Parent)
+        {
+            if (e == ancestor) return true;
+        }
+        return false;
+    }
+}

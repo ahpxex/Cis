@@ -1,0 +1,800 @@
+using Cis.Graphics;
+using Cis.Reactive;
+
+namespace Cis.UI;
+
+/// <summary>
+/// A node of the retained element tree: it takes part in layout (measure, then arrange), draws itself into a display
+/// list it keeps until its appearance changes, and receives input. Containers hold child elements.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Elements are owners (<see cref="Owner"/>): bindings made for an element (<see cref="Bind{T}"/>) live as long as it
+/// does, and disposing it disposes them, its children and whatever was created in its scope. An element belongs to the
+/// owner current when it was created, so elements built for a dynamic part of the tree go when that part does.
+/// </para>
+/// <para>
+/// Layout, drawing and input run on the UI thread, in the window's frame. Reading reactive values in
+/// <see cref="MeasureOverride"/> or <see cref="OnRender"/> ties the element to them: when they change, it measures or
+/// draws again in the next frame, and nothing else does.
+/// </para>
+/// <para>
+/// Coordinates are logical units. An element's <see cref="Bounds"/> are in its parent's coordinates; it draws, and
+/// arranges its children, in its own, with (0, 0) at its top-left corner. <see cref="Margin"/> is space outside the
+/// bounds; <see cref="Padding"/> and the border are inside them, around the content.
+/// </para>
+/// </remarks>
+public abstract partial class Element : Owner
+{
+    private Element[] _children = [];
+    private int _childCount;
+
+    private Thickness _margin;
+    private Thickness _padding;
+    private float _width = float.NaN;
+    private float _height = float.NaN;
+    private float _minWidth;
+    private float _minHeight;
+    private float _maxWidth = float.PositiveInfinity;
+    private float _maxHeight = float.PositiveInfinity;
+    private Alignment _horizontalAlignment;
+    private Alignment _verticalAlignment;
+    private bool _isVisible = true;
+    private bool _isEnabled = true;
+    private Brush? _background;
+    private Brush? _borderBrush;
+    private float _borderWidth;
+    private CornerRadius _cornerRadius;
+    private float _opacity = 1;
+    private bool _clipToBounds;
+    private Theme? _theme;
+
+    private Dirty _dirty = Dirty.Measure | Dirty.Arrange | Dirty.Render;
+    private bool _hasMeasured;
+    private Size _lastAvailable;
+    private Rect _lastSlot;
+    private Reaction? _measureReaction;
+    private Action? _runMeasure;
+    private Size _measureInput;
+    private Size _measureOutput;
+    private Reaction? _renderReaction;
+    private Action? _runRender;
+    private DrawingContext? _recorder;
+    private DisplayList? _display;
+
+    /// <summary>Creates an element owned by the owner current now (<see cref="Owner.Current"/>), if any.</summary>
+    protected Element()
+        : base(Current)
+    {
+    }
+
+    [Flags]
+    private enum Dirty : byte
+    {
+        Measure = 1 << 0,
+        Arrange = 1 << 1,
+        Render = 1 << 2,
+        Composition = 1 << 3,
+    }
+
+    // ---- Tree ------------------------------------------------------------------------------------------------
+
+    /// <summary>The element this one is a child of; null for a window's content and for an element not in a tree.</summary>
+    public Element? Parent { get; private set; }
+
+    /// <summary>The window whose tree the element is in, or null.</summary>
+    public Window? Window { get; private set; }
+
+    /// <summary>How many children the element has.</summary>
+    public int ChildCount => _childCount;
+
+    /// <summary>The child at <paramref name="index"/>, in drawing order (later children draw over earlier ones).</summary>
+    public Element GetChild(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_childCount, nameof(index));
+        return _children[index];
+    }
+
+    internal ReadOnlySpan<Element> Children => _children.AsSpan(0, _childCount);
+
+    /// <summary>Adds <paramref name="child"/> after the other children.</summary>
+    protected void AddChild(Element child) => InsertChild(_childCount, child);
+
+    /// <summary>Inserts <paramref name="child"/> at <paramref name="index"/> among the children.</summary>
+    /// <exception cref="InvalidOperationException">The child already has a parent, is a window's content, or is this element or an ancestor of it.</exception>
+    protected void InsertChild(int index, Element child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)_childCount, nameof(index));
+        ObjectDisposedException.ThrowIf(child.IsDisposed, child);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (child.Parent is not null || child.Window is not null)
+        {
+            throw new InvalidOperationException("The element is already in a tree; remove it from there first.");
+        }
+        for (var ancestor = this; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor == child) throw new InvalidOperationException("An element can't be its own descendant.");
+        }
+        if (_childCount == _children.Length) Array.Resize(ref _children, Math.Max(4, _childCount * 2));
+        Array.Copy(_children, index, _children, index + 1, _childCount - index);
+        _children[index] = child;
+        _childCount++;
+        child.Parent = this;
+        if (Window is { } window) child.Attach(window);
+        OnChildAdded(index, child);
+        InvalidateMeasure();
+    }
+
+    /// <summary>Removes the child at <paramref name="index"/>, without disposing it.</summary>
+    protected void RemoveChildAt(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_childCount, nameof(index));
+        var child = _children[index];
+        if (child.Window is not null) child.Detach();
+        _childCount--;
+        Array.Copy(_children, index + 1, _children, index, _childCount - index);
+        _children[_childCount] = null!;
+        child.Parent = null;
+        OnChildRemoved(index, child);
+        InvalidateMeasure();
+    }
+
+    /// <summary>Removes <paramref name="child"/>, without disposing it.</summary>
+    /// <returns>Whether it was a child of this element.</returns>
+    protected bool RemoveChild(Element child)
+    {
+        var index = IndexOfChild(child);
+        if (index < 0) return false;
+        RemoveChildAt(index);
+        return true;
+    }
+
+    /// <summary>Removes every child, without disposing them.</summary>
+    protected void ClearChildren()
+    {
+        while (_childCount > 0) RemoveChildAt(_childCount - 1);
+    }
+
+    /// <summary>The index of <paramref name="child"/> among the children, or -1.</summary>
+    public int IndexOfChild(Element child) => Array.IndexOf(_children, child, 0, _childCount);
+
+    /// <summary>A child was inserted at <paramref name="index"/>.</summary>
+    protected virtual void OnChildAdded(int index, Element child)
+    {
+    }
+
+    /// <summary>The child that was at <paramref name="index"/> was removed.</summary>
+    protected virtual void OnChildRemoved(int index, Element child)
+    {
+    }
+
+    internal void Attach(Window window)
+    {
+        Window = window;
+        // Laid out and drawn afresh in the new place, whose theme may differ.
+        _dirty |= Dirty.Measure | Dirty.Arrange | Dirty.Render;
+        // Its place in the drawing order changed: what it covered and what it covers now must both be composed again,
+        // even if it draws the same in the same spot.
+        Composition.Moved = true;
+        for (var i = 0; i < _childCount; i++) _children[i].Attach(window);
+        OnAttached();
+    }
+
+    internal void Detach()
+    {
+        Window!.OnDetaching(this);
+        DetachTree();
+    }
+
+    private void DetachTree()
+    {
+        for (var i = 0; i < _childCount; i++) _children[i].DetachTree();
+        Window = null;
+        OnDetached();
+    }
+
+    /// <summary>The element joined a window's tree (with its subtree, after its children were told).</summary>
+    protected virtual void OnAttached()
+    {
+    }
+
+    /// <summary>The element left its window's tree (after its children were told).</summary>
+    protected virtual void OnDetached()
+    {
+    }
+
+    /// <summary>Leaves the tree and disposes the children; subclasses that override this must call it.</summary>
+    protected override void OnDisposed()
+    {
+        if (Parent is { } parent) parent.RemoveChild(this);
+        else Window?.OnContentDisposed(this);
+        for (var i = _childCount - 1; i >= 0; i--)
+        {
+            // A child removes itself as it is disposed.
+            if (i < _childCount) _children[i].Dispose();
+        }
+        _display = null;
+    }
+
+    // ---- Layout properties -----------------------------------------------------------------------------------
+
+    /// <summary>Space around the element, outside its bounds.</summary>
+    public Thickness Margin
+    {
+        get => _margin;
+        set => SetMeasured(ref _margin, value);
+    }
+
+    /// <summary>Space between the element's border and its content.</summary>
+    public Thickness Padding
+    {
+        get => _padding;
+        set => SetMeasured(ref _padding, value, redraw: true);
+    }
+
+    /// <summary>A fixed width, or NaN (the default) for the width the content asks for or the slot gives.</summary>
+    public float Width
+    {
+        get => _width;
+        set => SetMeasured(ref _width, CheckLength(value, allowNaN: true));
+    }
+
+    /// <summary>A fixed height, or NaN (the default) for the height the content asks for or the slot gives.</summary>
+    public float Height
+    {
+        get => _height;
+        set => SetMeasured(ref _height, CheckLength(value, allowNaN: true));
+    }
+
+    public float MinWidth
+    {
+        get => _minWidth;
+        set => SetMeasured(ref _minWidth, CheckLength(value, allowNaN: false));
+    }
+
+    public float MinHeight
+    {
+        get => _minHeight;
+        set => SetMeasured(ref _minHeight, CheckLength(value, allowNaN: false));
+    }
+
+    public float MaxWidth
+    {
+        get => _maxWidth;
+        set => SetMeasured(ref _maxWidth, CheckLength(value, allowNaN: false));
+    }
+
+    public float MaxHeight
+    {
+        get => _maxHeight;
+        set => SetMeasured(ref _maxHeight, CheckLength(value, allowNaN: false));
+    }
+
+    /// <summary>How the element is placed across its slot's width.</summary>
+    public Alignment HorizontalAlignment
+    {
+        get => _horizontalAlignment;
+        set
+        {
+            if (_horizontalAlignment == value) return;
+            _horizontalAlignment = value;
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>How the element is placed across its slot's height.</summary>
+    public Alignment VerticalAlignment
+    {
+        get => _verticalAlignment;
+        set
+        {
+            if (_verticalAlignment == value) return;
+            _verticalAlignment = value;
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>Whether the element is shown. A hidden element takes no space, draws nothing and gets no input.</summary>
+    public bool IsVisible
+    {
+        get => _isVisible;
+        set
+        {
+            if (_isVisible == value) return;
+            _isVisible = value;
+            InvalidateMeasure();
+            if (!value) Window?.OnHidden(this);
+        }
+    }
+
+    // ---- Appearance ------------------------------------------------------------------------------------------
+
+    /// <summary>What fills the element's bounds (within <see cref="CornerRadius"/>) under its content; null for nothing.</summary>
+    public Brush? Background
+    {
+        get => _background;
+        set
+        {
+            if (_background == value) return;
+            _background = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>The color of the border drawn inside the element's bounds, if <see cref="BorderWidth"/> isn't zero.</summary>
+    public Brush? BorderBrush
+    {
+        get => _borderBrush;
+        set
+        {
+            if (_borderBrush == value) return;
+            _borderBrush = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>The width of the border, which lies inside the bounds and around the padding.</summary>
+    public float BorderWidth
+    {
+        get => _borderWidth;
+        set => SetMeasured(ref _borderWidth, CheckLength(value, allowNaN: false), redraw: true);
+    }
+
+    /// <summary>The radii of the background's and border's corners, and of the clip when <see cref="ClipToBounds"/>.</summary>
+    public CornerRadius CornerRadius
+    {
+        get => _cornerRadius;
+        set
+        {
+            if (_cornerRadius == value) return;
+            _cornerRadius = value;
+            InvalidateVisual();
+            InvalidateComposition();
+        }
+    }
+
+    /// <summary>How opaque the element and its subtree are, as one group: 0 hides them, 1 (the default) doesn't fade.</summary>
+    public float Opacity
+    {
+        get => _opacity;
+        set
+        {
+            value = float.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
+            if (_opacity == value) return;
+            _opacity = value;
+            InvalidateComposition();
+        }
+    }
+
+    /// <summary>Whether the children are clipped to the element's bounds (and its <see cref="CornerRadius"/>).</summary>
+    public bool ClipToBounds
+    {
+        get => _clipToBounds;
+        set
+        {
+            if (_clipToBounds == value) return;
+            _clipToBounds = value;
+            InvalidateComposition();
+        }
+    }
+
+    /// <summary>
+    /// The theme the element draws with: its own if it was given one, else its parent's, else its window's, else
+    /// <see cref="Theme.Light"/>. Setting it themes the subtree; <see cref="ClearTheme"/> makes it inherit again.
+    /// </summary>
+    public Theme Theme
+    {
+        get
+        {
+            for (var element = this; element is not null; element = element.Parent)
+            {
+                if (element._theme is { } theme) return theme;
+            }
+            return Window?.Theme ?? Theme.Light;
+        }
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_theme, value)) return;
+            _theme = value;
+            InvalidateTheme();
+        }
+    }
+
+    /// <summary>Makes the element inherit its theme again.</summary>
+    public void ClearTheme()
+    {
+        if (_theme is null) return;
+        _theme = null;
+        InvalidateTheme();
+    }
+
+    /// <summary>
+    /// Whether the element takes input. A disabled element and its subtree get no input or focus, and controls draw
+    /// themselves dimmed.
+    /// </summary>
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            if (_isEnabled == value) return;
+            _isEnabled = value;
+            InvalidateVisualTree();
+            Window?.OnEnabledChanged(this);
+        }
+    }
+
+    /// <summary>Whether the element and all its ancestors are enabled.</summary>
+    public bool IsEffectivelyEnabled
+    {
+        get
+        {
+            for (var element = this; element is not null; element = element.Parent)
+            {
+                if (!element._isEnabled) return false;
+            }
+            return true;
+        }
+    }
+
+    // ---- Layout ----------------------------------------------------------------------------------------------
+
+    /// <summary>The size the element asked for in the last measure, margin included.</summary>
+    public Size DesiredSize { get; private set; }
+
+    /// <summary>Where the last arrange put the element, in its parent's coordinates (margin excluded).</summary>
+    public Rect Bounds { get; private set; }
+
+    /// <summary>The element's bounds in the window's coordinates, as last arranged.</summary>
+    public Rect BoundsInWindow
+    {
+        get
+        {
+            var bounds = Bounds;
+            for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                bounds = bounds.Offset(ancestor.Bounds.X, ancestor.Bounds.Y);
+            }
+            return bounds;
+        }
+    }
+
+    /// <summary>The area inside the border and padding, in the element's own coordinates: where content goes.</summary>
+    public Rect ContentBounds
+    {
+        get
+        {
+            var chrome = Chrome;
+            return new Rect(chrome.Left, chrome.Top, MathF.Max(0, Bounds.Width - chrome.Horizontal), MathF.Max(0, Bounds.Height - chrome.Vertical));
+        }
+    }
+
+    private Thickness Chrome => _padding + new Thickness(_borderWidth);
+
+    /// <summary>Whether the element (or one below it) must be measured or arranged again.</summary>
+    public bool IsLayoutDirty => (_dirty & (Dirty.Measure | Dirty.Arrange)) != 0;
+
+    /// <summary>
+    /// Works out <see cref="DesiredSize"/> for the space <paramref name="available"/> (which may be infinite along an
+    /// axis, as a scrolling parent offers): margin, fixed and limiting sizes, border and padding, around what
+    /// <see cref="MeasureOverride"/> asks for. Does nothing if neither the element nor the space changed.
+    /// </summary>
+    public void Measure(Size available)
+    {
+        if (float.IsNaN(available.Width) || float.IsNaN(available.Height))
+        {
+            throw new ArgumentException("The available size can't be NaN.", nameof(available));
+        }
+        if ((_dirty & Dirty.Measure) == 0 && _hasMeasured && available == _lastAvailable) return;
+        _lastAvailable = available;
+        _hasMeasured = true;
+        _dirty &= ~Dirty.Measure;
+        DesiredSize = _isVisible ? MeasureCore(available) : Size.Zero;
+        // Where it goes in its slot depends on what it asked for, and where its children go on what they did: arrange
+        // again, even in the same slot.
+        _dirty |= Dirty.Arrange;
+    }
+
+    private Size MeasureCore(Size available)
+    {
+        var margin = _margin;
+        var outer = available.Deflate(margin);
+        Limits(_width, _minWidth, _maxWidth, out var minWidth, out var maxWidth);
+        Limits(_height, _minHeight, _maxHeight, out var minHeight, out var maxHeight);
+        var chrome = Chrome;
+        var constraint = new Size(Clamp(outer.Width, minWidth, maxWidth), Clamp(outer.Height, minHeight, maxHeight));
+        var content = MeasureContent(constraint.Deflate(chrome));
+        var width = Clamp(content.Width + chrome.Horizontal, minWidth, maxWidth) + margin.Horizontal;
+        var height = Clamp(content.Height + chrome.Vertical, minHeight, maxHeight) + margin.Vertical;
+        // Never more than offered: what doesn't fit overflows the slot it gets.
+        return new Size(MathF.Min(width, available.Width), MathF.Min(height, available.Height));
+    }
+
+    private Size MeasureContent(Size available)
+    {
+        if (_measureReaction is null)
+        {
+            using (Enter()) _measureReaction = new Reaction(InvalidateMeasure);
+            _runMeasure = RunMeasure;
+        }
+        _measureInput = available;
+        _measureReaction.Run(_runMeasure!);
+        var size = _measureOutput;
+        return new Size(float.IsFinite(size.Width) ? MathF.Max(0, size.Width) : 0, float.IsFinite(size.Height) ? MathF.Max(0, size.Height) : 0);
+    }
+
+    private void RunMeasure() => _measureOutput = MeasureOverride(_measureInput);
+
+    /// <summary>
+    /// The size the content needs within <paramref name="available"/> (inside padding and border; infinite along an
+    /// axis where the parent sets no limit). Measure the children here. The default measures each child with the
+    /// whole space and asks for the largest, as for children drawn over one another.
+    /// </summary>
+    protected virtual Size MeasureOverride(Size available)
+    {
+        var width = 0f;
+        var height = 0f;
+        for (var i = 0; i < _childCount; i++)
+        {
+            var child = _children[i];
+            child.Measure(available);
+            width = MathF.Max(width, child.DesiredSize.Width);
+            height = MathF.Max(height, child.DesiredSize.Height);
+        }
+        return new Size(width, height);
+    }
+
+    /// <summary>
+    /// Places the element in <paramref name="slot"/> (in the parent's coordinates) by its alignment and size, then
+    /// lets <see cref="ArrangeOverride"/> place the children. Does nothing if neither the element nor the slot changed.
+    /// </summary>
+    public void Arrange(Rect slot)
+    {
+        if (!float.IsFinite(slot.X) || !float.IsFinite(slot.Y) || float.IsNaN(slot.Width) || float.IsNaN(slot.Height))
+        {
+            throw new ArgumentException("The slot must have a finite position and a size that isn't NaN.", nameof(slot));
+        }
+        if ((_dirty & Dirty.Measure) != 0) Measure(_hasMeasured ? _lastAvailable : slot.Size);
+        if ((_dirty & Dirty.Arrange) == 0 && slot == _lastSlot) return;
+        _lastSlot = slot;
+        _dirty &= ~Dirty.Arrange;
+        if (!_isVisible)
+        {
+            SetBounds(new Rect(slot.X, slot.Y, 0, 0));
+            return;
+        }
+        var inner = Deflate(slot, _margin);
+        Limits(_width, _minWidth, _maxWidth, out var minWidth, out var maxWidth);
+        Limits(_height, _minHeight, _maxHeight, out var minHeight, out var maxHeight);
+        var desired = DesiredSize.Deflate(_margin);
+        var width = Clamp(Extent(_horizontalAlignment, _width, inner.Width, desired.Width), minWidth, maxWidth);
+        var height = Clamp(Extent(_verticalAlignment, _height, inner.Height, desired.Height), minHeight, maxHeight);
+        var x = inner.X + Offset(_horizontalAlignment, inner.Width, width);
+        var y = inner.Y + Offset(_verticalAlignment, inner.Height, height);
+        SetBounds(new Rect(x, y, width, height));
+        ArrangeOverride(ContentBounds);
+    }
+
+    /// <summary>
+    /// Places the children within <paramref name="content"/> (the area inside padding and border, in the element's
+    /// coordinates). The default gives each child the whole area.
+    /// </summary>
+    protected virtual void ArrangeOverride(Rect content)
+    {
+        for (var i = 0; i < _childCount; i++) _children[i].Arrange(content);
+    }
+
+    private void SetBounds(Rect bounds)
+    {
+        if (bounds == Bounds) return;
+        // What the element draws depends on its size, not on where it is.
+        if (bounds.Size != Bounds.Size) _dirty |= Dirty.Render;
+        Bounds = bounds;
+    }
+
+    private static float Extent(Alignment alignment, float fixedLength, float slot, float desired) =>
+        alignment == Alignment.Stretch && float.IsNaN(fixedLength) && float.IsFinite(slot) ? slot : MathF.Min(desired, slot);
+
+    private static float Offset(Alignment alignment, float slot, float length) => alignment switch
+    {
+        Alignment.Start => 0,
+        Alignment.End => slot - length,
+        // Stretched to a different length (fixed, or limited): centered.
+        _ => (slot - length) / 2,
+    };
+
+    private static Rect Deflate(Rect rect, Thickness thickness) =>
+        new(rect.X + thickness.Left, rect.Y + thickness.Top, MathF.Max(0, rect.Width - thickness.Horizontal), MathF.Max(0, rect.Height - thickness.Vertical));
+
+    private static void Limits(float fixedLength, float min, float max, out float low, out float high)
+    {
+        low = min;
+        high = MathF.Max(min, max);
+        if (!float.IsNaN(fixedLength)) low = high = Clamp(fixedLength, low, high);
+    }
+
+    private static float Clamp(float value, float min, float max) => MathF.Max(min, MathF.Min(value, max));
+
+    private static float CheckLength(float value, bool allowNaN)
+    {
+        if (float.IsNaN(value) ? !allowNaN : value < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "Lengths are zero or more" + (allowNaN ? ", or NaN for none." : "."));
+        }
+        return value;
+    }
+
+    // ---- Invalidation ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Measures the element (and so its ancestors) again in the next frame: call it when what it asks for may change.
+    /// Reactive values read while measuring do this on their own.
+    /// </summary>
+    public void InvalidateMeasure()
+    {
+        for (var element = this; element is not null; element = element.Parent)
+        {
+            if ((element._dirty & Dirty.Measure) != 0) return;
+            element._dirty |= Dirty.Measure | Dirty.Arrange;
+            if (element.Parent is null) element.Window?.RequestFrame();
+        }
+    }
+
+    /// <summary>Arranges the element's children again in the next frame, keeping what it asked for.</summary>
+    public void InvalidateArrange()
+    {
+        for (var element = this; element is not null; element = element.Parent)
+        {
+            if ((element._dirty & Dirty.Arrange) != 0) return;
+            element._dirty |= Dirty.Arrange;
+            if (element.Parent is null) element.Window?.RequestFrame();
+        }
+    }
+
+    /// <summary>
+    /// Draws the element again in the next frame: call it when its appearance changes. Reactive values read while
+    /// drawing do this on their own.
+    /// </summary>
+    public void InvalidateVisual()
+    {
+        if ((_dirty & Dirty.Render) != 0) return;
+        _dirty |= Dirty.Render;
+        Window?.RequestFrame();
+    }
+
+    private void InvalidateComposition()
+    {
+        _dirty |= Dirty.Composition;
+        Window?.RequestFrame();
+    }
+
+    private void InvalidateVisualTree()
+    {
+        InvalidateVisual();
+        for (var i = 0; i < _childCount; i++) _children[i].InvalidateVisualTree();
+    }
+
+    internal void InvalidateTheme()
+    {
+        InvalidateMeasure();
+        InvalidateVisual();
+        for (var i = 0; i < _childCount; i++) _children[i].InvalidateTheme();
+    }
+
+    // ---- Drawing ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Draws the element's own content, in its own coordinates, over its background and under its border and its
+    /// children. Called when the element was invalidated or resized; the drawing is kept until then.
+    /// </summary>
+    protected virtual void OnRender(DrawingContext context)
+    {
+    }
+
+    /// <summary>How many times the element has been drawn; it changes whenever its display list does.</summary>
+    internal int RenderVersion { get; private set; }
+
+    /// <summary>What the composition knew of the element in the last frame (see <see cref="Window"/>).</summary>
+    internal CompositionState Composition;
+
+    /// <summary>The element's display list, recorded with <paramref name="recorder"/> if it was invalidated.</summary>
+    internal DisplayList Render(DrawingContext recorder)
+    {
+        if ((_dirty & Dirty.Render) == 0 && _display is not null) return _display;
+        _dirty &= ~Dirty.Render;
+        recorder.Reset();
+        var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
+        if (_background is { } background) recorder.FillRectangle(bounds, background, _cornerRadius);
+        if (_renderReaction is null)
+        {
+            using (Enter()) _renderReaction = new Reaction(InvalidateVisual);
+            _runRender = RunRender;
+        }
+        _recorder = recorder;
+        try
+        {
+            _renderReaction.Run(_runRender!);
+        }
+        finally
+        {
+            _recorder = null;
+        }
+        if (_borderBrush is { } border && _borderWidth > 0) recorder.DrawBorder(bounds, _borderWidth, border, _cornerRadius);
+        _display = recorder.FinishDisplayList();
+        RenderVersion++;
+        return _display;
+    }
+
+    private void RunRender() => OnRender(_recorder!);
+
+    /// <summary>Whether a change to clipping or opacity awaits the next composition; clears it.</summary>
+    internal bool TakeCompositionChange()
+    {
+        var changed = (_dirty & Dirty.Composition) != 0;
+        _dirty &= ~Dirty.Composition;
+        return changed;
+    }
+
+    // ---- Bindings --------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Calls <paramref name="apply"/> with what <paramref name="value"/> returns, now and whenever the reactive
+    /// values it reads change, for as long as the element lives.
+    /// </summary>
+    public void Bind<T>(Func<T> value, Action<T> apply)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(apply);
+        using (Enter()) _ = new Effect(() => apply(value()));
+    }
+
+    /// <param name="redraw">Whether the element's drawing depends on the value even at the same size (padding and border do).</param>
+    private void SetMeasured<T>(ref T field, T value, bool redraw = false)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        InvalidateMeasure();
+        if (redraw) InvalidateVisual();
+    }
+}
+
+/// <summary>Where and how an element was drawn in the last frame, for working out what changed (damage).</summary>
+internal struct CompositionState
+{
+    /// <summary>The frame the element was last drawn in.</summary>
+    public int Frame;
+
+    public int RenderVersion;
+
+    /// <summary>The element's top-left corner in the window.</summary>
+    public float X;
+
+    public float Y;
+
+    /// <summary>The clip in force, in window coordinates.</summary>
+    public Rect Clip;
+
+    /// <summary>The product of the opacities of the element and its ancestors.</summary>
+    public float Opacity;
+
+    /// <summary>
+    /// Whether the element joined the tree (or moved within it) since: its place in the drawing order changed.
+    /// Inserting or removing other elements doesn't change the order of the rest relative to each other, so only
+    /// what moved needs composing again.
+    /// </summary>
+    public bool Moved;
+
+    /// <summary>What the element's own display list covered, in the window, within the clip.</summary>
+    public Rect Painted;
+
+    /// <summary>What the element and its subtree covered, in the window.</summary>
+    public Rect SubtreePainted;
+
+    /// <summary>Whether the element's opacity group was drawn through an offscreen layer.</summary>
+    public bool Layered;
+
+    /// <summary>The element's bounds in the window.</summary>
+    public Rect Area;
+}

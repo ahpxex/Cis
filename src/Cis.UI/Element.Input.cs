@@ -1,0 +1,151 @@
+using Cis.Reactive;
+
+namespace Cis.UI;
+
+public abstract partial class Element
+{
+    private InteractionStates _states;
+    private Signal<InteractionStates>? _statesSignal;
+    private bool _focusable;
+    private bool _isHitTestVisible = true;
+
+    /// <summary>How many pointers hover over the element or one of its descendants.</summary>
+    internal int HoverCount;
+
+    /// <summary>Whether a pointer is over the element or one of its descendants.</summary>
+    /// <remarks>Reactive: reading it while drawing redraws the element when it changes.</remarks>
+    public bool IsPointerOver => (States & InteractionStates.PointerOver) != 0;
+
+    /// <summary>Whether the element has keyboard focus (and its window has the platform's).</summary>
+    /// <remarks>Reactive, like <see cref="IsPointerOver"/>.</remarks>
+    public bool IsFocused => (States & InteractionStates.Focused) != 0;
+
+    /// <summary>
+    /// Whether the element has focus that the user should see: it was given with the keyboard (Tab) rather than by a
+    /// click. Draw a focus ring when this is set.
+    /// </summary>
+    /// <remarks>Reactive, like <see cref="IsPointerOver"/>.</remarks>
+    public bool IsFocusVisible => (States & InteractionStates.FocusVisible) != 0;
+
+    private InteractionStates States
+    {
+        get
+        {
+            // The signal only exists once something tracks these states.
+            if (_statesSignal is null && Reactive.Reactive.IsTracking) _statesSignal = new Signal<InteractionStates>(_states);
+            return _statesSignal?.Value ?? _states;
+        }
+    }
+
+    internal void SetState(InteractionStates state, bool on)
+    {
+        var states = on ? _states | state : _states & ~state;
+        if (states == _states) return;
+        _states = states;
+        _statesSignal?.Set(states);
+    }
+
+    /// <summary>Whether the element can take keyboard focus (by a click or by Tab).</summary>
+    public bool Focusable
+    {
+        get => _focusable;
+        set
+        {
+            if (_focusable == value) return;
+            _focusable = value;
+            if (!value) Window?.OnFocusLost(this);
+        }
+    }
+
+    /// <summary>
+    /// Whether the pointer can hit the element and its subtree. When false, pointers fall through to what is under
+    /// it.
+    /// </summary>
+    public bool IsHitTestVisible
+    {
+        get => _isHitTestVisible;
+        set => _isHitTestVisible = value;
+    }
+
+    /// <summary>Gives the element keyboard focus, if it is focusable, shown, enabled and in a window.</summary>
+    /// <returns>Whether it has focus now.</returns>
+    public bool Focus() => Window?.Focus(this) ?? false;
+
+    /// <summary>
+    /// Whether a pointer at <paramref name="point"/> (in the element's coordinates, within its bounds) hits the element
+    /// itself rather than passing through to what is under it. Children are tested first. The default hits where the
+    /// element has a background or someone handles its pointer events.
+    /// </summary>
+    protected internal virtual bool HitTestCore(Point point) =>
+        _background is not null || PointerDown is not null || PointerMove is not null || PointerUp is not null;
+
+    /// <summary>A pointer went down on the element or a descendant (bubbling up from the element hit).</summary>
+    public event Action<PointerEventArgs>? PointerDown;
+
+    /// <summary>A pointer moved over the element or a descendant, or anywhere while the element holds its capture.</summary>
+    public event Action<PointerEventArgs>? PointerMove;
+
+    /// <summary>A pointer went up over the element or a descendant, or anywhere while the element holds its capture.</summary>
+    public event Action<PointerEventArgs>? PointerUp;
+
+    /// <summary>A key went down while the element or a descendant has focus.</summary>
+    public event Action<KeyEventArgs>? KeyDown;
+
+    /// <summary>A key went up while the element or a descendant has focus.</summary>
+    public event Action<KeyEventArgs>? KeyUp;
+
+    /// <summary>The user scrolled over the element or a descendant.</summary>
+    public event Action<ScrollEventArgs>? Scroll;
+
+    /// <summary>
+    /// A pointer went down on the element or a descendant. The pointer is captured by the element hit: until it goes
+    /// up, its events go there, wherever it moves. Take the capture with <see cref="PointerEventArgs.Capture"/>.
+    /// </summary>
+    protected internal virtual void OnPointerDown(PointerEventArgs e) => PointerDown?.Invoke(e);
+
+    protected internal virtual void OnPointerMove(PointerEventArgs e) => PointerMove?.Invoke(e);
+
+    protected internal virtual void OnPointerUp(PointerEventArgs e) => PointerUp?.Invoke(e);
+
+    /// <summary>
+    /// The element lost the capture of a pointer without it going up: the system took the pointer away, another
+    /// element took the capture, or the element was hidden, disabled or removed. Forget the pointer without acting as
+    /// if it went up. Only the element holding the capture is told; the event doesn't bubble.
+    /// </summary>
+    protected internal virtual void OnPointerCancel(PointerEventArgs e)
+    {
+    }
+
+    protected internal virtual void OnKeyDown(KeyEventArgs e) => KeyDown?.Invoke(e);
+
+    protected internal virtual void OnKeyUp(KeyEventArgs e) => KeyUp?.Invoke(e);
+
+    protected internal virtual void OnScroll(ScrollEventArgs e) => Scroll?.Invoke(e);
+
+    protected internal virtual void OnGesture(GestureEventArgs e)
+    {
+    }
+
+    /// <summary>The element got keyboard focus (or its window got the platform's back while it had it).</summary>
+    protected internal virtual void OnGotFocus()
+    {
+    }
+
+    /// <summary>
+    /// The element lost keyboard focus (or its window lost the platform's). Keys held down won't send their key ups:
+    /// treat them as released.
+    /// </summary>
+    protected internal virtual void OnLostFocus()
+    {
+    }
+}
+
+/// <summary>States of an element that input changes and that it may draw.</summary>
+[Flags]
+internal enum InteractionStates : byte
+{
+    None = 0,
+    PointerOver = 1 << 0,
+    Focused = 1 << 1,
+    FocusVisible = 1 << 2,
+}

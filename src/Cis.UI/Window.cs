@@ -1,0 +1,434 @@
+using System.Numerics;
+using Cis.Graphics;
+using Cis.Platform;
+using Cis.Text;
+
+namespace Cis.UI;
+
+/// <summary>
+/// Hosts an element tree in a platform view (a window on desktop, the app's screen on mobile): it lays the tree out,
+/// draws it, and routes the view's input to it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Frames are produced only when something changed: invalidating an element (or a reactive value it read while
+/// measuring or drawing) asks for one, and an idle window costs nothing. A frame runs <see cref="Rendering"/>, then
+/// measures and arranges what was invalidated, records the display lists of the elements whose appearance changed,
+/// and composes the frame from every visible element's list. It reports as damage only what changed on screen:
+/// what an element drew before and draws now, where its list, position, clip, opacity or place in the drawing order
+/// changed, and where an element stopped being drawn.
+/// </para>
+/// <para>
+/// The content is laid out inside the view's safe area and above an on-screen keyboard; the theme's background fills
+/// the whole view.
+/// </para>
+/// </remarks>
+public partial class Window : IViewHandler
+{
+    /// <summary>How many times one frame lays the tree out while layout keeps invalidating it, before drawing it as it is.</summary>
+    private const int MaxLayoutPasses = 8;
+
+    private readonly DrawingContext _recorder = new();
+    private readonly DrawingContext _composer = new();
+    private Element? _content;
+    private Theme _theme = Theme.Light;
+    private IPlatformView? _view;
+    private FontLibrary? _fonts;
+    private ViewMetrics _metrics;
+
+    private FramePhase _phase;
+    private bool _frameRequested;
+    private bool _nextFrameRequested;
+
+    private int _frame = 1;
+    private bool _fullDamage = true;
+    private Rect _damage;
+    private Color _lastBackground;
+    private Element[] _drawn = new Element[64];
+    private int _drawnCount;
+    private Element[] _drawnBefore = new Element[64];
+    private int _drawnBeforeCount;
+
+    public Window()
+    {
+    }
+
+    public Window(Element content)
+    {
+        Content = content;
+    }
+
+    private enum FramePhase : byte
+    {
+        None,
+        Rendering,
+        Layout,
+        Composition,
+    }
+
+    /// <summary>The title of the window, given to the platform when it opens.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>The size of the window's content in logical units, asked of the platform when it opens.</summary>
+    public Size InitialSize { get; set; } = new(800, 600);
+
+    /// <summary>The root of the window's element tree.</summary>
+    /// <exception cref="InvalidOperationException">The element is already in a tree.</exception>
+    public Element? Content
+    {
+        get => _content;
+        set
+        {
+            if (ReferenceEquals(value, _content)) return;
+            if (value is not null)
+            {
+                ObjectDisposedException.ThrowIf(value.IsDisposed, value);
+                if (value.Parent is not null || value.Window is not null)
+                {
+                    throw new InvalidOperationException("The element is already in a tree; remove it from there first.");
+                }
+            }
+            var old = _content;
+            if (old is not null)
+            {
+                old.Detach();
+                _content = null;
+            }
+            _content = value;
+            value?.Attach(this);
+            RequestFrame();
+        }
+    }
+
+    /// <summary>The theme of the window's elements, unless they are given their own.</summary>
+    public Theme Theme
+    {
+        get => _theme;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_theme, value)) return;
+            _theme = value;
+            _content?.InvalidateTheme();
+            RequestFrame();
+        }
+    }
+
+    /// <summary>The platform view the window is shown in, while it is open.</summary>
+    public IPlatformView? View => _view;
+
+    /// <summary>Whether the window is open (between <see cref="Open(IPlatform, FontLibrary)"/> and its closing).</summary>
+    public bool IsOpen => _view is not null;
+
+    /// <summary>The view's size, scale and insets, as last reported.</summary>
+    public ViewMetrics Metrics => _metrics;
+
+    /// <summary>The fonts the window's text is set in.</summary>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public FontLibrary Fonts => _fonts ?? throw new InvalidOperationException("The window isn't open, so it has no fonts.");
+
+    /// <summary>Whether the view can be seen (it isn't covered, minimized or on a sleeping display).</summary>
+    public bool IsShown { get; private set; } = true;
+
+    /// <summary>
+    /// Raised at the start of every frame, before layout, with the frame's timing: advance animations here, and call
+    /// <see cref="RequestFrame"/> to have another frame after this one.
+    /// </summary>
+    public event Action<FrameTiming>? Rendering;
+
+    /// <summary>Raised when the view is gone: the window closed (its content was disposed).</summary>
+    public event Action? Closed;
+
+    /// <summary>Raised when the user asks to close the window; set the argument's <c>Cancel</c> to keep it open.</summary>
+    public event Action<CloseRequest>? Closing;
+
+    /// <summary>Opens the window in a view of <paramref name="application"/>'s platform, setting its text in the application's fonts.</summary>
+    public void Open(Application application)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        Open(application.Platform, application.Fonts);
+    }
+
+    /// <summary>Opens the window in a new view of <paramref name="platform"/>, setting its text in <paramref name="fonts"/>.</summary>
+    /// <exception cref="InvalidOperationException">The window is already open.</exception>
+    public void Open(IPlatform platform, FontLibrary fonts)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        ArgumentNullException.ThrowIfNull(fonts);
+        if (_view is not null) throw new InvalidOperationException("The window is already open.");
+        _fonts = fonts;
+        Clipboard = platform.Clipboard;
+        _fullDamage = true;
+        // The view requests its first frame itself.
+        _frameRequested = true;
+        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize }, this);
+        _metrics = _view.Metrics;
+        _content?.InvalidateMeasure();
+    }
+
+    /// <summary>The platform's clipboard, while the window is open.</summary>
+    public IClipboard? Clipboard { get; private set; }
+
+    /// <summary>Closes the window without asking (<see cref="Closing"/> isn't raised).</summary>
+    public void Close() => _view?.Dispose();
+
+    /// <summary>
+    /// Asks for a frame. Invalidating an element does this; call it directly to keep an animation going from
+    /// <see cref="Rendering"/>. Requests coalesce.
+    /// </summary>
+    public void RequestFrame()
+    {
+        switch (_phase)
+        {
+            case FramePhase.None:
+                if (_frameRequested || _view is null) return;
+                _frameRequested = true;
+                _view.RequestFrame();
+                return;
+            case FramePhase.Layout:
+                // The frame lays out until nothing is left to do.
+                return;
+            default:
+                _nextFrameRequested = true;
+                return;
+        }
+    }
+
+    /// <summary>Whether the user may close the window (the close button, a shortcut); raises <see cref="Closing"/>.</summary>
+    protected virtual bool OnCloseRequested()
+    {
+        if (Closing is not { } closing) return true;
+        var request = new CloseRequest();
+        closing(request);
+        return !request.Cancel;
+    }
+
+    // ---- Platform view events ------------------------------------------------------------------------------
+
+    void IViewHandler.OnMetricsChanged(in ViewMetrics metrics)
+    {
+        if (metrics.Size != _metrics.Size || metrics.Scale != _metrics.Scale) _fullDamage = true;
+        _metrics = metrics;
+        // The platform requests a frame itself; the content gets a new size to measure in, or new insets.
+        _content?.InvalidateArrange();
+    }
+
+    void IViewHandler.OnVisibilityChanged(bool visible) => IsShown = visible;
+
+    bool IViewHandler.OnCloseRequested() => OnCloseRequested();
+
+    void IViewHandler.OnClosed()
+    {
+        _view = null;
+        _phase = FramePhase.None;
+        ResetInput();
+        var content = _content;
+        Content = null;
+        content?.Dispose();
+        for (var i = 0; i < _drawnBeforeCount; i++) _drawnBefore[i] = null!;
+        _drawnBeforeCount = 0;
+        Closed?.Invoke();
+    }
+
+    // ---- Frames ----------------------------------------------------------------------------------------------
+
+    Rect? IViewHandler.OnFrame(Scene target, in FrameTiming timing)
+    {
+        _frameRequested = false;
+        _nextFrameRequested = false;
+        try
+        {
+            if (Rendering is not null)
+            {
+                _phase = FramePhase.Rendering;
+                Reactive.Reactive.Batch((this, timing), static state => state.Item1.Rendering?.Invoke(state.timing));
+            }
+            _phase = FramePhase.Layout;
+            UpdateLayout();
+            _phase = FramePhase.Composition;
+            return Compose(target);
+        }
+        finally
+        {
+            _phase = FramePhase.None;
+            if (_nextFrameRequested && _view is not null)
+            {
+                _frameRequested = true;
+                _view.RequestFrame();
+            }
+        }
+    }
+
+    /// <summary>The area the content is laid out in: the view inside its safe area and above an on-screen keyboard.</summary>
+    public Rect ContentArea
+    {
+        get
+        {
+            var safe = _metrics.SafeArea;
+            var keyboard = _metrics.Keyboard;
+            var insets = new Thickness(
+                MathF.Max(safe.Left, keyboard.Left), MathF.Max(safe.Top, keyboard.Top),
+                MathF.Max(safe.Right, keyboard.Right), MathF.Max(safe.Bottom, keyboard.Bottom));
+            return new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height).Deflate(insets);
+        }
+    }
+
+    private void UpdateLayout()
+    {
+        if (_content is not { } content) return;
+        var area = ContentArea;
+        for (var pass = 0; pass < MaxLayoutPasses; pass++)
+        {
+            content.Measure(area.Size);
+            content.Arrange(area);
+            if (!content.IsLayoutDirty) return;
+        }
+        // Layout keeps invalidating itself: show it as it is, and carry on in the next frame.
+        _nextFrameRequested = true;
+    }
+
+    private Rect? Compose(Scene target)
+    {
+        _frame++;
+        _damage = Rect.Empty;
+        (_drawn, _drawnBefore) = (_drawnBefore, _drawn);
+        (_drawnCount, _drawnBeforeCount) = (0, _drawnCount);
+
+        var background = _theme.Background;
+        if (background != _lastBackground) _fullDamage = true;
+        _lastBackground = background;
+        if (_content is { } content)
+        {
+            var view = new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height);
+            _ = ComposeElement(content, 0, 0, view, 1);
+        }
+        // What was drawn before and isn't now (removed, hidden, scrolled out of a clip) leaves its pixels to repaint.
+        for (var i = 0; i < _drawnBeforeCount; i++)
+        {
+            var element = _drawnBefore[i];
+            _drawnBefore[i] = null!;
+            if (element.Composition.Frame == _frame) continue;
+            _damage = _damage.Union(element.Composition.Painted);
+            element.Composition = default;
+        }
+        _drawnBeforeCount = 0;
+        _composer.FinishScene(target, background);
+
+        if (_fullDamage)
+        {
+            _fullDamage = false;
+            return null;
+        }
+        return _damage;
+    }
+
+    /// <summary>
+    /// The device pixels <paramref name="rect"/> may touch inside <paramref name="clip"/>, in logical units. Edges are
+    /// antialiased, so content and a clip that only meet inside a pixel both still reach it: snapping each out to whole
+    /// pixels before intersecting keeps that pixel.
+    /// </summary>
+    private Rect Covered(Rect rect, Rect clip)
+    {
+        var scale = _metrics.Scale;
+        return rect.SnapOut(scale).Intersect(clip.SnapOut(scale));
+    }
+
+    /// <returns>What the element and its subtree painted, in the window.</returns>
+    private Rect ComposeElement(Element element, float parentX, float parentY, Rect clip, float opacity)
+    {
+        if (!element.IsVisible || element.Opacity <= 0) return Rect.Empty;
+        var bounds = element.Bounds;
+        var x = parentX + bounds.X;
+        var y = parentY + bounds.Y;
+        var area = new Rect(x, y, bounds.Width, bounds.Height);
+        var clips = element.ClipToBounds;
+        // A clipped element out of view draws nothing, and nor do its children.
+        if (clips && !area.Intersects(clip)) return Rect.Empty;
+
+        var list = element.Render(_recorder);
+        var painted = list.PrimitiveCount == 0 ? Rect.Empty : Covered(list.Bounds.Offset(x, y), clip);
+        var effectiveOpacity = opacity * element.Opacity;
+        ref var state = ref element.Composition;
+        var compositionChanged = element.TakeCompositionChange();
+        var drawnBefore = state.Frame == _frame - 1;
+        var (layeredBefore, subtreeBefore) = (state.Layered, state.SubtreePainted);
+        if (drawnBefore)
+        {
+            // Clipping or opacity of the subtree changed: everything it covered, before and now.
+            if (compositionChanged) _damage = _damage.Union(Covered(state.Area, state.Clip)).Union(Covered(area, clip));
+            if (state.Moved || state.RenderVersion != element.RenderVersion || state.X != x || state.Y != y ||
+                state.Clip != clip || state.Opacity != effectiveOpacity)
+            {
+                _damage = _damage.Union(state.Painted).Union(painted);
+            }
+        }
+        else
+        {
+            _damage = _damage.Union(painted);
+        }
+        state = new CompositionState
+        {
+            Frame = _frame,
+            RenderVersion = element.RenderVersion,
+            X = x,
+            Y = y,
+            Clip = clip,
+            Opacity = effectiveOpacity,
+            Painted = painted,
+            Area = area,
+        };
+        if (_drawnCount == _drawn.Length) Array.Resize(ref _drawn, _drawn.Length * 2);
+        _drawn[_drawnCount++] = element;
+
+        var group = element.Opacity < 1;
+        if (group) _composer.PushOpacity(element.Opacity);
+        _composer.DrawDisplayList(list, Matrix3x2.CreateTranslation(x, y));
+        var subtree = painted;
+        var children = element.Children;
+        if (children.Length > 0)
+        {
+            var childClip = clip;
+            if (clips)
+            {
+                _composer.PushClip(area, element.CornerRadius);
+                childClip = clip.Intersect(area);
+            }
+            foreach (var child in children) subtree = subtree.Union(ComposeElement(child, x, y, childClip, effectiveOpacity));
+            if (clips) _composer.PopClip();
+        }
+        var layered = group && _composer.PopOpacity();
+        // A group drawn through a layer and one faded primitive by primitive agree only to within rounding: when what
+        // it holds switches it from one to the other, all of it is drawn anew.
+        if (drawnBefore && layered != layeredBefore) _damage = _damage.Union(subtreeBefore).Union(subtree);
+        state.Layered = layered;
+        state.SubtreePainted = subtree;
+        return subtree;
+    }
+
+    // ---- Tree changes ----------------------------------------------------------------------------------------
+
+    /// <summary><paramref name="element"/> and its subtree are leaving the tree.</summary>
+    internal void OnDetaching(Element element)
+    {
+        ReleaseInput(element);
+        if (element == _content) _content = null;
+    }
+
+    /// <summary>The content was disposed: it leaves the window.</summary>
+    internal void OnContentDisposed(Element element)
+    {
+        if (element == _content) Content = null;
+    }
+
+    /// <summary><paramref name="element"/> was enabled or disabled.</summary>
+    internal void OnEnabledChanged(Element element)
+    {
+        if (!element.IsEnabled) OnDisabled(element);
+    }
+}
+
+/// <summary>A request to close a window: set <see cref="Cancel"/> to keep it open.</summary>
+public sealed class CloseRequest
+{
+    public bool Cancel { get; set; }
+}

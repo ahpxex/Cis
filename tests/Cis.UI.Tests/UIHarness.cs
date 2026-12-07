@@ -1,0 +1,172 @@
+using Cis.Graphics;
+using Cis.Platform;
+using Cis.Platform.Headless;
+using Cis.Text;
+
+namespace Cis.UI.Tests;
+
+/// <summary>
+/// A window on the headless platform, with every frame's damage checked against a full redraw, and the input a user
+/// would give it.
+/// </summary>
+internal sealed class UIHarness : IDisposable
+{
+    public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null)
+    {
+        Platform = new HeadlessPlatform((options ?? new HeadlessOptions()) with { CheckDamage = true });
+        Fonts = new FontLibrary(new SystemFontSource(Platform.Fonts));
+        Window = new Window { InitialSize = size ?? new Size(200, 150) };
+        if (content is not null) Window.Content = content;
+        Window.Open(Platform, Fonts);
+        View = Platform.Views[^1];
+        View.SetFocus(true);
+    }
+
+    public HeadlessPlatform Platform { get; }
+
+    public FontLibrary Fonts { get; }
+
+    public Window Window { get; }
+
+    public HeadlessView View { get; }
+
+    /// <summary>Produces frames until none is requested; returns how many there were.</summary>
+    public int Frames()
+    {
+        var count = 0;
+        while (Platform.RenderFrames() > 0)
+        {
+            if (++count > 20) throw new InvalidOperationException("The window kept asking for frames.");
+        }
+        return count;
+    }
+
+    public void Pointer(PointerEventKind kind, float x, float y, PointerButtons buttons = PointerButtons.None,
+        PointerButtons changed = PointerButtons.None, long id = 1, PointerType type = PointerType.Mouse) =>
+        View.SendPointer(new PointerEvent(kind, type, id, new Point(x, y), buttons, changed, KeyModifiers.None, 0.5f, Platform.Time));
+
+    public void Move(float x, float y, long id = 1, PointerType type = PointerType.Mouse, PointerButtons buttons = PointerButtons.None) =>
+        Pointer(PointerEventKind.Move, x, y, buttons, PointerButtons.None, id, type);
+
+    public void Down(float x, float y, long id = 1, PointerType type = PointerType.Mouse) =>
+        Pointer(PointerEventKind.Down, x, y, PointerButtons.Primary, PointerButtons.Primary, id, type);
+
+    public void Up(float x, float y, long id = 1, PointerType type = PointerType.Mouse) =>
+        Pointer(PointerEventKind.Up, x, y, PointerButtons.None, PointerButtons.Primary, id, type);
+
+    public void Click(float x, float y)
+    {
+        Down(x, y);
+        Up(x, y);
+    }
+
+    /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>
+    public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        var used = View.SendKey(new KeyEvent(KeyEventKind.Down, key, key, modifiers, false, Platform.Time));
+        View.SendKey(new KeyEvent(KeyEventKind.Up, key, key, modifiers, false, Platform.Time));
+        return used;
+    }
+
+    public void Dispose()
+    {
+        if (!View.IsClosed) View.Dispose();
+    }
+}
+
+/// <summary>An element for tests: a size to ask for, a fill to draw, children anyone can add, and counters of its work.</summary>
+internal sealed class TestBox : Element
+{
+    private Size _size;
+    private Color? _fill;
+
+    public TestBox(float width = 0, float height = 0, Color? fill = null)
+    {
+        _size = new Size(width, height);
+        _fill = fill;
+    }
+
+    public Size ContentSize
+    {
+        get => _size;
+        set
+        {
+            _size = value;
+            InvalidateMeasure();
+        }
+    }
+
+    public Color? Fill
+    {
+        get => _fill;
+        set
+        {
+            _fill = value;
+            InvalidateVisual();
+        }
+    }
+
+    public int Measures { get; private set; }
+
+    public int Renders { get; private set; }
+
+    /// <summary>Called while measuring, inside the measure's tracking: read signals here to measure with them.</summary>
+    public Func<Size>? MeasureWith { get; set; }
+
+    /// <summary>Called while drawing, inside the drawing's tracking.</summary>
+    public Action<DrawingContext>? RenderWith { get; set; }
+
+    public new void AddChild(Element child) => base.AddChild(child);
+
+    public new void InsertChild(int index, Element child) => base.InsertChild(index, child);
+
+    public new void RemoveChildAt(int index) => base.RemoveChildAt(index);
+
+    public new bool RemoveChild(Element child) => base.RemoveChild(child);
+
+    /// <summary>
+    /// Records the element's input in <paramref name="log"/> as "name event", for every event and hook; listening to
+    /// pointer events makes the element hit-testable.
+    /// </summary>
+    public TestBox Listen(List<string> log, string name, bool handle = false)
+    {
+        _log = log;
+        _name = name;
+        PointerDown += e => Record(e, "down", handle);
+        PointerMove += e => Record(e, "move", handle);
+        PointerUp += e => Record(e, "up", handle);
+        KeyDown += e => Record(e, $"key {e.Key}", handle);
+        Scroll += e => Record(e, "scroll", handle);
+        return this;
+    }
+
+    private List<string>? _log;
+    private string _name = "";
+
+    private void Record(RoutedEventArgs e, string what, bool handle)
+    {
+        _log!.Add($"{_name} {what}");
+        e.Handled = handle;
+    }
+
+    protected internal override void OnPointerCancel(PointerEventArgs e) => _log?.Add($"{_name} cancel");
+
+    protected internal override void OnGotFocus() => _log?.Add($"{_name} got focus");
+
+    protected internal override void OnLostFocus() => _log?.Add($"{_name} lost focus");
+
+    protected override Size MeasureOverride(Size available)
+    {
+        Measures++;
+        var children = base.MeasureOverride(available);
+        var own = MeasureWith?.Invoke() ?? _size;
+        return Size.Max(children, own);
+    }
+
+    protected override void OnRender(DrawingContext context)
+    {
+        Renders++;
+        if (_fill is { } fill) context.FillRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), fill);
+        RenderWith?.Invoke(context);
+    }
+}

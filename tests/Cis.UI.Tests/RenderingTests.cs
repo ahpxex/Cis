@@ -1,0 +1,285 @@
+using Cis.Platform.Headless;
+
+namespace Cis.UI.Tests;
+
+/// <summary>
+/// What a window draws and the damage it reports. Every frame here is also drawn in full by the harness, which fails
+/// the test when the damaged redraw differs anywhere.
+/// </summary>
+public class RenderingTests
+{
+    private static Rect? Damage(UIHarness ui)
+    {
+        Assert.Equal(1, ui.Frames());
+        return ui.View.LastDamage;
+    }
+
+    [Fact]
+    public void The_first_frame_a_resize_and_a_new_theme_redraw_everything()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        Assert.Equal(1, ui.Frames());
+        Assert.Null(ui.View.LastDamage);
+        ui.View.Resize(new Size(220, 150));
+        Assert.Null(Damage(ui));
+        ui.Window.Theme = Theme.Dark;
+        Assert.Null(Damage(ui));
+    }
+
+    [Fact]
+    public void An_idle_window_produces_no_frames_and_a_frame_with_nothing_changed_damages_nothing()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        ui.Frames();
+        Assert.Equal(0, ui.Frames());
+        ui.Window.RequestFrame();
+        Assert.Equal(Rect.Empty, Damage(ui));
+    }
+
+    [Fact]
+    public void A_change_damages_what_the_element_drew_before_and_draws_now_and_nothing_else()
+    {
+        var box = new TestBox(20, 10, Colors.Red) { Margin = new Thickness(30, 40, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var other = new TestBox(10, 10, Colors.Blue) { Margin = new Thickness(100, 100, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var root = new TestBox();
+        root.AddChild(box);
+        root.AddChild(other);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        box.Fill = Colors.Green;
+        Assert.Equal(new Rect(30, 40, 20, 10), Damage(ui));
+        Assert.Equal(1, other.Renders);
+
+        // Moving: where it was and where it is, without drawing it again.
+        box.Margin = new Thickness(35, 40, 0, 0);
+        Assert.Equal(new Rect(30, 40, 25, 10), Damage(ui));
+        Assert.Equal(2, box.Renders);
+
+        // Hiding: where it was.
+        box.IsVisible = false;
+        Assert.Equal(new Rect(35, 40, 20, 10), Damage(ui));
+        box.IsVisible = true;
+        Assert.Equal(new Rect(35, 40, 20, 10), Damage(ui));
+
+        // Removing: where it was. What is drawn after it keeps its order relative to the rest, so isn't repainted.
+        root.RemoveChild(box);
+        Assert.Equal(new Rect(35, 40, 20, 10), Damage(ui));
+        // Inserting it first, under its sibling: where it is.
+        root.InsertChild(0, box);
+        Assert.Equal(new Rect(35, 40, 20, 10), Damage(ui));
+        // Moving it after its sibling, in the same spot: it draws over different things, so where it is.
+        root.RemoveChild(box);
+        root.AddChild(box);
+        Assert.Equal(new Rect(35, 40, 20, 10), Damage(ui));
+        Assert.Equal(1, other.Renders);
+    }
+
+    [Fact]
+    public void Opacity_clipping_and_rounded_clips_damage_the_subtree_they_change()
+    {
+        var child = new TestBox(40, 40, Colors.Blue) { Margin = new Thickness(-10, -10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var parent = new TestBox(30, 30, Colors.Red) { Margin = new Thickness(50, 50, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        parent.AddChild(child);
+        var root = new TestBox();
+        root.AddChild(parent);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        parent.Opacity = 0.5f;
+        Assert.Equal(new Rect(40, 40, 40, 40), Damage(ui));
+        parent.ClipToBounds = true;
+        Assert.Equal(new Rect(40, 40, 40, 40), Damage(ui));
+        parent.CornerRadius = 8;
+        Assert.Equal(new Rect(50, 50, 30, 30), Damage(ui));
+        parent.Opacity = 0;
+        Assert.Equal(new Rect(50, 50, 30, 30), Damage(ui));
+        parent.Opacity = 1;
+        Assert.Equal(new Rect(50, 50, 30, 30), Damage(ui));
+    }
+
+    [Fact]
+    public void A_faded_group_that_starts_or_stops_needing_a_layer_is_drawn_anew_whole()
+    {
+        // One primitive is faded in place; a second overlapping it needs an offscreen layer, which rounds differently.
+        var parent = new TestBox(40, 30, Colors.Red) { Opacity = 0.5f, Margin = new Thickness(10), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var child = new TestBox(10, 10, Colors.Blue) { Margin = new Thickness(5), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(parent);
+        ui.Frames();
+        parent.AddChild(child);
+        Assert.Equal(new Rect(10, 10, 40, 30), Damage(ui));
+        parent.RemoveChild(child);
+        Assert.Equal(new Rect(10, 10, 40, 30), Damage(ui));
+    }
+
+    [Fact]
+    public void Content_that_meets_a_clip_only_inside_a_device_pixel_still_damages_that_pixel()
+    {
+        // At scale 1.5 the clip's top edge, at 13, falls in the middle of device row 19; the child ends right there,
+        // outside the clip, yet both antialiased edges reach into the row.
+        var child = new TestBox(20, 7, Colors.Red) { Margin = new Thickness(5, -7, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var parent = new TestBox(40, 30) { Margin = new Thickness(10, 13, 0, 0), ClipToBounds = true, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        parent.AddChild(child);
+        using var ui = new UIHarness(parent, options: new HeadlessOptions { Scale = 1.5f });
+        ui.Frames();
+        child.Fill = Colors.Blue;
+        Assert.NotEqual(Rect.Empty, Damage(ui));
+    }
+
+    [Fact]
+    public void Background_border_and_corner_radius_are_drawn_around_what_the_element_draws()
+    {
+        var box = new TestBox(20, 20) { Background = Colors.Red, BorderBrush = Colors.Black, BorderWidth = 2, CornerRadius = 4, Margin = new Thickness(10), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(box, new Size(40, 40));
+        ui.Frames();
+        Assert.Equal(Bgra(Colors.Red), At(ui, 20, 20));
+        Assert.Equal(Bgra(Colors.Black), At(ui, 20, 10));
+        Assert.Equal(Bgra(Colors.Black), At(ui, 11, 20));
+        // The corner is cut away: the window's background shows.
+        Assert.Equal(Bgra(Theme.Light.Background), At(ui, 10, 10));
+    }
+
+    private static (byte B, byte G, byte R, byte A) At(UIHarness ui, int x, int y)
+    {
+        var i = (y * ui.View.PixelWidth + x) * 4;
+        var pixels = ui.View.Pixels;
+        return (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]);
+    }
+
+    private static (byte B, byte G, byte R, byte A) Bgra(Color opaque) =>
+        ((byte)MathF.Round(opaque.B * 255), (byte)MathF.Round(opaque.G * 255), (byte)MathF.Round(opaque.R * 255), 255);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
+    public void Random_changes_to_a_tree_report_damage_that_redraws_it_exactly(int seed)
+    {
+        var random = new Random(seed);
+        var root = new TestBox { Background = Colors.White };
+        var all = new List<TestBox> { root };
+        var ids = new Dictionary<TestBox, int> { [root] = 0 };
+        var log = new List<string>();
+        using var ui = new UIHarness(root, new Size(160, 120), new HeadlessOptions { Scale = (seed % 4) switch { 0 => 2, 1 => 1.5f, 2 => 1, _ => 1.25f } });
+        var colors = new[] { Colors.Red, Colors.Green, Colors.Blue, Colors.Black, Color.FromRgba(255, 128, 0, 128) };
+
+        TestBox NewBox()
+        {
+            var box = new TestBox(random.Next(4, 60), random.Next(4, 50), random.Next(4) == 0 ? null : colors[random.Next(colors.Length)])
+            {
+                Margin = new Thickness(random.Next(-10, 80), random.Next(-10, 60), 0, 0),
+                HorizontalAlignment = Alignment.Start,
+                VerticalAlignment = Alignment.Start,
+            };
+            all.Add(box);
+            ids[box] = ids.Count;
+            return box;
+        }
+
+        TestBox Pick() => all[random.Next(all.Count)];
+
+        for (var i = 0; i < 6; i++) root.AddChild(NewBox());
+        ui.Frames();
+
+        for (var step = 0; step < 300; step++)
+        {
+            var changes = random.Next(1, 4);
+            log.Clear();
+            for (var c = 0; c < changes; c++)
+            {
+                var box = Pick();
+                var change = random.Next(14);
+                switch (change)
+                {
+                    case 0 when all.Count < 40:
+                        box.InsertChild(random.Next(box.ChildCount + 1), NewBox());
+                        break;
+                    case 1 when box.Parent is TestBox parent:
+                        parent.RemoveChild(box);
+                        Removed(box);
+                        break;
+                    case 2 when box != root && box.Parent is TestBox p && p.ChildCount > 1:
+                        // Move it within its parent's drawing order.
+                        p.RemoveChild(box);
+                        p.InsertChild(random.Next(p.ChildCount + 1), box);
+                        break;
+                    case 3:
+                        box.Fill = colors[random.Next(colors.Length)];
+                        break;
+                    case 4:
+                        box.Margin = new Thickness(random.Next(-10, 80), random.Next(-10, 60), 0, 0);
+                        break;
+                    case 5:
+                        box.ContentSize = new Size(random.Next(0, 60), random.Next(0, 50));
+                        break;
+                    case 6:
+                        box.Opacity = random.Next(4) switch { 0 => 0, 1 => 1, _ => random.Next(1, 10) / 10f };
+                        break;
+                    case 7:
+                        box.ClipToBounds = !box.ClipToBounds;
+                        break;
+                    case 8:
+                        box.CornerRadius = random.Next(3) * 5;
+                        break;
+                    case 9:
+                        box.IsVisible = random.Next(3) != 0;
+                        break;
+                    case 10:
+                        box.Background = random.Next(2) == 0 ? null : colors[random.Next(colors.Length)];
+                        break;
+                    case 11:
+                        box.BorderWidth = random.Next(3);
+                        box.BorderBrush = colors[random.Next(colors.Length)];
+                        break;
+                    case 12:
+                        box.Padding = new Thickness(random.Next(0, 8));
+                        break;
+                    case 13 when box != root:
+                        box.HorizontalAlignment = (Alignment)random.Next(4);
+                        box.VerticalAlignment = (Alignment)random.Next(4);
+                        break;
+                    default:
+                        continue;
+                }
+                log.Add($"change {change} to box {ids[box]}");
+            }
+            if (random.Next(20) == 0)
+            {
+                ui.View.Resize(new Size(random.Next(100, 200), random.Next(80, 160)));
+                log.Add($"resize to {ui.View.Metrics.Size}");
+            }
+            try
+            {
+                ui.Frames();
+            }
+            catch (InvalidOperationException e)
+            {
+                throw new InvalidOperationException($"Step {step} ({string.Join(", ", log)}): {e.Message}", e);
+            }
+        }
+
+        void Removed(TestBox box)
+        {
+            all.Remove(box);
+            RemoveDescendants(box);
+        }
+
+        void RemoveDescendants(Element element)
+        {
+            for (var i = 0; i < element.ChildCount; i++)
+            {
+                all.Remove((TestBox)element.GetChild(i));
+                RemoveDescendants(element.GetChild(i));
+            }
+        }
+    }
+}
