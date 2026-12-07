@@ -120,7 +120,10 @@ public class Label : Element
         }
     }
 
-    /// <summary>The text's brush; null (the default) for the theme's foreground, or its disabled foreground.</summary>
+    /// <summary>
+    /// The text's brush; null (the default) for the foreground the label inherits (<see cref="Element.InheritedForeground"/>),
+    /// or the theme's disabled foreground while disabled.
+    /// </summary>
     public Brush? Foreground
     {
         get => _foreground;
@@ -179,8 +182,7 @@ public class Label : Element
         var fits = _wrapping == TextWrapping.Wrap || content.Width >= _naturalWidth;
         layout.MaxWidth = fits ? content.Width : float.PositiveInfinity;
         layout.Alignment = _textAlignment;
-        var theme = Theme;
-        var brush = _foreground ?? (IsEffectivelyEnabled ? theme.Foreground : theme.DisabledForeground);
+        var brush = _foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
         layout.Draw(context, content.Position, brush);
     }
 

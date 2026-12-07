@@ -31,6 +31,7 @@ public abstract partial class Element : Owner
 
     private Thickness _margin;
     private Thickness _padding;
+    private bool _hasPadding;
     private float _width = float.NaN;
     private float _height = float.NaN;
     private float _minWidth;
@@ -224,11 +225,45 @@ public abstract partial class Element : Owner
         set => SetMeasured(ref _margin, value);
     }
 
-    /// <summary>Space between the element's border and its content.</summary>
+    /// <summary>Space between the element's border and its content; until set, the element's default (see <see cref="DefaultPadding"/>).</summary>
     public Thickness Padding
     {
-        get => _padding;
-        set => SetMeasured(ref _padding, value, redraw: true);
+        get => _hasPadding ? _padding : DefaultPadding;
+        set
+        {
+            var old = Padding;
+            _padding = value;
+            _hasPadding = true;
+            if (old == value) return;
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// The padding of an element whose <see cref="Padding"/> wasn't set: none, unless a control takes it from its
+    /// theme (a button's is <see cref="UI.Theme.ControlPadding"/>). A new theme measures the element again.
+    /// </summary>
+    protected virtual Thickness DefaultPadding => default;
+
+    /// <summary>
+    /// The brush the element suggests for text and icons drawn inside it that weren't given their own (a label in an
+    /// accent button draws in <see cref="UI.Theme.AccentForeground"/>), or null to leave it to its ancestors; at the
+    /// root, the theme's foreground. Call <see cref="InvalidateVisualTree"/> when it changes.
+    /// </summary>
+    protected internal virtual Brush? ContentForeground => null;
+
+    /// <summary>The foreground for text and icons in the element: the nearest suggestion at or above it, else the theme's.</summary>
+    public Brush InheritedForeground
+    {
+        get
+        {
+            for (var element = this; element is not null; element = element.Parent)
+            {
+                if (element.ContentForeground is { } brush) return brush;
+            }
+            return Theme.Foreground;
+        }
     }
 
     /// <summary>A fixed width, or NaN (the default) for the width the content asks for or the slot gives.</summary>
@@ -469,7 +504,7 @@ public abstract partial class Element : Owner
         }
     }
 
-    private Thickness Chrome => _padding + new Thickness(_borderWidth);
+    private Thickness Chrome => Padding + new Thickness(_borderWidth);
 
     /// <summary>Whether the element (or one below it) must be measured or arranged again.</summary>
     public bool IsLayoutDirty => (_dirty & (Dirty.Measure | Dirty.Arrange)) != 0;
@@ -687,7 +722,8 @@ public abstract partial class Element : Owner
         Window?.RequestFrame();
     }
 
-    private void InvalidateVisualTree()
+    /// <summary>Draws the element and its whole subtree again in the next frame.</summary>
+    protected void InvalidateVisualTree()
     {
         InvalidateVisual();
         for (var i = 0; i < _childCount; i++) _children[i].InvalidateVisualTree();
