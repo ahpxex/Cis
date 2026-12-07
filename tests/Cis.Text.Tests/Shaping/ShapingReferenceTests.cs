@@ -86,7 +86,7 @@ public class ShapingReferenceTests
             var offset = group.Before.Length;
             var features = group.Features.Select(f => f.IsGlobal ? f : f with { Start = f.Start + offset, End = f.End == int.MaxValue ? int.MaxValue : f.End + offset }).ToArray();
             shaper.Shape(typeface, full, offset, text.Length, group.Script, group.Direction, group.Language, features,
-                group.BeginningOfText, group.EndOfText);
+                group.BeginningOfText, group.EndOfText, group.PointSize);
             var actual = Format(shaper, group.Before.Length);
             checkedCount++;
             if (actual != expected)
@@ -229,6 +229,8 @@ public class ShapingReferenceTests
         public required string After { get; init; }
         /// <summary>The tables removed from the font, in the order the header lists them.</summary>
         public required string[] Drop { get; init; }
+        /// <summary>The size in points the text is set at (hb-shape's <c>--font-ptem</c>), or 0 when not set.</summary>
+        public required float PointSize { get; init; }
 
         public static Group Parse(string header)
         {
@@ -250,6 +252,7 @@ public class ShapingReferenceTests
                 Before = Unescape(values["before"]),
                 After = Unescape(values["after"]),
                 Drop = values.TryGetValue("drop", out var drop) ? drop.Split(',') : [],
+                PointSize = values.TryGetValue("ptem", out var ptem) ? float.Parse(ptem, CultureInfo.InvariantCulture) : 0f,
             };
         }
 

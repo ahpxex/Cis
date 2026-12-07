@@ -41,7 +41,7 @@ public sealed class FuzzTests
     [
         "NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf",
         "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf", "AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
-        "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf", "VariationTest-Lookups.ttf",
+        "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf", "AatTest-Trak.ttf", "VariationTest-Lookups.ttf",
     ];
 
     /// <summary>
@@ -67,7 +67,7 @@ public sealed class FuzzTests
     public static TheoryData<string> LayoutFonts { get; } = new(s_layoutFonts);
 
     /// <summary>Tables that shaping reads, which <see cref="Mutated_layout_tables_fail_only_with_InvalidFontException"/> aims at.</summary>
-    private static readonly string[] s_layoutTables = ["GSUB", "GPOS", "GDEF", "cmap", "kern", "kerx", "ankr", "morx", "mort", "feat"];
+    private static readonly string[] s_layoutTables = ["GSUB", "GPOS", "GDEF", "cmap", "kern", "kerx", "ankr", "morx", "mort", "feat", "trak", "STAT"];
 
     [Theory]
     [MemberData(nameof(Fonts))]

@@ -35,8 +35,9 @@ namespace Cis.Testing;
 /// <c>synthetic-arabic.fea</c>, which checks the order of the Arabic shaper's stages.</item>
 /// <item><c>AatTest-*.ttf</c>: rectangles for ASCII letters, a few punctuation marks and three combining marks, with GDEF
 /// and in some a GPOS that attaches the marks (and a GSUB), plus legacy <c>kern</c> tables and Apple's <c>kerx</c>,
-/// <c>ankr</c>, <c>morx</c>, <c>mort</c> and <c>feat</c> tables assembled byte by byte in each form and subtable type,
-/// some malformed on purpose (<c>aat_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
+/// <c>ankr</c>, <c>morx</c>, <c>mort</c>, <c>feat</c> and <c>trak</c> tables (with <c>STAT</c>) assembled byte by byte in
+/// each form and subtable type, some malformed on purpose (<c>aat_fonts.py</c>, run by
+/// <c>make_shaping_reference.py</c>).</item>
 /// <item><c>VariationTest-*.ttf</c>: the same glyphs with two variation axes, and GSUB and GPOS whose feature variations
 /// fontTools can't write, assembled byte by byte (<c>variation_fonts.py</c>, also run by
 /// <c>make_shaping_reference.py</c>).</item>

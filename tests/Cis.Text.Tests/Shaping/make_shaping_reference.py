@@ -11,7 +11,7 @@ the UTF-16 offsets Cis uses.
 Each case group is written as a header line:
 
     @ <font> script=<ISO 15924> direction=<ltr|rtl> language=<OpenType tag or -> features=<list or -> \
-      variations=<list or -> bot=<0|1> eot=<0|1> before=<escaped> after=<escaped> [drop=<tags>]
+      variations=<list or -> bot=<0|1> eot=<0|1> before=<escaped> after=<escaped> [drop=<tags>] [ptem=<size>]
 
 (before and after escape spaces as well).
 
@@ -19,9 +19,10 @@ followed by one line per text: the text (UTF-16 code units outside printable ASC
 header lines, escaped as \\uXXXX; a backslash as \\\\), a tab, and the glyphs as `gid,cluster,x_advance,x_offset,y_offset,flags` separated by spaces. Features are
 `tag=value` or `tag=value@start:end` (UTF-16 offsets). `drop` lists tables removed from the font, here and in the
 test alike, to reach the fallbacks for fonts without them (positioning marks and spaces without GPOS, glyph classes
-without GDEF). The file is gzipped deterministically.
+without GDEF). `ptem` is the size in points the text is set at (hb-shape's `--font-ptem`), which Apple's trak table
+depends on. The file is gzipped deterministically.
 
-Before writing, it builds the synthetic fonts and those of aat_fonts.py and variation_fonts.py, and checks that each kern and kerx test group
+Before writing, it builds the synthetic fonts and those of aat_fonts.py and variation_fonts.py, and checks that each Apple table test group
 shapes differently without each table its `changes` names exactly when it says the table changes the result (so a
 table HarfBuzz rejects or ignores can't pass for one it applies).
 
@@ -266,6 +267,7 @@ def _cases():
     cases.extend(_kern_cases())
     cases.extend(_kerx_cases())
     cases.extend(_morx_cases())
+    cases.extend(_trak_cases())
     cases.extend(_lookup_variation_cases())
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
@@ -420,6 +422,42 @@ def _morx_cases():
     return cases
 
 
+# For the trak test fonts (aat_fonts.py): graphemes of a letter and its marks, which advance by the tracking once,
+# one that starts with a mark, spaces, and graphemes that go on with characters other than marks (an emoji modifier,
+# a second regional indicator, a halfwidth sound mark), which the font lacks.
+TRAK_TEXT = ["Wave AVATAR", "a\u0301b\u0323c a\u0301\u0300", "\u0301ab", "T\u0323o", "ab cd",
+             "a\U0001F3FBb \U0001F1EF\U0001F1F5\uFF9Ec"]
+
+
+def _trak_cases():
+    """
+    Apple's trak table (aat_fonts.py) at sizes on, between and beyond those it lists. It applies only with a STAT
+    table, so `changes` names both, as for the kern table; at 12 points, the size when none is given, the main font's
+    tracking is 0.
+    """
+    trak = "AatTest-Trak.ttf"
+    cases = []
+
+    def add(font, changes, **case):
+        cases.append(dict(case, font=font, texts=TRAK_TEXT, changes={"trak": changes, "STAT": changes}))
+
+    for ptem in (None, -3, 0.5, 1, 5, 9, 10.5, 12, 13, 18, 24, 50, 72, 100, 144, 200):
+        add(trak, ptem not in (None, -3, 12), ptem=ptem)
+    add(trak, True, ptem=5, direction="rtl")
+    add(trak, True, ptem=18, drop=["GPOS"])
+    add(trak, True, ptem=18, drop=["GPOS"], direction="rtl")
+    add(trak, True, ptem=18, drop=["GPOS", "GDEF"])
+    for ptem in (None, 4, 8.25, 10, 16.5, 20, 33.75, 40):
+        add("AatTest-TrakBetween.ttf", True, ptem=ptem)
+    for ptem in (None, 50, 100, 300):
+        add("AatTest-TrakOne.ttf", True, ptem=ptem)
+    # Malformed or too new: not applied.
+    for font in ("AatTest-TrakBadVertical.ttf", "AatTest-TrakVersion2.ttf", "AatTest-TrakStat10.ttf",
+                 "AatTest-TrakBadStat.ttf"):
+        add(font, False, ptem=5)
+    return cases
+
+
 def _check_table_cases(cases, font_dir):
     """Fails unless each group with `changes` shapes differently without each table it names exactly when it says so."""
     for case in cases:
@@ -550,6 +588,8 @@ def shape_group(case, font_path):
         command.append("--features=" + features)
     if variations:
         command.append("--variations=" + ",".join("%s=%g" % kv for kv in sorted(variations.items())))
+    if case.get("ptem"):
+        command.append("--font-ptem=%g" % case["ptem"])
     if case.get("bot"):
         command.append("--bot")
     if case.get("eot"):
@@ -587,7 +627,8 @@ def header(case, font_name, text):
         ",".join("%s=%g" % kv for kv in sorted(variations.items())) or "-",
         1 if case.get("bot") else 0, 1 if case.get("eot") else 0,
         _escape_field(case.get("before", "")), _escape_field(case.get("after", ""))) + (
-        " drop=" + ",".join(case["drop"]) if case.get("drop") else "")
+        " drop=" + ",".join(case["drop"]) if case.get("drop") else "") + (
+        " ptem=%g" % case["ptem"] if case.get("ptem") else "")
 
 
 def _escape_field(text):

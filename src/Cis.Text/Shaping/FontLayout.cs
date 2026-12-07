@@ -30,6 +30,7 @@ internal sealed class FontLayout
         Anchors = AnchorTable.Read(face.Table("ankr"), face.GlyphCount);
         Metamorphosis = ReadMetamorphosis(face);
         FeatureNames = FeatureNameTable.Read(face.Table("feat"));
+        Tracking = StyleAttributesTable.HasData(face.Table("STAT")) ? TrackingTable.Read(face.Table("trak")) : null;
     }
 
     public FontFace Face { get; }
@@ -54,6 +55,12 @@ internal sealed class FontLayout
 
     /// <summary>Apple's <c>feat</c> table, the features <c>morx</c> offers: without it, requested features don't change <c>morx</c>.</summary>
     public FeatureNameTable? FeatureNames { get; }
+
+    /// <summary>
+    /// Apple's <c>trak</c> table, when the face also has a <c>STAT</c> table: HarfBuzz tracks only such modern fonts,
+    /// following Apple.
+    /// </summary>
+    public TrackingTable? Tracking { get; }
 
     /// <summary>GSUB (0) or GPOS (1).</summary>
     public LayoutTable? Table(int table) => table == 0 ? Substitution : Positioning;

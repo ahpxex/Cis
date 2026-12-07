@@ -1,16 +1,16 @@
 namespace Cis.Text;
 
 /// <summary>
-/// Turns a run of text in one font, script and direction into positioned glyphs: OpenType shaping with the font's
-/// GSUB and GPOS tables (or Apple's <c>morx</c> in place of GSUB, Apple's <c>kerx</c> in place of GPOS, and the
-/// legacy <c>kern</c> table where GPOS doesn't kern) and the script's shaper, ported from HarfBuzz's
-/// <c>hb-ot-shape.cc</c>. The result matches HarfBuzz's (with its OpenType font functions) glyph for glyph and unit
-/// for unit, with two exceptions for broken fonts. Where a font multiplies glyphs past the limit on a text's length,
-/// HarfBuzz doesn't always hold the limit (<see cref="GlyphBuffer.EnsureCapacity"/>). And where one part of a GSUB or
-/// GPOS table is malformed, HarfBuzz drops the whole table (and then shapes as for a font without it: with the legacy
-/// <c>kern</c> table and fallback mark positioning in place of GPOS), while this keeps the table and skips only the
-/// malformed lookup or feature variations, since it reads lookups when they are first used rather than checking the
-/// whole table up front. Apple's <c>trak</c> table isn't applied yet.
+/// Turns a run of text in one font, script and direction into positioned glyphs: OpenType shaping with the font's GSUB
+/// and GPOS tables (or Apple's <c>morx</c> in place of GSUB, Apple's <c>kerx</c> in place of GPOS, and the legacy
+/// <c>kern</c> table where GPOS doesn't kern, then Apple's <c>trak</c> tracking) and the script's shaper, ported from
+/// HarfBuzz's <c>hb-ot-shape.cc</c>. The result matches HarfBuzz's (with its OpenType font functions) glyph for glyph
+/// and unit for unit, with two exceptions for broken fonts. Where a font multiplies glyphs past the limit on a text's
+/// length, HarfBuzz doesn't always hold the limit (<see cref="GlyphBuffer.EnsureCapacity"/>). And where one part of a
+/// GSUB or GPOS table is malformed, HarfBuzz drops the whole table (and then shapes as for a font without it: with the
+/// legacy <c>kern</c> table and fallback mark positioning in place of GPOS), while this keeps the table and skips only
+/// the malformed lookup or feature variations, since it reads lookups when they are first used rather than checking the
+/// whole table up front.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,6 +35,7 @@ internal sealed class TextShaper
     private FeatureSetting[] _features = [];
     private int _featureCount;
     private TextDirection _targetDirection;
+    private float _pointSize;
 
     /// <summary>The result of the last run: glyph ids (in <see cref="GlyphInfo.Codepoint"/>), clusters and flags.</summary>
     public ReadOnlySpan<GlyphInfo> Glyphs => _buffer.Info.AsSpan(0, _buffer.Length);
@@ -47,10 +48,14 @@ internal sealed class TextShaper
     /// <summary>
     /// Shapes <paramref name="text"/>[<paramref name="start"/>..<paramref name="start"/> + <paramref name="length"/>],
     /// using up to five characters on each side as context (for joining, say). <paramref name="beginningOfText"/> and
-    /// <paramref name="endOfText"/> say whether the run starts or ends the paragraph.
+    /// <paramref name="endOfText"/> say whether the run starts or ends the paragraph. <paramref name="pointSize"/> is
+    /// the size the text is set at, which only Apple's tracking depends on (<see cref="TrackingTable"/>); when it isn't
+    /// positive, the text is tracked as at <see cref="TrackingTable.DefaultPointSize"/>, as HarfBuzz tracks a font
+    /// whose size in points isn't set.
     /// </summary>
     public void Shape(Typeface typeface, ReadOnlySpan<char> text, int start, int length, Script script, TextDirection direction,
-        uint language = 0, ReadOnlySpan<FeatureSetting> features = default, bool beginningOfText = false, bool endOfText = false)
+        uint language = 0, ReadOnlySpan<FeatureSetting> features = default, bool beginningOfText = false, bool endOfText = false,
+        float pointSize = 0f)
     {
         ArgumentNullException.ThrowIfNull(typeface);
         ArgumentOutOfRangeException.ThrowIfNegative(start);
@@ -87,6 +92,7 @@ internal sealed class TextShaper
         features.CopyTo(_features);
         _featureCount = features.Length;
         _typeface = typeface;
+        _pointSize = pointSize;
         var instance = typeface.Layout;
         _plan = typeface.Face.Layout.GetPlan(script, direction, language, features, instance);
         buffer.Enter();
@@ -460,12 +466,25 @@ internal sealed class TextShaper
             _aatContext.Start(plan, _typeface, buffer, _context);
             plan.Layout.Kerning!.Apply(_aatContext);
         }
+        if (plan.Layout.Tracking is { } tracking) Track(tracking.GetTracking(_pointSize));
 
         if (plan.ZeroMarks && plan.Shaper.ZeroWidthMarks == ZeroWidthMarks.ByGdefLate) ZeroMarkWidthsByGdef(adjustOffsets);
 
         ZeroWidthDefaultIgnorables();
         PropagateAttachmentOffsets();
         if (plan.FallbackMarkPositioning) FallbackPositioning.Marks(plan, buffer, _typeface, adjustOffsets);
+    }
+
+    /// <summary>The first glyph of each grapheme advances by <paramref name="tracking"/>, in the text's own order.</summary>
+    private void Track(int tracking)
+    {
+        if (tracking == 0) return;
+        var buffer = _buffer;
+        var positions = buffer.Positions;
+        for (var start = 0; start < buffer.Length; start = buffer.GraphemeEnd(start))
+        {
+            positions[start].XAdvance = Saturating.Add(positions[start].XAdvance, tracking);
+        }
     }
 
     private void ZeroMarkWidthsByGdef(bool adjustOffsets)

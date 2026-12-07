@@ -1,9 +1,9 @@
-"""Builds the test fonts with Apple layout tables (kerx, ankr) and the legacy kern table (AatTest-*.ttf), for make_shaping_reference.py.
+"""Builds the test fonts with Apple layout tables (kerx, ankr, morx, mort, feat, trak) and the legacy kern table (AatTest-*.ttf), for make_shaping_reference.py.
 
 The fonts are made here from nothing, so they carry no one else's license: simple rectangles for ASCII letters, a few
 punctuation marks and three combining marks, with GDEF classes, and optionally a GPOS that attaches the marks. Their
-kern, kerx and ankr tables are assembled byte by byte, to reach the formats and header forms fontTools doesn't write
-and to break them on purpose.
+kern, kerx, ankr, morx, mort, feat, trak and STAT tables are assembled byte by byte, to reach the formats and header
+forms fontTools doesn't write and to break them on purpose.
 
 Glyph ids follow GLYPHS, so the tables below name glyphs by their position there.
 """
@@ -1008,6 +1008,86 @@ def morx_fonts():
     ]
 
 
+# --- trak and STAT ---
+
+def track_data(at, tracks, sizes):
+    """
+    Track data placed `at` bytes into the trak table: `tracks` are (track, values at each size) pairs, `sizes` the
+    point sizes; the sizes and the values follow the track records.
+    """
+    head = struct.pack(">HHI", len(tracks), len(sizes), at + 8 + 8 * len(tracks))
+    values_at = at + 8 + 8 * len(tracks) + 4 * len(sizes)
+    records, values = b"", b""
+    for track, track_values in tracks:
+        assert len(track_values) == len(sizes)
+        records += struct.pack(">iHH", round(track * 65536), 256, values_at + len(values))
+        values += struct.pack(">%dh" % len(sizes), *track_values)
+    return head + records + struct.pack(">%di" % len(sizes), *(round(size * 65536) for size in sizes)) + values
+
+
+def trak_table(horizontal, vertical=None, major=1):
+    """A trak table with horizontal and (optionally) vertical track data, each (tracks, sizes) or None."""
+    out = b""
+    offsets = []
+    for data in (horizontal, vertical):
+        if data is None:
+            offsets.append(0)
+            continue
+        offsets.append(12 + len(out))
+        out += track_data(12 + len(out), *data)
+    return struct.pack(">IHHHH", major << 16, 0, offsets[0], offsets[1], 0) + out
+
+
+def stat_table(minor=2, values=None):
+    """
+    A STAT table with a weight and a width axis and `values`, the bytes of its axis value tables (by default one of
+    each format), each listed by an offset from the list of offsets.
+    """
+    if values is None:
+        values = [
+            struct.pack(">HHHHi", 1, 0, 0, 256, 400 << 16),
+            struct.pack(">HHHHiii", 2, 1, 0, 257, 100 << 16, 75 << 16, 125 << 16),
+            struct.pack(">HHHHii", 3, 0, 0, 258, 400 << 16, 700 << 16),
+            struct.pack(">HHHH", 4, 2, 0, 259) + struct.pack(">Hi", 0, 700 << 16) + struct.pack(">Hi", 1, 100 << 16),
+        ]
+    axes = struct.pack(">4sHH", b"wght", 256, 0) + struct.pack(">4sHH", b"wdth", 257, 1)
+    offsets, body = b"", b""
+    for value in values:
+        offsets += struct.pack(">H", 2 * len(values) + len(body))
+        body += value
+    head = struct.pack(">HHHHIHIH", 1, minor, 8, 2, 20, len(values), 20 + len(axes), 2)
+    return head + axes + offsets + body
+
+
+# Track 0 at sizes up to 144 points, between the tracks either side of it; vertical data, which horizontal text
+# doesn't use. The values are such that sizes between those listed give halves (rounded up), negative ones too.
+TRACKS = ([(-1.0, [300, 160, 90, 41, -20, -60]), (0.0, [200, 61, 0, -15, -71, -100]), (1.0, [0, 0, 0, 0, 0, 1000])],
+          [1, 9, 12, 24, 72, 144])
+VERTICAL = ([(0.0, [900, 900])], [10, 20])
+
+
+def trak_fonts():
+    """The tracking test fonts: name, GPOS, trak and STAT."""
+    trak = trak_table(TRACKS, VERTICAL)
+    # Without track 0: interpolated between the tracks either side, -1.5 and 0.5, at sizes with fractions.
+    between = trak_table(([(-1.5, [-40, 90, 301]), (0.5, [80, 10, -53])], [8.25, 16.5, 33.75]))
+    # One track, not 0, at one size: its value at every size.
+    one = trak_table(([(2.0, [37])], [100]))
+    bad_vertical = trak_table(TRACKS, VERTICAL)
+    bad_vertical = bad_vertical[:-4]  # the vertical track's values run past the end
+    # A format 4 axis value listing more axes than the table holds.
+    bad_stat = stat_table(values=[struct.pack(">HHHH", 4, 9, 0, 259) + struct.pack(">Hi", 0, 700 << 16)])
+    return [
+        ("AatTest-Trak.ttf", True, trak, stat_table()),
+        ("AatTest-TrakBetween.ttf", False, between, stat_table(minor=1, values=[])),
+        ("AatTest-TrakOne.ttf", False, one, stat_table()),
+        ("AatTest-TrakBadVertical.ttf", True, bad_vertical, stat_table()),
+        ("AatTest-TrakVersion2.ttf", True, trak_table(TRACKS, major=2), stat_table()),
+        ("AatTest-TrakStat10.ttf", True, trak, stat_table(minor=0)),
+        ("AatTest-TrakBadStat.ttf", True, trak, bad_stat),
+    ]
+
+
 def build(font_dir):
     names = []
     for name, gpos, kern in kern_fonts():
@@ -1039,6 +1119,12 @@ def build(font_dir):
                 font[tag] = raw_table(tag, tables[tag] + b"\0" * (length - len(tables[tag])))
             else:
                 font[tag] = _padded(font, tag, length)
+        font.save(os.path.join(font_dir, name))
+        names.append(name)
+    for name, gpos, trak, stat in trak_fonts():
+        font = base_font(gpos)
+        font["trak"] = raw_table("trak", trak)
+        font["STAT"] = raw_table("STAT", stat)
         font.save(os.path.join(font_dir, name))
         names.append(name)
     return names
