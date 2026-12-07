@@ -17,6 +17,17 @@ namespace Cis.Testing;
 /// <item><see cref="NotoColorEmoji"/>: Noto Color Emoji COLRv1 (googlefonts/noto-emoji), <see cref="EmojiSample"/>
 /// with the variation selector and skin tone modifier they use.</item>
 /// </list>
+/// The shaping tests (<c>tests/Cis.Text.Tests/Shaping</c>) use static Regular instances (fontTools' <c>varLib.instancer</c>
+/// at the default weight and width, then <c>pyftsubset</c>) of the variable fonts in google/fonts:
+/// <list type="bullet">
+/// <item><c>NotoSans-Subset.ttf</c>: Noto Sans; ASCII, Latin-1, Latin Extended-A, combining marks (U+0300–036F and the
+/// supplements), basic Greek and Cyrillic, general punctuation and spaces, U+25CC.</item>
+/// <item><c>NotoSansArabic-Subset.ttf</c>: Noto Sans Arabic; Arabic, Arabic Supplement, part of Extended-A, the
+/// presentation forms B.</item>
+/// <item><c>NotoSansHebrew-Subset.ttf</c>: Noto Sans Hebrew; Hebrew and its presentation forms.</item>
+/// <item><c>NotoSansSyriac-Subset.ttf</c>: Noto Sans Syriac; Syriac, Syriac Supplement and the Arabic marks it uses.</item>
+/// <item><c>NotoSansKR-Subset.ttf</c>: Noto Sans KR; modern and some old jamo, a few precomposed syllables, tone marks.</item>
+/// </list>
 /// </remarks>
 public static class TestFonts
 {

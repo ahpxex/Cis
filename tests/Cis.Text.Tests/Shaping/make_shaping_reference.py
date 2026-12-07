@@ -11,11 +11,13 @@ the UTF-16 offsets Cis uses.
 Each case group is written as a header line:
 
     @ <font> script=<ISO 15924> direction=<ltr|rtl> language=<OpenType tag or -> features=<list or -> \
-      variations=<list or -> bot=<0|1> eot=<0|1> before=<escaped> after=<escaped>
+      variations=<list or -> bot=<0|1> eot=<0|1> before=<escaped> after=<escaped> [drop=<tags>]
 
 followed by one line per text: the text (UTF-16 code units outside printable ASCII, and # and @, which start comment and
 header lines, escaped as \\uXXXX; a backslash as \\\\), a tab, and the glyphs as `gid,cluster,x_advance,x_offset,y_offset,flags` separated by spaces. Features are
-`tag=value` or `tag=value@start:end` (UTF-16 offsets). The file is gzipped deterministically.
+`tag=value` or `tag=value@start:end` (UTF-16 offsets). `drop` lists tables removed from the font, here and in the
+test alike, to reach the fallbacks for fonts without them (positioning marks and spaces without GPOS, glyph classes
+without GDEF). The file is gzipped deterministically.
 
 A second argument writes the data for other fonts instead: a JSON file listing case groups in the form of
 LOCAL_EXAMPLE below. That is how fonts that can't be committed (the system's) are checked locally; see
@@ -41,6 +43,18 @@ LATIN_WORDS = [
     "é", "äöü", "Å", "ñ Ñ", "ç", "ì́",
     "x́", "́abc", " em en thin hair narrow fig punct math",
     "a‑b", "a︀b", "é️", "", " ", "  double  spaces  ", "tab\tseparated",
+]
+
+# Marks: stacking and reordering by combining class, decomposition where the font lacks the precomposed character
+# (Latin Extended Additional and Greek Extended aren't in the subset), the CGJ that blocks reordering, and spaces of
+# every width (U+3000 and some others are missing, so their width falls back).
+MARK_TEXT = [
+    "x\u0301 X\u0301 q\u0323\u0307 a\u0310\u0308", "\u1EAD \u1EC7 \u1EDD", "Ti\u1EBFng Vi\u1EC7t", "\u1E69 \u1E0B\u0323",
+    "a\u0301\u0323 a\u0323\u0301 a\u034F\u0323\u0301", "\u03AC \u1F00 \u1FB6 \u1FB7", "\u0439 \u0451 \u0419\u0301",
+    "e\u0328\u0301 o\u031B\u0300 u\u031B\u0309", "\u0301abc \u0301", "a\u20DD b\u20E3 1\u20E3", "i\u0307 I\u0307 \u0130",
+    "a\u0300\u0300\u0300\u0300\u0300\u0300", "a\u1DC0 b\u1AB0 c\u0362d", "\u25CC\u0301 \u00A0\u0301",
+    "a\u2000b\u2001c\u2002d\u2003e\u2004f\u2005g\u2006h\u2007i\u2008j\u2009k\u200Al\u202Fm\u205Fn\u3000o\u1680p",
+    "\u2002\u0301 x\u200D\u0301 x\u200C\u0301 x\u2060\u0301", "fi\u0301 \uFB01\u0301",
 ]
 
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
@@ -83,15 +97,28 @@ def _cases():
     emoji_texts = ["😀👍🏽❤️🎉🌈🔥✨", "👍🏽", "❤️", "❤︎", "👍‍🔥", "a😀b", "✨✨"]
     cases.append(dict(font=emoji, script="Zyyy", texts=emoji_texts))
     cases.append(dict(font=emoji, script="Zyyy", direction="rtl", texts=emoji_texts))
-    cases.extend(_random_cases([sans, noto, cjk, emoji]))
+    marks = "NotoSans-Subset.ttf"
+    for drop in (None, ["GPOS"], ["GPOS", "GDEF"], ["GSUB", "GPOS", "GDEF"]):
+        for direction in ("ltr", "rtl"):
+            case = dict(font=marks, direction=direction, texts=MARK_TEXT + LATIN_WORDS)
+            if drop:
+                case["drop"] = drop
+            cases.append(case)
+    for drop in (["GPOS"], ["GPOS", "GDEF"]):
+        cases.append(dict(font=sans, drop=drop, texts=LATIN_WORDS))
+        cases.append(dict(font=noto, drop=drop, variations={"wght": 700}, texts=LATIN_WORDS))
+    cases.append(dict(font=marks, script="Grek", texts=MARK_TEXT[5:6] + ["\u03B1\u0301\u0345 \u03C9\u0342\u0345"]))
+    cases.append(dict(font=marks, script="Cyrl", texts=MARK_TEXT[6:7] + ["\u0430\u0483 \u0436\u0488"]))
+    cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
+    cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     return cases
 
 
-def _random_cases(fonts):
+def _random_cases(fonts, seed=20261208):
     """Random strings over each font's characters, with marks, joiners and spaces mixed in, for broad coverage."""
     from fontTools.ttLib import TTFont
 
-    rng = random.Random(20261208)
+    rng = random.Random(seed)
     extras = [0x0300, 0x0301, 0x0302, 0x0303, 0x0308, 0x030A, 0x0327, 0x0328, 0x0331, 0x200C, 0x200D, 0x200B,
               0x00AD, 0x2003, 0x2009, 0x2044, 0xFE0F, 0x034F, 0x2060, 0x0020]
     cases = []
@@ -224,7 +251,31 @@ def header(case, font_name, text):
         _features_for(case.get("features", ""), text),
         ",".join("%s=%g" % kv for kv in sorted(variations.items())) or "-",
         1 if case.get("bot") else 0, 1 if case.get("eot") else 0,
-        escape(case.get("before", "")) or "-", escape(case.get("after", "")) or "-")
+        escape(case.get("before", "")) or "-", escape(case.get("after", "")) or "-") + (
+        " drop=" + ",".join(case["drop"]) if case.get("drop") else "")
+
+
+def without_tables(font_path, drop, out_path):
+    """Copies an sfnt without the tables in `drop`, every other table's bytes unchanged (ShapingReferenceTests does the
+    same in memory, so both shape the same font)."""
+    import struct
+    data = open(font_path, "rb").read()
+    version, count = struct.unpack(">IH", data[:6])
+    records = []
+    for i in range(count):
+        tag, checksum, offset, length = struct.unpack(">4sIII", data[12 + 16 * i:28 + 16 * i])
+        if tag.decode("latin-1") not in drop:
+            records.append((tag, checksum, data[offset:offset + length]))
+    n = len(records)
+    power = 1 << (n.bit_length() - 1)
+    header = struct.pack(">IHHHH", version, n, power * 16, power.bit_length() - 1, n * 16 - power * 16)
+    offset = 12 + 16 * n
+    directory, body = b"", b""
+    for tag, checksum, table in records:
+        directory += struct.pack(">4sIII", tag, checksum, offset + len(body), len(table))
+        body += table + b"\0" * (-len(table) % 4)
+    with open(out_path, "wb") as f:
+        f.write(header + directory + body)
 
 
 def write(cases, font_dir, out_path):
@@ -233,7 +284,16 @@ def write(cases, font_dir, out_path):
             "# hb-shape --font-funcs=ot --shapers=ot --no-glyph-names --show-flags --output-format=json, per group."]
     for case in cases:
         font_path = os.path.join(font_dir, case["font"])
-        _, lines = shape_group(case, font_path)
+        stripped = None
+        if case.get("drop"):
+            stripped = tempfile.NamedTemporaryFile(suffix=os.path.splitext(font_path)[1], delete=False).name
+            without_tables(font_path, case["drop"], stripped)
+            font_path = stripped
+        try:
+            _, lines = shape_group(case, font_path)
+        finally:
+            if stripped:
+                os.unlink(stripped)
         # Features with ranges depend on the text (UTF-16 offsets), so each text gets its own header when they do.
         ranged = "[" in case.get("features", "")
         last = None

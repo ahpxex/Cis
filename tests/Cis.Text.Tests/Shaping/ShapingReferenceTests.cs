@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
+using System.Numerics;
 using System.Text;
 using Cis.Graphics;
 using Cis.Testing;
@@ -51,31 +53,33 @@ public class ShapingReferenceTests
             var text = Unescape(line[..tab]);
             var expected = line[(tab + 1)..];
 
-            if (!fonts.TryGetValue(group.Font, out var face))
+            var fontKey = group.Font + "|" + string.Join(",", group.Drop);
+            if (!fonts.TryGetValue(fontKey, out var face))
             {
                 var fontPath = System.IO.Path.IsPathRooted(group.Font) ? group.Font : TestFonts.Font(group.Font);
                 try
                 {
-                    face = FontFile.Load(fontPath).Faces[0];
+                    var data = File.ReadAllBytes(fontPath);
+                    face = FontFile.Load(group.Drop.Length == 0 ? data : WithoutTables(data, group.Drop)).Faces[0];
                 }
                 catch (InvalidFontException e)
                 {
                     // Reported as one failure per text, so a rejected font counts like the texts it would have shaped.
                     face = null;
-                    rejected[group.Font] = e.Message;
+                    rejected[fontKey] = e.Message;
                 }
-                fonts[group.Font] = face;
+                fonts[fontKey] = face;
             }
             if (face is null)
             {
                 checkedCount++;
-                failures.Add($"{group.Header}\n  rejected: {rejected[group.Font]}");
+                failures.Add($"{group.Header}\n  rejected: {rejected[fontKey]}");
                 continue;
             }
-            if (!typefaces.TryGetValue((group.Font, group.Variations), out var typeface))
+            if (!typefaces.TryGetValue((fontKey, group.Variations), out var typeface))
             {
                 typeface = new Typeface(face, ParseVariations(group.Variations));
-                typefaces[(group.Font, group.Variations)] = typeface;
+                typefaces[(fontKey, group.Variations)] = typeface;
             }
 
             var full = group.Before + text + group.After;
@@ -121,6 +125,50 @@ public class ShapingReferenceTests
             : File.OpenRead(path);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         while (reader.ReadLine() is { } line) yield return line;
+    }
+
+    /// <summary>
+    /// The sfnt <paramref name="font"/> without the tables <paramref name="drop"/> names, every other table's bytes
+    /// unchanged: what <c>make_shaping_reference.py</c>'s <c>without_tables</c> writes for hb-shape.
+    /// </summary>
+    internal static byte[] WithoutTables(byte[] font, string[] drop)
+    {
+        static uint U32(byte[] d, int at) => BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(at));
+        var count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        var kept = new List<(uint Tag, uint Checksum, int Offset, int Length)>();
+        for (var i = 0; i < count; i++)
+        {
+            var record = 12 + (16 * i);
+            var tag = U32(font, record);
+            if (Array.IndexOf(drop, Encoding.Latin1.GetString(font, record, 4)) >= 0) continue;
+            kept.Add((tag, U32(font, record + 4), (int)U32(font, record + 8), (int)U32(font, record + 12)));
+        }
+        var power = 1 << (BitOperations.Log2((uint)kept.Count));
+        var output = new MemoryStream();
+        Span<byte> header = stackalloc byte[12];
+        BinaryPrimitives.WriteUInt32BigEndian(header, U32(font, 0));
+        BinaryPrimitives.WriteUInt16BigEndian(header[4..], (ushort)kept.Count);
+        BinaryPrimitives.WriteUInt16BigEndian(header[6..], (ushort)(power * 16));
+        BinaryPrimitives.WriteUInt16BigEndian(header[8..], (ushort)BitOperations.Log2((uint)power));
+        BinaryPrimitives.WriteUInt16BigEndian(header[10..], (ushort)((kept.Count - power) * 16));
+        output.Write(header);
+        var offset = 12 + (16 * kept.Count);
+        Span<byte> entry = stackalloc byte[16];
+        foreach (var (tag, checksum, _, length) in kept)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(entry, tag);
+            BinaryPrimitives.WriteUInt32BigEndian(entry[4..], checksum);
+            BinaryPrimitives.WriteUInt32BigEndian(entry[8..], (uint)offset);
+            BinaryPrimitives.WriteUInt32BigEndian(entry[12..], (uint)length);
+            output.Write(entry);
+            offset += (length + 3) & ~3;
+        }
+        foreach (var (_, _, at, length) in kept)
+        {
+            output.Write(font, at, length);
+            output.Write(new byte[(4 - (length % 4)) % 4]);
+        }
+        return output.ToArray();
     }
 
     private static FontVariation[] ParseVariations(string variations) => variations == "-"
@@ -179,6 +227,8 @@ public class ShapingReferenceTests
         public required bool EndOfText { get; init; }
         public required string Before { get; init; }
         public required string After { get; init; }
+        /// <summary>The tables removed from the font, in the order the header lists them.</summary>
+        public required string[] Drop { get; init; }
 
         public static Group Parse(string header)
         {
@@ -199,6 +249,7 @@ public class ShapingReferenceTests
                 EndOfText = values["eot"] == "1",
                 Before = Unescape(values["before"]),
                 After = Unescape(values["after"]),
+                Drop = values.TryGetValue("drop", out var drop) ? drop.Split(',') : [],
             };
         }
 
