@@ -11,6 +11,7 @@
     <Project Path="src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
     <Project Path="src/Cis.Platform/Cis.Platform.csproj" />
     <Project Path="src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
+    <Project Path="src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
     <Project Path="src/Cis.Text/Cis.Text.csproj" />
     <Project Path="src/Cis.UI/Cis.UI.csproj" />
     <Project Path="src/Cis/Cis.csproj" />
@@ -20,6 +21,7 @@
     <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
     <Project Path="tests/Cis.Interop.ObjC.Tests/Cis.Interop.ObjC.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Metal.Tests/Cis.Rendering.Metal.Tests.csproj" />
+    <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
     <Project Path="tests/Cis.Testing/Cis.Testing.csproj" />
     <Project Path="tests/Cis.Text.Tests/Cis.Text.Tests.csproj" />
     <Project Path="tests/Cis.UI.Tests/Cis.UI.Tests.csproj" />

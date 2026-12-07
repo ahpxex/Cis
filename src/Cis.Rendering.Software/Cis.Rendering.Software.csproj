@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>CPU renderer: the reference implementation of the scene contract, the fallback when no GPU renderer is available, and the renderer of the headless backend.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Rendering.Software.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" />
+  </ItemGroup>
+
+</Project>

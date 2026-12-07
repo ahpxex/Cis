@@ -1,0 +1,439 @@
+using System.Numerics;
+using Cis.Graphics;
+using Cis.Graphics.Rasterization;
+
+namespace Cis.Rendering.Software;
+
+/// <summary>
+/// Renders scenes on the CPU into a premultiplied BGRA8 image (<see cref="Pixels"/>). It is the reference
+/// implementation of the scene contract that GPU renderers are tested against, the fallback when no GPU renderer can
+/// be created, and the renderer of the headless backend.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Blending happens on sRGB-encoded values, as GPU renderers do when they blend into a BGRA8Unorm target, so both
+/// produce the same image. Coverage comes from <see cref="CoverageRasterizer"/>: glyphs and paths through the same
+/// <see cref="MaskCache"/> (and therefore the same position quantization) as GPU renderers, everything else streamed
+/// through a <see cref="RasterizerSink"/>.
+/// </para>
+/// <para>
+/// Damage: the target persists between frames, so <see cref="Render"/> redraws only the damaged region when given one.
+/// Where and how a shape is rasterized depends only on the shape and the scene's clips, never on the damage, which
+/// only limits the pixels written; a partial redraw is therefore pixel-identical to a full one.
+/// </para>
+/// <para>
+/// Steady-state frames allocate nothing: buffers for coverage, clip masks and layers are kept and reused, and only
+/// grow. Like every renderer it is confined to the thread that calls it.
+/// </para>
+/// </remarks>
+public sealed partial class SoftwareRenderer : IRenderer
+{
+    /// <summary>Maximum distance, in device pixels, between a curve and the segments that approximate it.</summary>
+    private const float Tolerance = 0.1f;
+
+    /// <summary>Memory budget of path masks too large for the atlas, in bytes.</summary>
+    private const long LargeMaskBudget = 64L << 20;
+
+    private readonly MaskCache _masks;
+    private readonly LruCache<PathMaskKey, LargeMask> _largeMasks = new(LargeMaskBudget, null);
+    private readonly CoverageRasterizer _rasterizer = new();
+    private readonly RasterizerSink _sink = new();
+
+    private byte[] _target = [];
+    private int _width;
+    private int _height;
+    private float _scale;
+    private bool _hasFrame;
+    private bool _disposed;
+
+    // Per-frame state. The stacks are arrays that only grow, so frames reuse them.
+    private PixelRect _damage;
+    private Surface _surface;
+    private Matrix3x2[] _transforms = new Matrix3x2[16];
+    private int _transformDepth;
+    private ClipState[] _clips = new ClipState[16];
+    private int _clipDepth;
+    private GroupState[] _groups = new GroupState[8];
+    private int _groupDepth;
+    private float _alpha;
+    private readonly List<byte[]> _clipMasks = [];
+    private readonly List<byte[]> _layers = [];
+    private int _layerDepth;
+    private byte[] _coverage = new byte[64 * 64];
+
+    public SoftwareRenderer() : this(new MaskAtlas())
+    {
+    }
+
+    /// <summary>Creates a renderer whose glyph and path masks live in <paramref name="atlas"/>.</summary>
+    internal SoftwareRenderer(MaskAtlas atlas)
+    {
+        _masks = new MaskCache(atlas);
+    }
+
+    /// <summary>Width of the rendered image in device pixels.</summary>
+    public int PixelWidth => _width;
+
+    /// <summary>Height of the rendered image in device pixels.</summary>
+    public int PixelHeight => _height;
+
+    /// <summary>The rendered image: premultiplied BGRA8, rows of <see cref="PixelWidth"/> * 4 bytes.</summary>
+    public ReadOnlySpan<byte> Pixels => _target.AsSpan(0, _width * _height * 4);
+
+    /// <summary>The number of device pixels that <paramref name="logical"/> units span at <paramref name="scale"/>.</summary>
+    public static int ToPixels(float logical, float scale)
+    {
+        // Ignore float noise just above a whole number (100.00001 is 100 pixels, not 101).
+        var pixels = MathF.Ceiling((logical * scale) - 1e-3f);
+        return pixels > 0 ? (int)MathF.Min(pixels, 1 << 15) : 0;
+    }
+
+    public RenderResult Render(Scene scene, Size size, float scale, Rect? damage)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!(scale > 0) || !float.IsFinite(scale)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "Scale must be positive.");
+
+        int width = ToPixels(size.Width, scale), height = ToPixels(size.Height, scale);
+        var full = damage is null || !_hasFrame || width != _width || height != _height || scale != _scale;
+        if (width != _width || height != _height)
+        {
+            var bytes = width * height * 4;
+            if (_target.Length < bytes) _target = new byte[bytes];
+            _width = width;
+            _height = height;
+        }
+        _scale = scale;
+        _hasFrame = true;
+
+        var bounds = new PixelRect(0, 0, width, height);
+        // Damage is geometric: snap it outward and pad by a pixel for anti-aliasing (see IRenderer).
+        _damage = full ? bounds : PixelRect.Enclosing(Scale(damage!.Value, scale)).Inflate(1).Intersect(bounds);
+        if (_damage.IsEmpty) return RenderResult.Presented;
+
+        _surface = new Surface(_target, bounds, width * 4);
+        Fill(_surface, _damage, Paint.Premultiply(scene.Background));
+
+        _transformDepth = 0;
+        var root = Matrix3x2.CreateScale(scale);
+        PushTransform(root);
+        _clipDepth = 0;
+        PushClipState(new ClipState(bounds, null, default));
+        _groupDepth = 0;
+        _layerDepth = 0;
+        _alpha = 1;
+
+        Execute(scene.Ops, root);
+        return RenderResult.Presented;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _largeMasks.Clear();
+        _target = [];
+        _clipMasks.Clear();
+        _layers.Clear();
+    }
+
+    private static Rect Scale(Rect r, float scale) => new(r.X * scale, r.Y * scale, r.Width * scale, r.Height * scale);
+
+    private Matrix3x2 Transform => _transforms[_transformDepth - 1];
+
+    private ref readonly ClipState Clip => ref _clips[_clipDepth - 1];
+
+    /// <summary>The pixels the current operation may write: inside the surface, the clip and the damage.</summary>
+    private PixelRect WriteRegion => _surface.Bounds.Intersect(Clip.Window).Intersect(_damage);
+
+    /// <param name="listTransform">
+    /// The transform of the display list being executed: opacity-group bounds are recorded in the list's coordinates.
+    /// </param>
+    private void Execute(ReadOnlySpan<SceneOp> ops, in Matrix3x2 listTransform)
+    {
+        foreach (ref readonly var op in ops)
+        {
+            switch (op.Kind)
+            {
+                case SceneOpKind.PushTransform: PushTransform(op.Transform * Transform); break;
+                case SceneOpKind.PopTransform: _transformDepth--; break;
+                case SceneOpKind.PushClip: PushClip(op); break;
+                case SceneOpKind.PopClip: _clipDepth--; break;
+                case SceneOpKind.PushOpacity: PushOpacity(op, listTransform); break;
+                case SceneOpKind.PopOpacity: PopOpacity(); break;
+                case SceneOpKind.FillRect:
+                case SceneOpKind.StrokeRect:
+                case SceneOpKind.Line:
+                    DrawShape(op);
+                    break;
+                case SceneOpKind.BoxShadow: DrawBoxShadow(op); break;
+                case SceneOpKind.FillPath:
+                case SceneOpKind.StrokePath:
+                    DrawPath(op);
+                    break;
+                case SceneOpKind.GlyphRun: DrawGlyphRun(op); break;
+                case SceneOpKind.Bitmap: DrawBitmap(op); break;
+                case SceneOpKind.DrawDisplayList:
+                    {
+                        var list = (DisplayList)op.Payload!;
+                        var transform = op.Transform * Transform;
+                        if (!IsVisible(list.Bounds, transform)) break;
+                        PushTransform(transform);
+                        Execute(list.Ops, transform);
+                        _transformDepth--;
+                        break;
+                    }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether geometry with <paramref name="localBounds"/> can touch a writable pixel. Bounds are geometric, so they
+    /// are padded by a pixel for anti-aliasing.
+    /// </summary>
+    private bool IsVisible(Rect localBounds, in Matrix3x2 transform) =>
+        PixelRect.Enclosing(localBounds.TransformBounds(transform)).Inflate(1).Intersects(WriteRegion);
+
+    private void PushTransform(Matrix3x2 transform)
+    {
+        if (_transformDepth == _transforms.Length) Array.Resize(ref _transforms, _transforms.Length * 2);
+        _transforms[_transformDepth++] = transform;
+    }
+
+    private void PushClipState(ClipState state)
+    {
+        if (_clipDepth == _clips.Length) Array.Resize(ref _clips, _clips.Length * 2);
+        _clips[_clipDepth++] = state;
+    }
+
+    // ---- clips -------------------------------------------------------------------------------------------
+
+    private void PushClip(in SceneOp op)
+    {
+        var parent = Clip;
+        var transform = Transform;
+        var device = op.Rect.TransformBounds(transform);
+        var window = PixelRect.Enclosing(device).Intersect(parent.Window);
+        var axisAligned = transform.M12 == 0 && transform.M21 == 0;
+        if (window.IsEmpty || (axisAligned && op.Radius.IsZero && IsWholePixels(device)))
+        {
+            // A pixel-aligned rectangle (or nothing): the window says it all, and the parent's mask still applies.
+            PushClipState(new ClipState(window, parent.Mask, parent.MaskRect));
+            return;
+        }
+
+        // Anti-aliased edges: rasterize the clip's coverage over its window, times the parent's mask.
+        var mask = Rent(_clipMasks, _clipDepth, window.Width * window.Height);
+        _rasterizer.Reset(window.Width, window.Height);
+        _sink.Begin(_rasterizer, transform * Matrix3x2.CreateTranslation(-window.X, -window.Y), Tolerance);
+        Outlines.AddRoundedRect(_sink, op.Rect, op.Radius);
+        _sink.End();
+        _rasterizer.Resolve(mask, window.Width, FillRule.NonZero);
+        if (parent.Mask is { } parentMask)
+        {
+            for (var y = 0; y < window.Height; y++)
+            {
+                var row = y * window.Width;
+                var parentRow = ((window.Y + y - parent.MaskRect.Y) * parent.MaskRect.Width) + window.X - parent.MaskRect.X;
+                for (var x = 0; x < window.Width; x++) mask[row + x] = MultiplyCoverage(mask[row + x], parentMask[parentRow + x]);
+            }
+        }
+        PushClipState(new ClipState(window, mask, window));
+    }
+
+    private static bool IsWholePixels(Rect r)
+    {
+        static bool Whole(float v) => MathF.Abs(v - MathF.Round(v)) <= 1e-3f;
+        return Whole(r.Left) && Whole(r.Top) && Whole(r.Right) && Whole(r.Bottom);
+    }
+
+    private static byte MultiplyCoverage(byte a, byte b) => (byte)(((a * b) + 127) / 255);
+
+    // ---- opacity groups ----------------------------------------------------------------------------------
+
+    private void PushOpacity(in SceneOp op, in Matrix3x2 listTransform)
+    {
+        if (_groupDepth == _groups.Length) Array.Resize(ref _groups, _groups.Length * 2);
+        if (!op.RequiresLayer)
+        {
+            // Opaque, or a single primitive whose parts do not overlap: fading each pixel is the same as a layer.
+            _groups[_groupDepth++] = new GroupState(false, _alpha, op.Value, default);
+            _alpha *= op.Value;
+            return;
+        }
+
+        // Content inside the layer is rasterized against the group's bounds, not the damage, so it comes out the
+        // same in partial redraws; the layer's pixels only need to cover what may be written.
+        var window = PixelRect.Enclosing(op.Rect.TransformBounds(listTransform)).Inflate(1).Intersect(Clip.Window);
+        var rect = window.Intersect(_surface.Bounds).Intersect(_damage);
+        var pixels = Rent(_layers, _layerDepth++, rect.Width * rect.Height * 4);
+        Array.Clear(pixels, 0, rect.Width * rect.Height * 4);
+        _groups[_groupDepth++] = new GroupState(true, _alpha, op.Value, _surface);
+        _surface = new Surface(pixels, rect, rect.Width * 4);
+        // The parent's clip mask applies once, when the layer is composited, not to the content as well.
+        PushClipState(new ClipState(window, null, default));
+        _alpha = 1;
+    }
+
+    private void PopOpacity()
+    {
+        var group = _groups[--_groupDepth];
+        _alpha = group.SavedAlpha;
+        if (!group.Layer) return;
+
+        _clipDepth--;
+        _layerDepth--;
+        var layer = _surface;
+        _surface = group.SavedSurface;
+        var opacity = group.Opacity * _alpha;
+        if (opacity <= 0 || layer.Bounds.IsEmpty) return;
+
+        ref readonly var clip = ref Clip;
+        var r = layer.Bounds;
+        var target = _surface;
+        for (var y = r.Y; y < r.Bottom; y++)
+        {
+            var src = (y - r.Y) * layer.Stride;
+            var dst = target.Offset(r.X, y);
+            for (var x = 0; x < r.Width; x++, src += 4, dst += 4)
+            {
+                var a = layer.Pixels[src + 3];
+                if (a == 0 && layer.Pixels[src] == 0 && layer.Pixels[src + 1] == 0 && layer.Pixels[src + 2] == 0) continue;
+                var k = opacity;
+                if (clip.Mask is { } mask)
+                {
+                    var m = mask[clip.MaskIndex(r.X + x, y)];
+                    if (m == 0) continue;
+                    k *= m * (1f / 255f);
+                }
+                var color = new Vector4(layer.Pixels[src], layer.Pixels[src + 1], layer.Pixels[src + 2], a) * (1f / 255f);
+                Blend(target.Pixels, dst, color, k);
+            }
+        }
+    }
+
+    // ---- compositing -------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Blends <paramref name="paint"/> into the current surface through a coverage mask whose top-left pixel lies at
+    /// (<paramref name="rect"/>.X, <paramref name="rect"/>.Y) in device pixels, rows <paramref name="stride"/> apart.
+    /// </summary>
+    private void Composite(ReadOnlySpan<byte> coverage, int stride, PixelRect rect, in Paint paint, float opacity)
+    {
+        var alpha = _alpha * opacity;
+        if (alpha <= 0) return;
+        var region = rect.Intersect(WriteRegion);
+        if (region.IsEmpty) return;
+        ref readonly var clip = ref Clip;
+        var mask = clip.Mask;
+        var surface = _surface;
+        var solid = paint.IsSolid;
+        var color = solid ? paint.Sample(0, 0) : default;
+        var scale = alpha * (1f / 255f);
+        for (var y = region.Y; y < region.Bottom; y++)
+        {
+            var src = ((y - rect.Y) * stride) + region.X - rect.X;
+            var dst = surface.Offset(region.X, y);
+            var maskIndex = mask is null ? 0 : clip.MaskIndex(region.X, y);
+            for (var x = region.X; x < region.Right; x++, src++, dst += 4, maskIndex++)
+            {
+                int c = coverage[src];
+                if (c == 0) continue;
+                var k = c * scale;
+                if (mask is not null)
+                {
+                    var m = mask[maskIndex];
+                    if (m == 0) continue;
+                    k *= m * (1f / 255f);
+                }
+                Blend(surface.Pixels, dst, solid ? color : paint.Sample(x, y), k);
+            }
+        }
+    }
+
+    /// <summary>Source-over: <c>dst = src * k + dst * (1 - src.a * k)</c>, on premultiplied B, G, R, A.</summary>
+    private static void Blend(byte[] pixels, int i, Vector4 source, float k)
+    {
+        var s = source * k;
+        var keep = 1 - s.W;
+        pixels[i] = ToByte((s.X * 255) + (pixels[i] * keep));
+        pixels[i + 1] = ToByte((s.Y * 255) + (pixels[i + 1] * keep));
+        pixels[i + 2] = ToByte((s.Z * 255) + (pixels[i + 2] * keep));
+        pixels[i + 3] = ToByte((s.W * 255) + (pixels[i + 3] * keep));
+    }
+
+    private static byte ToByte(float v) => (byte)Math.Clamp(v + 0.5f, 0, 255);
+
+    private static void Fill(Surface surface, PixelRect r, Vector4 color)
+    {
+        byte b = ToByte(color.X * 255), g = ToByte(color.Y * 255), red = ToByte(color.Z * 255), a = ToByte(color.W * 255);
+        for (var y = r.Y; y < r.Bottom; y++)
+        {
+            var i = surface.Offset(r.X, y);
+            for (var x = 0; x < r.Width; x++, i += 4)
+            {
+                surface.Pixels[i] = b;
+                surface.Pixels[i + 1] = g;
+                surface.Pixels[i + 2] = red;
+                surface.Pixels[i + 3] = a;
+            }
+        }
+    }
+
+    /// <summary>Returns the reusable buffer at <paramref name="index"/> of a pool, grown to at least <paramref name="size"/>.</summary>
+    private static byte[] Rent(List<byte[]> pool, int index, int size)
+    {
+        while (pool.Count <= index) pool.Add([]);
+        if (pool[index].Length < size) pool[index] = new byte[Math.Max(size, pool[index].Length * 2)];
+        return pool[index];
+    }
+
+    /// <summary>A grow-only scratch buffer for one coverage mask.</summary>
+    private byte[] CoverageBuffer(int size)
+    {
+        if (_coverage.Length < size) _coverage = new byte[Math.Max(size, _coverage.Length * 2)];
+        return _coverage;
+    }
+
+    /// <summary>Pixels being drawn into: the target, or an opacity layer. Bounds are in device pixels.</summary>
+    private readonly struct Surface(byte[] pixels, PixelRect bounds, int stride)
+    {
+        public readonly byte[] Pixels = pixels;
+        public readonly PixelRect Bounds = bounds;
+        public readonly int Stride = stride;
+
+        public int Offset(int x, int y) => ((y - Bounds.Y) * Stride) + ((x - Bounds.X) * 4);
+    }
+
+    /// <summary>
+    /// The clip in effect. <see cref="Window"/> bounds everything drawn, and is also where shapes are rasterized, so it
+    /// must not depend on damage. <see cref="Mask"/>, when present, holds anti-aliased coverage over
+    /// <see cref="MaskRect"/>, which contains the window.
+    /// </summary>
+    private readonly struct ClipState(PixelRect window, byte[]? mask, PixelRect maskRect)
+    {
+        public readonly PixelRect Window = window;
+        public readonly byte[]? Mask = mask;
+        public readonly PixelRect MaskRect = maskRect;
+
+        public int MaskIndex(int x, int y) => ((y - MaskRect.Y) * MaskRect.Width) + x - MaskRect.X;
+    }
+
+    private readonly struct GroupState(bool layer, float savedAlpha, float opacity, Surface savedSurface)
+    {
+        public readonly bool Layer = layer;
+        public readonly float SavedAlpha = savedAlpha;
+        public readonly float Opacity = opacity;
+        public readonly Surface SavedSurface = savedSurface;
+    }
+
+    /// <summary>A path mask too large for the atlas, cached under its <see cref="PathMaskKey"/>.</summary>
+    private sealed class LargeMask(byte[] pixels, int width, int height, int offsetX, int offsetY)
+    {
+        public byte[] Pixels { get; } = pixels;
+        public int Width { get; } = width;
+        public int Height { get; } = height;
+        public int OffsetX { get; } = offsetX;
+        public int OffsetY { get; } = offsetY;
+    }
+}
