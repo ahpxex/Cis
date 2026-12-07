@@ -257,13 +257,17 @@ public class HeadlessTests
         var bold = new SystemFont("/fonts/Sans.ttc", "Sans-Bold", "Sans", [new FontVariation("wght", 700)]);
         var serif = new SystemFont("/fonts/Serif.ttf", "Serif", "Serif", isImmutable: true);
         var listed = new List<SystemFont> { regular, bold, serif };
-        var fonts = new HeadlessPlatform(new HeadlessOptions { Fonts = listed, InterfaceFont = regular }).Fonts;
+        var fallback = new List<SystemFont> { serif, bold };
+        var fonts = new HeadlessPlatform(new HeadlessOptions { Fonts = listed, InterfaceFont = regular, FallbackFonts = fallback }).Fonts;
         listed.Clear(); // the platform keeps its own snapshot
+        fallback.Clear();
 
         Assert.Equal([regular, bold, serif], fonts.GetFonts());
         Assert.Equal([regular, bold], fonts.GetFamily("sANS"));
         Assert.Empty(fonts.GetFamily("Sans Serif"));
         Assert.Same(regular, fonts.GetInterfaceFont());
+        Assert.Equal([serif, bold], fonts.GetFallbackFonts(regular, "ja"));
+        Assert.Empty(new HeadlessPlatform().Fonts.GetFallbackFonts(regular, ""));
         Assert.Equal([new FontVariation("wght", 700)], bold.Variations);
         Assert.Empty(regular.Variations);
         Assert.True(serif.IsImmutable);

@@ -26,6 +26,9 @@ public sealed record HeadlessOptions
 
     /// <summary>What <see cref="ISystemFonts.GetInterfaceFont"/> returns.</summary>
     public SystemFont? InterfaceFont { get; init; }
+
+    /// <summary>What <see cref="ISystemFonts.GetFallbackFonts"/> returns, for every font and language: none unless given.</summary>
+    public IReadOnlyList<SystemFont> FallbackFonts { get; init; } = [];
 }
 
 /// <summary>
@@ -49,7 +52,7 @@ public sealed class HeadlessPlatform : IPlatform
     {
         Options = options ?? new HeadlessOptions();
         if (!(Options.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(options), "Scale must be positive.");
-        Fonts = new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont);
+        Fonts = new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont, [.. Options.FallbackFonts]);
     }
 
     public HeadlessOptions Options { get; }
@@ -157,7 +160,7 @@ public sealed class HeadlessClipboard : IClipboard
 }
 
 /// <summary>A fixed list of fonts: what a test says is installed.</summary>
-internal sealed class HeadlessFonts(SystemFont[] fonts, SystemFont? interfaceFont) : ISystemFonts
+internal sealed class HeadlessFonts(SystemFont[] fonts, SystemFont? interfaceFont, SystemFont[] fallbackFonts) : ISystemFonts
 {
     public IReadOnlyList<SystemFont> GetFonts() => fonts;
 
@@ -168,4 +171,11 @@ internal sealed class HeadlessFonts(SystemFont[] fonts, SystemFont? interfaceFon
     }
 
     public SystemFont? GetInterfaceFont() => interfaceFont;
+
+    public IReadOnlyList<SystemFont> GetFallbackFonts(SystemFont font, string language)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        ArgumentNullException.ThrowIfNull(language);
+        return fallbackFonts;
+    }
 }

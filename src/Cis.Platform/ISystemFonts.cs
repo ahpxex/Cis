@@ -33,6 +33,18 @@ public interface ISystemFonts
     /// text size, so layout does the same for each size it draws.
     /// </remarks>
     SystemFont? GetInterfaceFont();
+
+    /// <summary>
+    /// The faces the system falls back on, in order of preference, for characters <paramref name="font"/> lacks in
+    /// text of <paramref name="language"/> (a BCP 47 tag such as <c>zh-Hans</c>, which decides between fonts for
+    /// unified Han characters; empty for none). On macOS, CoreText's default cascade for the face. Only faces with
+    /// files are listed, and no last-resort font that claims every character; the list may be empty.
+    /// </summary>
+    /// <remarks>
+    /// The faces are suited to <paramref name="font"/>'s style where the system has such variants (a light font falls
+    /// back on light faces); layout still matches each fallback family's faces to the text's own style.
+    /// </remarks>
+    IReadOnlyList<SystemFont> GetFallbackFonts(SystemFont font, string language);
 }
 
 /// <summary>A face of an installed font: the file it is in, and the names that pick it out of that file.</summary>

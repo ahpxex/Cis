@@ -72,6 +72,32 @@ public class FontTests
     }
 
     [Fact]
+    public void The_interface_font_falls_back_on_real_files_ordered_by_language()
+    {
+        var font = _fonts.GetInterfaceFont()!;
+        int First(IReadOnlyList<SystemFont> list, string family) => list.ToList().FindIndex(f => f.FamilyName.StartsWith(family, StringComparison.Ordinal));
+
+        var chinese = _fonts.GetFallbackFonts(font, "zh-Hans");
+        var japanese = _fonts.GetFallbackFonts(font, "ja");
+        foreach (var list in new[] { chinese, japanese, _fonts.GetFallbackFonts(font, "") })
+        {
+            // Made from the face's file, not as CoreText's virtual system font, whose cascade has no files.
+            Assert.True(list.Count > 10, $"{list.Count} fallback fonts");
+            Assert.All(list, f =>
+            {
+                Assert.True(File.Exists(f.Path), f.Path);
+                Assert.NotEqual("LastResort", f.PostScriptName);
+            });
+        }
+        // Unified Han characters fall back by language: Chinese fonts first for Chinese, Japanese for Japanese.
+        Assert.InRange(First(chinese, "PingFang SC"), 0, First(chinese, "Hiragino Sans") < 0 ? int.MaxValue : First(chinese, "Hiragino Sans") - 1);
+        Assert.InRange(First(japanese, "Hiragino Sans"), 0, First(japanese, "PingFang") - 1);
+        // Any face works, not only the interface font's.
+        var helvetica = Assert.Single(_fonts.GetFamily("Helvetica"), f => f.PostScriptName == "Helvetica");
+        Assert.Contains(_fonts.GetFallbackFonts(helvetica, "zh-Hans"), f => f.FamilyName == "PingFang SC");
+    }
+
+    [Fact]
     public void Only_files_on_the_read_only_system_volume_are_immutable()
     {
         Assert.True(MacSystemFonts.IsOnSystemVolume(Helvetica));

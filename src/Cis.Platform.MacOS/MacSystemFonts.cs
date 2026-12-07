@@ -77,6 +77,51 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
         }
     }
 
+    public IReadOnlyList<SystemFont> GetFallbackFonts(SystemFont font, string language)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        ArgumentNullException.ThrowIfNull(language);
+        nint url = 0, descriptors = 0, ctFont = 0, tag = 0, languages = 0;
+        try
+        {
+            // The face is made from its own file: made by name, the interface font becomes CoreText's virtual system
+            // font, whose cascade lists virtual fonts without files.
+            url = CreateFileUrl(font.Path);
+            if (url == 0) return [];
+            descriptors = CoreText.CTFontManagerCreateFontDescriptorsFromURL(url);
+            if (descriptors == 0) return [];
+            var descriptor = FindByName(descriptors, font.PostScriptName);
+            if (descriptor == 0) return [];
+            ctFont = CoreText.CTFontCreateWithFontDescriptor(descriptor, 12, 0);
+            if (ctFont == 0) return [];
+            if (language.Length > 0) tag = CreateString(language);
+            languages = CFArrayCreate(0, &tag, tag == 0 ? 0 : 1, TypeArrayCallBacks);
+            // Entries without files (such as a virtual symbols font) are left out by Describe; CoreText's cascade
+            // ends without a last-resort font.
+            return DescribeAll(CoreText.CTFontCopyDefaultCascadeListForLanguages(ctFont, languages));
+        }
+        finally
+        {
+            Release(languages);
+            Release(tag);
+            Release(ctFont);
+            Release(descriptors);
+            Release(url);
+        }
+    }
+
+    /// <summary>The descriptor in <paramref name="descriptors"/> (a <c>CFArray</c>) with the PostScript name, or else the first; 0 when empty.</summary>
+    private static nint FindByName(nint descriptors, string postScriptName)
+    {
+        var count = CFArrayGetCount(descriptors);
+        for (nint i = 0; i < count; i++)
+        {
+            var descriptor = CFArrayGetValueAtIndex(descriptors, i);
+            if (CopyString(descriptor, CoreText.NameAttribute) == postScriptName) return descriptor;
+        }
+        return count > 0 ? CFArrayGetValueAtIndex(descriptors, 0) : 0;
+    }
+
     /// <summary>
     /// Whether the file at <paramref name="path"/> is on the read-only volume the system booted from (the sealed
     /// system volume), whose contents cannot change and which cannot go away while the app runs; false if that

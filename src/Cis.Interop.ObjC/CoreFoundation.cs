@@ -59,7 +59,14 @@ internal static unsafe partial class CoreFoundation
     public static partial void CFStringGetCharacters(nint str, CFRange range, char* buffer);
 
     [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial nint CFArrayCreate(nint allocator, nint* values, nint count, nint callBacks);
+
+    [LibraryImport(Frameworks.CoreFoundation)]
     public static partial nuint CFURLGetTypeID();
+
+    /// <summary>A file <c>CFURL</c> (owned by the caller) for a path in the file system's bytes (UTF-8).</summary>
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial nint CFURLCreateFromFileSystemRepresentation(nint allocator, byte* buffer, nint length, byte isDirectory);
 
     /// <summary>Writes the URL's path as the file system takes it (UTF-8, NUL-terminated); false if it is not a file URL or does not fit.</summary>
     [LibraryImport(Frameworks.CoreFoundation)]
@@ -109,6 +116,9 @@ internal static unsafe partial class CoreFoundation
     /// <summary><c>kCFTypeDictionaryValueCallBacks</c>: values are retained.</summary>
     public static nint TypeDictionaryValueCallBacks => NativeLibrary.GetExport(Frameworks.CoreFoundationHandle, "kCFTypeDictionaryValueCallBacks");
 
+    /// <summary><c>kCFTypeArrayCallBacks</c>: elements are retained and compared as CoreFoundation objects.</summary>
+    public static nint TypeArrayCallBacks => NativeLibrary.GetExport(Frameworks.CoreFoundationHandle, "kCFTypeArrayCallBacks");
+
     /// <summary><c>kCFTypeSetCallBacks</c>: members are retained and compared as CoreFoundation objects.</summary>
     public static nint TypeSetCallBacks => NativeLibrary.GetExport(Frameworks.CoreFoundationHandle, "kCFTypeSetCallBacks");
 
@@ -157,6 +167,17 @@ internal static unsafe partial class CoreFoundation
         if (CFNumberGetValue(number, NumberSInt64Type, &result) == 0) return false;
         value = result;
         return true;
+    }
+
+    /// <summary>Creates a file <c>CFURL</c> (owned by the caller) for <paramref name="path"/>; null if it can't be made.</summary>
+    public static nint CreateFileUrl(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(path);
+        fixed (byte* buffer = bytes)
+        {
+            return CFURLCreateFromFileSystemRepresentation(0, buffer, bytes.Length, 0);
+        }
     }
 
     /// <summary>The path of a file <c>CFURL</c>, decoded from the file system's bytes; null when it is not a file URL.</summary>
