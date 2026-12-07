@@ -48,6 +48,8 @@ public sealed class ReferenceTests
             var id = (ushort)expected.Id;
             var advance = typeface.GetAdvanceWidth(id);
             if (MathF.Abs(advance - expected.Advance) > Tolerance) failures.Add($"glyph {id}: advance {advance}, expected {expected.Advance}");
+            // The face's own advances are the default instance's.
+            if (!typeface.IsVariationInstance && face.GetAdvanceWidth(id) != advance) failures.Add($"glyph {id}: face advance {face.GetAdvanceWidth(id)}, typeface {advance}");
 
             var bounds = typeface.GetGlyphBounds(id);
             if (!SameBounds(bounds, expected.Bounds)) failures.Add($"glyph {id}: bounds {bounds}, expected {expected.Bounds}");
@@ -165,7 +167,9 @@ public sealed class ReferenceTests
         var at = name.IndexOf('@', StringComparison.Ordinal);
         var fontBase = name[..at];
         var location = name[(at + 1)..];
-        var path = System.IO.Directory.GetFiles(TestFonts.Directory, fontBase + ".*").Single(p => p.EndsWith(".ttf", StringComparison.Ordinal) || p.EndsWith(".otf", StringComparison.Ordinal));
+        var path = new[] { TestFonts.Directory, SyntheticTests.Directory }
+            .SelectMany(d => System.IO.Directory.GetFiles(d, fontBase + ".*"))
+            .Single(p => p.EndsWith(".ttf", StringComparison.Ordinal) || p.EndsWith(".otf", StringComparison.Ordinal));
         var data = File.ReadAllBytes(path);
         if (removeHvar) RenameTable(data, "HVAR", "XVAR");
         var face = FontFile.Load(data).Faces[0];

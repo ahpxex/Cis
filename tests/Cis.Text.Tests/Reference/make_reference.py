@@ -19,20 +19,39 @@ from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import ControlBoundsPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
+from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.varLib.iup import iup_delta
 from fontTools.varLib.models import supportScalar
 from fontTools.varLib.varStore import VarStoreInstancer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "..", "..", "Cis.Testing", "Fonts")
+SYNTHETIC = os.path.join(HERE, "..", "Synthetic")
 
 CASES = {
     "NotoSans-VF-Subset.ttf": [{}, {"wght": 900}, {"wght": 100, "wdth": 62.5}, {"wght": 550, "wdth": 80}],
     "SourceSans3-Subset.otf": [{}],
     "NotoSansCJKsc-Subset.otf": [{}],
     "NotoSansCJKsc-VF-Subset.otf": [{}, {"wght": 400}, {"wght": 900}, {"wght": 550}],
+    # Synthetic fonts (Synthetic/make_synthetic.py) for what the real ones never use.
+    "composites.ttf": [{}],
+    "cff-operators.otf": [{}],
+    "cff-seac-charset0.otf": [{}],
+    "cff-seac-isoadobe.otf": [{}],
+    "cid-fdselect0.otf": [{}],
+    "cff2-fdselect4.otf": [{}, {"wght": 900}],
+    # Heavy side only: fontTools 4.63 blends a charstring that inherits its private DICT's vsindex with data 0's
+    # regions instead (its decompiler starts at vsIndex 0), which drops the light region. SyntheticTests states the
+    # light side itself.
+    "cff2-vsindex.otf": [{}, {"wght": 900}, {"wght": 650}],
+    "gvar-long.ttf": [{}, {"wght": 900}, {"wght": 650}],
+    "names-legacy.ttf": [{}],
 }
+
+
+def font_path(font_name):
+    path = os.path.join(FONTS, font_name)
+    return path if os.path.exists(path) else os.path.join(SYNTHETIC, font_name)
 
 # Advances that come from gvar phantom points: the font is read with its HVAR table removed (the tests remove it the
 # same way, by renaming its tag), so these check the fallback path that fonts without HVAR take.
@@ -104,6 +123,16 @@ def draw(glyph_set, name, pen):
     origin exactly at the left phantom point, so the varied glyph is drawn here with that exact offset.
     """
     glyph = glyph_set[name]
+    glyf = getattr(glyph_set, "glyfTable", None)
+    if glyf is not None and not glyph_set.location and glyf[name].isComposite():
+        # Flatten composites the way fontTools does when it computes coordinates: its pen route drops point-matched
+        # components and ignores SCALED_COMPONENT_OFFSET, which flattening honors.
+        coordinates, ends, flags = glyf[name].getCoordinates(glyf)
+        flat = Glyph()
+        flat.numberOfContours = len(ends)
+        flat.coordinates, flat.endPtsOfContours, flat.flags = coordinates, ends, flags
+        flat.draw(pen, glyf, 0)
+        return
     if glyph_set.location and getattr(glyph_set, "gvarTable", None) is not None:
         instance, _ = glyph._getGlyphAndOffset()
         offset = -left_phantom_x(glyph_set, name)
@@ -153,7 +182,7 @@ def location_name(location):
 
 
 def write(font_name, location):
-    font = TTFont(os.path.join(FONTS, font_name))
+    font = TTFont(font_path(font_name))
     glyph_set = font.getGlyphSet(location=location or None, normalized=False)
     order = font.getGlyphOrder()
     lines = [f"# {font_name} at {location_name(location)}, from fontTools {__import__('fontTools').version}"]
@@ -165,6 +194,10 @@ def write(font_name, location):
     lines.append(f"glyphs {len(order)}")
     for gid, name in enumerate(order):
         glyph = glyph_set[name]
+        if glyph_set.location and getattr(glyph_set, "gvarTable", None) is not None:
+            # Without HVAR, fontTools takes a varied glyph's advance from its phantom points only once it has varied
+            # this object's points (glyph_set[name] makes a new object each time, so drawing does not do it).
+            glyph._getGlyphAndOffset()
         pen = RecordingPen(glyph_set)
         draw(glyph_set, name, pen)
         bounds_pen = ControlBoundsPen(glyph_set)
@@ -180,7 +213,7 @@ def write(font_name, location):
 
 
 def write_phantom_advances(font_name, location):
-    font = TTFont(os.path.join(FONTS, font_name))
+    font = TTFont(font_path(font_name))
     del font["HVAR"]
     glyph_set = font.getGlyphSet(location=location, normalized=False)
     order = font.getGlyphOrder()
