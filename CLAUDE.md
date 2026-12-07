@@ -128,12 +128,15 @@ tests/*             各库对应的测试项目
 已完成并有测试覆盖：
 
 - **Cis.Core**：几何类型、Color、reactive 系统、Dispatcher。
-- **Cis.Graphics**：Scene/DrawingContext、Path、Flattener、Stroker、CoverageRasterizer、MaskAtlas/MaskCache。
+- **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、CoverageRasterizer、MaskAtlas/MaskCache、LruCache。
 
 已完成但尚无测试：
 
+- **Cis.Platform**：核心接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`PointerEvent`），还没有任何实现。
 - **Cis.Interop.ObjC**：msgSend 原型、运行时建类、NSString、CFRunLoop source、block。`InternalsVisibleTo` 已开放给 `tests/Cis.Rendering.Metal.Tests`，但该项目目前为空。
 
-尚未开始或只是空项目：Metal 渲染器（目前只有 `MetalNative.cs` 里的结构体和枚举）、Text、Platform、macOS 后端、Headless、UI、Gallery。
+尚未开始或只是空项目：Metal 渲染器（目前只有 `MetalNative.cs` 里的结构体和枚举）、Text、macOS 后端、Headless、UI、Gallery。
+
+路线图进度：1.1 已完成，下一步是 1.2。
 
 计划的验证方式：Metal 离屏渲染后读回成 PNG 做快照；Gallery 加一个 `--smoke` 参数，渲染若干帧后自动退出。不要在前台运行会阻塞的 `[NSApp run]`。

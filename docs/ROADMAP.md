@@ -8,7 +8,7 @@
 
 ## 阶段一：macOS
 
-### 1.1 渲染与平台契约
+### 1.1 渲染与平台契约（已完成）
 
 在写渲染器之前，先把会影响接口形状的问题定下来，直接写进接口、XML 文档注释和测试：
 
@@ -17,7 +17,7 @@
 - **线程模型**：确定是否使用独立的渲染线程，以及 Scene、Bitmap、GlyphRun 的跨线程规则。
 - **失败契约**：GPU 设备丢失和没有 GPU 时如何处理，比如重建资源或者退回 CPU 渲染。
 - **大路径**：超出 atlas 页面的路径要有缓存策略。
-- **平台抽象要为以后留余地**：不能假设只有鼠标（指针事件统一鼠标、触摸、笔），不能假设一定有多窗口，不能假设进程常驻（要支持挂起和恢复）。还要预留安全区和软键盘的布局余量、IME 的接入方式，以及无障碍需要的语义信息。
+- **平台抽象要为以后留余地**：不能假设只有鼠标（指针事件统一鼠标、触摸、笔），不能假设一定有多窗口，不能假设进程常驻（要支持挂起和恢复）。还要预留安全区和软键盘的布局余量。
 - **修正依赖图**：`Cis.Platform` 和 `Cis.Rendering.Metal` 去掉对 `Cis.Text` 的无用引用。
 
 **退出条件**：`IRenderer`、`Scene` 和平台接口按上述决定改完，契约写在 XML 文档注释里；构建通过，现有测试全部通过。
@@ -26,10 +26,10 @@
 
 - 补上 ObjC 互操作测试：msgSend 原型、运行时建类、block、CFRunLoop source、NSString。
 - 实现 `Cis.Platform.Headless` 后端。
-- 实现 CPU 参考渲染器：基于 `CoverageRasterizer` 实现 `IRenderer`，输出到 `Bitmap`。它既是测试基准，也是 GPU 不可用时的兜底。
+- 实现 CPU 参考渲染器：基于 `CoverageRasterizer` 实现 `IRenderer`，输出到 `Bitmap`。它既是测试基准，也是 GPU 不可用时的兜底。它只重绘 damage 区域，以此验证 damage 契约，包括跳过的帧要补画。
 - 快照测试工具：渲染结果与 PNG 基准图比较，误差可设定。
 
-**退出条件**：互操作测试覆盖上面列出的每一项；每种 `SceneOp` 在 CPU 渲染器上都有快照测试并通过。
+**退出条件**：互操作测试覆盖上面列出的每一项；每种 `SceneOp` 在 CPU 渲染器上都有快照测试并通过；只重绘 damage 的结果与整帧重绘逐像素一致；Headless 后端实现 `IPlatform` 和 `IPlatformView`，能驱动完整的出帧流程。
 
 ### 1.3 Metal 渲染器
 
@@ -41,7 +41,7 @@
 ### 1.4 macOS 平台后端
 
 - NSApplication 和 NSWindow，绘制目标用 `CAMetalLayer`。
-- 按显示器刷新节奏出帧；`Dispatcher` 接入 CFRunLoop。
+- 独立的渲染线程，按显示器刷新节奏出帧；`Dispatcher` 接入 CFRunLoop。
 - 鼠标、触控板、滚轮、键盘事件；缩放比例变化；剪贴板；调整窗口大小。
 
 **退出条件**：`Cis.Gallery --smoke` 能开窗、渲染若干帧后以 0 退出，并在 CI 的 macOS 机器上运行；手动检查调整窗口大小时没有空白帧和闪烁。
@@ -72,8 +72,8 @@
 ### 1.8 文本输入与无障碍
 
 - 文本编辑：光标、选区、撤销；TextBox 控件。
-- IME：通过 `NSTextInputClient` 支持中文、日文输入法。
-- 无障碍：语义树对接 NSAccessibility。
+- IME：在 `Cis.Platform` 定义跨平台的文本输入接口（组合文本、提交、候选框定位，能对应 macOS、Windows TSF、Wayland 和 Android 的模型），macOS 通过 `NSTextInputClient` 实现，支持中文、日文输入法。
+- 无障碍：在 `Cis.Platform` 定义语义树接口（角色、名称、值、边界、动作），由 UI 的控件树提供，macOS 对接 NSAccessibility。
 
 **退出条件**：拼音输入法在 TextBox 里能正常输入（按手动检查清单）；VoiceOver 能朗读并操作 Gallery 里的控件。
 
