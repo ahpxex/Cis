@@ -76,6 +76,14 @@ HEBREW_TEXT = [
     "\u05D1\u0591\u05B7 \u05D1\u05B7\u0591 \u05D0\u05BE\u05D1 \u05F3\u05F4 abc 123", "\u05D9\u05B4\u05E9\u05B0\u05C2\u05E8\u05B8\u05D0\u05B5\u05DC",
 ]
 
+# Hangul: syllables the font has and lacks, jamo that compose (<L,V>, <L,V,T>, <LV,T>) and don't (old jamo, a T that
+# doesn't combine), tone marks after a syllable and alone, and compatibility jamo.
+HANGUL_TEXT = [
+    "\uAC00\uAC01 \uD55C\uAD6D\uC5B4", "\u1100\u1161 \u1100\u1161\u11A8 \u1100\u1161\u11C2", "\uAC00\u11A8 \uAC00\u11C3 \uAC01\u11A8",
+    "\u1113\u1176\u11C3 \u1100\u1176 \uA960\u1161 \u1100\uD7B0\uD7CB", "\uB098 \uB098\u11A8 \u1102\u1161",
+    "\uAC00\u302E \u1100\u1161\u302F \u302E \uAC00\u302E\u302F", "\u3131\u314F \u1100 \u1161 \u11A8", "\u115F\u1160 \u1100\u1160",
+]
+
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
 
 
@@ -148,9 +156,16 @@ def _cases():
     cases.append(dict(font=hebrew, script="Hebr", direction="ltr", texts=HEBREW_TEXT))
     cases.append(dict(font=hebrew, script="Hebr", direction="rtl", features="-mark,dlig", texts=HEBREW_TEXT))
     cases.append(dict(font=marks, script="Hebr", direction="rtl", texts=HEBREW_TEXT[:3]))
+    korean = "NotoSansKR-Subset.ttf"
+    for font in (korean, cjk):
+        cases.append(dict(font=font, script="Hang", texts=HANGUL_TEXT))
+    cases.append(dict(font=korean, script="Hang", direction="rtl", texts=HANGUL_TEXT))
+    cases.append(dict(font=korean, script="Hang", features="-ljmo,calt", texts=HANGUL_TEXT))
+    cases.append(dict(font=korean, script="Hang", drop=["GSUB"], texts=HANGUL_TEXT))
+    cases.append(dict(font=korean, script="Hang", language="KOR", texts=HANGUL_TEXT))
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
-    cases.extend(_random_cases([hebrew], seed=20261210))
+    cases.extend(_random_cases([hebrew, korean], seed=20261210))
     return cases
 
 
@@ -172,7 +187,7 @@ def _random_cases(fonts, seed=20261208):
                 chars = [rng.choice(pool) if rng.random() < 0.8 else rng.choice(extras) for _ in range(length)]
                 texts.append("".join(chr(c) for c in chars))
             script = "Hani" if "CJK" in font else "Zyyy" if "Emoji" in font else "Latn"
-            script = {"NotoSansHebrew-Subset.ttf": "Hebr"}.get(font, script)
+            script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang"}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases

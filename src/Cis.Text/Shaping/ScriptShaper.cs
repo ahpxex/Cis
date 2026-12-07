@@ -70,7 +70,7 @@ internal abstract class ScriptShaper
 
     /// <summary>
     /// The shaper for a run (HarfBuzz's <c>hb_ot_shaper_categorize</c>), given the script tag GSUB chose for it.
-    /// Scripts whose shapers aren't ported yet (Hangul, Indic, the Universal Shaping Engine's, Khmer, Myanmar, Thai and Lao)
+    /// Scripts whose shapers aren't ported yet (Indic, the Universal Shaping Engine's, Khmer, Myanmar, Thai and Lao)
     /// use the default shaper.
     /// </summary>
     public static ScriptShaper For(Script script, TextDirection direction, uint substitutionScript)
@@ -78,6 +78,7 @@ internal abstract class ScriptShaper
         _ = (direction, substitutionScript);
         return script switch
         {
+            Script.Hangul => HangulShaper.Instance,
             Script.Hebrew => HebrewShaper.Instance,
             _ => DefaultShaper.Instance,
         };
