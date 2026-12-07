@@ -4,7 +4,7 @@
 
 每个小阶段都有退出条件。框架以性能和稳定性优先，所以“做完”必须能被测试、快照或冒烟运行验证。
 
-已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）、`Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas、彩色字形合成）、`Cis.Text`（OpenType 读取与彩色字形）、`Cis.Interop.ObjC`、CPU 参考渲染器、Headless 后端、Metal 渲染器和 macOS 后端（含系统字体发现），都有测试覆盖。
+已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）、`Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas、彩色字形合成）、`Cis.Text`（OpenType 读取、彩色字形、整形与排版）、`Cis.Interop.ObjC`、CPU 参考渲染器、Headless 后端、Metal 渲染器和 macOS 后端（含系统字体发现），都有测试覆盖。
 
 ## 阶段一：macOS
 
@@ -65,7 +65,7 @@
 
 与参照实现的已知差异（都按规范或浏览器的做法处理）：COLR 按规范在线性光下混合，浏览器在 sRGB 下混合，渐变和半透明叠加处颜色略有不同；彩色字形随画刷透明度一起变淡（同 Chrome），CoreText 对半透明填充不变淡；Chrome 会把 Apple emoji 下移约 0.125 em，并且不画没有轮廓的 sbix 字形，这里都按规范画。
 
-### 1.6 整形与排版
+### 1.6 整形与排版（已完成）
 
 - 纯 C# 实现：GSUB/GPOS 整形、按文字分段、双向文本（UAX #9）、字素切分（UAX #29）、断行（UAX #14）、字体回退、段落排版。
 - 支持的文字先做拉丁字母和中日韩文字，再做阿拉伯文和希伯来文（覆盖双向文本），其余复杂文字随后补上。
@@ -75,6 +75,10 @@
 - 排版结果保留字形到文本的 cluster 映射和双向层级，供 1.8 的光标和选区使用；整形用复用的缓冲区，稳定状态下排版不做堆分配。
 
 **退出条件**：Unicode 官方的一致性测试数据（BidiCharacterTest、GraphemeBreakTest、LineBreakTest）全部通过；整形结果与参考数据一致（参考数据以测试文件形式存放，不引入原生库）；排版有快照测试。
+
+验收：字符属性表按 Unicode 18 生成，BidiTest、BidiCharacterTest、GraphemeBreakTest、LineBreakTest 全部通过。整形从 HarfBuzz 移植（GSUB/GPOS/GDEF、feature variations、`kern`、`kerx`/`ankr`、`morx`/`mort`、`trak`，默认、阿拉伯文与叙利亚文、希伯来文、韩文整形器），提交的参考数据由 hb-shape 14.6.0 生成，逐字形比对 id、cluster、advance、偏移和 unsafe-to-break 标志；另用一个由特性文件编译的合成字体覆盖每种 lookup 类型和格式。本机还对照了 HarfBuzz 自带的 in-house 测试字体和系统字体（AAT 字体、Hiragino 的 `kerx`、阿拉伯文字体）：已移植整形器的文字全部一致。整形用变异字体做模糊测试，只会停在长度上限、不会抛出意外异常。字体匹配按 CSS 的规则选面并按字号设置 `opsz`；`FontLibrary` 通过可注入的 `IFontSource` 取字体，测试用测试字体，应用用系统字体（macOS 上是 CoreText 的默认回退序列），按字素簇沿回退链选面；BCP 47 语言标签按 HarfBuzz 的方式映射到 OpenType 语言系统。`TextLayout` 按段落、双向层级、文字、样式和字体分段，整形后按 UAX #14 断行（在不能安全断开的位置重新整形），逐行按 L1/L2 排序，支持对齐、制表符和悬挂的行尾空白，保留字形到文本的 cluster 映射和双向层级；有快照测试，随机文本的排版与每个 run 都重新整形的结果逐簇比对，断行时间与文本长度成正比，稳定状态下重新排版和绘制都不分配。
+
+与参照实现的已知差异和尚未覆盖的部分：其余复杂文字（印度系文字、USE、高棉文、缅甸文、泰文和老挝文）的整形器还没有移植，现在由占位整形器按默认方式处理，能显示但不重排字形，HarfBuzz in-house 测试里不一致的 664 条全部属于这些文字。不合成粗体和斜体。GSUB 或 GPOS 部分损坏时 HarfBuzz 丢弃整张表，这里只跳过损坏的 lookup。macOS 上 AppKit 实际使用的界面回退字体（如 `.SFArabic`、`.PingFangUITextSC`）属于没有对应文件的虚拟字体，这里用 CoreText 默认回退序列里有文件的字体（如 PingFang SC），个别字符的回退字体会和 AppKit 不同。
 
 ### 1.7 UI 核心
 
