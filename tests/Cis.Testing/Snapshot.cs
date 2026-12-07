@@ -87,9 +87,12 @@ public static class Snapshot
                 }
                 else
                 {
-                    // Matching pixels: the baseline's coverage as a faint gray, for orientation.
-                    var shade = (byte)(255 - baseRgba[i * 4 + 3] / 4);
-                    diff[i * 4] = diff[i * 4 + 1] = diff[i * 4 + 2] = shade;
+                    // Matching pixels: the baseline over white, faded to a quarter, for orientation.
+                    for (var c = 0; c < 3; c++)
+                    {
+                        var onWhite = 255 - (baseRgba[i * 4 + 3] * (255 - baseRgba[i * 4 + c]) / 255);
+                        diff[i * 4 + c] = (byte)(255 - ((255 - onWhite) / 4));
+                    }
                     diff[i * 4 + 3] = 255;
                 }
             }
