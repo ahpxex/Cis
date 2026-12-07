@@ -7,13 +7,13 @@
 做一个用 C# 就能写出原生应用的跨平台 GUI 框架，目标是 Tauri 那样一套代码在所有平台运行。
 
 - **优先级**：性能和稳定性优先。每个架构决策都要先过这两关：会不会拖慢帧、会不会引入崩溃或未定义行为。
-- **渲染**：自绘 + GPU，不包装系统控件。布局、绘制、文字排版都由框架自己完成，通过 P/Invoke 调系统 GPU API（macOS 用 Metal）。
-- **依赖**：不依赖 Skia、HarfBuzz、FreeType 之类的原生第三方库。路径光栅化、OpenType 解析、排版都用 C# 实现。系统框架（AppKit、Metal、CoreText 字体发现）可以调用。
+- **渲染**：自绘 + GPU，不包装系统控件，同一份应用在各平台上外观和行为一致。布局、绘制、文字排版都由框架自己完成，通过 P/Invoke 调系统 GPU API（macOS 用 Metal）。
+- **依赖**：不依赖 Skia、HarfBuzz、FreeType 之类的原生第三方库。路径光栅化、OpenType 解析、整形、排版从一开始就用纯 C# 实现，不拿系统排版引擎过渡。系统框架（AppKit、Metal、CoreText 字体发现）可以调用。
 - **平台**：一套应用代码跑在所有目标平台上，分三个大阶段推进：先 macOS，再 Linux 和 Windows，最后移动端（iOS、Android）。平台层从一开始就抽象好；移动端现在不做，但抽象不能堵死它。
 - **API 风格**：保留模式控件树 + 声明式 C#（类似 SwiftUI 的流式写法），不用 XAML。状态用细粒度 signal（`Cis.Reactive`）驱动，不做虚拟树 diff。
 - **AOT**：库项目开启 `IsAotCompatible` 和 `IsTrimmable`，AOT/裁剪分析器的警告会让构建失败。
 
-路线图见 `docs/ROADMAP.md`：三个大阶段已经确定，各阶段内部的小阶段还是草案。
+路线图见 `docs/ROADMAP.md`。
 
 ## 常用命令
 
@@ -73,12 +73,13 @@ tests/*             各库对应的测试项目
 
 - **平台无关的项目**（Core、Graphics、Text、Platform、UI）**不得**引用任何平台项目（`Cis.Platform.*`、`Cis.Rendering.*`、`Cis.Interop.*`）。只有 `Cis.Desktop` 知道具体后端。
 - **UI 只通过 `Cis.Platform` 接触平台**，不直接引用渲染器或某个后端。
-- **Graphics 通过接口与上层衔接**：
-  - `IRenderer` 是 Scene 与 GPU 后端之间的接口，由 Metal 渲染器实现。Graphics 不知道 Metal 的存在。
-  - `IGlyphTypeface` 是绘制与字体之间的接口，将由 Text 实现。Graphics 不知道 OpenType 的存在。
+- **跨层能力用接口衔接**：接口定义在下层，实现放在上层或平台项目里，下层不知道实现的存在。现有的例子：
+  - `IRenderer`（Graphics）是 Scene 与 GPU 后端之间的接口，由 Metal 渲染器实现。
+  - `IGlyphTypeface`（Graphics）是绘制与字体之间的接口，将由 Text 实现。
 - **平台代码放在各自的项目里**，在 `Properties/AssemblyInfo.cs` 标 `[assembly: SupportedOSPlatform("...")]`，由 CA1416 在编译期守住边界。
 - **互操作层是实现细节**：`Cis.Interop.ObjC` 全部是 `internal`，只通过 `InternalsVisibleTo` 开放给 Apple 后端及其测试，不进入公共 API。
-- **后端选择不用反射**，测试访问 internal 也用 `InternalsVisibleTo` 而不是反射。
+- **框架代码不用反射**：后端选择是普通的条件代码，测试访问 internal 用 `InternalsVisibleTo`。这样能 AOT、能裁剪，行为在编译期就确定。
+- **渲染热路径不做逐帧、逐操作的堆分配**：一帧的 Scene 是值类型 `SceneOp` 的扁平数组。新增的显示列表、布局、输入路径也照这个标准，需要的缓冲区复用，不在每帧重新分配。
 - **新增的库要发布时**，在 `src/Cis/Cis.csproj` 里加一条 `PrivateAssets="all"` 的 ProjectReference（见“发布”）。
 
 ## 代码规范
@@ -98,7 +99,8 @@ tests/*             各库对应的测试项目
 - **大括号**：语句能写在一行时可以省略，比如 `if (x) return;`。一旦跨多行，必须加大括号。
 - **不留无用代码**：未使用的私有成员、非公开方法的未使用参数、赋值后从未读取的值都会报错。确实要丢弃的值写成 `_ = ...`。
 - **需要判断的风格不强制**：表达式体成员、主构造函数、集合表达式、switch 表达式在 `.editorconfig` 里是 `suggestion`，按可读性自行决定。
-- **文档注释**：公共 API 鼓励写 XML 文档注释，但暂不强制（CS1591 关闭）。
+- **语言**：代码、注释、XML 文档注释和提交信息都用英文。
+- **代码即文档**：契约、不变量和设计取舍写在代码旁边的 XML 文档注释和测试里，不另写设计文档。Markdown 文档要克制，只保留 README、`docs/ROADMAP.md` 和本文件。公共 API 鼓励写 XML 文档注释，但暂不强制（CS1591 关闭）。
 - **关闭规则**：分析器级别是 `latest-recommended`。遇到警告时优先修代码；确需关闭某条规则，就写进 `.editorconfig` 并附上理由，不要预先批量关闭。
 
 ## 约定
