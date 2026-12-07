@@ -49,9 +49,10 @@ public class FrameTests
                 renderer.Render(scene, s_screen, 2, new Rect(100 + ((phase + i) % 50), 100, 300, 200));
             }
         }
-        // The first frames fill the caches and grow the buffers. While hot methods are being promoted, tiered
-        // compilation allocates a little on the thread that triggers it (its worker thread's object): warm up until
-        // frames run allocation-free, which they never would if rendering itself allocated.
+        // The first frames fill the caches and grow the buffers. Afterwards the runtime still allocates now and then on
+        // the thread that triggers its own work (seen in the CPU renderer's test: a few KB, once, with no GC or JIT on
+        // the thread, also with tiered compilation off): warm up until frames run allocation-free, which they never
+        // would if rendering itself allocated.
         Frames(100, 0);
         var settled = false;
         for (var attempt = 0; attempt < 40 && !settled; attempt++)
