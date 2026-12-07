@@ -6,8 +6,9 @@ using System.Text;
 namespace Cis.Text.Tests;
 
 /// <summary>
-/// The Unicode conformance test files (gzipped next to this file, under the Unicode License v3 in UNICODE-LICENSE),
-/// of the same Unicode version as the character tables: each file's header must name it.
+/// The Unicode conformance test files (compressed next to this file with gzip, or Brotli for the large ones, under the
+/// Unicode License v3 in UNICODE-LICENSE), of the same Unicode version as the character tables: each file's header
+/// must name it.
 /// </summary>
 internal static class UnicodeTestData
 {
@@ -16,7 +17,10 @@ internal static class UnicodeTestData
     /// <summary>The data lines of a test file (comments and blank lines dropped), with their line numbers.</summary>
     public static IEnumerable<(int Number, string Line)> Lines(string name)
     {
-        using var reader = new StreamReader(new GZipStream(File.OpenRead(System.IO.Path.Combine(Directory, name + ".txt.gz")), CompressionMode.Decompress));
+        var path = System.IO.Path.Combine(Directory, name + ".txt");
+        using var reader = new StreamReader(File.Exists(path + ".br")
+            ? new BrotliStream(File.OpenRead(path + ".br"), CompressionMode.Decompress)
+            : new GZipStream(File.OpenRead(path + ".gz"), CompressionMode.Decompress));
         var header = reader.ReadLine();
         if (header != $"# {name}-{CharacterData.UnicodeVersion}.txt")
             throw new InvalidOperationException($"{name} is \"{header}\", not for Unicode {CharacterData.UnicodeVersion}.");
