@@ -1,3 +1,5 @@
+using Cis.Graphics;
+
 namespace Cis.Text;
 
 /// <summary>Whether a face's glyphs are upright or slanted.</summary>
@@ -34,6 +36,28 @@ public readonly record struct FontMetrics(
 /// <param name="Tag">The four-character axis tag, such as <c>wght</c>, <c>wdth</c>, <c>opsz</c>.</param>
 /// <param name="IsHidden">The font asks not to show this axis in user interfaces.</param>
 public sealed record VariationAxis(string Tag, string Name, float Minimum, float Default, float Maximum, bool IsHidden);
+
+/// <summary>A named instance of a variable font: a style the font names, such as "Bold Condensed", at fixed axis values.</summary>
+public sealed class NamedInstance
+{
+    internal NamedInstance(string name, string? postScriptName, FontVariation[] variations)
+    {
+        Name = name;
+        PostScriptName = postScriptName;
+        Variations = variations;
+    }
+
+    /// <summary>The style's name; empty when the font's name table lacks it.</summary>
+    public string Name { get; }
+
+    /// <summary>The instance's PostScript name, or null when the font gives it none.</summary>
+    public string? PostScriptName { get; }
+
+    /// <summary>The value of every axis at this instance, in the order of <see cref="FontFace.Axes"/>.</summary>
+    public IReadOnlyList<FontVariation> Variations { get; }
+
+    public override string ToString() => PostScriptName ?? Name;
+}
 
 /// <summary>
 /// One face of a font file: its names, style, metrics, character map and glyph data. Immutable and safe to use from
@@ -86,6 +110,7 @@ public sealed class FontFace
 
         Axes = VariationAxes.Read(Table("fvar"), Table("avar"), names, out var variationAxes);
         Variations = variationAxes;
+        NamedInstances = variationAxes is null ? [] : VariationAxes.ReadInstances(Table("fvar"), names);
 
         if (_tables.TryGetValue(Tags.Make("glyf"), out var glyf))
         {
@@ -154,6 +179,9 @@ public sealed class FontFace
     /// <summary>The design axes of a variable font; empty for a static one.</summary>
     public IReadOnlyList<VariationAxis> Axes { get; }
 
+    /// <summary>The styles a variable font names, such as its weights; empty for a static font.</summary>
+    public IReadOnlyList<NamedInstance> NamedInstances { get; }
+
     /// <summary>Whether the face has outlines (TrueType or CFF); a face with only bitmaps or color glyphs may not.</summary>
     public bool HasOutlines => Glyf is not null || Cff is not null;
 
@@ -210,7 +238,7 @@ public sealed class FontFace
 
     private FontBytes Table(string tag) => _tables.TryGetValue(Tags.Make(tag), out var table) ? table : default;
 
-    private static Dictionary<uint, FontBytes> ReadTableDirectory(FontBytes file, long offset)
+    internal static Dictionary<uint, FontBytes> ReadTableDirectory(FontBytes file, long offset)
     {
         var version = file.U32(offset);
         if (version is not (TrueTypeVersion or CffVersion or AppleTrueTypeVersion))

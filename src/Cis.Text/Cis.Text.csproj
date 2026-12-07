@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsCisLibrary>true</IsCisLibrary>
     <Description>Pure C# OpenType parsing, glyph outlines, text shaping and layout.</Description>
+    <!-- Memory-mapped font files are read through a pointer (MappedFontData). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

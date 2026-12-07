@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
 using Cis.Graphics;
@@ -32,13 +33,19 @@ public sealed class FuzzTests
 
     /// <summary>
     /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subset has COLR layers,
-    /// solid fills and one gradient, while these reach every paint format, variable paints and clip boxes, and sbix
-    /// bitmaps in several strikes.
+    /// solid fills and one gradient, while these reach every paint format, variable paints and clip boxes, sbix
+    /// bitmaps in several strikes, and a collection of variable faces with named instances.
     /// </summary>
     private static readonly string[] s_corpus =
     [
         .. TestFonts.All,
-        .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf", "sbix.ttf" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
+        .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf", "sbix.ttf", "instances.ttc" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
+    ];
+
+    /// <summary>Names <see cref="FontFile.LoadFace(ReadOnlyMemory{byte}, string, string?)"/> looks up in a collection: by face, by instance, by family, and none.</summary>
+    private static readonly (string PostScriptName, string? FamilyName)[] s_faceNames =
+    [
+        ("SourceSans3-Regular", null), ("NotoSans-Bold", null), ("NotoSansCJKsc-Black", null), ("Made-Up", "Noto Sans CJK SC"), ("Made-Up", null),
     ];
 
     public static TheoryData<string> Fonts { get; } = new(s_corpus.Select(System.IO.Path.GetFileName)!);
@@ -112,22 +119,39 @@ public sealed class FuzzTests
         return false;
     }
 
-    /// <summary>Loads a font and queries everything; returns false if it did not load.</summary>
+    /// <summary>Loads a font and queries everything; returns false if no face of it loaded.</summary>
     private static bool Exercise(byte[] data)
     {
-        FontFile file;
+        // In a collection, finding one face reads only the others' directories, names and instances, so faces load
+        // one by one even where a malformed one keeps the whole file from loading: exercise each face found.
+        var faces = new List<FontFace>();
+        if (data.AsSpan().StartsWith("ttcf"u8))
+        {
+            foreach (var (postScriptName, familyName) in s_faceNames)
+            {
+                try
+                {
+                    var face = FontFile.LoadFace(data, postScriptName, familyName);
+                    if (!faces.Exists(f => f.Index == face.Index)) faces.Add(face);
+                }
+                catch (InvalidFontException)
+                {
+                }
+            }
+        }
         try
         {
-            file = FontFile.Load(data);
+            faces = [.. FontFile.Load(data).Faces];
         }
         catch (InvalidFontException)
         {
-            return false;
+            if (faces.Count == 0) return false;
         }
 
-        foreach (var face in file.Faces)
+        foreach (var face in faces)
         {
             _ = (face.FamilyName, face.SubfamilyName, face.FullName, face.PostScriptName, face.Weight, face.Width, face.Style, face.Metrics);
+            foreach (var instance in face.NamedInstances) _ = (instance.Name, instance.PostScriptName, instance.Variations.Count);
             for (var c = 0; c < 0x3000; c++)
             {
                 face.TryGetGlyph(c, out _);
@@ -222,6 +246,8 @@ public sealed class FuzzTests
         {
             yield return new Typeface(face, [.. face.Axes.Select(a => new FontVariation(a.Tag, (a.Minimum + (2 * a.Default) + a.Maximum) / 4))]);
         }
+        // A named instance's values come from the data too, unchecked: the typeface clamps them to the axes.
+        if (face.NamedInstances.Count > 0) yield return new Typeface(face, [.. face.NamedInstances[^1].Variations]);
     }
 
     private static int StableHash(string text)
@@ -315,20 +341,32 @@ internal static class Mutator
     }
 
     /// <summary>The tables the original's directory lists (read leniently: these are only mutation targets).</summary>
+    /// <summary>The tables of every face (each face's tables once, as collections share them), and the directories.</summary>
     private static List<(string Name, int Start, int Length)> Tables(byte[] data)
     {
         var tables = new List<(string, int, int)>();
         if (data.Length < 12) return tables;
-        var count = (data[4] << 8) | data[5];
-        for (var i = 0; i < count && 12 + (16 * (i + 1)) <= data.Length; i++)
+        int[] directories = [0];
+        if (data.AsSpan().StartsWith("ttcf"u8))
         {
-            var record = 12 + (16 * i);
-            var name = System.Text.Encoding.ASCII.GetString(data, record, 4);
-            var start = (data[record + 8] << 24) | (data[record + 9] << 16) | (data[record + 10] << 8) | data[record + 11];
-            var length = (data[record + 12] << 24) | (data[record + 13] << 16) | (data[record + 14] << 8) | data[record + 15];
-            if (start >= 0 && length > 0 && start + (long)length <= data.Length) tables.Add((name, start, length));
+            var faces = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(8)), (data.Length - 12) / 4);
+            directories = [.. Enumerable.Range(0, faces).Select(i => (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(12 + (4 * i))), int.MaxValue))];
+            tables.Add(("collection header", 0, 12 + (4 * faces)));
         }
-        tables.Add(("table directory", 0, Math.Min(data.Length, 12 + (16 * count))));
+        foreach (var directory in directories)
+        {
+            if (directory > data.Length - 12) continue;
+            var count = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(directory + 4));
+            for (var i = 0; i < count && directory + 12 + (16L * (i + 1)) <= data.Length; i++)
+            {
+                var record = directory + 12 + (16 * i);
+                var name = System.Text.Encoding.ASCII.GetString(data, record, 4);
+                var start = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(record + 8)), int.MaxValue);
+                var length = (int)Math.Min(BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(record + 12)), int.MaxValue);
+                if (length > 0 && start + (long)length <= data.Length && !tables.Contains((name, start, length))) tables.Add((name, start, length));
+            }
+            tables.Add(("table directory", directory, (int)Math.Min(data.Length - directory, 12 + (16L * count))));
+        }
         return tables;
     }
 }

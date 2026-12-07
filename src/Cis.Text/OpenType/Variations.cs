@@ -69,6 +69,45 @@ internal sealed class VariationAxes
     }
 
     /// <summary>
+    /// Reads the named instances of a font whose axes <see cref="Read"/> accepted. Instances only describe styles, so
+    /// a list that does not fit its table is ignored rather than rejecting the font.
+    /// </summary>
+    public static NamedInstance[] ReadInstances(FontBytes fvar, NameTable names)
+    {
+        if (fvar.Length < 16 || fvar.U16(0) != 1) return [];
+        long arrayOffset = fvar.U16(4);
+        int axisCount = fvar.U16(8), axisSize = fvar.U16(10), count = fvar.U16(12), size = fvar.U16(14);
+        if (axisCount is 0 or > MaxAxes || axisSize < 20 || count == 0 || size < 4 + (4 * axisCount)) return [];
+        var instances = arrayOffset + ((long)axisCount * axisSize);
+        if (!fvar.Contains(arrayOffset, (long)axisCount * axisSize) || !fvar.Contains(instances, (long)count * size)) return [];
+
+        var tags = new string[axisCount];
+        for (var axis = 0; axis < axisCount; axis++) tags[axis] = Tags.ToString(fvar.U32(arrayOffset + ((long)axisSize * axis)));
+        // The PostScript name ID follows the coordinates only in records long enough for it; 0xFFFF means none.
+        var hasPostScriptName = size >= 6 + (4 * axisCount);
+        var nameIds = new int[2 * count];
+        for (var i = 0; i < count; i++)
+        {
+            var record = instances + ((long)size * i);
+            nameIds[2 * i] = fvar.U16(record);
+            nameIds[(2 * i) + 1] = hasPostScriptName ? fvar.U16(record + 4 + (4L * axisCount)) : 0xFFFF;
+        }
+        var decoded = new string?[nameIds.Length];
+        names.Get(nameIds, decoded);
+
+        var list = new NamedInstance[count];
+        for (var i = 0; i < count; i++)
+        {
+            var record = instances + ((long)size * i);
+            var variations = new FontVariation[axisCount];
+            for (var axis = 0; axis < axisCount; axis++) variations[axis] = new FontVariation(tags[axis], fvar.Fixed(record + 4 + (4L * axis)));
+            var postScriptName = nameIds[(2 * i) + 1] == 0xFFFF ? null : decoded[(2 * i) + 1];
+            list[i] = new NamedInstance(decoded[2 * i] ?? "", postScriptName, variations);
+        }
+        return list;
+    }
+
+    /// <summary>
     /// Normalizes user-space values: each axis is clamped to its range, scaled to -1..1 around the default, remapped
     /// through avar and rounded to the 2.14 precision the variation tables use. Unknown tags are ignored; for a tag
     /// given twice, the last value wins.

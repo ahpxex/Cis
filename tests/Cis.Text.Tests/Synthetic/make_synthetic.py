@@ -19,6 +19,8 @@ Valid fonts (checked against fontTools through the reference data):
   gvar-long.ttf         gvar deltas too large for 16 bits
   names-legacy.ttf      names only in Macintosh Roman and Unicode-platform records
   collection.ttc        two faces sharing tables
+  instances.ttc         a static face and two variable ones whose named instances have PostScript names, as system
+                        collections hold them (subsets of the test fonts)
   colr.ttf              COLR version 0 layers next to every static version 1 paint: layer lists (shared between
                         glyphs), solid fills, linear, radial and sweep gradients in each extend mode, every transform,
                         all 28 composite modes, color glyphs drawn from others, foreground colors, clip boxes
@@ -466,6 +468,32 @@ def write_collection():
     collection = TTCollection()
     collection.fonts = [first, second]
     collection.save(os.path.join(HERE, "collection.ttc"), shareTables=True)
+
+
+def write_instance_collection():
+    def small(source, text):
+        options = Options()
+        options.layout_features = []
+        options.notdef_outline = True
+        # Every name, so the named instances keep theirs.
+        options.name_IDs = ["*"]
+        font = TTFont(os.path.join(FONTS, source))
+        subsetter = Subsetter(options)
+        subsetter.populate(text=text)
+        subsetter.subset(font)
+        return font
+
+    collection = TTCollection()
+    collection.fonts = [
+        small("SourceSans3-Subset.otf", "Aa"),
+        small("NotoSans-VF-Subset.ttf", "Aa"),
+        small("NotoSansCJKsc-VF-Subset.otf", "永A"),
+    ]
+    path = os.path.join(HERE, "instances.ttc")
+    collection.save(path)
+    check = TTCollection(path)
+    names = [instance.postscriptNameID for font in check.fonts[1:] for instance in font["fvar"].instances]
+    assert names and all(name != 0xFFFF for name in names), "the named instances lost their PostScript names"
 
 
 def write_composite_cycle():
@@ -1013,6 +1041,7 @@ def main():
     subset("NotoSansCJKsc-VF-Subset.otf", "永国A", os.path.join(HERE, "cff2-fdselect4.otf"), 4)
     write_cmaps()
     write_collection()
+    write_instance_collection()
     write_composite_cycle()
     write_cff_recursion()
     write_gvar_work()
