@@ -13,6 +13,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Platform.MacOS" />
+    <InternalsVisibleTo Include="Cis.Platform.MacOS.Tests" />
     <InternalsVisibleTo Include="Cis.Rendering.Metal.Tests" />
   </ItemGroup>
 

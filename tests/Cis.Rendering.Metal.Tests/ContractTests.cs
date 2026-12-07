@@ -191,8 +191,12 @@ public class ContractTests
         private int _width;
         private int _height;
 
+        private nint _device;
+
         public bool Available { get; set; } = true;
         public int Presented { get; private set; }
+
+        public void Attach(nint device) => _device = device;
 
         public bool TryAcquire(int width, int height, out nint texture)
         {
@@ -202,10 +206,8 @@ public class ContractTests
             {
                 if (_texture != 0) ObjCRuntime.objc_release(_texture);
                 using var pool = AutoreleasePool.Push();
-                Frameworks.EnsureMetalLoaded();
-                var device = MetalMsg.MTLCreateSystemDefaultDevice();
-                _texture = MetalContext.NewTexture(device, MTL.PixelFormatBGRA8Unorm, width, height, MTL.TextureUsageRenderTarget | MTL.TextureUsageShaderRead);
-                ObjCRuntime.objc_release(device);
+                Assert.NotEqual(0, _device);
+                _texture = MetalContext.NewTexture(_device, MTL.PixelFormatBGRA8Unorm, width, height, MTL.TextureUsageRenderTarget | MTL.TextureUsageShaderRead);
                 (_width, _height) = (width, height);
             }
             texture = _texture;

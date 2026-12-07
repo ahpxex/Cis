@@ -12,6 +12,9 @@ namespace Cis.Rendering.Metal;
 /// </summary>
 internal interface IMetalPresenter
 {
+    /// <summary>The renderer draws with <paramref name="device"/>; acquired textures must belong to it.</summary>
+    void Attach(nint device);
+
     /// <summary>
     /// Acquires the texture to put the next frame in, <paramref name="width"/> x <paramref name="height"/> BGRA8 pixels.
     /// The renderer asks as late as it can, once the frame is recorded, so a display buffer is held only while the
@@ -83,6 +86,7 @@ public sealed partial class MetalRenderer : IRenderer
     {
         _context = context;
         _presenter = presenter;
+        presenter?.Attach(context.Device);
         _masks = new MaskCache(atlas);
         for (var i = 0; i < _slots.Length; i++) _slots[i] = new FrameSlot(context.Device);
         _largeMasks = new LruCache<PathMaskKey, MaskTexture>(LargeMaskBudget, (_, mask) => _retired.Add(mask.Texture));
