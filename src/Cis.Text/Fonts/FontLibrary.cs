@@ -303,15 +303,23 @@ public sealed class FontLibrary
         /// that needs one, preferring a color face (one with color glyphs) for an emoji presentation (asked for with
         /// U+FE0F, or the character's default) and a face that draws the cluster's first character plainly for text
         /// presentation (U+FE0E). For emoji, the face counts rather than the glyph: a keycap's base, such as #, is a
-        /// plain glyph even in an emoji font, which makes the color keycap from the sequence. A cluster of only common characters
-        /// (spaces, punctuation, digits, marks) stays in <paramref name="previous"/>'s face where that has them, so
-        /// they don't split a run of another script. 0 (the first face, whose missing glyph shows) when no face has
-        /// them; -1 when there are no faces at all.
+        /// plain glyph even in an emoji font, which makes the color keycap from the sequence. A cluster of only common
+        /// characters (spaces, punctuation, digits, symbols) goes to the first face when that has them, as CoreText
+        /// and CSS choose (a space between emoji, or between Arabic words, is the text font's), and otherwise stays in
+        /// <paramref name="previous"/>'s face where that has them, so that punctuation of a script (an Arabic comma, a
+        /// danda, CJK full-width punctuation) keeps to its run's face rather than the first fallback with it. A cluster
+        /// with nothing to draw (a lone zero width space or filler) stays in <paramref name="previous"/>'s face. 0 (the
+        /// first face, whose missing glyph shows) when no face has them; -1 when there are no faces at all.
         /// </summary>
         public int Find(ReadOnlySpan<char> cluster, int previous)
         {
-            var presentation = Presentation(cluster, out var common);
-            if (previous >= 0 && common && presentation == 0 && TryGet(previous, out var kept) && Supports(kept.Face, cluster)) return previous;
+            var presentation = Presentation(cluster, out var common, out var drawn);
+            if (!drawn && previous >= 0 && TryGet(previous, out _)) return previous;
+            if (common && presentation == 0 && previous > 0 && TryGet(0, out var first) && !Supports(first.Face, cluster) &&
+                TryGet(previous, out var kept) && Supports(kept.Face, cluster))
+            {
+                return previous;
+            }
             if (presentation != 0)
             {
                 var color = presentation > 0;
@@ -328,10 +336,10 @@ public sealed class FontLibrary
         }
 
         /// <summary>
-        /// 1 for emoji presentation, -1 for text presentation, 0 for neither asked; and whether every character that
-        /// is drawn is of the common or inherited script.
+        /// 1 for emoji presentation, -1 for text presentation, 0 for neither asked; whether every character that is
+        /// drawn is of the common or inherited script; and whether any is drawn (isn't default ignorable).
         /// </summary>
-        private static int Presentation(ReadOnlySpan<char> cluster, out bool common)
+        private static int Presentation(ReadOnlySpan<char> cluster, out bool common, out bool drawn)
         {
             var presentation = 0;
             var first = -1;
@@ -348,6 +356,7 @@ public sealed class FontLibrary
                 if (properties.Script is not (Script.Common or Script.Inherited)) common = false;
             }
             if (presentation == 0 && first >= 0 && CharacterData.Get(first).IsEmojiPresentation) presentation = 1;
+            drawn = first >= 0;
             return presentation;
         }
 

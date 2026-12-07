@@ -184,29 +184,35 @@ public class FontLibraryTests
     }
 
     [Theory]
-    // Spaces, digits and punctuation stay in the face before them where it has them...
-    [InlineData(" ", 1, 1)]
-    [InlineData("1", 1, 1)]
-    [InlineData(",", 2, 2)]
-    [InlineData("\u0300", 0, 0)]
-    // (Marks are of every script.)
-    [InlineData("\u0300", 3, 3)]
-    // (A cluster with nothing to draw, though its filler is Hangul.)
+    // Spaces, digits, punctuation and lone marks go to the first face where it has them, whatever the face before...
+    [InlineData(" ", 1, 0)]
+    [InlineData("1", 1, 0)]
+    [InlineData(",", 2, 0)]
+    [InlineData("\u0300", 3, 0)]
+    // ...and otherwise stay in the face before them where it has them, as tatweel does in Arabic and Syriac text...
+    [InlineData("\u0640", 4, 4)]
+    [InlineData("\u0640", 1, 1)]
+    [InlineData("\uFF0C", 2, 2)]
+    // ...or go to the first face with them.
+    [InlineData("\u0640", 0, 1)]
+    [InlineData("\u0640", 2, 1)]
+    [InlineData("\uFF0C", 1, 2)]
+    [InlineData("\uFF0C", 9, 2)]
+    [InlineData("\uFF0C", -1, 2)]
+    // A cluster with nothing to draw (though its filler is Hangul) stays in the face before it.
     [InlineData("\u115F", 1, 1)]
-    // ...and otherwise go to the first face with them.
-    [InlineData("，", 1, 2)]
-    [InlineData(" ", 9, 0)]
-    [InlineData(" ", -1, 0)]
+    [InlineData("\u200B", 4, 4)]
+    [InlineData("\u200B", -1, 0)]
     // Characters of a script go to the first face with them.
     [InlineData("A", 1, 0)]
-    [InlineData("ب", 2, 1)]
-    [InlineData("汉", 0, 2)]
+    [InlineData("\u0628", 2, 1)]
+    [InlineData("\u6C49", 0, 2)]
     // No face has it: the first, whose missing glyph shows.
     [InlineData("\u05D0", 1, 0)]
-    public void Common_characters_stay_in_the_face_of_the_text_before_them(string cluster, int previous, int expected)
+    public void Common_characters_go_to_the_first_face_with_them_or_stay_with_the_text_before_them(string cluster, int previous, int expected)
     {
-        // Noto Sans, Arabic, CJK, and another Noto Sans, the same characters in another file.
-        var chain = new FontLibrary(Source(Arabic, Cjk, Test("NotoSans-Synthetic.ttf"))).GetChain(FontDescription.Default, "");
+        // Noto Sans, Arabic, CJK, another Noto Sans (the same characters in another file), and Syriac.
+        var chain = new FontLibrary(Source(Arabic, Cjk, Test("NotoSans-Synthetic.ttf"), Test("NotoSansSyriac-Subset.ttf", "Noto Sans Syriac"))).GetChain(FontDescription.Default, "");
         Assert.Equal(expected, chain.Find(cluster, previous));
     }
 

@@ -68,9 +68,9 @@ public class TextLayoutTests
             Assert.True(runs[0].X < line.Left);
             Assert.Equal(60, runs[^1].X + runs[^1].Width, Tolerance);
         }
-        // The first line's runs, left to right: the hanging space, abc (level 2), then the Hebrew with its space.
+        // The first line's runs, left to right: the hanging space, abc (level 2), the space, then the Hebrew.
         var first = layout.Runs.Slice(layout.Lines[0].RunStart, layout.Lines[0].RunCount);
-        Assert.Equal([(7, 8, 1), (4, 7, 2), (0, 4, 1)], first.ToArray().Select(r => (r.Start, r.End, (int)r.BidiLevel)));
+        Assert.Equal([(7, 8, 1), (4, 7, 2), (3, 4, 1), (0, 3, 1)], first.ToArray().Select(r => (r.Start, r.End, (int)r.BidiLevel)));
     }
 
     [Fact]
@@ -158,9 +158,9 @@ public class TextLayoutTests
         Assert.Equal([6, 5, 4], layout.GlyphClusters.Slice(runs[1].GlyphStart, runs[1].GlyphCount).ToArray());
         for (var r = 1; r < runs.Length; r++) Assert.Equal(runs[r - 1].X + runs[r - 1].Width, runs[r].X, Tolerance);
 
-        // Set right to left, the paragraph's runs reverse: def, the Hebrew with the spaces, then abc, at the right edge.
+        // Set right to left, the paragraph's runs reverse: def, a space, the Hebrew, a space, then abc, at the right edge.
         var rtl = Layout("abc \u05D0\u05D1 def", 100, direction: ParagraphDirection.RightToLeft);
-        Assert.Equal([(7, 10, 2), (4, 7, 1), (3, 4, 1), (0, 3, 2)], rtl.Runs.ToArray().Select(r => (r.Start, r.End, (int)r.BidiLevel)));
+        Assert.Equal([(7, 10, 2), (6, 7, 1), (4, 6, 1), (3, 4, 1), (0, 3, 2)], rtl.Runs.ToArray().Select(r => (r.Start, r.End, (int)r.BidiLevel)));
         Assert.Equal(100, rtl.Runs[^1].X + rtl.Runs[^1].Width, Tolerance);
         // Each paragraph finds its own direction.
         Assert.Equal([0, 1, 0], Layout("abc\n\u05D0\u05D1\n123").Lines.ToArray().Select(l => (int)l.ParagraphLevel));
@@ -171,13 +171,15 @@ public class TextLayoutTests
     {
         var layout = Layout("Mixed 汉字 and \u0628\u0633\u0645 \U0001F600\U0001F44D\U0001F3FD!");
         var faces = layout.Runs.ToArray().Select(r => (layout.Text[r.Start..r.End], r.Typeface?.Face.PostScriptName)).ToArray();
+        // Spaces and punctuation are the first face's, which has them, between runs of other faces.
         Assert.Equal(
         [
             ("Mixed ", "NotoSans-Regular"),
-            ("汉字 ", "NotoSansCJKsc-Regular"),
+            ("汉字", "NotoSansCJKsc-Regular"),
+            (" ", "NotoSans-Regular"),
             ("and ", "NotoSans-Regular"),
             ("\u0628\u0633\u0645", "NotoSansArabic-Regular"),
-            (" ", "NotoSansArabic-Regular"),
+            (" ", "NotoSans-Regular"),
             ("\U0001F600\U0001F44D\U0001F3FD", "NotoColorEmoji"),
             ("!", "NotoSans-Regular"),
         ], faces);
