@@ -144,7 +144,8 @@ internal sealed class MacView : IPlatformView
         UpdateDisplayLink();
     }
 
-    private void ProduceFrame(TimeSpan targetTime, bool synchronous)
+    /// <param name="followUp">This frame shows a size the handler set while producing the previous one.</param>
+    private void ProduceFrame(TimeSpan targetTime, bool synchronous, bool followUp = false)
     {
         // The handler resized the window while producing a frame: AppKit reports the new size right away, inside
         // OnFrame. That frame is finished first; the new size gets its synchronous frame right after.
@@ -187,7 +188,10 @@ internal sealed class MacView : IPlatformView
         if (_resizedWhileProducing && !_closed)
         {
             _resizedWhileProducing = false;
-            ProduceFrame(targetTime, synchronous: true);
+            // One follow-up only: a handler that resizes on every frame gets its next size at the next refresh,
+            // instead of an endless chain of frames inside this one.
+            if (followUp) RequestFrame();
+            else ProduceFrame(targetTime, synchronous: true, followUp: true);
         }
     }
 
