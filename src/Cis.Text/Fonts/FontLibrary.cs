@@ -11,12 +11,16 @@ namespace Cis.Text;
 /// named instance of a variable font). Fonts to fall back on are loaded one at a time, only when text has characters
 /// the fonts before them lack. Typefaces are kept per face and axis values (not per description: descriptions that
 /// differ only in their families share them), up to a bound, least recently used first out, since a variable font
-/// with an optical size axis has one per size.
+/// with an optical size axis has one per size. Chains are kept the same way, since text whose weight is animated has
+/// one per description.
 /// </remarks>
 public sealed class FontLibrary
 {
     /// <summary>How many typefaces are kept by default.</summary>
     public const int DefaultTypefaceCapacity = 256;
+
+    /// <summary>How many chains (one per description and language) are kept.</summary>
+    internal const int ChainCapacity = 256;
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, ReadOnlyMemory<byte>> _files = new(StringComparer.Ordinal);
@@ -24,7 +28,7 @@ public sealed class FontLibrary
     private readonly Dictionary<FontLocation, FontFace?> _locations = [];
     private readonly Dictionary<FontFace, FontLocation> _locationOf = [];
     private readonly Dictionary<string, FontFace[]> _families = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(FontDescription Description, string Language), FontChain> _chains = [];
+    private readonly LruCache<(FontDescription Description, string Language), FontChain> _chains = new(ChainCapacity);
     private readonly LruCache<TypefaceKey, Typeface> _typefaces;
     private FontFace[]? _defaultFamily;
 
@@ -54,10 +58,11 @@ public sealed class FontLibrary
     {
         lock (_lock)
         {
-            if (!_chains.TryGetValue((description, language), out var chain))
+            if (!_chains.TryGet((description, language), out var chain))
             {
+                // One that is dropped stays usable by whoever holds it; it is only no longer shared.
                 chain = new FontChain(this, description, language);
-                _chains[(description, language)] = chain;
+                _chains.Add((description, language), chain, 1);
             }
             return chain;
         }

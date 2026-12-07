@@ -291,6 +291,19 @@ public class FontLibraryTests
     }
 
     [Fact]
+    public void The_chains_kept_are_bounded_least_recently_used_first_out()
+    {
+        var library = new FontLibrary(Source());
+        var first = library.GetChain(new FontDescription(weight: 1), "");
+        var second = library.GetChain(new FontDescription(weight: 2), "");
+        for (var weight = 3; weight <= FontLibrary.ChainCapacity; weight++) _ = library.GetChain(new FontDescription(weight: weight), "");
+        Assert.Same(first, library.GetChain(new FontDescription(weight: 1), ""));
+        _ = library.GetChain(new FontDescription(weight: 999), "");
+        Assert.Same(first, library.GetChain(new FontDescription(weight: 1), ""));
+        Assert.NotSame(second, library.GetChain(new FontDescription(weight: 2), ""));
+    }
+
+    [Fact]
     public void Finding_faces_and_typefaces_again_allocates_nothing()
     {
         var library = new FontLibrary(Source(Arabic, Cjk, Emoji));
