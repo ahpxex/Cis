@@ -1,0 +1,492 @@
+using Cis.Graphics;
+using Cis.Rendering.Software;
+using Cis.Testing;
+
+namespace Cis.Text.Tests;
+
+/// <summary>
+/// Paragraph layout over the test fonts: where lines break, what hangs, how bidi runs are ordered and placed, which
+/// face each cluster gets, tabs, separators, alignment and metrics; checked against shaping each run alone, against
+/// laying the text out afresh, for its invariants over random text, for allocation, and drawn.
+/// </summary>
+public class TextLayoutTests
+{
+    private const float Tolerance = 1e-3f;
+
+    private static TextLayout Layout(string text, float width = float.PositiveInfinity, TextStyle? style = null,
+        ParagraphDirection direction = ParagraphDirection.Auto, TextAlignment alignment = TextAlignment.Start)
+    {
+        var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = width, Direction = direction, Alignment = alignment };
+        layout.SetText(text, style ?? LayoutFonts.Style());
+        return layout;
+    }
+
+    private static string[] LineTexts(TextLayout layout)
+    {
+        var lines = layout.Lines;
+        var texts = new string[lines.Length];
+        for (var i = 0; i < lines.Length; i++) texts[i] = layout.Text[lines[i].Start..lines[i].End];
+        return texts;
+    }
+
+    private static Typeface Noto16 => LayoutFonts.Library.GetTypeface(FontDescription.Default, 16)!;
+
+    private static float Advance(Typeface typeface, char c, float size = 16) =>
+        typeface.Face.TryGetGlyph(c, out var glyph) ? typeface.GetAdvanceWidth(glyph) * size / typeface.UnitsPerEm : float.NaN;
+
+    [Fact]
+    public void Lines_break_where_UAX_14_allows_and_spaces_at_their_ends_hang()
+    {
+        var layout = Layout("Hello world, again and again.", 80);
+        Assert.Equal(["Hello ", "world, ", "again and ", "again."], LineTexts(layout));
+        var space = Advance(Noto16, ' ');
+        foreach (var line in layout.Lines)
+        {
+            Assert.InRange(line.Width, 0, 80);
+            var run = layout.Runs[line.RunStart];
+            // The run holds the space; the line's width doesn't.
+            Assert.Equal(run.Width - (layout.Text[line.End - 1] == ' ' ? space : 0), line.Width, Tolerance);
+        }
+        // Each line is as long as it can be: the next word would have made it too wide.
+        Assert.True(layout.Lines[0].Width + space + Layout("world,").Width > 80);
+        Assert.True(Layout("again and again.").Width > 80);
+        // Without a width, lines break only at separators.
+        Assert.Equal(["Hello world, again and again."], LineTexts(Layout("Hello world, again and again.")));
+    }
+
+    [Fact]
+    public void Spaces_hang_past_the_end_of_a_right_to_left_line()
+    {
+        // Hebrew, Latin, Hebrew: the space ending the first line hangs left of its text, which sits at the right edge.
+        var layout = Layout("\u05D0\u05D1\u05D2 abc \u05D3\u05D4 ", 60);
+        Assert.Equal(["\u05D0\u05D1\u05D2 abc ", "\u05D3\u05D4 "], LineTexts(layout));
+        foreach (var line in layout.Lines)
+        {
+            Assert.True(line.IsRightToLeft);
+            Assert.Equal(60, line.Left + line.Width, Tolerance);
+            var runs = layout.Runs.Slice(line.RunStart, line.RunCount);
+            Assert.True(runs[0].X < line.Left);
+            Assert.Equal(60, runs[^1].X + runs[^1].Width, Tolerance);
+        }
+        // The first line's runs, left to right: the hanging space, abc (level 2), then the Hebrew with its space.
+        var first = layout.Runs.Slice(layout.Lines[0].RunStart, layout.Lines[0].RunCount);
+        Assert.Equal([(7, 8, 1), (4, 7, 2), (0, 4, 1)], first.ToArray().Select(r => (r.Start, r.End, (int)r.BidiLevel)));
+    }
+
+    [Fact]
+    public void A_word_wider_than_the_line_breaks_between_grapheme_clusters()
+    {
+        var layout = Layout("supercalifragilistic", 40);
+        Assert.Equal(["supe", "rcalif", "ragili", "stic"], LineTexts(layout));
+        // At no width, each line holds one grapheme cluster: a base with its marks, an emoji with its modifier.
+        var clusters = "e\u0301\u0323x\U0001F44D\U0001F3FD\U0001F600";
+        Assert.Equal(["e\u0301\u0323", "x", "\U0001F44D\U0001F3FD", "\U0001F600"], LineTexts(Layout(clusters, 0)));
+        // A word too wide after another breaks at the opportunity first.
+        Assert.Equal(["a ", "supe", "rcalif", "ragili", "stic"], LineTexts(Layout("a supercalifragilistic", 40)));
+    }
+
+    [Fact]
+    public void Separators_end_lines_and_draw_nothing()
+    {
+        var text = "a\nb\r\nc\u2028d\u2029e\u000Bf\u0085";
+        var layout = Layout(text);
+        Assert.Equal(["a\n", "b\r\n", "c\u2028", "d\u2029", "e\u000B", "f\u0085", ""], LineTexts(layout));
+        foreach (var cluster in layout.GlyphClusters) Assert.True(char.IsAsciiLetter(text[cluster]));
+        // A text that ends with a separator ends with an empty line, for a caret, as tall as a line of the font.
+        var last = layout.Lines[^1];
+        Assert.Equal((text.Length, text.Length, 0), (last.Start, last.End, last.RunCount));
+        Assert.Equal(layout.Lines[0].Height, last.Height);
+        Assert.Equal(last.Top + last.Height, layout.Height, Tolerance);
+        Assert.Equal(["a"], LineTexts(Layout("a")));
+    }
+
+    [Fact]
+    public void Empty_text_has_one_empty_line_as_tall_as_its_font()
+    {
+        var layout = Layout("");
+        var line = Assert.Single(layout.Lines.ToArray());
+        var metrics = Noto16.Metrics;
+        var scale = 16f / metrics.UnitsPerEm;
+        Assert.Equal((metrics.Ascent + metrics.Descent + metrics.LineGap) * scale, line.Height, Tolerance);
+        Assert.Equal((metrics.LineGap / 2 + metrics.Ascent) * scale, line.Baseline, Tolerance);
+        Assert.Equal((0, 0f, line.Height), (layout.Runs.Length, layout.Width, layout.Height));
+        // Its direction is the one set, else left to right.
+        Assert.True(Layout("", direction: ParagraphDirection.RightToLeft).Lines[0].IsRightToLeft);
+        // An empty last paragraph takes the direction of the paragraph before it.
+        Assert.True(Layout("\u05D0\n").Lines[^1].IsRightToLeft);
+    }
+
+    [Fact]
+    public void Tabs_advance_to_the_next_multiple_of_eight_spaces_from_the_line_start()
+    {
+        var interval = 8 * Advance(Noto16, ' ');
+        var layout = Layout("a\tbc\t\td\tabcdefghijklmnop\t.");
+        var runs = layout.Runs;
+        Assert.Equal(["a", "\t", "bc", "\t\t", "d", "\t", "abcdefghijklmnop", "\t", "."], runs.ToArray().Select(r => layout.Text[r.Start..r.End]));
+        Assert.Null(runs[1].Typeface);
+        Assert.Equal(interval, runs[2].X, Tolerance);
+        Assert.Equal(3 * interval, runs[4].X, Tolerance);
+        Assert.Equal(4 * interval, runs[6].X, Tolerance);
+        // Less than half a space from a stop, a tab goes on to the next.
+        var past = runs[6].X + runs[6].Width;
+        var stop = MathF.Ceiling(past / interval) * interval;
+        Assert.Equal(stop - past < interval / 16 ? stop + interval : stop, runs[8].X, Tolerance);
+        // A stop less than half a space (a sixteenth of the interval) away is skipped.
+        Assert.Equal(80, TextLayout.TabAdvance(80, 0));
+        Assert.Equal(10, TextLayout.TabAdvance(80, 70));
+        Assert.Equal(5, TextLayout.TabAdvance(80, 75));
+        Assert.Equal(84.5f, TextLayout.TabAdvance(80, 75.5f));
+        Assert.Equal(80, TextLayout.TabAdvance(80, 80));
+        Assert.Equal(0, TextLayout.TabAdvance(0, 10));
+        // Tabs at the end of a line hang, like spaces.
+        var hanging = Layout("ab\t\t");
+        Assert.Equal(hanging.Runs[0].Width, hanging.Lines[0].Width, Tolerance);
+    }
+
+    [Fact]
+    public void Bidi_runs_are_placed_in_display_order()
+    {
+        var layout = Layout("abc \u05D0\u05D1\u05D2 def");
+        var runs = layout.Runs;
+        Assert.Equal([(0, 4, 0), (4, 7, 1), (7, 8, 0), (8, 11, 0)], runs.ToArray().Select(r => (r.Start, r.End, (int)r.BidiLevel)));
+        Assert.Equal("NotoSansHebrew-Thin", runs[1].Typeface!.Face.PostScriptName);
+        // A right-to-left run's glyphs run from its last character back to its first.
+        Assert.Equal([6, 5, 4], layout.GlyphClusters.Slice(runs[1].GlyphStart, runs[1].GlyphCount).ToArray());
+        for (var r = 1; r < runs.Length; r++) Assert.Equal(runs[r - 1].X + runs[r - 1].Width, runs[r].X, Tolerance);
+
+        // Set right to left, the paragraph's runs reverse: def, the Hebrew with the spaces, then abc, at the right edge.
+        var rtl = Layout("abc \u05D0\u05D1 def", 100, direction: ParagraphDirection.RightToLeft);
+        Assert.Equal([(7, 10, 2), (4, 7, 1), (3, 4, 1), (0, 3, 2)], rtl.Runs.ToArray().Select(r => (r.Start, r.End, (int)r.BidiLevel)));
+        Assert.Equal(100, rtl.Runs[^1].X + rtl.Runs[^1].Width, Tolerance);
+        // Each paragraph finds its own direction.
+        Assert.Equal([0, 1, 0], Layout("abc\n\u05D0\u05D1\n123").Lines.ToArray().Select(l => (int)l.ParagraphLevel));
+    }
+
+    [Fact]
+    public void Each_cluster_gets_the_first_face_of_the_chain_that_draws_it()
+    {
+        var layout = Layout("Mixed 汉字 and \u0628\u0633\u0645 \U0001F600\U0001F44D\U0001F3FD!");
+        var faces = layout.Runs.ToArray().Select(r => (layout.Text[r.Start..r.End], r.Typeface?.Face.PostScriptName)).ToArray();
+        Assert.Equal(
+        [
+            ("Mixed ", "NotoSans-Regular"),
+            ("汉字 ", "NotoSansCJKsc-Regular"),
+            ("and ", "NotoSans-Regular"),
+            ("\u0628\u0633\u0645", "NotoSansArabic-Regular"),
+            (" ", "NotoSansArabic-Regular"),
+            ("\U0001F600\U0001F44D\U0001F3FD", "NotoColorEmoji"),
+            ("!", "NotoSans-Regular"),
+        ], faces);
+        Assert.DoesNotContain((ushort)0, layout.Glyphs.ToArray().Select(g => g.GlyphId));
+        // A family named first comes first; one that doesn't draw a character falls back.
+        var arabicFirst = Layout("\u0628 a", style: LayoutFonts.Style(families: ["Noto Sans Arabic"]));
+        Assert.All(arabicFirst.Runs.ToArray(), r => Assert.Equal("NotoSansArabic-Regular", r.Typeface!.Face.PostScriptName));
+    }
+
+    [Fact]
+    public void Lines_are_as_tall_as_their_tallest_font_and_styles_split_runs()
+    {
+        TextStyleRun[] styles = [new(0, LayoutFonts.Style(16)), new(4, LayoutFonts.Style(32)), new(8, LayoutFonts.Style(16))];
+        var layout = new TextLayout(LayoutFonts.Library);
+        layout.SetText("abc defg hij\n\u0628", styles);
+        Assert.Equal([(0, 4, 16f), (4, 8, 32f), (8, 12, 16f), (13, 14, 16f)], layout.Runs.ToArray().Select(r => (r.Start, r.End, r.FontSize)));
+        var metrics = Noto16.Metrics;
+        var scale = 32f / metrics.UnitsPerEm;
+        var first = layout.Lines[0];
+        Assert.Equal((metrics.Ascent + metrics.Descent + metrics.LineGap) * scale, first.Height, Tolerance);
+        Assert.Equal(first.Top + (metrics.LineGap / 2 + metrics.Ascent) * scale, first.Baseline, Tolerance);
+        // The Arabic font is taller than Noto Sans.
+        var arabic = LayoutFonts.Library.GetTypeface(new FontDescription(["Noto Sans Arabic"]), 16)!.Metrics;
+        Assert.Equal((arabic.Ascent + arabic.Descent + arabic.LineGap) * 16f / arabic.UnitsPerEm, layout.Lines[1].Height, Tolerance);
+        Assert.Equal(first.Height, layout.Lines[1].Top, Tolerance);
+
+        Assert.Throws<ArgumentException>(() => layout.SetText("ab", [new(1, LayoutFonts.Style())]));
+        Assert.Throws<ArgumentException>(() => layout.SetText("ab", [new(0, LayoutFonts.Style()), new(0, LayoutFonts.Style())]));
+        Assert.Throws<ArgumentException>(() => layout.SetText("ab", [new(0, LayoutFonts.Style()), new(2, LayoutFonts.Style())]));
+        Assert.Throws<InvalidOperationException>(() => new TextLayout(LayoutFonts.Library).Lines.Length);
+    }
+
+    [Theory]
+    [InlineData(TextAlignment.Start, false, 0)]
+    [InlineData(TextAlignment.Start, true, 1)]
+    [InlineData(TextAlignment.End, false, 1)]
+    [InlineData(TextAlignment.End, true, 0)]
+    [InlineData(TextAlignment.Left, true, 0)]
+    [InlineData(TextAlignment.Right, false, 1)]
+    [InlineData(TextAlignment.Center, false, 0.5f)]
+    public void Lines_are_aligned_between_the_edges(TextAlignment alignment, bool rightToLeft, float share)
+    {
+        var direction = rightToLeft ? ParagraphDirection.RightToLeft : ParagraphDirection.LeftToRight;
+        var bounded = Layout("one two three four", 70, direction: direction, alignment: alignment);
+        foreach (var line in bounded.Lines) Assert.Equal((70 - line.Width) * share, line.Left, Tolerance);
+        // Without a width, between the edges of the widest line.
+        var free = Layout("one\nthree", direction: direction, alignment: alignment);
+        foreach (var line in free.Lines) Assert.Equal((free.Width - line.Width) * share, line.Left, Tolerance);
+        Assert.Equal(free.Lines[1].Width, free.Width);
+    }
+
+    [Fact]
+    public void Lines_that_end_where_breaking_changes_the_glyphs_are_shaped_alone()
+    {
+        // An Arabic word broken between grapheme clusters: each line's letters take the forms they have at its ends.
+        var text = "\u0628\u0633\u0645\u0627\u0644\u0644\u0647\u0627\u0644\u0631\u062D\u0645\u0646";
+        var layout = Layout(text, 30);
+        Assert.True(layout.Lines.Length > 2);
+        var typeface = LayoutFonts.Library.GetTypeface(new FontDescription(["Noto Sans Arabic"]), 16)!;
+        var shaper = new TextShaper();
+        foreach (var line in layout.Lines)
+        {
+            shaper.Shape(typeface, text, line.Start, line.End - line.Start, Script.Arabic, TextDirection.RightToLeft,
+                beginningOfText: line.Start == 0, endOfText: line.End == text.Length);
+            var run = layout.Runs[line.RunStart];
+            Assert.Equal(shaper.Glyphs.ToArray().Select(g => (ushort)g.Codepoint), layout.Glyphs.Slice(run.GlyphStart, run.GlyphCount).ToArray().Select(g => g.GlyphId));
+            Assert.InRange(line.Width, 0, 30 + Tolerance);
+        }
+        // Letters keep joining across the break (the text around a line is its context), but a ligature across it
+        // comes apart, as does a kerned pair: ffi, one glyph in the word, is a glyph on each line; A is as wide as alone.
+        Assert.Equal(4, Layout("office").Glyphs.Length);
+        var office = Layout("office", 0);
+        Assert.Equal(["o", "f", "f", "i", "c", "e"], LineTexts(office));
+        Assert.All(office.Runs.ToArray(), r => Assert.Equal(1, r.GlyphCount));
+        Assert.True(Layout("AV").Width < Layout("A").Width + Layout("V").Width - 0.5f);
+        var apart = Layout("AV", 0);
+        Assert.Equal(["A", "V"], LineTexts(apart));
+        Assert.Equal(Layout("A").Width, apart.Lines[0].Width, Tolerance);
+    }
+
+    [Fact]
+    public void Faces_follow_the_size_on_their_optical_size_axis_and_tracking()
+    {
+        var at30 = Layout("AAA", style: LayoutFonts.Style(30, "", "Cis Match Variable"));
+        Assert.Equal([0, 0, 0.5f, 0], at30.Runs[0].Typeface!.Coordinates.ToArray());
+        // At the axis default, the face as it is.
+        Assert.False(Layout("AAA", style: LayoutFonts.Style(12, "", "Cis Match Variable")).Runs[0].Typeface!.IsVariationInstance);
+
+        // trak tracks text set at 24 differently from text at 12: the layout shapes at its size.
+        var trak = LayoutFonts.Library.GetTypeface(new FontDescription(["AatTest Trak"]), 24)!;
+        var shaper = new TextShaper();
+        shaper.Shape(trak, "Wave", 0, 4, Script.Latin, TextDirection.LeftToRight, pointSize: 24);
+        var expected = 0f;
+        foreach (var position in shaper.Positions) expected += position.XAdvance * 24f / trak.UnitsPerEm;
+        var layout = Layout("Wave", style: LayoutFonts.Style(24, "", "AatTest Trak"));
+        Assert.Equal(expected, layout.Width, Tolerance);
+        shaper.Shape(trak, "Wave", 0, 4, Script.Latin, TextDirection.LeftToRight, pointSize: 12);
+        var at12 = 0f;
+        foreach (var position in shaper.Positions) at12 += position.XAdvance * 24f / trak.UnitsPerEm;
+        Assert.NotEqual(at12, expected, Tolerance);
+    }
+
+    [Fact]
+    public void The_language_picks_fallback_fonts_and_language_systems()
+    {
+        var source = LayoutFonts.Source();
+        var layout = new TextLayout(new FontLibrary(source));
+        layout.SetText("汉", LayoutFonts.Style(16, "ja"));
+        _ = layout.Lines;
+        Assert.Contains("fallback NotoSans-Regular ja", source.Calls);
+        Assert.Equal("ja", layout.Styles[0].Style.Language);
+        Assert.Equal(OpenTypeLanguage.FromBcp47("ja"), layout.Styles[0].Style.OpenTypeLanguage);
+    }
+
+    /// <summary>Text from pieces of every kind the layout treats apart, for the invariant and oracle tests.</summary>
+    private static readonly string[] s_pieces =
+    [
+        "Hello", "world", "office", "AVATAR", "To", "e\u0301\u0323", " ", " ", "  ", "\t", "\n", "\r\n", "\u2028", "\u2029",
+        "123", "4.5", "(", ")", "[\u05D0]", "-", ",", "!", "\u05E9\u05B8\u05C1\u05DC\u05D5\u05B9\u05DD", "\u05D0\u05D1\u05D2",
+        "\u0628\u0633\u0645", "\u0627\u0644\u0644\u0647", "\u0644\u0627", "\u0631\u062D\u0645\u0646", "\u0661\u0662",
+        "汉字", "排版测试", "，", "。", "\U0001F600", "\U0001F44D\U0001F3FD", "\u2764\uFE0F", "\u200D", "\u200B",
+        "\u202B", "\u202C", "\u2067", "\u2069", "\u00AD", "supercalifragilistic", "\u00A0",
+    ];
+
+    private static string RandomText(Random random)
+    {
+        var builder = new System.Text.StringBuilder();
+        var count = random.Next(1, 24);
+        for (var i = 0; i < count; i++) builder.Append(s_pieces[random.Next(s_pieces.Length)]);
+        return builder.ToString();
+    }
+
+    [Fact]
+    public void Random_text_keeps_the_invariants_and_cutting_runs_matches_shaping_them_alone()
+    {
+        var random = new Random(1234);
+        float[] widths = [0, 15, 40, 80, 150, float.PositiveInfinity];
+        for (var i = 0; i < 2000; i++)
+        {
+            var text = RandomText(random);
+            var width = widths[random.Next(widths.Length)];
+            var direction = (ParagraphDirection)random.Next(3);
+            var layout = Layout(text, width, direction: direction);
+            try
+            {
+                CheckInvariants(layout);
+                var oracle = Layout(text, width, direction: direction);
+                oracle.ReshapeEveryRun = true;
+                Assert.Equal(LayoutFonts.Dump(oracle, byCluster: true), LayoutFonts.Dump(layout, byCluster: true));
+                // Breaking again at another width and back, or laying out afresh, gives the same.
+                var dump = LayoutFonts.Dump(layout);
+                layout.MaxWidth = widths[random.Next(widths.Length)];
+                _ = layout.Lines;
+                layout.MaxWidth = width;
+                Assert.Equal(dump, LayoutFonts.Dump(layout));
+                layout.SetText(RandomText(random), LayoutFonts.Style());
+                _ = layout.Lines;
+                layout.SetText(text, LayoutFonts.Style());
+                Assert.Equal(dump, LayoutFonts.Dump(layout));
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                throw new InvalidOperationException($"Text {Escape(text)} at {width}, {direction}: {e.Message}", e);
+            }
+        }
+    }
+
+    private static string Escape(string text) =>
+        string.Concat(text.Select(c => c is >= ' ' and < '\u007F' ? c.ToString() : $"\\u{(int)c:X4}"));
+
+    private static void CheckInvariants(TextLayout layout)
+    {
+        var text = layout.Text;
+        var lines = layout.Lines;
+        var runs = layout.Runs;
+        var glyphs = layout.Glyphs;
+        var clusters = layout.GlyphClusters;
+        var advances = layout.GlyphAdvances;
+        Assert.True(lines.Length >= 1);
+        Assert.Equal(0, lines[0].Start);
+        Assert.Equal(text.Length, lines[^1].End);
+        var top = 0f;
+        var nextRun = 0;
+        var nextGlyph = 0;
+        for (var l = 0; l < lines.Length; l++)
+        {
+            var line = lines[l];
+            if (l > 0) Assert.Equal(lines[l - 1].End, line.Start);
+            Assert.True(line.End > line.Start || l == lines.Length - 1);
+            Assert.Equal(top, line.Top, Tolerance);
+            top += line.Height;
+            Assert.Equal(nextRun, line.RunStart);
+            nextRun += line.RunCount;
+
+            // Every character but separators is in exactly one run of its line.
+            var covered = new int[line.End - line.Start];
+            var x = float.NaN;
+            var glyphRanges = new List<(int Start, int Count)>();
+            foreach (var run in runs.Slice(line.RunStart, line.RunCount))
+            {
+                Assert.InRange(run.Start, line.Start, run.End - 1);
+                Assert.InRange(run.End, run.Start + 1, line.End);
+                for (var u = run.Start; u < run.End; u++) covered[u - line.Start]++;
+                if (!float.IsNaN(x)) Assert.Equal(x, run.X, 0.01f);
+                x = run.X + run.Width;
+                glyphRanges.Add((run.GlyphStart, run.GlyphCount));
+                var sum = 0f;
+                for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
+                {
+                    Assert.InRange(clusters[g], run.Start, run.End - 1);
+                    if (g > run.GlyphStart) Assert.True(run.IsRightToLeft ? clusters[g] <= clusters[g - 1] : clusters[g] >= clusters[g - 1]);
+                    Assert.NotEqual(0, glyphs[g].GlyphId);
+                    sum += advances[g];
+                }
+                if (run.Typeface is not null) Assert.Equal(sum, run.Width, 0.01f);
+                else Assert.True(text.AsSpan(run.Start, run.End - run.Start).IndexOfAnyExcept('\t') < 0);
+            }
+            // The runs' glyphs, in logical order, follow the line before's.
+            foreach (var (start, count) in glyphRanges.OrderBy(r => r.Start).ThenBy(r => r.Count))
+            {
+                Assert.Equal(nextGlyph, start);
+                nextGlyph += count;
+            }
+            for (var u = line.Start; u < line.End; u++)
+            {
+                var properties = CharacterData.Get(char.IsHighSurrogate(text[u]) && u + 1 < text.Length && char.IsLowSurrogate(text[u + 1])
+                    ? char.ConvertToUtf32(text[u], text[u + 1])
+                    : text[u]);
+                var separator = properties.LineBreakClass is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL ||
+                    properties.BidiClass == BidiClass.B;
+                if (char.IsLowSurrogate(text[u]) && u > line.Start) separator = covered[u - 1 - line.Start] == 0;
+                Assert.Equal(separator ? 0 : 1, covered[u - line.Start]);
+            }
+
+            // The line fits, or holds one grapheme cluster (with what hangs after it).
+            if (line.Width > layout.MaxWidth + Tolerance)
+            {
+                var span = text.AsSpan(0, line.End);
+                var first = Graphemes.NextBoundary(span, line.Start);
+                var hangs = true;
+                foreach (var c in span[first..]) hangs &= CharacterData.Get(c).BidiClass is BidiClass.WS or BidiClass.S or BidiClass.B;
+                Assert.True(hangs,
+                    $"Line {l} is {line.Width} wide and holds more than one grapheme cluster.");
+            }
+            if (line.RunCount > 0)
+            {
+                var left = runs[line.RunStart].X;
+                var right = runs[line.RunStart + line.RunCount - 1].X + runs[line.RunStart + line.RunCount - 1].Width;
+                var hang = right - left - line.Width;
+                Assert.True(hang >= -0.01f);
+                if (line.IsRightToLeft) Assert.Equal(line.Left - hang, left, 0.01f);
+                else Assert.Equal(line.Left, left, 0.01f);
+            }
+        }
+        Assert.Equal(runs.Length, nextRun);
+        Assert.Equal(glyphs.Length, nextGlyph);
+        Assert.Equal(top, layout.Height, Tolerance);
+    }
+
+    [Fact]
+    public void Laying_out_again_allocates_nothing()
+    {
+        var text = "Mixed 汉字排版 and \u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \U0001F600\U0001F44D\U0001F3FD!\tabc \u05D0\u05D1\u05D2 supercalifragilistic\nAVATAR office";
+        var style = LayoutFonts.Style();
+        var layout = Layout(text, 90);
+        var context = new DrawingContext();
+        var scene = new Scene();
+
+        void Relayout()
+        {
+            foreach (var width in (ReadOnlySpan<float>)[90, 37, 200, float.PositiveInfinity])
+            {
+                layout.MaxWidth = width;
+                _ = layout.Lines;
+            }
+            layout.SetText(text, style);
+            layout.MaxWidth = 90;
+            _ = layout.Lines;
+        }
+
+        void Redraw()
+        {
+            layout.Draw(context, new Point(5, 5), Colors.Black);
+            context.FinishScene(scene, Colors.White);
+        }
+
+        Relayout();
+        Redraw();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 3; i++) Relayout();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Redraw();
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 3; i++) Redraw();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Paragraphs_draw_as_laid_out()
+    {
+        const int Width = 320, Height = 240;
+        var layout = Layout("Text layout: \u05E2\u05D1\u05E8\u05D9\u05EA and \u0627\u0644\u0639\u0631\u0628\u064A\u0629 (123), 汉字排版测试, \U0001F600\U0001F44D\U0001F3FD!\n" +
+            "a\tb\tc\n\u0628\u0633\u0645 \u0627\u0644\u0644\u0647 abc 12 \u0627\u0644\u0631\u062D\u0645\u0646\u2028supercalifragilisticexpialidocious", 150);
+        var centered = Layout("Centered over\ntwo lines", alignment: TextAlignment.Center);
+        using var renderer = new SoftwareRenderer();
+        var scene = TestScenes.Record(context =>
+        {
+            context.FillRectangle(new Rect(10, 10, 150, layout.Height), new Color(0.9f, 0.95f, 1f));
+            layout.Draw(context, new Point(10, 10), Colors.Black);
+            context.FillRectangle(new Rect(170, 10, centered.Width, centered.Height), new Color(1f, 0.95f, 0.9f));
+            centered.Draw(context, new Point(170, 10), new Color(0.1f, 0.2f, 0.6f));
+        }, Colors.White);
+        Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(Width, Height), 1, null));
+        Snapshot.Match(renderer.Pixels, Width, Height, "layout-paragraphs");
+    }
+}

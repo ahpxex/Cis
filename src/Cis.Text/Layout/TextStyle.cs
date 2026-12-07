@@ -1,0 +1,108 @@
+namespace Cis.Text;
+
+/// <summary>How a stretch of text is set: its font, its size, and its language. Immutable.</summary>
+public sealed class TextStyle : IEquatable<TextStyle>
+{
+    /// <param name="font">The families and style to choose faces by.</param>
+    /// <param name="size">The em size in logical units (a point, at 1:1 scale), which also sets optical size and tracking.</param>
+    /// <param name="language">
+    /// The text's language, as a BCP 47 tag (<c>ja</c>, <c>zh-Hant</c>, <c>sr-Latn</c>), or empty for none: chooses the
+    /// fonts to fall back on for Han characters, and the forms fonts give a language (their <c>locl</c> features).
+    /// </param>
+    public TextStyle(FontDescription font, float size, string language = "")
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        ArgumentNullException.ThrowIfNull(language);
+        if (!(size > 0) || !float.IsFinite(size)) throw new ArgumentOutOfRangeException(nameof(size), size, "A size is positive and finite.");
+        Font = font;
+        Size = size;
+        Language = language;
+        OpenTypeLanguage = OpenTypeLanguage.FromBcp47(language);
+    }
+
+    public FontDescription Font { get; }
+
+    public float Size { get; }
+
+    public string Language { get; }
+
+    /// <summary>The language systems <see cref="Language"/> picks in fonts.</summary>
+    internal OpenTypeLanguage OpenTypeLanguage { get; }
+
+    public bool Equals(TextStyle? other) =>
+        other is not null && (ReferenceEquals(this, other) || (Size == other.Size && Language == other.Language && Font.Equals(other.Font)));
+
+    public override bool Equals(object? obj) => Equals(obj as TextStyle);
+
+    public override int GetHashCode() => HashCode.Combine(Font, Size, Language);
+
+    public override string ToString() => $"{Font} {Size}{(Language.Length > 0 ? " " + Language : "")}";
+}
+
+/// <summary>A style from <see cref="Start"/> (a UTF-16 offset) up to the next run's start, or the end of the text.</summary>
+public readonly record struct TextStyleRun(int Start, TextStyle Style);
+
+/// <summary>The direction of a layout's paragraphs.</summary>
+public enum ParagraphDirection
+{
+    /// <summary>Each paragraph's from its first strong character (left to right if it has none), as UAX #9 says.</summary>
+    Auto,
+
+    LeftToRight,
+
+    RightToLeft,
+}
+
+/// <summary>Where lines sit between the layout's edges.</summary>
+public enum TextAlignment
+{
+    /// <summary>At the edge a paragraph starts from: left for left-to-right text, right for right-to-left.</summary>
+    Start,
+
+    /// <summary>At the edge a paragraph ends at.</summary>
+    End,
+
+    Left,
+
+    Right,
+
+    Center,
+}
+
+/// <summary>
+/// A line of a <see cref="TextLayout"/>: the text it holds, where it sits, and its runs (in <see cref="TextLayout.Runs"/>,
+/// from <see cref="RunStart"/>, left to right).
+/// </summary>
+/// <param name="Start">The UTF-16 offset of the line's first character.</param>
+/// <param name="End">
+/// The offset after its last, including the spaces and the line or paragraph separator it ends with.
+/// </param>
+/// <param name="Top">The top of the line, in logical units from the layout's top.</param>
+/// <param name="Baseline">Where the line's glyphs stand, from the layout's top.</param>
+/// <param name="Height">The line's height: the largest ascent, descent and line gap of its fonts.</param>
+/// <param name="Left">Where the line's text starts, from the layout's left edge; spaces at its end hang past it.</param>
+/// <param name="Width">The width of the line's text, without the spaces at its end.</param>
+/// <param name="RunStart">The line's first run in <see cref="TextLayout.Runs"/>.</param>
+/// <param name="RunCount">How many runs the line has.</param>
+/// <param name="ParagraphLevel">The bidi level of the line's paragraph: 0 left to right, 1 right to left.</param>
+public readonly record struct TextLine(int Start, int End, float Top, float Baseline, float Height, float Left, float Width,
+    int RunStart, int RunCount, byte ParagraphLevel)
+{
+    public bool IsRightToLeft => (ParagraphLevel & 1) == 1;
+}
+
+/// <summary>
+/// Glyphs of one typeface, size and bidi level, left to right on a line: <see cref="TextLayout.Glyphs"/> from
+/// <see cref="GlyphStart"/>, placed from the run's origin, which is <see cref="X"/> along the line's baseline.
+/// </summary>
+/// <param name="Typeface">The typeface, or null for a run that draws nothing (a tab).</param>
+/// <param name="X">The run's left edge, from the layout's left edge.</param>
+/// <param name="Width">The run's advance.</param>
+/// <param name="Start">The UTF-16 offset of the run's first character.</param>
+/// <param name="End">The offset after its last.</param>
+/// <param name="BidiLevel">The run's bidi level: odd for right to left, whose glyphs run from <see cref="End"/> back to <see cref="Start"/>.</param>
+public readonly record struct TextLayoutRun(Typeface? Typeface, float FontSize, int GlyphStart, int GlyphCount, float X, float Width,
+    int Start, int End, byte BidiLevel)
+{
+    public bool IsRightToLeft => (BidiLevel & 1) == 1;
+}

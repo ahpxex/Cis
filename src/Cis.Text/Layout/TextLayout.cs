@@ -1,0 +1,908 @@
+using Cis.Graphics;
+
+namespace Cis.Text;
+
+/// <summary>
+/// Text laid out in lines: split into paragraphs, ordered by the bidirectional algorithm (UAX #9), split into runs of
+/// one script and one font (falling back, per grapheme cluster, along the style's <see cref="FontLibrary"/> chain),
+/// shaped, broken into lines where UAX #14 allows (or between grapheme clusters where a word alone is too wide), and
+/// placed: each line's runs in display order, aligned between the layout's edges, and stacked by their fonts'
+/// metrics. Glyphs keep the UTF-16 offset of the text they came from, and runs their bidi level, for carets and
+/// selection.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Work is done when results are first read after a change, in two tiers: setting text, styles or direction shapes the
+/// text again; setting the width or alignment only breaks the shaped text into lines again. A line that ends or
+/// starts inside a run where the shaper says breaking changes the glyphs (an Arabic join across it, a kerned pair, a
+/// ligature) is shaped again on its own, as HarfBuzz's flags for that require, so each line is what shaping its text
+/// alone (with the text around it as context) gives.
+/// </para>
+/// <para>
+/// Buffers are kept and reused: laying out text no longer than before allocates nothing, and nor does breaking it
+/// again at another width; the shaper and the bidi algorithm's buffers are shared by the layouts of a thread.
+/// <see cref="Draw"/> makes a <see cref="GlyphRun"/> for a run the first time it draws it after the lines are laid
+/// out, and keeps it (a scene holds glyph runs for its render thread), so drawing an unchanged layout again allocates
+/// nothing. Not thread-safe: one thread at a time uses a layout.
+/// </para>
+/// <para>
+/// Spaces at the end of a line hang: they don't count toward its width or its alignment, and extend past its text in
+/// the paragraph's direction. A tab advances to the next multiple of eight spaces of its font from the line's start
+/// (the next but one if that is less than half a space away), as CSS sets tabs. Line and paragraph separators end
+/// their lines and draw nothing; text that ends with one has an empty line after it, for a caret.
+/// </para>
+/// </remarks>
+public sealed class TextLayout
+{
+    /// <summary>How far past the width a line may run and still fit, for rounding in sums of advances.</summary>
+    private const float Tolerance = 1e-3f;
+
+    private const byte ClusterStart = 1;
+    private const byte UnsafeToBreak = 2;
+
+    [ThreadStatic]
+    private static LayoutContext? s_context;
+
+    private string _text = "";
+    private TextStyleRun[] _styles = [];
+    private int _styleCount;
+    private ParagraphDirection _direction;
+    private float _maxWidth = float.PositiveInfinity;
+    private TextAlignment _alignment;
+    private bool _shaped;
+    private bool _broken;
+
+    // The shaped text: paragraphs, items, and per UTF-16 unit, its bidi class, level, item, advance and flags.
+    private Paragraph[] _paragraphs = [];
+    private int _paragraphCount;
+    private BidiClass[] _classes = [];
+    private bool[] _trail = [];
+    private byte[] _levels = [];
+    private LineBreakOpportunity[] _breaks = [];
+    private Item[] _items = [];
+    private int _itemCount;
+    private int[] _unitItems = [];
+    private ShapedGlyph[] _shapedGlyphs = [];
+    private int _shapedCount;
+    private float[] _advances = [];
+    private byte[] _flags = [];
+
+    // The lines.
+    private float[] _work = [];
+    private TextLine[] _lines = [];
+    private int _lineCount;
+    private TextLayoutRun[] _runs = [];
+    private int _runCount;
+    private GlyphPlacement[] _glyphs = [];
+    private float[] _glyphAdvances = [];
+    private int[] _glyphClusters = [];
+    private int _glyphCount;
+    private GlyphRun?[] _glyphRuns = [];
+    private float _width;
+    private float _height;
+
+    public TextLayout(FontLibrary fonts)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        Fonts = fonts;
+    }
+
+    public FontLibrary Fonts { get; }
+
+    public string Text => _text;
+
+    /// <summary>The styles of the text, each from its start up to the next one's.</summary>
+    public ReadOnlySpan<TextStyleRun> Styles => _styles.AsSpan(0, _styleCount);
+
+    public ParagraphDirection Direction
+    {
+        get => _direction;
+        set
+        {
+            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value), value, null);
+            if (value == _direction) return;
+            _direction = value;
+            _shaped = false;
+        }
+    }
+
+    /// <summary>The width lines break at, in logical units; infinite (the default) for lines only at separators.</summary>
+    public float MaxWidth
+    {
+        get => _maxWidth;
+        set
+        {
+            if (!(value >= 0)) throw new ArgumentOutOfRangeException(nameof(value), value, "A width is not negative.");
+            if (value == _maxWidth) return;
+            _maxWidth = value;
+            _broken = false;
+        }
+    }
+
+    /// <summary>
+    /// Where lines sit between the edges: those of <see cref="MaxWidth"/> when it is finite, else of the widest line.
+    /// </summary>
+    public TextAlignment Alignment
+    {
+        get => _alignment;
+        set
+        {
+            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value), value, null);
+            if (value == _alignment) return;
+            _alignment = value;
+            _broken = false;
+        }
+    }
+
+    /// <summary>The lines, top to bottom; always at least one.</summary>
+    public ReadOnlySpan<TextLine> Lines
+    {
+        get
+        {
+            Update();
+            return _lines.AsSpan(0, _lineCount);
+        }
+    }
+
+    /// <summary>The runs of every line, each line's left to right.</summary>
+    public ReadOnlySpan<TextLayoutRun> Runs
+    {
+        get
+        {
+            Update();
+            return _runs.AsSpan(0, _runCount);
+        }
+    }
+
+    /// <summary>
+    /// The glyphs of every run (a run's from its <see cref="TextLayoutRun.GlyphStart"/>, left to right), each placed
+    /// from its run's origin, y down from the baseline.
+    /// </summary>
+    public ReadOnlySpan<GlyphPlacement> Glyphs
+    {
+        get
+        {
+            Update();
+            return _glyphs.AsSpan(0, _glyphCount);
+        }
+    }
+
+    /// <summary>The advance of each glyph of <see cref="Glyphs"/>.</summary>
+    public ReadOnlySpan<float> GlyphAdvances
+    {
+        get
+        {
+            Update();
+            return _glyphAdvances.AsSpan(0, _glyphCount);
+        }
+    }
+
+    /// <summary>
+    /// The UTF-16 offset of the first character each glyph of <see cref="Glyphs"/> came from (several glyphs of a
+    /// character, or one glyph of several characters, share it).
+    /// </summary>
+    public ReadOnlySpan<int> GlyphClusters
+    {
+        get
+        {
+            Update();
+            return _glyphClusters.AsSpan(0, _glyphCount);
+        }
+    }
+
+    /// <summary>The width of the widest line's text.</summary>
+    public float Width
+    {
+        get
+        {
+            Update();
+            return _width;
+        }
+    }
+
+    /// <summary>The height of all the lines.</summary>
+    public float Height
+    {
+        get
+        {
+            Update();
+            return _height;
+        }
+    }
+
+    /// <summary>Sets text in one style.</summary>
+    public void SetText(string text, TextStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        SetText(text, [new TextStyleRun(0, style)]);
+    }
+
+    /// <summary>Sets text in several styles: the first starts at 0, and each starts after the one before.</summary>
+    public void SetText(string text, ReadOnlySpan<TextStyleRun> styles)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (styles.IsEmpty || styles[0].Start != 0) throw new ArgumentException("The first style starts at 0.", nameof(styles));
+        for (var i = 0; i < styles.Length; i++)
+        {
+            ArgumentNullException.ThrowIfNull(styles[i].Style, nameof(styles));
+            if (i > 0 && (styles[i].Start <= styles[i - 1].Start || styles[i].Start >= text.Length))
+            {
+                throw new ArgumentException("Each style starts after the one before, inside the text.", nameof(styles));
+            }
+        }
+        _text = text;
+        Grow(ref _styles, styles.Length);
+        styles.CopyTo(_styles);
+        _styleCount = styles.Length;
+        _shaped = false;
+    }
+
+    /// <summary>
+    /// Draws the text with its top left corner at <paramref name="origin"/>. The glyph runs are made on the first draw
+    /// after a change and kept.
+    /// </summary>
+    public void Draw(DrawingContext context, Point origin, Brush brush)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        Update();
+        for (var l = 0; l < _lineCount; l++)
+        {
+            var line = _lines[l];
+            for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++)
+            {
+                var run = _runs[r];
+                if (run.Typeface is null || run.GlyphCount == 0) continue;
+                var glyphRun = _glyphRuns[r] ??= new GlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
+                context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline), brush);
+            }
+        }
+    }
+
+    /// <summary>Whether every run is shaped again rather than cut from its item's glyphs (to test that cutting is sound).</summary>
+    internal bool ReshapeEveryRun { get; set; }
+
+    private void Update()
+    {
+        if (!_shaped)
+        {
+            if (_styleCount == 0) throw new InvalidOperationException("The layout has no text: call SetText first.");
+            Shape();
+            _shaped = true;
+            _broken = false;
+        }
+        if (!_broken)
+        {
+            BreakLines();
+            _broken = true;
+        }
+    }
+
+    private static LayoutContext Context => s_context ??= new LayoutContext();
+
+    // ---- Shaping the text ----
+
+    private void Shape()
+    {
+        var context = Context;
+        var text = _text.AsSpan();
+        var n = text.Length;
+        Grow(ref _classes, n);
+        Grow(ref _trail, n);
+        Grow(ref _levels, n);
+        Grow(ref _breaks, n + 1);
+        Grow(ref _unitItems, n);
+        Grow(ref _advances, n);
+        Grow(ref _flags, n);
+        context.GrowUnits(n);
+        _advances.AsSpan(0, n).Clear();
+        _flags.AsSpan(0, n).Clear();
+        LineBreaker.Find(text, _breaks.AsSpan(0, n + 1));
+        _paragraphCount = 0;
+        _itemCount = 0;
+        _shapedCount = 0;
+
+        var direction = _direction switch
+        {
+            ParagraphDirection.LeftToRight => BidiDirection.LeftToRight,
+            ParagraphDirection.RightToLeft => BidiDirection.RightToLeft,
+            _ => BidiDirection.Auto,
+        };
+        for (var start = 0; start < n;)
+        {
+            var end = start + BidiParagraph.ParagraphLength(text[start..]);
+            var bidi = context.Bidi;
+            bidi.Resolve(text[start..end], direction);
+            bidi.Classes.CopyTo(_classes.AsSpan(start));
+            bidi.Trail.CopyTo(_trail.AsSpan(start));
+            bidi.Levels.CopyTo(_levels.AsSpan(start));
+            var contentEnd = end;
+            if (_classes[end - 1] == BidiClass.B) contentEnd = end >= start + 2 && text[end - 2] == '\r' && text[end - 1] == '\n' ? end - 2 : end - 1;
+            var paragraph = new Paragraph(start, contentEnd, end, bidi.ParagraphLevel);
+            Itemize(context, paragraph);
+            Grow(ref _paragraphs, _paragraphCount + 1);
+            _paragraphs[_paragraphCount++] = paragraph;
+            start = end;
+        }
+        // Empty text, or text ending with a separator, ends with an empty paragraph, for a caret: in the direction set,
+        // or else in the paragraph before's.
+        if (n == 0 || _classes[n - 1] == BidiClass.B)
+        {
+            var level = _direction switch
+            {
+                ParagraphDirection.LeftToRight => (byte)0,
+                ParagraphDirection.RightToLeft => (byte)1,
+                _ => _paragraphCount > 0 ? _paragraphs[_paragraphCount - 1].Level : (byte)0,
+            };
+            Grow(ref _paragraphs, _paragraphCount + 1);
+            _paragraphs[_paragraphCount++] = new Paragraph(n, n, n, level);
+        }
+
+        for (var i = 0; i < _itemCount; i++) ShapeItem(context, i);
+    }
+
+    /// <summary>
+    /// Splits a paragraph into items, each of one script, bidi level, style and face: the face from the style's chain
+    /// for each grapheme cluster. Separators and tabs are items of their own, which aren't shaped.
+    /// </summary>
+    private void Itemize(LayoutContext context, in Paragraph paragraph)
+    {
+        var text = _text.AsSpan(paragraph.Start, paragraph.End - paragraph.Start);
+        var styles = Styles;
+        var style = StyleAt(paragraph.Start);
+        FontLibrary.FontChain? chain = null;
+        var chainStyle = -1;
+        var previous = -1;
+        for (var g = 0; g < text.Length;)
+        {
+            var end = Graphemes.NextBoundary(text, g);
+            var unit = paragraph.Start + g;
+            while (style + 1 < styles.Length && styles[style + 1].Start <= unit) style++;
+            if (style != chainStyle)
+            {
+                chain = Fonts.GetChain(styles[style].Style.Font, styles[style].Style.Language);
+                chainStyle = style;
+                previous = -1;
+            }
+            var properties = CharacterData.Get(Utf16.CodePointAt(text, g, out _));
+            ItemKind kind;
+            int face;
+            if (properties.LineBreakClass is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL ||
+                properties.BidiClass == BidiClass.B)
+            {
+                kind = ItemKind.Break;
+                face = Math.Max(previous, 0);
+            }
+            else if (text[g] == '\t')
+            {
+                kind = ItemKind.Tab;
+                face = Math.Max(previous, 0);
+            }
+            else
+            {
+                kind = ItemKind.Text;
+                face = previous = chain!.Find(text[g..end], previous);
+            }
+            for (var u = g; u < end; u++)
+            {
+                context.UnitKinds[u] = kind;
+                context.UnitFaces[u] = face;
+                context.UnitStyles[u] = style;
+            }
+            g = end;
+        }
+
+        Span<ScriptRuns.OpenBracket> brackets = stackalloc ScriptRuns.OpenBracket[ScriptRuns.BracketStackSize];
+        var scripts = new ScriptRuns(text, brackets);
+        while (scripts.MoveNext(out var runStart, out var runEnd, out var script))
+        {
+            for (var i = runStart; i < runEnd;)
+            {
+                var j = i + 1;
+                var level = _levels[paragraph.Start + i];
+                while (j < runEnd && _levels[paragraph.Start + j] == level && context.UnitKinds[j] == context.UnitKinds[i] &&
+                    context.UnitKinds[j] != ItemKind.Break && context.UnitFaces[j] == context.UnitFaces[i] &&
+                    context.UnitStyles[j] == context.UnitStyles[i])
+                {
+                    j++;
+                }
+                var itemStyle = styles[context.UnitStyles[i]].Style;
+                var typeface = context.UnitFaces[i] >= 0 && Fonts.GetChain(itemStyle.Font, itemStyle.Language).TryGet(context.UnitFaces[i], out var entry)
+                    ? Fonts.GetTypeface(entry, itemStyle.Font, itemStyle.Size)
+                    : null;
+                Grow(ref _items, _itemCount + 1);
+                _items[_itemCount] = new Item(paragraph.Start + i, paragraph.Start + j, script, level, itemStyle, typeface, context.UnitKinds[i],
+                    TabInterval(typeface, itemStyle.Size), 0, 0);
+                _unitItems.AsSpan(paragraph.Start + i, j - i).Fill(_itemCount);
+                _itemCount++;
+                i = j;
+            }
+        }
+    }
+
+    /// <summary>The index of the style the text at <paramref name="offset"/> is in.</summary>
+    private int StyleAt(int offset)
+    {
+        var style = 0;
+        while (style + 1 < _styleCount && _styles[style + 1].Start <= offset) style++;
+        return style;
+    }
+
+    /// <summary>Eight spaces of the typeface; 0 without one.</summary>
+    private static float TabInterval(Typeface? typeface, float size) =>
+        typeface is not null && typeface.Face.TryGetGlyph(' ', out var space) ? 8 * typeface.GetAdvanceWidth(space) * size / typeface.UnitsPerEm : 0;
+
+    /// <summary>Shapes an item, keeping its glyphs, and each cluster's advance and whether breaking before it is safe.</summary>
+    private void ShapeItem(LayoutContext context, int index)
+    {
+        ref var item = ref _items[index];
+        item.GlyphStart = _shapedCount;
+        if (item.Kind != ItemKind.Text || item.Typeface is null)
+        {
+            // Nothing shaped: each unit stands alone.
+            _flags.AsSpan(item.Start, item.End - item.Start).Fill(ClusterStart);
+            return;
+        }
+        var paragraph = ParagraphOf(item.Start);
+        var shaper = Run(context, paragraph, item, item.Start, item.End, (item.Level & 1) == 1);
+        var glyphs = shaper.Glyphs;
+        var positions = shaper.Positions;
+        var scale = item.Style.Size / item.Typeface.UnitsPerEm;
+        Grow(ref _shapedGlyphs, _shapedCount + glyphs.Length);
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            var cluster = paragraph.Start + glyphs[i].Cluster;
+            var advance = positions[i].XAdvance * scale;
+            _shapedGlyphs[_shapedCount++] = new ShapedGlyph((ushort)glyphs[i].Codepoint, cluster, advance,
+                positions[i].XOffset * scale, -positions[i].YOffset * scale);
+            _advances[cluster] += advance;
+            _flags[cluster] |= ClusterStart;
+            if ((glyphs[i].Mask & GlyphFlags.UnsafeToBreak) != 0) _flags[cluster] |= UnsafeToBreak;
+        }
+        item.GlyphCount = _shapedCount - item.GlyphStart;
+    }
+
+    /// <summary>Shapes <paramref name="start"/> to <paramref name="end"/> of an item, with the rest of its paragraph as context.</summary>
+    private TextShaper Run(LayoutContext context, in Paragraph paragraph, in Item item, int start, int end, bool rightToLeft)
+    {
+        var text = _text.AsSpan(paragraph.Start, paragraph.End - paragraph.Start);
+        var shaper = context.Shaper;
+        shaper.Shape(item.Typeface!, text, start - paragraph.Start, end - start, item.Script,
+            rightToLeft ? TextDirection.RightToLeft : TextDirection.LeftToRight, item.Style.OpenTypeLanguage, default,
+            beginningOfText: start == paragraph.Start, endOfText: end == paragraph.ContentEnd, pointSize: item.Style.Size);
+        return shaper;
+    }
+
+    private ref readonly Paragraph ParagraphOf(int offset)
+    {
+        var low = 0;
+        var high = _paragraphCount - 1;
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (_paragraphs[middle].Start <= offset) low = middle;
+            else high = middle - 1;
+        }
+        return ref _paragraphs[low];
+    }
+
+    /// <summary>Whether a line may end before <paramref name="offset"/> without shaping the text on either side again.</summary>
+    private bool IsSafe(int offset) =>
+        offset <= 0 || offset >= _text.Length || _unitItems[offset] != _unitItems[offset - 1] ||
+        (_flags[offset] & (ClusterStart | UnsafeToBreak)) == ClusterStart;
+
+    // ---- Breaking lines ----
+
+    private void BreakLines()
+    {
+        var context = Context;
+        var n = _text.Length;
+        Grow(ref _work, n);
+        _advances.AsSpan(0, n).CopyTo(_work);
+        _lineCount = 0;
+        _runCount = 0;
+        _glyphCount = 0;
+        _width = 0;
+        var top = 0f;
+        for (var p = 0; p < _paragraphCount; p++)
+        {
+            var paragraph = _paragraphs[p];
+            if (paragraph.ContentEnd == paragraph.Start)
+            {
+                AddLine(context, paragraph, paragraph.Start, paragraph.Start, paragraph.End, ref top);
+                continue;
+            }
+            for (var start = paragraph.Start; start < paragraph.ContentEnd;)
+            {
+                var end = FindLineEnd(context, paragraph, start);
+                AddLine(context, paragraph, start, end, end == paragraph.ContentEnd ? paragraph.End : end, ref top);
+                start = end;
+            }
+        }
+        _height = top;
+        Align();
+        Grow(ref _glyphRuns, _runCount);
+        _glyphRuns.AsSpan(0, _runCount).Clear();
+    }
+
+    /// <summary>
+    /// Where the line from <paramref name="start"/> ends: at the last break opportunity it fits up to (or a mandatory
+    /// one), or, where even the first doesn't fit, after the last grapheme cluster that does (at least one).
+    /// </summary>
+    private int FindLineEnd(LayoutContext context, in Paragraph paragraph, int start)
+    {
+        // A line starting where breaking isn't safe starts with its item's text shaped again from there.
+        if (!IsSafe(start)) Reshape(context, start, _items[_unitItems[start]].End);
+
+        var limit = paragraph.ContentEnd;
+        var end = -1;
+        var x = 0f;
+        var visible = 0f;
+        for (var e = start + 1; e <= limit; e++)
+        {
+            x += Advance(e - 1, x);
+            if (!IsHanging(e - 1)) visible = x;
+            if (e < limit && _breaks[e] == LineBreakOpportunity.None) continue;
+            if (visible <= _maxWidth + Tolerance)
+            {
+                end = e;
+                if (e < limit && _breaks[e] == LineBreakOpportunity.Mandatory) break;
+                continue;
+            }
+            if (end < 0) end = BreakWithinWord(start, e);
+            break;
+        }
+
+        // Where breaking at the end isn't safe, the line's last item is shaped again up to it, which may make it too
+        // wide: then it ends at the opportunity before, or, with none (as in a word broken alone), the grapheme cluster
+        // before, down to the first.
+        while (!IsSafe(end))
+        {
+            var fragment = Math.Max(_items[_unitItems[end - 1]].Start, start);
+            Reshape(context, fragment, end);
+            if (Measure(start, end) <= _maxWidth + Tolerance) break;
+            var earlier = PreviousOpportunity(start, end);
+            if (earlier <= start)
+            {
+                earlier = PreviousGrapheme(start, end);
+                if (earlier <= start) break;
+            }
+            // The next line starts at the new end, with the item's advances (shaped again first if it starts where
+            // breaking isn't safe). Those before it are shaped again, from the line's start, unless it is safe.
+            _advances.AsSpan(fragment, end - fragment).CopyTo(_work.AsSpan(fragment));
+            end = earlier;
+        }
+        return end;
+    }
+
+    /// <summary>The last break opportunity after <paramref name="start"/> and before <paramref name="end"/>; <paramref name="start"/> if none.</summary>
+    private int PreviousOpportunity(int start, int end)
+    {
+        var earlier = end - 1;
+        while (earlier > start && _breaks[earlier] == LineBreakOpportunity.None) earlier--;
+        return earlier;
+    }
+
+    /// <summary>The last grapheme cluster boundary after <paramref name="start"/> and before <paramref name="end"/>; <paramref name="start"/> if none.</summary>
+    private int PreviousGrapheme(int start, int end)
+    {
+        var text = _text.AsSpan(0, end);
+        var earlier = start;
+        for (var b = Graphemes.NextBoundary(text, start); b < end; b = Graphemes.NextBoundary(text, b)) earlier = b;
+        return earlier;
+    }
+
+    /// <summary>
+    /// The end of the last grapheme cluster from <paramref name="start"/> that fits before <paramref name="limit"/>, or
+    /// of the first.
+    /// </summary>
+    private int BreakWithinWord(int start, int limit)
+    {
+        var text = _text.AsSpan(0, limit);
+        var end = -1;
+        var x = 0f;
+        var visible = 0f;
+        var unit = start;
+        for (var boundary = start; boundary < limit;)
+        {
+            var next = Graphemes.NextBoundary(text, boundary);
+            for (; unit < next; unit++)
+            {
+                x += Advance(unit, x);
+                if (!IsHanging(unit)) visible = x;
+            }
+            if (end >= 0 && visible > _maxWidth + Tolerance) break;
+            end = boundary = next;
+        }
+        return end;
+    }
+
+    /// <summary>The width of the text from <paramref name="start"/> to <paramref name="end"/>, without spaces at its end.</summary>
+    private float Measure(int start, int end)
+    {
+        var x = 0f;
+        var visible = 0f;
+        for (var u = start; u < end; u++)
+        {
+            x += Advance(u, x);
+            if (!IsHanging(u)) visible = x;
+        }
+        return visible;
+    }
+
+    /// <summary>The advance of the cluster starting at <paramref name="unit"/> (0 inside a cluster), a tab's from <paramref name="x"/>.</summary>
+    private float Advance(int unit, float x) =>
+        _items[_unitItems[unit]].Kind == ItemKind.Tab ? TabAdvance(_items[_unitItems[unit]].TabInterval, x) : _work[unit];
+
+    /// <summary>To the next tab stop after <paramref name="x"/>, or the one after it if that is less than half a space away.</summary>
+    internal static float TabAdvance(float interval, float x)
+    {
+        if (!(interval > 0)) return 0;
+        var advance = (MathF.Floor(x / interval) + 1) * interval - x;
+        return advance < interval / 16 ? advance + interval : advance;
+    }
+
+    /// <summary>The advance of a run of tabs from <paramref name="x"/>.</summary>
+    private float TabsAdvance(in LogicalRun run, float x)
+    {
+        var interval = _items[run.Item].TabInterval;
+        var width = 0f;
+        for (var u = run.Start; u < run.End; u++) width += TabAdvance(interval, x + width);
+        return width;
+    }
+
+    /// <summary>Whether a unit hangs at the end of a line: whitespace, a tab, or a separator.</summary>
+    private bool IsHanging(int unit) =>
+        _classes[unit] is BidiClass.WS or BidiClass.S or BidiClass.B || _items[_unitItems[unit]].Kind == ItemKind.Break;
+
+    /// <summary>Shapes part of an item again, writing its clusters' advances over the item's in the line's working copy.</summary>
+    private void Reshape(LayoutContext context, int start, int end)
+    {
+        ref readonly var item = ref _items[_unitItems[start]];
+        _work.AsSpan(start, end - start).Clear();
+        if (item.Kind != ItemKind.Text || item.Typeface is null) return;
+        var paragraph = ParagraphOf(start);
+        var shaper = Run(context, paragraph, item, start, end, (item.Level & 1) == 1);
+        var scale = item.Style.Size / item.Typeface.UnitsPerEm;
+        var glyphs = shaper.Glyphs;
+        var positions = shaper.Positions;
+        for (var i = 0; i < glyphs.Length; i++) _work[paragraph.Start + glyphs[i].Cluster] += positions[i].XAdvance * scale;
+    }
+
+    /// <summary>
+    /// Adds the line from <paramref name="start"/> to <paramref name="end"/>, with the separator after it up to
+    /// <paramref name="textEnd"/>: its runs in display order (rule L2, with L1's levels), their glyphs, and its metrics.
+    /// </summary>
+    private void AddLine(LayoutContext context, in Paragraph paragraph, int start, int end, int textEnd, ref float top)
+    {
+        var length = textEnd - start;
+        context.GrowLine(length);
+        var levels = context.LineLevels.AsSpan(0, length);
+        if (length > 0)
+        {
+            var range = paragraph.End - paragraph.Start;
+            BidiParagraph.GetLineLevels(_classes.AsSpan(paragraph.Start, range), _trail.AsSpan(paragraph.Start, range),
+                _levels.AsSpan(paragraph.Start, range), paragraph.Level, start - paragraph.Start, textEnd - paragraph.Start, levels);
+        }
+
+        // Runs in logical order: where the item or the line's level changes, leaving out separators.
+        var runCount = 0;
+        for (var u = start; u < end;)
+        {
+            var item = _unitItems[u];
+            var level = levels[u - start];
+            var v = u + 1;
+            while (v < end && _unitItems[v] == item && levels[v - start] == level) v++;
+            if (_items[item].Kind != ItemKind.Break) context.LogicalRuns[runCount++] = new LogicalRun(u, v, item, level, 0, 0);
+            u = v;
+        }
+
+        // Glyphs and widths in logical order, so that tabs know how far along the line they start.
+        var x = 0f;
+        for (var r = 0; r < runCount; r++)
+        {
+            ref var run = ref context.LogicalRuns[r];
+            run.GlyphStart = _glyphCount;
+            run.Width = _items[run.Item].Kind == ItemKind.Tab ? TabsAdvance(run, x) : AddGlyphs(context, run);
+            x += run.Width;
+        }
+
+        // Spaces at the end hang: past the text's end, on the side the paragraph runs to.
+        var hangStart = end;
+        while (hangStart > start && IsHanging(hangStart - 1)) hangStart--;
+        var hang = 0f;
+        for (var r = 0; r < runCount; r++)
+        {
+            ref readonly var run = ref context.LogicalRuns[r];
+            if (run.End <= hangStart) continue;
+            // A run inside the whitespace hangs whole (a run of tabs is only ever inside it); one that starts before it,
+            // text then spaces, hangs the spaces' glyphs.
+            if (run.Start >= hangStart)
+            {
+                hang += run.Width;
+                continue;
+            }
+            for (var g = run.GlyphStart; g < run.GlyphStart + GlyphCountOf(r, runCount, context); g++)
+            {
+                if (_glyphClusters[g] >= hangStart) hang += _glyphAdvances[g];
+            }
+        }
+
+        // Display order.
+        for (var r = 0; r < runCount; r++) context.RunLevels[r] = context.LogicalRuns[r].Level;
+        BidiParagraph.Reorder(context.RunLevels.AsSpan(0, runCount), context.Order);
+        Grow(ref _runs, _runCount + runCount);
+        var runStart = _runCount;
+        var position = (paragraph.Level & 1) == 1 ? -hang : 0f;
+        float ascent = 0, descent = 0, gap = 0;
+        for (var k = 0; k < runCount; k++)
+        {
+            ref readonly var run = ref context.LogicalRuns[context.Order[k]];
+            var item = _items[run.Item];
+            var typeface = item.Kind == ItemKind.Tab ? null : item.Typeface;
+            _runs[_runCount++] = new TextLayoutRun(typeface, item.Style.Size, run.GlyphStart,
+                GlyphCountOf(context.Order[k], runCount, context), position, run.Width, run.Start, run.End, run.Level);
+            position += run.Width;
+            if (item.Typeface is not null) Extend(item.Typeface, item.Style.Size, ref ascent, ref descent, ref gap);
+        }
+        // A line with no font of its own (empty, or only a separator or tabs) takes the metrics of its style's first face.
+        if (ascent == 0 && descent == 0)
+        {
+            var style = _styles[StyleAt(Math.Min(start, Math.Max(_text.Length - 1, 0)))].Style;
+            if (Fonts.GetChain(style.Font, style.Language).TryGet(0, out var first))
+            {
+                Extend(Fonts.GetTypeface(first, style.Font, style.Size), style.Size, ref ascent, ref descent, ref gap);
+            }
+        }
+
+        var height = ascent + descent + gap;
+        var width = x - hang;
+        Grow(ref _lines, _lineCount + 1);
+        // Left holds the text's start from the line's runs until Align places the line.
+        _lines[_lineCount++] = new TextLine(start, textEnd, top, top + gap / 2 + ascent, height, 0, width, runStart, runCount, paragraph.Level);
+        top += height;
+        _width = Math.Max(_width, width);
+    }
+
+    private int GlyphCountOf(int logical, int runCount, LayoutContext context) =>
+        (logical + 1 < runCount ? context.LogicalRuns[logical + 1].GlyphStart : _glyphCount) - context.LogicalRuns[logical].GlyphStart;
+
+    private static void Extend(Typeface typeface, float size, ref float ascent, ref float descent, ref float gap)
+    {
+        var metrics = typeface.Metrics;
+        var scale = size / metrics.UnitsPerEm;
+        ascent = Math.Max(ascent, metrics.Ascent * scale);
+        descent = Math.Max(descent, metrics.Descent * scale);
+        gap = Math.Max(gap, metrics.LineGap * scale);
+    }
+
+    /// <summary>
+    /// Adds a run's glyphs, placed from its origin: cut from its item's where the run starts and ends where breaking is
+    /// safe and runs the item's way, else shaped again. Returns the run's advance.
+    /// </summary>
+    private float AddGlyphs(LayoutContext context, in LogicalRun run)
+    {
+        ref readonly var item = ref _items[run.Item];
+        if (item.Typeface is null) return 0;
+        var rightToLeft = (run.Level & 1) == 1;
+        var pen = 0f;
+        if (!ReshapeEveryRun && rightToLeft == ((item.Level & 1) == 1) &&
+            (run.Start == item.Start || IsSafe(run.Start)) && (run.End == item.End || IsSafe(run.End)))
+        {
+            for (var g = item.GlyphStart; g < item.GlyphStart + item.GlyphCount; g++)
+            {
+                ref readonly var glyph = ref _shapedGlyphs[g];
+                if (glyph.Cluster < run.Start || glyph.Cluster >= run.End) continue;
+                AddGlyph(glyph.Id, pen + glyph.X, glyph.Y, glyph.Advance, glyph.Cluster);
+                pen += glyph.Advance;
+            }
+            return pen;
+        }
+        var paragraph = ParagraphOf(run.Start);
+        var shaper = Run(context, paragraph, item, run.Start, run.End, rightToLeft);
+        var glyphs = shaper.Glyphs;
+        var positions = shaper.Positions;
+        var scale = item.Style.Size / item.Typeface.UnitsPerEm;
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            var advance = positions[i].XAdvance * scale;
+            AddGlyph((ushort)glyphs[i].Codepoint, pen + positions[i].XOffset * scale, -positions[i].YOffset * scale, advance,
+                paragraph.Start + glyphs[i].Cluster);
+            pen += advance;
+        }
+        return pen;
+    }
+
+    private void AddGlyph(ushort id, float x, float y, float advance, int cluster)
+    {
+        if (_glyphCount == _glyphs.Length)
+        {
+            var capacity = Math.Max(16, _glyphCount * 2);
+            Array.Resize(ref _glyphs, capacity);
+            Array.Resize(ref _glyphAdvances, capacity);
+            Array.Resize(ref _glyphClusters, capacity);
+        }
+        _glyphs[_glyphCount] = new GlyphPlacement(id, x, y);
+        _glyphAdvances[_glyphCount] = advance;
+        _glyphClusters[_glyphCount] = cluster;
+        _glyphCount++;
+    }
+
+    /// <summary>Places each line between the edges, as the alignment says.</summary>
+    private void Align()
+    {
+        var edge = float.IsFinite(_maxWidth) ? _maxWidth : _width;
+        for (var l = 0; l < _lineCount; l++)
+        {
+            ref var line = ref _lines[l];
+            var alignment = _alignment switch
+            {
+                TextAlignment.Start => line.IsRightToLeft ? TextAlignment.Right : TextAlignment.Left,
+                TextAlignment.End => line.IsRightToLeft ? TextAlignment.Left : TextAlignment.Right,
+                var other => other,
+            };
+            var left = alignment switch
+            {
+                TextAlignment.Right => edge - line.Width,
+                TextAlignment.Center => (edge - line.Width) / 2,
+                _ => 0f,
+            };
+            line = line with { Left = left };
+            for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++) _runs[r] = _runs[r] with { X = _runs[r].X + left };
+        }
+    }
+
+    private static void Grow<T>(ref T[] array, int length)
+    {
+        if (array.Length < length) Array.Resize(ref array, Math.Max(length, array.Length * 2));
+    }
+
+    // ---- Types ----
+
+    /// <param name="ContentEnd">Where the text ends before the paragraph separator, if it has one.</param>
+    private readonly record struct Paragraph(int Start, int ContentEnd, int End, byte Level);
+
+    private enum ItemKind : byte
+    {
+        Text,
+        Tab,
+        Break,
+    }
+
+    private record struct Item(int Start, int End, Script Script, byte Level, TextStyle Style, Typeface? Typeface, ItemKind Kind,
+        float TabInterval, int GlyphStart, int GlyphCount);
+
+    private readonly record struct ShapedGlyph(ushort Id, int Cluster, float Advance, float X, float Y);
+
+    private record struct LogicalRun(int Start, int End, int Item, byte Level, int GlyphStart, float Width);
+
+    /// <summary>The shaper, bidi algorithm and scratch buffers the layouts of a thread share.</summary>
+    private sealed class LayoutContext
+    {
+        public TextShaper Shaper { get; } = new();
+
+        public BidiParagraph Bidi { get; } = new();
+
+        public ItemKind[] UnitKinds = [];
+        public int[] UnitFaces = [];
+        public int[] UnitStyles = [];
+        public byte[] LineLevels = [];
+        public LogicalRun[] LogicalRuns = [];
+        public byte[] RunLevels = [];
+        public int[] Order = [];
+
+        public void GrowUnits(int length)
+        {
+            Grow(ref UnitKinds, length);
+            Grow(ref UnitFaces, length);
+            Grow(ref UnitStyles, length);
+        }
+
+        public void GrowLine(int length)
+        {
+            Grow(ref LineLevels, length);
+            Grow(ref LogicalRuns, length);
+            Grow(ref RunLevels, length);
+            Grow(ref Order, length);
+        }
+    }
+}
