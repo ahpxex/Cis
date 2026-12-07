@@ -13,8 +13,9 @@ namespace Cis.Text;
 /// (Syriac abbreviation marks, Arabic subtending marks).</item>
 /// <item>Modifier combining marks (UAX #53) move before the other marks of their combining class.</item>
 /// </list>
-/// Fonts encoded in Windows-1256 instead of Unicode, for which HarfBuzz has a hand-written fallback table, aren't
-/// supported: their cmap doesn't map Arabic characters, so the fallback finds nothing to substitute.
+/// Old fonts laid out by Windows-1256 code page (HarfBuzz recognizes them by the glyph ids of five letters) have no
+/// presentation forms in their cmap, so the fallback finds nothing to substitute; HarfBuzz gives them a hand-written
+/// GSUB table, which isn't ported, so they shape without joining forms.
 /// </summary>
 internal sealed partial class ArabicShaper : ScriptShaper
 {

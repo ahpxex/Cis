@@ -110,6 +110,7 @@ SYRIAC_TEXT = [
     "\u0722\u0718\u0717\u072A\u0710 \u0710\u0720\u0717\u0710 \u0712\u072B\u0721\u0710",
     "\u070F\u0712\u0713\u0714 \u070F\u0729\u0710 \u0712\u070F\u0712\u0712\u0712\u0712",
     "\u0712\u0730\u0710\u0733 \u0715\u0732\u072A\u0741 \u0710\u0308 \u0712\u0640\u0712",
+    "\u0712\u0730\u0654 \u0710\u0732\u0654\u0308 \u0712\u0654\u0730\u0655",
 ]
 
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
@@ -226,6 +227,8 @@ def _cases():
     cases.append(dict(font=syriac, script="Syrc", direction="ltr", texts=SYRIAC_TEXT))
     cases.append(dict(font=syriac, script="Arab", direction="rtl", texts=SYRIAC_TEXT))
     cases.append(dict(font=marks, script="Syrc", direction="rtl", texts=SYRIAC_TEXT))
+    # Syriac takes the Arabic shaper only when GSUB has a script for it other than DFLT, or has none at all.
+    cases.append(dict(font=SYNTHETIC_ARABIC, script="Syrc", direction="rtl", texts=ARABIC_TEXT))
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     cases.extend(_random_cases([hebrew, korean], seed=20261210))

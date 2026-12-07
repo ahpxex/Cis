@@ -74,7 +74,8 @@ internal abstract class ScriptShaper
     /// use the default shaper.
     /// </summary>
     /// <remarks>
-    /// Arabic always gets its shaper, for its fallback forms; Syriac only when GSUB has a script for it other than DFLT.
+    /// Arabic always gets its shaper, for its fallback forms; Syriac unless the script GSUB chose for it is DFLT, so also
+    /// when the font has no GSUB or none of its scripts applies.
     /// Text is laid out horizontally only; vertical Arabic and Syriac would take the default shaper.
     /// </remarks>
     public static ScriptShaper For(Script script, TextDirection direction, uint substitutionScript)
