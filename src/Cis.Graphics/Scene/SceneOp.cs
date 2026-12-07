@@ -15,9 +15,10 @@ public enum SceneOpKind : byte
     /// <summary>
     /// Starts a group faded as a whole by opacity <see cref="SceneOp.Value"/>: overlapping content inside the group
     /// does not show through itself. <see cref="SceneOp.Rect"/> holds the bounds of the group's content in the
-    /// coordinates of the containing display list. When <see cref="SceneOp.RequiresLayer"/> is false the group holds
-    /// at most one primitive (or is fully opaque), so multiplying each primitive's alpha gives the same result as an
-    /// offscreen layer and renderers should take that cheaper path.
+    /// coordinates of the containing display list. When <see cref="SceneOp.RequiresLayer"/> is false the group is fully
+    /// opaque or holds at most one primitive whose parts do not overlap (a glyph run with
+    /// <see cref="GlyphRun.HasOverlappingGlyphs"/> does not qualify), so multiplying each primitive's alpha gives the
+    /// same result as an offscreen layer and renderers should take that cheaper path.
     /// </summary>
     PushOpacity,
     PopOpacity,

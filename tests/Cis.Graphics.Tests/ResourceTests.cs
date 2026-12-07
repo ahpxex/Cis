@@ -38,6 +38,18 @@ public class ResourceTests
     }
 
     [Fact]
+    public void Glyph_run_detects_overlapping_glyph_boxes()
+    {
+        // At 20px each box is 10 units wide: glyphs 10 apart touch, glyphs 5 apart overlap.
+        var face = new BoxTypeface();
+        Assert.False(new GlyphRun(face, 20, [new(1, 0, 0), new(1, 10, 0), new(1, 20, 0)]).HasOverlappingGlyphs);
+        Assert.True(new GlyphRun(face, 20, [new(1, 0, 0), new(1, 5, 0)]).HasOverlappingGlyphs);
+        Assert.True(new GlyphRun(face, 20, [new(1, 20, 0), new(1, 0, 0), new(1, 15, 0)]).HasOverlappingGlyphs);
+        // Blank glyphs have no ink and never overlap anything.
+        Assert.False(new GlyphRun(face, 20, [new(1, 0, 0), new(0, 2, 0)]).HasOverlappingGlyphs);
+    }
+
+    [Fact]
     public void Glyph_run_copies_its_glyphs()
     {
         GlyphPlacement[] buffer = [new(1, 0, 0)];

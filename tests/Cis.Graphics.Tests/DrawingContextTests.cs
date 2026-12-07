@@ -121,6 +121,50 @@ public class DrawingContextTests
     }
 
     [Fact]
+    public void Fading_text_needs_a_layer_only_when_glyphs_overlap()
+    {
+        var face = new ResourceTests.BoxTypeface();
+        Assert.False(FadeNeedsLayer(new GlyphRun(face, 20, [new(1, 0, 0), new(1, 10, 0)])));
+        Assert.True(FadeNeedsLayer(new GlyphRun(face, 20, [new(1, 0, 0), new(1, 5, 0)])));
+
+        static bool FadeNeedsLayer(GlyphRun run)
+        {
+            var ctx = new DrawingContext();
+            using (ctx.PushOpacity(0.5f))
+            {
+                ctx.DrawGlyphRun(run, new Point(0, 20), Colors.Black);
+            }
+            return ctx.FinishDisplayList().Ops[0].RequiresLayer;
+        }
+    }
+
+    [Fact]
+    public void Fading_a_nested_list_needs_a_layer_when_its_content_overlaps()
+    {
+        var ctx = new DrawingContext();
+        ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+        ctx.FillRectangle(new Rect(5, 5, 10, 10), Colors.Blue);
+        var twoRects = ctx.FinishDisplayList();
+        ctx.DrawGlyphRun(new GlyphRun(new ResourceTests.BoxTypeface(), 20, [new(1, 0, 0), new(1, 5, 0)]), default, Colors.Black);
+        var overlappingText = ctx.FinishDisplayList();
+        ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Red);
+        var oneRect = ctx.FinishDisplayList();
+
+        Assert.True(FadeNeedsLayer(ctx, twoRects));
+        Assert.True(FadeNeedsLayer(ctx, overlappingText));
+        Assert.False(FadeNeedsLayer(ctx, oneRect));
+
+        static bool FadeNeedsLayer(DrawingContext ctx, DisplayList list)
+        {
+            using (ctx.PushOpacity(0.5f))
+            {
+                ctx.DrawDisplayList(list);
+            }
+            return ctx.FinishDisplayList().Ops[0].RequiresLayer;
+        }
+    }
+
+    [Fact]
     public void Nested_list_contributes_transformed_bounds_and_primitives()
     {
         var ctx = new DrawingContext();

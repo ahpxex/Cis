@@ -47,7 +47,8 @@ public sealed class GlyphRun
         Typeface = typeface;
         FontSize = fontSize;
         _glyphs = glyphs.ToArray();
-        Bounds = ComputeBounds(typeface, fontSize, _glyphs);
+        Bounds = Measure(typeface, fontSize, _glyphs, out var overlapping);
+        HasOverlappingGlyphs = overlapping;
     }
 
     public IGlyphTypeface Typeface { get; }
@@ -63,20 +64,43 @@ public sealed class GlyphRun
     /// </summary>
     public Rect Bounds { get; }
 
-    private static Rect ComputeBounds(IGlyphTypeface typeface, float fontSize, GlyphPlacement[] glyphs)
+    /// <summary>
+    /// Whether the ink boxes of two glyphs overlap horizontally (combining marks, joined scripts, kerned or italic
+    /// pairs). Renderers draw glyphs as separate quads, so fading such a run by multiplying each glyph's alpha would
+    /// darken the overlaps; an opacity group around it needs an offscreen layer. Conservative: boxes may overlap
+    /// where ink does not.
+    /// </summary>
+    public bool HasOverlappingGlyphs { get; }
+
+    private static Rect Measure(IGlyphTypeface typeface, float fontSize, GlyphPlacement[] glyphs, out bool overlapping)
     {
         var scale = fontSize / typeface.UnitsPerEm;
-        float left = float.MaxValue, top = float.MaxValue, right = float.MinValue, bottom = float.MinValue;
+        var lefts = new float[glyphs.Length];
+        var rights = new float[glyphs.Length];
+        var inked = 0;
+        float top = float.MaxValue, bottom = float.MinValue;
         foreach (var g in glyphs)
         {
             var b = typeface.GetGlyphBounds(g.GlyphId);
             if (b.IsEmpty) continue;
+            lefts[inked] = g.X + b.Left * scale;
+            rights[inked] = g.X + b.Right * scale;
+            inked++;
             // Font units are y-up: the glyph's top edge is its maximum y.
-            left = MathF.Min(left, g.X + b.Left * scale);
-            right = MathF.Max(right, g.X + b.Right * scale);
             top = MathF.Min(top, g.Y - b.Bottom * scale);
             bottom = MathF.Max(bottom, g.Y - b.Top * scale);
         }
-        return left > right ? Rect.Empty : Rect.FromLTRB(left, top, right, bottom);
+
+        // Sweep the boxes in order of their left edge: one starting before an earlier one ends overlaps it.
+        Array.Sort(lefts, rights, 0, inked);
+        overlapping = false;
+        float left = float.MaxValue, right = float.MinValue;
+        for (var i = 0; i < inked; i++)
+        {
+            if (lefts[i] < right) overlapping = true;
+            left = MathF.Min(left, lefts[i]);
+            right = MathF.Max(right, rights[i]);
+        }
+        return inked == 0 ? Rect.Empty : Rect.FromLTRB(left, top, right, bottom);
     }
 }

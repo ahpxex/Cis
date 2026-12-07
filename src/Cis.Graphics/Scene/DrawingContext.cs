@@ -22,6 +22,7 @@ public sealed class DrawingContext
     private int _groupDepth;
     private Rect _bounds;
     private int _primitiveCount;
+    private bool _selfOverlapping;
 
     public DrawingContext()
     {
@@ -69,7 +70,8 @@ public sealed class DrawingContext
 
     /// <summary>
     /// Fades everything drawn until the matching pop as one group: overlapping content inside the group does not
-    /// show through itself. Groups holding a single primitive cost no more than drawing it with reduced alpha.
+    /// show through itself. A group holding a single primitive whose parts do not overlap costs no more than
+    /// drawing that primitive with reduced alpha; anything else is composited through an offscreen layer.
     /// </summary>
     public StateScope PushOpacity(float opacity)
     {
@@ -86,12 +88,14 @@ public sealed class DrawingContext
         // The push was recorded before its content was known: fill in the group's bounds and whether overlapping
         // content inside it actually needs an offscreen layer.
         ref var push = ref _ops[group.PushIndex];
-        push = push with { Rect = group.Bounds, RequiresLayer = group.Primitives > 1 && push.Value < 1 };
+        var overlaps = group.Primitives > 1 || group.SelfOverlapping;
+        push = push with { Rect = group.Bounds, RequiresLayer = overlaps && push.Value < 1 };
         if (_groupDepth > 0)
         {
             ref var parent = ref _groups[_groupDepth - 1];
             parent.Bounds = parent.Bounds.Union(group.Bounds);
             parent.Primitives += group.Primitives;
+            parent.SelfOverlapping |= group.SelfOverlapping;
         }
         Append(new SceneOp { Kind = SceneOpKind.PopOpacity });
     }
@@ -176,7 +180,11 @@ public sealed class DrawingContext
     public void DrawGlyphRun(GlyphRun run, Point origin, Brush brush)
     {
         if (run.Bounds.IsEmpty || brush.IsTransparent) return;
-        AddPrimitive(new SceneOp { Kind = SceneOpKind.GlyphRun, Payload = run, Offset = origin, Brush = brush }, run.Bounds.Offset(origin));
+        AddPrimitiveInRoot(
+            new SceneOp { Kind = SceneOpKind.GlyphRun, Payload = run, Offset = origin, Brush = brush },
+            run.Bounds.Offset(origin).TransformBounds(CurrentTransform),
+            1,
+            run.HasOverlappingGlyphs);
     }
 
     /// <summary>Draws (part of) a bitmap scaled into <paramref name="destination"/>.</summary>
@@ -202,7 +210,8 @@ public sealed class DrawingContext
         AddPrimitiveInRoot(
             new SceneOp { Kind = SceneOpKind.DrawDisplayList, Payload = list, Transform = transform },
             list.Bounds.TransformBounds(transform * CurrentTransform),
-            list.PrimitiveCount);
+            list.PrimitiveCount,
+            list.SelfOverlapping);
     }
 
     public void DrawDisplayList(DisplayList list) => DrawDisplayList(list, Matrix3x2.Identity);
@@ -213,7 +222,7 @@ public sealed class DrawingContext
     public DisplayList FinishDisplayList()
     {
         VerifyBalanced();
-        var list = _primitiveCount == 0 ? DisplayList.Empty : new DisplayList(_ops.AsSpan(0, _count).ToArray(), _bounds, _primitiveCount);
+        var list = _primitiveCount == 0 ? DisplayList.Empty : new DisplayList(_ops.AsSpan(0, _count).ToArray(), _bounds, _primitiveCount, _selfOverlapping);
         ResetState();
         return list;
     }
@@ -248,22 +257,26 @@ public sealed class DrawingContext
         _groupDepth = 0;
         _bounds = Rect.Empty;
         _primitiveCount = 0;
+        _selfOverlapping = false;
     }
 
     private void AddPrimitive(in SceneOp op, Rect localBounds) =>
-        AddPrimitiveInRoot(op, localBounds.TransformBounds(CurrentTransform), 1);
+        AddPrimitiveInRoot(op, localBounds.TransformBounds(CurrentTransform), 1, selfOverlapping: false);
 
-    private void AddPrimitiveInRoot(in SceneOp op, Rect rootBounds, int primitives)
+    /// <param name="selfOverlapping">Whether the primitive's own parts overlap (see <see cref="GlyphRun.HasOverlappingGlyphs"/>).</param>
+    private void AddPrimitiveInRoot(in SceneOp op, Rect rootBounds, int primitives, bool selfOverlapping)
     {
         var bounds = rootBounds.Intersect(_clips.Peek());
         Append(op);
         _primitiveCount += primitives;
+        _selfOverlapping |= selfOverlapping;
         _bounds = _bounds.Union(bounds);
         if (_groupDepth > 0)
         {
             ref var group = ref _groups[_groupDepth - 1];
             group.Bounds = group.Bounds.Union(bounds);
             group.Primitives += primitives;
+            group.SelfOverlapping |= selfOverlapping;
         }
     }
 
@@ -278,6 +291,7 @@ public sealed class DrawingContext
         public readonly int PushIndex = pushIndex;
         public Rect Bounds = bounds;
         public int Primitives = primitives;
+        public bool SelfOverlapping;
     }
 
     /// <summary>Pops the state pushed by the call that returned it.</summary>

@@ -20,14 +20,15 @@ public sealed class DisplayList
 {
     private readonly SceneOp[] _ops;
 
-    internal DisplayList(SceneOp[] ops, Rect bounds, int primitiveCount)
+    internal DisplayList(SceneOp[] ops, Rect bounds, int primitiveCount, bool selfOverlapping)
     {
         _ops = ops;
         Bounds = bounds;
         PrimitiveCount = primitiveCount;
+        SelfOverlapping = selfOverlapping;
     }
 
-    public static DisplayList Empty { get; } = new([], Rect.Empty, 0);
+    public static DisplayList Empty { get; } = new([], Rect.Empty, 0, selfOverlapping: false);
 
     public ReadOnlySpan<SceneOp> Ops => _ops;
 
@@ -41,4 +42,7 @@ public sealed class DisplayList
 
     /// <summary>Number of primitives the list draws, counting those inside nested lists.</summary>
     public int PrimitiveCount { get; }
+
+    /// <summary>Whether some primitive in the list overlaps itself (see <see cref="GlyphRun.HasOverlappingGlyphs"/>).</summary>
+    internal bool SelfOverlapping { get; }
 }
