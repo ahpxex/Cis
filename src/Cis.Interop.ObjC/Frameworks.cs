@@ -32,6 +32,7 @@ internal static class Frameworks
     public static nint FoundationHandle => s_foundation.Value;
     public static nint CoreFoundationHandle => s_coreFoundation.Value;
     public static nint CoreGraphicsHandle => s_coreGraphics.Value;
+    public static nint QuartzCoreHandle => s_quartzCore.Value;
     public static nint MetalHandle => s_metal.Value;
     public static nint CoreTextHandle => s_coreText.Value;
 
