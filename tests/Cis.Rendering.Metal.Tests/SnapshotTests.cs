@@ -30,6 +30,8 @@ public class SnapshotTests
         ["box_shadows"] = 20,
         ["paths"] = 2,
         ["text"] = 2,
+        ["latin_text"] = 2,
+        ["cjk_text"] = 2,
         ["bitmaps"] = 6,
         ["clips"] = 30,
         ["opacity_groups"] = 16,

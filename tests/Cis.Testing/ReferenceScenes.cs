@@ -100,6 +100,21 @@ public static class ReferenceScenes
                 ctx.DrawGlyphRun(Face.CreateRun(16, TestTypeface.Wedge, TestTypeface.Ring), new Point(0, 64), Colors.Green);
             }
         }),
+        new("latin_text", 260, 100, 1, ctx =>
+        {
+            // TrueType outlines at three instances of a variable font, then CFF outlines; small sizes, as UI text is.
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSans, 13, "Sphinx of black quartz, judge my vow."), new Point(4, 17), Colors.Black);
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSansBlack, 16, "Black 900 Åçé — “fi” 0123"), new Point(4, 40), Colors.Blue);
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSansLightCondensed, 18, "Light condensed ¿¡ÆØ€£ 456789"), new Point(4, 64), Color.FromRgba(30, 30, 30, 255));
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.SourceSans, 15, "Source Sans (CFF) gjpqy & @#%"), new Point(4, 90), Colors.Purple);
+        }),
+        new("cjk_text", 240, 92, 1.5f, ctx =>
+        {
+            // CID-keyed CFF, then CFF2 at both ends of its weight axis.
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSansCjk, 16, "汉字排版测试中文日本語한국어"), new Point(4, 22), Colors.Black);
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSansCjkThin, 18, "永国体「中文」，。、"), new Point(4, 52), Colors.Black);
+            ctx.DrawGlyphRun(TextSamples.Run(TextSamples.NotoSansCjkBlack, 18, "永国体「中文」，。、"), new Point(4, 82), Colors.Red);
+        }),
         new("bitmaps", 120, 48, 1, ctx =>
         {
             ctx.DrawBitmap(Checker, new Rect(4, 4, 4, 4));

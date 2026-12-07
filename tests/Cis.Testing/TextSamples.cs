@@ -1,0 +1,57 @@
+using Cis.Graphics;
+using Cis.Text;
+
+namespace Cis.Testing;
+
+/// <summary>
+/// Typefaces from <see cref="TestFonts"/> and glyph runs laid out from their advances alone (no shaping, kerning or
+/// fallback yet), for scenes that draw real text.
+/// </summary>
+public static class TextSamples
+{
+    private static readonly Lazy<FontFace> s_notoSans = new(() => Load(TestFonts.NotoSansVariable));
+    private static readonly Lazy<FontFace> s_sourceSans = new(() => Load(TestFonts.SourceSans));
+    private static readonly Lazy<FontFace> s_cjk = new(() => Load(TestFonts.NotoSansCjk));
+    private static readonly Lazy<FontFace> s_cjkVariable = new(() => Load(TestFonts.NotoSansCjkVariable));
+
+    /// <summary>Noto Sans (TrueType, variable) at its default instance: regular weight and width.</summary>
+    public static Typeface NotoSans { get; } = new(s_notoSans.Value);
+
+    /// <summary>Noto Sans at its heaviest weight.</summary>
+    public static Typeface NotoSansBlack { get; } = new(s_notoSans.Value, new FontVariation("wght", 900));
+
+    /// <summary>Noto Sans light and condensed: two axes away from their defaults.</summary>
+    public static Typeface NotoSansLightCondensed { get; } = new(s_notoSans.Value, new FontVariation("wght", 300), new FontVariation("wdth", 62.5f));
+
+    /// <summary>Source Sans 3 (name-keyed CFF).</summary>
+    public static Typeface SourceSans { get; } = new(s_sourceSans.Value);
+
+    /// <summary>Noto Sans CJK SC (CID-keyed CFF).</summary>
+    public static Typeface NotoSansCjk { get; } = new(s_cjk.Value);
+
+    /// <summary>Noto Sans CJK SC variable (CFF2) at its default instance, the lightest weight.</summary>
+    public static Typeface NotoSansCjkThin { get; } = new(s_cjkVariable.Value);
+
+    /// <summary>Noto Sans CJK SC variable (CFF2) at its heaviest weight.</summary>
+    public static Typeface NotoSansCjkBlack { get; } = new(s_cjkVariable.Value, new FontVariation("wght", 900));
+
+    /// <summary>
+    /// Lays out <paramref name="text"/> on one line from each glyph's advance: one glyph per code point, the missing
+    /// glyph where the face has none.
+    /// </summary>
+    public static GlyphRun Run(Typeface typeface, float fontSize, string text)
+    {
+        var scale = fontSize / typeface.UnitsPerEm;
+        var glyphs = new List<GlyphPlacement>();
+        var x = 0f;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            typeface.Face.TryGetGlyph(rune.Value, out var glyph);
+            glyphs.Add(new GlyphPlacement(glyph, x, 0));
+            x += typeface.GetAdvanceWidth(glyph) * scale;
+        }
+        return new GlyphRun(typeface, fontSize, [.. glyphs]);
+    }
+
+    private static FontFace Load(string path) => FontFile.Load(path).Faces[0];
+}
