@@ -309,14 +309,16 @@ internal sealed class ShapePlan
 /// </summary>
 internal sealed class ShapePlanKey
 {
-    public ShapePlanKey(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, int substitutionVariation, int positioningVariation)
+    public ShapePlanKey(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
     {
         Script = script;
         Direction = direction;
         Language = language;
         Features = features.ToArray();
-        SubstitutionVariation = substitutionVariation;
-        PositioningVariation = positioningVariation;
+        SubstitutionVariation = instance.SubstitutionVariation;
+        PositioningVariation = instance.PositioningVariation;
+        SubstitutionLookupVariations = instance.SubstitutionLookupVariations;
+        PositioningLookupVariations = instance.PositioningLookupVariations;
     }
 
     public Script Script { get; }
@@ -335,11 +337,41 @@ internal sealed class ShapePlanKey
 
     public int Variation(int table) => table == 0 ? SubstitutionVariation : PositioningVariation;
 
+    /// <summary>GSUB's lookup variations in effect at the typeface's instance (<see cref="LayoutTable.ResolveLookupVariations"/>).</summary>
+    public int[] SubstitutionLookupVariations { get; }
+
+    public int[] PositioningLookupVariations { get; }
+
+    /// <summary>
+    /// The lookups a feature of GSUB (0) or GPOS (1) applies instead of its own, if a lookup variation names it: the
+    /// first that does (HarfBuzz's <c>get_lookup_variations</c>).
+    /// </summary>
+    public bool LookupVariation(int table, int feature, out ReadOnlySpan<int> lookups)
+    {
+        ReadOnlySpan<int> state = table == 0 ? SubstitutionLookupVariations : PositioningLookupVariations;
+        for (var i = 0; i + 2 <= state.Length;)
+        {
+            var index = state[i++];
+            var count = state[i++];
+            if (count > state.Length - i) break;
+            if (index == feature)
+            {
+                lookups = state.Slice(i, count);
+                return true;
+            }
+            i += count;
+        }
+        lookups = default;
+        return false;
+    }
+
     /// <summary>Whether a run with these properties shapes as this key's plan does; doesn't allocate.</summary>
-    public bool Matches(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, int substitutionVariation, int positioningVariation)
+    public bool Matches(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
     {
         if (script != Script || direction != Direction || language != Language || features.Length != Features.Length) return false;
-        if (substitutionVariation != SubstitutionVariation || positioningVariation != PositioningVariation) return false;
+        if (instance.SubstitutionVariation != SubstitutionVariation || instance.PositioningVariation != PositioningVariation) return false;
+        if (!instance.SubstitutionLookupVariations.AsSpan().SequenceEqual(SubstitutionLookupVariations)) return false;
+        if (!instance.PositioningLookupVariations.AsSpan().SequenceEqual(PositioningLookupVariations)) return false;
         for (var i = 0; i < features.Length; i++)
         {
             if (features[i].Tag != Features[i].Tag || features[i].Value != Features[i].Value || features[i].IsGlobal != Features[i].IsGlobal) return false;
@@ -634,6 +666,15 @@ internal sealed class ShapePlanBuilder
     private static void AddLookups(LayoutTable table, int tableIndex, int featureIndex, ShapePlanKey key, uint mask, bool autoZwnj, bool autoZwj, bool random, bool perSyllable, uint tag, List<ShapePlan.LookupMap> lookups)
     {
         if (featureIndex == LayoutTable.NotFound || featureIndex >= table.FeatureCount) return;
+        if (key.LookupVariation(tableIndex, featureIndex, out var varied))
+        {
+            foreach (var lookup in varied)
+            {
+                if (lookup >= table.LookupCount) continue;
+                lookups.Add(new ShapePlan.LookupMap((ushort)lookup, mask, autoZwnj, autoZwj, random, perSyllable, tag));
+            }
+            return;
+        }
         foreach (var lookup in table.FeatureLookups(featureIndex, key.Variation(tableIndex)))
         {
             if (lookup >= table.LookupCount) continue;

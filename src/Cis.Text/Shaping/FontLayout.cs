@@ -77,7 +77,7 @@ internal sealed class FontLayout
         var plans = Volatile.Read(ref _plans);
         foreach (var plan in plans)
         {
-            if (plan.Key.Matches(script, direction, language, features, instance.SubstitutionVariation, instance.PositioningVariation)) return plan;
+            if (plan.Key.Matches(script, direction, language, features, instance)) return plan;
         }
         return AddPlan(script, direction, language, features, instance);
     }
@@ -88,9 +88,9 @@ internal sealed class FontLayout
         {
             foreach (var plan in _plans)
             {
-                if (plan.Key.Matches(script, direction, language, features, instance.SubstitutionVariation, instance.PositioningVariation)) return plan;
+                if (plan.Key.Matches(script, direction, language, features, instance)) return plan;
             }
-            var key = new ShapePlanKey(script, direction, language, features, instance.SubstitutionVariation, instance.PositioningVariation);
+            var key = new ShapePlanKey(script, direction, language, features, instance);
             var created = ShapePlan.Create(this, key);
             var keep = Math.Min(_plans.Length, MaxPlans - 1);
             var plans = new ShapePlan[keep + 1];
@@ -116,11 +116,19 @@ internal sealed class TypefaceLayout
         // Conditions on values vary with GDEF's store.
         SubstitutionVariation = layout.Substitution?.FindVariation(units, store, DefinitionScalars) ?? LayoutTable.NotFound;
         PositioningVariation = layout.Positioning?.FindVariation(units, store, DefinitionScalars) ?? LayoutTable.NotFound;
+        SubstitutionLookupVariations = layout.Substitution?.ResolveLookupVariations(units, store, DefinitionScalars, SubstitutionVariation) ?? [];
+        PositioningLookupVariations = layout.Positioning?.ResolveLookupVariations(units, store, DefinitionScalars, PositioningVariation) ?? [];
     }
 
     public int SubstitutionVariation { get; }
 
     public int PositioningVariation { get; }
+
+    /// <summary>The lookups GSUB's features apply instead of their own at this instance (<see cref="LayoutTable.ResolveLookupVariations"/>).</summary>
+    public int[] SubstitutionLookupVariations { get; }
+
+    /// <summary>The lookups GPOS's features apply instead of their own at this instance.</summary>
+    public int[] PositioningLookupVariations { get; }
 
     /// <summary>The region scalars of GDEF's variation store at this instance, or null at the default instance.</summary>
     public float[]? DefinitionScalars { get; }

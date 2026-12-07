@@ -26,6 +26,7 @@ internal sealed class LayoutTable
     private readonly Lookup?[] _lookups;
     private readonly bool[] _lookupRead;
     private readonly FeatureVariation[] _variations;
+    private readonly LookupVariation[] _lookupVariations;
     private readonly Lock _lock = new();
 
     private LayoutTable(FontBytes data, bool isPositioning)
@@ -52,7 +53,7 @@ internal sealed class LayoutTable
         }
         _lookups = new Lookup?[_lookupOffsets.Length];
         _lookupRead = new bool[_lookupOffsets.Length];
-        _variations = minor >= 1 && data.Length >= 14 ? ReadVariations(data.U32(10)) : [];
+        (_variations, _lookupVariations) = minor >= 1 && data.Length >= 14 ? ReadVariations(data.U32(10)) : ([], []);
     }
 
     /// <summary>Opens a GSUB or GPOS table; null when it is absent or its lists are malformed.</summary>
@@ -122,6 +123,7 @@ internal sealed class LayoutTable
     /// <summary>The lookups a feature applies, with the substitution of the variation <paramref name="variation"/> (or <see cref="NotFound"/>).</summary>
     public ushort[] FeatureLookups(int feature, int variation)
     {
+        if ((uint)feature >= (uint)_features.Length) return [];
         if (variation != NotFound)
         {
             foreach (var substitution in _variations[variation].Substitutions)
@@ -144,6 +146,38 @@ internal sealed class LayoutTable
             if (_variations[i].Conditions.Holds(coordinates, store, scalars)) return i;
         }
         return NotFound;
+    }
+
+    /// <summary>
+    /// The lookups that features apply instead of their own at an instance, by the lookup variations of feature
+    /// variations version 1.1 (HarfBuzz's <c>resolve_lookup_variations</c>), in HarfBuzz's form: for each record, the
+    /// feature's index, the number of lookups and their indices, ascending and each once. A record takes the lookups of
+    /// each of its conditions that holds, and first those the feature applies under <paramref name="variation"/> if it
+    /// says so; where records name the same feature, the first counts (<see cref="ShapePlanKey.LookupVariation"/>).
+    /// Empty without such records.
+    /// </summary>
+    public int[] ResolveLookupVariations(ReadOnlySpan<int> coordinates, ItemVariationStore? store, float[]? scalars, int variation)
+    {
+        if (_lookupVariations.Length == 0) return [];
+        var state = new List<int>();
+        var lookups = new SortedSet<int>();
+        foreach (var record in _lookupVariations)
+        {
+            lookups.Clear();
+            if (record.AddsFeatureLookups)
+            {
+                foreach (var lookup in FeatureLookups(record.Feature, variation)) lookups.Add(lookup);
+            }
+            foreach (var condition in record.Conditions)
+            {
+                if (!condition.Condition.Holds(coordinates, store, scalars)) continue;
+                foreach (var lookup in condition.Lookups) lookups.Add(lookup);
+            }
+            state.Add(record.Feature);
+            state.Add(lookups.Count);
+            state.AddRange(lookups);
+        }
+        return [.. state];
     }
 
     /// <summary>The lookup at <paramref name="index"/>; null for one that doesn't exist or can't be read.</summary>
@@ -233,13 +267,17 @@ internal sealed class LayoutTable
         return lookups;
     }
 
-    private FeatureVariation[] ReadVariations(uint offset)
+    /// <summary>
+    /// Reads the feature variations and, from version 1.1, the lookup variations after them; none of either when any
+    /// of it is malformed.
+    /// </summary>
+    private (FeatureVariation[], LookupVariation[]) ReadVariations(uint offset)
     {
-        if (offset == 0 || offset >= (uint)_data.Length) return [];
+        if (offset == 0 || offset >= (uint)_data.Length) return ([], []);
         try
         {
             var at = (int)offset;
-            if (_data.U16(at) != 1) return [];
+            if (_data.U16(at) != 1) return ([], []);
             var count = _data.U32(at + 4);
             _data.CheckArray(at + 8, count, 8, "feature variations");
             _reader.Spend(count);
@@ -251,12 +289,62 @@ internal sealed class LayoutTable
                 var substitutions = _data.U32(record + 4) == 0 ? [] : ReadSubstitutions(_reader.Offset32(at, record + 4));
                 variations[i] = new FeatureVariation(conditions, substitutions);
             }
-            return variations;
+            var lookupVariations = _data.U16(at + 2) >= 1 ? ReadLookupVariations(at, at + 8 + (8 * (int)count)) : [];
+            return (variations, lookupVariations);
         }
         catch (InvalidFontException)
         {
-            return [];
+            return ([], []);
         }
+    }
+
+    /// <summary>
+    /// Reads the lookup variation records at <paramref name="at"/>: a feature index and a 32-bit offset from the
+    /// feature variations at <paramref name="baseOffset"/> to its table of flags (bit 0: the feature's own lookups
+    /// count too) and of conditions, each with its list of lookup indices.
+    /// </summary>
+    private LookupVariation[] ReadLookupVariations(int baseOffset, int at)
+    {
+        var count = _data.U32(at);
+        _data.CheckArray(at + 4, count, 6, "lookup variations");
+        _reader.Spend(count);
+        var records = new LookupVariation[count];
+        for (var i = 0; i < count; i++)
+        {
+            var record = at + 4 + (6 * i);
+            var feature = _data.U16(record);
+            if (_data.U32(record + 2) == 0)
+            {
+                records[i] = new LookupVariation(feature, false, []);
+                continue;
+            }
+            var table = _reader.Offset32(baseOffset, record + 2);
+            if (_data.U16(table) != 1) InvalidFontException.Throw("A feature's lookup variations have an unknown version.");
+            var flags = _data.U16(table + 4);
+            var conditionCount = _data.U32(table + 6);
+            _data.CheckArray(table + 10, conditionCount, 8, "lookup conditions");
+            _reader.Spend(conditionCount);
+            var conditions = new LookupCondition[conditionCount];
+            for (var j = 0; j < conditionCount; j++)
+            {
+                var entry = table + 10 + (8 * j);
+                var condition = _data.U32(entry) == 0 ? Condition.True : ReadCondition(_reader.Offset32(table, entry), set: false, depth: 0);
+                var lookups = _data.U32(entry + 4) == 0 ? [] : ReadLookupIndices(_reader.Offset32(table, entry + 4));
+                conditions[j] = new LookupCondition(condition, lookups);
+            }
+            records[i] = new LookupVariation(feature, (flags & 1) != 0, conditions);
+        }
+        return records;
+    }
+
+    private ushort[] ReadLookupIndices(int offset)
+    {
+        var count = _data.U16(offset);
+        _data.CheckArray(offset + 2, count, 2, "lookup indices");
+        _reader.Spend(count);
+        var lookups = new ushort[count];
+        for (var i = 0; i < count; i++) lookups[i] = _data.U16(offset + 2 + (2 * i));
+        return lookups;
     }
 
     private FeatureSubstitution[] ReadSubstitutions(int offset)
@@ -274,11 +362,10 @@ internal sealed class LayoutTable
         return substitutions;
     }
 
-    /// <summary>Reads a condition set (<paramref name="set"/>) or a single condition.</summary>
     /// <summary>
     /// Reads a condition set (a list of 32-bit offsets, all of which must hold) or a condition. Formats 3 and 4 list
-    /// their conditions with an 8-bit count and 24-bit offsets, format 5 negates one; a null offset is a condition
-    /// that holds, and an unknown format one that doesn't, as HarfBuzz evaluates them.
+    /// their conditions with an 8-bit count and 24-bit offsets, format 5 negates one; a null offset and the reserved
+    /// format 0 are conditions that hold, and an unknown format one that doesn't, as HarfBuzz evaluates them.
     /// </summary>
     private Condition ReadCondition(int offset, bool set, int depth)
     {
@@ -298,6 +385,8 @@ internal sealed class LayoutTable
         }
         switch (_data.U16(offset))
         {
+            case 0:
+                return Condition.True;
             case 1:
                 return new Condition(1, _data.U16(offset + 2), _data.I16(offset + 4), _data.I16(offset + 6), 0, []);
             case 2:
@@ -337,6 +426,10 @@ internal sealed class LayoutTable
     private readonly record struct FeatureVariation(Condition Conditions, FeatureSubstitution[] Substitutions);
 
     private readonly record struct FeatureSubstitution(int Feature, ushort[] Lookups);
+
+    private readonly record struct LookupVariation(int Feature, bool AddsFeatureLookups, LookupCondition[] Conditions);
+
+    private readonly record struct LookupCondition(Condition Condition, ushort[] Lookups);
 
     /// <summary>
     /// A feature variation condition: an axis range (format 1), a value that varies (2), or all, any or none of others.

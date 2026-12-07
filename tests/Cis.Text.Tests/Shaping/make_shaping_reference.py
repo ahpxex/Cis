@@ -21,7 +21,7 @@ header lines, escaped as \\uXXXX; a backslash as \\\\), a tab, and the glyphs as
 test alike, to reach the fallbacks for fonts without them (positioning marks and spaces without GPOS, glyph classes
 without GDEF). The file is gzipped deterministically.
 
-Before writing, it builds the synthetic fonts and those of aat_fonts.py, and checks that each kern and kerx test group
+Before writing, it builds the synthetic fonts and those of aat_fonts.py and variation_fonts.py, and checks that each kern and kerx test group
 shapes differently without each table its `changes` names exactly when it says the table changes the result (so a
 table HarfBuzz rejects or ignores can't pass for one it applies).
 
@@ -266,6 +266,7 @@ def _cases():
     cases.extend(_kern_cases())
     cases.extend(_kerx_cases())
     cases.extend(_morx_cases())
+    cases.extend(_lookup_variation_cases())
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     cases.extend(_random_cases([hebrew, korean], seed=20261210))
@@ -354,6 +355,21 @@ def _kerx_cases():
     add("AatTest-KerxOld.ttf", {"kerx": False})
     add("AatTest-KerxBadAnchors.ttf", {"kerx": True, "ankr": False})
     add("AatTest-KerxBadVector.ttf", {"kerx": False})
+    return cases
+
+
+def _lookup_variation_cases():
+    """
+    The lookup variations of feature variations version 1.1 (variation_fonts.py), at locations where each condition
+    holds and doesn't, with the features they vary turned on and off.
+    """
+    cases = []
+    for variations in ({}, {"TEST": 0.3}, {"TEST": 0.8}, {"TEST": -0.7}, {"DUMY": 1}, {"DUMY": 1, "TEST": 0.8}):
+        for features in (None, "zzzz,-liga", "-rlig,-kern"):
+            case = dict(font="VariationTest-Lookups.ttf", texts=["abcdefghij", "gabj"], variations=variations)
+            if features:
+                case["features"] = features
+            cases.append(case)
     return cases
 
 
@@ -584,14 +600,16 @@ SYNTHETIC_ARABIC = "NotoSansArabic-Synthetic.ttf"
 def build_synthetic_fonts():
     """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
     synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC. Then builds
-    the fonts of aat_fonts.py."""
+    the fonts of aat_fonts.py and variation_fonts.py."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
 
     sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     import aat_fonts
+    import variation_fonts
     aat_fonts.build(FONTS)
+    variation_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
                                         ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC)):

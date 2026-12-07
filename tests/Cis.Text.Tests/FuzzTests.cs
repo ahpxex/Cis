@@ -41,7 +41,7 @@ public sealed class FuzzTests
     [
         "NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf",
         "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf", "AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
-        "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf",
+        "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf", "VariationTest-Lookups.ttf",
     ];
 
     /// <summary>
