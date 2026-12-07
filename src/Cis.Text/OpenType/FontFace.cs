@@ -77,6 +77,7 @@ public sealed class FontFace
     private readonly CharacterMap _cmap;
     private readonly HorizontalMetrics _hmtx;
     private readonly Lazy<Typeface> _default;
+    private FontLayout? _layout;
 
     private FontFace(FontBytes file, long offset, int index)
     {
@@ -228,10 +229,22 @@ public sealed class FontFace
         return glyph != 0;
     }
 
+    /// <summary>Maps a code point and variation selector as shaping does (see <see cref="CharacterMap.TryMapVariation"/>).</summary>
+    internal bool TryGetVariationGlyph(int codePoint, int variationSelector, out ushort glyph) => _cmap.TryMapVariation(codePoint, variationSelector, out glyph);
+
+    /// <summary>The face's GSUB, GPOS and GDEF tables and the shape plans made for it, read on first use.</summary>
+    internal FontLayout Layout => Volatile.Read(ref _layout) ?? CreateLayout();
+
     /// <summary>The glyph's advance width in font units, for the default instance.</summary>
     public float GetAdvanceWidth(ushort glyph) => _hmtx.Advance(glyph);
 
     internal static FontFace Parse(FontBytes file, long offset, int index) => new(file, offset, index);
+
+    private FontLayout CreateLayout()
+    {
+        Interlocked.CompareExchange(ref _layout, new FontLayout(this), null);
+        return _layout!;
+    }
 
     private FontBytes Required(string tag)
     {
@@ -239,7 +252,8 @@ public sealed class FontFace
         return table;
     }
 
-    private FontBytes Table(string tag) => _tables.TryGetValue(Tags.Make(tag), out var table) ? table : default;
+    /// <summary>The table with <paramref name="tag"/>, or empty bytes when the face has none.</summary>
+    internal FontBytes Table(string tag) => _tables.TryGetValue(Tags.Make(tag), out var table) ? table : default;
 
     internal static Dictionary<uint, FontBytes> ReadTableDirectory(FontBytes file, long offset)
     {

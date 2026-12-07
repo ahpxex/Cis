@@ -26,6 +26,7 @@ public sealed class Typeface : IGlyphTypeface
     /// <summary>The COLR store's region scalars at this instance, or empty.</summary>
     private readonly float[] _colrScalars = [];
     private readonly GlyphPage?[] _pages;
+    private TypefaceLayout? _layout;
 
     /// <summary>Creates the instance at <paramref name="variations"/> (user-space axis values; unset axes keep their default).</summary>
     public Typeface(FontFace face, params ReadOnlySpan<FontVariation> variations)
@@ -72,6 +73,55 @@ public sealed class Typeface : IGlyphTypeface
         ref var entry = ref Entry(glyphId);
         if ((Volatile.Read(ref entry.Flags) & AdvanceKnown) == 0) Resolve(glyphId, ref entry);
         return entry.Advance;
+    }
+
+    /// <summary>
+    /// The glyph's advance in whole font units as shaping positions it, rounded as HarfBuzz rounds it: the hmtx advance
+    /// plus the HVAR delta rounded half away from zero, or else the advance the varied outline's phantom points give.
+    /// A glyph id past the face's glyphs, which a substitution can produce, advances by 0 (plus its HVAR delta).
+    /// </summary>
+    internal int GetShapingAdvance(int glyph)
+    {
+        var exists = (uint)glyph < (uint)Face.GlyphCount;
+        var advance = exists ? Face.HorizontalMetrics.Advance(glyph) : 0;
+        if (_coordinates.Length == 0) return advance;
+        if (_hvarScalars is not null)
+        {
+            var delta = Face.Hvar!.AdvanceDelta(glyph, _hvarScalars);
+            return Sane(delta) ? Math.Max(0, advance + (int)MathF.Round(delta, MidpointRounding.AwayFromZero)) : advance;
+        }
+        if (!exists || Face.Glyf is null || Face.Gvar is null) return advance;
+        return (int)MathF.Round(GetAdvanceWidth((ushort)glyph), MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// The glyph's ink extents in whole font units (y up), as HarfBuzz measures them for placing marks without GPOS:
+    /// the left side bearing and header box of an unvaried TrueType glyph, else the rounded bounds of its points.
+    /// False for a glyph id past the face's glyphs.
+    /// </summary>
+    internal bool TryGetShapingExtents(int glyph, out GlyphExtents extents)
+    {
+        extents = default;
+        if ((uint)glyph >= (uint)Face.GlyphCount) return false;
+        var bounds = GetGlyphBounds((ushort)glyph);
+        if (bounds.IsEmpty) return true;
+        var xBearing = (int)MathF.Round(bounds.X, MidpointRounding.AwayFromZero);
+        var yBearing = (int)MathF.Round(bounds.Bottom, MidpointRounding.AwayFromZero);
+        var width = (int)MathF.Round(bounds.Right, MidpointRounding.AwayFromZero) - xBearing;
+        var height = (int)MathF.Round(bounds.Y, MidpointRounding.AwayFromZero) - yBearing;
+        // An unvaried TrueType outline is placed at its left side bearing, which HarfBuzz reports as its x bearing.
+        if (_coordinates.Length == 0 && Face.Glyf is not null && !IsColorGlyph((ushort)glyph)) xBearing = Face.HorizontalMetrics.LeftSideBearing(glyph);
+        extents = new GlyphExtents(xBearing, yBearing, width, height);
+        return true;
+    }
+
+    /// <summary>What shaping needs at this instance: the feature variations in effect and the GDEF variation scalars.</summary>
+    internal TypefaceLayout Layout => Volatile.Read(ref _layout) ?? CreateLayout();
+
+    private TypefaceLayout CreateLayout()
+    {
+        Interlocked.CompareExchange(ref _layout, new TypefaceLayout(Face.Layout, _coordinates), null);
+        return _layout!;
     }
 
     public bool TryGetGlyphOutline(ushort glyphId, IPathSink sink)

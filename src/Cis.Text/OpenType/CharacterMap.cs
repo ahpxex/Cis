@@ -90,11 +90,72 @@ internal sealed class CharacterMap
         return Map(codePoint);
     }
 
-    private ushort NonDefaultVariant(uint offset, int codePoint)
+    /// <summary>
+    /// Maps a code point and variation selector as shaping does (HarfBuzz's <c>get_variation_glyph</c>): the base
+    /// mapping when the selector's default table lists the code point, the variant when its non-default table lists the
+    /// pair, and nothing otherwise, including for a selector the face doesn't know or a face without format 14.
+    /// </summary>
+    public bool TryMapVariation(int codePoint, int variationSelector, out ushort glyph)
     {
-        if (!_variations.Contains(offset, 4)) return 0;
+        glyph = 0;
+        if (_variations.IsEmpty || codePoint is < 0 or > 0x10FFFF) return false;
+        var records = _variations.U32(6);
+        var (lo, hi) = (0L, (long)records - 1);
+        while (lo <= hi)
+        {
+            var mid = (lo + hi) >> 1;
+            var record = 10 + (11 * mid);
+            var selector = (int)_variations.U24(record);
+            if (selector < variationSelector)
+            {
+                lo = mid + 1;
+            }
+            else if (selector > variationSelector)
+            {
+                hi = mid - 1;
+            }
+            else
+            {
+                var defaults = _variations.U32(record + 3);
+                if (defaults != 0 && InDefaultRanges(defaults, codePoint))
+                {
+                    glyph = Map(codePoint);
+                    return glyph != 0;
+                }
+                var nonDefault = _variations.U32(record + 7);
+                if (nonDefault != 0 && TryNonDefaultVariant(nonDefault, codePoint, out glyph)) return true;
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private bool InDefaultRanges(uint offset, int codePoint)
+    {
+        if (!_variations.Contains(offset, 4)) return false;
         var count = _variations.U32(offset);
-        if (!_variations.Contains(offset + 4, count * 5L)) return 0;
+        if (!_variations.Contains(offset + 4, count * 4L)) return false;
+        var (lo, hi) = (0L, (long)count - 1);
+        while (lo <= hi)
+        {
+            var mid = (lo + hi) >> 1;
+            var record = offset + 4 + (4 * mid);
+            var start = (int)_variations.U24(record);
+            if (codePoint < start) hi = mid - 1;
+            else if (codePoint > start + _variations.U8(record + 3)) lo = mid + 1;
+            else return true;
+        }
+        return false;
+    }
+
+    private ushort NonDefaultVariant(uint offset, int codePoint) => TryNonDefaultVariant(offset, codePoint, out var glyph) ? glyph : (ushort)0;
+
+    private bool TryNonDefaultVariant(uint offset, int codePoint, out ushort glyph)
+    {
+        glyph = 0;
+        if (!_variations.Contains(offset, 4)) return false;
+        var count = _variations.U32(offset);
+        if (!_variations.Contains(offset + 4, count * 5L)) return false;
         var (lo, hi) = (0L, (long)count - 1);
         while (lo <= hi)
         {
@@ -111,10 +172,11 @@ internal sealed class CharacterMap
             }
             else
             {
-                return Checked(_variations.U16(record + 3));
+                glyph = Checked(_variations.U16(record + 3));
+                return true;
             }
         }
-        return 0;
+        return false;
     }
 
     private ushort Lookup(int c) => _format switch
