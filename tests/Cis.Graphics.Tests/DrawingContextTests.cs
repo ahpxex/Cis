@@ -35,6 +35,20 @@ public class DrawingContextTests
     }
 
     [Fact]
+    public void Pops_must_match_the_innermost_push()
+    {
+        var ctx = new DrawingContext();
+        ctx.PushClip(new Rect(0, 0, 10, 10));
+        ctx.PushOpacity(0.5f);
+        // Ending the clip inside the group it encloses would tangle the state tree.
+        Assert.Throws<InvalidOperationException>(ctx.PopClip);
+        ctx.PopOpacity();
+        Assert.Throws<InvalidOperationException>(ctx.PopTransform);
+        ctx.PopClip();
+        Assert.Same(DisplayList.Empty, ctx.FinishDisplayList());
+    }
+
+    [Fact]
     public void Transparent_and_empty_primitives_are_skipped()
     {
         var ctx = new DrawingContext();

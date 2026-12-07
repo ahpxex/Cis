@@ -20,6 +20,8 @@ public sealed class DrawingContext
     private readonly Stack<Rect> _clips = new();
     private GroupState[] _groups = new GroupState[8];
     private int _groupDepth;
+    private SceneOpKind[] _nesting = new SceneOpKind[16];
+    private int _nestingDepth;
     private Rect _bounds;
     private int _primitiveCount;
     private bool _selfOverlapping;
@@ -40,6 +42,7 @@ public sealed class DrawingContext
     public StateScope PushTransform(Matrix3x2 transform)
     {
         Append(new SceneOp { Kind = SceneOpKind.PushTransform, Transform = transform });
+        Nest(SceneOpKind.PushTransform);
         _transforms.Push(transform * _transforms.Peek());
         return new StateScope(this, SceneOpKind.PopTransform);
     }
@@ -48,8 +51,7 @@ public sealed class DrawingContext
 
     public void PopTransform()
     {
-        // The bottom entry is the root's identity transform, which is never popped.
-        if (_transforms.Count == 1) throw new InvalidOperationException("PopTransform without a matching PushTransform.");
+        Unnest(SceneOpKind.PushTransform);
         _transforms.Pop();
         Append(new SceneOp { Kind = SceneOpKind.PopTransform });
     }
@@ -57,13 +59,14 @@ public sealed class DrawingContext
     public StateScope PushClip(Rect rect, CornerRadius radius = default)
     {
         Append(new SceneOp { Kind = SceneOpKind.PushClip, Rect = rect, Radius = radius.ClampTo(rect.Size) });
+        Nest(SceneOpKind.PushClip);
         _clips.Push(rect.TransformBounds(CurrentTransform).Intersect(_clips.Peek()));
         return new StateScope(this, SceneOpKind.PopClip);
     }
 
     public void PopClip()
     {
-        if (_clips.Count == 1) throw new InvalidOperationException("PopClip without a matching PushClip.");
+        Unnest(SceneOpKind.PushClip);
         _clips.Pop();
         Append(new SceneOp { Kind = SceneOpKind.PopClip });
     }
@@ -78,12 +81,13 @@ public sealed class DrawingContext
         if (_groupDepth == _groups.Length) Array.Resize(ref _groups, _groups.Length * 2);
         _groups[_groupDepth++] = new GroupState(_count, Rect.Empty, 0);
         Append(new SceneOp { Kind = SceneOpKind.PushOpacity, Value = Math.Clamp(opacity, 0, 1) });
+        Nest(SceneOpKind.PushOpacity);
         return new StateScope(this, SceneOpKind.PopOpacity);
     }
 
     public void PopOpacity()
     {
-        if (_groupDepth == 0) throw new InvalidOperationException("PopOpacity without a matching PushOpacity.");
+        Unnest(SceneOpKind.PushOpacity);
         var group = _groups[--_groupDepth];
         // The push was recorded before its content was known: fill in the group's bounds and whether overlapping
         // content inside it actually needs an offscreen layer.
@@ -241,8 +245,27 @@ public sealed class DrawingContext
 
     private void VerifyBalanced()
     {
-        if (_transforms.Count != 1 || _clips.Count != 1 || _groupDepth != 0)
-            throw new InvalidOperationException("Unbalanced Push/Pop operations in the drawing context.");
+        if (_nestingDepth != 0) throw new InvalidOperationException("Unbalanced Push/Pop operations in the drawing context.");
+    }
+
+    private void Nest(SceneOpKind push)
+    {
+        if (_nestingDepth == _nesting.Length) Array.Resize(ref _nesting, _nesting.Length * 2);
+        _nesting[_nestingDepth++] = push;
+    }
+
+    /// <summary>
+    /// Pops must match the innermost push, so state forms a proper tree: renderers can then give an opacity layer
+    /// its own clip and transform state and restore the parent's when the layer ends.
+    /// </summary>
+    private void Unnest(SceneOpKind push)
+    {
+        if (_nestingDepth == 0 || _nesting[_nestingDepth - 1] != push)
+        {
+            var innermost = _nestingDepth == 0 ? "nothing" : _nesting[_nestingDepth - 1].ToString();
+            throw new InvalidOperationException($"Pop for {push} does not match the innermost push ({innermost}).");
+        }
+        _nestingDepth--;
     }
 
     private void ResetState()
@@ -255,6 +278,7 @@ public sealed class DrawingContext
         _clips.Clear();
         _clips.Push(Rect.Infinite);
         _groupDepth = 0;
+        _nestingDepth = 0;
         _bounds = Rect.Empty;
         _primitiveCount = 0;
         _selfOverlapping = false;
