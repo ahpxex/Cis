@@ -68,24 +68,23 @@ internal sealed class ColorBitmaps
 
         var count = sbix.U32(4);
         sbix.CheckArray(8, count, 4, "sbix strike offsets");
-        _strikes = new long[count];
-        _ppems = new ushort[count];
+        var strikes = new long[count];
         var headerSize = 4 + (4L * (glyphCount + 1));
         for (var i = 0; i < count; i++)
         {
             var strike = sbix.U32(8 + (4L * i));
             sbix.CheckArray(strike, 1, headerSize, "sbix strike");
-            _strikes[i] = strike;
+            strikes[i] = strike;
         }
 
         // Strike headers may not overlap: then the work classifying glyphs, and the strikes a glyph can try, are
         // bounded by the table's size, where aliased offsets could repeat one strike without limit.
-        Array.Sort(_strikes);
-        for (var i = 1; i < _strikes.Length; i++)
+        Array.Sort(strikes);
+        for (var i = 1; i < strikes.Length; i++)
         {
-            if (_strikes[i] - _strikes[i - 1] < headerSize) InvalidFontException.Throw("The sbix strikes overlap.");
+            if (strikes[i] - strikes[i - 1] < headerSize) InvalidFontException.Throw("The sbix strikes overlap.");
         }
-        foreach (var strike in _strikes)
+        foreach (var strike in strikes)
         {
             var previous = sbix.U32(strike + 4);
             for (var g = 1; g <= glyphCount; g++)
@@ -96,7 +95,9 @@ internal sealed class ColorBitmaps
             }
             if (!sbix.Contains(strike, previous)) InvalidFontException.Throw("The sbix glyph data runs past the end of the table.");
         }
-        for (var i = 0; i < _strikes.Length; i++) _ppems[i] = sbix.U16(_strikes[i]);
+        // A strike for 0 pixels per em gives its images no size: it has none to draw.
+        _strikes = Array.FindAll(strikes, strike => sbix.U16(strike) > 0);
+        _ppems = Array.ConvertAll(_strikes, strike => sbix.U16(strike));
         Array.Sort(_ppems, _strikes);
 
         _hasBitmap = new bool[glyphCount];

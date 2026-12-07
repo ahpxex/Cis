@@ -179,6 +179,24 @@ public sealed class SbixTests
     }
 
     [Fact]
+    public void A_strike_for_no_size_has_no_images()
+    {
+        // Its images would be placed at an infinite scale. With strike 20 at ppem 0, everything draws from strike 64,
+        // and the glyph only strike 20 has is not a bitmap glyph.
+        var data = Font();
+        var sbix = SbixOf(data);
+        var strike = (int)BinaryPrimitives.ReadUInt32BigEndian(sbix[8..]);
+        Assert.Equal(20, BinaryPrimitives.ReadUInt16BigEndian(sbix[strike..]));
+        BinaryPrimitives.WriteUInt16BigEndian(sbix[strike..], 0);
+        var typeface = new Typeface(FontFile.Load(data).Faces[0]);
+        var recorder = new PaintRecorder();
+        Assert.True(typeface.TryGetColorGlyph(Plain, 10, recorder));
+        Assert.Equal("image 48 64 31.25 -46.875 781.25 953.125", string.Join('|', recorder.Lines));
+        Assert.Equal(Rect.FromLTRB(31.25f, -46.875f, 781.25f, 953.125f), typeface.GetGlyphBounds(Plain));
+        Assert.False(typeface.IsColorGlyph(OnlySmall));
+    }
+
+    [Fact]
     public void A_reference_to_a_glyph_that_does_not_exist_leads_to_no_image()
     {
         var data = Font();
