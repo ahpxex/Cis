@@ -70,6 +70,22 @@ public class RendererTests
     }
 
     [Fact]
+    public void Clips_on_pixel_boundaries_up_to_float_noise_cover_exactly_those_pixels()
+    {
+        var r = Render(24, 4, ctx =>
+        {
+            using (ctx.PushClip(Rect.FromLTRB(9.9995f, 0, 19.9995f, 4)))
+            {
+                ctx.FillRectangle(new Rect(0, 0, 24, 4), Colors.Black);
+            }
+        });
+        Assert.Equal(255, PixelAt(r, 9, 1).R);
+        Assert.Equal(0, PixelAt(r, 10, 1).R);
+        Assert.Equal(0, PixelAt(r, 19, 1).R);
+        Assert.Equal(255, PixelAt(r, 20, 1).R);
+    }
+
+    [Fact]
     public void Scale_maps_logical_units_to_device_pixels()
     {
         var r = Render(10, 5, ctx => ctx.FillRectangle(new Rect(2, 1, 3, 2), Colors.Black), scale: 2);

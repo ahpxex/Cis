@@ -214,11 +214,18 @@ public sealed partial class SoftwareRenderer : IRenderer
         var parent = Clip;
         var transform = Transform;
         var device = op.Rect.TransformBounds(transform);
-        var window = PixelRect.Enclosing(device).Intersect(parent.Window);
-        var axisAligned = transform.M12 == 0 && transform.M21 == 0;
-        if (window.IsEmpty || (axisAligned && op.Radius.IsZero && IsWholePixels(device)))
+        if (transform.M12 == 0 && transform.M21 == 0 && op.Radius.IsZero && IsWholePixels(device))
         {
-            // A pixel-aligned rectangle (or nothing): the window says it all, and the parent's mask still applies.
+            // Edges on pixel boundaries (up to float noise): the clip is exactly these pixels, no mask needed, and the
+            // parent's mask still applies. Round rather than enclose, or an edge at 9.9995 would let column 9 in.
+            int left = (int)MathF.Round(device.Left), top = (int)MathF.Round(device.Top);
+            var pixels = new PixelRect(left, top, (int)MathF.Round(device.Right) - left, (int)MathF.Round(device.Bottom) - top);
+            PushClipState(new ClipState(pixels.Intersect(parent.Window), parent.Mask, parent.MaskRect));
+            return;
+        }
+        var window = PixelRect.Enclosing(device).Intersect(parent.Window);
+        if (window.IsEmpty)
+        {
             PushClipState(new ClipState(window, parent.Mask, parent.MaskRect));
             return;
         }
