@@ -369,22 +369,28 @@ internal sealed partial class CharacterMap
     /// and every subtable's fixed fields and arrays inside the table (whatever length it declares), with format 14's
     /// lists of default and non-default variants; any data at all for a format HarfBuzz doesn't read.
     /// </summary>
+    /// <remarks>
+    /// Records may share a subtable and subtables overlap, so the work is bounded by a budget proportional to the
+    /// table, one step per subtable and per variation selector record, as HarfBuzz's sanitizer bounds its own; a table
+    /// that runs out of it maps nothing.
+    /// </remarks>
     private static bool IsSound(FontBytes cmap)
     {
         if (cmap.Length < 4 || cmap.U16(0) != 0) return false;
         var count = cmap.U16(2);
         if (!cmap.Contains(4, 8L * count)) return false;
+        var budget = Math.Max(16384L, cmap.Length * 8L);
         for (var i = 0; i < count; i++)
         {
             var offset = cmap.U32(4 + (8L * i) + 4);
-            if (offset != 0 && !IsSound(cmap, offset)) return false;
+            if (offset != 0 && !IsSound(cmap, offset, ref budget)) return false;
         }
         return true;
     }
 
-    private static bool IsSound(FontBytes cmap, uint offset)
+    private static bool IsSound(FontBytes cmap, uint offset, ref long budget)
     {
-        if (!cmap.Contains(offset, 2)) return false;
+        if (--budget < 0 || !cmap.Contains(offset, 2)) return false;
         var subtable = cmap.Slice(offset);
         switch (subtable.U16(0))
         {
@@ -399,8 +405,9 @@ internal sealed partial class CharacterMap
             case 12 or 13:
                 return subtable.Length >= 16 && subtable.Contains(16, 12L * subtable.U32(12));
             case 14:
-                if (subtable.Length < 10 || !subtable.Contains(10, 11L * subtable.U32(6))) return false;
-                for (var i = 0L; i < subtable.U32(6); i++)
+                var records = subtable.Length >= 10 ? subtable.U32(6) : 0;
+                if (subtable.Length < 10 || !subtable.Contains(10, 11L * records) || (budget -= records) < 0) return false;
+                for (var i = 0L; i < records; i++)
                 {
                     var record = 10 + (11 * i);
                     if (!IsSoundList(subtable, subtable.U32(record + 3), 4) || !IsSoundList(subtable, subtable.U32(record + 7), 5)) return false;

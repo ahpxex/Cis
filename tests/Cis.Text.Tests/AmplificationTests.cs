@@ -242,6 +242,64 @@ public sealed class AmplificationTests
     }
 
     [Fact]
+    public void Character_map_records_sharing_one_variation_subtable_are_not_checked_without_bound()
+    {
+        // 65535 records all naming one format 14 subtable of 100000 selector records: 6.5 billion checks if each
+        // record's subtable were checked in full.
+        const int Records = 65535;
+        var variations = VariationSubtable(selectors: 100000);
+        var cmap = new byte[4 + (8 * Records) + variations.Length];
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(2), Records);
+        for (var i = 0; i < Records; i++)
+        {
+            // Platform 0, encoding 5: variation sequences.
+            BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(4 + (8 * i) + 2), 5);
+            BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(4 + (8 * i) + 4), (uint)(4 + (8 * Records)));
+        }
+        variations.CopyTo(cmap.AsSpan(4 + (8 * Records)));
+
+        var watch = Stopwatch.StartNew();
+        var map = new CharacterMap(new FontBytes(cmap), glyphCount: 2, default);
+        Assert.True(watch.Elapsed < s_limit, $"Loading took {watch.Elapsed}.");
+        // Past the budget the table is dropped, as HarfBuzz drops a table its sanitizer gives up on.
+        Assert.False(map.TryMapVariation(0x41, 0xFE00, out _));
+
+        // The same subtable named once is within the budget, and read.
+        var once = new byte[12 + variations.Length];
+        BinaryPrimitives.WriteUInt16BigEndian(once.AsSpan(2), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(once.AsSpan(6), 5);
+        BinaryPrimitives.WriteUInt32BigEndian(once.AsSpan(8), 12);
+        variations.CopyTo(once.AsSpan(12));
+        Assert.True(new CharacterMap(new FontBytes(once), glyphCount: 2, default).TryMapVariation(0x41, 0xFE00, out var glyph));
+        Assert.Equal(1, glyph);
+    }
+
+    /// <summary>
+    /// A format 14 subtable whose selector records are 0, 1, 2 and so on, without variants but for U+FE00's, which
+    /// gives U+0041 glyph 1.
+    /// </summary>
+    private static byte[] VariationSubtable(int selectors)
+    {
+        var list = 10 + (11 * selectors);
+        var table = new byte[list + 4 + 5];
+        BinaryPrimitives.WriteUInt16BigEndian(table, 14);
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(2), (uint)table.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(6), (uint)selectors);
+        for (var i = 0; i < selectors; i++)
+        {
+            var record = table.AsSpan(10 + (11 * i));
+            record[0] = (byte)(i >> 16);
+            record[1] = (byte)(i >> 8);
+            record[2] = (byte)i;
+            if (i == 0xFE00) BinaryPrimitives.WriteUInt32BigEndian(record[7..], (uint)list);
+        }
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(list), 1);
+        table[list + 6] = 0x41;
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(list + 7), 1);
+        return table;
+    }
+
+    [Fact]
     public void A_glyph_set_shares_the_pages_a_range_covers()
     {
         var set = new GlyphSet();
