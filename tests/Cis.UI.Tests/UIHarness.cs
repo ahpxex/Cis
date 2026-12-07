@@ -122,6 +122,8 @@ internal sealed class TestBox : Element
 
     public int Renders { get; private set; }
 
+    public int Arranges { get; private set; }
+
     /// <summary>Called while measuring, inside the measure's tracking: read signals here to measure with them.</summary>
     public Func<Size>? MeasureWith { get; set; }
 
@@ -173,6 +175,12 @@ internal sealed class TestBox : Element
         var children = base.MeasureOverride(available);
         var own = MeasureWith?.Invoke() ?? _size;
         return Size.Max(children, own);
+    }
+
+    protected override void ArrangeOverride(Rect content)
+    {
+        Arranges++;
+        base.ArrangeOverride(content);
     }
 
     protected override void OnRender(DrawingContext context)

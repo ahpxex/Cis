@@ -6,6 +6,9 @@ public partial class Window
 {
     private readonly Dictionary<long, PointerCapture> _captures = new();
     private readonly Dictionary<long, Element> _hovered = new();
+    // Where each pointer in the view (not lifted, not gone) is, to hover again where it is when elements move under it.
+    private readonly Dictionary<long, Point> _pointers = new();
+    private bool _elementsMoved;
     private readonly PointerEventArgs _pointerArgs = new();
     private readonly KeyEventArgs _keyArgs = new();
     private readonly ScrollEventArgs _scrollArgs = new();
@@ -37,9 +40,11 @@ public partial class Window
         var inside = local.X >= 0 && local.Y >= 0 && local.X < bounds.Width && local.Y < bounds.Height;
         if (element.ClipToBounds && !inside) return null;
         var children = element.Children;
+        var offset = element.ChildOffset;
+        var childPoint = new Point(local.X + offset.X, local.Y + offset.Y);
         for (var i = children.Length - 1; i >= 0; i--)
         {
-            if (HitTest(children[i], local) is { } hit) return hit;
+            if (HitTest(children[i], childPoint) is { } hit) return hit;
         }
         return inside && element.HitTestCore(local) ? element : null;
     }
@@ -53,6 +58,14 @@ public partial class Window
     {
         _lastInputWasKeyboard = false;
         var id = e.PointerId;
+        if (e.Kind is PointerEventKind.Leave or PointerEventKind.Cancel || (e.Kind == PointerEventKind.Up && e.Type == PointerType.Touch))
+        {
+            _pointers.Remove(id);
+        }
+        else
+        {
+            _pointers[id] = e.Position;
+        }
         Element? captured = null;
         if (_captures.TryGetValue(id, out var capture))
         {
@@ -195,6 +208,15 @@ public partial class Window
         {
             if (--element.HoverCount == 0) element.SetState(InteractionStates.PointerOver, false);
         }
+    }
+
+    /// <summary>Elements moved (laid out again, or scrolled): what a still pointer is over may have changed.</summary>
+    internal void OnElementsMoved() => _elementsMoved = true;
+
+    /// <summary>Hovers each pointer in the view over what is where it is now.</summary>
+    private void HoverAgain()
+    {
+        foreach (var (id, position) in _pointers) SetHovered(id, HitTest(position));
     }
 
     // ---- Scrolling and gestures --------------------------------------------------------------------------------
@@ -391,8 +413,18 @@ public partial class Window
             if (CanFocus(element))
             {
                 SetFocus(element, visible: true);
+                ShowInScrollers(element);
                 return true;
             }
+        }
+    }
+
+    /// <summary>Scrolls each scroller around <paramref name="element"/>, innermost first, to show it.</summary>
+    private static void ShowInScrollers(Element element)
+    {
+        for (var ancestor = element.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is Scroller scroller) scroller.ShowDescendant(element);
         }
     }
 
@@ -492,6 +524,7 @@ public partial class Window
     {
         if (_content is { } content) ReleaseInput(content);
         _captures.Clear();
+        _pointers.Clear();
         _focused = null;
         _viewFocused = false;
     }

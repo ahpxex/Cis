@@ -252,6 +252,14 @@ public partial class Window : IViewHandler
             }
             _phase = FramePhase.Layout;
             UpdateLayout();
+            if (_elementsMoved)
+            {
+                // Layout or scrolling moved elements under pointers that stayed still: they hover over what is there
+                // now. What that changes may lay out again.
+                _elementsMoved = false;
+                Reactive.Reactive.Batch(this, static window => window.HoverAgain());
+                UpdateLayout();
+            }
             _phase = FramePhase.Composition;
             return Compose(target);
         }
@@ -402,7 +410,8 @@ public partial class Window : IViewHandler
                 _composer.PushClip(area, element.CornerRadius);
                 childClip = clip.Intersect(area);
             }
-            foreach (var child in children) subtree = subtree.Union(ComposeElement(child, x, y, childClip, effectiveOpacity));
+            var offset = element.ChildOffset;
+            foreach (var child in children) subtree = subtree.Union(ComposeElement(child, x - offset.X, y - offset.Y, childClip, effectiveOpacity));
             if (clips) _composer.PopClip();
         }
         var layered = group && _composer.PopOpacity();

@@ -48,6 +48,7 @@ public abstract partial class Element : Owner
     private CornerRadius _cornerRadius;
     private float _opacity = 1;
     private bool _clipToBounds;
+    private Point _childOffset;
     private Theme? _theme;
 
     private Dirty _dirty = Dirty.Measure | Dirty.Arrange | Dirty.Render;
@@ -488,7 +489,7 @@ public abstract partial class Element : Owner
             var bounds = Bounds;
             for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
             {
-                bounds = bounds.Offset(ancestor.Bounds.X, ancestor.Bounds.Y);
+                bounds = bounds.Offset(ancestor.Bounds.X - ancestor._childOffset.X, ancestor.Bounds.Y - ancestor._childOffset.Y);
             }
             return bounds;
         }
@@ -644,6 +645,28 @@ public abstract partial class Element : Owner
         // What the element draws depends on its size, not on where it is.
         if (bounds.Size != Bounds.Size) _dirty |= Dirty.Render;
         Bounds = bounds;
+        // What a still pointer is over may have changed.
+        Window?.OnElementsMoved();
+    }
+
+    /// <summary>
+    /// How far the children are moved up and left from where they were arranged, in the element's coordinates: a
+    /// scroll offset. Moving them this way lays nothing out again; drawing, hit testing and window coordinates follow
+    /// it.
+    /// </summary>
+    internal Point ChildOffset
+    {
+        get => _childOffset;
+        set
+        {
+            if (_childOffset == value) return;
+            _childOffset = value;
+            if (Window is { } window)
+            {
+                window.OnElementsMoved();
+                window.RequestFrame();
+            }
+        }
     }
 
     private static float Extent(Alignment alignment, float fixedLength, float slot, float desired) =>
@@ -707,7 +730,6 @@ public abstract partial class Element : Owner
     /// and nothing above the element is laid out again for it.
     /// </summary>
     private protected virtual bool SizeDependsOnChildren => true;
-
 
     /// <summary>Arranges the element's children again in the next frame, keeping what it asked for.</summary>
     public void InvalidateArrange()
