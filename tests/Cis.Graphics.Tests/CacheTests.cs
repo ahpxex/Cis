@@ -116,6 +116,28 @@ public class CacheTests
         Assert.Equal(255, image.Pixels[(25 * 300) + 150]);
 
         Assert.True(cache.RasterizeClipped(path, Matrix3x2.Identity, null, new PixelRect(0, 100, 300, 50)).IsEmpty);
+
+        // Strokes take the outline route: a 2-unit stroke along the top edge covers rows -1 and 0.
+        var stroke = cache.RasterizeClipped(path, Matrix3x2.Identity, new StrokeStyle(2), new PixelRect(0, -5, 300, 10));
+        Assert.Equal(-1, stroke.OffsetY);
+        Assert.Equal(255, stroke.Pixels[150]);
+        Assert.Equal(255, stroke.Pixels[stroke.Width + 150]);
+        Assert.Equal(0, stroke.Pixels[(2 * stroke.Width) + 150]);
+    }
+
+    [Fact]
+    public void Filling_an_oversized_path_again_allocates_nothing()
+    {
+        var cache = new MaskCache(new MaskAtlas(pageSize: 256));
+        var circle = Path.Circle(new Point(3000, 3000), 3000);
+        var clip = new PixelRect(0, 2900, 400, 200);
+        _ = cache.RasterizeClipped(circle, Matrix3x2.Identity, null, clip);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var image = cache.RasterizeClipped(circle, Matrix3x2.Identity, null, clip);
+        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal((400, 200), (image.Width, image.Height));
+        Assert.Equal(255, image.Pixels[(100 * 400) + 399]);
     }
 
     [Theory]

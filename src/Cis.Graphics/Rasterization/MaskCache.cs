@@ -48,7 +48,7 @@ public readonly record struct PathMaskKey(Path Path, Matrix3x2 Transform, Stroke
 /// <see cref="TryRasterizeLarge"/> produces the whole mask once; the renderer uploads it and keeps the texture in an
 /// <see cref="LruCache{TKey, TValue}"/> under its <see cref="PathMaskKey"/>, so the CPU keeps no copy. Larger paths
 /// are rasterized every draw by <see cref="RasterizeClipped"/>, limited to the visible pixels. Both reuse one buffer,
-/// so they allocate only when a mask is larger than any before it.
+/// so filling allocates only when a mask is larger than any before it (stroking also builds an outline).
 /// </para>
 /// </remarks>
 public sealed class MaskCache
@@ -64,6 +64,7 @@ public sealed class MaskCache
     private readonly Dictionary<GlyphKey, MaskEntry> _glyphs = [];
     private readonly Dictionary<PathMaskKey, MaskEntry> _paths = [];
     private readonly CoverageRasterizer _rasterizer = new();
+    private readonly RasterizerSink _sink = new();
     private byte[] _scratch = new byte[64 * 64];
     private byte[] _largeScratch = [];
     private int _generation;
@@ -208,8 +209,25 @@ public sealed class MaskCache
     /// Rasterizes only the part of a path that falls inside <paramref name="clip"/> (device pixels), for paths too
     /// large to cache. <paramref name="deviceTransform"/> is the full transform, translation included.
     /// </summary>
+    /// <remarks>
+    /// Runs on every draw, so fills stream straight into the rasterizer and allocate nothing once the buffer is large
+    /// enough. Strokes still build their outline with <see cref="Stroker"/>, which allocates.
+    /// </remarks>
     public MaskImage RasterizeClipped(Path path, Matrix3x2 deviceTransform, StrokeStyle? stroke, PixelRect clip)
     {
+        ArgumentNullException.ThrowIfNull(path);
+        if (stroke is null)
+        {
+            var region = PixelRect.Enclosing(path.Bounds.TransformBounds(deviceTransform)).Intersect(clip);
+            if (region.IsEmpty) return default;
+            var pixels = LargeScratch(region.Width * region.Height);
+            _rasterizer.Reset(region.Width, region.Height);
+            _sink.Begin(_rasterizer, deviceTransform * Matrix3x2.CreateTranslation(-region.X, -region.Y), Tolerance);
+            path.Replay(_sink);
+            _sink.End();
+            _rasterizer.Resolve(pixels, region.Width, path.FillRule);
+            return new MaskImage(pixels, region.Width, region.Height, region.X, region.Y);
+        }
         var polygons = BuildPathPolygons(path, deviceTransform, stroke, out var rule);
         if (Bounds(polygons) is not { } b) return default;
         int x0 = Math.Max(clip.X, (int)MathF.Floor(b.Left)), y0 = Math.Max(clip.Y, (int)MathF.Floor(b.Top));
@@ -219,11 +237,15 @@ public sealed class MaskCache
 
     private MaskImage RasterizeLargeRegion(List<Polyline> polygons, FillRule rule, int x0, int y0, int w, int h)
     {
-        var size = w * h;
-        if (_largeScratch.Length < size) _largeScratch = new byte[size];
-        var pixels = _largeScratch.AsSpan(0, size);
+        var pixels = LargeScratch(w * h);
         Rasterize(polygons, x0, y0, w, h, rule, pixels);
         return new MaskImage(pixels, w, h, x0, y0);
+    }
+
+    private Span<byte> LargeScratch(int size)
+    {
+        if (_largeScratch.Length < size) _largeScratch = new byte[size];
+        return _largeScratch.AsSpan(0, size);
     }
 
     private static List<Polyline> BuildPathPolygons(Path path, Matrix3x2 transform, StrokeStyle? stroke, out FillRule rule)

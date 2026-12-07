@@ -136,7 +136,13 @@ public class ContractTests
     public void Steady_state_frames_do_not_allocate()
     {
         var renderer = new SoftwareRenderer();
-        var scene = Record(Everything, Colors.White);
+        // Everything, plus a fill too large to cache, which is rasterized again on every draw.
+        var huge = Path.Circle(new Point(50, 3040), 3000);
+        var scene = Record(ctx =>
+        {
+            Everything(ctx);
+            ctx.FillPath(huge, Color.FromRgba(0, 0, 255, 60));
+        }, Colors.White);
         var size = new Size(100, 76);
         // The first frames fill the caches and grow the buffers.
         renderer.Render(scene, size, 1.5f, null);

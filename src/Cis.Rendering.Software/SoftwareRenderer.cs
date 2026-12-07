@@ -23,7 +23,8 @@ namespace Cis.Rendering.Software;
 /// </para>
 /// <para>
 /// Steady-state frames allocate nothing: buffers for coverage, clip masks and layers are kept and reused, and only
-/// grow. Like every renderer it is confined to the thread that calls it.
+/// grow. The one exception is stroking a path too large to cache (over <see cref="MaskCache.MaxLargeMaskSide"/>
+/// pixels), whose outline is rebuilt on every draw. Like every renderer it is confined to the thread that calls it.
 /// </para>
 /// </remarks>
 public sealed partial class SoftwareRenderer : IRenderer
