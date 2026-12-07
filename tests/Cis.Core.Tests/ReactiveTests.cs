@@ -175,10 +175,14 @@ public class ReactiveTests
     }
 
     [Fact]
-    public async Task Access_from_another_thread_is_rejected()
+    public void Access_from_another_thread_is_rejected()
     {
         var s = new Signal<int>(0);
-        var ex = await Task.Run(() => Record.Exception(() => s.Value = 1), TestContext.Current.CancellationToken);
+        // A thread of its own: a thread pool task may run on the very thread this test was running on.
+        Exception? ex = null;
+        var other = new Thread(() => ex = Record.Exception(() => s.Value = 1));
+        other.Start();
+        other.Join();
         Assert.IsType<InvalidOperationException>(ex);
     }
 }
