@@ -69,6 +69,10 @@
 
 - 纯 C# 实现：GSUB/GPOS 整形、按文字分段、双向文本（UAX #9）、字素切分（UAX #29）、断行（UAX #14）、字体回退、段落排版。
 - 支持的文字先做拉丁字母和中日韩文字，再做阿拉伯文和希伯来文（覆盖双向文本），其余复杂文字随后补上。
+- Unicode 字符属性表由生成脚本从 UCD 生成（版本与一致性测试数据一致），连同 Unicode 许可证一起提交。
+- AAT 整形（`morx`、`kerx`、`kern`、`trak`）：macOS 的系统字体里有约两百个面只有 AAT 表没有 GSUB/GPOS（如 Helvetica、Times、Geeza Pro、Thonburi），Apple Color Emoji 的肤色、旗帜和 ZWJ 序列也只在 `morx` 里，不支持就无法正确显示这些字体和 emoji 序列。
+- 字体匹配：按家族、字重、宽度、样式选出字体面和轴值，自动设置光学尺寸（`opsz`）。排版通过可注入的字体来源接口取字体，测试用测试字体实现它，应用用平台的系统字体实现它；回退列表也来自这个接口（macOS 上取 CoreText 的默认回退序列）。
+- 排版结果保留字形到文本的 cluster 映射和双向层级，供 1.8 的光标和选区使用；整形用复用的缓冲区，稳定状态下排版不做堆分配。
 
 **退出条件**：Unicode 官方的一致性测试数据（BidiCharacterTest、GraphemeBreakTest、LineBreakTest）全部通过；整形结果与参考数据一致（参考数据以测试文件形式存放，不引入原生库）；排版有快照测试。
 
