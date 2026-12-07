@@ -44,12 +44,30 @@ public sealed class FontFile
     /// unnamed.
     /// </remarks>
     /// <exception cref="InvalidFontException">No face matches, or the one that does is malformed.</exception>
-    public static FontFace LoadFace(ReadOnlyMemory<byte> data, string postScriptName, string? familyName = null)
+    public static FontFace LoadFace(ReadOnlyMemory<byte> data, string postScriptName, string? familyName = null) =>
+        LoadFace(data, FindFace(data, postScriptName, familyName));
+
+    /// <summary>Parses the face at <paramref name="index"/> in the file.</summary>
+    /// <exception cref="InvalidFontException">There is no such face, or it is malformed.</exception>
+    internal static FontFace LoadFace(ReadOnlyMemory<byte> data, int index)
+    {
+        var bytes = new FontBytes(data);
+        var offsets = FaceOffsets(bytes);
+        if ((uint)index >= (uint)offsets.Length) InvalidFontException.Throw($"The font has no face {index}.");
+        return FontFace.Parse(bytes, offsets[index], index);
+    }
+
+    /// <summary>
+    /// The index of the face <see cref="LoadFace(ReadOnlyMemory{byte}, string, string?)"/> loads for these names,
+    /// found by reading only the faces' names, so that faces already loaded needn't be parsed again.
+    /// </summary>
+    /// <exception cref="InvalidFontException">No face matches.</exception>
+    internal static int FindFace(ReadOnlyMemory<byte> data, string postScriptName, string? familyName)
     {
         ArgumentNullException.ThrowIfNull(postScriptName);
         var bytes = new FontBytes(data);
         var offsets = FaceOffsets(bytes);
-        if (offsets.Length == 1) return FontFace.Parse(bytes, offsets[0], 0);
+        if (offsets.Length == 1) return 0;
 
         int? byName = null, byInstance = null, byFamily = null;
         Span<string?> names = new string?[3];
@@ -81,10 +99,10 @@ public sealed class FontFile
                 // A face whose directory or names cannot be read matches nothing; the others still can.
             }
         }
-        // Parsed outside the scan, so the chosen face's own errors are reported rather than taken for a mismatch.
+        // Parsed by the caller, so the chosen face's own errors are reported rather than taken for a mismatch.
         var index = byName ?? byInstance ?? byFamily;
         if (index is null) InvalidFontException.Throw($"The font has no face named {postScriptName}.");
-        return FontFace.Parse(bytes, offsets[index.Value], index.Value);
+        return index.Value;
     }
 
     /// <summary>Reads the face of the font file at <paramref name="path"/> that <paramref name="postScriptName"/> names.</summary>
@@ -103,7 +121,7 @@ public sealed class FontFile
     public static FontFace LoadFace(string path, string postScriptName, string? familyName = null, bool mapped = false) =>
         LoadFace(Read(path, mapped), postScriptName, familyName);
 
-    private static ReadOnlyMemory<byte> Read(string path, bool mapped)
+    internal static ReadOnlyMemory<byte> Read(string path, bool mapped)
     {
         ArgumentNullException.ThrowIfNull(path);
         return mapped ? MappedFontData.Map(path) : File.ReadAllBytes(path);
