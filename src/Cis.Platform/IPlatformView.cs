@@ -39,6 +39,13 @@ public interface IPlatformView : IDisposable
     /// </summary>
     void RequestFrame();
 
+    /// <summary>
+    /// Asks for a new size, in logical units: a desktop window's content size. The change arrives through
+    /// <see cref="IViewHandler.OnMetricsChanged"/>, possibly adjusted (to the screen, a minimum size).
+    /// </summary>
+    /// <returns>False where the platform alone decides the size (a phone's app screen).</returns>
+    bool TryResize(Size size);
+
     /// <summary>The view's frame counters. Rendering happens on another thread, so they may lag the latest frame.</summary>
     ViewStatistics Statistics { get; }
 }
@@ -63,8 +70,9 @@ public interface IViewHandler
     bool OnKey(in KeyEvent e);
 
     /// <summary>
-    /// The view gained or lost keyboard focus (on desktop: its window became or stopped being the active one). After
-    /// losing it, no key ups arrive for keys still held: treat every key and modifier as released.
+    /// The view gained or lost keyboard focus (on desktop: its window became or stopped being the active one). A view
+    /// starts without focus and is told when it gets it (a new desktop window usually does right after opening).
+    /// After losing it, no key ups arrive for keys still held: treat every key and modifier as released.
     /// </summary>
     void OnFocusChanged(bool focused);
 

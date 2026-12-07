@@ -199,7 +199,9 @@ public class HeadlessTests
     public void Keys_reach_only_a_focused_view_and_report_whether_they_were_used()
     {
         var (_, view, handler) = Open();
-        Assert.True(view.IsFocused);
+        Assert.False(view.IsFocused);
+        Assert.Throws<InvalidOperationException>(() => view.SendKey(default));
+        view.SetFocus(true);
         Assert.True(view.SendKey(new KeyEvent(KeyEventKind.Down, Key.Q, Key.A, KeyModifiers.Meta, false, TimeSpan.Zero)));
         Assert.False(view.SendKey(new KeyEvent(KeyEventKind.Up, Key.Unidentified, Key.Digit2, KeyModifiers.None, false, TimeSpan.Zero)));
         view.SetFocus(false);
@@ -208,7 +210,7 @@ public class HeadlessTests
         view.SetFocus(true);
         view.SendScroll(new ScrollEvent(new Point(1, 1), new System.Numerics.Vector2(0, 3), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, TimeSpan.Zero));
         view.SendGesture(new GestureEvent(GestureKind.Magnify, new Point(1, 1), 0.1f, GesturePhase.Began, KeyModifiers.None, TimeSpan.Zero));
-        Assert.Equal(["key Down Q", "key Up Unidentified", "focus False", "focus True", "scroll 3", "gesture Magnify"], handler.Calls);
+        Assert.Equal(["focus True", "key Down Q", "key Up Unidentified", "focus False", "focus True", "scroll 3", "gesture Magnify"], handler.Calls);
     }
 
     [Fact]
@@ -266,6 +268,7 @@ public class HeadlessTests
         var options = new HeadlessOptions { SupportsMultipleViews = false, ScreenSize = new Size(40, 80), Scale = 3, SafeArea = new Thickness(0, 10, 0, 5) };
         var (platform, view, _) = Open(options, new Size(800, 600));
         Assert.Equal(new ViewMetrics(new Size(40, 80), 3, new Thickness(0, 10, 0, 5), default), view.Metrics);
+        Assert.False(view.TryResize(new Size(10, 10)));
         Assert.Throws<NotSupportedException>(() => platform.CreateView(new ViewOptions(), new RecordingHandler()));
         view.Dispose();
         Assert.NotNull(platform.CreateView(new ViewOptions(), new RecordingHandler()));

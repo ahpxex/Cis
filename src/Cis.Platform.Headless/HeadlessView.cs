@@ -45,8 +45,8 @@ public sealed class HeadlessView : IPlatformView
     /// <remarks>Rendering is synchronous and always presents, so every produced frame counts as presented.</remarks>
     public ViewStatistics Statistics => new(FrameCount, FrameCount, 0, 0, "Software");
 
-    /// <summary>Whether the view has keyboard focus. A new view has it, as a newly opened window does.</summary>
-    public bool IsFocused { get; private set; } = true;
+    /// <summary>Whether the view has keyboard focus. A new view starts without it; give it with <see cref="SetFocus"/>.</summary>
+    public bool IsFocused { get; private set; }
 
     /// <summary>The damage the handler reported for the last frame (null: everything).</summary>
     public Rect? LastDamage { get; private set; }
@@ -96,6 +96,16 @@ public sealed class HeadlessView : IPlatformView
     }
 
     public void Resize(Size size) => SetMetrics(_metrics with { Size = size });
+
+    /// <inheritdoc/>
+    /// <remarks>Resizes right away on a multi-view platform; a single view fills the screen and cannot be resized.</remarks>
+    public bool TryResize(Size size)
+    {
+        ThrowIfClosed();
+        if (!_platform.SupportsMultipleViews) return false;
+        Resize(size);
+        return true;
+    }
 
     /// <summary>Delivers a pointer event, as if the user moved, pressed or released a pointer over the view.</summary>
     public void SendPointer(in PointerEvent e)
