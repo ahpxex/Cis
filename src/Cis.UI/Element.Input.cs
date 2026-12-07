@@ -99,8 +99,13 @@ public abstract partial class Element
 
     /// <summary>
     /// A pointer went down on the element or a descendant. The pointer is captured by the element hit: until it goes
-    /// up, its events go there, wherever it moves. Take the capture with <see cref="PointerEventArgs.Capture"/>.
+    /// up, its events go there (and bubble up from there), wherever it moves.
     /// </summary>
+    /// <remarks>
+    /// An element that tracks the press (a button showing itself pressed until the pointer goes up) should take the
+    /// capture here with <see cref="PointerEventArgs.Capture"/>, even when a descendant was hit: only the holder of
+    /// the capture is told, by <see cref="OnPointerCancel"/>, when the pointer is lost without going up.
+    /// </remarks>
     protected internal virtual void OnPointerDown(PointerEventArgs e) => PointerDown?.Invoke(e);
 
     protected internal virtual void OnPointerMove(PointerEventArgs e) => PointerMove?.Invoke(e);

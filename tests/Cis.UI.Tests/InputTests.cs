@@ -147,6 +147,57 @@ public class InputTests
     }
 
     [Fact]
+    public void A_control_that_captures_on_down_through_a_child_is_told_whenever_it_loses_the_pointer()
+    {
+        var log = new List<string>();
+        var icon = At(5, 5, 10, 10);
+        icon.Background = Colors.Blue;
+        var button = At(0, 0, 50, 50).Listen(log, "button");
+        button.AddChild(icon);
+        button.PointerDown += e => e.Capture(button);
+        var scroller = new TestBox().Listen(log, "scroller");
+        scroller.AddChild(button);
+        using var ui = new UIHarness(scroller);
+        ui.Frames();
+
+        var losses = new (string Name, Action Lose, Action Restore)[]
+        {
+            ("hidden", () => button.IsVisible = false, () => button.IsVisible = true),
+            ("disabled", () => button.IsEnabled = false, () => button.IsEnabled = true),
+            ("removed", () => scroller.RemoveChild(button), () => scroller.AddChild(button)),
+            ("cancelled", () => ui.Pointer(PointerEventKind.Cancel, 10, 10), () => { }),
+            ("taken", () => scroller.PointerMove += TakeOnce, () => { }),
+        };
+        foreach (var (name, lose, restore) in losses)
+        {
+            log.Clear();
+            // The press lands on the child, which takes no events itself.
+            ui.Down(10, 10);
+            Assert.Same(button, ui.Window.GetCapture(1));
+            lose();
+            if (name == "taken") ui.Move(12, 10, buttons: PointerButtons.Primary);
+            Assert.True(log.Contains("button cancel"), $"{name}: {string.Join(", ", log)}");
+            Assert.DoesNotContain("scroller cancel", log);
+            ui.Up(10, 10);
+            restore();
+            ui.Frames();
+        }
+
+        // The child the press landed on leaving changes nothing: the button holds the pointer.
+        log.Clear();
+        ui.Down(10, 10);
+        button.RemoveChild(icon);
+        ui.Up(30, 30);
+        Assert.Equal(["button down", "scroller down", "button up", "scroller up"], log);
+
+        void TakeOnce(PointerEventArgs e)
+        {
+            scroller.PointerMove -= TakeOnce;
+            e.Capture(scroller);
+        }
+    }
+
+    [Fact]
     public void A_disabled_element_takes_the_pointer_but_nothing_it_receives_reaches_it_or_its_ancestors()
     {
         var log = new List<string>();
