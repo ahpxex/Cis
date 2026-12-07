@@ -82,6 +82,8 @@ public sealed class MacPlatform : IPlatform
 
     public IClipboard Clipboard => _clipboard ??= MacClipboard.General();
 
+    public ISystemFonts Fonts { get; } = new MacSystemFonts();
+
     internal Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
 
     /// <summary>

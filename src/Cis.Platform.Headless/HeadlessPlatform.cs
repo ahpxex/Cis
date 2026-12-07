@@ -20,6 +20,12 @@ public sealed record HeadlessOptions
 
     /// <summary>The refresh interval reported in <see cref="FrameTiming"/>.</summary>
     public TimeSpan RefreshInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+
+    /// <summary>The fonts <see cref="IPlatform.Fonts"/> lists as installed: none unless given.</summary>
+    public IReadOnlyList<SystemFont> Fonts { get; init; } = [];
+
+    /// <summary>What <see cref="ISystemFonts.GetInterfaceFont"/> returns.</summary>
+    public SystemFont? InterfaceFont { get; init; }
 }
 
 /// <summary>
@@ -43,6 +49,7 @@ public sealed class HeadlessPlatform : IPlatform
     {
         Options = options ?? new HeadlessOptions();
         if (!(Options.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(options), "Scale must be positive.");
+        Fonts = new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont);
     }
 
     public HeadlessOptions Options { get; }
@@ -53,6 +60,9 @@ public sealed class HeadlessPlatform : IPlatform
     public HeadlessClipboard Clipboard { get; } = new();
 
     IClipboard IPlatform.Clipboard => Clipboard;
+
+    /// <summary>The fonts given in <see cref="HeadlessOptions.Fonts"/>, in that order.</summary>
+    public ISystemFonts Fonts { get; }
 
     /// <summary>The open views, in creation order.</summary>
     public IReadOnlyList<HeadlessView> Views => _views;
@@ -144,4 +154,18 @@ public sealed class HeadlessClipboard : IClipboard
         ArgumentNullException.ThrowIfNull(text);
         Text = text;
     }
+}
+
+/// <summary>A fixed list of fonts: what a test says is installed.</summary>
+internal sealed class HeadlessFonts(SystemFont[] fonts, SystemFont? interfaceFont) : ISystemFonts
+{
+    public IReadOnlyList<SystemFont> GetFonts() => fonts;
+
+    public IReadOnlyList<SystemFont> GetFamily(string familyName)
+    {
+        ArgumentNullException.ThrowIfNull(familyName);
+        return Array.FindAll(fonts, font => string.Equals(font.FamilyName, familyName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public SystemFont? GetInterfaceFont() => interfaceFont;
 }

@@ -1,0 +1,198 @@
+using System.Runtime.InteropServices;
+using Cis.Graphics;
+using Cis.Interop.ObjC;
+using static Cis.Interop.ObjC.CoreFoundation;
+
+namespace Cis.Platform.MacOS;
+
+/// <summary>
+/// The installed fonts as CoreText lists them. Only descriptors are read (file URL, PostScript and family names,
+/// instance axis values); no font is opened through CoreText.
+/// </summary>
+/// <remarks>
+/// Uses only CoreFoundation and CoreText calls, which are thread-safe and autorelease nothing, so it works from any
+/// thread without the event loop. Descriptors without a file (fonts CoreText synthesizes, such as its fallback
+/// cascades' placeholders) are left out.
+/// </remarks>
+internal sealed unsafe partial class MacSystemFonts : ISystemFonts
+{
+    private const string LibSystem = "/usr/lib/libSystem.B.dylib";
+    private const ulong ReadOnlyFlag = 1; // ST_RDONLY
+
+    public IReadOnlyList<SystemFont> GetFonts()
+    {
+        var collection = CoreText.CTFontCollectionCreateFromAvailableFonts(0);
+        if (collection == 0) return [];
+        try
+        {
+            return DescribeAll(CoreText.CTFontCollectionCreateMatchingFontDescriptors(collection));
+        }
+        finally
+        {
+            CFRelease(collection);
+        }
+    }
+
+    public IReadOnlyList<SystemFont> GetFamily(string familyName)
+    {
+        ArgumentNullException.ThrowIfNull(familyName);
+        if (familyName.Length == 0) return [];
+        nint name = 0, attributes = 0, descriptor = 0, mandatory = 0;
+        try
+        {
+            name = CreateString(familyName);
+            var key = CoreText.FamilyNameAttribute;
+            attributes = CFDictionaryCreate(0, &key, &name, 1, TypeDictionaryKeyCallBacks, TypeDictionaryValueCallBacks);
+            descriptor = CoreText.CTFontDescriptorCreateWithAttributes(attributes);
+            mandatory = CFSetCreate(0, &key, 1, TypeSetCallBacks);
+            // CoreText matches the family's name without case, and its localized names.
+            return DescribeAll(CoreText.CTFontDescriptorCreateMatchingFontDescriptors(descriptor, mandatory));
+        }
+        finally
+        {
+            Release(mandatory);
+            Release(descriptor);
+            Release(attributes);
+            Release(name);
+        }
+    }
+
+    public SystemFont? GetInterfaceFont()
+    {
+        var font = CoreText.CTFontCreateUIFontForLanguage(CoreText.UIFontSystem, 0, 0);
+        if (font == 0) return null;
+        var descriptor = CoreText.CTFontCopyFontDescriptor(font);
+        CFRelease(font);
+        if (descriptor == 0) return null;
+        try
+        {
+            if (Describe(descriptor) is not { } system) return null;
+            // CoreText sets the optical size from the size the font was made at; layout sets it per size instead.
+            var variations = system.Variations.Where(v => v.Tag != "opsz").ToArray();
+            return new SystemFont(system.Path, system.PostScriptName, system.FamilyName, variations, system.IsImmutable);
+        }
+        finally
+        {
+            CFRelease(descriptor);
+        }
+    }
+
+    /// <summary>Whether the file at <paramref name="path"/> is on a volume mounted read-only (false if that cannot be told).</summary>
+    /// <remarks>
+    /// Asks the file system itself: the path alone does not tell, since parts of <c>/System</c> are firmlinks into
+    /// the writable data volume, and CoreFoundation's volume-is-read-only resource key answers false even for the
+    /// sealed system volume.
+    /// </remarks>
+    internal static bool IsOnReadOnlyVolume(string path)
+    {
+        Statvfs info;
+        return statvfs(path, &info) == 0 && (info.Flag & ReadOnlyFlag) != 0;
+    }
+
+    /// <summary>Describes each descriptor in <paramref name="array"/> (a <c>CFArray</c> the caller owned; released here).</summary>
+    private static List<SystemFont> DescribeAll(nint array)
+    {
+        var fonts = new List<SystemFont>();
+        if (array == 0) return fonts;
+        try
+        {
+            var count = CFArrayGetCount(array);
+            for (nint i = 0; i < count; i++)
+            {
+                if (Describe(CFArrayGetValueAtIndex(array, i)) is { } font) fonts.Add(font);
+            }
+        }
+        finally
+        {
+            CFRelease(array);
+        }
+        return fonts;
+    }
+
+    private static SystemFont? Describe(nint descriptor)
+    {
+        var url = CoreText.CTFontDescriptorCopyAttribute(descriptor, CoreText.UrlAttribute);
+        var path = FilePath(url);
+        Release(url);
+        if (path is null) return null;
+        var postScriptName = CopyString(descriptor, CoreText.NameAttribute);
+        if (string.IsNullOrEmpty(postScriptName)) return null;
+        var familyName = CopyString(descriptor, CoreText.FamilyNameAttribute) ?? "";
+        return new SystemFont(path, postScriptName, familyName, Variations(descriptor), IsOnReadOnlyVolume(path));
+    }
+
+    private static string? CopyString(nint descriptor, nint attribute)
+    {
+        var value = CoreText.CTFontDescriptorCopyAttribute(descriptor, attribute);
+        try
+        {
+            return ToManagedString(value);
+        }
+        finally
+        {
+            Release(value);
+        }
+    }
+
+    /// <summary>The descriptor's axis values: a dictionary from tags (as 32-bit numbers) to user-space values.</summary>
+    private static FontVariation[] Variations(nint descriptor)
+    {
+        var dictionary = CoreText.CTFontDescriptorCopyAttribute(descriptor, CoreText.VariationAttribute);
+        if (dictionary == 0) return [];
+        try
+        {
+            var count = (int)CFDictionaryGetCount(dictionary);
+            if (count <= 0) return [];
+            var keys = new nint[count];
+            var values = new nint[count];
+            fixed (nint* k = keys, v = values)
+            {
+                CFDictionaryGetKeysAndValues(dictionary, k, v);
+            }
+            var variations = new List<FontVariation>(count);
+            for (var i = 0; i < count; i++)
+            {
+                if (TryGetInt64(keys[i], out var tag) && tag is > 0 and <= uint.MaxValue && TryGetDouble(values[i], out var value) && double.IsFinite(value))
+                    variations.Add(new FontVariation(TagName((uint)tag), (float)value));
+            }
+            // Dictionary order is arbitrary: sort, so equal instances list equal variations.
+            variations.Sort((a, b) => string.CompareOrdinal(a.Tag, b.Tag));
+            return [.. variations];
+        }
+        finally
+        {
+            CFRelease(dictionary);
+        }
+    }
+
+    private static string TagName(uint tag) =>
+        string.Create(4, tag, static (span, t) =>
+        {
+            for (var i = 0; i < 4; i++) span[i] = (char)((t >> (24 - (8 * i))) & 0xFF);
+        });
+
+    private static void Release(nint obj)
+    {
+        if (obj != 0) CFRelease(obj);
+    }
+
+    [LibraryImport(LibSystem, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int statvfs(string path, Statvfs* info);
+
+    /// <summary><c>struct statvfs</c>, the same on arm64 and x86-64 (64 bytes, flags at offset 48).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Statvfs
+    {
+        public nuint BlockSize;
+        public nuint FragmentSize;
+        public uint Blocks;
+        public uint FreeBlocks;
+        public uint AvailableBlocks;
+        public uint Files;
+        public uint FreeFiles;
+        public uint AvailableFiles;
+        public nuint FileSystemId;
+        public ulong Flag;
+        public nuint MaxNameLength;
+    }
+}

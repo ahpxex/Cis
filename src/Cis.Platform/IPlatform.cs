@@ -44,6 +44,9 @@ public interface IPlatform
     IPlatformView CreateView(ViewOptions options, IViewHandler handler);
 
     IClipboard Clipboard { get; }
+
+    /// <summary>The fonts installed on the system; usable from any thread.</summary>
+    ISystemFonts Fonts { get; }
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

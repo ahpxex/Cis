@@ -248,6 +248,29 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void Fonts_are_the_ones_the_options_list_and_families_match_without_case()
+    {
+        Assert.Empty(new HeadlessPlatform().Fonts.GetFonts());
+        Assert.Null(new HeadlessPlatform().Fonts.GetInterfaceFont());
+
+        var regular = new SystemFont("/fonts/Sans.ttc", "Sans-Regular", "Sans");
+        var bold = new SystemFont("/fonts/Sans.ttc", "Sans-Bold", "Sans", [new FontVariation("wght", 700)]);
+        var serif = new SystemFont("/fonts/Serif.ttf", "Serif", "Serif", isImmutable: true);
+        var listed = new List<SystemFont> { regular, bold, serif };
+        var fonts = new HeadlessPlatform(new HeadlessOptions { Fonts = listed, InterfaceFont = regular }).Fonts;
+        listed.Clear(); // the platform keeps its own snapshot
+
+        Assert.Equal([regular, bold, serif], fonts.GetFonts());
+        Assert.Equal([regular, bold], fonts.GetFamily("sANS"));
+        Assert.Empty(fonts.GetFamily("Sans Serif"));
+        Assert.Same(regular, fonts.GetInterfaceFont());
+        Assert.Equal([new FontVariation("wght", 700)], bold.Variations);
+        Assert.Empty(regular.Variations);
+        Assert.True(serif.IsImmutable);
+        Assert.False(regular.IsImmutable);
+    }
+
+    [Fact]
     public void A_handler_can_refuse_to_close_and_nothing_follows_OnClosed()
     {
         var (platform, view, handler) = Open();
