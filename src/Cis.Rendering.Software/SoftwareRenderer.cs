@@ -133,6 +133,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         _disposed = true;
         _largeMasks.Clear();
         _target = [];
+        _width = _height = 0;
         _clipMasks.Clear();
         _layers.Clear();
     }

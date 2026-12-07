@@ -113,8 +113,10 @@ public class RendererTests
         var scene = Record(_ => { }, Colors.White);
         Assert.Throws<ArgumentOutOfRangeException>(() => r.Render(scene, new Size(4, 4), 0, null));
         Assert.Throws<ArgumentOutOfRangeException>(() => r.Render(scene, new Size(4, 4), float.NaN, null));
+        r.Render(scene, new Size(4, 4), 1, null);
         r.Dispose();
         r.Dispose();
+        Assert.Equal(0, r.Pixels.Length);
         Assert.Throws<ObjectDisposedException>(() => r.Render(scene, new Size(4, 4), 1, null));
     }
 
