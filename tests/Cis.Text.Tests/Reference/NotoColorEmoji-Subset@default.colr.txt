@@ -1,0 +1,265 @@
+# NotoColorEmoji-Subset.ttf COLR at default, from fontTools 4.63.0
+glyph 2 72 64 -256 1216 928
+clip-rect 64 -256 1216 928
+clip-glyph 18
+solid 255 193 7 1
+pop-clip
+clip-glyph 19
+solid 255 143 0 1
+pop-clip
+clip-glyph 20
+solid 255 143 0 1
+pop-clip
+clip-glyph 21
+solid 255 143 0 1
+pop-clip
+clip-glyph 22
+solid 255 253 231 0.44
+pop-clip
+clip-glyph 23
+linear 735 370 456 203 567 649 0 2
+stop 0.0235 143 71 0 1
+stop 1 112 62 45 1
+pop-clip
+clip-glyph 24
+solid 3 169 244 1
+pop-clip
+clip-glyph 25
+solid 244 67 54 1
+pop-clip
+clip-glyph 26
+solid 244 143 177 1
+pop-clip
+clip-glyph 27
+solid 201 43 39 1
+pop-clip
+clip-glyph 28
+solid 255 193 7 1
+pop-clip
+clip-glyph 29
+solid 251 140 0 1
+pop-clip
+clip-glyph 30
+solid 3 169 244 1
+pop-clip
+transform 0.755 0.165 -0.041 0.188 512.466 641.34
+clip-glyph 11
+solid 251 140 0 1
+pop-clip
+pop-transform
+clip-glyph 31
+solid 255 193 7 1
+pop-clip
+transform 0.6751 0.2109 -0.0435 0.1391 749.1781 344.8475
+clip-glyph 11
+solid 251 140 0 1
+pop-clip
+pop-transform
+clip-glyph 32
+solid 244 67 54 1
+pop-clip
+clip-glyph 33
+solid 251 140 0 1
+pop-clip
+transform 0.543 0.55 -0.141 0.139 981.307 -373.068
+clip-glyph 11
+solid 244 143 177 1
+pop-clip
+pop-transform
+transform 0.5585 -0.6386 0.1204 0.1053 663.7709 491.3225
+clip-glyph 11
+solid 244 67 54 1
+pop-clip
+pop-transform
+pop-clip
+glyph 3 11 64 -224 1216 928
+clip-rect 64 -224 1216 928
+transform 11.5942 0 0 2.1862 -3532.6087 -408.7106
+clip-glyph 11
+linear 360 606 360 91 263 606 0 4
+stop 0 186 141 104 1
+stop 0.4488 183 138 103 1
+stop 0.8086 173 130 100 1
+stop 1 164 123 98 1
+pop-clip
+pop-transform
+pop-clip
+glyph 4 43 64 -192 1184 896
+clip-rect 64 -192 1184 896
+transform 1.1053 0 0 1.1053 -68.9163 19.4295
+clip-glyph 40
+radial 638 299 0 638 299 483 0 3
+stop 0.5 253 224 48 1
+stop 0.92 247 192 43 1
+stop 1 244 162 35 1
+pop-clip
+pop-transform
+clip-glyph 46
+solid 235 143 0 1
+pop-clip
+clip-glyph 47
+solid 66 43 13 1
+pop-clip
+transform 0.246 -0.171 0.171 0.246 246.317 460.51
+clip-glyph 47
+solid 137 96 36 1
+pop-clip
+pop-transform
+transform 1 0 0 1 359.625 0
+clip-glyph 47
+solid 66 43 13 1
+pop-clip
+pop-transform
+transform 0.246 -0.171 0.171 0.246 605.942 460.51
+clip-glyph 47
+solid 137 96 36 1
+pop-clip
+pop-transform
+clip-glyph 48
+solid 66 43 13 1
+pop-clip
+clip-glyph 49
+solid 237 119 112 1
+pop-clip
+clip-glyph 50
+solid 255 255 255 1
+pop-clip
+clip-glyph 51
+solid 66 43 13 1
+pop-clip
+pop-clip
+glyph 5 19 0 -192 1280 896
+clip-rect 0 -192 1280 896
+clip-glyph 60
+solid 244 67 54 1
+pop-clip
+clip-glyph 42
+solid 204 51 51 1
+pop-clip
+clip-glyph 61
+solid 204 51 51 1
+pop-clip
+transform 1 0 0 1 0.375 0
+clip-glyph 41
+solid 255 138 128 1
+pop-clip
+pop-transform
+clip-glyph 43
+solid 255 138 128 1
+pop-clip
+pop-clip
+glyph 6 20 160 -224 1152 928
+clip-rect 160 -224 1152 928
+clip-glyph 34
+solid 186 141 104 1
+pop-clip
+clip-glyph 35
+solid 154 102 72 1
+pop-clip
+clip-glyph 36
+solid 154 102 72 1
+pop-clip
+clip-glyph 37
+solid 154 102 72 1
+pop-clip
+clip-glyph 38
+solid 98 57 43 1
+pop-clip
+clip-glyph 39
+solid 98 57 43 1
+pop-clip
+pop-clip
+glyph 7 20 160 -224 1152 928
+clip-rect 160 -224 1152 928
+clip-glyph 34
+solid 255 202 40 1
+pop-clip
+clip-glyph 35
+solid 250 167 0 1
+pop-clip
+clip-glyph 36
+solid 250 167 0 1
+pop-clip
+clip-glyph 37
+solid 250 167 0 1
+pop-clip
+clip-glyph 38
+solid 181 94 25 1
+pop-clip
+clip-glyph 39
+solid 181 94 25 1
+pop-clip
+pop-clip
+glyph 8 20 32 -224 1152 960
+clip-rect 32 -224 1152 960
+clip-glyph 12
+solid 255 81 23 1
+pop-clip
+clip-glyph 13
+solid 255 142 0 1
+pop-clip
+clip-glyph 14
+solid 249 216 30 1
+pop-clip
+clip-glyph 15
+solid 151 204 55 1
+pop-clip
+clip-glyph 16
+solid 0 192 233 1
+pop-clip
+clip-glyph 17
+solid 129 119 250 1
+pop-clip
+pop-clip
+glyph 9 24 160 -224 1088 928
+clip-rect 160 -224 1088 928
+clip-glyph 44
+transform -0.6095 0.0026 0.0043 1 0 0
+radial -1020 -213 0 -1020 -213 1086 0 3
+stop 0.3144 255 152 0 1
+stop 0.6616 255 109 0 1
+stop 0.9715 244 67 54 1
+pop-transform
+pop-clip
+clip-glyph 45
+transform -0.0101 -1 -0.7525 0.0076 0 0
+radial -450 -868 0 -450 -868 692 0 9
+stop 0.2141 255 241 118 1
+stop 0.3275 255 242 125 1
+stop 0.4868 255 244 143 1
+stop 0.6722 255 247 173 1
+stop 0.7931 255 249 196 1
+stop 0.8221 255 248 189 0.804
+stop 0.8627 255 246 171 0.529
+stop 0.9101 255 243 141 0.2088
+stop 0.9409 255 241 118 0
+pop-transform
+pop-clip
+pop-clip
+glyph 10 26 64 -192 1216 896
+clip-rect 64 -192 1216 896
+clip-glyph 52
+solid 253 216 53 1
+pop-clip
+clip-glyph 53
+solid 255 238 88 1
+pop-clip
+clip-glyph 54
+solid 244 180 0 1
+pop-clip
+clip-glyph 55
+solid 253 216 53 1
+pop-clip
+clip-glyph 56
+solid 255 238 88 1
+pop-clip
+clip-glyph 57
+solid 244 180 0 1
+pop-clip
+clip-glyph 58
+solid 244 180 0 1
+pop-clip
+clip-glyph 59
+solid 244 180 0 1
+pop-clip
+pop-clip

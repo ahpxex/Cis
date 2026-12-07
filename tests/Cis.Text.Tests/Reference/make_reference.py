@@ -12,6 +12,7 @@ to megabytes; `gzcat` shows it.
 """
 
 import gzip
+import math
 import os
 import sys
 
@@ -230,6 +231,230 @@ def write_phantom_advances(font_name, location):
     print(f"{path}: {len(order)} advances")
 
 
+# Color glyphs: every COLR base glyph's paint operations, written the way Cis.Text emits them to a sink (see
+# ColorReferenceTests). fontTools decodes the tables; the walk below follows the COLR rendering algorithm.
+COLR_CASES = {
+    "NotoColorEmoji-Subset.ttf": [{}],
+    "colr.ttf": [{}],
+    "colr-variable.ttf": [{}, {"wght": 900}, {"wght": 100}, {"wght": 650}, {"wght": 250}],
+    "colr-variable-nomap.ttf": [{}, {"wght": 650}, {"wght": 250}],
+}
+
+NO_VARIATION = 0xFFFFFFFF
+
+
+class ColrWriter:
+    def __init__(self, font, glyph_set):
+        self.font = font
+        self.colr = font["COLR"].table
+        self.palette = font["CPAL"].palettes[0] if "CPAL" in font else []
+        self.lines = []
+        self.ops = []
+        self.instancer = None
+        store = getattr(self.colr, "VarStore", None)
+        if store is not None and glyph_set.location:
+            self.instancer = VarStoreInstancer(store, font["fvar"].axes, glyph_set.location)
+        index_map = getattr(self.colr, "VarIndexMap", None)
+        self.index_map = index_map.mapping if index_map is not None else None
+        clips = getattr(self.colr, "ClipList", None)
+        self.clips = clips.clips if clips is not None else {}
+        self.roots = {}
+        if getattr(self.colr, "BaseGlyphList", None) is not None:
+            self.roots = {r.BaseGlyph: r.Paint for r in self.colr.BaseGlyphList.BaseGlyphPaintRecord}
+        self.layers = self.colr.LayerList.Paint if getattr(self.colr, "LayerList", None) is not None else []
+
+    def delta(self, base, index):
+        if self.instancer is None or base is None or base == NO_VARIATION:
+            return 0
+        item = base + index
+        if self.index_map is not None:
+            item = self.index_map[min(item, len(self.index_map) - 1)]
+        return self.instancer[item]
+
+    def emit(self, *parts):
+        self.lines.append(" ".join(p if isinstance(p, str) else number(p) for p in parts))
+        self.ops.append(parts)
+
+    def color(self, index, alpha):
+        alpha = min(max(alpha, 0.0), 1.0)
+        if index == 0xFFFF:
+            return f"fg {number(alpha)}"
+        c = self.palette[index]
+        return f"{c.red} {c.green} {c.blue} {number(c.alpha / 255 * alpha)}"
+
+    def base_glyph(self, name):
+        clip = self.clips.get(name)
+        if clip is not None:
+            b = getattr(clip, "VarIndexBase", None)
+            self.emit("clip-rect", clip.xMin + self.delta(b, 0), clip.yMin + self.delta(b, 1),
+                      clip.xMax + self.delta(b, 2), clip.yMax + self.delta(b, 3))
+        self.paint(self.roots[name])
+        if clip is not None:
+            self.emit("pop-clip")
+
+    def stops(self, line, variable):
+        result = []
+        for stop in line.ColorStop:
+            b = getattr(stop, "VarIndexBase", None) if variable else None
+            offset = stop.StopOffset + self.delta(b, 0) / 16384
+            alpha = stop.Alpha + self.delta(b, 1) / 16384
+            result.append(f"stop {number(offset)} {self.color(stop.PaletteIndex, alpha)}")
+        extend = line.Extend if line.Extend in (0, 1, 2) else 0
+        return int(extend), result
+
+    def paint(self, p):
+        f = p.Format
+        b = getattr(p, "VarIndexBase", None)
+        d = lambda i: self.delta(b, i)
+        if f == 1:
+            for layer in self.layers[p.FirstLayerIndex:p.FirstLayerIndex + p.NumLayers]:
+                self.paint(layer)
+        elif f in (2, 3):
+            self.emit("solid", self.color(p.PaletteIndex, p.Alpha + d(0) / 16384))
+        elif f in (4, 5, 6, 7, 8, 9):
+            extend, stops = self.stops(p.ColorLine, f % 2 == 1)
+            if f in (4, 5):
+                self.emit("linear", p.x0 + d(0), p.y0 + d(1), p.x1 + d(2), p.y1 + d(3), p.x2 + d(4), p.y2 + d(5), str(extend), str(len(stops)))
+            elif f in (6, 7):
+                self.emit("radial", p.x0 + d(0), p.y0 + d(1), p.r0 + d(2), p.x1 + d(3), p.y1 + d(4), p.r1 + d(5), str(extend), str(len(stops)))
+            else:
+                # fontTools gives the biased angles in degrees; deltas are in F2Dot14 units of 180 degrees.
+                self.emit("sweep", p.centerX + d(0), p.centerY + d(1), p.startAngle + d(2) / 16384 * 180,
+                          p.endAngle + d(3) / 16384 * 180, str(extend), str(len(stops)))
+            self.lines.extend(stops)
+        elif f == 10:
+            self.emit("clip-glyph", str(self.font.getGlyphID(p.Glyph)))
+            self.paint(p.Paint)
+            self.emit("pop-clip")
+        elif f == 11:
+            self.base_glyph(p.Glyph)
+        elif 12 <= f <= 31:
+            self.emit("transform", *self.matrix(p, d))
+            self.paint(p.Paint)
+            self.emit("pop-transform")
+        elif f == 32:
+            self.emit("layer")
+            self.paint(p.BackdropPaint)
+            self.emit("layer")
+            self.paint(p.SourcePaint)
+            self.emit("pop-layer", str(int(p.CompositeMode)))
+            self.emit("pop-layer", "3")
+
+    def matrix(self, p, d):
+        """The transform as (xx, yx, xy, yy, dx, dy), mapping x' = xx x + xy y + dx, y' = yx x + yy y + dy."""
+        f = p.Format
+        if f in (12, 13):
+            t = p.Transform
+            tb = getattr(t, "VarIndexBase", None) if f == 13 else None
+            dt = lambda i: self.delta(tb, i) / 65536
+            return (t.xx + dt(0), t.yx + dt(1), t.xy + dt(2), t.yy + dt(3), t.dx + dt(4), t.dy + dt(5))
+        if f in (14, 15):
+            return (1, 0, 0, 1, p.dx + d(0), p.dy + d(1))
+        if 16 <= f <= 19:
+            m = (p.scaleX + d(0) / 16384, 0, 0, p.scaleY + d(1) / 16384, 0, 0)
+            return around(m, p, d, 2) if f >= 18 else m
+        if 20 <= f <= 23:
+            s = p.scale + d(0) / 16384
+            return around((s, 0, 0, s, 0, 0), p, d, 1) if f >= 22 else (s, 0, 0, s, 0, 0)
+        if 24 <= f <= 27:
+            a = math.radians(p.angle + d(0) / 16384 * 180)
+            m = (math.cos(a), math.sin(a), -math.sin(a), math.cos(a), 0, 0)
+            return around(m, p, d, 1) if f >= 26 else m
+        x = math.radians(p.xSkewAngle + d(0) / 16384 * 180)
+        y = math.radians(p.ySkewAngle + d(1) / 16384 * 180)
+        m = (1, math.tan(y), -math.tan(x), 1, 0, 0)
+        return around(m, p, d, 2) if f >= 30 else m
+
+
+def compose(first, second):
+    """The affine transform applying `first`, then `second`."""
+    a, b, c, d, e, f = first
+    A, B, C, D, E, F = second
+    return (A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F)
+
+
+def around(m, p, d, index):
+    cx, cy = p.centerX + d(index), p.centerY + d(index + 1)
+    return compose(compose((1, 0, 0, 1, -cx, -cy), m), (1, 0, 0, 1, cx, cy))
+
+
+def transform_point(m, x, y):
+    return (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+
+
+def intersect(a, b):
+    if a is None:
+        return b
+    return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
+
+
+def measure(ops, glyph_set, font):
+    """The bounds of what a color glyph's paint can touch: each fill covers its clip (the clip glyphs' transformed
+    control points, and transformed clip rectangles). Fills with no clip are unbounded and contribute nothing."""
+    order = font.getGlyphOrder()
+    transforms, clips, result = [(1, 0, 0, 1, 0, 0)], [None], None
+    for op in ops:
+        kind = op[0]
+        if kind == "transform":
+            transforms.append(compose(tuple(op[1:]), transforms[-1]))
+        elif kind == "pop-transform":
+            transforms.pop()
+        elif kind in ("clip-rect", "clip-glyph"):
+            if kind == "clip-rect":
+                x0, y0, x1, y1 = op[1:]
+                points = [transform_point(transforms[-1], x, y) for x in (x0, x1) for y in (y0, y1)] if x1 > x0 and y1 > y0 else []
+            else:
+                pen = ControlBoundsPen(glyph_set)
+                glyph_set[order[int(op[1])]].draw(TransformPen(pen, transforms[-1]))
+                b = pen.bounds
+                points = [(b[0], b[1]), (b[2], b[3])] if b is not None else []
+            box = (min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)) if points else (0, 0, 0, 0)
+            clips.append(intersect(clips[-1], box))
+        elif kind == "pop-clip":
+            clips.pop()
+        elif kind in ("solid", "linear", "radial", "sweep"):
+            c = clips[-1]
+            if c is not None and c[2] > c[0] and c[3] > c[1]:
+                result = c if result is None else (min(result[0], c[0]), min(result[1], c[1]), max(result[2], c[2]), max(result[3], c[3]))
+    return result
+
+
+def write_colr(font_name, location):
+    font = TTFont(font_path(font_name))
+    glyph_set = font.getGlyphSet(location=location or None, normalized=False)
+    writer = ColrWriter(font, glyph_set)
+    lines = [f"# {font_name} COLR at {location_name(location)}, from fontTools {__import__('fontTools').version}"]
+    v0 = {}
+    if getattr(writer.colr, "BaseGlyphRecordArray", None) is not None:
+        layers = writer.colr.LayerRecordArray.LayerRecord
+        for record in writer.colr.BaseGlyphRecordArray.BaseGlyphRecord:
+            v0[record.BaseGlyph] = layers[record.FirstLayerIndex:record.FirstLayerIndex + record.NumLayers]
+    names = sorted(set(v0) | set(writer.roots), key=font.getGlyphID)
+    for name in names:
+        writer.lines, writer.ops = [], []
+        if name in writer.roots:
+            writer.base_glyph(name)
+        else:
+            for layer in v0[name]:
+                writer.emit("clip-glyph", str(font.getGlyphID(layer.LayerGlyph)))
+                writer.emit("solid", writer.color(layer.PaletteIndex, 1.0))
+                writer.emit("pop-clip")
+        # A glyph with a clip box is bounded by it; any other by what its paint can touch.
+        if name in writer.roots and name in writer.clips:
+            box = writer.ops[0][1:]
+            bounds = tuple(box) if box[2] > box[0] and box[3] > box[1] else None
+        else:
+            bounds = measure(writer.ops, glyph_set, font)
+        bounds_text = " ".join(number(v) for v in bounds) if bounds is not None else "empty"
+        lines.append(f"glyph {font.getGlyphID(name)} {len(writer.lines)} {bounds_text}")
+        lines += writer.lines
+    base = os.path.splitext(font_name)[0]
+    path = os.path.join(HERE, f"{base}@{location_name(location)}.colr.txt")
+    with open(path, "w", encoding="utf-8", newline="\n") as file:
+        file.write("\n".join(lines) + "\n")
+    print(f"{path}: {len(names)} color glyphs")
+
+
 def main():
     for font_name, locations in CASES.items():
         for location in locations:
@@ -237,6 +462,9 @@ def main():
     for font_name, locations in PHANTOM_CASES.items():
         for location in locations:
             write_phantom_advances(font_name, location)
+    for font_name, locations in COLR_CASES.items():
+        for location in locations:
+            write_colr(font_name, location)
     return 0
 
 

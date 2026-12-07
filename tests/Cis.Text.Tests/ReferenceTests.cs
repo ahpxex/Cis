@@ -161,12 +161,15 @@ public sealed class ReferenceTests
     private static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
     /// <summary>Opens the font a reference file describes, at the location its name gives.</summary>
-    private static (FontFace Face, FontVariation[] Variations) Open(string file, bool removeHvar)
+    internal static (FontFace Face, FontVariation[] Variations) Open(string file, bool removeHvar)
     {
-        var name = file[..file.LastIndexOf(file.EndsWith(".no-hvar.txt", StringComparison.Ordinal) ? ".no-hvar.txt" : ".txt.gz", StringComparison.Ordinal)];
-        var at = name.IndexOf('@', StringComparison.Ordinal);
-        var fontBase = name[..at];
-        var location = name[(at + 1)..];
+        // "<font>@<location>" and then the kind of data: .txt.gz, .no-hvar.txt or .colr.txt. Locations hold decimal
+        // numbers, so the location ends at the first dot that is not between two digits.
+        var at = file.IndexOf('@', StringComparison.Ordinal);
+        var end = at + 1;
+        while (file[end] != '.' || (char.IsAsciiDigit(file[end - 1]) && char.IsAsciiDigit(file[end + 1]))) end++;
+        var fontBase = file[..at];
+        var location = file[(at + 1)..end];
         var path = new[] { TestFonts.Directory, SyntheticTests.Directory }
             .SelectMany(d => System.IO.Directory.GetFiles(d, fontBase + ".*"))
             .Single(p => p.EndsWith(".ttf", StringComparison.Ordinal) || p.EndsWith(".otf", StringComparison.Ordinal));

@@ -23,6 +23,8 @@ public sealed class Typeface : IGlyphTypeface
     private readonly float[]? _hvarScalars;
     /// <summary>The CFF2 store's region scalars at this instance, or empty.</summary>
     private readonly float[] _cffScalars = [];
+    /// <summary>The COLR store's region scalars at this instance, or empty.</summary>
+    private readonly float[] _colrScalars = [];
     private readonly GlyphPage?[] _pages;
 
     /// <summary>Creates the instance at <paramref name="variations"/> (user-space axis values; unset axes keep their default).</summary>
@@ -37,6 +39,7 @@ public sealed class Typeface : IGlyphTypeface
         _coordinates = Array.TrueForAll(coordinates, c => c == 0) ? [] : coordinates;
         if (_coordinates.Length > 0 && face.Hvar is { } hvar) _hvarScalars = hvar.Store.RegionScalars(_coordinates);
         if (_coordinates.Length > 0 && face.Cff?.Store is { } cffStore) _cffScalars = cffStore.RegionScalars(_coordinates);
+        if (_coordinates.Length > 0 && face.Colr?.Store is { } colrStore) _colrScalars = colrStore.RegionScalars(_coordinates);
         Metrics = DeriveMissing(VaryMetrics(face, _coordinates));
     }
 
@@ -98,19 +101,22 @@ public sealed class Typeface : IGlyphTypeface
         }
     }
 
-    /// <summary>Whether the glyph has a color form; this reader does not read color glyph tables yet.</summary>
-    public bool IsColorGlyph(ushort glyphId) => false;
+    /// <summary>Whether the glyph has a COLR color form, which renderers draw instead of its outline.</summary>
+    public bool IsColorGlyph(ushort glyphId) => Face.Colr?.IsColorGlyph(glyphId) == true;
 
-    /// <summary>Writes the glyph's color form; this reader does not read color glyph tables yet.</summary>
+    /// <summary>Writes the glyph's color form, in palette 0 at this instance; false when it has none.</summary>
     public bool TryGetColorGlyph(ushort glyphId, IColorGlyphSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
-        return false;
+        if (!IsColorGlyph(glyphId)) return false;
+        Face.Colr!.Emit(glyphId, sink, new ColorInstance(0, _colrScalars));
+        return true;
     }
 
+    /// <summary>The bounds of what the glyph draws: its color form for a color glyph, else its outline.</summary>
     public Rect GetGlyphBounds(ushort glyphId)
     {
-        if (glyphId >= Face.GlyphCount || !Face.HasOutlines) return Rect.Empty;
+        if (glyphId >= Face.GlyphCount) return Rect.Empty;
         ref var entry = ref Entry(glyphId);
         if ((Volatile.Read(ref entry.Flags) & BoundsKnown) == 0) Resolve(glyphId, ref entry);
         return entry.Bounds;
@@ -157,6 +163,7 @@ public sealed class Typeface : IGlyphTypeface
             {
                 (advance, bounds) = (float.NaN, Rect.Empty);
             }
+            if (IsColorGlyph(glyphId)) bounds = ColorBounds(glyphId);
             entry.Bounds = bounds;
             entry.Advance = Sane(advance) ? MathF.Max(0, advance) : Face.HorizontalMetrics.Advance(glyphId);
             Interlocked.Or(ref entry.Flags, BoundsKnown | AdvanceKnown);
@@ -165,6 +172,19 @@ public sealed class Typeface : IGlyphTypeface
         {
             points.Return();
         }
+    }
+
+    /// <summary>
+    /// A color glyph's clip box at this instance, or else the bounds of what its paints can touch, within the range
+    /// glyph coordinates may take. Transforms nest, so a malformed glyph's paints can reach any magnitude, or none
+    /// that is finite; what lies beyond the range is cut off, and bounds that are not finite are empty.
+    /// </summary>
+    private Rect ColorBounds(ushort glyphId)
+    {
+        if (!Face.Colr!.TryGetClipBox(glyphId, new ColorInstance(0, _colrScalars), out var bounds)) bounds = new ColorGlyphBounds().Measure(this, glyphId);
+        if (bounds.IsEmpty || !(float.IsFinite(bounds.Left) && float.IsFinite(bounds.Top) && float.IsFinite(bounds.Right) && float.IsFinite(bounds.Bottom))) return Rect.Empty;
+        const float Max = GlyphPoints.MaxCoordinate;
+        return bounds.Intersect(Rect.FromLTRB(-Max, -Max, Max, Max));
     }
 
     /// <summary>Whether a varied value is usable: finite and within the range glyph coordinates may take.</summary>

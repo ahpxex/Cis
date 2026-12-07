@@ -109,6 +109,11 @@ public sealed class FontFace
             if (_tables.TryGetValue(Tags.Make("HVAR"), out var hvar)) Hvar = new HorizontalVariations(hvar, Variations.AxisCount);
             if (_tables.TryGetValue(Tags.Make("MVAR"), out var mvar)) Mvar = new MetricVariations(mvar, Variations.AxisCount);
         }
+        if (_tables.TryGetValue(Tags.Make("COLR"), out var colr))
+        {
+            var palettes = _tables.TryGetValue(Tags.Make("CPAL"), out var cpal) ? new ColorPalettes(cpal) : null;
+            Colr = new ColorGlyphs(colr, GlyphCount, palettes, Variations?.AxisCount ?? 0);
+        }
         _default = new Lazy<Typeface>(() => new Typeface(this));
     }
 
@@ -167,6 +172,9 @@ public sealed class FontFace
     internal MetricVariations? Mvar { get; }
 
     internal HorizontalMetrics HorizontalMetrics => _hmtx;
+
+    /// <summary>The COLR color glyphs (with their CPAL palettes), or null.</summary>
+    internal ColorGlyphs? Colr { get; }
 
     /// <summary>
     /// Maps a Unicode code point to its glyph. Returns false (and glyph 0) when the face has no glyph for it.

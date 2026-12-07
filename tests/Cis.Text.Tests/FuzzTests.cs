@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Numerics;
 using Cis.Graphics;
+using Cis.Graphics.Rasterization;
 using Cis.Rendering.Software;
 using Cis.Testing;
 
@@ -127,6 +129,7 @@ public sealed class FuzzTests
                 var m = typeface.Metrics;
                 Sane("metrics", m.Ascent, m.Descent, m.LineGap, m.CapHeight, m.XHeight, m.UnderlinePosition, m.UnderlineThickness, m.StrikeoutPosition, m.StrikeoutThickness);
                 var sink = new CheckingSink();
+                var colorRasterizer = new ColorGlyphRasterizer();
                 for (var g = 0; g <= face.GlyphCount; g++)
                 {
                     var glyph = (ushort)Math.Min(g, ushort.MaxValue);
@@ -136,6 +139,7 @@ public sealed class FuzzTests
                     Sane("advance", advance);
                     if (advance < 0) throw new InvalidOperationException($"Glyph {glyph} has a negative advance {advance}.");
                     typeface.TryGetGlyphOutline(glyph, sink);
+                    if (typeface.IsColorGlyph(glyph)) RenderColor(colorRasterizer, typeface, glyph);
                 }
                 // Asking again reads the caches the first pass filled.
                 for (var g = 0; g < face.GlyphCount; g++) _ = typeface.GetGlyphBounds((ushort)g);
@@ -175,6 +179,16 @@ public sealed class FuzzTests
             }
         }, Colors.White);
         renderer.Render(scene, new Size(200, 200), 1, null);
+    }
+
+    /// <summary>Paints a color glyph into a small bitmap, as the renderers' glyph caches will.</summary>
+    private static void RenderColor(ColorGlyphRasterizer rasterizer, Typeface typeface, ushort glyph)
+    {
+        const int Size = 24;
+        var pixels = new byte[Size * Size * 4];
+        var scale = Size / (float)typeface.Face.UnitsPerEm;
+        var toPixels = new Matrix3x2(scale, 0, 0, -scale, 0, Size * 0.8f);
+        rasterizer.Render(typeface, glyph, toPixels, Colors.Black, pixels, Size, Size, Size * 4, out _);
     }
 
     private static IEnumerable<Typeface> Instances(FontFace face)

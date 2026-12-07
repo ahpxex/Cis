@@ -19,6 +19,12 @@ Valid fonts (checked against fontTools through the reference data):
   gvar-long.ttf         gvar deltas too large for 16 bits
   names-legacy.ttf      names only in Macintosh Roman and Unicode-platform records
   collection.ttc        two faces sharing tables
+  colr.ttf              COLR version 0 layers next to every static version 1 paint: layer lists (shared between
+                        glyphs), solid fills, linear, radial and sweep gradients in each extend mode, every transform,
+                        all 28 composite modes, color glyphs drawn from others, foreground colors, clip boxes
+  colr-variable.ttf     every variable version 1 paint and a variable clip box, through a DeltaSetIndexMap that
+                        stores the deltas out of order
+  colr-variable-nomap.ttf the same deltas in order, with no map: the paints' indices name the deltas directly
 Fonts whose expected results the tests state themselves (fontTools cannot draw or map them):
   cff-arithmetic.otf    the Type 2 arithmetic and storage operators, random, and glyphs using reserved operators
   cff-fontmatrix.otf    a font matrix other than 1/unitsPerEm
@@ -31,6 +37,10 @@ Malformed fonts, each aimed at one of the reader's limits:
   too-many-axes.ttf     129 variation axes
   fdselect-unknown.otf  an FDSelect in a format that does not exist
   cff2-no-fdselect.otf  a CFF2 font with several font dicts and no FDSelect
+  colr-malformed.ttf    color glyphs that are malformed one way each (cycles, nesting too deep, paint graphs that
+                        fan out past the visit budget, palette indices, offsets and glyph IDs out of range, an
+                        unusable clip box) next to ones at the limits that draw, and paints with formats, composite
+                        modes and extend modes that do not exist yet, which draw what COLR says they draw
 """
 
 import os
@@ -560,6 +570,328 @@ def write_too_many_axes():
     font.save(os.path.join(HERE, "too-many-axes.ttf"))
 
 
+# ---- COLR ----------------------------------------------------------------------------------------------------
+
+# Palette 0, then palette 1 with the same entries in other colors. Entry 3 is translucent.
+COLR_PALETTES = [
+    [(0.9, 0.1, 0.1, 1.0), (0.1, 0.7, 0.2, 1.0), (0.1, 0.3, 0.9, 1.0), (1.0, 0.8, 0.0, 0.5)],
+    [(0.2, 0.2, 0.2, 1.0), (0.5, 0.5, 0.5, 1.0), (0.8, 0.8, 0.8, 1.0), (0.0, 0.0, 0.0, 0.25)],
+]
+FOREGROUND = 0xFFFF
+
+
+def triangle():
+    pen = TTGlyphPen(None)
+    pen.moveTo((100, 0))
+    pen.lineTo((500, 0))
+    pen.lineTo((300, 600))
+    pen.closePath()
+    return pen.glyph()
+
+
+def colr_font(path, family, color_glyphs, clip_boxes=None, variable=None):
+    """A font of three outlines (square, blob, triangle) and the given color glyphs, each drawn from them.
+
+    variable is None for a static font, else (VarStore, DeltaSetIndexMap or None) for a font with a weight axis.
+    """
+    glyphs = {".notdef": Glyph(), "square": square(100, 0, 500), "blob": blob(), "triangle": triangle()}
+    for name in color_glyphs:
+        glyphs[name] = Glyph()
+    order = list(glyphs)
+    fb = FontBuilder(1000, isTTF=True)
+    fb.setupGlyphOrder(order)
+    fb.setupCharacterMap({0x41 + i: name for i, name in enumerate(order[1:])})
+    fb.setupGlyf(glyphs)
+    glyf = fb.font["glyf"]
+    fb.setupHorizontalMetrics({n: (600, getattr(glyf[n], "xMin", 0)) for n in order})
+    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    fb.setupNameTable({"familyName": family, "styleName": "Regular"})
+    fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    fb.setupPost()
+    fb.setupCPAL(COLR_PALETTES)
+    if variable is None:
+        fb.setupCOLR(color_glyphs, clipBoxes=clip_boxes, allowLayerReuse=True)
+    else:
+        weight_axis(fb.font)
+        store, index_map = variable
+        fb.setupCOLR(color_glyphs, version=1, varStore=store, varIndexMap=index_map, clipBoxes=clip_boxes)
+    fb.save(path)
+
+
+def glyph(name, paint):
+    return {"Format": otTables.PaintFormat.PaintGlyph, "Glyph": name, "Paint": paint}
+
+
+def layers(*paints):
+    return {"Format": otTables.PaintFormat.PaintColrLayers, "Layers": list(paints)}
+
+
+def solid(index, alpha=1.0):
+    return {"Format": otTables.PaintFormat.PaintSolid, "PaletteIndex": index, "Alpha": alpha}
+
+
+def color_line(extend, *stops):
+    return {"Extend": extend, "ColorStop": [{"StopOffset": o, "PaletteIndex": i, "Alpha": a} for o, i, a in stops]}
+
+
+# Stops out of order, outside 0..1, one with the foreground, and two at one offset.
+STOPS = [(0.8, 2, 1.0), (0.0, 0, 1.0), (0.4, FOREGROUND, 0.75), (0.4, 1, 1.0), (1.2, 3, 1.0)]
+
+
+def write_colr():
+    F = otTables.PaintFormat
+    linear = lambda extend: glyph("square", {
+        "Format": F.PaintLinearGradient, "ColorLine": color_line(extend, *STOPS),
+        "x0": 100, "y0": 100, "x1": 500, "y1": 300, "x2": 200, "y2": 500})
+    radial = lambda extend: glyph("blob", {
+        "Format": F.PaintRadialGradient, "ColorLine": color_line(extend, *STOPS),
+        "x0": 250, "y0": 200, "r0": 20, "x1": 350, "y1": 250, "r1": 200})
+    sweep = lambda extend: glyph("square", {
+        "Format": F.PaintSweepGradient, "ColorLine": color_line(extend, *STOPS),
+        "centerX": 350, "centerY": 250, "startAngle": 30, "endAngle": 270})
+    inner = glyph("triangle", solid(1))
+    transforms = {
+        "transform": {"Format": F.PaintTransform, "Paint": inner,
+                      "Transform": {"xx": 0.5, "yx": 0.25, "xy": -0.125, "yy": 1.5, "dx": 30, "dy": -40}},
+        "translate": {"Format": F.PaintTranslate, "Paint": inner, "dx": 120, "dy": -80},
+        "scale": {"Format": F.PaintScale, "Paint": inner, "scaleX": 0.5, "scaleY": -1.25},
+        "scale_center": {"Format": F.PaintScaleAroundCenter, "Paint": inner, "scaleX": 1.5, "scaleY": 0.75, "centerX": 300, "centerY": 200},
+        "scale_uniform": {"Format": F.PaintScaleUniform, "Paint": inner, "scale": 0.625},
+        "scale_uniform_center": {"Format": F.PaintScaleUniformAroundCenter, "Paint": inner, "scale": 1.75, "centerX": 300, "centerY": 200},
+        "rotate": {"Format": F.PaintRotate, "Paint": inner, "angle": 30},
+        "rotate_center": {"Format": F.PaintRotateAroundCenter, "Paint": inner, "angle": -135, "centerX": 300, "centerY": 200},
+        "skew": {"Format": F.PaintSkew, "Paint": inner, "xSkewAngle": 20, "ySkewAngle": -10},
+        "skew_center": {"Format": F.PaintSkewAroundCenter, "Paint": inner, "xSkewAngle": -30, "ySkewAngle": 15, "centerX": 300, "centerY": 200},
+    }
+    shared = [glyph("square", solid(0)), glyph("blob", solid(3, 0.5))]
+    composites = [
+        {"Format": F.PaintComposite, "CompositeMode": mode,
+         "SourcePaint": glyph("blob", solid(mode % 4, 0.75)), "BackdropPaint": glyph("square", solid((mode + 1) % 4))}
+        for mode in range(28)
+    ]
+    color_glyphs = {
+        # Version 0: layers of outlines, one in the foreground color.
+        "v0": [("square", 0), ("blob", 3), ("triangle", FOREGROUND)],
+        "v0_single": [("triangle", 2)],
+        "v0_last": [("blob", 1), ("square", 2)],
+        "solid": glyph("square", solid(2, 0.5)),
+        "foreground": glyph("blob", solid(FOREGROUND, 0.6)),
+        "linear_pad": linear(0), "linear_repeat": linear(1), "linear_reflect": linear(2),
+        "radial_pad": radial(0), "radial_repeat": radial(1), "radial_reflect": radial(2),
+        "sweep_pad": sweep(0), "sweep_repeat": sweep(1), "sweep_reflect": sweep(2),
+        # Two glyphs whose layer lists share their first two layers.
+        "layers": layers(*shared, glyph("triangle", solid(2))),
+        "layers_shared": layers(*shared, glyph("triangle", solid(1))),
+        "composites": layers(*composites),
+        # A color glyph drawn from another, moved; and one drawing a glyph clipped by another glyph's outline.
+        "colr_glyph": {"Format": F.PaintTranslate, "dx": 50, "dy": 25, "Paint": {"Format": F.PaintColrGlyph, "Glyph": "solid"}},
+        "nested_clip": glyph("triangle", glyph("blob", solid(0))),
+    }
+    for name, paint in transforms.items():
+        color_glyphs[name] = paint
+    clip_boxes = {"solid": (100, 0, 600, 500), "radial_reflect": (0, -100, 700, 600), "colr_glyph": (0, 0, 650, 550)}
+    colr_font(os.path.join(HERE, "colr.ttf"), "Cis COLR", color_glyphs, clip_boxes)
+
+
+class DeltaSets:
+    """Hands out delta-set indices for variable paints, each set holding deltas for the heavy and light regions."""
+
+    def __init__(self):
+        self.sets = []
+
+    def base(self, *deltas):
+        """Allocates one delta set per field, each given as (heavy, light); returns the first set's index."""
+        first = len(self.sets)
+        self.sets.extend(deltas)
+        return first
+
+    def build(self, mapped):
+        """The store, and a map when mapped: then the store holds the sets in reverse and the map undoes it."""
+        from fontTools.varLib.builder import buildDeltaSetIndexMap, buildVarData, buildVarRegionList, buildVarStore
+        regions = buildVarRegionList([{"wght": (0, 1, 1)}, {"wght": (-1, -1, 0)}], ["wght"])
+        count = len(self.sets)
+        items = [list(d) for d in (reversed(self.sets) if mapped else self.sets)]
+        store = buildVarStore(regions, [buildVarData([0, 1], items, optimize=False)])
+        index_map = buildDeltaSetIndexMap([count - 1 - i for i in range(count)]) if mapped else None
+        return store, index_map
+
+
+def write_colr_variable():
+    F = otTables.PaintFormat
+    for mapped, file_name in ((True, "colr-variable.ttf"), (False, "colr-variable-nomap.ttf")):
+        d = DeltaSets()
+        # F2Dot14 fields (alpha, offsets, scales, angles) take deltas in 1/16384; coordinates in font units; the
+        # affine matrix in 16.16 fixed point.
+        var_solid = lambda index, alpha: {"Format": F.PaintVarSolid, "PaletteIndex": index, "Alpha": alpha,
+                                          "VarIndexBase": d.base((-4096, 2048))}
+
+        def var_line(extend):
+            return {"Extend": extend, "ColorStop": [
+                {"StopOffset": o, "PaletteIndex": i, "Alpha": a, "VarIndexBase": d.base((1638, -819), (-2048, 0))}
+                for o, i, a in STOPS]}
+
+        def inner():
+            return glyph("triangle", var_solid(1, 0.75))
+
+        color_glyphs = {
+            "var_solid": glyph("square", var_solid(2, 0.5)),
+            "var_linear": glyph("square", {
+                "Format": F.PaintVarLinearGradient, "ColorLine": var_line(1),
+                "x0": 100, "y0": 100, "x1": 500, "y1": 300, "x2": 200, "y2": 500,
+                "VarIndexBase": d.base((40, -20), (0, 10), (-30, 0), (25, 25), (0, -15), (60, 5))}),
+            "var_radial": glyph("blob", {
+                "Format": F.PaintVarRadialGradient, "ColorLine": var_line(2),
+                "x0": 250, "y0": 200, "r0": 20, "x1": 350, "y1": 250, "r1": 200,
+                "VarIndexBase": d.base((10, -5), (20, 0), (15, -10), (-40, 30), (0, 8), (100, -50))}),
+            "var_sweep": glyph("square", {
+                "Format": F.PaintVarSweepGradient, "ColorLine": var_line(0),
+                "centerX": 350, "centerY": 250, "startAngle": 30, "endAngle": 270,
+                "VarIndexBase": d.base((12, -6), (-8, 4), (1820, -910), (-3641, 0))}),
+            "var_transform": {"Format": F.PaintVarTransform, "Paint": inner(), "Transform": {
+                "xx": 0.5, "yx": 0.25, "xy": -0.125, "yy": 1.5, "dx": 30, "dy": -40,
+                "VarIndexBase": d.base((6554, -3277), (0, 1311), (-655, 0), (13107, 6554), (65536 * 20, -65536 * 10), (0, 65536 * 5))}},
+            "var_translate": {"Format": F.PaintVarTranslate, "Paint": inner(), "dx": 120, "dy": -80,
+                              "VarIndexBase": d.base((40, -40), (-25, 30))},
+            "var_scale": {"Format": F.PaintVarScale, "Paint": inner(), "scaleX": 0.5, "scaleY": -1.25,
+                          "VarIndexBase": d.base((4096, -2048), (1024, 512))},
+            "var_scale_center": {"Format": F.PaintVarScaleAroundCenter, "Paint": inner(), "scaleX": 1.5, "scaleY": 0.75,
+                                 "centerX": 300, "centerY": 200, "VarIndexBase": d.base((-4096, 0), (2048, -1024), (50, -50), (0, 30))},
+            "var_scale_uniform": {"Format": F.PaintVarScaleUniform, "Paint": inner(), "scale": 0.625,
+                                  "VarIndexBase": d.base((3072, -1536))},
+            "var_scale_uniform_center": {"Format": F.PaintVarScaleUniformAroundCenter, "Paint": inner(), "scale": 1.75,
+                                         "centerX": 300, "centerY": 200, "VarIndexBase": d.base((-2048, 1024), (20, 0), (0, -20))},
+            "var_rotate": {"Format": F.PaintVarRotate, "Paint": inner(), "angle": 30,
+                           "VarIndexBase": d.base((2731, -1365))},
+            "var_rotate_center": {"Format": F.PaintVarRotateAroundCenter, "Paint": inner(), "angle": -135,
+                                  "centerX": 300, "centerY": 200, "VarIndexBase": d.base((-1365, 910), (35, 0), (0, -35))},
+            "var_skew": {"Format": F.PaintVarSkew, "Paint": inner(), "xSkewAngle": 20, "ySkewAngle": -10,
+                         "VarIndexBase": d.base((910, -455), (-455, 910))},
+            "var_skew_center": {"Format": F.PaintVarSkewAroundCenter, "Paint": inner(), "xSkewAngle": -30, "ySkewAngle": 15,
+                                "centerX": 300, "centerY": 200, "VarIndexBase": d.base((455, 0), (0, -910), (-10, 10), (25, -5))},
+            # A delta-free paint in a variable font, with no variation index.
+            "plain": glyph("square", solid(0)),
+        }
+        clip_boxes = {"var_solid": (100, 0, 600, 500, d.base((-20, 10), (0, -30), (50, 0), (40, 20))),
+                      "plain": (100, 0, 600, 500)}
+        family = "Cis COLR Variable" + ("" if mapped else " No Map")
+        colr_font(os.path.join(HERE, file_name), family, color_glyphs, clip_boxes, d.build(mapped))
+
+
+def colr_table(data):
+    """The offset of the COLR table in a font file."""
+    count = int.from_bytes(data[4:6], "big")
+    for i in range(count):
+        record = 12 + 16 * i
+        if data[record:record + 4] == b"COLR":
+            return int.from_bytes(data[record + 8:record + 12], "big")
+    raise ValueError("no COLR table")
+
+
+class ColrPatcher:
+    """Finds paint tables in a compiled COLR table by following its offsets, and patches their bytes."""
+
+    def __init__(self, path):
+        self.path = path
+        self.data = bytearray(open(path, "rb").read())
+        self.colr = colr_table(self.data)
+        self.order = TTFont(path).getGlyphOrder()
+
+    def u(self, at, size):
+        return int.from_bytes(self.data[self.colr + at:self.colr + at + size], "big")
+
+    def put(self, at, size, value):
+        self.data[self.colr + at:self.colr + at + size] = value.to_bytes(size, "big")
+
+    def root(self, name):
+        """The offset of a base glyph's root paint, from the start of the table."""
+        glyph_list = self.u(14, 4)
+        gid = self.order.index(name)
+        for i in range(self.u(glyph_list, 4)):
+            record = glyph_list + 4 + 6 * i
+            if self.u(record, 2) == gid:
+                return glyph_list + self.u(record + 2, 4)
+        raise KeyError(name)
+
+    def child(self, paint, field=1):
+        """The paint a 24-bit offset at field of a paint table points to."""
+        return paint + self.u(paint + field, 3)
+
+    def clip(self, name):
+        """The offset of the clip box covering a glyph."""
+        clips = self.u(22, 4)
+        gid = self.order.index(name)
+        for i in range(self.u(clips + 1, 4)):
+            record = clips + 5 + 7 * i
+            if self.u(record, 2) <= gid <= self.u(record + 2, 2):
+                return clips + self.u(record + 4, 3)
+        raise KeyError(name)
+
+    def save(self):
+        open(self.path, "wb").write(self.data)
+
+
+def write_colr_malformed():
+    F = otTables.PaintFormat
+    translate = lambda paint, dx=10: {"Format": F.PaintTranslate, "dx": dx, "dy": 0, "Paint": paint}
+    colr_glyph = lambda name: {"Format": F.PaintColrGlyph, "Glyph": name}
+
+    def chain(count):
+        paint = glyph("square", solid(1, 0.9))
+        for i in range(count):
+            paint = translate(paint, i + 1)
+        return paint
+
+    def fan(levels):
+        """Composites whose source and backdrop are one shared paint: tables grow linearly, visits exponentially."""
+        paint = glyph("blob", solid(2, 0.95))
+        for _ in range(levels):
+            paint = {"Format": F.PaintComposite, "CompositeMode": 3, "SourcePaint": paint, "BackdropPaint": paint}
+        return paint
+
+    color_glyphs = {
+        "ok": glyph("square", solid(0)),
+        "cycle_a": translate(colr_glyph("cycle_b")),
+        "cycle_b": translate(colr_glyph("cycle_a"), 20),
+        "self_cycle": translate(colr_glyph("self_cycle"), 30),
+        "calls_cycle": translate(colr_glyph("cycle_a"), 40),
+        # A translate chain, then the glyph and its fill: 64 tables deep, and one more.
+        "deep_ok": chain(62),
+        "deep": chain(63),
+        # 2^11 * 3 - 1 = 6143 visits, and 2^13 * 3 - 1 = 24575.
+        "fan_ok": fan(11),
+        "fan": fan(13),
+        "colr_glyph_not_color": colr_glyph("square"),
+        "bad_palette": glyph("square", solid(2, 0.2)),
+        "clip_bad": glyph("square", solid(0, 0.35)),
+        "null_child": glyph("blob", solid(3, 0.45)),
+        "child_outside": glyph("blob", solid(3, 0.5)),
+        "bad_gid": glyph("triangle", solid(3, 0.55)),
+        "layers_out_of_range": layers(glyph("square", solid(0, 0.65)), glyph("blob", solid(0, 0.7))),
+        "unknown_format": glyph("blob", solid(1, 0.1)),
+        "unknown_mode": {"Format": F.PaintComposite, "CompositeMode": 27,
+                         "SourcePaint": glyph("blob", solid(1, 0.8)), "BackdropPaint": glyph("square", solid(0, 0.85))},
+        "unknown_extend": glyph("square", {
+            "Format": F.PaintLinearGradient, "ColorLine": color_line(2, (0, 0, 0.3), (1, 1, 1.0)),
+            "x0": 100, "y0": 100, "x1": 500, "y1": 100, "x2": 100, "y2": 500}),
+        # Version 0 layers with a palette index past the palette.
+        "v0_bad_palette": [("square", 0), ("blob", 9)],
+    }
+    path = os.path.join(HERE, "colr-malformed.ttf")
+    colr_font(path, "Cis COLR Malformed", color_glyphs, {"clip_bad": (111, 222, 333, 444)})
+
+    patch = ColrPatcher(path)
+    patch.put(patch.child(patch.root("bad_palette")) + 1, 2, 4)  # the palette has 4 entries
+    patch.put(patch.clip("clip_bad"), 1, 3)  # a clip box format that does not exist
+    patch.put(patch.root("null_child") + 1, 3, 0)
+    patch.put(patch.root("child_outside") + 1, 3, 0xFFFFFF)
+    patch.put(patch.root("bad_gid") + 4, 2, 0xFFFF)
+    patch.put(patch.root("layers_out_of_range") + 2, 4, 0xFFFFFFF0)
+    patch.put(patch.child(patch.root("unknown_format")), 1, 33)
+    patch.put(patch.root("unknown_mode") + 4, 1, 0x80)
+    patch.put(patch.child(patch.child(patch.root("unknown_extend"), 1), 1), 1, 7)
+    patch.save()
+
+
 def main():
     write_composites()
     write_cff_operators()
@@ -579,6 +911,9 @@ def main():
     write_too_many_axes()
     write_fdselect_unknown()
     write_cff2_no_fdselect()
+    write_colr()
+    write_colr_variable()
+    write_colr_malformed()
     for name in sorted(os.listdir(HERE)):
         if name.endswith((".ttf", ".otf", ".ttc")):
             print(f"{name}: {os.path.getsize(os.path.join(HERE, name))} bytes")

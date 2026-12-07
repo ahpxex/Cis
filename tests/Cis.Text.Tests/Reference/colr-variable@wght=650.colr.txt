@@ -1,0 +1,100 @@
+# colr-variable.ttf COLR at wght=650, from fontTools 4.63.0
+glyph 4 5 90 0 625 520
+clip-rect 90 0 625 520
+clip-glyph 1
+solid 26 76 230 0.375
+pop-clip
+pop-clip
+glyph 5 8 100 0 600 500
+clip-glyph 1
+linear 120 100 485 312.5 200 530 1 5
+stop 0.85 26 76 230 0.9375
+stop 0.05 230 26 26 0.9375
+stop 0.45 fg 0.6875
+stop 0.45 26 178 51 0.9375
+stop 1.25 255 204 0 0.4706
+pop-clip
+glyph 6 8 50 0 600 400
+clip-glyph 2
+radial 255 210 27.5 330 250 250 2 5
+stop 0.85 26 76 230 0.9375
+stop 0.05 230 26 26 0.9375
+stop 0.45 fg 0.6875
+stop 0.45 26 178 51 0.9375
+stop 1.25 255 204 0 0.4706
+pop-clip
+glyph 7 8 100 0 600 500
+clip-glyph 1
+sweep 356 246 40.0012 249.9994 0 5
+stop 0.85 26 76 230 0.9375
+stop 0.05 230 26 26 0.9375
+stop 0.45 fg 0.6875
+stop 0.45 26 178 51 0.9375
+stop 1.25 255 204 0 0.4706
+pop-clip
+glyph 8 5 95.0003 -15 315.0015 994.9991
+transform 0.55 0.25 -0.13 1.6 40 -40
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 9 5 240 -92.5 640 507.5
+transform 1 0 0 1 140 -92.5
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 10 5 62.5 -731.25 312.5 0
+transform 0.625 0 0 -1.2188 0 0
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 11 5 15.625 37.5 565.625 525
+transform 1.375 0 0 0.8125 -121.875 37.5
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 12 5 71.875 0 359.375 431.25
+transform 0.7188 0 0 0.7188 0 0
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 13 5 -44.375 -137.5 630.625 875
+transform 1.6875 0 0 1.6875 -213.125 -137.5
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 14 5 -212.193 70.7175 353.5195 636.3758
+transform 0.707 0.7072 -0.7072 0.707 0 0
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 15 5 50.9592 -106.6798 574.8981 491.0779
+transform -0.7933 -0.6088 0.6088 -0.7933 447.6262 551.9566
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 16 5 20.2932 -110.8194 500 533.5084
+transform 1 -0.2216 -0.4662 1 0 0
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 17 5 -10.6406 -52.2367 501.7565 601.3394
+transform 1 0.2679 0.5207 1 -110.6406 -79.0248
+clip-glyph 3
+solid 26 178 51 0.625
+pop-clip
+pop-transform
+glyph 18 5 100 0 600 500
+clip-rect 100 0 600 500
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+pop-clip

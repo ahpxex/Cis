@@ -1,0 +1,492 @@
+# colr.ttf COLR at default, from fontTools 4.63.0
+glyph 4 9 50 0 600 600
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+clip-glyph 2
+solid 255 204 0 0.502
+pop-clip
+clip-glyph 3
+solid fg 1
+pop-clip
+glyph 5 3 100 0 500 600
+clip-glyph 3
+solid 26 76 230 1
+pop-clip
+glyph 6 6 50 0 600 500
+clip-glyph 2
+solid 26 178 51 1
+pop-clip
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+glyph 7 5 100 0 600 500
+clip-rect 100 0 600 500
+clip-glyph 1
+solid 26 76 230 0.5
+pop-clip
+pop-clip
+glyph 8 3 50 0 600 400
+clip-glyph 2
+solid fg 0.6
+pop-clip
+glyph 9 8 100 0 600 500
+clip-glyph 1
+linear 100 100 500 300 200 500 0 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 10 8 100 0 600 500
+clip-glyph 1
+linear 100 100 500 300 200 500 1 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 11 8 100 0 600 500
+clip-glyph 1
+linear 100 100 500 300 200 500 2 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 12 8 50 0 600 400
+clip-glyph 2
+radial 250 200 20 350 250 200 0 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 13 8 50 0 600 400
+clip-glyph 2
+radial 250 200 20 350 250 200 1 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 14 10 0 -100 700 600
+clip-rect 0 -100 700 600
+clip-glyph 2
+radial 250 200 20 350 250 200 2 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+pop-clip
+glyph 15 8 100 0 600 500
+clip-glyph 1
+sweep 350 250 30.0037 270 0 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 16 8 100 0 600 500
+clip-glyph 1
+sweep 350 250 30.0037 270 1 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 17 8 100 0 600 500
+clip-glyph 1
+sweep 350 250 30.0037 270 2 5
+stop 0.8 26 76 230 1
+stop 0 230 26 26 1
+stop 0.4 fg 0.75
+stop 0.4 26 178 51 1
+stop 1.2 255 204 0 0.502
+pop-clip
+glyph 18 9 50 0 600 600
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+clip-glyph 2
+solid 255 204 0 0.251
+pop-clip
+clip-glyph 3
+solid 26 76 230 1
+pop-clip
+glyph 19 9 50 0 600 600
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+clip-glyph 2
+solid 255 204 0 0.251
+pop-clip
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+glyph 20 280 50 0 600 500
+layer
+clip-glyph 1
+solid 26 178 51 1
+pop-clip
+layer
+clip-glyph 2
+solid 230 26 26 0.75
+pop-clip
+pop-layer 0
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+layer
+clip-glyph 2
+solid 26 178 51 0.75
+pop-clip
+pop-layer 1
+pop-layer 3
+layer
+clip-glyph 1
+solid 255 204 0 0.502
+pop-clip
+layer
+clip-glyph 2
+solid 26 76 230 0.75
+pop-clip
+pop-layer 2
+pop-layer 3
+layer
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+layer
+clip-glyph 2
+solid 255 204 0 0.3765
+pop-clip
+pop-layer 3
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 178 51 1
+pop-clip
+layer
+clip-glyph 2
+solid 230 26 26 0.75
+pop-clip
+pop-layer 4
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+layer
+clip-glyph 2
+solid 26 178 51 0.75
+pop-clip
+pop-layer 5
+pop-layer 3
+layer
+clip-glyph 1
+solid 255 204 0 0.502
+pop-clip
+layer
+clip-glyph 2
+solid 26 76 230 0.75
+pop-clip
+pop-layer 6
+pop-layer 3
+layer
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+layer
+clip-glyph 2
+solid 255 204 0 0.3765
+pop-clip
+pop-layer 7
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 178 51 1
+pop-clip
+layer
+clip-glyph 2
+solid 230 26 26 0.75
+pop-clip
+pop-layer 8
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+layer
+clip-glyph 2
+solid 26 178 51 0.75
+pop-clip
+pop-layer 9
+pop-layer 3
+layer
+clip-glyph 1
+solid 255 204 0 0.502
+pop-clip
+layer
+clip-glyph 2
+solid 26 76 230 0.75
+pop-clip
+pop-layer 10
+pop-layer 3
+layer
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+layer
+clip-glyph 2
+solid 255 204 0 0.3765
+pop-clip
+pop-layer 11
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 178 51 1
+pop-clip
+layer
+clip-glyph 2
+solid 230 26 26 0.75
+pop-clip
+pop-layer 12
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+layer
+clip-glyph 2
+solid 26 178 51 0.75
+pop-clip
+pop-layer 13
+pop-layer 3
+layer
+clip-glyph 1
+solid 255 204 0 0.502
+pop-clip
+layer
+clip-glyph 2
+solid 26 76 230 0.75
+pop-clip
+pop-layer 14
+pop-layer 3
+layer
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+layer
+clip-glyph 2
+solid 255 204 0 0.3765
+pop-clip
+pop-layer 15
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 178 51 1
+pop-clip
+layer
+clip-glyph 2
+solid 230 26 26 0.75
+pop-clip
+pop-layer 16
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+layer
+clip-glyph 2
+solid 26 178 51 0.75
+pop-clip
+pop-layer 17
+pop-layer 3
+layer
+clip-glyph 1
+solid 255 204 0 0.502
+pop-clip
+layer
+clip-glyph 2
+solid 26 76 230 0.75
+pop-clip
+pop-layer 18
+pop-layer 3
+layer
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+layer
+clip-glyph 2
+solid 255 204 0 0.3765
+pop-clip
+pop-layer 19
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 178 51 1
+pop-clip
+layer
+clip-glyph 2
+solid 230 26 26 0.75
+pop-clip
+pop-layer 20
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+layer
+clip-glyph 2
+solid 26 178 51 0.75
+pop-clip
+pop-layer 21
+pop-layer 3
+layer
+clip-glyph 1
+solid 255 204 0 0.502
+pop-clip
+layer
+clip-glyph 2
+solid 26 76 230 0.75
+pop-clip
+pop-layer 22
+pop-layer 3
+layer
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+layer
+clip-glyph 2
+solid 255 204 0 0.3765
+pop-clip
+pop-layer 23
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 178 51 1
+pop-clip
+layer
+clip-glyph 2
+solid 230 26 26 0.75
+pop-clip
+pop-layer 24
+pop-layer 3
+layer
+clip-glyph 1
+solid 26 76 230 1
+pop-clip
+layer
+clip-glyph 2
+solid 26 178 51 0.75
+pop-clip
+pop-layer 25
+pop-layer 3
+layer
+clip-glyph 1
+solid 255 204 0 0.502
+pop-clip
+layer
+clip-glyph 2
+solid 26 76 230 0.75
+pop-clip
+pop-layer 26
+pop-layer 3
+layer
+clip-glyph 1
+solid 230 26 26 1
+pop-clip
+layer
+clip-glyph 2
+solid 255 204 0 0.3765
+pop-clip
+pop-layer 27
+pop-layer 3
+glyph 21 9 0 0 650 550
+clip-rect 0 0 650 550
+transform 1 0 0 1 50 25
+clip-rect 100 0 600 500
+clip-glyph 1
+solid 26 76 230 0.5
+pop-clip
+pop-clip
+pop-transform
+pop-clip
+glyph 22 5 100 0 500 400
+clip-glyph 3
+clip-glyph 2
+solid 230 26 26 1
+pop-clip
+pop-clip
+glyph 23 5 80 -15 280 935
+transform 0.5 0.25 -0.125 1.5 30 -40
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 24 5 220 -80 620 520
+transform 1 0 0 1 120 -80
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 25 5 50 -750 250 0
+transform 0.5 0 0 -1.25 0 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 26 5 0 50 600 500
+transform 1.5 0 0 0.75 -150 50
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 27 5 62.5 0 312.5 375
+transform 0.625 0 0 0.625 0 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 28 5 -50 -150 650 900
+transform 1.75 0 0 1.75 -225 -150
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 29 5 -40.2352 50.0055 432.9967 669.6127
+transform 0.866 0.5001 -0.5001 0.866 0 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 30 5 17.1573 -82.8427 582.8427 482.8427
+transform -0.7071 -0.7071 0.7071 -0.7071 370.7107 553.5534
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 31 5 81.6758 -88.1415 500 547.1151
+transform 1 -0.1763 -0.3639 1 0 0
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
+glyph 32 5 -15.4871 -53.5761 530.9742 600
+transform 1 0.2679 0.5774 1 -115.4871 -80.3642
+clip-glyph 3
+solid 26 178 51 1
+pop-clip
+pop-transform
