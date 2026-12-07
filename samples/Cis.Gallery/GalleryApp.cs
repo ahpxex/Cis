@@ -1,13 +1,16 @@
 using System.Numerics;
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Text;
+using Cis.UI;
 using Path = Cis.Graphics.Path;
 
 namespace Cis.Gallery;
 
 /// <summary>
 /// The gallery. Until the UI layer exists it draws directly with a <see cref="DrawingContext"/>: shapes, gradients,
-/// shadows, paths, clipping and group opacity, animated, with the pointer, wheel and keyboard driving parts of it.
+/// shadows, paths, clipping and group opacity, animated, with the pointer, wheel and keyboard driving parts of it; and
+/// text laid out with the system's fonts, in several scripts and both directions, broken again as the window resizes.
 /// </summary>
 public sealed class GalleryApp(SmokeTest? smoke) : IApplication
 {
@@ -15,7 +18,7 @@ public sealed class GalleryApp(SmokeTest? smoke) : IApplication
 
     public void OnLaunched(IPlatform platform)
     {
-        var window = new GalleryWindow(smoke);
+        var window = new GalleryWindow(smoke, new FontLibrary(new SystemFontSource(platform.Fonts)));
         window.View = platform.CreateView(new ViewOptions { Title = "Cis Gallery", Size = new Size(820, 560) }, window);
     }
 
@@ -32,9 +35,19 @@ public sealed class GalleryApp(SmokeTest? smoke) : IApplication
     }
 }
 
-internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
+internal sealed class GalleryWindow : IViewHandler
 {
+    private const string Sample =
+        "Text\n" +
+        "Cis lays out paragraphs itself: bidirectional text such as \u05E2\u05D1\u05E8\u05D9\u05EA and " +
+        "\u0627\u0644\u0639\u0631\u0628\u064A\u0629 (\u0661\u0662\u0663), \u4E2D\u6587\u6392\u7248\u3001" +
+        "\u65E5\u672C\u8A9E\u306E\u6587\u7AE0\u3001\uD55C\uAD6D\uC5B4, emoji \uD83D\uDE00\uD83D\uDC4D\uD83C\uDFFD " +
+        "\uD83D\uDC69\u200D\uD83D\uDCBB, and fallback from the system's cascade.";
+
+    private readonly SmokeTest? _smoke;
     private readonly DrawingContext _context = new();
+    private readonly TextLayout _title;
+    private readonly TextLayout _text;
     private readonly Path _star = Star(new Point(0, 0), 46, 20, 5);
     private ViewMetrics _metrics;
     private Point? _pointer;
@@ -43,6 +56,24 @@ internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
     private float _zoom = 1;
     private bool _paused;
     private TimeSpan _start = TimeSpan.MinValue;
+
+    public GalleryWindow(SmokeTest? smoke, FontLibrary fonts)
+    {
+        _smoke = smoke;
+        _title = new TextLayout(fonts);
+        _title.SetText("Cis Gallery", new TextStyle(new FontDescription(weight: 700), 20));
+        _text = new TextLayout(fonts);
+        var body = new TextStyle(FontDescription.Default, 14);
+        // The heading is bold and larger; the Japanese, in Japanese, takes Japanese forms and fallback fonts.
+        var japanese = Sample.IndexOf('\u65E5', StringComparison.Ordinal);
+        _text.SetText(Sample,
+        [
+            new TextStyleRun(0, new TextStyle(new FontDescription(weight: 700), 18)),
+            new TextStyleRun(5, body),
+            new TextStyleRun(japanese, new TextStyle(FontDescription.Default, 14, "ja")),
+            new TextStyleRun(japanese + 6, body),
+        ]);
+    }
 
     public IPlatformView? View { get; set; }
 
@@ -88,7 +119,7 @@ internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
     {
     }
 
-    public void OnVisibilityChanged(bool visible) => smoke?.OnVisibilityChanged(visible);
+    public void OnVisibilityChanged(bool visible) => _smoke?.OnVisibilityChanged(visible);
 
     public Rect? OnFrame(Scene target, in FrameTiming timing)
     {
@@ -97,8 +128,8 @@ internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
         var metrics = View?.Metrics ?? _metrics;
         Draw(metrics.Size, time);
         _context.FinishScene(target, Color.FromRgba(244, 245, 248, 255));
-        if (!_paused || smoke is not null) View?.RequestFrame();
-        if (smoke is not null && View is { } view) smoke.OnFrame(view);
+        if (!_paused || _smoke is not null) View?.RequestFrame();
+        if (_smoke is not null && View is { } view) _smoke.OnFrame(view);
         // The whole window animates.
         return null;
     }
@@ -112,6 +143,7 @@ internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
         var ctx = _context;
         ctx.FillRectangle(new Rect(0, 0, size.Width, 56), Color.FromRgba(32, 36, 48, 255));
         ctx.FillRectangle(new Rect(0, 56, size.Width, 1), Color.FromRgba(0, 0, 0, 40));
+        _title.Draw(ctx, new Point(24, (56 - _title.Height) / 2), Colors.White);
 
         // Cards: rounded corners, shadows, borders and gradients.
         var card = new Rect(24, 80, 220, 140);
@@ -140,7 +172,8 @@ internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
         }
 
         // A list of bars scrolled by the wheel or trackpad, clipped to its panel, fading in a group.
-        var panel = new Rect(24, 244, Math.Max(100, size.Width - 48), Math.Max(40, size.Height - 268));
+        var halfWidth = Math.Max(100, (size.Width - 72) / 2);
+        var panel = new Rect(24, 244, halfWidth, Math.Max(40, size.Height - 268));
         ctx.FillRectangle(panel, Colors.White, new CornerRadius(10, 10, 10, 10));
         using (ctx.PushClip(panel, new CornerRadius(10, 10, 10, 10)))
         using (ctx.PushOpacity(0.92f))
@@ -153,6 +186,15 @@ internal sealed class GalleryWindow(SmokeTest? smoke) : IViewHandler
                 ctx.FillRectangle(new Rect(panel.X + 12, y, width, 22),
                     Color.FromRgba((byte)(60 + (i * 6)), 120, (byte)(220 - (i * 5)), 255), new CornerRadius(6, 6, 6, 6));
             }
+        }
+
+        // A paragraph broken to its panel's width, again whenever the window's size changes it.
+        var textPanel = panel with { X = panel.Right + 24 };
+        ctx.FillRectangle(textPanel, Colors.White, new CornerRadius(10, 10, 10, 10));
+        _text.MaxWidth = textPanel.Width - 32;
+        using (ctx.PushClip(textPanel, new CornerRadius(10, 10, 10, 10)))
+        {
+            _text.Draw(ctx, new Point(textPanel.X + 16, textPanel.Y + 12), Color.FromRgba(32, 36, 48, 255));
         }
 
         if (_pointer is { } p)
