@@ -46,6 +46,9 @@ public class ShapingAllocationTests
         }
 
         ShapeAll();
-        Assert.Equal(0, Allocations.Measure(ShapeAll));
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 5; i++) ShapeAll();
+        }));
     }
 }

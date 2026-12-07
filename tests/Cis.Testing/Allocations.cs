@@ -12,7 +12,9 @@ public static class Allocations
     /// about once in four thousand calls of code that allocates nothing, with no GC counted on the thread, while other
     /// threads allocate and collect (as other tests do), as if the unused rest of the thread's allocation context were
     /// counted when the runtime takes it back. The Metal renderer's frame test saw it too. Code that allocates does so
-    /// on every attempt, so the fewest is what it allocates.
+    /// on every attempt, so the fewest is what it allocates, as long as each attempt spans enough calls to reach an
+    /// allocation that comes only every so often (when a buffer grows, or a cache cycles): repeat the work inside
+    /// <paramref name="action"/>.
     /// </remarks>
     public static long Measure(Action action, int attempts = 4)
     {

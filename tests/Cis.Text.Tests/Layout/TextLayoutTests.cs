@@ -516,9 +516,15 @@ public class TextLayoutTests
 
         Relayout();
         Redraw();
-        Assert.Equal(0, Allocations.Measure(Relayout));
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 3; i++) Relayout();
+        }));
         Redraw();
-        Assert.Equal(0, Allocations.Measure(Redraw));
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 3; i++) Redraw();
+        }));
     }
 
     [Fact]
