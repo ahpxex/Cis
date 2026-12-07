@@ -56,13 +56,28 @@ public class CacheTests
         Assert.Equal(0.25f, m.M32);
     }
 
-    [Fact]
-    public void Whole_pixel_moves_produce_the_same_mask_key()
+    [Theory]
+    [InlineData(3.5f, 7f, 103.5f, -20f)]
+    [InlineData(10.3f, 0.7f, 110.3f, 1000.7f)]
+    [InlineData(-0.1f, 2.2f, 4999.9f, -797.8f)]
+    public void Whole_pixel_moves_produce_the_same_mask_key(float x1, float y1, float x2, float y2)
     {
         var path = Path.Circle(new Point(0, 0), 10);
-        var a = MaskCache.SplitTranslation(Matrix3x2.CreateTranslation(3.5f, 7f), out _, out _);
-        var b = MaskCache.SplitTranslation(Matrix3x2.CreateTranslation(103.5f, -20f), out _, out _);
+        var a = MaskCache.SplitTranslation(Matrix3x2.CreateTranslation(x1, y1), out _, out _);
+        var b = MaskCache.SplitTranslation(Matrix3x2.CreateTranslation(x2, y2), out _, out _);
         Assert.Equal(new PathMaskKey(path, a, null), new PathMaskKey(path, b, null));
+    }
+
+    [Theory]
+    [InlineData(10.3f, 10, 0.25f)]
+    [InlineData(10.9f, 11, 0f)]
+    [InlineData(-0.1f, 0, 0f)]
+    [InlineData(-0.2f, -1, 0.75f)]
+    public void Split_translation_rounds_to_a_quarter_pixel(float translation, int whole, float fraction)
+    {
+        var m = MaskCache.SplitTranslation(Matrix3x2.CreateTranslation(translation, 0), out var dx, out _);
+        Assert.Equal(whole, dx);
+        Assert.Equal(fraction, m.M31);
     }
 
     [Fact]

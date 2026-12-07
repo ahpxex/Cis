@@ -30,7 +30,7 @@ public readonly ref struct MaskImage(ReadOnlySpan<byte> pixels, int width, int h
 }
 
 /// <summary>
-/// Identifies the mask of a path drawn under a device transform whose translation is reduced to its fractional part
+/// Identifies the mask of a path drawn under a device transform whose translation is reduced to a quantized fraction
 /// (see <see cref="MaskCache.SplitTranslation"/>), so moving a path by whole pixels reuses its mask.
 /// </summary>
 public readonly record struct PathMaskKey(Path Path, Matrix3x2 Transform, StrokeStyle? Stroke);
@@ -104,13 +104,22 @@ public sealed class MaskCache
     /// </summary>
     public static Matrix3x2 SplitTranslation(Matrix3x2 deviceTransform, out int offsetX, out int offsetY)
     {
-        var fx = MathF.Floor(deviceTransform.M31);
-        var fy = MathF.Floor(deviceTransform.M32);
-        offsetX = (int)fx;
-        offsetY = (int)fy;
-        deviceTransform.M31 -= fx;
-        deviceTransform.M32 -= fy;
+        deviceTransform.M31 = SplitAxis(deviceTransform.M31, out offsetX);
+        deviceTransform.M32 = SplitAxis(deviceTransform.M32, out offsetY);
         return deviceTransform;
+    }
+
+    /// <summary>
+    /// Rounds a translation to a multiple of 1/<see cref="SubpixelBins"/> pixel, returning the fraction and the whole
+    /// part. Quantizing keeps the fraction exact (10.3 and 110.3 share a key, which raw float subtraction would not
+    /// give) and bounds the number of masks per path, at most 1/8 px off.
+    /// </summary>
+    private static float SplitAxis(float translation, out int whole)
+    {
+        var steps = MathF.Round(translation * SubpixelBins);
+        var floor = MathF.Floor(steps / SubpixelBins);
+        whole = (int)floor;
+        return (steps - (floor * SubpixelBins)) / SubpixelBins;
     }
 
     /// <summary>
@@ -131,10 +140,13 @@ public sealed class MaskCache
     /// <summary>Whether a path under <paramref name="transform"/> fits in an atlas page.</summary>
     public bool FitsInAtlas(Path path, Matrix3x2 transform, StrokeStyle? stroke)
     {
-        var grow = stroke is { } st ? st.Width * MathF.Max(st.MiterLimit, 1) : 0;
-        var b = path.Bounds.Inflate(grow).TransformBounds(transform);
+        var b = DeviceBounds(path, transform, stroke);
         return b.Width + 4 < Atlas.PageSize && b.Height + 4 < Atlas.PageSize;
     }
+
+    /// <summary>Conservative device-space bounds of a filled or stroked path, without flattening it.</summary>
+    private static Rect DeviceBounds(Path path, Matrix3x2 transform, StrokeStyle? stroke) =>
+        path.Bounds.Inflate(stroke?.OutlineReach ?? 0).TransformBounds(transform);
 
     /// <summary>
     /// Rasterizes the whole mask of a path too large for the atlas, for the renderer to upload and cache under
@@ -146,6 +158,13 @@ public sealed class MaskCache
     /// </returns>
     public bool TryRasterizeLarge(PathMaskKey key, out MaskImage image)
     {
+        // Reject oversized paths from their bounds, before paying for flattening and stroking.
+        var estimate = DeviceBounds(key.Path, key.Transform, key.Stroke);
+        if (estimate.Width > MaxLargeMaskSide || estimate.Height > MaxLargeMaskSide)
+        {
+            image = default;
+            return false;
+        }
         var polygons = BuildPathPolygons(key.Path, key.Transform, key.Stroke, out var rule);
         if (Bounds(polygons) is not { } b)
         {

@@ -14,8 +14,6 @@ namespace Cis.Graphics;
 /// </remarks>
 public sealed class DrawingContext
 {
-    private const float Sqrt2 = 1.41421356f;
-
     private SceneOp[] _ops = new SceneOp[64];
     private int _count;
     private readonly Stack<Matrix3x2> _transforms = new();
@@ -170,9 +168,7 @@ public sealed class DrawingContext
     public void StrokePath(Path path, StrokeStyle stroke, Brush brush)
     {
         if (path.IsEmpty || brush.IsTransparent || stroke.Width <= 0) return;
-        // Miter joins reach MiterLimit half-widths from the path; square caps reach sqrt(2) half-widths.
-        var reach = stroke.Width * 0.5f * MathF.Max(stroke.MiterLimit, Sqrt2);
-        var bounds = path.Bounds.Inflate(reach);
+        var bounds = path.Bounds.Inflate(stroke.OutlineReach);
         AddPrimitive(new SceneOp { Kind = SceneOpKind.StrokePath, Payload = path, Brush = brush, Stroke = stroke, Rect = bounds }, bounds);
     }
 
