@@ -910,14 +910,19 @@ internal sealed class GlyphBuffer
     }
 
     /// <summary>Grows all three arrays to hold <paramref name="size"/> glyphs, within <see cref="MaxLength"/>.</summary>
+    /// <remarks>
+    /// The limit holds whether or not the arrays must grow. HarfBuzz checks it only when growing, so a buffer that an
+    /// earlier, longer text grew lets a later one past it, and how far a font that multiplies glyphs without end gets
+    /// depends on what was shaped before; here it never does.
+    /// </remarks>
     public bool EnsureCapacity(int size)
     {
-        if (size < _info.Length) return true;
         if (size > MaxLength)
         {
             Successful = false;
             return false;
         }
+        if (size < _info.Length) return true;
         if (!Successful) return false;
         var capacity = _info.Length;
         while (size >= capacity) capacity += (capacity >> 1) + 32;
