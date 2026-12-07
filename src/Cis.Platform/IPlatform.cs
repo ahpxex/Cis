@@ -36,6 +36,11 @@ public interface IPlatform
     /// Creates a view: a window on desktop, the app's screen on mobile. The handler receives the view's events on the
     /// UI thread until <see cref="IViewHandler.OnClosed"/>.
     /// </summary>
+    /// <remarks>
+    /// The handler is not called during this method: the view's initial metrics are in <see cref="IPlatformView.Metrics"/>,
+    /// and the view requests its first frame itself, so the first <see cref="IViewHandler.OnFrame"/> follows without a
+    /// call to <see cref="IPlatformView.RequestFrame"/>.
+    /// </remarks>
     IPlatformView CreateView(ViewOptions options, IViewHandler handler);
 }
 
