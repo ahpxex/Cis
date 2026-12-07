@@ -34,9 +34,9 @@ public class FontLibraryTests
     private static FontLocation Symbols => Synthetic("symbols.ttf", "Cis Symbols");
 
     /// <summary>A source with "Cis Match", "Cis Match Variable" and Noto Sans, the last the default.</summary>
-    private static TestSource Source(params FontLocation[] fallback)
+    private static TestFontSource Source(params FontLocation[] fallback)
     {
-        var source = new TestSource { Default = NotoSans };
+        var source = new TestFontSource { Default = NotoSans };
         source.Add("Cis Match", [.. s_matchFiles.Select(name => Synthetic($"match-{name}.ttf", "Cis Match"))]);
         source.Add("Cis Match Variable",
         [
@@ -127,7 +127,7 @@ public class FontLibraryTests
     [Fact]
     public void Fonts_that_cannot_be_read_are_left_out()
     {
-        var source = new TestSource { Default = new FontLocation("/nonexistent/font.ttf", "Missing") };
+        var source = new TestFontSource { Default = new FontLocation("/nonexistent/font.ttf", "Missing") };
         source.Add("Broken",
         [
             new FontLocation("/nonexistent/font.ttf", "Missing", "Broken"),
@@ -142,7 +142,7 @@ public class FontLibraryTests
         Assert.Empty(Faces(chain));
         Assert.Equal(-1, chain.Find("A", -1));
         Assert.Null(library.GetTypeface(FontDescription.Default, 12));
-        Assert.Null(new FontLibrary(new TestSource()).GetTypeface(FontDescription.Default, 12));
+        Assert.Null(new FontLibrary(new TestFontSource()).GetTypeface(FontDescription.Default, 12));
     }
 
     [Theory]
@@ -274,7 +274,7 @@ public class FontLibraryTests
         _ = library.GetTypeface(variable, 30);
         Assert.Same(ten, library.GetTypeface(variable, 10));
         Assert.NotSame(twenty, library.GetTypeface(variable, 20));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new FontLibrary(new TestSource(), 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new FontLibrary(new TestFontSource(), 0));
     }
 
     [Fact]
@@ -345,43 +345,6 @@ public class FontLibraryTests
         {
             var chain = library.GetChain(description, "");
             return [.. clusters.Select(c => chain.TryGet(chain.Find(c, 0), out var e) ? $"{e.Face.PostScriptName} {library.GetTypeface(e, description, 20).Face == e.Face}" : "")];
-        }
-    }
-
-    /// <summary>A source of fonts the test lists, which records what it is asked.</summary>
-    private sealed class TestSource : IFontSource
-    {
-        private readonly Dictionary<string, FontLocation[]> _families = new(StringComparer.OrdinalIgnoreCase);
-
-        public FontLocation? Default { get; set; }
-
-        public List<FontLocation> Fallback { get; } = [];
-
-        public List<string> Calls { get; } = [];
-
-        public void Add(string family, FontLocation[] faces) => _families[family] = faces;
-
-        public IReadOnlyList<FontLocation> GetFamily(string familyName)
-        {
-            Record($"family {familyName}");
-            return _families.TryGetValue(familyName, out var faces) ? faces : [];
-        }
-
-        public FontLocation? GetDefault()
-        {
-            Record("default");
-            return Default;
-        }
-
-        public IReadOnlyList<FontLocation> GetFallback(FontLocation font, string language)
-        {
-            Record($"fallback {font.PostScriptName} {language}");
-            return Fallback;
-        }
-
-        private void Record(string call)
-        {
-            lock (Calls) Calls.Add(call);
         }
     }
 }
