@@ -85,6 +85,8 @@ public class LayoutTests
                 Assert.Equal(MathF.Round(edge * scale), edge * scale, 3);
             }
         }
+        // What an element asks for is rounded up, so its content gets all it measured.
+        Assert.True(centered.Bounds.Width >= 25.3f && centered.Bounds.Height >= 11.7f, centered.Bounds.ToString());
         // The left one ends where the right one starts, before rounding (0.3 + 33.4 = 33.7) and after.
         Assert.Equal(left.BoundsInWindow.Right, right.BoundsInWindow.Left, 4);
     }
