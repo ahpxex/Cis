@@ -150,8 +150,12 @@ def _parse_features(spec):
             value = int(value)
         if "[" in item:
             item, bounds = item[:-1].split("[")
-            lo, hi = bounds.split(":")
-            start, end = int(lo or 0), (int(hi) if hi else None)
+            if ":" in bounds:
+                lo, hi = bounds.split(":")
+                start, end = int(lo or 0), (int(hi) if hi else None)
+            elif bounds:
+                # tag[n] is the one character n.
+                start, end = int(bounds), int(bounds) + 1
         features.append((item, value, start, end))
     return features
 

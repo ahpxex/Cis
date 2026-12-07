@@ -32,7 +32,8 @@ public class ShapingReferenceTests
     private static void Check(string path)
     {
         var shaper = new TextShaper();
-        var fonts = new Dictionary<string, FontFace>();
+        var fonts = new Dictionary<string, FontFace?>();
+        var rejected = new Dictionary<string, string>();
         var typefaces = new Dictionary<(string, string), Typeface>();
         var failures = new List<string>();
         var checkedCount = 0;
@@ -53,8 +54,23 @@ public class ShapingReferenceTests
             if (!fonts.TryGetValue(group.Font, out var face))
             {
                 var fontPath = System.IO.Path.IsPathRooted(group.Font) ? group.Font : TestFonts.Font(group.Font);
-                face = FontFile.Load(fontPath).Faces[0];
+                try
+                {
+                    face = FontFile.Load(fontPath).Faces[0];
+                }
+                catch (InvalidFontException e)
+                {
+                    // Reported as one failure per text, so a rejected font counts like the texts it would have shaped.
+                    face = null;
+                    rejected[group.Font] = e.Message;
+                }
                 fonts[group.Font] = face;
+            }
+            if (face is null)
+            {
+                checkedCount++;
+                failures.Add($"{group.Header}\n  rejected: {rejected[group.Font]}");
+                continue;
             }
             if (!typefaces.TryGetValue((group.Font, group.Variations), out var typeface))
             {
