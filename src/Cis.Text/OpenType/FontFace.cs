@@ -217,6 +217,9 @@ public sealed class FontFace
     /// <summary>The sbix bitmap glyphs, or null.</summary>
     internal ColorBitmaps? Sbix { get; }
 
+    /// <summary>Whether the face has color glyphs at all (a COLR or sbix table): an emoji font, or another color font.</summary>
+    internal bool HasColorGlyphs => Colr is not null || Sbix is not null;
+
     /// <summary>Whether the glyph has a color form: COLR layers or an sbix bitmap.</summary>
     internal bool IsColorGlyph(ushort glyph) => Colr?.IsColorGlyph(glyph) == true || Sbix?.HasBitmap(glyph) == true;
 

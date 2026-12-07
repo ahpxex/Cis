@@ -295,8 +295,10 @@ public sealed class FontLibrary
 
         /// <summary>
         /// The index of the face to draw a grapheme cluster with: the first face with a glyph for every character
-        /// that needs one, preferring a color face for an emoji presentation (asked for with U+FE0F, or the
-        /// character's default) and a plain one for text presentation (U+FE0E). A cluster of only common characters
+        /// that needs one, preferring a color face (one with color glyphs) for an emoji presentation (asked for with
+        /// U+FE0F, or the character's default) and a face that draws the cluster's first character plainly for text
+        /// presentation (U+FE0E). For emoji, the face counts rather than the glyph: a keycap's base, such as #, is a
+        /// plain glyph even in an emoji font, which makes the color keycap from the sequence. A cluster of only common characters
         /// (spaces, punctuation, digits, marks) stays in <paramref name="previous"/>'s face where that has them, so
         /// they don't split a run of another script. 0 (the first face, whose missing glyph shows) when no face has
         /// them; -1 when there are no faces at all.
@@ -310,7 +312,7 @@ public sealed class FontLibrary
                 var color = presentation > 0;
                 for (var i = 0; TryGet(i, out var entry); i++)
                 {
-                    if (Supports(entry.Face, cluster) && IsColor(entry.Face, cluster) == color) return i;
+                    if (Supports(entry.Face, cluster) && (color ? entry.Face.HasColorGlyphs : !IsColor(entry.Face, cluster))) return i;
                 }
             }
             for (var i = 0; TryGet(i, out var entry); i++)

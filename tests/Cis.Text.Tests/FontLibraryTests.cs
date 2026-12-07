@@ -169,6 +169,20 @@ public class FontLibraryTests
         Assert.Equal(expected == 0 ? 0 : 2, chain.Find(cluster, -1));
     }
 
+    [Fact]
+    public void Emoji_presentation_goes_to_a_color_face_though_its_first_character_is_plain_there()
+    {
+        // As a keycap's # is plain in an emoji font: A is plain in the COLR font, and a color face for A️ all the same.
+        var source = Source(Synthetic("colr.ttf"));
+        var chain = new FontLibrary(source).GetChain(new FontDescription(["Cis Match"]), "");
+        Assert.Equal(2, chain.Find("A\uFE0F", -1));
+        Assert.Equal(0, chain.Find("A\uFE0E", -1));
+        Assert.Equal(0, chain.Find("A", -1));
+        // Text presentation of a character the color face draws in color: the plain face after it.
+        Assert.Equal(1, chain.Find("G\uFE0E", -1));
+        Assert.Equal(2, chain.Find("G\uFE0F", -1));
+    }
+
     [Theory]
     // Spaces, digits and punctuation stay in the face before them where it has them...
     [InlineData(" ", 1, 1)]
