@@ -68,7 +68,10 @@ tests/*             各库对应的测试项目
 
 - **Cis.Core**：几何类型、Color、reactive 系统、Dispatcher。
 - **Cis.Graphics**：Scene/DrawingContext、Path、Flattener、Stroker、CoverageRasterizer、MaskAtlas/MaskCache。
-- **Cis.Interop.ObjC**：msgSend 原型、运行时建类、NSString、CFRunLoop source、block。
+
+已完成但尚无测试：
+
+- **Cis.Interop.ObjC**：msgSend 原型、运行时建类、NSString、CFRunLoop source、block。测试计划放进 `tests/Cis.Rendering.Metal.Tests`（`InternalsVisibleTo` 已开放，项目目前为空）。
 
 尚未开始或只是空项目：Metal 渲染器（目前只有 `MetalNative.cs` 里的结构体和枚举）、Text、Platform、macOS 后端、Headless、UI、Gallery。
 
