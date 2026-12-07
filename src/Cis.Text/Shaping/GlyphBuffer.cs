@@ -483,10 +483,21 @@ internal sealed class GlyphBuffer
     {
         if (!HaveOutput)
         {
+            if ((uint)i > (uint)Length)
+            {
+                Fail();
+                return false;
+            }
             Index = i;
             return true;
         }
         if (!Successful) return false;
+        // There are only so many glyphs to move over (HarfBuzz asserts this); asking for more is a bug that stops shaping.
+        if ((uint)i > (uint)(OutLength + (Length - Index)))
+        {
+            Fail();
+            return false;
+        }
 
         if (OutLength < i)
         {

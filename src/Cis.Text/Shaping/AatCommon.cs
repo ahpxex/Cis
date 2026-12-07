@@ -689,6 +689,11 @@ internal sealed class AatStateTable
     /// Runs the machine over the buffer, calling <paramref name="actions"/> on each transition, and marks where breaking
     /// the text would change what the machine does as unsafe to break.
     /// </summary>
+    /// <remarks>
+    /// A run of glyphs of one class that keeps the machine in its start state without acting is passed over as
+    /// HarfBuzz passes over it, and so is how that ends: when the run reaches the end of the text, the transition for
+    /// the end of the text isn't taken. (Nothing that transition could do is an action, but it may set a mark.)
+    /// </remarks>
     public void Drive<T>(AatApplyContext context, ref T actions) where T : struct, IAatMachineActions
     {
         var buffer = context.Buffer;
@@ -698,10 +703,27 @@ internal sealed class AatStateTable
         buffer.Index = 0;
         while (buffer.Successful)
         {
-            var klass = buffer.Index < buffer.Length ? GetClass(buffer.Current.Codepoint) : ClassEndOfText;
+            var klass = ClassAt(buffer);
+        Resume:
             var entry = GetEntry(state, klass);
             var nextState = entry.NewState;
             var advances = (entry.Flags & DontAdvance) == 0;
+
+            if (state == StartOfText && nextState == StartOfText && startSafeToBreakAtEnd && advances && !actions.IsActionable(entry))
+            {
+                // Going from the start state back to it without acting: carry on while the class stays the same.
+                var runClass = klass;
+                do
+                {
+                    actions.Transition(context, entry);
+                    if (buffer.Index == buffer.Length || !buffer.Successful) break;
+                    buffer.NextGlyph();
+                    klass = ClassAt(buffer);
+                }
+                while (klass == runClass);
+                if (buffer.Index == buffer.Length || !buffer.Successful) break;
+                goto Resume;
+            }
 
             // It's safe to break before the current glyph when this transition does nothing and starting over here
             // would end up the same (HarfBuzz's conditions 1 to 3).
@@ -720,6 +742,8 @@ internal sealed class AatStateTable
         }
         if (!actions.InPlace) buffer.Sync();
     }
+
+    private uint ClassAt(GlyphBuffer buffer) => buffer.Index < buffer.Length ? GetClass(buffer.Current.Codepoint) : ClassEndOfText;
 
     /// <summary>Whether the start state, seeing a glyph of <paramref name="klass"/>, would do nothing and go where this transition goes.</summary>
     private bool StartsTheSame<T>(in T actions, uint klass, int nextState, int flags) where T : struct, IAatMachineActions
