@@ -73,15 +73,12 @@ internal sealed class TypefaceLayout
 {
     public TypefaceLayout(FontLayout layout, ReadOnlySpan<float> coordinates)
     {
-        SubstitutionVariation = LayoutTable.NotFound;
-        PositioningVariation = LayoutTable.NotFound;
-        if (coordinates.IsEmpty) return;
-
-        // Feature variation conditions compare normalized coordinates in 2.14 units, which the coordinates already are.
+        // Feature variations are chosen at the default instance too (its coordinates are all 0, which an empty span
+        // reads as): a condition's range can include 0. Conditions compare normalized coordinates in 2.14 units.
         var units = coordinates.Length <= 64 ? stackalloc int[coordinates.Length] : new int[coordinates.Length];
         for (var i = 0; i < coordinates.Length; i++) units[i] = Saturating.Round(coordinates[i] * 16384);
         var store = layout.Definitions.VariationStore;
-        if (store is not null) DefinitionScalars = store.RegionScalars(coordinates);
+        if (store is not null && !coordinates.IsEmpty) DefinitionScalars = store.RegionScalars(coordinates);
         // Conditions on values vary with GDEF's store.
         SubstitutionVariation = layout.Substitution?.FindVariation(units, store, DefinitionScalars) ?? LayoutTable.NotFound;
         PositioningVariation = layout.Positioning?.FindVariation(units, store, DefinitionScalars) ?? LayoutTable.NotFound;
