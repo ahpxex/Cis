@@ -194,15 +194,18 @@ public class FrameTests
 
         using var start = new Barrier(2);
         using var lost = new Barrier(2);
+        // A thread whose assertion failed never reaches the barrier: the other gives up instead of hiding the failure.
+        static void Meet(Barrier barrier) =>
+            Assert.True(barrier.SignalAndWait(TimeSpan.FromSeconds(20)), "The other render thread did not arrive (it failed).");
         void Window(bool simulateLoss)
         {
             var renderer = Gpu.CreateRenderer();
             try
             {
-                start.SignalAndWait();
+                Meet(start);
                 for (var i = 0; i < 20; i++) Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
                 if (simulateLoss) renderer.SimulateDeviceLoss();
-                lost.SignalAndWait();
+                Meet(lost);
                 Assert.Equal(RenderResult.DeviceLost, renderer.Render(scene, size, 1, null));
                 renderer.Dispose();
                 renderer = Gpu.CreateRenderer();
