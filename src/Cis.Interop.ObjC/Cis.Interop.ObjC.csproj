@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <!-- Interop surface is an implementation detail shared only with the Apple backends. -->
+    <InternalsVisibleTo Include="Cis.Platform.MacOS.Tests" />
     <InternalsVisibleTo Include="Cis.Rendering.Metal" />
     <InternalsVisibleTo Include="Cis.Platform.MacOS" />
     <InternalsVisibleTo Include="Cis.Rendering.Metal.Tests" />

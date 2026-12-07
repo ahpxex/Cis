@@ -8,9 +8,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Platform.MacOS.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" />
     <ProjectReference Include="../Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" />
     <ProjectReference Include="../Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
+    <ProjectReference Include="../Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
   </ItemGroup>
 
 </Project>

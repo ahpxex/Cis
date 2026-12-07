@@ -1,0 +1,405 @@
+using Cis.Interop.ObjC;
+
+namespace Cis.Platform.MacOS;
+
+/// <summary>
+/// A window: an <c>NSWindow</c> whose content view (a <c>CisView</c>) hosts the layer the frames are drawn into.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Frames are paced by the view's <c>CADisplayLink</c>, which follows the window to whichever display it is on and
+/// fires on the main run loop in the common modes, so frames keep coming during live resize and menu tracking. The
+/// link is paused while no frame is requested or the window is hidden, so an idle window costs nothing.
+/// </para>
+/// <para>
+/// On a tick the handler fills a scene, which the view's <see cref="RenderLoop"/> renders on its thread. The UI thread
+/// only waits for the render thread while the window changes size: then every frame is synchronous (the layer
+/// presents with the window's Core Animation transaction), so the content always matches the window's new size, with
+/// no stretched or blank frames.
+/// </para>
+/// <para>
+/// The view's layer is <em>hosted</em> (set by the backend, not created by AppKit), so it can be a
+/// <c>CAMetalLayer</c> when Metal is available and a plain layer showing CPU-rendered images otherwise.
+/// </para>
+/// </remarks>
+internal sealed class MacView : IPlatformView
+{
+    private readonly MacPlatform _platform;
+    private readonly IViewHandler _handler;
+    private readonly nint _window;
+    private readonly nint _view;
+    private readonly nint _layer;
+    private readonly bool _metalLayer;
+    private readonly RenderLoop _loop;
+    private readonly PointerTracker _pointer;
+    private readonly Action _requestAfterSkip;
+    private nint _displayLink;
+    private nint _trackingArea;
+
+    private ViewMetrics _metrics;
+    private bool _ready;
+    private bool _closed;
+    private bool _frameRequested;
+    private bool _visible = true;
+    private bool _focused;
+    private bool _liveResize;
+    private bool _presentsWithTransaction;
+    private bool _producing;
+    private bool _resizedWhileProducing;
+    private long _produced;
+    private TimeSpan _refreshInterval = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+
+    public MacView(MacPlatform platform, ViewOptions options, IViewHandler handler, bool useMetal)
+    {
+        _platform = platform;
+        _handler = handler;
+        _pointer = new PointerTracker(handler);
+        _requestAfterSkip = () =>
+        {
+            if (!_closed) RequestFrame();
+        };
+
+        using var pool = AutoreleasePool.Push();
+        var style = NS.WindowStyleTitled | NS.WindowStyleClosable | NS.WindowStyleMiniaturizable | NS.WindowStyleResizable;
+        var size = options.Size;
+        _window = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSWindow"), Sel.Get("alloc")),
+            Sel.Get("initWithContentRect:styleMask:backing:defer:"),
+            new CGRect(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height)), style, NS.BackingStoreBuffered, false);
+        // The view owns the window: it is released after closing, once AppKit is done with it.
+        Msg.SendVoid(_window, Sel.Get("setReleasedWhenClosed:"), false);
+        Msg.SendVoid(_window, Sel.Get("setTitle:"), NSString.Create(options.Title));
+
+        _view = CocoaClasses.View.CreateInstance(this);
+        _metalLayer = useMetal;
+        _layer = CreateLayer(useMetal);
+        // Setting the layer before wantsLayer makes the view layer-hosting: AppKit sizes the layer but leaves its
+        // contents to us.
+        Msg.SendVoid(_view, Sel.Get("setLayer:"), _layer);
+        Msg.SendVoid(_view, Sel.Get("setWantsLayer:"), true);
+        Msg.SendVoid(_window, Sel.Get("setContentView:"), _view);
+        Msg.SendVoid(_window, Sel.Get("setDelegate:"), _view);
+
+        _metrics = ReadMetrics();
+        SetContentsScale(_metrics.Scale);
+        _loop = new RenderLoop(CreateSurface, OnSkipped, MacPlatform.ReportFailure, $"Cis render: {options.Title}");
+
+        Msg.SendVoid(_window, Sel.Get("center"));
+        Msg.SendVoid(_window, Sel.Get("makeKeyAndOrderFront:"), 0);
+        _displayLink = ObjCRuntime.objc_retain(Msg.Send(_view, Sel.Get("displayLinkWithTarget:selector:"), _view, Sel.Get("cisDisplayLinkFired:")));
+        Msg.SendVoid(_displayLink, Sel.Get("addToRunLoop:forMode:"),
+            Msg.Send(ObjCRuntime.GetClass("NSRunLoop"), Sel.Get("mainRunLoop")),
+            Frameworks.ReadPointerConstant(Frameworks.FoundationHandle, "NSRunLoopCommonModes"));
+
+        // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
+        _frameRequested = true;
+        _ready = true;
+        platform.Dispatcher.Post(SyncFocus);
+    }
+
+    public ViewMetrics Metrics => _metrics;
+
+    public ViewStatistics Statistics => new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer);
+
+    public void RequestFrame()
+    {
+        if (_closed) return;
+        _frameRequested = true;
+        UpdateDisplayLink();
+    }
+
+    public bool TryResize(Size size)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        using var pool = AutoreleasePool.Push();
+        // The view follows the window's content, and setFrameSize: delivers the change synchronously.
+        Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
+        return true;
+    }
+
+    /// <summary>Closes the window without asking the handler.</summary>
+    public void Dispose()
+    {
+        if (_closed) return;
+        using var pool = AutoreleasePool.Push();
+        // Delivers windowWillClose:, which tears the view down (OnWindowClosing).
+        Msg.SendVoid(_window, Sel.Get("close"));
+    }
+
+    // ---- frames --------------------------------------------------------------------------------------------
+
+    internal void OnDisplayLink(nint link)
+    {
+        if (_closed || !_ready) return;
+        var target = Msg.SendDouble(link, Sel.Get("targetTimestamp"));
+        var interval = target - Msg.SendDouble(link, Sel.Get("timestamp"));
+        if (interval > 0) _refreshInterval = TimeSpan.FromSeconds(interval);
+        if (!_frameRequested || !_visible)
+        {
+            UpdateDisplayLink();
+            return;
+        }
+        ProduceFrame(TimeSpan.FromSeconds(target), synchronous: _liveResize);
+        UpdateDisplayLink();
+    }
+
+    private void ProduceFrame(TimeSpan targetTime, bool synchronous)
+    {
+        // The handler resized the window while producing a frame: AppKit reports the new size right away, inside
+        // OnFrame. That frame is finished first; the new size gets its synchronous frame right after.
+        if (_producing)
+        {
+            _resizedWhileProducing |= synchronous;
+            return;
+        }
+        // Change how frames are presented only while the render thread is idle (see MetalLayerPresenter).
+        if (synchronous || _presentsWithTransaction) _loop.WaitIdle();
+        if (synchronous != _presentsWithTransaction) SetPresentsWithTransaction(synchronous);
+        // Both scenes busy: the render thread is behind; the request stays and the next refresh tries again.
+        if (!_loop.TryGetFreeScene(out var scene)) return;
+
+        _frameRequested = false;
+        Interlocked.Increment(ref _produced);
+        var metrics = _metrics;
+        Rect? damage;
+        _producing = true;
+        try
+        {
+            damage = _handler.OnFrame(scene, new FrameTiming(targetTime, _refreshInterval));
+        }
+        finally
+        {
+            _producing = false;
+        }
+        if (_closed) return;
+        _loop.Submit(scene, metrics.Size, metrics.Scale, damage, synchronous);
+        if (synchronous)
+        {
+            _loop.WaitIdle();
+            _loop.ShowScheduled();
+        }
+        if (_resizedWhileProducing && !_closed)
+        {
+            _resizedWhileProducing = false;
+            ProduceFrame(targetTime, synchronous: true);
+        }
+    }
+
+    private void UpdateDisplayLink()
+    {
+        if (_displayLink == 0) return;
+        var paused = !_frameRequested || !_visible;
+        Msg.SendVoid(_displayLink, Sel.Get("setPaused:"), paused);
+    }
+
+    private void SetPresentsWithTransaction(bool value)
+    {
+        _presentsWithTransaction = value;
+        if (_metalLayer) Msg.SendVoid(_layer, Sel.Get("setPresentsWithTransaction:"), value);
+    }
+
+    /// <summary>Called on the render thread when a frame could not be shown: the display catches up with a new frame.</summary>
+    private void OnSkipped() => _platform.Dispatcher.Post(_requestAfterSkip);
+
+    /// <summary>Creates the renderer, on the render thread: Metal on a Metal layer when it can, else the CPU fallback.</summary>
+    private IRenderSurface CreateSurface() =>
+        (_metalLayer ? MetalSurface.TryCreate(_layer) : null) ?? (IRenderSurface)new SoftwareSurface(_layer);
+
+    // ---- geometry ------------------------------------------------------------------------------------------
+
+    /// <summary>The view's size or the window's backing scale changed.</summary>
+    internal void OnGeometryChanged()
+    {
+        if (!_ready || _closed) return;
+        var metrics = ReadMetrics();
+        if (metrics == _metrics) return;
+        if (metrics.Scale != _metrics.Scale) SetContentsScale(metrics.Scale);
+        _metrics = metrics;
+        _handler.OnMetricsChanged(metrics);
+        if (_closed) return;
+        _frameRequested = true;
+        // Draw the new size now, inside the transaction that resizes the window, so both appear together.
+        if (_visible) ProduceFrame(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()) + _refreshInterval, synchronous: true);
+        UpdateDisplayLink();
+    }
+
+    internal void OnLiveResize(bool started)
+    {
+        if (!_ready || _closed) return;
+        _liveResize = started;
+        // After the drag, return to asynchronous presentation with the next frame.
+        if (!started && _presentsWithTransaction)
+        {
+            _frameRequested = true;
+            UpdateDisplayLink();
+        }
+    }
+
+    private ViewMetrics ReadMetrics()
+    {
+        var bounds = Msg.SendRect(_view, Sel.Get("bounds"));
+        var scale = (float)Msg.SendDouble(_window, Sel.Get("backingScaleFactor"));
+        var insets = AppKitMsg.SendEdgeInsets(_view, Sel.Get("safeAreaInsets"));
+        return new ViewMetrics(new Size((float)bounds.Width, (float)bounds.Height), scale > 0 ? scale : 1,
+            new Thickness((float)insets.Left, (float)insets.Top, (float)insets.Right, (float)insets.Bottom), default);
+    }
+
+    private void SetContentsScale(float scale)
+    {
+        using var transaction = CoreAnimation.BeginTransaction();
+        Msg.SendVoid(_layer, Sel.Get("setContentsScale:"), (double)scale);
+    }
+
+    private static nint CreateLayer(bool metal)
+    {
+        Frameworks.EnsureQuartzCoreLoaded();
+        var layer = Msg.Send(ObjCRuntime.GetClass(metal ? "CAMetalLayer" : "CALayer"), Sel.Get("new"));
+        if (metal)
+        {
+            Msg.SendVoid(layer, Sel.Get("setPixelFormat:"), NS.PixelFormatBGRA8Unorm);
+            Msg.SendVoid(layer, Sel.Get("setFramebufferOnly:"), true);
+            // The renderer blends sRGB-encoded values, as the reference does: tag the pixels as sRGB so the window
+            // server converts them for the display instead of treating them as the display's own color space.
+            var srgb = Native.CreateSrgbColorSpace();
+            Msg.SendVoid(layer, Sel.Get("setColorspace:"), srgb);
+            Native.CGColorSpaceRelease(srgb);
+        }
+        Msg.SendVoid(layer, Sel.Get("setOpaque:"), true);
+        // A frame of the old size (between a resize and its frame) stays pinned to the top-left corner instead of
+        // being stretched; synchronous resizing normally leaves no such frame on screen.
+        Msg.SendVoid(layer, Sel.Get("setContentsGravity:"), Frameworks.ReadPointerConstant(Frameworks.QuartzCoreHandle, "kCAGravityTopLeft"));
+        Msg.SendVoid(layer, Sel.Get("setNeedsDisplayOnBoundsChange:"), false);
+        return layer;
+    }
+
+    // ---- input ---------------------------------------------------------------------------------------------
+
+    internal void OnMouseButton(nint e, bool down)
+    {
+        if (_closed) return;
+        var button = EventTranslation.Button(Msg.Send(e, Sel.Get("buttonNumber")));
+        var position = EventTranslation.Position(e, _view);
+        var modifiers = EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags")));
+        var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
+        var timestamp = EventTranslation.Timestamp(e);
+        if (down) _pointer.Pressed(button, position, type, modifiers, Msg.SendFloat(e, Sel.Get("pressure")), timestamp);
+        else _pointer.Released(button, position, type, modifiers, timestamp);
+    }
+
+    internal void OnMouseMoved(nint e)
+    {
+        if (_closed) return;
+        var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
+        _pointer.Moved(EventTranslation.Position(e, _view), type, EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))),
+            Msg.SendFloat(e, Sel.Get("pressure")), EventTranslation.Timestamp(e));
+    }
+
+    internal void OnMouseEntered(nint e, bool entered)
+    {
+        if (_closed) return;
+        var position = EventTranslation.Position(e, _view);
+        var modifiers = EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags")));
+        if (entered) _pointer.Entered(position, modifiers, EventTranslation.Timestamp(e));
+        else _pointer.Exited(position, modifiers, EventTranslation.Timestamp(e));
+    }
+
+    internal void OnScroll(nint e)
+    {
+        if (_closed) return;
+        _handler.OnScroll(EventTranslation.Scroll(e, EventTranslation.Position(e, _view)));
+    }
+
+    internal void OnGesture(nint e, GestureKind kind)
+    {
+        if (_closed) return;
+        var position = EventTranslation.Position(e, _view);
+        _handler.OnGesture(kind == GestureKind.Magnify ? EventTranslation.Magnify(e, position) : EventTranslation.Rotate(e, position));
+    }
+
+    internal bool OnKey(nint e, KeyEventKind kind) => !_closed && _handler.OnKey(EventTranslation.Key(e, kind));
+
+    internal bool OnModifierKey(nint e) =>
+        !_closed && EventTranslation.ModifierKey(e, out var key) && _handler.OnKey(key);
+
+    internal void UpdateTrackingArea()
+    {
+        if (_trackingArea != 0)
+        {
+            Msg.SendVoid(_view, Sel.Get("removeTrackingArea:"), _trackingArea);
+            ObjCRuntime.objc_release(_trackingArea);
+            _trackingArea = 0;
+        }
+        if (_closed) return;
+        // In the visible rect: AppKit keeps the area matching the view, through resizes and scrolling.
+        var options = NS.TrackingMouseEnteredAndExited | NS.TrackingMouseMoved | NS.TrackingActiveInActiveApp |
+            NS.TrackingInVisibleRect | NS.TrackingEnabledDuringMouseDrag;
+        _trackingArea = AppKitMsg.InitTrackingArea(Msg.Send(ObjCRuntime.GetClass("NSTrackingArea"), Sel.Get("alloc")), default, options, _view);
+        Msg.SendVoid(_view, Sel.Get("addTrackingArea:"), _trackingArea);
+    }
+
+    // ---- window state --------------------------------------------------------------------------------------
+
+    internal void OnOcclusionChanged()
+    {
+        if (_closed) return;
+        _visible = (Msg.Send(_window, Sel.Get("occlusionState")) & NS.WindowOcclusionStateVisible) != 0;
+        UpdateDisplayLink();
+    }
+
+    internal void OnKeyWindowChanged(bool isKey)
+    {
+        if (!_ready || _closed) return;
+        if (!isKey && _pointer.Buttons != PointerButtons.None)
+            _pointer.Cancel(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()));
+        SetFocused(isKey);
+    }
+
+    /// <summary>Reports the focus the window got while the view was being created, once the handler may hear about it.</summary>
+    private void SyncFocus()
+    {
+        if (!_closed) SetFocused(Msg.SendBool(_window, Sel.Get("isKeyWindow")));
+    }
+
+    private void SetFocused(bool focused)
+    {
+        if (focused == _focused) return;
+        _focused = focused;
+        _handler.OnFocusChanged(focused);
+    }
+
+    internal bool OnCloseRequested() => _closed || _handler.OnCloseRequested();
+
+    /// <summary>
+    /// The window is closing (the user agreed to, or <see cref="Dispose"/>): stop frames and the render thread, tell
+    /// the handler, and release the window once AppKit is done with it.
+    /// </summary>
+    internal void OnWindowClosing()
+    {
+        if (_closed) return;
+        _closed = true;
+        _ready = false;
+        if (_displayLink != 0)
+        {
+            // The link retains its target (the view): invalidating breaks the cycle.
+            Msg.SendVoid(_displayLink, Sel.Get("invalidate"));
+            ObjCRuntime.objc_release(_displayLink);
+            _displayLink = 0;
+        }
+        _loop.Dispose();
+        UpdateTrackingArea();
+        try
+        {
+            _handler.OnClosed();
+        }
+        finally
+        {
+            CocoaClasses.View.ClearPeer(_view);
+            Msg.SendVoid(_window, Sel.Get("setDelegate:"), 0);
+            // The window is still in the middle of closing: release it (and the view and layer) when the current
+            // event's autorelease pool drains, not now.
+            ObjCRuntime.objc_autorelease(_window);
+            ObjCRuntime.objc_autorelease(_view);
+            ObjCRuntime.objc_autorelease(_layer);
+            _platform.OnViewClosed(this);
+        }
+    }
+}

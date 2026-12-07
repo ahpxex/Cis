@@ -1,0 +1,146 @@
+using System.Runtime.InteropServices;
+using Cis.Interop.ObjC;
+
+namespace Cis.Platform.MacOS;
+
+/// <summary>AppKit constants (from the SDK headers) used by the backend.</summary>
+internal static class NS
+{
+    // NSWindowStyleMask
+    public const nint WindowStyleTitled = 1 << 0;
+    public const nint WindowStyleClosable = 1 << 1;
+    public const nint WindowStyleMiniaturizable = 1 << 2;
+    public const nint WindowStyleResizable = 1 << 3;
+
+    public const nint BackingStoreBuffered = 2;
+    public const nint ApplicationActivationPolicyRegular = 0;
+    public const nint WindowOcclusionStateVisible = 1 << 1;
+
+    // NSApplicationTerminateReply
+    public const nint TerminateCancel = 0;
+    public const nint TerminateNow = 1;
+
+    public const nint EventTypeApplicationDefined = 15;
+
+    // NSEventModifierFlags
+    public const nint ModifierCapsLock = 1 << 16;
+    public const nint ModifierShift = 1 << 17;
+    public const nint ModifierControl = 1 << 18;
+    public const nint ModifierOption = 1 << 19;
+    public const nint ModifierCommand = 1 << 20;
+    public const nint ModifierFunction = 1 << 23;
+
+    // Device-dependent modifier bits (IOKit's NX_DEVICE*KEYMASK), which tell the left and right keys apart.
+    public const nint DeviceLeftControl = 0x0001;
+    public const nint DeviceLeftShift = 0x0002;
+    public const nint DeviceRightShift = 0x0004;
+    public const nint DeviceLeftCommand = 0x0008;
+    public const nint DeviceRightCommand = 0x0010;
+    public const nint DeviceLeftOption = 0x0020;
+    public const nint DeviceRightOption = 0x0040;
+    public const nint DeviceRightControl = 0x2000;
+
+    // NSEventPhase
+    public const nint PhaseBegan = 1 << 0;
+    public const nint PhaseStationary = 1 << 1;
+    public const nint PhaseChanged = 1 << 2;
+    public const nint PhaseEnded = 1 << 3;
+    public const nint PhaseCancelled = 1 << 4;
+    public const nint PhaseMayBegin = 1 << 5;
+
+    public const short EventSubtypeTabletPoint = 1;
+
+    // NSTrackingAreaOptions
+    public const nint TrackingMouseEnteredAndExited = 0x01;
+    public const nint TrackingMouseMoved = 0x02;
+    public const nint TrackingActiveInActiveApp = 0x40;
+    public const nint TrackingInVisibleRect = 0x200;
+    public const nint TrackingEnabledDuringMouseDrag = 0x400;
+
+    public const nint PixelFormatBGRA8Unorm = 80;
+}
+
+/// <summary>Insets of a view (<c>NSEdgeInsets</c>).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct NSEdgeInsets
+{
+    public double Top, Left, Bottom, Right;
+}
+
+/// <summary><c>objc_msgSend</c> prototypes the shared <see cref="Msg"/> does not cover: narrow results and AppKit's long selectors.</summary>
+internal static unsafe class AppKitMsg
+{
+    private static readonly nint s_stret =
+        RuntimeInformation.ProcessArchitecture == Architecture.X64
+            ? NativeLibrary.GetExport(NativeLibrary.Load(ObjCRuntime.LibObjC), "objc_msgSend_stret")
+            : 0;
+
+    /// <summary>For methods returning <c>unsigned short</c> (<c>keyCode</c>, <c>characterAtIndex:</c>): the upper bits of the register are undefined.</summary>
+    public static ushort SendUInt16(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, ushort>)Msg.Handle)(obj, sel);
+
+    public static ushort SendUInt16(nint obj, nint sel, nint a) => ((delegate* unmanaged<nint, nint, nint, ushort>)Msg.Handle)(obj, sel, a);
+
+    public static short SendInt16(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, short>)Msg.Handle)(obj, sel);
+
+    public static NSEdgeInsets SendEdgeInsets(nint obj, nint sel)
+    {
+        // 32 bytes: four doubles in registers on arm64 (a homogeneous aggregate), returned through memory on x86-64.
+        if (s_stret != 0)
+        {
+            NSEdgeInsets result;
+            ((delegate* unmanaged<NSEdgeInsets*, nint, nint, void>)s_stret)(&result, obj, sel);
+            return result;
+        }
+        return ((delegate* unmanaged<nint, nint, NSEdgeInsets>)Msg.Handle)(obj, sel);
+    }
+
+    /// <summary><c>-[NSTrackingArea initWithRect:options:owner:userInfo:]</c>.</summary>
+    public static nint InitTrackingArea(nint area, CGRect rect, nint options, nint owner) =>
+        ((delegate* unmanaged<nint, nint, CGRect, nint, nint, nint, nint>)Msg.Handle)(area, Sel.Get("initWithRect:options:owner:userInfo:"), rect, options, owner, 0);
+
+    /// <summary>An application-defined event that does nothing but wake <c>-[NSApplication run]</c>.</summary>
+    public static nint WakeUpEvent() =>
+        ((delegate* unmanaged<nint, nint, nint, CGPoint, nint, double, nint, nint, short, nint, nint, nint>)Msg.Handle)(
+            ObjCRuntime.GetClass("NSEvent"),
+            Sel.Get("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+            NS.EventTypeApplicationDefined, default, 0, 0, 0, 0, 0, 0, 0);
+}
+
+/// <summary>The few C functions of the system the backend binds to.</summary>
+internal static partial class Native
+{
+    private const string LibSystem = "/usr/lib/libSystem.B.dylib";
+
+    /// <summary>Non-zero on the process's main thread, the only thread AppKit allows windows and events on.</summary>
+    [LibraryImport(LibSystem)]
+    public static partial int pthread_main_np();
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial nint CGColorSpaceCreateWithName(nint name);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial void CGColorSpaceRelease(nint space);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial nint CGDataProviderCreateWithCFData(nint data);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial void CGDataProviderRelease(nint provider);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial nint CGImageCreate(nint width, nint height, nint bitsPerComponent, nint bitsPerPixel, nint bytesPerRow,
+        nint space, uint bitmapInfo, nint provider, nint decode, byte shouldInterpolate, int intent);
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial void CGImageRelease(nint image);
+
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static unsafe partial nint CFDataCreate(nint allocator, byte* bytes, nint length);
+
+    /// <summary><c>kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little</c>: premultiplied BGRA in memory.</summary>
+    public const uint BitmapPremultipliedBgra = 2 | (2 << 12);
+
+    /// <summary>A new reference to the sRGB color space.</summary>
+    public static nint CreateSrgbColorSpace() =>
+        CGColorSpaceCreateWithName(Frameworks.ReadPointerConstant(Frameworks.CoreGraphicsHandle, "kCGColorSpaceSRGB"));
+}
