@@ -1,0 +1,382 @@
+using System.Numerics;
+using Cis.Graphics;
+using Cis.Graphics.Rasterization;
+using Cis.Interop.ObjC;
+
+namespace Cis.Rendering.Metal;
+
+/// <summary>
+/// Where a renderer that draws for a display puts finished frames: a window's <c>CAMetalLayer</c>, or a stand-in in
+/// tests.
+/// </summary>
+internal interface IMetalPresenter
+{
+    /// <summary>
+    /// Acquires the texture to put the next frame in, <paramref name="width"/> x <paramref name="height"/> BGRA8 pixels.
+    /// False when none is available now (the window is hidden, or the display is not ready): the frame is skipped.
+    /// </summary>
+    bool TryAcquire(int width, int height, out nint texture);
+
+    /// <summary>Schedules the acquired texture to be shown once <paramref name="commandBuffer"/> completes.</summary>
+    void Present(nint commandBuffer);
+}
+
+/// <summary>
+/// Renders scenes with Metal, into an offscreen image (<see cref="TryCreate()"/>, read back with
+/// <see cref="TryReadPixels"/>) or for a display.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The image matches the CPU reference renderer within anti-aliasing differences along edges: glyph and path masks
+/// come from the same <see cref="MaskCache"/>, gradients and bitmaps are sampled with the same formulas, and blending
+/// works on the same sRGB-encoded premultiplied values (see <see cref="Shaders"/>).
+/// </para>
+/// <para>
+/// Each frame is drawn into a persistent BGRA8 texture, so only the damage is redrawn; as on the CPU, where and how a
+/// pixel is drawn never depends on the damage, so a partial redraw is identical to a full one. For a display the
+/// finished frame is then copied into the drawable. When no drawable is available the frame is skipped and its damage
+/// carried into the next one.
+/// </para>
+/// <para>
+/// The scene is recorded into instances on the CPU, then encoded in a few passes: opacity layers are packed into
+/// shared pages, one set per nesting level, drawn deepest first so each layer is complete before the pass that
+/// composites it; then the frame. While the GPU works on a frame the next one is recorded; a renderer keeps at most
+/// <see cref="FramesInFlight"/> frames queued. Steady-state frames allocate no managed memory, and GPU memory only
+/// grows to the largest frame seen (caches stay within their budgets).
+/// </para>
+/// </remarks>
+public sealed partial class MetalRenderer : IRenderer
+{
+    private const int FramesInFlight = 2;
+
+    private readonly MetalContext _context;
+    private readonly IMetalPresenter? _presenter;
+    private readonly FrameSlot[] _slots = new FrameSlot[FramesInFlight];
+    private int _frameIndex;
+    private bool _lost;
+    private bool _disposed;
+
+    private nint _frameTexture;
+    private int _width;
+    private int _height;
+    private float _scale;
+    private bool _hasFrame;
+
+    // Damage of skipped frames, in device pixels, still to be drawn.
+    private PixelRect _pendingDamage;
+
+    private nint _commandBuffer;
+    private nint _readback;
+    private long _readbackSize;
+
+    private MetalRenderer(MetalContext context, IMetalPresenter? presenter, MaskAtlas atlas)
+    {
+        _context = context;
+        _presenter = presenter;
+        _masks = new MaskCache(atlas);
+        for (var i = 0; i < _slots.Length; i++) _slots[i] = new FrameSlot(context.Device);
+        _largeMasks = new LruCache<PathMaskKey, MaskTexture>(LargeMaskBudget, (_, mask) => _retired.Add(mask.Texture));
+        _bitmaps = new LruCache<int, nint>(BitmapBudget, (_, texture) => _retired.Add(texture));
+    }
+
+    /// <summary>Whether this machine has a Metal device.</summary>
+    public static bool IsSupported => MetalContext.IsSupported;
+
+    /// <summary>Creates a renderer that draws offscreen, or returns null when there is no Metal device.</summary>
+    public static MetalRenderer? TryCreate() => TryCreate(null, new MaskAtlas());
+
+    internal static MetalRenderer? TryCreate(IMetalPresenter? presenter, MaskAtlas atlas)
+    {
+        ArgumentNullException.ThrowIfNull(atlas);
+        var context = MetalContext.Acquire();
+        return context is null ? null : new MetalRenderer(context, presenter, atlas);
+    }
+
+    /// <summary>Width of the rendered image in device pixels.</summary>
+    public int PixelWidth => _width;
+
+    /// <summary>Height of the rendered image in device pixels.</summary>
+    public int PixelHeight => _height;
+
+    /// <summary>The Metal device, for tests that check its memory.</summary>
+    internal nint Device => _context.Device;
+
+    /// <summary>The number of device pixels that <paramref name="logical"/> units span at <paramref name="scale"/>.</summary>
+    public static int ToPixels(float logical, float scale)
+    {
+        // Ignore float noise just above a whole number (100.00001 is 100 pixels, not 101).
+        var pixels = MathF.Ceiling((logical * scale) - 1e-3f);
+        return pixels > 0 ? (int)MathF.Min(pixels, 1 << 14) : 0;
+    }
+
+    public RenderResult Render(Scene scene, Size size, float scale, Rect? damage)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!(scale > 0) || !float.IsFinite(scale)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "Scale must be positive.");
+        if (_lost || _context.IsLost) return Lost();
+
+        int width = ToPixels(size.Width, scale), height = ToPixels(size.Height, scale);
+        var bounds = new PixelRect(0, 0, width, height);
+        var full = damage is null || !_hasFrame || width != _width || height != _height || scale != _scale;
+        // Damage is geometric: snap it outward and pad by a pixel for anti-aliasing (see IRenderer).
+        var region = full ? bounds : PixelRect.Enclosing(Scale(damage!.Value, scale)).Inflate(1).Intersect(bounds);
+        if (!full) region = region.Union(_pendingDamage).Intersect(bounds);
+        if (width == 0 || height == 0)
+        {
+            _width = width;
+            _height = height;
+            _hasFrame = false;
+            return RenderResult.Presented;
+        }
+
+        // Nothing changed: the display already shows this frame.
+        if (region.IsEmpty) return RenderResult.Presented;
+
+        using var pool = AutoreleasePool.Push();
+        nint drawable = 0;
+        if (_presenter is not null && !_presenter.TryAcquire(width, height, out drawable))
+        {
+            // Nothing is drawn, so the frame texture still holds the last presented frame: redraw this damage later.
+            _pendingDamage = region;
+            if (full) _hasFrame = false;
+            return RenderResult.Skipped;
+        }
+
+        var slot = _slots[_frameIndex++ % FramesInFlight];
+        if (!slot.WaitUntilDone()) return Lost();
+        ReleaseRetired();
+        EnsureFrameTexture(width, height);
+        _scale = scale;
+        _hasFrame = true;
+        _pendingDamage = default;
+
+        BeginFrame(slot, bounds, region, scale);
+        AddBackground(region, scene.Background);
+        Execute(scene.Ops, Transform);
+        if (drawable != 0)
+        {
+            // Show the finished frame: copy all of it, since the drawable holds an older frame.
+            SetSurface(new Surface(drawable, bounds, default, DrawableLevel, null, width, height));
+            AddCopy(bounds, _frameTexture);
+        }
+        Flush();
+        _presenter?.Present(_commandBuffer);
+        Msg.SendVoid(_commandBuffer, Sel.Get("commit"));
+        slot.Submitted(_commandBuffer);
+        _commandBuffer = 0;
+        ReleaseRetired();
+        return RenderResult.Presented;
+    }
+
+    /// <summary>
+    /// Copies the last rendered frame into <paramref name="destination"/> as premultiplied BGRA8, rows of
+    /// <see cref="PixelWidth"/> * 4 bytes, waiting for the GPU to finish it.
+    /// </summary>
+    /// <returns>False when there is no frame or the device was lost.</returns>
+    public unsafe bool TryReadPixels(Span<byte> destination)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var size = (long)_width * _height * 4;
+        if (destination.Length < size) throw new ArgumentException($"Expected {size} bytes.", nameof(destination));
+        if (_lost || !_hasFrame || _frameTexture == 0) return false;
+
+        using var pool = AutoreleasePool.Push();
+        if (_readbackSize < size)
+        {
+            if (_readback != 0) ObjCRuntime.objc_release(_readback);
+            _readback = Msg.Send(_context.Device, Sel.Get("newBufferWithLength:options:"), (nint)size, MTL.ResourceStorageModeShared);
+            _readbackSize = size;
+        }
+        var commandBuffer = Msg.Send(_context.Queue, Sel.Get("commandBuffer"));
+        var blit = Msg.Send(commandBuffer, Sel.Get("blitCommandEncoder"));
+        MetalMsg.CopyTextureToBuffer(blit, _frameTexture, new MTLOrigin(0, 0, 0), new MTLSize((nuint)_width, (nuint)_height, 1), _readback, 0, _width * 4);
+        Msg.SendVoid(blit, Sel.Get("endEncoding"));
+        Msg.SendVoid(commandBuffer, Sel.Get("commit"));
+        Msg.SendVoid(commandBuffer, Sel.Get("waitUntilCompleted"));
+        if (Msg.Send(commandBuffer, Sel.Get("status")) == MTL.CommandBufferStatusError)
+        {
+            Lost();
+            return false;
+        }
+        new ReadOnlySpan<byte>((void*)Msg.Send(_readback, Sel.Get("contents")), (int)size).CopyTo(destination);
+        return true;
+    }
+
+    /// <summary>Makes the renderer behave as if the GPU reported a lost device, for tests of the recovery path.</summary>
+    internal void SimulateDeviceLoss() => Lost();
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        foreach (var slot in _slots)
+        {
+            slot.WaitUntilDone();
+            slot.Dispose();
+        }
+        _largeMasks.Clear();
+        _bitmaps.Clear();
+        ReleaseRetired();
+        foreach (var texture in _atlasTextures) ObjCRuntime.objc_release(texture);
+        _atlasTextures.Clear();
+        _transientMasks?.Dispose();
+        foreach (var page in _layerPages) page.Dispose();
+        _layerPages.Clear();
+        if (_frameTexture != 0) ObjCRuntime.objc_release(_frameTexture);
+        if (_readback != 0) ObjCRuntime.objc_release(_readback);
+        _frameTexture = _readback = 0;
+        _width = _height = 0;
+        _hasFrame = false;
+        _context.Release();
+    }
+
+    private RenderResult Lost()
+    {
+        if (!_lost)
+        {
+            _lost = true;
+            _context.MarkLost();
+        }
+        return RenderResult.DeviceLost;
+    }
+
+    private static Rect Scale(Rect r, float scale) => new(r.X * scale, r.Y * scale, r.Width * scale, r.Height * scale);
+
+    private void EnsureFrameTexture(int width, int height)
+    {
+        if (_frameTexture != 0 && width == _width && height == _height) return;
+        if (_frameTexture != 0) _retired.Add(_frameTexture);
+        _frameTexture = _context.NewTexture(MTL.PixelFormatBGRA8Unorm, width, height, MTL.TextureUsageRenderTarget | MTL.TextureUsageShaderRead);
+        _width = width;
+        _height = height;
+    }
+
+    // ---- encoding ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Encodes everything recorded since the last flush: uploads first, then one render pass per segment. Called at
+    /// the end of a frame, and mid-frame when the glyph atlas is full and is about to be reset.
+    /// </summary>
+    private unsafe void Flush()
+    {
+        _masks.Atlas.TakeDirtyRegions(_dirtyRegions);
+        foreach (var (page, region) in _dirtyRegions) UploadAtlasRegion(page, region);
+        if (_uploads.Count == 0 && _batchCount == 0) return;
+
+        _commandBuffer = _commandBuffer != 0 ? _commandBuffer : Msg.Send(_context.Queue, Sel.Get("commandBuffer"));
+        var slot = _currentSlot!;
+        if (_uploads.Count > 0)
+        {
+            var staging = slot.Staging.Append<byte>(_staging.AsSpan(0, _stagingLength));
+            var blit = Msg.Send(_commandBuffer, Sel.Get("blitCommandEncoder"));
+            foreach (var u in _uploads)
+            {
+                MetalMsg.CopyBufferToTexture(blit, slot.Staging.Handle, (nint)(staging + u.Offset), u.BytesPerRow,
+                    new MTLSize((nuint)u.Region.Width, (nuint)u.Region.Height, 1), u.Texture, new MTLOrigin((nuint)u.Region.X, (nuint)u.Region.Y, 0));
+            }
+            Msg.SendVoid(blit, Sel.Get("endEncoding"));
+        }
+
+        if (_batchCount > 0)
+        {
+            var instances = slot.Instances.Append<GpuInstance>(_instances.AsSpan(0, _instanceCount));
+            // The shader binds the clip buffer even when no instance reads it, so it always holds a node.
+            if (_clipCount == 0) _clips[0] = default;
+            var clips = slot.Clips.Append<GpuClip>(_clips.AsSpan(0, Math.Max(1, _clipCount)));
+            // Deepest layers first: each pass reads only layers completed by earlier passes.
+            var deepest = DrawableLevel;
+            for (var p = 0; p < _passCount; p++) deepest = Math.Max(deepest, _passes[p].Level);
+            for (var level = deepest; level >= DrawableLevel; level--)
+            {
+                for (var p = 0; p < _passCount; p++)
+                {
+                    if (_passes[p].Level == level) EncodePass(p, slot, instances, clips);
+                }
+            }
+        }
+
+        _uploads.Clear();
+        _stagingLength = 0;
+        _instanceCount = 0;
+        _batchCount = 0;
+        _passCount = 0;
+        _currentPass = -1;
+        _transientMasks?.Reset();
+    }
+
+    private unsafe void EncodePass(int index, FrameSlot slot, long instances, long clips)
+    {
+        ref readonly var pass = ref _passes[index];
+        var descriptor = Msg.Send(ObjCRuntime.GetClass("MTLRenderPassDescriptor"), Sel.Get("renderPassDescriptor"));
+        var attachment = Msg.Send(Msg.Send(descriptor, Sel.Get("colorAttachments")), Sel.Get("objectAtIndexedSubscript:"), 0);
+        Msg.SendVoid(attachment, Sel.Get("setTexture:"), pass.Texture);
+        Msg.SendVoid(attachment, Sel.Get("setLoadAction:"), pass.Clear ? MTL.LoadActionClear : MTL.LoadActionLoad);
+        Msg.SendVoid(attachment, Sel.Get("setStoreAction:"), MTL.StoreActionStore);
+        if (pass.Clear) MetalMsg.SetClearColor(attachment, new MTLClearColor(0, 0, 0, 0));
+
+        var encoder = Msg.Send(_commandBuffer, Sel.Get("renderCommandEncoderWithDescriptor:"), descriptor);
+        MetalMsg.SetViewport(encoder, new MTLViewport(0, 0, pass.Width, pass.Height));
+        var size = new Vector2(pass.Width, pass.Height);
+        MetalMsg.SetBytes(encoder, "setVertexBytes:length:atIndex:", &size, sizeof(Vector2), 1);
+        MetalMsg.SetBuffer(encoder, "setVertexBuffer:offset:atIndex:", slot.Instances.Handle, (nint)instances, 0);
+        MetalMsg.SetBuffer(encoder, "setFragmentBuffer:offset:atIndex:", slot.Instances.Handle, (nint)instances, 0);
+        MetalMsg.SetBuffer(encoder, "setFragmentBuffer:offset:atIndex:", slot.Clips.Handle, (nint)clips, 1);
+
+        nint pipeline = 0, texture = 0;
+        for (var b = 0; b < _batchCount; b++)
+        {
+            ref readonly var batch = ref _batches[b];
+            if (batch.Pass != index) continue;
+            var nextPipeline = batch.Replace ? _context.ReplacePipeline : _context.BlendPipeline;
+            if (nextPipeline != pipeline) Msg.SendVoid(encoder, Sel.Get("setRenderPipelineState:"), pipeline = nextPipeline);
+            var nextTexture = batch.Texture != 0 ? batch.Texture : texture != 0 ? texture : _context.DummyTexture;
+            if (nextTexture != texture) Msg.SendVoid(encoder, Sel.Get("setFragmentTexture:atIndex:"), texture = nextTexture, 0);
+            MetalMsg.DrawInstanced(encoder, MTL.PrimitiveTypeTriangleStrip, 0, 4, batch.Count, batch.Start);
+        }
+        Msg.SendVoid(encoder, Sel.Get("endEncoding"));
+    }
+
+    /// <summary>Releases textures dropped from caches once no unencoded instance can refer to them.</summary>
+    private void ReleaseRetired()
+    {
+        foreach (var texture in _retired) ObjCRuntime.objc_release(texture);
+        _retired.Clear();
+    }
+
+    /// <summary>The per-frame GPU buffers of one frame in flight, and the command buffer that last used them.</summary>
+    private sealed class FrameSlot(nint device) : IDisposable
+    {
+        private nint _submitted;
+
+        public GpuBuffer Instances { get; } = new(device, "instance");
+        public GpuBuffer Clips { get; } = new(device, "clip");
+        public GpuBuffer Staging { get; } = new(device, "upload");
+
+        /// <summary>Waits for the slot's last frame; false if the GPU reported an error for it.</summary>
+        public bool WaitUntilDone()
+        {
+            var failed = false;
+            if (_submitted != 0)
+            {
+                Msg.SendVoid(_submitted, Sel.Get("waitUntilCompleted"));
+                failed = Msg.Send(_submitted, Sel.Get("status")) == MTL.CommandBufferStatusError;
+                ObjCRuntime.objc_release(_submitted);
+                _submitted = 0;
+            }
+            Instances.Rewind();
+            Clips.Rewind();
+            Staging.Rewind();
+            return !failed;
+        }
+
+        public void Submitted(nint commandBuffer) => _submitted = ObjCRuntime.objc_retain(commandBuffer);
+
+        public void Dispose()
+        {
+            Instances.Dispose();
+            Clips.Dispose();
+            Staging.Dispose();
+        }
+    }
+}

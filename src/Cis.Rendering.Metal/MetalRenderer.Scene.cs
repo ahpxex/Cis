@@ -1,0 +1,860 @@
+using System.Numerics;
+using Cis.Graphics;
+using Cis.Graphics.Rasterization;
+using Cis.Interop.ObjC;
+using Path = Cis.Graphics.Path;
+
+namespace Cis.Rendering.Metal;
+
+/// <summary>
+/// Recording: walks the scene exactly as the CPU reference does (same transforms, clip windows, layer bounds and
+/// mask routes) and turns each primitive into a <see cref="GpuInstance"/> covering the device pixels it may write.
+/// </summary>
+public sealed partial class MetalRenderer
+{
+    /// <summary>Maximum distance, in device pixels, between a curve and the segments that approximate it.</summary>
+    private const float Tolerance = 0.1f;
+
+    private const float Sqrt2 = 1.41421356f;
+
+    /// <summary>Memory budget of path masks too large for the atlas, in bytes.</summary>
+    private const long LargeMaskBudget = 64L << 20;
+
+    /// <summary>Memory budget of uploaded bitmaps, in bytes.</summary>
+    private const long BitmapBudget = 256L << 20;
+
+    private readonly MaskCache _masks;
+    private readonly LruCache<PathMaskKey, MaskTexture> _largeMasks;
+    private readonly LruCache<int, nint> _bitmaps;
+    private readonly List<nint> _retired = [];
+    private readonly List<nint> _atlasTextures = [];
+    private readonly List<LayerPage> _layerPages = [];
+    private readonly List<(int Page, PixelRect Region)> _dirtyRegions = [];
+    private readonly CoverageRasterizer _rasterizer = new();
+    private readonly RasterizerSink _sink = new();
+    private TransientMasks? _transientMasks;
+    private byte[] _coverage = new byte[64 * 64];
+
+    // Recorded since the last flush.
+    private readonly List<Upload> _uploads = [];
+    private byte[] _staging = new byte[64 * 1024];
+    private int _stagingLength;
+    private GpuInstance[] _instances = new GpuInstance[256];
+    private int _instanceCount;
+    private Batch[] _batches = new Batch[64];
+    private int _batchCount;
+    private Pass[] _passes = new Pass[8];
+    private int _passCount;
+    private int _currentPass = -1;
+
+    // Per-frame state. The stacks are arrays that only grow, so frames reuse them.
+    private FrameSlot? _currentSlot;
+    private GpuClip[] _clips = new GpuClip[16];
+    private int _clipCount;
+    private PixelRect _damage;
+    private Surface _surface;
+    private Matrix3x2[] _transforms = new Matrix3x2[16];
+    private int _transformDepth;
+    private ClipState[] _clipStack = new ClipState[16];
+    private int _clipDepth;
+    private GroupState[] _groups = new GroupState[8];
+    private int _groupDepth;
+    private int _layerDepth;
+    private float _alpha;
+    private long _instancesThisFrame;
+
+    private TransientMasks Transient => _transientMasks ??= new TransientMasks(_context);
+
+    private void BeginFrame(FrameSlot slot, PixelRect bounds, PixelRect damage, float scale)
+    {
+        _currentSlot = slot;
+        _damage = damage;
+        _clipCount = 0;
+        _transformDepth = 0;
+        PushTransform(Matrix3x2.CreateScale(scale));
+        _clipDepth = 0;
+        PushClipState(new ClipState(bounds, -1));
+        _groupDepth = 0;
+        _layerDepth = 0;
+        _alpha = 1;
+        _instancesThisFrame = 0;
+        foreach (var page in _layerPages) page.Reset();
+        SetSurface(new Surface(_frameTexture, bounds, default, FrameLevel, null, _width, _height));
+    }
+
+    private Matrix3x2 Transform => _transforms[_transformDepth - 1];
+
+    private ref readonly ClipState Clip => ref _clipStack[_clipDepth - 1];
+
+    /// <summary>The pixels the current operation may write: inside the surface, the clip and the damage.</summary>
+    private PixelRect WriteRegion => _surface.Bounds.Intersect(Clip.Window).Intersect(_damage);
+
+    /// <param name="listTransform">
+    /// The transform of the display list being executed: opacity-group bounds are recorded in the list's coordinates.
+    /// </param>
+    private void Execute(ReadOnlySpan<SceneOp> ops, in Matrix3x2 listTransform)
+    {
+        foreach (ref readonly var op in ops)
+        {
+            switch (op.Kind)
+            {
+                case SceneOpKind.PushTransform: PushTransform(op.Transform * Transform); break;
+                case SceneOpKind.PopTransform: _transformDepth--; break;
+                case SceneOpKind.PushClip: PushClip(op); break;
+                case SceneOpKind.PopClip: _clipDepth--; break;
+                case SceneOpKind.PushOpacity: PushOpacity(op, listTransform); break;
+                case SceneOpKind.PopOpacity: PopOpacity(); break;
+                case SceneOpKind.FillRect:
+                case SceneOpKind.StrokeRect:
+                case SceneOpKind.Line:
+                    DrawShape(op);
+                    break;
+                case SceneOpKind.BoxShadow: DrawBoxShadow(op); break;
+                case SceneOpKind.FillPath:
+                case SceneOpKind.StrokePath:
+                    DrawPath(op);
+                    break;
+                case SceneOpKind.GlyphRun: DrawGlyphRun(op); break;
+                case SceneOpKind.Bitmap: DrawBitmap(op); break;
+                case SceneOpKind.DrawDisplayList:
+                    {
+                        var list = (DisplayList)op.Payload!;
+                        var transform = op.Transform * Transform;
+                        if (!IsVisible(list.Bounds, transform)) break;
+                        PushTransform(transform);
+                        Execute(list.Ops, transform);
+                        _transformDepth--;
+                        break;
+                    }
+            }
+        }
+    }
+
+    private bool IsVisible(Rect localBounds, in Matrix3x2 transform) =>
+        PixelRect.Enclosing(localBounds.TransformBounds(transform)).Inflate(1).Intersects(WriteRegion);
+
+    private void PushTransform(Matrix3x2 transform)
+    {
+        if (_transformDepth == _transforms.Length) Array.Resize(ref _transforms, _transforms.Length * 2);
+        _transforms[_transformDepth++] = transform;
+    }
+
+    private void PushClipState(ClipState state)
+    {
+        if (_clipDepth == _clipStack.Length) Array.Resize(ref _clipStack, _clipStack.Length * 2);
+        _clipStack[_clipDepth++] = state;
+    }
+
+    // ---- clips -------------------------------------------------------------------------------------------
+
+    private void PushClip(in SceneOp op)
+    {
+        var parent = Clip;
+        var transform = Transform;
+        var device = op.Rect.TransformBounds(transform);
+        if (transform.M12 == 0 && transform.M21 == 0 && op.Radius.IsZero && IsWholePixels(device))
+        {
+            // Edges on pixel boundaries: the clip is exactly these pixels and needs no coverage. Round rather than
+            // enclose, as the reference does, so an edge at 9.9995 does not let column 9 in.
+            int left = (int)MathF.Round(device.Left), top = (int)MathF.Round(device.Top);
+            var pixels = new PixelRect(left, top, (int)MathF.Round(device.Right) - left, (int)MathF.Round(device.Bottom) - top);
+            PushClipState(new ClipState(pixels.Intersect(parent.Window), parent.Node));
+            return;
+        }
+        var window = PixelRect.Enclosing(device).Intersect(parent.Window);
+        if (window.IsEmpty || !Matrix3x2.Invert(transform, out var inverse))
+        {
+            PushClipState(new ClipState(default, parent.Node));
+            return;
+        }
+        if (_clipCount == _clips.Length) Array.Resize(ref _clips, _clips.Length * 2);
+        var radius = op.Radius.ClampTo(op.Rect.Size);
+        _clips[_clipCount] = new GpuClip
+        {
+            Inverse = new Vector4(inverse.M11, inverse.M12, inverse.M21, inverse.M22),
+            InverseTranslation = new Vector2(inverse.M31, inverse.M32),
+            Parent = parent.Node,
+            Rect = Edges(op.Rect),
+            Radii = Radii(radius),
+        };
+        PushClipState(new ClipState(window, _clipCount++));
+    }
+
+    private static bool IsWholePixels(Rect r)
+    {
+        static bool Whole(float v) => MathF.Abs(v - MathF.Round(v)) <= 1e-3f;
+        return Whole(r.Left) && Whole(r.Top) && Whole(r.Right) && Whole(r.Bottom);
+    }
+
+    // ---- opacity groups ----------------------------------------------------------------------------------
+
+    private void PushOpacity(in SceneOp op, in Matrix3x2 listTransform)
+    {
+        if (_groupDepth == _groups.Length) Array.Resize(ref _groups, _groups.Length * 2);
+        if (!op.RequiresLayer)
+        {
+            // Opaque, or a single primitive whose parts do not overlap: fading each pixel is the same as a layer.
+            _groups[_groupDepth++] = new GroupState(false, _alpha, op.Value, default, 0);
+            _alpha *= op.Value;
+            return;
+        }
+
+        // Content is rasterized against the group's bounds, not the damage, so it comes out the same in partial
+        // redraws; the layer's pixels only need to cover what may be written.
+        var window = PixelRect.Enclosing(op.Rect.TransformBounds(listTransform)).Inflate(1).Intersect(Clip.Window);
+        var rect = window.Intersect(_surface.Bounds).Intersect(_damage);
+        var level = ++_layerDepth;
+        _groups[_groupDepth++] = new GroupState(true, _alpha, op.Value, _surface, _instancesThisFrame);
+        if (rect.IsEmpty)
+        {
+            // Nothing inside can be written; draws find an empty write region.
+            SetSurface(new Surface(0, rect, default, level, null, 0, 0));
+        }
+        else
+        {
+            var page = AllocateLayer(level, rect.Width, rect.Height, out var x, out var y);
+            SetSurface(new Surface(page.Texture, rect, new Int2(x - rect.X, y - rect.Y), level, page, page.Width, page.Height));
+        }
+        // The parent's clip applies once, when the layer is composited, not to the content as well.
+        PushClipState(new ClipState(window, -1));
+        _alpha = 1;
+    }
+
+    private void PopOpacity()
+    {
+        var group = _groups[--_groupDepth];
+        _alpha = group.SavedAlpha;
+        if (!group.Layer) return;
+
+        _clipDepth--;
+        _layerDepth--;
+        var layer = _surface;
+        SetSurface(group.SavedSurface);
+        var opacity = group.Opacity * _alpha;
+        // A layer nothing was drawn into is transparent: compositing it changes nothing.
+        if (opacity <= 0 || _instancesThisFrame == group.InstanceMark) return;
+        var quad = layer.Bounds.Intersect(WriteRegion);
+        if (quad.IsEmpty) return;
+        var instance = new GpuInstance { Opacity = opacity, Clip = Clip.Node, Tex = new Int4(-layer.Offset.X, -layer.Offset.Y, 0, 0) };
+        instance.SetKind(CoverageKind.Full, PaintKind.Texture);
+        Add(ref instance, quad, layer.Texture);
+    }
+
+    // ---- shapes ------------------------------------------------------------------------------------------
+
+    private void DrawShape(in SceneOp op)
+    {
+        var transform = Transform;
+        var instance = new GpuInstance();
+        if (!TrySetPaint(op.Brush, transform, ref instance, out var paint)) return;
+        Rect bounds;
+        switch (op.Kind)
+        {
+            case SceneOpKind.FillRect:
+                bounds = op.Rect;
+                instance.SetKind(CoverageKind.Shape, paint);
+                instance.Shape0 = Edges(op.Rect);
+                instance.Shape1 = Radii(op.Radius.ClampTo(op.Rect.Size));
+                break;
+            case SceneOpKind.StrokeRect:
+                {
+                    // The band between the rectangle and the one inset by the width (see Outlines.AddBorder).
+                    bounds = op.Rect;
+                    var outer = op.Radius.ClampTo(op.Rect.Size);
+                    var inset = new Thickness(op.Value);
+                    var inner = op.Rect.Deflate(inset);
+                    instance.SetKind(CoverageKind.Border, paint);
+                    instance.Shape0 = Edges(op.Rect);
+                    instance.Shape1 = Radii(outer);
+                    if (!inner.IsEmpty)
+                    {
+                        instance.Shape2 = Edges(inner);
+                        instance.Shape3 = Radii(outer.Deflate(inset).ClampTo(inner.Size));
+                    }
+                    break;
+                }
+            default:
+                {
+                    // A line is a rectangle along it (see Outlines.AddLine), rounded into a capsule for round caps.
+                    var from = op.Rect.TopLeft;
+                    var to = op.LineEnd;
+                    var half = op.Value / 2;
+                    if (!(half > 0)) return;
+                    var delta = to - from;
+                    var length = delta.Length;
+                    var cap = op.Stroke.Cap;
+                    Point direction;
+                    if (length > 1e-6f)
+                    {
+                        direction = delta / length;
+                    }
+                    else
+                    {
+                        if (cap == LineCap.Butt) return;
+                        direction = new Point(1, 0);
+                        length = 0;
+                    }
+                    var extend = cap == LineCap.Butt ? 0 : half;
+                    instance.SetKind(CoverageKind.Line, paint);
+                    instance.Shape0 = new Vector4(-extend, -half, length + extend, half);
+                    instance.Shape1 = cap == LineCap.Round ? new Vector4(half) : default;
+                    instance.Shape2 = new Vector4(from.X, from.Y, direction.X, direction.Y);
+                    // A square cap's corners lie sqrt(2) half-widths from the endpoint.
+                    bounds = Rect.FromPoints(from, to).Inflate(op.Value * 0.5f * Sqrt2);
+                    break;
+                }
+        }
+        instance.Opacity = _alpha;
+        AddClipped(ref instance, PixelRect.Enclosing(bounds.TransformBounds(transform)), 0);
+    }
+
+    /// <summary>
+    /// A Gaussian blur (standard deviation half the blur radius) of the shape grown by the spread, drawn within three
+    /// standard deviations, as the reference does. The blur is evaluated in the shape's own space, which matches the
+    /// reference's per-axis device blur for any rotation with uniform scale and any axis-aligned scale.
+    /// </summary>
+    private void DrawBoxShadow(in SceneOp op)
+    {
+        var shape = op.Rect.Offset(op.Offset).Inflate(op.Spread);
+        if (shape.IsEmpty) return;
+        var transform = Transform;
+        var instance = new GpuInstance();
+        if (!TrySetPaint(op.Brush, transform, ref instance, out var paint)) return;
+
+        // Corners grow and shrink with the spread, as in CSS; square corners stay square.
+        var r = op.Radius;
+        var spread = op.Spread;
+        var radius = new CornerRadius(Spread(r.TopLeft, spread), Spread(r.TopRight, spread), Spread(r.BottomRight, spread), Spread(r.BottomLeft, spread));
+        var sigma = op.Value * 0.5f;
+        var sigmaX = sigma * MathF.Sqrt((transform.M11 * transform.M11) + (transform.M21 * transform.M21));
+        var sigmaY = sigma * MathF.Sqrt((transform.M12 * transform.M12) + (transform.M22 * transform.M22));
+        var reachX = Reach(sigmaX);
+        var reachY = Reach(sigmaY);
+
+        instance.Shape0 = Edges(shape);
+        instance.Shape1 = Radii(radius.ClampTo(shape.Size));
+        if (reachX > 0 || reachY > 0)
+        {
+            instance.SetKind(CoverageKind.Shadow, paint);
+            instance.Shape2 = new Vector4(sigma, 0, 0, 0);
+        }
+        else
+        {
+            instance.SetKind(CoverageKind.Shape, paint);
+        }
+        instance.Opacity = _alpha;
+        var device = PixelRect.Enclosing(shape.TransformBounds(transform));
+        AddClipped(ref instance, new PixelRect(device.X - reachX, device.Y - reachY, device.Width + (2 * reachX), device.Height + (2 * reachY)), 0);
+
+        static float Spread(float corner, float spread) => corner > 0 ? MathF.Max(0, corner + spread) : 0;
+
+        // Three standard deviations, in whole pixels; a negligible blur is none.
+        static int Reach(float sigma) => sigma > 0.01f ? (int)MathF.Ceiling(3 * sigma) : 0;
+    }
+
+    private void DrawBitmap(in SceneOp op)
+    {
+        var bitmap = (Bitmap)op.Payload!;
+        var transform = Transform;
+        var destination = op.Rect;
+        var source = op.SourceRect;
+        if (destination.IsEmpty || source.IsEmpty || !Matrix3x2.Invert(transform, out var inverse)) return;
+        var instance = new GpuInstance();
+        instance.SetInverse(inverse);
+        instance.SetKind(CoverageKind.Shape, PaintKind.Bitmap);
+        instance.Shape0 = Edges(destination);
+        instance.Paint0 = new Vector4(destination.X, destination.Y, destination.Width, destination.Height);
+        instance.Paint1 = new Vector4(source.X, source.Y, source.Width, source.Height);
+        // Texels the source rectangle touches; sampling clamps to them so neighbors do not bleed in.
+        instance.Tex = new Int4(
+            Math.Max(0, (int)MathF.Floor(source.Left)), Math.Min(bitmap.Width - 1, (int)MathF.Ceiling(source.Right) - 1),
+            Math.Max(0, (int)MathF.Floor(source.Top)), Math.Min(bitmap.Height - 1, (int)MathF.Ceiling(source.Bottom) - 1));
+        instance.Opacity = _alpha * op.Value;
+        var quad = PixelRect.Enclosing(destination.TransformBounds(transform)).Intersect(WriteRegion);
+        if (quad.IsEmpty || instance.Opacity <= 0) return;
+        Add(ref instance, quad, BitmapTexture(bitmap));
+    }
+
+    // ---- paths and text ----------------------------------------------------------------------------------
+
+    private void DrawPath(in SceneOp op)
+    {
+        var path = (Path)op.Payload!;
+        StrokeStyle? stroke = op.Kind == SceneOpKind.StrokePath ? op.Stroke : null;
+        var transform = Transform;
+        var instance = new GpuInstance();
+        if (!IsVisible(op.Rect, transform) || !TrySetPaint(op.Brush, transform, ref instance, out var paint)) return;
+        instance.SetKind(CoverageKind.Mask, paint);
+        instance.Opacity = _alpha;
+
+        // Masks are cached for the fractional part of the translation, so moving a path by whole pixels reuses them.
+        var fraction = MaskCache.SplitTranslation(transform, out var x, out var y);
+        var key = new PathMaskKey(path, fraction, stroke);
+        if (_masks.FitsInAtlas(path, fraction, stroke))
+        {
+            if (!_masks.TryGetPath(key, out var entry))
+            {
+                // The atlas is full: encode what uses it so far, then start over.
+                FlushAndResetAtlas();
+                if (!_masks.TryGetPath(key, out entry)) return;
+            }
+            AddAtlasMask(ref instance, entry, x, y);
+            return;
+        }
+        if (!_largeMasks.TryGet(key, out var large))
+        {
+            if (!_masks.TryRasterizeLarge(key, out var image))
+            {
+                // Too large to cache: rasterize the part inside the clip, at the exact transform, whenever it is drawn.
+                var clipped = _masks.RasterizeClipped(path, transform, stroke, Clip.Window);
+                if (!clipped.IsEmpty)
+                    AddTransientMask(ref instance, clipped.Pixels, clipped.Width, new PixelRect(clipped.OffsetX, clipped.OffsetY, clipped.Width, clipped.Height));
+                return;
+            }
+            if (image.IsEmpty) return;
+            var texture = _context.NewTexture(MTL.PixelFormatR8Unorm, image.Width, image.Height, MTL.TextureUsageShaderRead);
+            Stage(texture, new PixelRect(0, 0, image.Width, image.Height), image.Pixels, image.Width);
+            large = new MaskTexture(texture, image.Width, image.Height, image.OffsetX, image.OffsetY);
+            if (!_largeMasks.Add(key, large, (long)image.Width * image.Height)) _retired.Add(texture);
+        }
+        var rect = new PixelRect(x + large.OffsetX, y + large.OffsetY, large.Width, large.Height);
+        instance.Tex = new Int4(rect.X, rect.Y, 0, 0);
+        AddClipped(ref instance, rect, large.Texture);
+    }
+
+    private void DrawGlyphRun(in SceneOp op)
+    {
+        var run = (GlyphRun)op.Payload!;
+        var transform = Transform;
+        var instance = new GpuInstance();
+        if (!IsVisible(run.Bounds.Offset(op.Offset), transform) || !TrySetPaint(op.Brush, transform, ref instance, out var paint)) return;
+        instance.SetKind(CoverageKind.Mask, paint);
+        instance.Opacity = _alpha;
+
+        var face = run.Typeface;
+        var unitScale = run.FontSize / face.UnitsPerEm;
+        // Cached masks are rasterized upright at one size: usable when the transform only scales uniformly and moves.
+        var snap = transform.M12 == 0 && transform.M21 == 0 && transform.M11 == transform.M22 && transform.M11 > 0;
+        var pixelSize = run.FontSize * transform.M11;
+        foreach (var glyph in run.Glyphs)
+        {
+            var ink = face.GetGlyphBounds(glyph.GlyphId);
+            if (ink.IsEmpty) continue;
+            var origin = new Point(op.Offset.X + glyph.X, op.Offset.Y + glyph.Y);
+            // Font units point up: flip them into the run's y-down space at the glyph's origin.
+            var glyphTransform = new Matrix3x2(unitScale, 0, 0, -unitScale, origin.X, origin.Y) * transform;
+            if (!IsVisible(ink, glyphTransform)) continue;
+
+            if (snap && _masks.FitsInAtlas(face, glyph.GlyphId, pixelSize))
+            {
+                var bin = MaskCache.SnapGlyphOrigin(origin.Transform(transform), out var x, out var y);
+                if (!_masks.TryGetGlyph(face, glyph.GlyphId, pixelSize, bin, out var entry))
+                {
+                    FlushAndResetAtlas();
+                    if (!_masks.TryGetGlyph(face, glyph.GlyphId, pixelSize, bin, out entry)) continue;
+                }
+                AddAtlasMask(ref instance, entry, x, y);
+                continue;
+            }
+            // Rotated, skewed or huge: rasterize the outline at the exact transform, as the reference does.
+            var window = PixelRect.Enclosing(ink.TransformBounds(glyphTransform)).Intersect(Clip.Window);
+            if (!window.Intersects(WriteRegion)) continue;
+            _rasterizer.Reset(window.Width, window.Height);
+            _sink.Begin(_rasterizer, glyphTransform * Matrix3x2.CreateTranslation(-window.X, -window.Y), Tolerance);
+            face.TryGetGlyphOutline(glyph.GlyphId, _sink);
+            _sink.End();
+            var size = window.Width * window.Height;
+            if (_coverage.Length < size) _coverage = new byte[Math.Max(size, _coverage.Length * 2)];
+            _rasterizer.Resolve(_coverage, window.Width, FillRule.NonZero);
+            AddTransientMask(ref instance, _coverage, window.Width, window);
+        }
+    }
+
+    /// <summary>Encodes everything recorded so far, so the atlas masks it uses are uploaded, then empties the atlas.</summary>
+    private void FlushAndResetAtlas()
+    {
+        Flush();
+        _masks.Atlas.Reset();
+    }
+
+    private void AddAtlasMask(ref GpuInstance instance, MaskEntry entry, int x, int y)
+    {
+        if (entry.IsEmpty) return;
+        var rect = new PixelRect(x + entry.OffsetX, y + entry.OffsetY, entry.Rect.Width, entry.Rect.Height);
+        instance.Tex = new Int4(rect.X, rect.Y, entry.Rect.X, entry.Rect.Y);
+        AddClipped(ref instance, rect, AtlasTexture(entry.Page));
+    }
+
+    /// <summary>
+    /// Draws a mask rasterized for this draw only (top-left pixel at <paramref name="rect"/>'s origin), uploading the
+    /// part that may be written.
+    /// </summary>
+    private void AddTransientMask(ref GpuInstance instance, ReadOnlySpan<byte> mask, int stride, PixelRect rect)
+    {
+        var quad = rect.Intersect(WriteRegion);
+        if (quad.IsEmpty || instance.Opacity <= 0) return;
+        var texture = Transient.Allocate(quad.Width, quad.Height, out var tx, out var ty);
+        Stage(texture, new PixelRect(tx, ty, quad.Width, quad.Height), mask[(((quad.Y - rect.Y) * stride) + quad.X - rect.X)..], stride);
+        instance.Tex = new Int4(quad.X, quad.Y, tx, ty);
+        Add(ref instance, quad, texture);
+    }
+
+    // ---- paint -------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Sets the instance's device-to-local transform and the paint of <paramref name="brush"/>, computed as the
+    /// reference computes it. False when the transform is degenerate (nothing to draw).
+    /// </summary>
+    private static bool TrySetPaint(in Brush brush, in Matrix3x2 transform, ref GpuInstance instance, out PaintKind kind)
+    {
+        kind = PaintKind.Solid;
+        if (!Matrix3x2.Invert(transform, out var inverse)) return false;
+        instance.SetInverse(inverse);
+        var c0 = Premultiply(brush.Color0);
+        var c1 = Premultiply(brush.Color1);
+        instance.Color0 = c0;
+        switch (brush.Kind)
+        {
+            case BrushKind.LinearGradient:
+                {
+                    var d = brush.Point1 - brush.Point0;
+                    var lengthSquared = d.LengthSquared;
+                    if (lengthSquared <= 1e-12f)
+                    {
+                        // A gradient with no length shows its end color, as in CSS.
+                        instance.Color0 = c1;
+                        return true;
+                    }
+                    // t = dot(local - p0, d) / |d|^2 with local = device * inverse, as an affine function of device.
+                    var a = ((inverse.M11 * d.X) + (inverse.M12 * d.Y)) / lengthSquared;
+                    var b = ((inverse.M21 * d.X) + (inverse.M22 * d.Y)) / lengthSquared;
+                    var c = (((inverse.M31 - brush.Point0.X) * d.X) + ((inverse.M32 - brush.Point0.Y) * d.Y)) / lengthSquared;
+                    instance.Color1 = c1;
+                    instance.Paint0 = new Vector4(a, b, c, 0);
+                    kind = PaintKind.Linear;
+                    return true;
+                }
+            case BrushKind.RadialGradient:
+                if (brush.Radius <= 1e-6f)
+                {
+                    instance.Color0 = c1;
+                    return true;
+                }
+                instance.Color1 = c1;
+                instance.Paint0 = new Vector4(brush.Point0.X, brush.Point0.Y, brush.Radius, 0);
+                kind = PaintKind.Radial;
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>A straight-alpha sRGB color as premultiplied R, G, B, A in [0, 1].</summary>
+    private static Vector4 Premultiply(Color color)
+    {
+        var a = Math.Clamp(color.A, 0, 1);
+        return new Vector4(Math.Clamp(color.R, 0, 1) * a, Math.Clamp(color.G, 0, 1) * a, Math.Clamp(color.B, 0, 1) * a, a);
+    }
+
+    private static Vector4 Edges(Rect r) => new(r.Left, r.Top, r.Right, r.Bottom);
+
+    private static Vector4 Radii(CornerRadius r) => new(r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft);
+
+    // ---- recording ---------------------------------------------------------------------------------------
+
+    private void AddBackground(PixelRect region, Color color)
+    {
+        var instance = new GpuInstance { Color0 = Premultiply(color), Opacity = 1, Clip = -1 };
+        instance.SetKind(CoverageKind.Full, PaintKind.Solid);
+        Add(ref instance, region, 0, replace: true);
+    }
+
+    /// <summary>Copies <paramref name="source"/>, a texture of the frame's size, over <paramref name="region"/>.</summary>
+    private void AddCopy(PixelRect region, nint source)
+    {
+        var instance = new GpuInstance { Opacity = 1, Clip = -1 };
+        instance.SetKind(CoverageKind.Full, PaintKind.Texture);
+        Add(ref instance, region, source, replace: true);
+    }
+
+    /// <summary>Adds an instance covering <paramref name="rect"/> within the pixels that may be written, in the current clip.</summary>
+    private void AddClipped(ref GpuInstance instance, PixelRect rect, nint texture)
+    {
+        var quad = rect.Intersect(WriteRegion);
+        if (quad.IsEmpty || instance.Opacity <= 0) return;
+        Add(ref instance, quad, texture);
+    }
+
+    private void Add(ref GpuInstance instance, PixelRect quad, nint texture, bool replace = false)
+    {
+        if (!replace) instance.Clip = Clip.Node;
+        instance.Bounds = new Int4(quad.X, quad.Y, quad.Right, quad.Bottom);
+        instance.Offset = _surface.Offset;
+        if (_currentPass < 0) _currentPass = PassFor(_surface);
+        if (_instanceCount == _instances.Length) Array.Resize(ref _instances, _instances.Length * 2);
+        _instances[_instanceCount] = instance;
+        _instancesThisFrame++;
+
+        // Extend the pass's last batch when it ends here, the pipeline matches and the textures do not conflict.
+        ref var pass = ref _passes[_currentPass];
+        if (pass.LastBatch >= 0)
+        {
+            ref var last = ref _batches[pass.LastBatch];
+            if (last.Start + last.Count == _instanceCount && last.Replace == replace && (texture == 0 || last.Texture == 0 || last.Texture == texture))
+            {
+                if (last.Texture == 0) last.Texture = texture;
+                last.Count++;
+                _instanceCount++;
+                return;
+            }
+        }
+        if (_batchCount == _batches.Length) Array.Resize(ref _batches, _batches.Length * 2);
+        pass.LastBatch = _batchCount;
+        _batches[_batchCount++] = new Batch(_currentPass, _instanceCount, 1, texture, replace);
+        _instanceCount++;
+    }
+
+    /// <summary>The pass drawing into <paramref name="surface"/>'s texture in this flush, started on first use.</summary>
+    private int PassFor(in Surface surface)
+    {
+        for (var i = 0; i < _passCount; i++)
+        {
+            if (_passes[i].Texture == surface.Texture) return i;
+        }
+        // Layer pages start transparent once a frame; the drawable is overwritten whole; the frame texture persists.
+        var clear = surface.Level == DrawableLevel;
+        if (surface.Page is { ClearedThisFrame: false } page)
+        {
+            page.ClearedThisFrame = true;
+            clear = true;
+        }
+        if (_passCount == _passes.Length) Array.Resize(ref _passes, _passes.Length * 2);
+        _passes[_passCount] = new Pass(surface.Texture, surface.TextureWidth, surface.TextureHeight, surface.Level, clear, -1);
+        return _passCount++;
+    }
+
+    private void SetSurface(Surface surface)
+    {
+        _surface = surface;
+        _currentPass = -1;
+    }
+
+    /// <summary>
+    /// Finds room for a layer of <paramref name="width"/> x <paramref name="height"/> pixels at nesting
+    /// <paramref name="level"/>. Layers of one level share pages, so one pass draws all of them, and the passes of
+    /// deeper levels run first: a layer's content is complete before the pass that composites it.
+    /// </summary>
+    private LayerPage AllocateLayer(int level, int width, int height, out int x, out int y)
+    {
+        foreach (var page in _layerPages)
+        {
+            if (page.Level == level && page.TryAllocate(width, height, out x, out y)) return page;
+        }
+        foreach (var page in _layerPages)
+        {
+            if (page.Level < 0 && page.Width >= width && page.Height >= height)
+            {
+                page.Level = level;
+                page.TryAllocate(width, height, out x, out y);
+                return page;
+            }
+        }
+        var created = new LayerPage(_context, Math.Max(LayerPage.StandardSize, width), Math.Max(LayerPage.StandardSize, height)) { Level = level };
+        _layerPages.Add(created);
+        created.TryAllocate(width, height, out x, out y);
+        return created;
+    }
+
+    // ---- resources ---------------------------------------------------------------------------------------
+
+    /// <summary>Copies <paramref name="pixels"/> (rows <paramref name="stride"/> apart) to staging, for upload into <paramref name="region"/> of <paramref name="texture"/>.</summary>
+    private void Stage(nint texture, PixelRect region, ReadOnlySpan<byte> pixels, int stride, int bytesPerPixel = 1)
+    {
+        var rowBytes = region.Width * bytesPerPixel;
+        var offset = (_stagingLength + 15) & ~15;
+        var end = offset + (rowBytes * region.Height);
+        if (_staging.Length < end) Array.Resize(ref _staging, Math.Max(end, _staging.Length * 2));
+        for (var y = 0; y < region.Height; y++)
+            pixels.Slice(y * stride, rowBytes).CopyTo(_staging.AsSpan(offset + (y * rowBytes), rowBytes));
+        _stagingLength = end;
+        _uploads.Add(new Upload(texture, region, offset, rowBytes));
+    }
+
+    private void UploadAtlasRegion(int page, PixelRect region)
+    {
+        var size = _masks.Atlas.PageSize;
+        Stage(AtlasTexture(page), region, _masks.Atlas.GetPagePixels(page)[((region.Y * size) + region.X)..], size);
+    }
+
+    private nint AtlasTexture(int page)
+    {
+        while (_atlasTextures.Count <= page)
+        {
+            var size = _masks.Atlas.PageSize;
+            _atlasTextures.Add(_context.NewTexture(MTL.PixelFormatR8Unorm, size, size, MTL.TextureUsageShaderRead));
+        }
+        return _atlasTextures[page];
+    }
+
+    private nint BitmapTexture(Bitmap bitmap)
+    {
+        if (_bitmaps.TryGet(bitmap.Id, out var texture)) return texture;
+        texture = _context.NewTexture(MTL.PixelFormatRGBA8Unorm, bitmap.Width, bitmap.Height, MTL.TextureUsageShaderRead);
+        Stage(texture, new PixelRect(0, 0, bitmap.Width, bitmap.Height), bitmap.Pixels, bitmap.Stride, bytesPerPixel: 4);
+        // Over budget on its own: use it for this frame only.
+        if (!_bitmaps.Add(bitmap.Id, texture, (long)bitmap.Stride * bitmap.Height)) _retired.Add(texture);
+        return texture;
+    }
+
+    private readonly record struct Upload(nint Texture, PixelRect Region, int Offset, int BytesPerRow);
+
+    private const int FrameLevel = 0;
+    private const int DrawableLevel = -1;
+
+    /// <summary>
+    /// A render pass of the current flush: everything drawn into one texture. Passes run deepest
+    /// <see cref="Level"/> first (layers nested deeper, then their parents, then the frame, then the drawable).
+    /// </summary>
+    private record struct Pass(nint Texture, int Width, int Height, int Level, bool Clear, int LastBatch);
+
+    /// <summary>Consecutive instances of one pass drawn with one pipeline and one bound texture (0: any).</summary>
+    private record struct Batch(int Pass, int Start, int Count, nint Texture, bool Replace);
+
+    private readonly record struct MaskTexture(nint Texture, int Width, int Height, int OffsetX, int OffsetY);
+
+    /// <summary>
+    /// What is drawn into: the frame, a layer or the drawable. It covers device pixels <see cref="Bounds"/>, held in
+    /// <see cref="Texture"/> at position + <see cref="Offset"/>.
+    /// </summary>
+    private readonly record struct Surface(nint Texture, PixelRect Bounds, Int2 Offset, int Level, LayerPage? Page, int TextureWidth, int TextureHeight);
+
+    /// <summary>The clip in effect: <see cref="Window"/> bounds everything drawn; <see cref="Node"/> is the innermost anti-aliased clip, or -1.</summary>
+    private readonly record struct ClipState(PixelRect Window, int Node);
+
+    /// <summary>An open opacity group; <see cref="InstanceMark"/> tells whether anything was drawn into its layer.</summary>
+    private readonly record struct GroupState(bool Layer, float SavedAlpha, float Opacity, Surface SavedSurface, long InstanceMark);
+
+    /// <summary>
+    /// A texture holding the layers of one nesting level for a frame, packed by a shelf allocator. Pages persist
+    /// across frames and are reassigned each frame; a page is cleared by its first pass in a frame.
+    /// </summary>
+    private sealed class LayerPage(MetalContext context, int width, int height) : IDisposable
+    {
+        public const int StandardSize = 2048;
+
+        private int _x;
+        private int _y;
+        private int _shelf;
+
+        public nint Texture { get; private set; } = context.NewTexture(MTL.PixelFormatBGRA8Unorm, width, height, MTL.TextureUsageRenderTarget | MTL.TextureUsageShaderRead);
+        public int Width { get; } = width;
+        public int Height { get; } = height;
+
+        /// <summary>The nesting level whose layers this page holds this frame, or -1 while unused.</summary>
+        public int Level { get; set; } = -1;
+
+        public bool ClearedThisFrame { get; set; }
+
+        public bool TryAllocate(int width, int height, out int x, out int y)
+        {
+            if (_x + width > Width)
+            {
+                _x = 0;
+                _y += _shelf;
+                _shelf = 0;
+            }
+            if (width > Width || _y + height > Height)
+            {
+                x = y = 0;
+                return false;
+            }
+            x = _x;
+            y = _y;
+            _x += width;
+            _shelf = Math.Max(_shelf, height);
+            return true;
+        }
+
+        public void Reset()
+        {
+            Level = -1;
+            ClearedThisFrame = false;
+            _x = _y = _shelf = 0;
+        }
+
+        public void Dispose()
+        {
+            if (Texture != 0) ObjCRuntime.objc_release(Texture);
+            Texture = 0;
+        }
+    }
+
+    /// <summary>
+    /// Space for masks rasterized for one draw (rotated glyphs, paths too large to cache): pages filled by a shelf
+    /// allocator and emptied after every flush, plus dedicated textures for masks larger than a page.
+    /// </summary>
+    private sealed class TransientMasks(MetalContext context) : IDisposable
+    {
+        private const int PageSize = 1024;
+        private readonly List<nint> _pages = [];
+        private readonly List<(nint Texture, int Width, int Height)> _oversize = [];
+        private int _page;
+        private int _x;
+        private int _y;
+        private int _shelf;
+        private int _oversizeUsed;
+
+        public nint Allocate(int width, int height, out int x, out int y)
+        {
+            if (width > PageSize || height > PageSize)
+            {
+                x = y = 0;
+                if (_oversizeUsed == _oversize.Count) _oversize.Add((0, 0, 0));
+                var (texture, w, h) = _oversize[_oversizeUsed];
+                if (texture == 0 || w < width || h < height)
+                {
+                    // Draws using the old texture were encoded in an earlier flush, which keeps it alive.
+                    if (texture != 0) ObjCRuntime.objc_release(texture);
+                    w = Math.Max(w, width);
+                    h = Math.Max(h, height);
+                    texture = context.NewTexture(MTL.PixelFormatR8Unorm, w, h, MTL.TextureUsageShaderRead);
+                    _oversize[_oversizeUsed] = (texture, w, h);
+                }
+                _oversizeUsed++;
+                return texture;
+            }
+            if (_x + width > PageSize)
+            {
+                _x = 0;
+                _y += _shelf;
+                _shelf = 0;
+            }
+            if (_y + height > PageSize)
+            {
+                _page++;
+                _x = _y = _shelf = 0;
+            }
+            while (_pages.Count <= _page) _pages.Add(context.NewTexture(MTL.PixelFormatR8Unorm, PageSize, PageSize, MTL.TextureUsageShaderRead));
+            x = _x;
+            y = _y;
+            _x += width;
+            _shelf = Math.Max(_shelf, height);
+            return _pages[_page];
+        }
+
+        /// <summary>Makes all space available again; draws using it have been encoded.</summary>
+        public void Reset()
+        {
+            _page = _x = _y = _shelf = 0;
+            _oversizeUsed = 0;
+        }
+
+        public void Dispose()
+        {
+            foreach (var page in _pages) ObjCRuntime.objc_release(page);
+            foreach (var (texture, _, _) in _oversize) ObjCRuntime.objc_release(texture);
+            _pages.Clear();
+            _oversize.Clear();
+        }
+    }
+}

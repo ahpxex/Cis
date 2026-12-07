@@ -46,12 +46,17 @@ internal static class MTL
 
     public const nint PrimitiveTypeTriangleStrip = 4;
 
+    public const nint LoadActionDontCare = 0;
     public const nint LoadActionLoad = 1;
     public const nint LoadActionClear = 2;
     public const nint StoreActionStore = 1;
 
     public const nint ResourceStorageModeShared = 0;
     public const nint ResourceCpuCacheModeWriteCombined = 1;
+    public const nint ResourceStorageModePrivate = 2 << 4;
+
+    public const nint CommandBufferStatusCompleted = 4;
+    public const nint CommandBufferStatusError = 5;
 
     public const nint StorageModeShared = 0;
     public const nint StorageModeManaged = 1;
@@ -91,6 +96,15 @@ internal static unsafe partial class MetalMsg
         ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, MTLSize, nint, nint, nint, MTLOrigin, void>)Msg.Handle)(
             blit, Sel.Get("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"),
             buffer, offset, bytesPerRow, bytesPerRow * (nint)size.Height, size, texture, 0, 0, origin);
+
+    public static void CopyTextureToBuffer(nint blit, nint texture, MTLOrigin origin, MTLSize size, nint buffer, nint offset, nint bytesPerRow) =>
+        ((delegate* unmanaged<nint, nint, nint, nint, nint, MTLOrigin, MTLSize, nint, nint, nint, nint, void>)Msg.Handle)(
+            blit, Sel.Get("copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:"),
+            texture, 0, 0, origin, size, buffer, offset, bytesPerRow, bytesPerRow * (nint)size.Height);
+
+    public static void DispatchThreadgroups(nint encoder, MTLSize groups, MTLSize threadsPerGroup) =>
+        ((delegate* unmanaged<nint, nint, MTLSize, MTLSize, void>)Msg.Handle)(
+            encoder, Sel.Get("dispatchThreadgroups:threadsPerThreadgroup:"), groups, threadsPerGroup);
 
     public static void DrawInstanced(nint encoder, nint primitive, nint vertexStart, nint vertexCount, nint instanceCount, nint baseInstance) =>
         ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint, void>)Msg.Handle)(
