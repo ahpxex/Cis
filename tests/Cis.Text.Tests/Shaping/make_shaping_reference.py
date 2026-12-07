@@ -21,9 +21,9 @@ header lines, escaped as \\uXXXX; a backslash as \\\\), a tab, and the glyphs as
 test alike, to reach the fallbacks for fonts without them (positioning marks and spaces without GPOS, glyph classes
 without GDEF). The file is gzipped deterministically.
 
-Before writing, it builds the synthetic fonts and those of aat_fonts.py, and checks that each kern test group shapes
-differently without the font's kern table exactly when the group says the table kerns (so a table HarfBuzz rejects
-can't pass for one it applies).
+Before writing, it builds the synthetic fonts and those of aat_fonts.py, and checks that each kern and kerx test group
+shapes differently without each table its `changes` names exactly when it says the table changes the result (so a
+table HarfBuzz rejects or ignores can't pass for one it applies).
 
 A second argument writes the data for other fonts instead: a JSON file listing case groups in the form of
 LOCAL_EXAMPLE below. That is how fonts that can't be committed (the system's) are checked locally; see
@@ -122,6 +122,17 @@ SYRIAC_TEXT = [
 KERN_TEXT = [
     "AVA VAV", "Tote To Yo. LT LV", "P, P. K, Ka", "avav ff", "Wa, We. Wx", "T\u0301o A\u0301V a\u0323v",
     "T-o Te-a", "TTo", "T\u0301o V\u0323", "abcd bcd", "ab\u0301cdx a\u0301b\u0323c", "Tea Toe Tab", "r, r. ro", "x", "",
+]
+
+# For the kerx test fonts: each subtable's pairs (Y and Q and F reach the overflowing and cut lookup values), the
+# vowel machine with its reset, the backwards machine, the glyphs raised across the line, marks the anchor subtables
+# attach (one after a comma that fails to become the mark), what the kern table would kern, and pairs mirrored.
+KERX_TEXT = [
+    "AVA VAV", "Tote To Tea Te-a Tx", "Wa We Wo Yo", "Ya Y. Pa P. Po", "Ka Ko Xa Xo Qa Za Yx", "Fa Fo La Lo F, L,",
+    "a\u0300 a\u0323 a\u0301 o\u0301", "a,\u0300 b\u0300\u0323", "A\u0300 A\u0323 a A\u0300", "i\u0323 i\u0300\u0323",
+    "bcd abcde", "T\u0301o b\u0301c", "xy AV", "\u0323A \u0300a", "x", "",
+    # The same pairs mirrored, for right-to-left runs, whose glyphs are kerned in visual order.
+    "oT eT aW aY .Y aK oK oF ,F aL eToT dcb",
 ]
 
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
@@ -241,6 +252,7 @@ def _cases():
     # Syriac takes the Arabic shaper only when GSUB has a script for it other than DFLT, or has none at all.
     cases.append(dict(font=SYNTHETIC_ARABIC, script="Syrc", direction="rtl", texts=ARABIC_TEXT))
     cases.extend(_kern_cases())
+    cases.extend(_kerx_cases())
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     cases.extend(_random_cases([hebrew, korean], seed=20261210))
@@ -251,15 +263,15 @@ def _cases():
 
 def _kern_cases():
     """
-    The legacy kern table in its forms (aat_fonts.py). `kerns` says whether the table changes what HarfBuzz makes of
-    the group: build_synthetic_fonts checks it, so a table HarfBuzz rejects can't pass for one it applies.
+    The legacy kern table in its forms (aat_fonts.py). `changes` says whether the table changes what HarfBuzz makes
+    of the group: _check_table_cases checks it, so a table HarfBuzz rejects can't pass for one it applies.
     """
     kern, cross, apple, machine = ("AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
                                    "AatTest-KernMachine.ttf")
     cases = []
 
     def add(font, kerns, **case):
-        cases.append(dict(case, font=font, texts=KERN_TEXT, kerns=kerns))
+        cases.append(dict(case, font=font, texts=KERN_TEXT, changes={"kern": kerns}))
 
     # GPOS without a kern feature: the kern table kerns. With one (the Turkish language system), it doesn't.
     add(kern, True)
@@ -293,22 +305,60 @@ def _kern_cases():
     return cases
 
 
-def _check_kern_cases(cases, font_dir):
-    """Fails unless each group with `kerns` shapes differently without the kern table exactly when `kerns` is true."""
+def _kerx_cases():
+    """
+    Apple's kerx table (with ankr) in its forms (aat_fonts.py), and when it takes GPOS's place. `changes` says which
+    tables change what HarfBuzz makes of the group, as for the kern table.
+    """
+    kerx, gsub = "AatTest-Kerx.ttf", "AatTest-KerxGsub.ttf"
+    cases = []
+
+    def add(font, changes, **case):
+        cases.append(dict(case, font=font, texts=KERX_TEXT, changes=changes))
+
+    # Without GSUB, kerx positions instead of GPOS, whose marks it attaches itself, and the kern table is ignored.
+    applies = {"kerx": True, "ankr": True, "kern": False}
+    add(kerx, applies)
+    add(kerx, applies, direction="rtl")
+    add(kerx, applies, language="TRK")
+    add(kerx, applies, features="-kern")
+    add(kerx, applies, features="kern[3:9]=0")
+    add(kerx, applies, drop=["GDEF"])
+    add(kerx, applies, drop=["GPOS"])
+    add(kerx, applies, script="Hang")
+    add(kerx, applies, script="Hebr", direction="rtl")
+    add(kerx, applies, script="Hebr", direction="rtl", features="-kern")
+    # With GSUB and GPOS, GPOS positions; where it doesn't kern, kerx still keeps marks from being zeroed. Without
+    # GPOS, kerx positions.
+    add(gsub, {"kerx": True})
+    add(gsub, {"kerx": False}, language="TRK")
+    add(gsub, {"kerx": True}, drop=["GPOS"])
+    # A kerx table of no subtables still takes GPOS's place, and keeps the kern table from applying.
+    add("AatTest-KerxEmpty.ttf", {"kerx": True, "kern": False})
+    # Malformed: kerx with a coverage offset past the table, with a tuple vector past its subtable, or before version
+    # 2, is rejected whole; a bad ankr leaves every anchor at the origin.
+    add("AatTest-KerxBad.ttf", {"kerx": False, "ankr": False})
+    add("AatTest-KerxOld.ttf", {"kerx": False})
+    add("AatTest-KerxBadAnchors.ttf", {"kerx": True, "ankr": False})
+    add("AatTest-KerxBadVector.ttf", {"kerx": False})
+    return cases
+
+
+def _check_table_cases(cases, font_dir):
+    """Fails unless each group with `changes` shapes differently without each table it names exactly when it says so."""
     for case in cases:
-        if "kerns" not in case:
-            continue
-        stripped = tempfile.NamedTemporaryFile(suffix=".ttf", delete=False).name
-        try:
-            with_kern = shape_group(case, _dropped(os.path.join(font_dir, case["font"]), case.get("drop"), stripped + ".a"))[1]
-            without = shape_group(case, _dropped(os.path.join(font_dir, case["font"]), (case.get("drop") or []) + ["kern"],
-                                                 stripped + ".b"))[1]
-        finally:
-            for path in (stripped, stripped + ".a", stripped + ".b"):
-                if os.path.exists(path):
-                    os.unlink(path)
-        if (with_kern != without) != case["kerns"]:
-            raise SystemExit("the kern table %s in group %r" % ("does nothing" if case["kerns"] else "changes the result", case))
+        for table, changes in case.get("changes", {}).items():
+            stripped = tempfile.NamedTemporaryFile(suffix=".ttf", delete=False).name
+            try:
+                path = os.path.join(font_dir, case["font"])
+                with_table = shape_group(case, _dropped(path, case.get("drop"), stripped + ".a"))[1]
+                without = shape_group(case, _dropped(path, (case.get("drop") or []) + [table], stripped + ".b"))[1]
+            finally:
+                for path in (stripped, stripped + ".a", stripped + ".b"):
+                    if os.path.exists(path):
+                        os.unlink(path)
+            if (with_table != without) != changes:
+                raise SystemExit("the %s table %s in group %r" % (table, "does nothing" if changes else "changes the result", case))
 
 
 def _dropped(font_path, drop, out_path):
@@ -561,7 +611,7 @@ def main():
         return
     build_synthetic_fonts()
     cases = _cases()
-    _check_kern_cases(cases, FONTS)
+    _check_table_cases(cases, FONTS)
     write(cases, FONTS, os.path.join(HERE, "shaping-reference.txt.gz"))
 
 

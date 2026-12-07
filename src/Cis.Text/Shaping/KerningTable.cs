@@ -2,35 +2,38 @@ namespace Cis.Text;
 
 /// <summary>
 /// A <c>kern</c> table, in its OpenType form (version 0) or Apple's (version 1.0), with subtables of formats 0
-/// (pairs), 1 (a state machine), 2 (a class array) and 3 (an index array). Ported from HarfBuzz's
-/// <c>OT::kern</c> and <c>AAT::KerxTable</c>.
+/// (pairs), 1 (a state machine), 2 (a class array) and 3 (an index array); or a <c>kerx</c> table, Apple's extended
+/// form, with formats 0, 1, 2, 4 (attachment by anchor points) and 6 (an array indexed by lookups). Ported from
+/// HarfBuzz's <c>OT::kern</c>, <c>AAT::kerx</c> and <c>AAT::KerxTable</c>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The table is checked as HarfBuzz's sanitizer checks it when the face is first shaped: a table with any subtable
 /// that doesn't fit is treated as absent. Each subtable's length is trusted except the last one's, which may run on
-/// to the end of the table (OpenType's 16-bit lengths can't hold a large one). Unlike HarfBuzz, an offset that
-/// points outside its subtable isn't neutered: the table is rejected. Reading is bounded: following state
+/// to the end of the table (OpenType's 16-bit lengths can't hold a large one). Reading is bounded: following state
 /// machines, each subtable, and the memory of the glyph sets collected for it count against a budget of eight times
 /// the table's size (at least 16384), and a table that runs out of it is rejected.
 /// </para>
 /// <para>
-/// Only horizontal subtables apply, since text is laid out horizontally only; HarfBuzz's legacy <c>kern</c> of
+/// Only horizontal subtables apply, since text is laid out horizontally only. Variation subtables apply in
+/// <c>kerx</c> only (with the first value of each tuple: the default instance's). HarfBuzz's legacy <c>kern</c> of
 /// font functions (fallback kerning) does nothing with its own OpenType font functions, so it isn't ported.
 /// </para>
 /// </remarks>
 internal sealed class KerningTable
 {
-    private const int OpenTypeHeaderSize = 6, AppleHeaderSize = 8;
+    private const int OpenTypeHeaderSize = 6, AppleHeaderSize = 8, ExtendedHeaderSize = 12;
 
     /// <summary>What a subtable's own objects cost the reading budget, in 8-byte words of memory.</summary>
     private const int SubtableCost = 32;
 
     private readonly KerningSubtable[] _subtables;
+    private readonly bool _extended;
 
-    private KerningTable(KerningSubtable[] subtables)
+    private KerningTable(KerningSubtable[] subtables, bool extended)
     {
         _subtables = subtables;
+        _extended = extended;
         foreach (var subtable in subtables)
         {
             HasStateMachine |= subtable.Format == 1;
@@ -56,18 +59,59 @@ internal sealed class KerningTable
         {
             case 0:
                 if (data.U16(2) == 0) return null;
-                return ReadSubtables(data, 4, data.U16(2), apple: false, numGlyphs, ref budget);
+                return ReadSubtables(data, 4, data.U16(2), Form.OpenType, numGlyphs, ref budget, out _);
             case 1:
                 if (data.Length < 8) return null;
-                return ReadSubtables(data, 8, data.U32(4), apple: true, numGlyphs, ref budget);
+                return ReadSubtables(data, 8, data.U32(4), Form.Apple, numGlyphs, ref budget, out _);
             default:
-                return data.U32(0) != 0 ? new KerningTable([]) : null;
+                return data.U32(0) != 0 ? new KerningTable([], extended: false) : null;
         }
     }
 
-    private static KerningTable? ReadSubtables(FontBytes data, int first, long count, bool apple, int numGlyphs, ref long budget)
+    /// <summary>
+    /// Reads a <c>kerx</c> table; null when the face has none, its version is before 2, or it is malformed. A table
+    /// without subtables still counts: it keeps GPOS from kerning, as in HarfBuzz.
+    /// </summary>
+    public static KerningTable? ReadExtended(FontBytes data, int numGlyphs)
     {
-        var headerSize = apple ? AppleHeaderSize : OpenTypeHeaderSize;
+        if (data.Length < 8) return null;
+        var version = data.U16(0);
+        if (version < 2) return null;
+        var budget = Math.Max(16384L, data.Length * 8L);
+        var count = data.U32(4);
+        var table = ReadSubtables(data, 8, count, Form.Extended, numGlyphs, ref budget, out var end);
+        if (table is null || version < 3) return table;
+
+        // Version 3 adds, after the subtables, an offset per subtable to a bitfield of the glyphs it covers. Nothing
+        // uses them, but the offsets must be there, and each must point at a whole bitfield; SFNS has 0xFFFFFFFF.
+        var whole = new TableRange(0, data.Length);
+        if (!whole.Contains(end, 4L * count)) return null;
+        var bytes = (numGlyphs + 7) / 8;
+        for (var i = 0L; i < count; i++)
+        {
+            var offset = data.U32((int)(end + (4 * i)));
+            if (offset != 0 && offset != uint.MaxValue && !whole.Contains(end + offset, bytes)) return null;
+        }
+        return table;
+    }
+
+    private enum Form
+    {
+        OpenType,
+        Apple,
+        Extended,
+    }
+
+    private static KerningTable? ReadSubtables(FontBytes data, int first, long count, Form form, int numGlyphs, ref long budget, out long end)
+    {
+        end = 0;
+        var extended = form == Form.Extended;
+        var headerSize = form switch
+        {
+            Form.OpenType => OpenTypeHeaderSize,
+            Form.Apple => AppleHeaderSize,
+            _ => ExtendedHeaderSize,
+        };
         var whole = new TableRange(0, data.Length);
         var subtables = new List<KerningSubtable>();
         long at = first;
@@ -75,14 +119,24 @@ internal sealed class KerningTable
         {
             if (!whole.Contains(at, headerSize)) return null;
             var start = (int)at;
-            long length = apple ? data.U32(start) : data.U16(start + 2);
+            long length = form == Form.OpenType ? data.U16(start + 2) : data.U32(start);
             // A subtable reads within itself, but the last one within the whole table.
             var range = i < count - 1 ? new TableRange(start, (int)Math.Min(data.Length, at + length)) : whole;
             if (length < headerSize || !range.Contains(start, length)) return null;
 
             int format, coverage;
             var header = new KerningHeader();
-            if (apple)
+            if (extended)
+            {
+                var bits = data.U32(start + 4);
+                format = (int)(bits & 0xFF);
+                header.Horizontal = (bits & 0x80000000) == 0;
+                header.CrossStream = (bits & 0x40000000) != 0;
+                header.Variation = (bits & 0x20000000) != 0;
+                header.Backwards = (bits & 0x10000000) != 0;
+                header.TupleCount = data.U32(start + 8);
+            }
+            else if (form == Form.Apple)
             {
                 coverage = data.U8(start + 4);
                 format = data.U8(start + 5);
@@ -102,12 +156,14 @@ internal sealed class KerningTable
             header.HeaderSize = headerSize;
             header.Range = range;
 
-            KerningSubtable? subtable = format switch
+            KerningSubtable? subtable = (format, extended) switch
             {
-                0 => KerningPairs.Read(data, header, extended: false),
-                1 => KerningStateMachine.Read(data, header, extended: false, numGlyphs, ref budget),
-                2 => KerningClasses.Read(data, header, extended: false, numGlyphs),
-                3 => KerningIndices.Read(data, header, numGlyphs),
+                (0, _) => KerningPairs.Read(data, header, extended),
+                (1, _) => KerningStateMachine.Read(data, header, extended, numGlyphs, ref budget),
+                (2, _) => KerningClasses.Read(data, header, extended, numGlyphs),
+                (3, false) => KerningIndices.Read(data, header, numGlyphs),
+                (4, true) => KerningAnchors.Read(data, header, numGlyphs, ref budget),
+                (6, true) => KerningArray.Read(data, header, numGlyphs),
                 _ => new UnknownKerning(header),
             };
             if (subtable is null) return null;
@@ -118,10 +174,14 @@ internal sealed class KerningTable
             subtables.Add(subtable);
             at += length;
         }
-        return new KerningTable([.. subtables]);
+        end = at;
+        return new KerningTable([.. subtables], extended);
     }
 
-    /// <summary>Applies the subtables to the buffer's glyphs, in visual order (HarfBuzz's <c>KerxTable::apply</c>).</summary>
+    /// <summary>
+    /// Applies the subtables to the buffer's glyphs, in visual order (HarfBuzz's <c>KerxTable::apply</c>); a
+    /// <c>kerx</c> table attaches glyphs by the anchor points of <see cref="AatApplyContext.Anchors"/>.
+    /// </summary>
     public void Apply(AatApplyContext c)
     {
         var buffer = c.Buffer;
@@ -129,7 +189,7 @@ internal sealed class KerningTable
         var seenCrossStream = false;
         foreach (var subtable in _subtables)
         {
-            if (subtable.Variation || !subtable.Horizontal) continue;
+            if ((!_extended && subtable.Variation) || !subtable.Horizontal) continue;
             c.FirstSet = subtable.FirstSet;
             c.SecondSet = subtable.SecondSet;
             if (!c.BufferIntersects(subtable.FirstSet)) continue;
@@ -165,7 +225,7 @@ internal struct KerningHeader
     public bool Backwards;
 
     /// <summary>The number of variation tuples of each value (<c>kerx</c> only); values are offsets to them when nonzero.</summary>
-    public int TupleCount;
+    public long TupleCount;
 
     /// <summary>The subtable's offset in the table.</summary>
     public int Start;
@@ -270,7 +330,7 @@ internal abstract class PairKerningSubtable(KerningHeader header) : KerningSubta
     /// A value of a subtable with variation tuples is an offset (from <paramref name="tupleBase"/>) to the first
     /// tuple's value; 0 when that lies outside the subtable. Without tuples it is the value.
     /// </summary>
-    protected static int TupleKerning(AatApplyContext c, FontBytes data, int value, int tupleCount, long tupleBase)
+    protected static int TupleKerning(AatApplyContext c, FontBytes data, int value, long tupleCount, long tupleBase)
     {
         if (tupleCount == 0) return value;
         var at = tupleBase + (uint)value;
@@ -586,5 +646,172 @@ internal sealed class KerningStateMachine : KerningSubtable
             public const int Size = 8;
             private int _element;
         }
+    }
+}
+
+/// <summary>
+/// Format 4 (<c>kerx</c> only): a state machine that attaches glyphs to the last marked one, by anchor points of the
+/// <c>ankr</c> table (action type 1) or by coordinates in the subtable (type 2). Type 0 attaches by outline points,
+/// which HarfBuzz's own font functions don't provide, so it does nothing, as there.
+/// </summary>
+internal sealed class KerningAnchors : KerningSubtable
+{
+    private const int Mark = 0x8000;
+    private const int NoAction = 0xFFFF;
+
+    private KerningAnchors(KerningHeader header, FontBytes data, AatStateTable machine, int actionType, long actions) : base(header)
+    {
+        Data = data;
+        Machine = machine;
+        ActionType = actionType;
+        Actions = actions;
+        Machine.CollectInitialGlyphs(FirstSet, new MachineActions(this));
+    }
+
+    public FontBytes Data { get; }
+
+    public AatStateTable Machine { get; }
+
+    /// <summary>0 for outline points, 1 for anchor points, 2 for coordinates (3 does nothing but attach).</summary>
+    public int ActionType { get; }
+
+    /// <summary>The offset of the actions: pairs of point indices, or four coordinates.</summary>
+    public long Actions { get; }
+
+    public static KerningAnchors? Read(FontBytes data, KerningHeader header, int numGlyphs, ref long budget)
+    {
+        var machineStart = header.Start + header.HeaderSize;
+        var stateHeader = AatStateTable.HeaderSize(extended: true);
+        if (!header.Range.Contains(header.Start, header.HeaderSize + stateHeader + 4)) return null;
+        var flags = data.U32(machineStart + stateHeader);
+        var machine = AatStateTable.Read(data, machineStart, extended: true, entryDataCount: 1, numGlyphs, header.Range, ref budget);
+        return machine is null ? null : new KerningAnchors(header, data, machine, (int)(flags >> 30), machineStart + (flags & 0xFFFFFF));
+    }
+
+    public override void Apply(AatApplyContext c)
+    {
+        var actions = new MachineActions(this);
+        Machine.Drive(c, ref actions);
+    }
+
+    private struct MachineActions(KerningAnchors table) : IAatMachineActions
+    {
+        private bool _markSet;
+        private int _mark;
+
+        public readonly bool InPlace => true;
+
+        public readonly bool IsActionInitiable(in AatEntry entry) => (entry.Flags & Mark) != 0;
+
+        public readonly bool IsActionable(in AatEntry entry) => entry.Data0 != NoAction;
+
+        public void Transition(AatApplyContext context, in AatEntry entry)
+        {
+            var buffer = context.Buffer;
+            if (_markSet && entry.Data0 != NoAction && buffer.Index < buffer.Length)
+            {
+                ref var position = ref buffer.Positions[buffer.Index];
+                var data = table.Data;
+                switch (table.ActionType)
+                {
+                    case 0:
+                        // Outline points: there are none to be had, so neither this glyph nor the mark changes.
+                        return;
+                    case 1:
+                        {
+                            var at = table.Actions + (4L * entry.Data0);
+                            if (!context.Range.Contains(at, 4)) return;
+                            var anchors = context.Anchors;
+                            var (markX, markY) = anchors?.GetAnchor(buffer.Info[_mark].Codepoint, data.U16(at)) ?? default;
+                            var (currentX, currentY) = anchors?.GetAnchor(buffer.Info[buffer.Index].Codepoint, data.U16(at + 2)) ?? default;
+                            position.XOffset = Saturating.Subtract(markX, currentX);
+                            position.YOffset = Saturating.Subtract(markY, currentY);
+                            break;
+                        }
+                    case 2:
+                        {
+                            var at = table.Actions + (8L * entry.Data0);
+                            if (!context.Range.Contains(at, 8)) return;
+                            position.XOffset = Saturating.Subtract(data.I16(at), data.I16(at + 4));
+                            position.YOffset = Saturating.Subtract(data.I16(at + 2), data.I16(at + 6));
+                            break;
+                        }
+                }
+                position.AttachType = CursivePositioning.AttachMark;
+                var chain = (short)(_mark - buffer.Index);
+                position.AttachChain = context.BufferIsReversed ? (short)-chain : chain;
+                buffer.Scratch |= ScratchFlags.HasGposAttachment;
+            }
+            if ((entry.Flags & Mark) != 0)
+            {
+                _markSet = true;
+                _mark = buffer.Index;
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Format 6 (<c>kerx</c> only): a two-dimensional array of kerning values, indexed by the sum of the values two
+/// lookups give the left glyph (a row) and the right one (a column); the values are 16 or 32 bits.
+/// </summary>
+internal sealed class KerningArray : PairKerningSubtable
+{
+    private const int Size = 36;
+    private const uint ValuesAreLong = 1;
+
+    private readonly FontBytes _data;
+    private readonly bool _long;
+    private readonly AatLookup _rows, _columns;
+    private readonly long _array, _vector;
+
+    private KerningArray(KerningHeader header, FontBytes data, bool isLong, AatLookup rows, AatLookup columns, long array, long vector) : base(header)
+    {
+        _data = data;
+        _long = isLong;
+        _rows = rows;
+        _columns = columns;
+        _array = array;
+        _vector = vector;
+        rows.CollectGlyphs(FirstSet);
+        columns.CollectGlyphs(SecondSet);
+    }
+
+    public static KerningArray? Read(FontBytes data, KerningHeader header, int numGlyphs)
+    {
+        var start = header.Start;
+        if (!header.Range.Contains(start, Size)) return null;
+        var isLong = (data.U32(start + 12) & ValuesAreLong) != 0;
+        long rowOffset = data.U32(start + 20), columnOffset = data.U32(start + 24), arrayOffset = data.U32(start + 28), vectorOffset = data.U32(start + 32);
+        if (start + rowOffset > int.MaxValue || start + columnOffset > int.MaxValue) return null;
+        var valueSize = isLong ? 4 : 2;
+        if (!AatLookup.TryRead(data, (int)(start + rowOffset), valueSize, numGlyphs, header.Range, out var rows)) return null;
+        if (!AatLookup.TryRead(data, (int)(start + columnOffset), valueSize, numGlyphs, header.Range, out var columns)) return null;
+        if (!header.Range.Contains(start, arrayOffset)) return null;
+        if (header.TupleCount != 0 && !header.Range.Contains(start, vectorOffset)) return null;
+        return new KerningArray(header, data, isLong, rows, columns, start + arrayOffset, start + vectorOffset);
+    }
+
+    protected override int GetKerning(AatApplyContext c, int left, int right)
+    {
+        if (!FirstSet.Contains(left) || !SecondSet.Contains(right)) return 0;
+        uint row = _rows.GetValueOrZero(left), column = _columns.GetValueOrZero(right);
+        var index = row + column;
+        int value;
+        if (_long)
+        {
+            // An index that overflows, or whose byte offset does, kerns nothing.
+            if (index < row || index > uint.MaxValue / 4) return 0;
+            var at = _array + (4L * index);
+            if (!c.Range.Contains(at, 4)) return 0;
+            value = _data.I32(at);
+        }
+        else
+        {
+            var at = _array + (2L * index);
+            if (!c.Range.Contains(at, 2)) return 0;
+            value = _data.I16(at);
+        }
+        return TupleKerning(c, _data, value, Header.TupleCount, _vector);
     }
 }

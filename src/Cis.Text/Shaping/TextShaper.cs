@@ -2,9 +2,10 @@ namespace Cis.Text;
 
 /// <summary>
 /// Turns a run of text in one font, script and direction into positioned glyphs: OpenType shaping with the font's
-/// GSUB and GPOS tables (and its legacy <c>kern</c> table where GPOS doesn't kern) and the script's shaper, ported
-/// from HarfBuzz's <c>hb-ot-shape.cc</c>. The result matches HarfBuzz's (with its OpenType font functions) glyph for
-/// glyph and unit for unit. Apple's <c>morx</c>, <c>kerx</c> and <c>trak</c> tables aren't applied yet.
+/// GSUB and GPOS tables (or Apple's <c>kerx</c> in place of GPOS, and the legacy <c>kern</c> table where GPOS
+/// doesn't kern) and the script's shaper, ported from HarfBuzz's <c>hb-ot-shape.cc</c>. The result matches
+/// HarfBuzz's (with its OpenType font functions) glyph for glyph and unit for unit. Apple's <c>morx</c> and
+/// <c>trak</c> tables aren't applied yet.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -406,7 +407,15 @@ internal sealed class TextShaper
         }
         if (plan.ZeroMarks && plan.Shaper.ZeroWidthMarks == ZeroWidthMarks.ByGdefEarly) ZeroMarkWidthsByGdef(adjustOffsets);
 
-        if (plan.ApplyGpos && plan.Layout.Positioning is { } positioning) ApplyLookups(1, positioning, instance.DefinitionScalars);
+        if (plan.ApplyGpos && plan.Layout.Positioning is { } positioning)
+        {
+            ApplyLookups(1, positioning, instance.DefinitionScalars);
+        }
+        else if (plan.ApplyKerx)
+        {
+            _aatContext.Start(plan, _typeface, buffer, _context);
+            plan.Layout.ExtendedKerning!.Apply(_aatContext);
+        }
         if (plan.ApplyKern)
         {
             _aatContext.Start(plan, _typeface, buffer, _context);

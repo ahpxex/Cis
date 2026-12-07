@@ -214,7 +214,10 @@ internal readonly struct AatLookup
         return true;
     }
 
-    /// <summary>The value for <paramref name="glyph"/>, or 0; format 10 has values this way.</summary>
+    /// <summary>
+    /// The value for <paramref name="glyph"/>, or 0; format 10 has values this way, cut to <see cref="ValueSize"/>
+    /// bytes as HarfBuzz's value type cuts them.
+    /// </summary>
     public uint GetValueOrZero(int glyph)
     {
         if (_format != 10) return TryGetValue(glyph, out var value) ? value : 0;
@@ -223,7 +226,48 @@ internal readonly struct AatLookup
         uint v = 0;
         var p = _offset + 8 + (index * _unitSize);
         for (var i = 0; i < _unitSize; i++) v = (v << 8) | _data.U8(p + i);
-        return v;
+        return ValueSize == 2 ? v & 0xFFFF : v;
+    }
+
+    /// <summary>Whether <paramref name="check"/> holds for every value the lookup has (format 10's aren't checked).</summary>
+    public bool AllValues(Func<uint, bool> check)
+    {
+        switch (_format)
+        {
+            case 0:
+                for (var i = 0; i < _numGlyphs; i++)
+                {
+                    if (!check(Value(_offset + 2 + (i * ValueSize)))) return false;
+                }
+                return true;
+            case 2:
+            case 6:
+                for (var i = 0; i < _units; i++)
+                {
+                    if (!check(Value(_offset + 12 + (i * _unitSize) + (_format == 2 ? 4 : 2)))) return false;
+                }
+                return true;
+            case 4:
+                for (var i = 0; i < _units; i++)
+                {
+                    var unit = _offset + 12 + (i * _unitSize);
+                    int last = _data.U16(unit), first = _data.U16(unit + 2);
+                    var values = _offset + _data.U16(unit + 4);
+                    for (var g = first; g <= last; g++)
+                    {
+                        if (!check(Value(values + ((g - first) * ValueSize)))) return false;
+                    }
+                }
+                return true;
+            case 8:
+                for (var i = 0; i < _count; i++)
+                {
+                    if (!check(Value(_offset + 6 + (i * ValueSize)))) return false;
+                }
+                return true;
+            default:
+                return true;
+        }
     }
 
     /// <summary>The class of <paramref name="glyph"/> when the lookup is a class table, <paramref name="outOfRange"/> where it has none.</summary>
@@ -684,6 +728,9 @@ internal sealed class AatApplyContext
     /// <summary>The glyphs the current subtable can kern first and second in a pair.</summary>
     public GlyphSet? FirstSet, SecondSet;
 
+    /// <summary>The face's anchor points (<c>ankr</c>), for <c>kerx</c> attachments.</summary>
+    public AnchorTable? Anchors { get; private set; }
+
     public void Start(ShapePlan plan, Typeface typeface, GlyphBuffer buffer, ApplyContext layout)
     {
         Plan = plan;
@@ -693,6 +740,7 @@ internal sealed class AatApplyContext
         BufferIsReversed = false;
         Range = default;
         FirstSet = SecondSet = null;
+        Anchors = plan.Layout.Anchors;
     }
 
     public void ReverseBuffer()

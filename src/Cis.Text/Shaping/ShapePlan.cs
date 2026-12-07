@@ -83,21 +83,26 @@ internal sealed class ShapePlan
 
         FallbackGlyphClasses = !layout.Definitions.HasGlyphClasses;
 
-        // Who positions: GPOS, or the legacy kern table when GPOS doesn't kern (HarfBuzz's planner, whose order
-        // matters). What the script's shaper asks for counts, not what a shaper it is replaced by does.
+        // Who positions: kerx unless the font has both GSUB and GPOS, else GPOS; and where GPOS doesn't kern, kerx or
+        // the legacy kern table (HarfBuzz's planner, whose order matters). What the script's shaper asks for counts,
+        // not what a shaper it is replaced by does.
         var scriptZeroMarks = builder.ScriptShaper.ZeroWidthMarks != ZeroWidthMarks.None;
         var scriptFallbackPosition = builder.ScriptShaper.FallbackPosition;
+        var hasKerx = layout.ExtendedKerning is not null;
+        var hasGsub = layout.Substitution is not null;
         var hasGpos = !disableGpos && layout.Positioning is not null;
-        ApplyGpos = hasGpos;
-        if (!hasGposKern || !ApplyGpos)
+        if (hasKerx && !(hasGsub && hasGpos)) ApplyKerx = true;
+        else if (hasGpos) ApplyGpos = true;
+        if (!ApplyKerx && (!hasGposKern || !ApplyGpos))
         {
-            if (layout.Kerning is not null) ApplyKern = scriptFallbackPosition;
+            if (hasKerx) ApplyKerx = true;
+            else if (layout.Kerning is not null) ApplyKern = scriptFallbackPosition;
         }
 
-        // A kern state machine places marks itself, and kerning across the line moves them where they are.
-        ZeroMarks = scriptZeroMarks && (!ApplyKern || !layout.Kerning!.HasStateMachine);
+        // kerx and a kern state machine place marks themselves, and kerning across the line moves them where they are.
+        ZeroMarks = scriptZeroMarks && !ApplyKerx && (!ApplyKern || !layout.Kerning!.HasStateMachine);
         HasGposMark = GetOneMask(Tags.Make("mark")) != 0;
-        AdjustMarkPositioningWhenZeroing = !ApplyGpos && (!ApplyKern || !layout.Kerning!.HasCrossStream);
+        AdjustMarkPositioningWhenZeroing = !ApplyGpos && !ApplyKerx && (!ApplyKern || !layout.Kerning!.HasCrossStream);
         FallbackMarkPositioning = AdjustMarkPositioningWhenZeroing && scriptFallbackPosition;
 
         Data = Shaper.CreatePlanData(this);
@@ -149,7 +154,11 @@ internal sealed class ShapePlan
     /// <summary>The font has no glyph classes: they are guessed from the characters.</summary>
     public bool FallbackGlyphClasses { get; }
 
+    /// <summary>GPOS positions: the font has it, and no <c>kerx</c> or GSUB too.</summary>
     public bool ApplyGpos { get; }
+
+    /// <summary>Apple's <c>kerx</c> positions, unless GPOS does: the font has one, and not both GSUB and GPOS, or GPOS doesn't kern.</summary>
+    public bool ApplyKerx { get; }
 
     /// <summary>The legacy <c>kern</c> table kerns: the font has one, GPOS doesn't kern, and the script's shaper falls back to it.</summary>
     public bool ApplyKern { get; }
