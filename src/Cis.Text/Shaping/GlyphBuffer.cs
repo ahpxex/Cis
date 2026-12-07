@@ -344,12 +344,15 @@ internal sealed class GlyphBuffer
 
     public void AddPostContext(int codepoint) => _postContext[PostContextLength++] = codepoint;
 
+    /// <summary>How many glyphs shaping <paramref name="length"/> characters may make (HarfBuzz's limit).</summary>
+    public static int MaxLengthFor(int length) => (int)Math.Min(int.MaxValue / 2, Math.Max((long)length * MaxLengthFactor, MaxLengthMinimum));
+
     /// <summary>Sets the limits for shaping the text now in the buffer.</summary>
     public void Enter()
     {
         _serial = 0;
         Scratch = ScratchFlags.None;
-        MaxLength = (int)Math.Min(int.MaxValue / 2, Math.Max((long)Length * MaxLengthFactor, MaxLengthMinimum));
+        MaxLength = MaxLengthFor(Length);
         MaxOperations = (int)Math.Min(int.MaxValue / 2, Math.Max((long)Length * MaxOperationsFactor, MaxOperationsMinimum));
     }
 

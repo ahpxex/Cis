@@ -11,8 +11,9 @@ namespace Cis.Text.Tests;
 /// <summary>
 /// Feeds corrupted and randomly mutated fonts to the reader. A font may fail to load, but only with
 /// <see cref="InvalidFontException"/>; one that loads must answer every query (names, metrics, character map,
-/// advances, bounds, outlines, at several instances) without throwing, within a time and allocation budget, and
-/// with sane answers: finite geometry within range, which the CPU renderer then draws.
+/// advances, bounds, outlines, at several instances) and shape text without throwing, within a time and allocation
+/// budget, and with sane answers: finite geometry within range, which the CPU renderer then draws, and glyphs whose
+/// clusters stay in the text and in order.
 /// </summary>
 /// <remarks>
 /// Inputs are seeded, so a failure names the seed that reproduces it and saves the input. Set
@@ -31,15 +32,20 @@ public sealed class FuzzTests
     /// </summary>
     private const long AllocationBudget = 256L << 20;
 
+    /// <summary>The fonts with the most layout: every lookup type (the synthetic font) and the script fonts.</summary>
+    private static readonly string[] s_layoutFonts =
+        ["NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansHebrew-Subset.ttf", "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf"];
+
     /// <summary>
     /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subset has COLR layers,
     /// solid fills and one gradient, while these reach every paint format, variable paints and clip boxes, sbix
-    /// bitmaps in several strikes, and a collection of variable faces with named instances.
+    /// bitmaps in several strikes, and a collection of variable faces with named instances. Then the layout fonts.
     /// </summary>
     private static readonly string[] s_corpus =
     [
         .. TestFonts.All,
         .. new[] { "colr.ttf", "colr-variable.ttf", "colr-variable-nomap.ttf", "sbix.ttf", "instances.ttc" }.Select(name => System.IO.Path.Combine(SyntheticTests.Directory, name)),
+        .. s_layoutFonts.Select(TestFonts.Font),
     ];
 
     /// <summary>Names <see cref="FontFile.LoadFace(ReadOnlyMemory{byte}, string, string?)"/> looks up in a collection: by face, by instance, by family, and none.</summary>
@@ -49,6 +55,11 @@ public sealed class FuzzTests
     ];
 
     public static TheoryData<string> Fonts { get; } = new(s_corpus.Select(System.IO.Path.GetFileName)!);
+
+    public static TheoryData<string> LayoutFonts { get; } = new(s_layoutFonts);
+
+    /// <summary>Tables that shaping reads, which <see cref="Mutated_layout_tables_fail_only_with_InvalidFontException"/> aims at.</summary>
+    private static readonly string[] s_layoutTables = ["GSUB", "GPOS", "GDEF", "cmap"];
 
     [Theory]
     [MemberData(nameof(Fonts))]
@@ -66,6 +77,23 @@ public sealed class FuzzTests
         }
         // Mutations should mostly hit data past the table directory, so most mutants still load and get exercised.
         Assert.True(loaded >= iterations / 4, $"Only {loaded} of {iterations} mutants of {font} loaded; the fuzzer barely reaches the tables.");
+    }
+
+    [Theory]
+    [MemberData(nameof(LayoutFonts))]
+    public void Mutated_layout_tables_fail_only_with_InvalidFontException(string font)
+    {
+        var original = File.ReadAllBytes(PathOf(font));
+        var iterations = int.TryParse(Environment.GetEnvironmentVariable("CIS_FUZZ_ITERATIONS"), CultureInfo.InvariantCulture, out var n) ? n : DefaultIterations;
+        var fontSeed = StableHash(font) ^ 0x5A5A5A5;
+        var loaded = 0;
+        for (var i = 0; i < iterations; i++)
+        {
+            var seed = fontSeed + i;
+            var (mutant, description) = Mutator.Mutate(original, seed, s_layoutTables);
+            if (Run(mutant, font, seed, description, shapeOnly: true)) loaded++;
+        }
+        Assert.True(loaded >= iterations / 2, $"Only {loaded} of {iterations} mutants of {font} loaded; few reach shaping.");
     }
 
     [Theory]
@@ -87,7 +115,7 @@ public sealed class FuzzTests
 
     /// <summary>Exercises one input on its own thread, failing on a foreign exception, a hang or a runaway allocation.</summary>
     /// <returns>Whether the input loaded as a font.</returns>
-    private static bool Run(byte[] data, string font, int seed, string description)
+    private static bool Run(byte[] data, string font, int seed, string description, bool shapeOnly = false)
     {
         Exception? failure = null;
         var loaded = false;
@@ -97,7 +125,7 @@ public sealed class FuzzTests
             var before = GC.GetAllocatedBytesForCurrentThread();
             try
             {
-                loaded = Exercise(data);
+                loaded = Exercise(data, shapeOnly);
             }
             catch (Exception ex)
             {
@@ -119,8 +147,8 @@ public sealed class FuzzTests
         return false;
     }
 
-    /// <summary>Loads a font and queries everything; returns false if no face of it loaded.</summary>
-    private static bool Exercise(byte[] data)
+    /// <summary>Loads a font and queries everything (or only shapes text with it); returns false if no face of it loaded.</summary>
+    private static bool Exercise(byte[] data, bool shapeOnly)
     {
         // In a collection, finding one face reads only the others' directories, names and instances, so faces load
         // one by one even where a malformed one keeps the whole file from loading: exercise each face found.
@@ -148,8 +176,14 @@ public sealed class FuzzTests
             if (faces.Count == 0) return false;
         }
 
+        var shaper = new TextShaper();
         foreach (var face in faces)
         {
+            if (shapeOnly)
+            {
+                foreach (var typeface in Instances(face)) Shape(shaper, typeface);
+                continue;
+            }
             _ = (face.FamilyName, face.SubfamilyName, face.FullName, face.PostScriptName, face.Weight, face.Width, face.Style, face.Metrics);
             foreach (var instance in face.NamedInstances) _ = (instance.Name, instance.PostScriptName, instance.Variations.Count);
             for (var c = 0; c < 0x3000; c++)
@@ -178,11 +212,61 @@ public sealed class FuzzTests
                 }
                 // Asking again reads the caches the first pass filled.
                 for (var g = 0; g < face.GlyphCount; g++) _ = typeface.GetGlyphBounds((ushort)g);
+                Shape(shaper, typeface);
                 // Drawing is the slow part; the default instance exercises the renderer's side of every glyph.
                 if (!typeface.IsVariationInstance) Render(typeface);
             }
         }
         return true;
+    }
+
+    /// <summary>Texts in the scripts the shapers handle, with marks, joiners, contexts and the characters the fonts' rules look for.</summary>
+    private static readonly (string Text, Script Script, TextDirection Direction)[] s_shapingTexts =
+    [
+        ("office affix fluffiest f\u0301i x\u0301yz", Script.Latin, TextDirection.LeftToRight),
+        ("abcdefghijklmnopqrstuvwxyz Wave AVATAR eat bet nmnmuvw", Script.Latin, TextDirection.LeftToRight),
+        ("a\u0301\u0300 e\u0303\u0323 \u1EC7 \u00E9 \u0301 1/2 \u2003 \u200D\u200C", Script.Latin, TextDirection.RightToLeft),
+        ("\u0645\u0631\u062D\u0628\u0627 \u0644\u0627 \u0628\u0651\u064E \u0640\u0640 \u0661\u0662", Script.Arabic, TextDirection.RightToLeft),
+        ("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD \uFB2A", Script.Hebrew, TextDirection.RightToLeft),
+        ("\u0710\u0712\u0713\u0718 \u0715\u0308", Script.Syriac, TextDirection.RightToLeft),
+        ("\u1100\u1161\u11A8 \u1100\u1161 \uAC00\u302E \u3131", Script.Hangul, TextDirection.LeftToRight),
+        ("\u6C49\u5B57 \u300C\u300D ABC \uD83D\uDE00\uD83D\uDC4D\uD83C\uDFFD", Script.Han, TextDirection.LeftToRight),
+    ];
+
+    private static readonly FeatureSetting[][] s_shapingFeatures =
+    [
+        [],
+        [.. Enumerable.Range(1, 23).Select(i => new FeatureSetting(Tags.Make($"ss{i:00}"), 1))],
+        [new(Tags.Make("aalt"), 2), new(Tags.Make("smcp"), 1), new(Tags.Make("liga"), 0, 2, 6), new(Tags.Make("ss03"), 3)],
+    ];
+
+    /// <summary>
+    /// Shapes the texts with a few feature sets, checking what shaping promises whatever the font says: clusters inside
+    /// the text and in order (ascending, or descending for right-to-left), and no more glyphs than the buffer's limit
+    /// (a font may legitimately multiply glyphs up to it).
+    /// </summary>
+    private static void Shape(TextShaper shaper, Typeface typeface)
+    {
+        foreach (var (text, script, direction) in s_shapingTexts)
+        {
+            foreach (var features in s_shapingFeatures)
+            {
+                // Shape the middle of the text, so contexts on both sides are read too.
+                var start = Math.Min(2, text.Length);
+                var length = text.Length - (2 * start);
+                shaper.Shape(typeface, text, start, length, script, direction, 0, features);
+                var glyphs = shaper.Glyphs;
+                if (glyphs.Length > GlyphBuffer.MaxLengthFor(length)) throw new InvalidOperationException($"Shaping {length} characters made {glyphs.Length} glyphs.");
+                if (shaper.Positions.Length != glyphs.Length) throw new InvalidOperationException("Shaping made a different number of positions than glyphs.");
+                for (var i = 0; i < glyphs.Length; i++)
+                {
+                    var cluster = glyphs[i].Cluster;
+                    if (cluster < start || cluster >= start + Math.Max(length, 1)) throw new InvalidOperationException($"Glyph {i} has cluster {cluster}, outside the text.");
+                    if (i > 0 && (direction == TextDirection.LeftToRight ? cluster < glyphs[i - 1].Cluster : cluster > glyphs[i - 1].Cluster))
+                        throw new InvalidOperationException($"Glyph {i}'s cluster {cluster} is out of order after {glyphs[i - 1].Cluster}.");
+                }
+            }
+        }
     }
 
     /// <summary>The largest magnitude a reader's answer may have: the reader's own bound on glyph coordinates.</summary>
@@ -279,17 +363,19 @@ internal static class Mutator
 {
     private static readonly uint[] s_interesting = [0, 1, 0x7F, 0x80, 0xFF, 0x7FFF, 0x8000, 0xFFFF, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF];
 
-    public static (byte[] Data, string Description) Mutate(byte[] original, int seed)
+    /// <summary>Mutates <paramref name="original"/>, aiming at the tables <paramref name="only"/> names when it's given.</summary>
+    public static (byte[] Data, string Description) Mutate(byte[] original, int seed, string[]? only = null)
     {
         var random = new Random(seed);
         var data = (byte[])original.Clone();
         var tables = Tables(data);
+        if (only is not null) tables = tables.FindAll(t => Array.IndexOf(only, t.Name) >= 0);
         var steps = 1 + random.Next(4);
         var description = new List<string>();
         for (var s = 0; s < steps; s++)
         {
             // Pick a table to aim at (or, sometimes, anywhere in the file).
-            var (name, start, length) = tables.Count > 0 && random.Next(8) != 0 ? tables[random.Next(tables.Count)] : ("file", 0, data.Length);
+            var (name, start, length) = tables.Count > 0 && (only is not null || random.Next(8) != 0) ? tables[random.Next(tables.Count)] : ("file", 0, data.Length);
             if (length <= 0) continue;
             switch (random.Next(5))
             {
