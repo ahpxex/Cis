@@ -7,6 +7,28 @@ public readonly record struct PixelRect(int X, int Y, int Width, int Height)
     public int Bottom => Y + Height;
     public bool IsEmpty => Width <= 0 || Height <= 0;
 
+    /// <summary>The smallest pixel rectangle containing <paramref name="r"/> (in device pixels).</summary>
+    public static PixelRect Enclosing(Rect r)
+    {
+        // Clamp so absurd coordinates (an infinite clip under a large scale) overflow neither the edges nor the size.
+        const float Limit = 1 << 29;
+        int x0 = (int)Math.Clamp(MathF.Floor(r.Left), -Limit, Limit), y0 = (int)Math.Clamp(MathF.Floor(r.Top), -Limit, Limit);
+        int x1 = (int)Math.Clamp(MathF.Ceiling(r.Right), -Limit, Limit), y1 = (int)Math.Clamp(MathF.Ceiling(r.Bottom), -Limit, Limit);
+        return new PixelRect(x0, y0, Math.Max(0, x1 - x0), Math.Max(0, y1 - y0));
+    }
+
+    public PixelRect Intersect(PixelRect o)
+    {
+        int x0 = Math.Max(X, o.X), y0 = Math.Max(Y, o.Y);
+        int x1 = Math.Min(Right, o.Right), y1 = Math.Min(Bottom, o.Bottom);
+        return x1 <= x0 || y1 <= y0 ? default : new PixelRect(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    public bool Intersects(PixelRect o) => !Intersect(o).IsEmpty;
+
+    /// <summary>Grows every side by <paramref name="d"/> pixels; an empty rectangle stays empty.</summary>
+    public PixelRect Inflate(int d) => IsEmpty ? this : new PixelRect(X - d, Y - d, Width + 2 * d, Height + 2 * d);
+
     public PixelRect Union(PixelRect o)
     {
         if (IsEmpty) return o;

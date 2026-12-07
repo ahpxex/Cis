@@ -98,6 +98,28 @@ public sealed class MaskCache
         return true;
     }
 
+    /// <summary>Whether the mask of a glyph at <paramref name="pixelSize"/> device pixels per em fits in an atlas page.</summary>
+    public bool FitsInAtlas(IGlyphTypeface face, ushort glyphId, float pixelSize)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        var b = face.GetGlyphBounds(glyphId);
+        var s = pixelSize / face.UnitsPerEm;
+        return b.Width * s + 4 < Atlas.PageSize && b.Height * s + 4 < Atlas.PageSize;
+    }
+
+    /// <summary>
+    /// Snaps a glyph's device-space origin to the grid its masks are cached for: a quarter pixel horizontally,
+    /// returned as the sub-pixel bin for <see cref="TryGetGlyph"/>, and a whole pixel vertically. The mask's top-left
+    /// pixel then goes at (<paramref name="x"/> + <see cref="MaskEntry.OffsetX"/>, <paramref name="y"/> +
+    /// <see cref="MaskEntry.OffsetY"/>).
+    /// </summary>
+    public static int SnapGlyphOrigin(Point origin, out int x, out int y)
+    {
+        var fraction = SplitAxis(origin.X, out x);
+        y = (int)MathF.Round(origin.Y);
+        return (int)(fraction * SubpixelBins);
+    }
+
     /// <summary>
     /// Splits <paramref name="deviceTransform"/> into whole-pixel offsets and the remaining transform, whose
     /// translation lies in [0, 1). Mask keys use the remainder; the offsets position the mask when drawing.

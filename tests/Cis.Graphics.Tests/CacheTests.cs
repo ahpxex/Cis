@@ -117,4 +117,36 @@ public class CacheTests
 
         Assert.True(cache.RasterizeClipped(path, Matrix3x2.Identity, null, new PixelRect(0, 100, 300, 50)).IsEmpty);
     }
+
+    [Theory]
+    [InlineData(10.3f, 5.6f, 10, 6, 1)]
+    [InlineData(10.9f, 5.4f, 11, 5, 0)]
+    [InlineData(-0.1f, -0.4f, 0, 0, 0)]
+    [InlineData(-0.3f, 0f, -1, 0, 3)]
+    public void Glyph_origins_snap_to_quarter_pixels_horizontally_and_whole_pixels_vertically(float x, float y, int px, int py, int bin)
+    {
+        Assert.Equal(bin, MaskCache.SnapGlyphOrigin(new Point(x, y), out var sx, out var sy));
+        Assert.Equal((px, py), (sx, sy));
+    }
+
+    [Fact]
+    public void Glyphs_larger_than_a_page_do_not_fit_in_the_atlas()
+    {
+        var cache = new MaskCache(new MaskAtlas(1024));
+        var face = new ResourceTests.BoxTypeface(); // 1000 units tall at 1000 units per em
+        Assert.True(cache.FitsInAtlas(face, 1, 1000));
+        Assert.False(cache.FitsInAtlas(face, 1, 1100));
+    }
+
+    [Fact]
+    public void Pixel_rects_enclose_intersect_and_inflate()
+    {
+        Assert.Equal(new PixelRect(-1, 2, 4, 2), PixelRect.Enclosing(Rect.FromLTRB(-0.5f, 2, 2.1f, 3.9f)));
+        Assert.Equal(new PixelRect(2, 2, 3, 1), new PixelRect(0, 0, 5, 3).Intersect(new PixelRect(2, 2, 9, 9)));
+        Assert.True(new PixelRect(0, 0, 5, 3).Intersect(new PixelRect(5, 0, 2, 2)).IsEmpty);
+        Assert.Equal(new PixelRect(-1, -1, 4, 4), new PixelRect(0, 0, 2, 2).Inflate(1));
+        Assert.True(default(PixelRect).Inflate(3).IsEmpty);
+        // Huge coordinates clamp instead of overflowing.
+        Assert.False(PixelRect.Enclosing(Rect.Infinite.TransformBounds(Matrix3x2.CreateScale(8))).IsEmpty);
+    }
 }
