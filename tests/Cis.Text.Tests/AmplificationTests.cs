@@ -77,6 +77,81 @@ public sealed class AmplificationTests
     }
 
     [Fact]
+    public void Lookup_segments_sharing_one_array_are_not_checked_glyph_by_glyph_without_bound()
+    {
+        // An ankr whose lookup has some 10900 segments each covering every glyph, all pointing at one array of 65535
+        // values: checking each glyph's anchors segment by segment would take 700 million steps for 200 KB.
+        var lookup = SharedSegmentsLookup(out var count);
+        var anchorData = 12 + lookup.Length;
+        var ankr = new byte[anchorData + 4];
+        BinaryPrimitives.WriteUInt32BigEndian(ankr.AsSpan(4), 12);
+        BinaryPrimitives.WriteUInt32BigEndian(ankr.AsSpan(8), (uint)anchorData);
+        lookup.CopyTo(ankr, 12);
+
+        var watch = Stopwatch.StartNew();
+        var anchors = AnchorTable.Read(new FontBytes(ankr), numGlyphs: 65535);
+        Assert.True(watch.Elapsed < s_limit, $"Reading {count} segments took {watch.Elapsed}.");
+        Assert.Null(anchors);
+    }
+
+    [Fact]
+    public void Glyphs_starting_a_state_machine_are_not_collected_glyph_by_glyph_without_bound()
+    {
+        // A kerx state machine whose class lookup is the same: collecting the glyphs that can start it would check
+        // every glyph's class once per segment.
+        var lookup = SharedSegmentsLookup(out _);
+        const int Header = 8 + 12, Machine = 16 + 4, Classes = 5;
+        var states = Machine + lookup.Length;
+        var entries = states + (2 * 2 * Classes);
+        var length = entries + 6;
+        var kerx = new byte[Header + length];
+        var s = kerx.AsSpan();
+        BinaryPrimitives.WriteUInt16BigEndian(s, 2);
+        BinaryPrimitives.WriteUInt32BigEndian(s[4..], 1);
+        BinaryPrimitives.WriteUInt32BigEndian(s[8..], (uint)(12 + length));
+        BinaryPrimitives.WriteUInt32BigEndian(s[12..], 1);
+        var machine = s[Header..];
+        BinaryPrimitives.WriteUInt32BigEndian(machine, Classes);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[4..], Machine);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[8..], (uint)states);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[12..], (uint)entries);
+        BinaryPrimitives.WriteUInt32BigEndian(machine[16..], (uint)length);
+        lookup.CopyTo(machine[Machine..]);
+        // Every state goes to entry 0, which stays in the start state and does nothing.
+        BinaryPrimitives.WriteUInt16BigEndian(machine[(entries + 4)..], 0xFFFF);
+
+        var watch = Stopwatch.StartNew();
+        var table = KerningTable.ReadExtended(new FontBytes(kerx), numGlyphs: 65535);
+        Assert.True(watch.Elapsed < s_limit, $"Reading took {watch.Elapsed}.");
+        Assert.Null(table);
+    }
+
+    /// <summary>
+    /// A format 4 lookup of 16-bit values with as many segments as 16-bit offsets allow, each covering glyphs 0 to
+    /// 65534 with the one array of zeros after them.
+    /// </summary>
+    private static byte[] SharedSegmentsLookup(out int count)
+    {
+        count = (0xFFFF - 12 - 6) / 6;
+        var array = 12 + (6 * (count + 1));
+        var lookup = new byte[array + (2 * 65535)];
+        var s = lookup.AsSpan();
+        BinaryPrimitives.WriteUInt16BigEndian(s, 4);
+        BinaryPrimitives.WriteUInt16BigEndian(s[2..], 6);
+        BinaryPrimitives.WriteUInt16BigEndian(s[4..], (ushort)(count + 1));
+        for (var i = 0; i < count; i++)
+        {
+            var unit = s[(12 + (6 * i))..];
+            BinaryPrimitives.WriteUInt16BigEndian(unit, 65534);
+            BinaryPrimitives.WriteUInt16BigEndian(unit[2..], 0);
+            BinaryPrimitives.WriteUInt16BigEndian(unit[4..], (ushort)array);
+        }
+        // The terminating segment.
+        BinaryPrimitives.WriteUInt32BigEndian(s[(12 + (6 * count))..], 0xFFFFFFFF);
+        return lookup;
+    }
+
+    [Fact]
     public void A_glyph_set_shares_the_pages_a_range_covers()
     {
         var set = new GlyphSet();

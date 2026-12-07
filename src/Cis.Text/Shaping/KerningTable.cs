@@ -11,8 +11,9 @@ namespace Cis.Text;
 /// The table is checked as HarfBuzz's sanitizer checks it when the face is first shaped: a table with any subtable
 /// that doesn't fit is treated as absent. Each subtable's length is trusted except the last one's, which may run on
 /// to the end of the table (OpenType's 16-bit lengths can't hold a large one). Reading is bounded: following state
-/// machines, each subtable, and the memory of the glyph sets collected for it count against a budget of eight times
-/// the table's size (at least 16384), and a table that runs out of it is rejected.
+/// machines, checking the lookup values of the glyphs that start them, each subtable, and the memory of the glyph sets
+/// collected for it count against a budget of eight times the table's size (at least 16384), and a table that runs
+/// out of it is rejected. (HarfBuzz checks those lookup values without a bound.)
 /// </para>
 /// <para>
 /// Only horizontal subtables apply, since text is laid out horizontally only. Variation subtables apply in
@@ -532,7 +533,6 @@ internal sealed class KerningStateMachine : KerningSubtable
         Machine = machine;
         MachineStart = machineStart;
         ActionList = actions;
-        Machine.CollectInitialGlyphs(FirstSet, new MachineActions(this));
     }
 
     public FontBytes Data { get; }
@@ -554,7 +554,9 @@ internal sealed class KerningStateMachine : KerningSubtable
         if (!header.Range.Contains(header.Start, header.HeaderSize + stateHeader + (extended ? 4 : 2))) return null;
         long actions = extended ? data.U32(machineStart + stateHeader) : data.U16(machineStart + stateHeader);
         var machine = AatStateTable.Read(data, machineStart, extended, extended ? 1 : 0, numGlyphs, header.Range, ref budget);
-        return machine is null ? null : new KerningStateMachine(header, data, extended, machine, machineStart, machineStart + actions);
+        if (machine is null) return null;
+        var subtable = new KerningStateMachine(header, data, extended, machine, machineStart, machineStart + actions);
+        return machine.CollectInitialGlyphs(subtable.FirstSet, new MachineActions(subtable), ref budget) ? subtable : null;
     }
 
     public override void Apply(AatApplyContext c)
@@ -665,7 +667,6 @@ internal sealed class KerningAnchors : KerningSubtable
         Machine = machine;
         ActionType = actionType;
         Actions = actions;
-        Machine.CollectInitialGlyphs(FirstSet, new MachineActions(this));
     }
 
     public FontBytes Data { get; }
@@ -685,7 +686,9 @@ internal sealed class KerningAnchors : KerningSubtable
         if (!header.Range.Contains(header.Start, header.HeaderSize + stateHeader + 4)) return null;
         var flags = data.U32(machineStart + stateHeader);
         var machine = AatStateTable.Read(data, machineStart, extended: true, entryDataCount: 1, numGlyphs, header.Range, ref budget);
-        return machine is null ? null : new KerningAnchors(header, data, machine, (int)(flags >> 30), machineStart + (flags & 0xFFFFFF));
+        if (machine is null) return null;
+        var subtable = new KerningAnchors(header, data, machine, (int)(flags >> 30), machineStart + (flags & 0xFFFFFF));
+        return machine.CollectInitialGlyphs(subtable.FirstSet, new MachineActions(subtable), ref budget) ? subtable : null;
     }
 
     public override void Apply(AatApplyContext c)

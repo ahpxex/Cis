@@ -5,8 +5,8 @@ namespace Cis.Text;
 /// HarfBuzz's <c>AAT::ankr</c>.
 /// </summary>
 /// <remarks>
-/// Checked as HarfBuzz's sanitizer checks it; where HarfBuzz would neuter an offset that points outside the table,
-/// the whole table is treated as absent, and every anchor is at the origin.
+/// Checked as HarfBuzz's sanitizer checks it: when anything is out of place, the table is treated as absent, and
+/// every anchor is at the origin.
 /// </remarks>
 internal sealed class AnchorTable
 {
@@ -34,11 +34,13 @@ internal sealed class AnchorTable
         if (lookupOffset == 0) return new AnchorTable(data, default, false, (int)anchorData);
         if (lookupOffset > int.MaxValue || !AatLookup.TryRead(data, (int)lookupOffset, 2, numGlyphs, whole, out var lookup, allowFormat10: false)) return null;
         // Each value is a 16-bit offset from the anchor data to a glyph's anchors: a 32-bit count, then the points.
+        // Checking them is bounded, as reading the other tables is, by a budget of eight times the table's size.
+        var budget = Math.Max(16384L, data.Length * 8L);
         var valid = lookup.AllValues(offset =>
         {
             var at = anchorData + offset;
             return whole.Contains(at, 4) && whole.Contains(at + 4, 4L * data.U32((int)at));
-        });
+        }, ref budget);
         return valid ? new AnchorTable(data, lookup, true, (int)anchorData) : null;
     }
 

@@ -229,12 +229,18 @@ internal readonly struct AatLookup
         return ValueSize == 2 ? v & 0xFFFF : v;
     }
 
-    /// <summary>Whether <paramref name="check"/> holds for every value the lookup has (format 10's aren't checked).</summary>
-    public bool AllValues(Func<uint, bool> check)
+    /// <summary>
+    /// Whether <paramref name="check"/> holds for every value the lookup has (format 10's aren't checked); false too
+    /// when checking them runs out of <paramref name="budget"/>, which each value costs (format 4's segments may all
+    /// share one array of values for every glyph).
+    /// </summary>
+    public bool AllValues(Func<uint, bool> check, ref long budget)
     {
         switch (_format)
         {
             case 0:
+                budget -= _numGlyphs;
+                if (budget <= 0) return false;
                 for (var i = 0; i < _numGlyphs; i++)
                 {
                     if (!check(Value(_offset + 2 + (i * ValueSize)))) return false;
@@ -252,6 +258,8 @@ internal readonly struct AatLookup
                 {
                     var unit = _offset + 12 + (i * _unitSize);
                     int last = _data.U16(unit), first = _data.U16(unit + 2);
+                    budget -= last - first + 1;
+                    if (budget <= 0) return false;
                     var values = _offset + _data.U16(unit + 4);
                     for (var g = first; g <= last; g++)
                     {
@@ -260,6 +268,8 @@ internal readonly struct AatLookup
                 }
                 return true;
             case 8:
+                budget -= _count;
+                if (budget <= 0) return false;
                 for (var i = 0; i < _count; i++)
                 {
                     if (!check(Value(_offset + 6 + (i * ValueSize)))) return false;
@@ -358,12 +368,18 @@ internal readonly struct AatLookup
         }
     }
 
-    /// <summary>Adds the glyphs whose value <paramref name="filter"/> contains.</summary>
-    public void CollectGlyphs(GlyphSet glyphs, in ClassFilter filter)
+    /// <summary>
+    /// Adds the glyphs whose value <paramref name="filter"/> contains; false when checking them runs out of
+    /// <paramref name="budget"/>, which each value checked costs (format 4's segments may all share one array of values
+    /// for every glyph).
+    /// </summary>
+    public bool CollectGlyphs(GlyphSet glyphs, in ClassFilter filter, ref long budget)
     {
         switch (_format)
         {
             case 0:
+                budget -= _numGlyphs;
+                if (budget <= 0) return false;
                 for (var i = 0; i < _numGlyphs; i++)
                 {
                     if (filter.Contains(Value(_offset + 2 + (i * ValueSize)))) glyphs.Add(i);
@@ -383,6 +399,8 @@ internal readonly struct AatLookup
                     var unit = _offset + 12 + (i * _unitSize);
                     int last = _data.U16(unit), first = _data.U16(unit + 2);
                     if (first == DeletedGlyph) continue;
+                    budget -= last - first + 1;
+                    if (budget <= 0) return false;
                     var values = _offset + _data.U16(unit + 4);
                     for (var g = first; g <= last; g++)
                     {
@@ -400,6 +418,8 @@ internal readonly struct AatLookup
                 break;
             case 8:
                 if (_count == 0 || _first == DeletedGlyph) break;
+                budget -= _count;
+                if (budget <= 0) return false;
                 for (var i = 0; i < _count; i++)
                 {
                     if (filter.Contains(Value(_offset + 6 + (i * ValueSize)))) glyphs.Add(_first + i);
@@ -416,6 +436,7 @@ internal readonly struct AatLookup
                 }
                 break;
         }
+        return true;
     }
 
     private uint Value(int at) => ValueSize == 2 ? _data.U16(at) : _data.U32(at);
@@ -639,14 +660,17 @@ internal sealed class AatStateTable
             _entryDataCount > 0 ? _data.U16(at + 4) : 0, _entryDataCount > 1 ? _data.U16(at + 6) : 0);
     }
 
-    /// <summary>Adds the glyphs that can take the machine out of its start state or act there.</summary>
-    public void CollectInitialGlyphs<T>(GlyphSet glyphs, in T actions) where T : struct, IAatMachineActions
+    /// <summary>
+    /// Adds the glyphs that can take the machine out of its start state or act there; false when checking a lookup's
+    /// values for them runs out of <paramref name="budget"/>.
+    /// </summary>
+    public bool CollectInitialGlyphs<T>(GlyphSet glyphs, in T actions, ref long budget) where T : struct, IAatMachineActions
     {
         if (_classCount > ClassFilter.Size)
         {
             if (_extended) _classLookup.CollectGlyphs(glyphs);
             else _classTable.CollectGlyphs(glyphs);
-            return;
+            return true;
         }
         var filter = default(ClassFilter);
         for (var i = 0; i < _classCount; i++)
@@ -656,8 +680,9 @@ internal sealed class AatStateTable
             filter.Add(i);
         }
         if (filter.Contains(ClassDeletedGlyph)) glyphs.Add(DeletedGlyph);
-        if (_extended) _classLookup.CollectGlyphs(glyphs, filter);
-        else _classTable.CollectGlyphs(glyphs, filter);
+        if (_extended) return _classLookup.CollectGlyphs(glyphs, filter, ref budget);
+        _classTable.CollectGlyphs(glyphs, filter);
+        return true;
     }
 
     /// <summary>
