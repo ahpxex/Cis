@@ -107,6 +107,12 @@ internal sealed class BidiParagraph
         }
     }
 
+    /// <summary>The Bidi_Class of each UTF-16 unit of the paragraph last resolved, as read (the second unit of a surrogate pair is BN).</summary>
+    public ReadOnlySpan<BidiClass> Classes => _original.AsSpan(0, _length);
+
+    /// <summary>Whether each UTF-16 unit of the paragraph last resolved is the second of a surrogate pair.</summary>
+    public ReadOnlySpan<bool> Trail => _trail.AsSpan(0, _length);
+
     /// <summary>
     /// The levels of the line from <paramref name="start"/> to <paramref name="end"/> of the paragraph: the resolved
     /// levels, with rule L1 resetting separators, and the whitespace before them and at the end of the line, to the
@@ -114,24 +120,36 @@ internal sealed class BidiParagraph
     /// </summary>
     public void GetLineLevels(int start, int end, Span<byte> levels)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(start);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(end, _length);
+        GetLineLevels(Classes, Trail, Levels, ParagraphLevel, start, end, levels);
+    }
+
+    /// <summary>
+    /// <see cref="GetLineLevels(int, int, Span{byte})"/> for a paragraph resolved earlier, from what was kept of it:
+    /// its <see cref="Classes"/>, <see cref="Trail"/> and <see cref="Levels"/>, and its paragraph level. Layout keeps
+    /// those so that breaking the paragraph into lines again needn't resolve it again.
+    /// </summary>
+    public static void GetLineLevels(ReadOnlySpan<BidiClass> classes, ReadOnlySpan<bool> trail, ReadOnlySpan<byte> resolved,
+        byte paragraphLevel, int start, int end, Span<byte> levels)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(end, resolved.Length);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(start, end);
         if (levels.Length < end - start) throw new ArgumentException("There must be a level for every unit of the line.", nameof(levels));
-        _levels.AsSpan(start, end - start).CopyTo(levels);
+        resolved[start..end].CopyTo(levels);
 
         var reset = true;
         for (var i = end - 1; i >= start; i--)
         {
-            var type = _original[i];
+            var type = classes[i];
             if (type is S or B)
             {
-                levels[i - start] = ParagraphLevel;
+                levels[i - start] = paragraphLevel;
                 reset = true;
             }
-            else if (reset && (type is WS or LRI or RLI or FSI or PDI || IsRemoved(i)))
+            else if (reset && (type is WS or LRI or RLI or FSI or PDI || IsRemoved(type, trail[i])))
             {
-                levels[i - start] = ParagraphLevel;
+                levels[i - start] = paragraphLevel;
             }
             else
             {
@@ -141,7 +159,7 @@ internal sealed class BidiParagraph
         // A surrogate pair is one character: its second unit was reset if its first was whitespace, and only then.
         for (var i = start + 1; i < end; i++)
         {
-            if (_trail[i]) levels[i - start] = levels[i - start - 1];
+            if (trail[i]) levels[i - start] = levels[i - start - 1];
         }
     }
 
@@ -570,7 +588,10 @@ internal sealed class BidiParagraph
     private static bool IsNeutral(BidiClass type) => type is B or S or WS or ON or LRI or RLI or FSI or PDI;
 
     /// <summary>X9: embedding and override controls, PDF and BN are left out, and so is the second unit of a surrogate pair.</summary>
-    private bool IsRemoved(int i) => _trail[i] || _original[i] is RLE or LRE or RLO or LRO or PDF or BN;
+    private bool IsRemoved(int i) => IsRemoved(_original[i], _trail[i]);
+
+    /// <summary>Whether rule X9 removes a unit: an embedding or override control, PDF, BN, or the second unit of a surrogate pair.</summary>
+    private static bool IsRemoved(BidiClass type, bool trail) => trail || type is RLE or LRE or RLO or LRO or PDF or BN;
 
     /// <summary>An entry of the directional status stack.</summary>
     private readonly record struct Status(byte Level, BidiClass Override, bool IsIsolate);
