@@ -23,7 +23,7 @@ namespace Cis.Testing;
 /// <item><c>NotoSans-Subset.ttf</c>: Noto Sans; ASCII, Latin-1, Latin Extended-A, combining marks (U+0300–036F and the
 /// supplements), basic Greek and Cyrillic, general punctuation and spaces, U+25CC.</item>
 /// <item><c>NotoSansArabic-Subset.ttf</c>: Noto Sans Arabic; Arabic, Arabic Supplement, part of Extended-A, the
-/// presentation forms B.</item>
+/// presentation forms B, and the ligatures of the presentation forms A that Arabic fallback shaping makes.</item>
 /// <item><c>NotoSansHebrew-Subset.ttf</c>: Noto Sans Hebrew; Hebrew and its presentation forms.</item>
 /// <item><c>NotoSansSyriac-Subset.ttf</c>: Noto Sans Syriac; Syriac, Syriac Supplement and the Arabic marks it uses.</item>
 /// <item><c>NotoSansKR-Subset.ttf</c>: Noto Sans KR; modern and some old jamo, a few precomposed syllables, tone marks.</item>
