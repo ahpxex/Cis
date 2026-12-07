@@ -1,4 +1,5 @@
 using Cis.Reactive;
+using Cis.Testing;
 
 namespace Cis.Core.Tests;
 
@@ -197,6 +198,35 @@ public class ReactiveTests
     }
 
     [Fact]
+    public void An_effect_disposed_while_checking_its_sources_stops_checking_and_does_not_run()
+    {
+        var s = new Signal<int>(0);
+        Effect? effect = null;
+        var runs = 0;
+        // Bringing the first computed up to date disposes the effect that is checking it, before the second is read.
+        using var first = new Computed<int>(() =>
+        {
+            if (s.Value == 1) effect!.Dispose();
+            return s.Value;
+        });
+        var secondEvaluations = 0;
+        using var second = new Computed<int>(() =>
+        {
+            secondEvaluations++;
+            return s.Value * 2;
+        });
+        effect = new Effect(() =>
+        {
+            _ = first.Value + second.Value;
+            runs++;
+        });
+        s.Value = 1;
+        Assert.Equal(1, runs);
+        Assert.True(effect.IsDisposed);
+        Assert.Equal(1, secondEvaluations);
+    }
+
+    [Fact]
     public void Writes_during_evaluation_and_nested_notification_settle_every_chain()
     {
         var a = new Signal<int>(0);
@@ -221,6 +251,58 @@ public class ReactiveTests
         a.Value = 1;
         Assert.Equal((8, 90), seen[^1]);
         Assert.Equal((8, 9), (mirrored.Peek(), b.Peek()));
+    }
+
+    [Fact]
+    public void An_effect_disposed_in_its_own_run_is_left_observing_nothing()
+    {
+        var before = new Signal<int>(0);
+        var after = new Signal<int>(0);
+        Effect? effect = null;
+        effect = new Effect(() =>
+        {
+            _ = before.Value;
+            if (before.Value == 1) effect!.Dispose();
+            _ = after.Value;
+        });
+        before.Value = 1;
+        Assert.True(effect.IsDisposed);
+        Assert.Equal((0, 0), (before.ObserverCount, after.ObserverCount));
+    }
+
+    [Fact]
+    public void Running_again_allocates_nothing()
+    {
+        // A signal driving computeds and effects, one of them registering a cleanup each run: a scroll offset or an
+        // animated value bound to elements changes like this every frame.
+        var offset = new Signal<int>(0);
+        var other = new Signal<int>(0);
+        using var doubled = new Computed<int>(() => offset.Value * 2);
+        using var sum = new Computed<int>(() => doubled.Value + other.Value);
+        var total = 0;
+        using var effect = new Effect(() => total += sum.Value);
+        var cleanups = 0;
+        Action cleanup = () => cleanups++;
+        var runs = 0;
+        using var withCleanup = new Effect(() =>
+        {
+            _ = doubled.Value;
+            Reactive.Reactive.OnCleanup(cleanup);
+            runs++;
+        });
+        void Frames()
+        {
+            for (var frame = 0; frame < 20; frame++)
+            {
+                offset.Value++;
+                Reactive.Reactive.Batch(() => other.Value++);
+            }
+        }
+
+        Frames();
+        Assert.Equal(0, Allocations.Measure(Frames));
+        Assert.Equal(runs - 1, cleanups);
+        Assert.Equal(sum.Peek(), (2 * offset.Peek()) + other.Peek());
     }
 
     [Fact]

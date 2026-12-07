@@ -4,9 +4,15 @@ namespace Cis.Reactive;
 /// Base class of derived nodes (<see cref="Computed{T}"/> and <see cref="Effect"/>): it runs a function,
 /// records the sources read during the run, and re-runs when one of them changes.
 /// </summary>
+/// <remarks>
+/// Running again doesn't allocate once the node has run with as many sources and owned children as it has now: the
+/// lists of sources alternate between runs, and the scope that owns what a run creates is reset rather than replaced.
+/// Bindings that re-run every frame (a scroll offset, an animated value) cost nothing to the collector.
+/// </remarks>
 public abstract class Computation : SourceNode, IDisposable
 {
     private List<SourceNode> _sources = [];
+    private List<SourceNode> _spareSources = [];
     private List<SourceNode>? _nextSources;
     private OwnedScope? _ownedScope;
     private Owner? _parentOwner;
@@ -46,11 +52,15 @@ public abstract class Computation : SourceNode, IDisposable
         if (IsDisposed) return;
         if (State == NodeState.Check)
         {
-            foreach (var source in _sources.ToArray())
+            // Bringing a source up to date runs user code, which may dispose this node (clearing its sources): stop
+            // then. Nothing else changes the list before this node runs.
+            var sources = _sources;
+            for (var i = 0; i < sources.Count; i++)
             {
-                if (source is Computation c)
+                if (sources[i] is Computation c)
                 {
                     c.UpdateIfNecessary();
+                    if (IsDisposed) return;
                     if (State == NodeState.Dirty) break;
                 }
             }
@@ -69,13 +79,14 @@ public abstract class Computation : SourceNode, IDisposable
     private protected void Execute()
     {
         // Nested computations and cleanups from the previous run belong to that run only.
-        _ownedScope?.Dispose();
-        _ownedScope = new OwnedScope();
+        if (_ownedScope is null) _ownedScope = new OwnedScope();
+        else _ownedScope.Reset();
 
         var rt = ReactiveRuntime.Current;
         var previousObserver = rt.Observer;
         var previousOwner = rt.Owner;
-        _nextSources = new List<SourceNode>(_sources.Count);
+        _spareSources.Clear();
+        _nextSources = _spareSources;
         rt.Observer = this;
         rt.Owner = _ownedScope;
         State = NodeState.Clean; // writes during evaluation may re-dirty this node
@@ -89,11 +100,16 @@ public abstract class Computation : SourceNode, IDisposable
             rt.Owner = previousOwner;
             var next = _nextSources;
             _nextSources = null;
-            foreach (var old in _sources)
+            var previous = _sources;
+            foreach (var old in previous)
             {
                 if (!next.Contains(old)) old.RemoveObserver(this);
             }
+            previous.Clear();
+            _spareSources = previous;
             _sources = next;
+            // Disposed during the run: what it read after that subscribed it again.
+            if (IsDisposed) Unsubscribe();
         }
         // Effects queued while this computation ran were deferred (see FlushIfIdle); run them now
         // unless an outer computation is still evaluating.
@@ -108,8 +124,7 @@ public abstract class Computation : SourceNode, IDisposable
     {
         if (IsDisposed) return;
         IsDisposed = true;
-        foreach (var s in _sources) s.RemoveObserver(this);
-        _sources.Clear();
+        Unsubscribe();
         _ownedScope?.Dispose();
         _ownedScope = null;
         _parentOwner?.Release(this);
@@ -117,8 +132,16 @@ public abstract class Computation : SourceNode, IDisposable
         GC.SuppressFinalize(this);
     }
 
+    private void Unsubscribe()
+    {
+        foreach (var s in _sources) s.RemoveObserver(this);
+        _sources.Clear();
+    }
+
     private sealed class OwnedScope : Owner
     {
         public void AddCleanupInternal(Action cleanup) => AddCleanup(cleanup);
+
+        public void Reset() => ResetOwned();
     }
 }

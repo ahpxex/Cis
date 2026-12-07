@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Core/Cis.Core.csproj" />
+    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
   </ItemGroup>
 
 </Project>

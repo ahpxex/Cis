@@ -69,9 +69,13 @@ public class Owner : IDisposable
         (_cleanups ??= []).Add(cleanup);
     }
 
-    /// <summary>Disposes owned children and runs cleanups (in reverse registration order), keeping the owner usable.</summary>
+    /// <summary>
+    /// Disposes owned children and runs cleanups (in reverse registration order), keeping the owner usable and, unless
+    /// it is being disposed, its lists for what comes next.
+    /// </summary>
     protected void ResetOwned()
     {
+        // Detached while they run: a child disposing releases itself, and a cleanup may own something new.
         var children = _children;
         var cleanups = _cleanups;
         _children = null;
@@ -79,10 +83,14 @@ public class Owner : IDisposable
         if (children is not null)
         {
             for (var i = children.Count - 1; i >= 0; i--) children[i].Dispose();
+            children.Clear();
+            if (!_disposed) _children ??= children;
         }
         if (cleanups is not null)
         {
             for (var i = cleanups.Count - 1; i >= 0; i--) cleanups[i]();
+            cleanups.Clear();
+            if (!_disposed) _cleanups ??= cleanups;
         }
     }
 
