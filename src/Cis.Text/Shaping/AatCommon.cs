@@ -4,34 +4,74 @@ namespace Cis.Text;
 /// A set of glyph ids (0 to 65535), stored in pages of 256 allocated as glyphs are added: what an Apple table's
 /// subtable can act on, collected when the table is read so a subtable no glyph of a run can start is skipped.
 /// </summary>
+/// <remarks>
+/// The page directory is allocated with the first glyph, and pages a range covers whole share one read-only full
+/// page (adding a glyph already in the set writes nothing), so a set's memory follows the font data that filled it.
+/// <see cref="Cost"/> reports that memory, for the table reader to charge against its budget.
+/// </remarks>
 internal sealed class GlyphSet
 {
     private const int PageBits = 8;
     private const int PageSize = 1 << PageBits;
-    private readonly ulong[]?[] _pages = new ulong[]?[(ushort.MaxValue + 1) / PageSize];
+    private const int PageWords = PageSize / 64;
 
-    public bool IsEmpty { get; private set; } = true;
+    /// <summary>The size of an array's object header and length, in 8-byte words.</summary>
+    private const int ArrayOverhead = 3;
+
+    private static readonly ulong[] s_fullPage = [ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue];
+
+    private ulong[]?[]? _pages;
+
+    public bool IsEmpty => _pages is null;
+
+    /// <summary>The memory the set has allocated, in 8-byte words.</summary>
+    public int Cost { get; private set; }
 
     public void Add(int glyph)
     {
-        if ((uint)glyph > ushort.MaxValue) return;
-        var page = _pages[glyph >> PageBits] ??= new ulong[PageSize / 64];
+        if ((uint)glyph > ushort.MaxValue || Contains(glyph)) return;
+        ref var page = ref Directory()[glyph >> PageBits];
+        if (page is null)
+        {
+            page = new ulong[PageWords];
+            Cost += PageWords + ArrayOverhead;
+        }
         page[(glyph & (PageSize - 1)) >> 6] |= 1UL << (glyph & 63);
-        IsEmpty = false;
     }
 
     /// <summary>Adds the glyphs from <paramref name="first"/> to <paramref name="last"/>, both included (those past 65535 are left out).</summary>
     public void AddRange(int first, int last)
     {
         last = Math.Min(last, ushort.MaxValue);
-        for (var glyph = Math.Max(first, 0); glyph <= last; glyph++) Add(glyph);
+        for (var glyph = Math.Max(first, 0); glyph <= last;)
+        {
+            if ((glyph & (PageSize - 1)) == 0 && last - glyph >= PageSize - 1)
+            {
+                Directory()[glyph >> PageBits] = s_fullPage;
+                glyph += PageSize;
+            }
+            else
+            {
+                Add(glyph++);
+            }
+        }
     }
 
     public bool Contains(int glyph)
     {
-        if ((uint)glyph > ushort.MaxValue) return false;
+        if ((uint)glyph > ushort.MaxValue || _pages is null) return false;
         var page = _pages[glyph >> PageBits];
         return page is not null && (page[(glyph & (PageSize - 1)) >> 6] & (1UL << (glyph & 63))) != 0;
+    }
+
+    private ulong[]?[] Directory()
+    {
+        if (_pages is null)
+        {
+            _pages = new ulong[]?[(ushort.MaxValue + 1) / PageSize];
+            Cost += _pages.Length + ArrayOverhead;
+        }
+        return _pages;
     }
 }
 

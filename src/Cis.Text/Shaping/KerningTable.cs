@@ -10,7 +10,9 @@ namespace Cis.Text;
 /// The table is checked as HarfBuzz's sanitizer checks it when the face is first shaped: a table with any subtable
 /// that doesn't fit is treated as absent. Each subtable's length is trusted except the last one's, which may run on
 /// to the end of the table (OpenType's 16-bit lengths can't hold a large one). Unlike HarfBuzz, an offset that
-/// points outside its subtable isn't neutered: the table is rejected.
+/// points outside its subtable isn't neutered: the table is rejected. Reading is bounded: following state
+/// machines, each subtable, and the memory of the glyph sets collected for it count against a budget of eight times
+/// the table's size (at least 16384), and a table that runs out of it is rejected.
 /// </para>
 /// <para>
 /// Only horizontal subtables apply, since text is laid out horizontally only; HarfBuzz's legacy <c>kern</c> of
@@ -20,6 +22,9 @@ namespace Cis.Text;
 internal sealed class KerningTable
 {
     private const int OpenTypeHeaderSize = 6, AppleHeaderSize = 8;
+
+    /// <summary>What a subtable's own objects cost the reading budget, in 8-byte words of memory.</summary>
+    private const int SubtableCost = 32;
 
     private readonly KerningSubtable[] _subtables;
 
@@ -106,6 +111,10 @@ internal sealed class KerningTable
                 _ => new UnknownKerning(header),
             };
             if (subtable is null) return null;
+            // What reading the subtable allocated counts against the budget too, so a table of many small subtables
+            // can't make the reader allocate far more than the table's own size.
+            budget -= SubtableCost + subtable.FirstSet.Cost + subtable.SecondSet.Cost;
+            if (budget <= 0) return null;
             subtables.Add(subtable);
             at += length;
         }

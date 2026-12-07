@@ -48,6 +48,59 @@ public sealed class AmplificationTests
         Assert.False(new Typeface(face).TryGetGlyphOutline(0, new OutlineRecorder()));
     }
 
+    [Fact]
+    public void Many_small_kerning_subtables_cannot_allocate_far_more_than_the_table()
+    {
+        // 20000 format 3 subtables of 16 bytes, each of which may kern every glyph: collecting each one's glyphs page
+        // by page would allocate some 400 MB for a 320 KB table.
+        const int Count = 20000, Size = 16;
+        var table = new byte[8 + (Count * Size)];
+        BinaryPrimitives.WriteUInt16BigEndian(table, 1);
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(4), Count);
+        for (var i = 0; i < Count; i++)
+        {
+            var at = table.AsSpan(8 + (i * Size));
+            BinaryPrimitives.WriteUInt32BigEndian(at, Size);
+            at[5] = 3;
+            BinaryPrimitives.WriteUInt16BigEndian(at[8..], 1);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var kerning = KerningTable.Read(new FontBytes(table), numGlyphs: 65535);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Null(kerning);
+        Assert.True(allocated < 80L * table.Length, $"Reading allocated {allocated} bytes for a {table.Length}-byte table.");
+
+        // A few such subtables are well within the budget.
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(4), 4);
+        Assert.NotNull(KerningTable.Read(new FontBytes(table.AsMemory(0, 8 + (4 * Size))), numGlyphs: 65535));
+    }
+
+    [Fact]
+    public void A_glyph_set_shares_the_pages_a_range_covers()
+    {
+        var set = new GlyphSet();
+        Assert.True(set.IsEmpty);
+        Assert.Equal(0, set.Cost);
+        set.AddRange(0, 65534);
+        Assert.False(set.IsEmpty);
+        // The directory and the one partial page at the end; the 255 full pages are shared.
+        Assert.True(set.Cost < 300, $"The set cost {set.Cost} words.");
+        Assert.True(set.Contains(0) && set.Contains(256) && set.Contains(65534));
+        Assert.False(set.Contains(65535) || set.Contains(-1) || set.Contains(65536));
+
+        // Adding into a shared full page writes nothing, so another set's page stays full.
+        var other = new GlyphSet();
+        other.AddRange(512, 767);
+        set.Add(600);
+        Assert.True(other.Contains(600) && other.Contains(767) && !other.Contains(768));
+        var sparse = new GlyphSet();
+        sparse.AddRange(10, 20);
+        sparse.Add(300);
+        Assert.True(sparse.Contains(10) && sparse.Contains(20) && sparse.Contains(300));
+        Assert.False(sparse.Contains(9) || sparse.Contains(21) || sparse.Contains(299));
+    }
+
     /// <summary>A CFF2 table with one empty glyph and many font dicts sharing a large private dict.</summary>
     private static byte[] Cff2WithSharedPrivate(int fontDicts, int privateSize)
     {
