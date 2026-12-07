@@ -547,6 +547,10 @@ public abstract partial class Element : Owner
     /// Places the element in <paramref name="slot"/> (in the parent's coordinates) by its alignment and size, then
     /// lets <see cref="ArrangeOverride"/> place the children. Does nothing if neither the element nor the slot changed.
     /// </summary>
+    /// <remarks>
+    /// The element's edges are rounded to the window's device pixels, so it draws sharp whatever its size, alignment
+    /// or the display's scale. Edges are rounded rather than sizes: elements that meet before rounding meet after it.
+    /// </remarks>
     public void Arrange(Rect slot)
     {
         if (!float.IsFinite(slot.X) || !float.IsFinite(slot.Y) || float.IsNaN(slot.Width) || float.IsNaN(slot.Height))
@@ -570,8 +574,18 @@ public abstract partial class Element : Owner
         var height = Clamp(Extent(_verticalAlignment, _height, inner.Height, desired.Height), minHeight, maxHeight);
         var x = inner.X + Offset(_horizontalAlignment, inner.Width, width);
         var y = inner.Y + Offset(_verticalAlignment, inner.Height, height);
-        SetBounds(new Rect(x, y, width, height));
+        SetBounds(RoundToPixels(new Rect(x, y, width, height), Window?.LayoutScale ?? 1));
         ArrangeOverride(ContentBounds);
+    }
+
+    /// <summary>
+    /// <paramref name="rect"/> with its edges on device pixels. The parent's are already, so rounding in its
+    /// coordinates puts them on the window's pixels too.
+    /// </summary>
+    private static Rect RoundToPixels(Rect rect, float scale)
+    {
+        static float Round(float value, float scale) => MathF.Round(value * scale, MidpointRounding.AwayFromZero) / scale;
+        return Rect.FromLTRB(Round(rect.Left, scale), Round(rect.Top, scale), Round(rect.Right, scale), Round(rect.Bottom, scale));
     }
 
     /// <summary>
@@ -671,6 +685,13 @@ public abstract partial class Element : Owner
     {
         InvalidateVisual();
         for (var i = 0; i < _childCount; i++) _children[i].InvalidateVisualTree();
+    }
+
+    /// <summary>Arranges the whole subtree again (the pixels its edges are rounded to changed).</summary>
+    internal void InvalidateArrangeTree()
+    {
+        InvalidateArrange();
+        for (var i = 0; i < _childCount; i++) _children[i].InvalidateArrangeTree();
     }
 
     internal void InvalidateTheme()

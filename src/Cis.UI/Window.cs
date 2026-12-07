@@ -124,6 +124,9 @@ public partial class Window : IViewHandler
     /// <summary>The view's size, scale and insets, as last reported.</summary>
     public ViewMetrics Metrics => _metrics;
 
+    /// <summary>Device pixels per logical unit, which elements are placed on: the view's, or 1 before it opens.</summary>
+    internal float LayoutScale => _metrics.Scale > 0 ? _metrics.Scale : 1;
+
     /// <summary>The fonts the window's text is set in.</summary>
     /// <exception cref="InvalidOperationException">The window isn't open.</exception>
     public FontLibrary Fonts => _fonts ?? throw new InvalidOperationException("The window isn't open, so it has no fonts.");
@@ -209,9 +212,12 @@ public partial class Window : IViewHandler
     void IViewHandler.OnMetricsChanged(in ViewMetrics metrics)
     {
         if (metrics.Size != _metrics.Size || metrics.Scale != _metrics.Scale) _fullDamage = true;
+        var rescaled = metrics.Scale != _metrics.Scale;
         _metrics = metrics;
-        // The platform requests a frame itself; the content gets a new size to measure in, or new insets.
-        _content?.InvalidateArrange();
+        // The platform requests a frame itself; the content gets a new size to measure in, or new insets. Elements
+        // are placed on device pixels, so a new scale places all of them again.
+        if (rescaled) _content?.InvalidateArrangeTree();
+        else _content?.InvalidateArrange();
     }
 
     void IViewHandler.OnVisibilityChanged(bool visible) => IsShown = visible;

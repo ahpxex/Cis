@@ -57,6 +57,52 @@ public class LayoutTests
         Assert.Equal(Size.Zero, inner.DesiredSize);
     }
 
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(1.25f)]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void Elements_are_placed_on_device_pixels_and_neighbors_still_meet(float scale)
+    {
+        // Odd sizes centered, fractional margins and safe area: every edge lands on a device pixel anyway.
+        var centered = new TestBox(25.3f, 11.7f) { HorizontalAlignment = Alignment.Center, VerticalAlignment = Alignment.Center };
+        var left = new TestBox { Width = 33.4f, HorizontalAlignment = Alignment.Start, Margin = new Thickness(0.3f, 1.1f, 0, 0) };
+        var right = new TestBox { Margin = new Thickness(33.7f, 1.1f, 0, 0) };
+        var nested = new TestBox(7.5f, 7.5f) { Margin = new Thickness(2.2f), HorizontalAlignment = Alignment.End, VerticalAlignment = Alignment.End };
+        right.AddChild(nested);
+        var root = new TestBox { Padding = new Thickness(0.4f) };
+        root.AddChild(centered);
+        root.AddChild(left);
+        root.AddChild(right);
+        using var ui = new UIHarness(root, new Size(101, 77), new Platform.Headless.HeadlessOptions { Scale = scale, SafeArea = new Thickness(0, 0.6f, 0, 0) });
+        ui.Frames();
+
+        foreach (var element in new Element[] { root, centered, left, right, nested })
+        {
+            var b = element.BoundsInWindow;
+            foreach (var edge in new[] { b.Left, b.Top, b.Right, b.Bottom })
+            {
+                Assert.Equal(MathF.Round(edge * scale), edge * scale, 3);
+            }
+        }
+        // The left one ends where the right one starts, before rounding (0.3 + 33.4 = 33.7) and after.
+        Assert.Equal(left.BoundsInWindow.Right, right.BoundsInWindow.Left, 4);
+    }
+
+    [Fact]
+    public void A_new_scale_places_every_element_on_the_new_pixels()
+    {
+        var inner = new TestBox(10, 10) { Margin = new Thickness(10.4f), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var outer = new TestBox();
+        outer.AddChild(inner);
+        using var ui = new UIHarness(outer);
+        ui.Frames();
+        Assert.Equal(10, inner.Bounds.X);
+        ui.View.SetMetrics(ui.View.Metrics with { Scale = 2 });
+        ui.Frames();
+        Assert.Equal(10.5f, inner.Bounds.X);
+    }
+
     [Fact]
     public void Laying_out_again_measures_and_arranges_only_what_changed()
     {
