@@ -45,8 +45,8 @@ dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.Win
 
 ```
 Cis.Core            几何、Color、reactive（Signal/Computed/Effect/Owner）、Dispatcher
-Cis.Graphics        Scene 显示列表、DrawingContext、Path/Stroker、覆盖率光栅化器、MaskAtlas
-Cis.Text            OpenType 解析、字形轮廓、排版（尚未实现）
+Cis.Graphics        Scene 显示列表、DrawingContext、Path/Stroker、覆盖率光栅化器、MaskAtlas、彩色字形合成、PNG 解码
+Cis.Text            OpenType 解析、字形轮廓、彩色字形、字体文件加载；整形与排版（1.6）
 Cis.Platform        平台抽象：窗口、输入、剪贴板、字体发现
 Cis.Interop.ObjC    ObjC runtime 互操作（internal，只对 Apple 后端可见）
 Cis.Rendering.Software CPU 参考渲染器：测试基准、GPU 不可用时的兜底、Headless 的渲染器
@@ -143,15 +143,16 @@ tests/*             各库对应的测试项目
 已完成并有测试覆盖：
 
 - **Cis.Core**：几何类型、Color、reactive 系统、Dispatcher。
-- **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、Outlines、CoverageRasterizer 与流式的 RasterizerSink、MaskAtlas/MaskCache、LruCache。
-- **Cis.Platform**：平台接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`IClipboard`，指针、滚动、手势、键盘事件，焦点与可见性，帧统计），契约由 Headless 后端的测试验证。
-- **Cis.Interop.ObjC**：msgSend 各类原型、运行时建类、NSString、CFRunLoop source、block。
-- **Cis.Rendering.Software**：实现全部 `SceneOp`，每类操作都有快照测试；只重绘 damage 与整帧重绘逐字节一致；稳定状态下每帧零分配。
-- **Cis.Rendering.Metal**：实现全部 `SceneOp`（实例化的统一着色器，图层按嵌套层级打包进共享页面），离屏渲染与读回，呈现到 `CAMetalLayer`（录制完才取 drawable；拿不到时这一帧照常画进帧纹理，由下一帧呈现；改变窗口大小时与 UI 线程的事务同步呈现），设备丢失后可重建，多个渲染线程共用设备；参考快照在误差范围内通过，只重绘 damage 与整帧重绘逐字节一致，稳定状态下零托管分配、显存不增长，帧时间基线记录在 `FrameTests`。
-- **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程。
-- **Cis.Platform.MacOS**：NSApplication 事件循环兼作 UI 线程的 Dispatcher 循环（CFRunLoop source，common modes）；NSWindow + 宿主的 `CAMetalLayer`，由视图的 `CADisplayLink` 按显示器刷新出帧，空闲和被遮挡时暂停；每个窗口一个渲染线程（两个 Scene 交替，UI 线程最多领先一帧，设备丢失时重建，没有 Metal 时用 CPU 渲染器）；改变大小时同步出帧；鼠标、触控板滚动与手势、数位笔、键盘（物理键与逻辑键）、焦点、剪贴板、内存压力；异常不跨越原生边界，由 `Run` 重新抛出。纯逻辑（渲染线程交接、指针状态、键码表、事件转换）有单元测试；真实窗口里的键盘、鼠标、滚轮、live resize 和在事件处理中关闭窗口由 WindowTests 端到端覆盖，整个出帧流程由 Gallery 冒烟运行覆盖。
+- **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、Outlines、CoverageRasterizer 与流式的 RasterizerSink、MaskAtlas（单字节遮罩或 RGBA）/MaskCache、LruCache；彩色字形的绘制接口（`IColorGlyphSink`）与 CPU 合成器 `ColorGlyphRasterizer`（COLR 在线性光下混合），渲染器共用的彩色字形缓存 `ColorGlyphCache`；PNG 解码（有尺寸和内存上限）。
+- **Cis.Platform**：平台接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`IClipboard`、`ISystemFonts`，指针、滚动、手势、键盘事件，焦点与可见性，帧统计），契约由 Headless 后端的测试验证。系统字体只报告文件路径、PostScript 名、家族名、命名实例的轴值，以及文件能否映射；字形、度量和样式都由 Text 从文件里读。
+- **Cis.Interop.ObjC**：msgSend 各类原型、运行时建类、NSString、CFRunLoop source、block，CoreFoundation 的字符串、数字、容器和 URL，CoreText 的字体描述符。
+- **Cis.Text**：纯 C# 读 OpenType 与字体集合：cmap（含变体序列）、名称、度量（缺的由轮廓推出）、glyf/gvar、CFF/CFF2、fvar/avar/HVAR/MVAR 与命名实例、COLR v0/v1 与 CPAL、sbix；`Typeface` 实现 `IGlyphTypeface`，可跨线程共用。按系统给的名字只加载文件里的一个面（集合里坏掉的面不连累其他面），只读系统卷上的文件用内存映射。轮廓和度量与 fontTools 生成的参考数据比对，COLR 与浏览器、sbix 与 CoreText 的画面比对；合成字体覆盖测试字体用不到的表；变异和截断的字体做模糊测试，只会抛 `InvalidFontException`，且有时间和分配上限；本机安装的全部字体都能读（只有嵌入位图的字体按设计拒绝）。
+- **Cis.Rendering.Software**：实现全部 `SceneOp`，每类操作都有快照测试；只重绘 damage 与整帧重绘逐字节一致；稳定状态下每帧零分配。彩色字形（COLR、sbix）经 `ColorGlyphCache` 绘制，取画刷在原点处的颜色；旋转、斜切或超出 atlas 页面的字形分块直接光栅化。
+- **Cis.Rendering.Metal**：实现全部 `SceneOp`（实例化的统一着色器，图层按嵌套层级打包进共享页面），离屏渲染与读回，呈现到 `CAMetalLayer`（录制完才取 drawable；拿不到时这一帧照常画进帧纹理，由下一帧呈现；改变窗口大小时与 UI 线程的事务同步呈现），设备丢失后可重建，多个渲染线程共用设备；彩色字形用 RGBA atlas，与 CPU 渲染器共用同一缓存逻辑；参考快照在误差范围内通过，只重绘 damage 与整帧重绘逐字节一致，稳定状态下零托管分配、显存不增长，帧时间基线记录在 `FrameTests`。
+- **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程；已安装字体由选项给定。
+- **Cis.Platform.MacOS**：NSApplication 事件循环兼作 UI 线程的 Dispatcher 循环（CFRunLoop source，common modes）；NSWindow + 宿主的 `CAMetalLayer`，由视图的 `CADisplayLink` 按显示器刷新出帧，空闲和被遮挡时暂停；每个窗口一个渲染线程（两个 Scene 交替，UI 线程最多领先一帧，设备丢失时重建，没有 Metal 时用 CPU 渲染器）；改变大小时同步出帧；鼠标、触控板滚动与手势、数位笔、键盘（物理键与逻辑键）、焦点、剪贴板、内存压力；通过 CoreText 列出系统字体（可在任意线程调用，按本地化家族名也能找到，用 `statvfs` 判断文件是否在只读的系统卷上，只有这些文件才内存映射）；异常不跨越原生边界，由 `Run` 重新抛出。纯逻辑（渲染线程交接、指针状态、键码表、事件转换）有单元测试；真实窗口里的键盘、鼠标、滚轮、live resize 和在事件处理中关闭窗口由 WindowTests 端到端覆盖，整个出帧流程由 Gallery 冒烟运行覆盖。
 - **Cis.Desktop / Gallery**：`DesktopApp.Run` 按操作系统选后端；Gallery 用 DrawingContext 直接画演示内容，`--smoke` 用于本机验收和 CI。
 
-尚未开始或只是空项目：Text、UI。
+尚未开始或只是空项目：UI。
 
-路线图进度：1.1、1.2、1.3 已完成；1.4 已实现，本机验收通过，CI 上的冒烟运行和手动检查（拖动改变窗口大小不闪烁）待验证；下一步是 1.5。
+路线图进度：1.1、1.2、1.3、1.5 已完成；1.4 已实现，本机验收通过，CI 上的冒烟运行和手动检查（拖动改变窗口大小不闪烁）待验证；下一步是 1.6。
