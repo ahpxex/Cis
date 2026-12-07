@@ -1,20 +1,28 @@
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.Text;
 
 namespace Cis.UI.Tests;
 
 /// <summary>
 /// A window on the headless platform, with every frame's damage checked against a full redraw, and the input a user
-/// would give it.
+/// would give it. Its system fonts are the repository's test fonts (Noto Sans, falling back to Arabic and CJK
+/// subsets), unless the options give others.
 /// </summary>
 internal sealed class UIHarness : IDisposable
 {
+    private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
+    private static readonly SystemFont s_arabic = Font("NotoSansArabic-Subset.ttf", "Noto Sans Arabic");
+    private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
+
     /// <param name="checkDamage">Whether to check every frame's damage; turn it off only to measure the window's own cost.</param>
     public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkDamage = true)
     {
-        Platform = new HeadlessPlatform((options ?? new HeadlessOptions()) with { CheckDamage = checkDamage });
+        options ??= new HeadlessOptions();
+        if (options.Fonts.Count == 0) options = options with { Fonts = [s_sans, s_arabic, s_cjk], InterfaceFont = s_sans, FallbackFonts = [s_arabic, s_cjk] };
+        Platform = new HeadlessPlatform(options with { CheckDamage = checkDamage });
         Fonts = new FontLibrary(new SystemFontSource(Platform.Fonts));
         Window = new Window { InitialSize = size ?? new Size(200, 150) };
         if (content is not null) Window.Content = content;
@@ -22,6 +30,9 @@ internal sealed class UIHarness : IDisposable
         View = Platform.Views[^1];
         View.SetFocus(true);
     }
+
+    private static SystemFont Font(string file, string family) =>
+        new(TestFonts.Font(file), FontFile.Load(TestFonts.Font(file)).Faces[0].PostScriptName, family);
 
     public HeadlessPlatform Platform { get; }
 
