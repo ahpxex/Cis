@@ -46,8 +46,6 @@ public class ShapingAllocationTests
         }
 
         ShapeAll();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 5; i++) ShapeAll();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Allocations.Measure(ShapeAll));
     }
 }

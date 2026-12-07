@@ -321,9 +321,7 @@ public class FontLibraryTests
             }
         }
         Run();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        Run();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Allocations.Measure(Run));
     }
 
     [Fact]

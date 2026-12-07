@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Cis.Testing;
 
 namespace Cis.Text.Tests;
 
@@ -249,14 +250,15 @@ public class BidiTests
         bidi.Resolve(text, BidiDirection.Auto);
         var levels = new byte[text.Length];
         var order = new int[text.Length];
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10; i++)
+        Assert.Equal(0, Allocations.Measure(() =>
         {
-            bidi.Resolve(text, BidiDirection.Auto);
-            bidi.GetLineLevels(0, text.Length, levels);
-            BidiParagraph.Reorder(levels, order);
-        }
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var i = 0; i < 10; i++)
+            {
+                bidi.Resolve(text, BidiDirection.Auto);
+                bidi.GetLineLevels(0, text.Length, levels);
+                BidiParagraph.Reorder(levels, order);
+            }
+        }));
     }
 
     /// <summary>Resolves one line, as the conformance files do: levels after L1, and the display order without removed characters.</summary>

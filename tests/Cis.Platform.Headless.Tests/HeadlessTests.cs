@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Testing;
 
 namespace Cis.Platform.Headless.Tests;
 
@@ -146,11 +147,9 @@ public class HeadlessTests
         // The recording handler keeps a list of every call, so measure only the pump on idle views, after one idle
         // pump has run that path for the first time.
         platform.RenderFrames();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var produced = platform.RenderFrames();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var produced = -1;
+        Assert.Equal(0, Allocations.Measure(() => produced = platform.RenderFrames()));
         Assert.Equal(0, produced);
-        Assert.Equal(0, allocated);
     }
 
     [Fact]

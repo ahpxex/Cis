@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cis.Testing;
 
 namespace Cis.Graphics.Tests;
 
@@ -238,9 +239,7 @@ public class DrawingContextTests
         var scene = new Scene();
         RecordFrame(ctx, scene, list);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        RecordFrame(ctx, scene, list);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(0, Allocations.Measure(() => RecordFrame(ctx, scene, list)));
         Assert.Equal(200 * 5 + 2, scene.Count);
 
         static void RecordFrame(DrawingContext ctx, Scene scene, DisplayList list)

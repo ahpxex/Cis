@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cis.Graphics.Rasterization;
+using Cis.Testing;
 
 namespace Cis.Graphics.Tests;
 
@@ -133,9 +134,8 @@ public class CacheTests
         var clip = new PixelRect(0, 2900, 400, 200);
         _ = cache.RasterizeClipped(circle, Matrix3x2.Identity, null, clip);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0, Allocations.Measure(() => _ = cache.RasterizeClipped(circle, Matrix3x2.Identity, null, clip)));
         var image = cache.RasterizeClipped(circle, Matrix3x2.Identity, null, clip);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
         Assert.Equal((400, 200), (image.Width, image.Height));
         Assert.Equal(255, image.Pixels[(100 * 400) + 399]);
     }

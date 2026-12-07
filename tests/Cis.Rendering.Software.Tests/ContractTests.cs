@@ -47,11 +47,10 @@ public class ContractTests
         for (var attempt = 0; attempt < 40 && !settled; attempt++) settled = MeasureFrames(5).Allocated == 0;
         Assert.True(settled, $"Frames kept allocating: {MeasureFrames(5)}.");
 
-        var measured = MeasureFrames(50);
-        if (measured.Allocated == 0) return;
-        // Say whether the allocation repeats (a per-frame allocation in the renderer) or was a one-off.
+        if (Allocations.Measure(() => MeasureFrames(50)) == 0) return;
+        // Say what each frame kind allocates, and whether the runtime collected or compiled meanwhile.
         var again = string.Join("; ", Enumerable.Range(0, 3).Select(_ => MeasureFrames(50).ToString()));
-        Assert.Fail($"Steady-state frames allocated. Measured: {measured}. Again: {again}.");
+        Assert.Fail($"Steady-state frames allocated: {again}.");
 
         // Full frames, each followed by a partial redraw.
         Measurement MeasureFrames(int count)

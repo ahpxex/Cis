@@ -514,13 +514,9 @@ public class TextLayoutTests
 
         Relayout();
         Redraw();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 3; i++) Relayout();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Allocations.Measure(Relayout));
         Redraw();
-        before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 3; i++) Redraw();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Allocations.Measure(Redraw));
     }
 
     [Fact]

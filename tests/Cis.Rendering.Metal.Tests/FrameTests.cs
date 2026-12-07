@@ -65,9 +65,7 @@ public class FrameTests
 
         var device = renderer.Device;
         var gpuBefore = Msg.Send(device, Sel.Get("currentAllocatedSize"));
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        Frames(500, 0);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocations.Measure(() => Frames(500, 0));
         var gpuAfter = Msg.Send(device, Sel.Get("currentAllocatedSize"));
         Assert.Equal(0, allocated);
         Assert.Equal(gpuBefore, gpuAfter);
