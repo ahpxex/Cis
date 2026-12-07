@@ -9,7 +9,8 @@ namespace Cis.Text;
 /// <remarks>
 /// Faces are found once per location and parsed once per face, however many locations name it (a family lists each
 /// named instance of a variable font). Fonts to fall back on are loaded one at a time, only when text has characters
-/// the fonts before them lack. Typefaces are kept up to a bound, least recently used first out, since a variable font
+/// the fonts before them lack. Typefaces are kept per face and axis values (not per description: descriptions that
+/// differ only in their families share them), up to a bound, least recently used first out, since a variable font
 /// with an optical size axis has one per size.
 /// </remarks>
 public sealed class FontLibrary
@@ -69,7 +70,9 @@ public sealed class FontLibrary
     internal Typeface GetTypeface(in FontChainEntry entry, FontDescription description, float size)
     {
         var opticalSize = OpticalSize(entry.Face, description, size);
-        var key = new TypefaceKey(entry.Face, entry.Match, description, opticalSize);
+        // Only what sets the axes: descriptions that differ in their families, or matches in where the face stood in
+        // its family, share the typeface.
+        var key = new TypefaceKey(entry.Face, entry.Match with { Index = 0 }, new AxisSettings(description.Variations), opticalSize);
         lock (_lock)
         {
             if (_typefaces.TryGet(key, out var typeface)) return typeface;
@@ -162,7 +165,32 @@ public sealed class FontLibrary
 
     private readonly record struct FaceKey(string? Path, ReadOnlyMemory<byte> Data, int Index);
 
-    private readonly record struct TypefaceKey(FontFace Face, FontMatch Match, FontDescription Description, float OpticalSize);
+    private readonly record struct TypefaceKey(FontFace Face, FontMatch Match, AxisSettings Settings, float OpticalSize);
+
+    /// <summary>A description's axis values set directly, compared value by value.</summary>
+    private readonly struct AxisSettings(IReadOnlyList<FontVariation> values) : IEquatable<AxisSettings>
+    {
+        private readonly IReadOnlyList<FontVariation> _values = values;
+
+        public bool Equals(AxisSettings other)
+        {
+            if (_values.Count != other._values.Count) return false;
+            for (var i = 0; i < _values.Count; i++)
+            {
+                if (_values[i] != other._values[i]) return false;
+            }
+            return true;
+        }
+
+        public override bool Equals(object? obj) => obj is AxisSettings other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            for (var i = 0; i < _values.Count; i++) hash.Add(_values[i]);
+            return hash.ToHashCode();
+        }
+    }
 
     /// <summary>
     /// The faces for one description and language, in order of preference, found as text needs them: the face matched

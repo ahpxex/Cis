@@ -216,11 +216,21 @@ public class FontLibraryTests
     [Fact]
     public void Typefaces_are_kept_per_face_axis_values_and_optical_size()
     {
-        var library = new FontLibrary(Source());
+        var source = Source();
+        source.Add("Reordered", [Synthetic("match-variable-italic.ttf"), Synthetic("match-variable.ttf")]);
+        var library = new FontLibrary(source);
         var variable = new FontDescription(["Cis Match Variable"]);
         var regular = library.GetTypeface(variable, 12)!;
         Assert.Same(regular, library.GetTypeface(variable, 12));
         Assert.Same(regular, library.GetTypeface(new FontDescription(["Cis Match Variable"]), 12));
+        // Descriptions that set the same axes share typefaces, whatever their families.
+        Assert.Same(regular, library.GetTypeface(new FontDescription(["Missing", "Cis Match Variable"]), 12));
+        Assert.Same(regular, library.GetTypeface(new FontDescription(["Reordered"]), 12));
+        Assert.Same(regular, library.GetTypeface(new FontDescription(["Cis Match Variable"], variations: []), 12));
+        var set = library.GetTypeface(new FontDescription(["Cis Match Variable"], variations: [new("wght", 500)]), 12);
+        Assert.NotSame(regular, set);
+        Assert.Same(set, library.GetTypeface(new FontDescription(["Missing", "Cis Match Variable"], variations: [new("wght", 500)]), 12));
+        Assert.NotSame(set, library.GetTypeface(new FontDescription(["Cis Match Variable"], variations: [new("wght", 500), new("wdth", 80)]), 12));
         // The file and its named instance are one face, parsed once.
         var bold = library.GetTypeface(new FontDescription(["Cis Match Variable"], weight: 650), 12)!;
         Assert.Same(regular.Face, bold.Face);
