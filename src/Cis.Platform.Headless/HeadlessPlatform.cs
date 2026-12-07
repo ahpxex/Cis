@@ -36,6 +36,7 @@ public sealed record HeadlessOptions
 public sealed class HeadlessPlatform : IPlatform
 {
     private readonly List<HeadlessView> _views = [];
+    private readonly List<HeadlessView> _pumping = [];
     private IApplication? _application;
 
     public HeadlessPlatform(HeadlessOptions? options = null)
@@ -81,13 +82,17 @@ public sealed class HeadlessPlatform : IPlatform
     /// <summary>Produces a frame for every open view that requested one; returns how many were produced.</summary>
     public int RenderFrames()
     {
+        // Handlers may open or close views while producing a frame: walk a snapshot (in a reused list, so a pump
+        // allocates nothing). Views opened meanwhile get their first frame on the next pump; views closed meanwhile
+        // produce nothing.
+        _pumping.Clear();
+        _pumping.AddRange(_views);
         var produced = 0;
-        // Handlers may open or close views while producing a frame: walk a snapshot. Views opened meanwhile get their
-        // first frame on the next pump; views closed meanwhile produce nothing.
-        foreach (var view in _views.ToArray())
+        foreach (var view in _pumping)
         {
             if (view.RenderFrame()) produced++;
         }
+        _pumping.Clear();
         return produced;
     }
 

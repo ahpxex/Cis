@@ -119,6 +119,27 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void Pumping_frames_allocates_nothing_in_the_steady_state()
+    {
+        var (platform, view, _) = Open();
+        var second = (HeadlessView)platform.CreateView(new ViewOptions { Size = new Size(8, 8) }, new RecordingHandler());
+        for (var i = 0; i < 2; i++)
+        {
+            view.RequestFrame();
+            second.RequestFrame();
+            platform.RenderFrames();
+        }
+        // The recording handler keeps a list of every call, so measure only the pump on idle views, after one idle
+        // pump has run that path for the first time.
+        platform.RenderFrames();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var produced = platform.RenderFrames();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, produced);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void Metric_changes_notify_the_handler_and_request_a_frame()
     {
         var (platform, view, handler) = Open();
