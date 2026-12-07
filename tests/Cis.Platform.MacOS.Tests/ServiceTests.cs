@@ -47,6 +47,28 @@ public class ServiceTests
     }
 
     [Fact]
+    public void Signals_after_disposal_are_ignored_from_any_thread()
+    {
+        var ran = 0;
+        var source = new RunLoopSource(CoreFoundation.CFRunLoopGetCurrent(), () => ran++, _ => { });
+        using var start = new Barrier(3);
+        // Posts racing the end of the event loop: none may reach the released source.
+        var signalers = Enumerable.Range(0, 2).Select(_ => new Thread(() =>
+        {
+            start.SignalAndWait();
+            for (var i = 0; i < 10_000; i++) source.Signal();
+        })).ToArray();
+        foreach (var thread in signalers) thread.Start();
+        start.SignalAndWait(TestContext.Current.CancellationToken);
+        source.Dispose();
+        foreach (var thread in signalers) thread.Join();
+        source.Signal();
+        source.Dispose();
+        _ = CoreFoundation.CFRunLoopRunInMode(CoreFoundation.DefaultMode, 0.01, 1);
+        Assert.Equal(0, ran);
+    }
+
+    [Fact]
     public async Task The_clipboard_round_trips_text()
     {
         Frameworks.EnsureAppKitLoaded();

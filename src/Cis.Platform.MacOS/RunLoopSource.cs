@@ -14,7 +14,9 @@ internal sealed unsafe class RunLoopSource : IDisposable
     private readonly nint _source;
     private readonly Action _perform;
     private readonly Action<Exception> _onFailed;
+    private readonly Lock _lock = new();
     private GCHandle _self;
+    private bool _disposed;
 
     /// <param name="perform">Runs on the run loop's thread after one or more <see cref="Signal"/> calls.</param>
     /// <param name="onFailed">Receives an exception thrown by <paramref name="perform"/>; it must not cross into native code.</param>
@@ -29,11 +31,18 @@ internal sealed unsafe class RunLoopSource : IDisposable
         CoreFoundation.CFRunLoopAddSource(_runLoop, _source, CoreFoundation.CommonModes);
     }
 
-    /// <summary>Marks the source ready and wakes the run loop. Thread-safe.</summary>
+    /// <summary>
+    /// Marks the source ready and wakes the run loop. Thread-safe, and harmless once disposed: work posted to a
+    /// dispatcher after its event loop ended (a timer, an <c>await</c> continuation) must not touch the released source.
+    /// </summary>
     public void Signal()
     {
-        CoreFoundation.CFRunLoopSourceSignal(_source);
-        CoreFoundation.CFRunLoopWakeUp(_runLoop);
+        lock (_lock)
+        {
+            if (_disposed) return;
+            CoreFoundation.CFRunLoopSourceSignal(_source);
+            CoreFoundation.CFRunLoopWakeUp(_runLoop);
+        }
     }
 
     [UnmanagedCallersOnly]
@@ -53,7 +62,11 @@ internal sealed unsafe class RunLoopSource : IDisposable
 
     public void Dispose()
     {
-        if (!_self.IsAllocated) return;
+        lock (_lock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
         CoreFoundation.CFRunLoopRemoveSource(_runLoop, _source, CoreFoundation.CommonModes);
         CoreFoundation.CFRunLoopSourceInvalidate(_source);
         CoreFoundation.CFRelease(_source);
