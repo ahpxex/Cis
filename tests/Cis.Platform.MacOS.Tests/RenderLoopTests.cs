@@ -26,6 +26,10 @@ public class RenderLoopTests
 
         public void ShowScheduled() => Interlocked.Increment(ref Shown);
 
+        public int ScheduledWaits;
+
+        public void WaitUntilScheduled() => Interlocked.Increment(ref ScheduledWaits);
+
         public void Dispose() => DisposedOnThread = Environment.CurrentManagedThreadId;
     }
 
@@ -123,6 +127,8 @@ public class RenderLoopTests
         Assert.Equal(0, surface.Shown);
         harness.Loop.ShowScheduled();
         Assert.Equal(1, surface.Shown);
+        harness.Loop.WaitUntilScheduled();
+        Assert.Equal(1, surface.ScheduledWaits);
         Assert.True(surface.Frames.Single().Synchronous);
     }
 

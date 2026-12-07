@@ -153,9 +153,14 @@ internal sealed class MacView : IPlatformView
             _resizedWhileProducing |= synchronous;
             return;
         }
-        // Change how frames are presented only while the render thread is idle (see MetalLayerPresenter).
+        // Change how frames are presented only while the render thread is idle and the last frame's presentation
+        // is scheduled, so the change cannot catch a frame on its way to the display (see MetalLayerPresenter).
         if (synchronous || _presentsWithTransaction) _loop.WaitIdle();
-        if (synchronous != _presentsWithTransaction) SetPresentsWithTransaction(synchronous);
+        if (synchronous != _presentsWithTransaction)
+        {
+            _loop.WaitUntilScheduled();
+            SetPresentsWithTransaction(synchronous);
+        }
         // Both scenes busy: the render thread is behind; the request stays and the next refresh tries again.
         if (!_loop.TryGetFreeScene(out var scene)) return;
 

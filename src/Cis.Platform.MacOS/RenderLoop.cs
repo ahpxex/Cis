@@ -122,6 +122,17 @@ internal sealed class RenderLoop : IDisposable
     /// <summary>Shows the last synchronous frame. Call on the UI thread after <see cref="WaitIdle"/>.</summary>
     public void ShowScheduled() => _scheduled?.ShowScheduled();
 
+    /// <summary>
+    /// Waits until the last frame's presentation is scheduled with the display. Call on the UI thread after
+    /// <see cref="WaitIdle"/>.
+    /// </summary>
+    public void WaitUntilScheduled()
+    {
+        IRenderSurface? surface;
+        lock (_lock) surface = _stopped ? null : _surface;
+        surface?.WaitUntilScheduled();
+    }
+
     private void Run()
     {
         try

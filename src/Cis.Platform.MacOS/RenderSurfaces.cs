@@ -21,6 +21,12 @@ internal interface IRenderSurface : IDisposable
 
     /// <summary>Shows the last synchronous frame, if not shown yet. Called on the UI thread while the render thread is idle.</summary>
     void ShowScheduled();
+
+    /// <summary>
+    /// Waits until the last frame is scheduled for the display. Called on the UI thread while the render thread is
+    /// idle, before it changes how frames are presented.
+    /// </summary>
+    void WaitUntilScheduled();
 }
 
 /// <summary>Draws with the Metal renderer into the drawables of a <c>CAMetalLayer</c>.</summary>
@@ -57,6 +63,8 @@ internal sealed class MetalSurface : IRenderSurface
     }
 
     public void ShowScheduled() => _presenter.PresentScheduled();
+
+    public void WaitUntilScheduled() => _presenter.WaitUntilScheduled();
 
     public void Dispose()
     {
@@ -103,6 +111,11 @@ internal sealed unsafe class SoftwareSurface : IRenderSurface
         if (image == 0) return;
         Msg.SendVoid(_layer, Sel.Get("setContents:"), image);
         Native.CGImageRelease(image);
+    }
+
+    /// <summary>Images are set on the layer as they are rendered: nothing is in flight.</summary>
+    public void WaitUntilScheduled()
+    {
     }
 
     private nint CreateImage()

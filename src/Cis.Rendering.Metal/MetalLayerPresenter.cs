@@ -25,6 +25,7 @@ internal sealed class MetalLayerPresenter : IMetalPresenter, IDisposable
     private readonly nint _layer;
     private nint _drawable;
     private nint _scheduled;
+    private nint _lastCommitted;
     private int _width;
     private int _height;
     private bool _disposed;
@@ -82,6 +83,9 @@ internal sealed class MetalLayerPresenter : IMetalPresenter, IDisposable
         if (!Synchronous)
         {
             ObjCRuntime.objc_release(drawable);
+            // Kept so WaitUntilScheduled can tell when this frame's presentation is on its way.
+            var previousCommitted = Interlocked.Exchange(ref _lastCommitted, ObjCRuntime.objc_retain(commandBuffer));
+            if (previousCommitted != 0) ObjCRuntime.objc_release(previousCommitted);
             return;
         }
         // presentsWithTransaction: present only once the GPU work is scheduled, from the thread whose transaction
@@ -89,6 +93,18 @@ internal sealed class MetalLayerPresenter : IMetalPresenter, IDisposable
         Msg.SendVoid(commandBuffer, Sel.Get("waitUntilScheduled"));
         var previous = Interlocked.Exchange(ref _scheduled, drawable);
         if (previous != 0) ObjCRuntime.objc_release(previous);
+    }
+
+    /// <summary>
+    /// Waits until the last asynchronously presented frame is scheduled, so its <c>presentDrawable:</c> has taken effect.
+    /// Called before the layer's <c>presentsWithTransaction</c> changes, which must not catch a frame in flight.
+    /// </summary>
+    public void WaitUntilScheduled()
+    {
+        var commandBuffer = Interlocked.Exchange(ref _lastCommitted, 0);
+        if (commandBuffer == 0) return;
+        Msg.SendVoid(commandBuffer, Sel.Get("waitUntilScheduled"));
+        ObjCRuntime.objc_release(commandBuffer);
     }
 
     /// <summary>
@@ -109,7 +125,7 @@ internal sealed class MetalLayerPresenter : IMetalPresenter, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        foreach (var handle in (ReadOnlySpan<nint>)[_drawable, Interlocked.Exchange(ref _scheduled, 0)])
+        foreach (var handle in (ReadOnlySpan<nint>)[_drawable, Interlocked.Exchange(ref _scheduled, 0), Interlocked.Exchange(ref _lastCommitted, 0)])
         {
             if (handle != 0) ObjCRuntime.objc_release(handle);
         }
