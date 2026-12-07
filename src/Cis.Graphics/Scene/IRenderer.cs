@@ -7,8 +7,9 @@ public enum RenderResult
     Presented,
 
     /// <summary>
-    /// Nothing was drawn this time, e.g. no drawable was available or the target is hidden. The renderer stays
-    /// usable; the caller renders a new scene next frame.
+    /// The scene did not reach the display this time, e.g. no drawable was available or the target is hidden. The
+    /// renderer stays usable and accounts for the frame itself; the caller should render again at a later refresh
+    /// (a scene with nothing damaged is enough) so the display catches up.
     /// </summary>
     Skipped,
 

@@ -7,18 +7,27 @@ namespace Cis.Rendering.Metal;
 
 /// <summary>
 /// Where a renderer that draws for a display puts finished frames: a window's <c>CAMetalLayer</c>, or a stand-in in
-/// tests.
+/// tests. Called on the renderer's thread, in the order <see cref="TryAcquire"/>, <see cref="Present"/> (before the
+/// frame's command buffer is committed), <see cref="Committed"/> (after).
 /// </summary>
 internal interface IMetalPresenter
 {
     /// <summary>
     /// Acquires the texture to put the next frame in, <paramref name="width"/> x <paramref name="height"/> BGRA8 pixels.
-    /// False when none is available now (the window is hidden, or the display is not ready): the frame is skipped.
+    /// The renderer asks as late as it can, once the frame is recorded, so a display buffer is held only while the
+    /// frame is encoded and drawn. False when none is available now (the window is hidden, or the display is not
+    /// ready): the frame is drawn but not shown.
     /// </summary>
     bool TryAcquire(int width, int height, out nint texture);
 
     /// <summary>Schedules the acquired texture to be shown once <paramref name="commandBuffer"/> completes.</summary>
     void Present(nint commandBuffer);
+
+    /// <summary>
+    /// <paramref name="commandBuffer"/>, which draws into the acquired texture, was committed. The texture is no longer
+    /// used by the renderer.
+    /// </summary>
+    void Committed(nint commandBuffer);
 }
 
 /// <summary>
@@ -34,8 +43,9 @@ internal interface IMetalPresenter
 /// <para>
 /// Each frame is drawn into a persistent BGRA8 texture, so only the damage is redrawn; as on the CPU, where and how a
 /// pixel is drawn never depends on the damage, so a partial redraw is identical to a full one. For a display the
-/// finished frame is then copied into the drawable. When no drawable is available the frame is skipped and its damage
-/// carried into the next one.
+/// finished frame is then copied into the drawable, which is acquired only after the frame is recorded. When no
+/// drawable is available the frame is still drawn but reported as skipped, and the next frame shows it, even one
+/// with nothing damaged.
 /// </para>
 /// <para>
 /// The scene is recorded into instances on the CPU, then encoded in a few passes: opacity layers are packed into
@@ -62,8 +72,8 @@ public sealed partial class MetalRenderer : IRenderer
     private float _scale;
     private bool _hasFrame;
 
-    // Damage of skipped frames, in device pixels, still to be drawn.
-    private PixelRect _pendingDamage;
+    // The frame texture holds a frame that never reached the display (it was skipped).
+    private bool _presentOwed;
 
     private nint _commandBuffer;
     private nint _readback;
@@ -121,7 +131,6 @@ public sealed partial class MetalRenderer : IRenderer
         var full = damage is null || !_hasFrame || width != _width || height != _height || scale != _scale;
         // Damage is geometric: snap it outward and pad by a pixel for anti-aliasing (see IRenderer).
         var region = full ? bounds : PixelRect.Enclosing(Scale(damage!.Value, scale)).Inflate(1).Intersect(bounds);
-        if (!full) region = region.Union(_pendingDamage).Intersect(bounds);
         if (width == 0 || height == 0)
         {
             _width = width;
@@ -131,42 +140,53 @@ public sealed partial class MetalRenderer : IRenderer
         }
 
         // Nothing changed: the display already shows this frame.
-        if (region.IsEmpty) return RenderResult.Presented;
+        if (region.IsEmpty && (_presenter is null || !_presentOwed)) return RenderResult.Presented;
 
         using var pool = AutoreleasePool.Push();
-        nint drawable = 0;
-        if (_presenter is not null && !_presenter.TryAcquire(width, height, out drawable))
-        {
-            // Nothing is drawn, so the frame texture still holds the last presented frame: redraw this damage later.
-            _pendingDamage = region;
-            if (full) _hasFrame = false;
-            return RenderResult.Skipped;
-        }
-
         var slot = _slots[_frameIndex++ % FramesInFlight];
         if (!slot.WaitUntilDone()) return Lost();
         ReleaseRetired();
         EnsureFrameTexture(width, height);
         _scale = scale;
         _hasFrame = true;
-        _pendingDamage = default;
 
         BeginFrame(slot, bounds, region, scale);
-        AddBackground(region, scene.Background);
-        Execute(scene.Ops, Transform);
-        if (drawable != 0)
+        if (!region.IsEmpty)
         {
-            // Show the finished frame: copy all of it, since the drawable holds an older frame.
-            SetSurface(new Surface(drawable, bounds, default, DrawableLevel, null, width, height));
-            AddCopy(bounds, _frameTexture);
+            AddBackground(region, scene.Background);
+            Execute(scene.Ops, Transform);
+        }
+
+        var result = RenderResult.Presented;
+        nint drawable = 0;
+        if (_presenter is not null)
+        {
+            if (_presenter.TryAcquire(width, height, out drawable))
+            {
+                // Show the finished frame: copy all of it, since the drawable holds an older frame.
+                SetSurface(new Surface(drawable, bounds, default, DrawableLevel, null, width, height));
+                AddCopy(bounds, _frameTexture);
+                _presentOwed = false;
+            }
+            else
+            {
+                // The frame texture is drawn and stays current; whichever frame acquires a drawable next shows it.
+                _presentOwed = true;
+                result = RenderResult.Skipped;
+            }
         }
         Flush();
-        _presenter?.Present(_commandBuffer);
-        Msg.SendVoid(_commandBuffer, Sel.Get("commit"));
-        slot.Submitted(_commandBuffer);
-        _commandBuffer = 0;
+        if (_commandBuffer != 0)
+        {
+            var commandBuffer = _commandBuffer;
+            _commandBuffer = 0;
+            if (drawable != 0) _presenter!.Present(commandBuffer);
+            Msg.SendVoid(commandBuffer, Sel.Get("commit"));
+            slot.Submitted(commandBuffer);
+            if (drawable != 0) _presenter!.Committed(commandBuffer);
+        }
         ReleaseRetired();
-        return RenderResult.Presented;
+        return result;
     }
 
     /// <summary>

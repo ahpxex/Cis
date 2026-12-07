@@ -18,6 +18,7 @@ internal sealed unsafe class MetalContext
 
     private int _users;
     private bool _released;
+    private volatile bool _lost;
 
     private MetalContext(nint device, nint queue, nint library, nint blend, nint replace, nint dummyTexture)
     {
@@ -43,7 +44,8 @@ internal sealed unsafe class MetalContext
     public nint DummyTexture { get; }
 
     /// <summary>Set once a command buffer on this device failed; renderers then report the device as lost.</summary>
-    public bool IsLost { get; private set; }
+    /// <remarks>Read without the lock by renderers on any thread.</remarks>
+    public bool IsLost => _lost;
 
     /// <summary>Whether the system has a Metal device.</summary>
     public static bool IsSupported
@@ -93,7 +95,7 @@ internal sealed unsafe class MetalContext
 
     public void MarkLost()
     {
-        lock (s_lock) IsLost = true;
+        lock (s_lock) _lost = true;
     }
 
     private void ReleaseObjects()

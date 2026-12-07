@@ -180,4 +180,41 @@ public class FrameTests
             System.IO.Path.Combine(ReferenceScenes.BaselineDirectory, "everything_1x.png"), Directory.CreateTempSubdirectory().FullName,
             "everything_1x", new SnapshotTolerance(2, 20));
     }
+
+    [Fact]
+    public async Task Renderers_on_separate_threads_share_the_device_and_recover_from_its_loss_together()
+    {
+        // One render thread per window: renderers share the context from different threads, and a lost device makes
+        // every renderer on it report the loss, so each window recreates its renderer on the new context.
+        var scene = Record(Everything, Colors.White);
+        var size = new Size(100, 76);
+        using var reference = Gpu.CreateRenderer();
+        Assert.Equal(RenderResult.Presented, reference.Render(scene, size, 1, null));
+        var expected = Gpu.Read(reference).Pixels;
+
+        using var start = new Barrier(2);
+        using var lost = new Barrier(2);
+        void Window(bool simulateLoss)
+        {
+            var renderer = Gpu.CreateRenderer();
+            try
+            {
+                start.SignalAndWait();
+                for (var i = 0; i < 20; i++) Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
+                if (simulateLoss) renderer.SimulateDeviceLoss();
+                lost.SignalAndWait();
+                Assert.Equal(RenderResult.DeviceLost, renderer.Render(scene, size, 1, null));
+                renderer.Dispose();
+                renderer = Gpu.CreateRenderer();
+                for (var i = 0; i < 20; i++) Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
+                Assert.Equal(expected, Gpu.Read(renderer).Pixels);
+            }
+            finally
+            {
+                renderer.Dispose();
+            }
+        }
+        var threads = new[] { Task.Factory.StartNew(() => Window(true), TaskCreationOptions.LongRunning), Task.Factory.StartNew(() => Window(false), TaskCreationOptions.LongRunning) };
+        await Task.WhenAll(threads).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+    }
 }

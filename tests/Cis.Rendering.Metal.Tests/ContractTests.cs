@@ -112,6 +112,29 @@ public class ContractTests
     }
 
     [Fact]
+    public void A_skipped_frame_is_shown_by_the_next_one_even_without_damage()
+    {
+        var size = new Size(60, 40);
+        var first = Record(c => c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Gray), Colors.White);
+        var second = Record(c => c.FillRectangle(new Rect(0, 0, 60, 40), Colors.Green), Colors.White);
+
+        using var presenter = new TestPresenter();
+        using var renderer = Gpu.CreateRenderer(presenter: presenter);
+        Assert.Equal(RenderResult.Presented, renderer.Render(first, size, 1, null));
+        presenter.Available = false;
+        Assert.Equal(RenderResult.Skipped, renderer.Render(second, size, 1, null));
+        Assert.Equal(RenderResult.Skipped, renderer.Render(second, size, 1, new Rect(0, 0, 0, 0)));
+        presenter.Available = true;
+        Assert.Equal(RenderResult.Presented, renderer.Render(second, size, 1, new Rect(0, 0, 0, 0)));
+        Assert.Equal(2, presenter.Presented);
+        Assert.Equal(2, presenter.Committed);
+        Assert.Equal(Gpu.Read(renderer).Pixels, presenter.Read(renderer.PixelWidth, renderer.PixelHeight));
+        // Shown: an idle frame presents nothing again.
+        Assert.Equal(RenderResult.Presented, renderer.Render(second, size, 1, new Rect(0, 0, 0, 0)));
+        Assert.Equal(2, presenter.Presented);
+    }
+
+    [Fact]
     public void A_frame_with_nothing_damaged_presents_nothing()
     {
         var scene = Record(Everything, Colors.White);
@@ -189,7 +212,15 @@ public class ContractTests
             return true;
         }
 
+        public int Committed { get; private set; }
+
         public void Present(nint commandBuffer) => Presented++;
+
+        void IMetalPresenter.Committed(nint commandBuffer)
+        {
+            Assert.Equal(Presented, Committed + 1);
+            Committed++;
+        }
 
         public byte[] Read(int width, int height)
         {
