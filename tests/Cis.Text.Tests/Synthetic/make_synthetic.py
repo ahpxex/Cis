@@ -34,8 +34,9 @@ Valid fonts (checked against fontTools through the reference data):
 Fonts whose expected results the tests state themselves (fontTools cannot draw or map them):
   cff-arithmetic.otf    the Type 2 arithmetic and storage operators, random, and glyphs using reserved operators
   cff-fontmatrix.otf    a font matrix other than 1/unitsPerEm
-  cmap-*.ttf            character maps in formats 0, 6 and 13, a symbol font, format 14 variation sequences, and
-                        a face with only a Macintosh subtable
+  cmap-*.ttf            character maps in formats 0, 6, 10 and 13, symbol fonts (plain and for legacy code pages),
+                        format 14 variation sequences, Macintosh subtables, faces with several subtables to choose
+                        from or whose preferred ones are malformed, and a version that isn't read
 Malformed fonts, each aimed at one of the reader's limits:
   composite-cycle.ttf   composites that reference themselves and each other, and a chain nested too deep
   cff-recursion.otf     a subroutine that calls itself, and subroutines that fan out past the operation budget
@@ -50,6 +51,7 @@ Malformed fonts, each aimed at one of the reader's limits:
 """
 
 import os
+import struct
 import sys
 
 from fontTools.fontBuilder import FontBuilder
@@ -57,6 +59,7 @@ from fontTools.misc.psCharStrings import T2CharString
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTCollection, TTFont, newTable
+from fontTools.ttLib.tables.DefaultTable import DefaultTable
 from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable, cmap_format_14
 from fontTools.ttLib.tables._g_l_y_f import GlyphComponent, Glyph
@@ -457,8 +460,63 @@ def write_cmaps():
     # U+8FBA with VS17 has one too, after U+845B in the same list.
     variations.uvsDict = {0xE0100: [(0x845B, "c"), (0x8FBA, "a")], 0xE0101: [(0x845B, None)]}
     build("cmap-format14.ttf", [subtable(4, 3, 1, {0x845B: "a", 0x8FBA: "b", 0x41: "b"}), variations])
-    # Only a Macintosh subtable, which the reader does not use: the face maps nothing.
+    # Only a Mac OS Roman subtable, which maps ASCII as it is.
     build("cmap-mac-only.ttf", [subtable(6, 1, 0, {0x41: "a", 0x42: "b"})])
+
+    def compiled(fmt, platform, encoding, mapping):
+        font = TTFont(os.path.join(HERE, "cmap-format0.ttf"))
+        return subtable(fmt, platform, encoding, mapping).compile(font)
+
+    def trimmed32(start, gids):
+        """Format 10, which fontTools doesn't write."""
+        body = struct.pack(">II", start, len(gids)) + b"".join(struct.pack(">H", g) for g in gids)
+        return struct.pack(">HHII", 10, 0, 12 + len(body), 0) + body
+
+    def groups(fmt, ranges, count=None):
+        body = b"".join(struct.pack(">III", *r) for r in ranges)
+        return struct.pack(">HHIII", fmt, 0, 16 + len(body), 0, len(ranges) if count is None else count) + body
+
+    def build_raw(name, records, version=0, page=None):
+        """A cmap assembled from subtable bytes, its records sorted as the format requires; an OS/2 table of version 0
+        naming a Windows 3.1 code page, if given."""
+        font = truetype(os.path.join(HERE, name), "Cis " + name, glyphs, {0x41: "a"})
+        records = sorted(records, key=lambda r: r[:2])
+        data = struct.pack(">HH", version, len(records))
+        offset = 4 + 8 * len(records)
+        tail = b""
+        for platform, encoding, sub in records:
+            # A subtable given as an int is an offset outside the table.
+            data += struct.pack(">HHI", platform, encoding, sub if isinstance(sub, int) else offset + len(tail))
+            if not isinstance(sub, int):
+                tail += sub
+        raw = DefaultTable("cmap")
+        raw.data = data + tail
+        font["cmap"] = raw
+        if page is not None:
+            font["OS/2"].version = 0
+            font["OS/2"].fsSelection = page | 0x40
+        font.save(os.path.join(HERE, name))
+
+    # Mac OS Roman: bytes 0xD2 and 0xA5 are U+201C and U+2022.
+    build_raw("cmap-macroman.ttf", [(1, 0, compiled(0, 1, 0, {0x41: "a", 0xD2: "b", 0xA5: "c"}))])
+    # Another Mac encoding (Turkish), read for ASCII only.
+    build_raw("cmap-mac-other.ttf", [(1, 35, compiled(0, 1, 35, {0x41: "a", 0xD2: "b"}))])
+    # Symbol fonts for legacy Arabic code pages: Arabic letters at the private-use codes HarfBuzz knows them by.
+    build_raw("cmap-symbol-simplified-arabic.ttf", [(3, 0, compiled(4, 3, 0, {0xF141: "a", 0xF14A: "b", 0x41: "c"}))], page=0xB200)
+    build_raw("cmap-symbol-traditional-arabic.ttf", [(3, 0, compiled(4, 3, 0, {0xF241: "a", 0xF24C: "b"}))], page=0xB300)
+    # A symbol font for another code page (Hebrew): read as it is, without moving bytes to U+F000.
+    build_raw("cmap-symbol-other-page.ttf", [(3, 0, compiled(4, 3, 0, {0xF041: "a", 0x42: "b"}))], page=0xB100)
+    # A symbol subtable is preferred over Unicode ones; full-repertoire Windows Unicode over the others.
+    build_raw("cmap-preference.ttf", [(0, 3, compiled(4, 0, 3, {0x41: "a"})), (3, 0, compiled(4, 3, 0, {0x41: "b"})),
+                                      (3, 1, compiled(4, 3, 1, {0x41: "c"}))])
+    build_raw("cmap-full-repertoire.ttf", [(0, 4, groups(12, [(0x41, 0x41, 1)])), (3, 1, compiled(4, 3, 1, {0x41: "b"})),
+                                           (3, 10, groups(12, [(0x41, 0x41, 3)]))])
+    build_raw("cmap-format10.ttf", [(3, 10, trimmed32(0x1F600, [1, 0, 2]))])
+    # The preferred subtables don't hold together (groups past the end, an offset outside the table): the next one maps.
+    build_raw("cmap-broken.ttf", [(0, 3, compiled(4, 0, 3, {0x41: "a"})), (3, 1, groups(12, [(0x41, 0x41, 2)], count=1000)),
+                                  (3, 10, 1 << 20)])
+    # A version HarfBuzz doesn't read: nothing maps.
+    build_raw("cmap-version1.ttf", [(3, 1, compiled(4, 3, 1, {0x41: "a"}))], version=1)
     _ = order
 
 

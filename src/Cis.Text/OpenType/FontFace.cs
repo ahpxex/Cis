@@ -99,7 +99,7 @@ public sealed class FontFace
         if (GlyphCount == 0) InvalidFontException.Throw("The font has no glyphs.");
 
         _hmtx = new HorizontalMetrics(Required("hhea"), Required("hmtx"), GlyphCount);
-        _cmap = new CharacterMap(Required("cmap"), GlyphCount);
+        _cmap = new CharacterMap(Required("cmap"), GlyphCount, Table("OS/2"));
 
         var names = new NameTable(Table("name"));
         FamilyName = names.Get(NameTable.TypographicFamily) ?? names.Get(NameTable.Family) ?? "";

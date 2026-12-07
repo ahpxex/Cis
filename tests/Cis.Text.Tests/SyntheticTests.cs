@@ -55,12 +55,54 @@ public sealed class SyntheticTests
         Assert.False(face.TryGetGlyph(0x42, 0xE0100, out _));
     }
 
+    // The cmap tests below expect what HarfBuzz maps each code point to in each font (hb-shape --unicodes).
+
     [Fact]
-    public void A_face_with_no_subtable_it_can_read_maps_nothing()
+    public void A_mac_roman_subtable_maps_ascii_as_it_is()
     {
-        // The fuzzer found this once falling through to a format 0 lookup in whatever the subtable data held.
-        AssertMaps("cmap-mac-only.ttf", (0x41, 0), (0x42, 0), (0, 0));
-        Assert.False(Load("cmap-mac-only.ttf").TryGetGlyph(0x41, 0xFE00, out _));
+        AssertMaps("cmap-mac-only.ttf", (0x41, 1), (0x42, 2), (0, 0));
+        // Without variation sequences, a selector leaves the base mapping.
+        Assert.True(Load("cmap-mac-only.ttf").TryGetGlyph(0x41, 0xFE00, out var glyph));
+        Assert.Equal(1, glyph);
+    }
+
+    [Fact]
+    public void A_mac_roman_subtable_maps_the_rest_through_its_encoding() =>
+        // U+201C and U+2022 are bytes 0xD2 and 0xA5; U+00D2 and U+00A5 are other bytes, which the font doesn't map.
+        AssertMaps("cmap-macroman.ttf", (0x41, 1), (0x201C, 2), (0x2022, 3), (0xD2, 0), (0xA5, 0));
+
+    [Fact]
+    public void Other_mac_subtables_map_ascii_only() => AssertMaps("cmap-mac-other.ttf", (0x41, 1), (0x201C, 0), (0xD2, 0));
+
+    [Fact]
+    public void Format_10_maps_a_dense_range_of_32_bit_codes() =>
+        AssertMaps("cmap-format10.ttf", (0x1F600, 1), (0x1F601, 0), (0x1F602, 2), (0x1F603, 0), (0x1F5FF, 0));
+
+    [Fact]
+    public void Legacy_arabic_symbol_fonts_map_arabic_through_their_private_use_codes()
+    {
+        AssertMaps("cmap-symbol-simplified-arabic.ttf", (0x627, 1), (0x628, 2), (0xF141, 1), (0x41, 3), (0x629, 0));
+        AssertMaps("cmap-symbol-traditional-arabic.ttf", (0x627, 1), (0x628, 2), (0xF241, 1));
+    }
+
+    [Fact]
+    public void Symbol_fonts_for_other_code_pages_map_only_their_own_codes() =>
+        AssertMaps("cmap-symbol-other-page.ttf", (0x41, 0), (0xF041, 1), (0x42, 2));
+
+    [Fact]
+    public void Subtables_are_chosen_by_platform_and_encoding_in_harfbuzz_order()
+    {
+        // A symbol subtable before any Unicode one, and full-repertoire Windows Unicode before the others.
+        AssertMaps("cmap-preference.ttf", (0x41, 2));
+        AssertMaps("cmap-full-repertoire.ttf", (0x41, 3));
+    }
+
+    [Fact]
+    public void A_character_map_with_a_malformed_subtable_or_an_unknown_version_maps_nothing()
+    {
+        // Even through a sound subtable: HarfBuzz's sanitizer drops the whole table.
+        AssertMaps("cmap-broken.ttf", (0x41, 0));
+        AssertMaps("cmap-version1.ttf", (0x41, 0));
     }
 
     [Fact]
