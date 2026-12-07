@@ -1,7 +1,7 @@
 namespace Cis.Text;
 
 /// <summary>
-/// A face's OpenType layout tables (GSUB, GPOS, GDEF), read when shaping first uses the face, and the shape plans
+/// A face's layout tables (GSUB, GPOS, GDEF and the legacy <c>kern</c>), read when shaping first uses the face, and the shape plans
 /// made for it. Safe to use from any thread.
 /// </summary>
 /// <remarks>
@@ -24,6 +24,7 @@ internal sealed class FontLayout
         Definitions = face.Table("GDEF") is { Length: > 0 } gdef ? new GlyphDefinitions(gdef, axisCount) : GlyphDefinitions.Empty;
         Substitution = LayoutTable.Open(face.Table("GSUB"), isPositioning: false);
         Positioning = LayoutTable.Open(face.Table("GPOS"), isPositioning: true);
+        Kerning = KerningTable.Read(face.Table("kern"), face.GlyphCount);
     }
 
     public FontFace Face { get; }
@@ -33,6 +34,9 @@ internal sealed class FontLayout
     public LayoutTable? Substitution { get; }
 
     public LayoutTable? Positioning { get; }
+
+    /// <summary>The legacy <c>kern</c> table, used when GPOS doesn't kern.</summary>
+    public KerningTable? Kerning { get; }
 
     /// <summary>GSUB (0) or GPOS (1).</summary>
     public LayoutTable? Table(int table) => table == 0 ? Substitution : Positioning;

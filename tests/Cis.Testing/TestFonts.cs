@@ -4,7 +4,8 @@ namespace Cis.Testing;
 
 /// <summary>
 /// Real font files for tests, subset to what the tests draw so they stay small. Each is under its own license (the
-/// SIL Open Font License; see the license files beside them in <c>tests/Cis.Testing/Fonts</c>).
+/// SIL Open Font License; see the license files beside them in <c>tests/Cis.Testing/Fonts</c>), except the
+/// <c>AatTest-*.ttf</c> fonts, which are made from nothing for the shaping tests and are under this repository's.
 /// </summary>
 /// <remarks>
 /// Made with fontTools' <c>pyftsubset</c> (keeping every layout feature) from the upstream releases:
@@ -31,6 +32,9 @@ namespace Cis.Testing;
 /// <c>tests/Cis.Text.Tests/Shaping/synthetic.fea</c> (by <c>make_shaping_reference.py</c>).</item>
 /// <item><c>NotoSansArabic-Synthetic.ttf</c>: <c>NotoSansArabic-Subset.ttf</c> with its GSUB replaced by one compiled from
 /// <c>synthetic-arabic.fea</c>, which checks the order of the Arabic shaper's stages.</item>
+/// <item><c>AatTest-*.ttf</c>: rectangles for ASCII letters, a few punctuation marks and three combining marks, with GDEF
+/// and in some a GPOS that attaches the marks, plus legacy <c>kern</c> tables assembled byte by byte in each form and
+/// subtable format, some malformed on purpose (<c>aat_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
 /// </list>
 /// </remarks>
 public static class TestFonts

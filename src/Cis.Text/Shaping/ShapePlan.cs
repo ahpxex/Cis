@@ -75,18 +75,30 @@ internal sealed class ShapePlan
         DnomMask = GetOneMask(Tags.Make("dnom"));
         HasFrac = FracMask != 0 || (NumrMask != 0 && DnomMask != 0);
         RtlmMask = GetOneMask(Tags.Make("rtlm"));
-        KernMask = GetMask(Tags.Make("kern"), out _);
+        var kern = Tags.Make("kern");
+        KernMask = GetMask(kern, out _);
         RequestedKerning = KernMask != 0;
+        var hasGposKern = FeatureIndex(1, kern) != LayoutTable.NotFound;
         var disableGpos = Shaper.GposTag != 0 && Shaper.GposTag != ChosenScript[1];
 
         FallbackGlyphClasses = !layout.Definitions.HasGlyphClasses;
 
+        // Who positions: GPOS, or the legacy kern table when GPOS doesn't kern (HarfBuzz's planner, whose order
+        // matters). What the script's shaper asks for counts, not what a shaper it is replaced by does.
+        var scriptZeroMarks = builder.ScriptShaper.ZeroWidthMarks != ZeroWidthMarks.None;
+        var scriptFallbackPosition = builder.ScriptShaper.FallbackPosition;
         var hasGpos = !disableGpos && layout.Positioning is not null;
         ApplyGpos = hasGpos;
-        ZeroMarks = Shaper.ZeroWidthMarks != ZeroWidthMarks.None;
+        if (!hasGposKern || !ApplyGpos)
+        {
+            if (layout.Kerning is not null) ApplyKern = scriptFallbackPosition;
+        }
+
+        // A kern state machine places marks itself, and kerning across the line moves them where they are.
+        ZeroMarks = scriptZeroMarks && (!ApplyKern || !layout.Kerning!.HasStateMachine);
         HasGposMark = GetOneMask(Tags.Make("mark")) != 0;
-        AdjustMarkPositioningWhenZeroing = !ApplyGpos;
-        FallbackMarkPositioning = AdjustMarkPositioningWhenZeroing && Shaper.FallbackPosition;
+        AdjustMarkPositioningWhenZeroing = !ApplyGpos && (!ApplyKern || !layout.Kerning!.HasCrossStream);
+        FallbackMarkPositioning = AdjustMarkPositioningWhenZeroing && scriptFallbackPosition;
 
         Data = Shaper.CreatePlanData(this);
     }
@@ -138,6 +150,9 @@ internal sealed class ShapePlan
     public bool FallbackGlyphClasses { get; }
 
     public bool ApplyGpos { get; }
+
+    /// <summary>The legacy <c>kern</c> table kerns: the font has one, GPOS doesn't kern, and the script's shaper falls back to it.</summary>
+    public bool ApplyKern { get; }
 
     public bool ZeroMarks { get; }
 
@@ -338,11 +353,16 @@ internal sealed class ShapePlanBuilder
             FoundScript[table] = SelectScript(t, key.Script, out _scriptIndex[table], out ChosenScript[table]);
             if (_scriptIndex[table] != LayoutTable.NotFound) _languageIndex[table] = SelectLanguage(t, _scriptIndex[table], key.Language);
         }
-        Shaper = ScriptShaper.For(key.Script, key.Direction, ChosenScript[0]);
+        ScriptShaper = ScriptShaper.For(key.Script, key.Direction, ChosenScript[0]);
+        Shaper = ScriptShaper;
     }
 
     public ShapePlanKey Key { get; }
 
+    /// <summary>The shaper the script calls for, whose wishes about marks and fallback positioning the plan follows.</summary>
+    public ScriptShaper ScriptShaper { get; }
+
+    /// <summary>The shaper that runs.</summary>
     public ScriptShaper Shaper { get; }
 
     public uint[] ChosenScript { get; } = new uint[2];

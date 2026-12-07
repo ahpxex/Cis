@@ -32,9 +32,15 @@ public sealed class FuzzTests
     /// </summary>
     private const long AllocationBudget = 256L << 20;
 
-    /// <summary>The fonts with the most layout: every lookup type (the synthetic font) and the script fonts.</summary>
+    /// <summary>
+    /// The fonts with the most layout: every lookup type (the synthetic font), the script fonts, and the legacy kern
+    /// table's subtable formats in its OpenType and Apple forms.
+    /// </summary>
     private static readonly string[] s_layoutFonts =
-        ["NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf", "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf"];
+    [
+        "NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf",
+        "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf", "AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
+    ];
 
     /// <summary>
     /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subset has COLR layers,
@@ -59,7 +65,7 @@ public sealed class FuzzTests
     public static TheoryData<string> LayoutFonts { get; } = new(s_layoutFonts);
 
     /// <summary>Tables that shaping reads, which <see cref="Mutated_layout_tables_fail_only_with_InvalidFontException"/> aims at.</summary>
-    private static readonly string[] s_layoutTables = ["GSUB", "GPOS", "GDEF", "cmap"];
+    private static readonly string[] s_layoutTables = ["GSUB", "GPOS", "GDEF", "cmap", "kern"];
 
     [Theory]
     [MemberData(nameof(Fonts))]
@@ -247,6 +253,8 @@ public sealed class FuzzTests
         ("office affix fluffiest f\u0301i x\u0301yz", Script.Latin, TextDirection.LeftToRight),
         ("abcdefghijklmnopqrstuvwxyz Wave AVATAR eat bet nmnmuvw", Script.Latin, TextDirection.LeftToRight),
         ("a\u0301\u0300 e\u0303\u0323 \u1EC7 \u00E9 \u0301 1/2 \u2003 \u200D\u200C", Script.Latin, TextDirection.RightToLeft),
+        ("AVA Tote TTo T-o Te-a abcd bcd K, Ka LT P, P. Wa, x T\u0301o", Script.Latin, TextDirection.LeftToRight),
+        ("AVA Tote TTo abcd bcd K, Ka LT P, P. x", Script.Latin, TextDirection.RightToLeft),
         ("\u0645\u0631\u062D\u0628\u0627 \u0644\u0627 \u0628\u0651\u064E \u0640\u0640 \u0661\u0662", Script.Arabic, TextDirection.RightToLeft),
         ("\u0628\u0644\u0622 \u0628\u0651\u064C \u0644\u0645\u062D\u0628 \u0627\u064F\u0654\u0655 \u0601\u0661\u0662\u0663 \u0628\u200D\u0627\u0628\u0631", Script.Arabic, TextDirection.RightToLeft),
         ("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD \uFB2A", Script.Hebrew, TextDirection.RightToLeft),

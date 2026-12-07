@@ -21,6 +21,10 @@ header lines, escaped as \\uXXXX; a backslash as \\\\), a tab, and the glyphs as
 test alike, to reach the fallbacks for fonts without them (positioning marks and spaces without GPOS, glyph classes
 without GDEF). The file is gzipped deterministically.
 
+Before writing, it builds the synthetic fonts and those of aat_fonts.py, and checks that each kern test group shapes
+differently without the font's kern table exactly when the group says the table kerns (so a table HarfBuzz rejects
+can't pass for one it applies).
+
 A second argument writes the data for other fonts instead: a JSON file listing case groups in the form of
 LOCAL_EXAMPLE below. That is how fonts that can't be committed (the system's) are checked locally; see
 ShapingReferenceTests.
@@ -111,6 +115,13 @@ SYRIAC_TEXT = [
     "\u070F\u0712\u0713\u0714 \u070F\u0729\u0710 \u0712\u070F\u0712\u0712\u0712\u0712",
     "\u0712\u0730\u0710\u0733 \u0715\u0732\u072A\u0741 \u0710\u0308 \u0712\u0640\u0712",
     "\u0712\u0730\u0654 \u0710\u0732\u0654\u0308 \u0712\u0654\u0730\u0655",
+]
+
+# For the kern test fonts (aat_fonts.py): the pairs each subtable kerns, marks between them, the state machine's T
+# and vowels (with a hyphen it steps back over), the glyphs it raises and drops across the line, and pairs none kerns.
+KERN_TEXT = [
+    "AVA VAV", "Tote To Yo. LT LV", "P, P. K, Ka", "avav ff", "Wa, We. Wx", "T\u0301o A\u0301V a\u0323v",
+    "T-o Te-a", "TTo", "T\u0301o V\u0323", "abcd bcd", "ab\u0301cdx a\u0301b\u0323c", "Tea Toe Tab", "r, r. ro", "x", "",
 ]
 
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
@@ -229,12 +240,82 @@ def _cases():
     cases.append(dict(font=marks, script="Syrc", direction="rtl", texts=SYRIAC_TEXT))
     # Syriac takes the Arabic shaper only when GSUB has a script for it other than DFLT, or has none at all.
     cases.append(dict(font=SYNTHETIC_ARABIC, script="Syrc", direction="rtl", texts=ARABIC_TEXT))
+    cases.extend(_kern_cases())
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     cases.extend(_random_cases([hebrew, korean], seed=20261210))
     cases.extend(_random_cases([arabic, syriac, SYNTHETIC_ARABIC], seed=20261211))
     cases.extend(dict(c, drop=["GSUB"]) for c in _random_cases([arabic], seed=20261212))
     return cases
+
+
+def _kern_cases():
+    """
+    The legacy kern table in its forms (aat_fonts.py). `kerns` says whether the table changes what HarfBuzz makes of
+    the group: build_synthetic_fonts checks it, so a table HarfBuzz rejects can't pass for one it applies.
+    """
+    kern, cross, apple, machine = ("AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
+                                   "AatTest-KernMachine.ttf")
+    cases = []
+
+    def add(font, kerns, **case):
+        cases.append(dict(case, font=font, texts=KERN_TEXT, kerns=kerns))
+
+    # GPOS without a kern feature: the kern table kerns. With one (the Turkish language system), it doesn't.
+    add(kern, True)
+    add(kern, False, language="TRK")
+    add(kern, True, direction="rtl")
+    add(kern, True, drop=["GPOS"])
+    add(kern, True, drop=["GPOS", "GDEF"])
+    add(kern, True, drop=["GPOS"], direction="rtl")
+    add(kern, False, features="-kern")
+    add(kern, True, features="kern[1:4]=0")
+    add(kern, True, script="Hebr")
+    add(kern, True, script="Hang")
+    # Kerning across the line chains every glyph to the one before it, over GPOS's mark attachments; with kern off
+    # the chain is still made, though nothing kerns.
+    add(cross, True)
+    add(cross, True, drop=["GPOS"])
+    add(cross, True, drop=["GPOS"], direction="rtl")
+    add(cross, True, features="-kern")
+    # Apple's form, with state machines: one kerns, one moves glyphs across the line even with kern off.
+    add(apple, True)
+    add(apple, True, direction="rtl")
+    add(apple, True, features="-kern")
+    add(apple, True, features="kern[0:3]=0")
+    add(apple, True, drop=["GDEF"])
+    add(machine, True)
+    add(machine, True, direction="rtl")
+    add(machine, True, script="Hang")
+    # Malformed tables are rejected whole.
+    add("AatTest-KernBad.ttf", False)
+    add("AatTest-KernBadState.ttf", False)
+    return cases
+
+
+def _check_kern_cases(cases, font_dir):
+    """Fails unless each group with `kerns` shapes differently without the kern table exactly when `kerns` is true."""
+    for case in cases:
+        if "kerns" not in case:
+            continue
+        stripped = tempfile.NamedTemporaryFile(suffix=".ttf", delete=False).name
+        try:
+            with_kern = shape_group(case, _dropped(os.path.join(font_dir, case["font"]), case.get("drop"), stripped + ".a"))[1]
+            without = shape_group(case, _dropped(os.path.join(font_dir, case["font"]), (case.get("drop") or []) + ["kern"],
+                                                 stripped + ".b"))[1]
+        finally:
+            for path in (stripped, stripped + ".a", stripped + ".b"):
+                if os.path.exists(path):
+                    os.unlink(path)
+        if (with_kern != without) != case["kerns"]:
+            raise SystemExit("the kern table %s in group %r" % ("does nothing" if case["kerns"] else "changes the result", case))
+
+
+def _dropped(font_path, drop, out_path):
+    if not drop:
+        return font_path
+    without_tables(font_path, drop, out_path)
+    return out_path
 
 
 def _random_cases(fonts, seed=20261208):
@@ -392,9 +473,15 @@ SYNTHETIC = "NotoSans-Synthetic.ttf"
 SYNTHETIC_ARABIC = "NotoSansArabic-Synthetic.ttf"
 def build_synthetic_fonts():
     """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
-    synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC."""
+    synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC. Then builds
+    the fonts of aat_fonts.py."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
+
+    sys.path.insert(0, HERE)
+    sys.dont_write_bytecode = True
+    import aat_fonts
+    aat_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
                                         ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC)):
@@ -473,7 +560,9 @@ def main():
         write(cases, "/", sys.argv[2])
         return
     build_synthetic_fonts()
-    write(_cases(), FONTS, os.path.join(HERE, "shaping-reference.txt.gz"))
+    cases = _cases()
+    _check_kern_cases(cases, FONTS)
+    write(cases, FONTS, os.path.join(HERE, "shaping-reference.txt.gz"))
 
 
 if __name__ == "__main__":
