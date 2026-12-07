@@ -1,0 +1,55 @@
+namespace Cis.Reactive;
+
+/// <summary>
+/// A computation that runs only when asked: <see cref="Run"/> runs an action and records the reactive values it reads,
+/// and when one of them changes the reaction calls back once (until it runs again), rather than running by itself.
+/// </summary>
+/// <remarks>
+/// <para>
+/// It is how work that happens at its own time, such as measuring and drawing in a frame, follows the values it read:
+/// the callback marks the work to do again and asks for a frame, and the frame runs it.
+/// </para>
+/// <para>
+/// What a run creates (an element built while measuring) belongs to the owner current when <see cref="Run"/> was
+/// called, not to the run: the reaction runs again whenever its values change, which would dispose them. Cleanups
+/// registered during a run (<see cref="Reactive.OnCleanup"/>) run before the next run and on disposal.
+/// </para>
+/// </remarks>
+public sealed class Reaction : Computation
+{
+    private readonly Action _invalidated;
+    private Action? _action;
+
+    /// <param name="invalidated">Called when a value the last run read changes; once until the reaction runs again.</param>
+    public Reaction(Action invalidated)
+    {
+        ArgumentNullException.ThrowIfNull(invalidated);
+        _invalidated = invalidated;
+    }
+
+    /// <summary>Whether a value read by the last run has changed since (or the reaction hasn't run yet).</summary>
+    public bool IsInvalidated => State != NodeState.Clean;
+
+    /// <summary>Runs <paramref name="action"/>, tracking what it reads in place of what the last run read.</summary>
+    public void Run(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        _action = action;
+        try
+        {
+            Execute();
+        }
+        finally
+        {
+            _action = null;
+        }
+    }
+
+    private protected override bool OwnsWhatItCreates => false;
+
+    private protected override void OnBecameStale() => _invalidated();
+
+    private protected override void Evaluate() => _action!();
+}

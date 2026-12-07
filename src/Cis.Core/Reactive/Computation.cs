@@ -88,7 +88,7 @@ public abstract class Computation : SourceNode, IDisposable
         _spareSources.Clear();
         _nextSources = _spareSources;
         rt.Observer = this;
-        rt.Owner = _ownedScope;
+        if (OwnsWhatItCreates) rt.Owner = _ownedScope;
         State = NodeState.Clean; // writes during evaluation may re-dirty this node
         try
         {
@@ -117,6 +117,12 @@ public abstract class Computation : SourceNode, IDisposable
     }
 
     private protected abstract void Evaluate();
+
+    /// <summary>
+    /// Whether computations created during a run belong to the run (disposed before the next one) rather than to the
+    /// owner current when it started. Cleanups registered during a run always belong to the run.
+    /// </summary>
+    private protected virtual bool OwnsWhatItCreates => true;
 
     internal void AddCleanup(Action cleanup) => (_ownedScope ??= new OwnedScope()).AddCleanupInternal(cleanup);
 

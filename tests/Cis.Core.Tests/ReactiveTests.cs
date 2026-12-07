@@ -306,6 +306,85 @@ public class ReactiveTests
     }
 
     [Fact]
+    public void A_reaction_calls_back_once_when_what_its_last_run_read_changes()
+    {
+        var a = new Signal<int>(0);
+        var b = new Signal<int>(0);
+        var calls = 0;
+        using var reaction = new Reaction(() => calls++);
+        Assert.True(reaction.IsInvalidated);
+        reaction.Run(() => _ = a.Value);
+        Assert.False(reaction.IsInvalidated);
+        b.Value = 1;
+        Assert.Equal(0, calls);
+        a.Value = 1;
+        a.Value = 2;
+        Assert.Equal(1, calls);
+        Assert.True(reaction.IsInvalidated);
+        // A run tracks what it reads in place of what the last one read.
+        reaction.Run(() => _ = b.Value);
+        a.Value = 3;
+        Assert.Equal(1, calls);
+        b.Value = 2;
+        Assert.Equal(2, calls);
+        reaction.Dispose();
+        reaction.Dispose();
+        b.Value = 3;
+        Assert.Equal(2, calls);
+        Assert.Throws<ObjectDisposedException>(() => reaction.Run(() => { }));
+    }
+
+    [Fact]
+    public void What_a_reaction_creates_outlives_its_next_run_and_its_cleanups_do_not()
+    {
+        var s = new Signal<int>(0);
+        var seen = new List<int>();
+        var cleanups = 0;
+        using var owner = new Owner();
+        using var reaction = new Reaction(() => { });
+        Effect? created = null;
+        using (owner.Enter())
+        {
+            reaction.Run(() =>
+            {
+                _ = s.Value;
+                created = new Effect(() => seen.Add(s.Value));
+                Reactive.Reactive.OnCleanup(() => cleanups++);
+            });
+            reaction.Run(() => _ = s.Value);
+        }
+        Assert.Equal(1, cleanups);
+        s.Value = 1;
+        Assert.Equal([0, 1], seen);
+        Assert.False(created!.IsDisposed);
+        owner.Dispose();
+        Assert.True(created.IsDisposed);
+    }
+
+    [Fact]
+    public void Running_a_reaction_again_allocates_nothing()
+    {
+        var s = new Signal<int>(0);
+        var calls = 0;
+        using var reaction = new Reaction(() => calls++);
+        var sum = 0;
+        Action read = () => sum += s.Value;
+        void Frames()
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                s.Value++;
+                reaction.Run(read);
+            }
+        }
+
+        reaction.Run(read);
+        Frames();
+        Assert.Equal(0, Allocations.Measure(Frames));
+        Assert.True(calls >= 20);
+    }
+
+    [Fact]
     public void Access_from_another_thread_is_rejected()
     {
         var s = new Signal<int>(0);
