@@ -142,6 +142,12 @@ feature ss23 {
     pos @R5' @R5' lookup LIFT;
 } ss23;
 
+# A multiple substitution whose first glyph is then ligated into the glyph before it: a mark after its second glyph
+# attaches to the ligature (mark to ligature, ss14). (x, which no precomposed character with a mark has.)
+lookup SPLIT_X { sub x by x period; } SPLIT_X;
+lookup LIGATE_FX { lookupflag IgnoreMarks; sub f x by uniFB01; } LIGATE_FX;
+feature ss24 { lookup SPLIT_X; lookup LIGATE_FX; } ss24;
+
 # Reverse chaining, applied from the end.
 feature ss09 {
     rsub [a b] c' [d e] by C;

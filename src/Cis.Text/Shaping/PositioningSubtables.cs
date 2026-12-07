@@ -658,7 +658,10 @@ internal sealed class MarkPositioning : LookupSubtable
         for (var j = buffer.Index; j > c.LastBaseUntil; j--)
         {
             var match = iterator.Match(info[j - 1]);
-            if (match == IteratorMatch.Match && !Accept(info, j - 1) && !_targetCoverage.Covers(info[j - 1].Codepoint)) match = IteratorMatch.Skip;
+            // https://github.com/harfbuzz/harfbuzz/issues/4124: a glyph that mustn't take the mark is passed over
+            // unless the subtable covers it.
+            var accepted = _kind == Kind.Ligature ? AcceptLigature(info, j - 1) : AcceptBase(info, j - 1);
+            if (match == IteratorMatch.Match && !accepted && !_targetCoverage.Covers(info[j - 1].Codepoint)) match = IteratorMatch.Skip;
             if (match == IteratorMatch.Match)
             {
                 c.LastBase = j - 1;
@@ -779,10 +782,11 @@ internal sealed class MarkPositioning : LookupSubtable
     }
 
     /// <summary>
-    /// Whether a mark may attach to the glyph: of a multiple substitution's glyphs only the first takes marks, unless
-    /// a mark is among them.
+    /// Whether a mark may attach to the glyph as its base: of a multiple substitution's glyphs only the first takes
+    /// marks (https://github.com/harfbuzz/harfbuzz/issues/740), unless a mark is among them
+    /// (https://github.com/harfbuzz/harfbuzz/issues/1020).
     /// </summary>
-    private static bool Accept(GlyphInfo[] info, int index) =>
+    private static bool AcceptBase(GlyphInfo[] info, int index) =>
         !info[index].IsMultiplied
         || info[index].LigatureComponent == 0
         || index == 0
@@ -790,4 +794,11 @@ internal sealed class MarkPositioning : LookupSubtable
         || !info[index - 1].IsMultiplied
         || info[index].LigatureId != info[index - 1].LigatureId
         || info[index].LigatureComponent != info[index - 1].LigatureComponent + 1;
+
+    /// <summary>
+    /// Whether a mark may attach to the glyph as a ligature: not to the later glyphs of a multiple substitution, whose
+    /// first may have been ligated into the ligature before them, which then takes the mark
+    /// (https://github.com/harfbuzz/harfbuzz/issues/4969).
+    /// </summary>
+    private static bool AcceptLigature(GlyphInfo[] info, int index) => !info[index].IsMultiplied || info[index].LigatureComponent == 0;
 }

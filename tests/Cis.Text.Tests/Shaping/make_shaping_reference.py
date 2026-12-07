@@ -66,6 +66,7 @@ SYNTHETIC_TEXT = [
     "f\u0301i f\u0301f\u0301i fi\u0301 ffi\u0300\u0301\u0303", "xyz x\u0301yz xy\u0323z", "quiz wove zebra",
     "Wave AVATAR Type Yes", "nmnmuvw mnnuw", "a\u0301\u0300 e\u0303\u0301 o\u0323\u0323 i\u0301 u\u0323",
     "ab\u0301c a\u0301b", "abcdeabcde", "et tet e\u0301t", "noon onon", "g h gh hg gggg hhhh", "ff fff ffff",
+    "f\u0301x\u0301 fx\u0301 f\u0301x x\u0301 fx\u0301\u0300 x\u0300\u0301 fx\u0323",
 ]
 
 # Hebrew: points and dagesh (composed into presentation forms only for fonts without mark positioning), shin and sin
@@ -166,7 +167,7 @@ def _cases():
     for features in [None, "ss01", "ss02", "ss03", "ss03=2", "ss03=3", "ss03=4", "ss04", "ss05", "ss06", "ss07", "ss08",
                      "ss09", "ss10", "ss11", "ss12", "ss13", "ss14", "ss15", "ss16", "ss17", "ss18", "ss19", "ss20",
                      "ss21", "ss22", "ss23", "ss04,ss14,ss15", "ss01,ss05,ss09", "ss12[2:8]", "-rand,-kern,-mark",
-                     "ss04[0:3],ss14"]:
+                     "ss04[0:3],ss14", "ss24", "ss24,ss14", "ss24,ss14,-mark"]:
         case = dict(font=SYNTHETIC, texts=SYNTHETIC_TEXT)
         if features:
             case["features"] = features
