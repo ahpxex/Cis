@@ -2,22 +2,17 @@
 
 纯 C# 实现的 native GUI 框架，基于 .NET 10。
 
-## 愿景
+## 愿景与已定下的方向
 
-做一个用 C# 就能写出原生桌面应用的跨平台 GUI 框架：
+做一个用 C# 就能写出原生桌面应用的跨平台 GUI 框架。
 
-- **自己画，不包装系统控件**：布局、绘制、文字排版全部由框架完成，通过 GPU 输出，各平台外观和行为一致。
-- **除操作系统 API 外，不依赖任何原生库**：不用 Skia、HarfBuzz、FreeType。路径光栅化、OpenType 解析、排版都用 C# 实现，只通过 P/Invoke 调用系统框架。这样分发时只有 .NET 程序集，没有要随平台编译的原生二进制。
-- **声明式 C# 写 UI**：类似 SwiftUI 的流式写法，状态由细粒度 signal 驱动，不用 XAML，也不做虚拟树 diff。
-- **可以 NativeAOT 发布**：库项目开启 `IsAotCompatible`/`IsTrimmable`，整个框架不依赖反射。
-
-路线图（与 README 一致）：Metal 渲染器 → 纯 C# 的 OpenType 解析、整形与排版 → macOS（AppKit）后端，含 IME 输入 → UI 层（布局、输入路由、焦点、主题、控件）→ Windows/Linux 后端。
-
-## 已定下的方向
-
-- **渲染**：自绘 + GPU。布局、绘制、文字排版都由框架自己完成，通过 P/Invoke 调系统 GPU API（macOS 用 Metal）。不依赖 Skia、HarfBuzz、FreeType 之类的原生第三方库。系统框架（AppKit、Metal、CoreText 字体发现）可以调用。
+- **渲染**：自绘 + GPU，不包装系统控件。布局、绘制、文字排版都由框架自己完成，通过 P/Invoke 调系统 GPU API（macOS 用 Metal）。
+- **依赖**：不依赖 Skia、HarfBuzz、FreeType 之类的原生第三方库。路径光栅化、OpenType 解析、排版都用 C# 实现。系统框架（AppKit、Metal、CoreText 字体发现）可以调用。
 - **平台**：先做 macOS，平台层从一开始就抽象好，之后再加 Windows/Linux 后端。
 - **API 风格**：保留模式控件树 + 声明式 C#（类似 SwiftUI 的流式写法），不用 XAML。状态用细粒度 signal（`Cis.Reactive`）驱动，不做虚拟树 diff。
+- **AOT**：库项目开启 `IsAotCompatible` 和 `IsTrimmable`，AOT/裁剪分析器的警告会让构建失败。
+
+路线图（与 README 一致）：Metal 渲染器 → 纯 C# 的 OpenType 解析、整形与排版 → macOS（AppKit）后端，含 IME 输入 → UI 层（布局、输入路由、焦点、主题、控件）→ Windows/Linux 后端。
 
 ## 常用命令
 
@@ -53,7 +48,7 @@ tests/*             各库对应的测试项目
 
 ### 依赖方向
 
-依赖只能自上而下。下面是现有的全部 `ProjectReference`，新增引用不得打破这个方向：
+依赖只能自上而下。下面列出库项目之间现有的引用（不含打包项目 `src/Cis`、示例和测试），新增引用不得打破这个方向：
 
 ```
 平台无关
@@ -77,14 +72,12 @@ tests/*             各库对应的测试项目
 
 - **平台无关的项目**（Core、Graphics、Text、Platform、UI）**不得**引用任何平台项目（`Cis.Platform.*`、`Cis.Rendering.*`、`Cis.Interop.*`）。只有 `Cis.Desktop` 知道具体后端。
 - **UI 只通过 `Cis.Platform` 接触平台**，不直接引用渲染器或某个后端。
-- **层与层之间用接口衔接，而不是互相引用实现**：
-  - `IRenderer`（定义在 Graphics）是 Scene 与 GPU 后端之间的接口。Graphics 不知道 Metal 的存在。
-  - `IGlyphTypeface`（定义在 Graphics）是绘制与字体之间的接口，由 Text 实现。Graphics 不知道 OpenType 的存在。
-  - 新增一个跨层能力时，按同样的方式处理：接口放在下层，实现放在上层或平台项目里。
+- **Graphics 通过接口与上层衔接**：
+  - `IRenderer` 是 Scene 与 GPU 后端之间的接口，由 Metal 渲染器实现。Graphics 不知道 Metal 的存在。
+  - `IGlyphTypeface` 是绘制与字体之间的接口，将由 Text 实现。Graphics 不知道 OpenType 的存在。
 - **平台代码放在各自的项目里**，在 `Properties/AssemblyInfo.cs` 标 `[assembly: SupportedOSPlatform("...")]`，由 CA1416 在编译期守住边界。
 - **互操作层是实现细节**：`Cis.Interop.ObjC` 全部是 `internal`，只通过 `InternalsVisibleTo` 开放给 Apple 后端及其测试，不进入公共 API。
-- **不用反射**：后端选择是普通的条件代码，测试访问 internal 也用 `InternalsVisibleTo`。库项目开启了 `IsAotCompatible` 和 `IsTrimmable`，相应的分析器报警即构建失败。
-- **渲染热路径不做逐操作分配**：一帧的 Scene 是值类型 `SceneOp` 的扁平数组。扩展显示列表时保持这个形态。
+- **后端选择不用反射**，测试访问 internal 也用 `InternalsVisibleTo` 而不是反射。
 - **新增的库要发布时**，在 `src/Cis/Cis.csproj` 里加一条 `PrivateAssets="all"` 的 ProjectReference（见“发布”）。
 
 ## 代码规范
@@ -104,7 +97,7 @@ tests/*             各库对应的测试项目
 - **大括号**：语句能写在一行时可以省略，比如 `if (x) return;`。一旦跨多行，必须加大括号。
 - **不留无用代码**：未使用的私有成员、非公开方法的未使用参数、赋值后从未读取的值都会报错。确实要丢弃的值写成 `_ = ...`。
 - **需要判断的风格不强制**：表达式体成员、主构造函数、集合表达式、switch 表达式在 `.editorconfig` 里是 `suggestion`，按可读性自行决定。
-- **语言**：代码、注释、XML 文档和提交信息都用英文。公共 API 鼓励写 XML 文档注释，但暂不强制（CS1591 关闭）。
+- **文档注释**：公共 API 鼓励写 XML 文档注释，但暂不强制（CS1591 关闭）。
 - **关闭规则**：分析器级别是 `latest-recommended`。遇到警告时优先修代码；确需关闭某条规则，就写进 `.editorconfig` 并附上理由，不要预先批量关闭。
 
 ## 约定
@@ -136,7 +129,7 @@ tests/*             各库对应的测试项目
 
 已完成但尚无测试：
 
-- **Cis.Interop.ObjC**：msgSend 原型、运行时建类、NSString、CFRunLoop source、block。测试计划放进 `tests/Cis.Rendering.Metal.Tests`（`InternalsVisibleTo` 已开放，项目目前为空）。
+- **Cis.Interop.ObjC**：msgSend 原型、运行时建类、NSString、CFRunLoop source、block。`InternalsVisibleTo` 已开放给 `tests/Cis.Rendering.Metal.Tests`，但该项目目前为空。
 
 尚未开始或只是空项目：Metal 渲染器（目前只有 `MetalNative.cs` 里的结构体和枚举）、Text、Platform、macOS 后端、Headless、UI、Gallery。
 
