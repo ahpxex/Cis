@@ -488,8 +488,9 @@ def write_cff_recursion():
         T2CharString(program=[-107, "callsubr", "return"]),               # 0 calls itself
         T2CharString(program=[-105, "callsubr", -105, "callsubr", -105, "callsubr", -105, "callsubr", "return"]),  # 1 fans out to 2
     ]
-    # 2..10 each call the next four times; 11 returns.
-    for level in range(2, 11):
+    # 2..9 each call the next four times; 10 returns. That is ten levels, as deep as charstrings may nest, and 4^9
+    # calls of the last one: within the nesting limit but past the operation budget.
+    for level in range(2, 10):
         nxt = level + 1 - 107
         subrs.append(T2CharString(program=[nxt, "callsubr"] * 4 + ["return"]))
     subrs.append(T2CharString(program=["return"]))

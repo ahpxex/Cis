@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace Cis.Text.Tests;
@@ -196,12 +195,13 @@ public sealed class SyntheticTests
     {
         var typeface = new Typeface(Load("cff-recursion.otf"));
         Assert.True(typeface.TryGetGlyphOutline(1, new OutlineRecorder()));
-        var watch = Stopwatch.StartNew();
-        // A subroutine that calls itself hits the nesting limit; one that fans out four ways ten deep, the operation budget.
         Assert.False(typeface.TryGetGlyphOutline(2, new OutlineRecorder()));
         Assert.False(typeface.TryGetGlyphOutline(3, new OutlineRecorder()));
         Assert.True(typeface.GetGlyphBounds(3).IsEmpty);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"The runaway glyphs took {watch.Elapsed}.");
+        // A subroutine that calls itself hits the nesting limit; one that fans out four ways ten deep, the operation
+        // budget. Both are checked before the work they allow, so what stops a glyph bounds its cost.
+        Assert.Equal("Charstring subroutines nest too deep.", DecodeError(typeface, 2));
+        Assert.Equal("A charstring runs too long.", DecodeError(typeface, 3));
     }
 
     [Fact]
@@ -213,9 +213,9 @@ public sealed class SyntheticTests
         Assert.True(varied.IsVariationInstance);
         // The small glyph alone (2000 tuples) is fine; 1024 copies of it would apply 2 million tuples.
         Assert.True(varied.TryGetGlyphOutline(1, new OutlineRecorder()));
-        var watch = Stopwatch.StartNew();
         Assert.False(varied.TryGetGlyphOutline(2, new OutlineRecorder()));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"The runaway composite took {watch.Elapsed}.");
+        // What stops it is the variation budget, which each tuple is charged before its work is done.
+        Assert.Contains("too much variation data", DecodeError(varied, 2), StringComparison.Ordinal);
         // At the default instance no tuple applies, and the composite draws.
         Assert.True(new Typeface(face).TryGetGlyphOutline(2, new OutlineRecorder()));
     }
@@ -239,6 +239,23 @@ public sealed class SyntheticTests
     internal static FontFace Load(string name) => FontFile.Load(System.IO.Path.Combine(Directory, name)).Faces[0];
 
     private static string Outline(Typeface typeface, ushort glyph) => OutlineRecorder.Of(typeface, glyph);
+
+    /// <summary>
+    /// Why decoding the glyph fails. Limits on decoding work are checked before the work they allow, so the error
+    /// shows which limit stopped a runaway glyph, and that its cost stayed within it, however loaded the machine.
+    /// </summary>
+    private static string DecodeError(Typeface typeface, ushort glyph)
+    {
+        var points = GlyphPoints.Rent();
+        try
+        {
+            return Assert.Throws<InvalidFontException>(() => typeface.Decode(glyph, points)).Message;
+        }
+        finally
+        {
+            points.Return();
+        }
+    }
 
     /// <summary>A 100-unit square drawn up and right from (x, y), as the CFF test glyphs draw it.</summary>
     private static string Square(float x, float y) => $"M {x} {y} L {x} {y + 100} L {x + 100} {y + 100} L {x + 100} {y} Z";
