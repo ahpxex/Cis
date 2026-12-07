@@ -48,6 +48,38 @@ public class RasterizerTests
         }
     }
 
+    [Theory]
+    [InlineData(0.1f)]
+    [InlineData(-0.37f)]
+    [InlineData(3e-4f)]
+    public void Edges_from_far_outside_the_canvas_cover_only_their_part_inside(float slope)
+    {
+        // A slanted band 4 pixels wide whose corners lie ten million pixels above and below the canvas: every row of
+        // the canvas holds exactly 4 pixels of it, however the long edges round on their way in.
+        const float Far = 1e7f;
+        var r = new CoverageRasterizer();
+        r.Reset(16, 16);
+        r.AddPolygon([new(6 - (slope * Far), -Far), new(10 - (slope * Far), -Far), new(10 + (slope * Far), Far), new(6 + (slope * Far), Far)]);
+        var mask = new byte[16 * 16];
+        r.Resolve(mask, 16, FillRule.NonZero);
+        for (var y = 0; y < 16; y++)
+        {
+            var row = mask.AsSpan(y * 16, 16).ToArray().Sum(b => b / 255.0);
+            Assert.InRange(row, 3.9, 4.1);
+        }
+    }
+
+    [Fact]
+    public void Edges_that_are_not_finite_are_dropped()
+    {
+        var r = new CoverageRasterizer();
+        r.Reset(8, 8);
+        r.AddPolygon([new(1, 1), new(float.NaN, 5), new(float.PositiveInfinity, float.NegativeInfinity), new(7, float.NaN)]);
+        r.AddLine(new Point(float.MaxValue, -float.MaxValue), new Point(-float.MaxValue, float.MaxValue));
+        var mask = new byte[8 * 8];
+        r.Resolve(mask, 8, FillRule.NonZero);
+    }
+
     [Fact]
     public void Pixel_aligned_square_has_full_interior_and_no_bleed()
     {

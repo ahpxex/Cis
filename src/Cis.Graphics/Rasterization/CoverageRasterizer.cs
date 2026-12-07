@@ -47,9 +47,13 @@ public sealed class CoverageRasterizer
         }
     }
 
-    /// <summary>Adds one directed edge, in pixel coordinates. Contours must be closed for a correct result.</summary>
+    /// <summary>
+    /// Adds one directed edge, in pixel coordinates. Contours must be closed for a correct result. An edge with a
+    /// coordinate that is not finite encloses no meaningful area and is dropped.
+    /// </summary>
     public void AddLine(Point p0, Point p1)
     {
+        if (!(float.IsFinite(p0.X) && float.IsFinite(p0.Y) && float.IsFinite(p1.X) && float.IsFinite(p1.Y))) return;
         if (MathF.Abs(p0.Y - p1.Y) <= float.Epsilon) return;
         var dir = 1f;
         if (p0.Y > p1.Y)
@@ -59,7 +63,13 @@ public sealed class CoverageRasterizer
         }
         if (p1.Y <= 0 || p0.Y >= _height) return;
 
+        // Rows outside the canvas take no area, so cut the edge to them first, interpolating between the original
+        // endpoints: stepping x from an endpoint far outside would carry that distance's rounding into the canvas.
+        if (p0.Y < 0) p0 = AtY(p0, p1, 0);
+        if (p1.Y > _height) p1 = AtY(p0, p1, _height);
         AddClippedEdge(p0, p1, dir);
+
+        static Point AtY(Point a, Point b, float y) => new(a.X + ((y - a.Y) * (b.X - a.X) / (b.Y - a.Y)), y);
     }
 
     /// <summary>
@@ -104,13 +114,20 @@ public sealed class CoverageRasterizer
         static Point AtX(Point a, Point b, float x) => new(x, a.Y + ((x - a.X) * (b.Y - a.Y) / (b.X - a.X)));
     }
 
-    /// <summary>Deposits an edge that lies within [0, width] horizontally, with <paramref name="p0"/> above <paramref name="p1"/>.</summary>
+    /// <summary>
+    /// Deposits an edge that lies within [0, width] horizontally and [0, height] vertically, with
+    /// <paramref name="p0"/> above <paramref name="p1"/>.
+    /// </summary>
+    /// <remarks>
+    /// Stepping x row by row rounds, and on a long or steep edge the rounding can carry x a hair past the canvas,
+    /// which would index outside the row. The edge lies within [0, width], so x is held there.
+    /// </remarks>
     private void RasterizeEdge(Point p0, Point p1, float dir)
     {
+        float width = _width;
         var dxdy = (p1.X - p0.X) / (p1.Y - p0.Y);
-        var x = p0.X;
-        var yStart = (int)MathF.Max(0, MathF.Floor(p0.Y));
-        if (p0.Y < 0) x -= p0.Y * dxdy;
+        var x = Math.Clamp(p0.X, 0, width);
+        var yStart = (int)MathF.Floor(p0.Y);
         var yEnd = Math.Min(_height, (int)MathF.Ceiling(p1.Y));
         var a = _acc;
 
@@ -118,7 +135,7 @@ public sealed class CoverageRasterizer
         {
             var row = y * _stride;
             var dy = MathF.Min(y + 1, p1.Y) - MathF.Max(y, p0.Y);
-            var xNext = x + dxdy * dy;
+            var xNext = Math.Clamp(x + dxdy * dy, 0, width);
             var d = dy * dir;
             float x0 = MathF.Min(x, xNext), x1 = MathF.Max(x, xNext);
             var x0Floor = MathF.Floor(x0);
