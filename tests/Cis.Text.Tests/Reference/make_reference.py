@@ -329,7 +329,12 @@ class ColrWriter:
         elif f == 11:
             self.base_glyph(p.Glyph)
         elif 12 <= f <= 31:
-            self.emit("transform", *self.matrix(p, d))
+            m = self.matrix(p, d)
+            if f % 2 == 0:
+                # fontTools derives the static transforms itself: the walk's reading of the spec must agree with it.
+                expected = tuple(p.getTransform())
+                assert all(abs(a - b) < 1e-9 for a, b in zip(m, expected)), (f, m, expected)
+            self.emit("transform", *m)
             self.paint(p.Paint)
             self.emit("pop-transform")
         elif f == 32:
