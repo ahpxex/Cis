@@ -1,0 +1,192 @@
+using Cis.Graphics;
+
+namespace Cis.Text;
+
+/// <summary>
+/// A face at one instance of its variation axes (the default instance for a static font): what text is drawn and
+/// measured with. Safe to use from any thread; renderers and layout share instances.
+/// </summary>
+/// <remarks>
+/// Glyph bounds and advances are computed on first use and cached in the instance, so create one typeface per
+/// (face, instance) and reuse it rather than creating one per draw.
+/// </remarks>
+public sealed class Typeface : IGlyphTypeface
+{
+    private const int PageSize = 256;
+    private const int BoundsKnown = 1;
+    private const int AdvanceKnown = 2;
+
+    private static int s_nextId;
+
+    /// <summary>Normalized coordinates, or empty at the default instance (where no variation applies).</summary>
+    private readonly float[] _coordinates;
+    private readonly float[]? _hvarScalars;
+    /// <summary>The CFF2 store's region scalars at this instance, or empty.</summary>
+    private readonly float[] _cffScalars = [];
+    private readonly GlyphPage?[] _pages;
+
+    /// <summary>Creates the instance at <paramref name="variations"/> (user-space axis values; unset axes keep their default).</summary>
+    public Typeface(FontFace face, params ReadOnlySpan<FontVariation> variations)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        Face = face;
+        CacheId = Interlocked.Increment(ref s_nextId);
+        _pages = new GlyphPage?[(face.GlyphCount + PageSize - 1) / PageSize];
+
+        var coordinates = face.Variations?.Normalize(variations) ?? [];
+        _coordinates = Array.TrueForAll(coordinates, c => c == 0) ? [] : coordinates;
+        if (_coordinates.Length > 0 && face.Hvar is { } hvar) _hvarScalars = hvar.Store.RegionScalars(_coordinates);
+        if (_coordinates.Length > 0 && face.Cff?.Store is { } cffStore) _cffScalars = cffStore.RegionScalars(_coordinates);
+        Metrics = VaryMetrics(face, _coordinates);
+    }
+
+    public FontFace Face { get; }
+
+    public int CacheId { get; }
+
+    public float UnitsPerEm => Face.UnitsPerEm;
+
+    /// <summary>The face's metrics at this instance.</summary>
+    public FontMetrics Metrics { get; }
+
+    /// <summary>Whether this is a variable font away from its default instance.</summary>
+    public bool IsVariationInstance => _coordinates.Length > 0;
+
+    /// <summary>The normalized coordinates (-1 to 1 per axis), or empty at the default instance.</summary>
+    internal ReadOnlySpan<float> Coordinates => _coordinates;
+
+    /// <summary>The glyph's advance width in font units at this instance; 0 for a glyph that does not exist.</summary>
+    public float GetAdvanceWidth(ushort glyphId)
+    {
+        if (glyphId >= Face.GlyphCount) return 0;
+        var advance = (float)Face.HorizontalMetrics.Advance(glyphId);
+        if (_coordinates.Length == 0) return advance;
+        if (_hvarScalars is not null)
+        {
+            // HVAR data was checked when the face loaded; a delta set index past the data reads as no delta.
+            return advance + Face.Hvar!.AdvanceDelta(glyphId, _hvarScalars);
+        }
+        if (Face.Glyf is null || Face.Gvar is null) return advance;
+        // Without HVAR, a TrueType glyph's advance moves with its phantom points: decode it once and keep it.
+        ref var entry = ref Entry(glyphId);
+        if ((Volatile.Read(ref entry.Flags) & AdvanceKnown) == 0) Resolve(glyphId, ref entry);
+        return entry.Advance;
+    }
+
+    public bool TryGetGlyphOutline(ushort glyphId, IPathSink sink)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        if (glyphId >= Face.GlyphCount || !Face.HasOutlines) return false;
+        var points = GlyphPoints.Rent();
+        try
+        {
+            try
+            {
+                Decode(glyphId, points);
+            }
+            catch (InvalidFontException)
+            {
+                // A malformed glyph in a face that loaded draws as empty rather than failing the frame.
+                return false;
+            }
+            if (points.Count == 0) return false;
+            if (Face.Glyf is not null) points.WriteQuadratic(sink);
+            else points.WriteCommands(sink);
+            return true;
+        }
+        finally
+        {
+            points.Return();
+        }
+    }
+
+    public Rect GetGlyphBounds(ushort glyphId)
+    {
+        if (glyphId >= Face.GlyphCount || !Face.HasOutlines) return Rect.Empty;
+        ref var entry = ref Entry(glyphId);
+        if ((Volatile.Read(ref entry.Flags) & BoundsKnown) == 0) Resolve(glyphId, ref entry);
+        return entry.Bounds;
+    }
+
+    /// <summary>
+    /// Decodes a glyph into <paramref name="points"/>, throwing <see cref="InvalidFontException"/> if its data is
+    /// malformed. Returns its advance from the outline data (phantom points), or NaN where outlines carry none.
+    /// </summary>
+    internal float Decode(ushort glyphId, GlyphPoints points)
+    {
+        if (Face.Glyf is { } glyf) return glyf.Decode(glyphId, points, Face.HorizontalMetrics, Face.Gvar, _coordinates);
+        Face.Cff?.Decode(glyphId, points, _cffScalars);
+        return float.NaN;
+    }
+
+    private ref GlyphEntry Entry(ushort glyphId)
+    {
+        ref var page = ref _pages[glyphId / PageSize];
+        if (Volatile.Read(ref page) is null) Interlocked.CompareExchange(ref page, new GlyphPage(), null);
+        return ref page!.Entries[glyphId % PageSize];
+    }
+
+    /// <summary>
+    /// Decodes a glyph to fill its cache entry. Threads racing on one glyph compute the same values, so the entry's
+    /// fields may be written twice but never differ; the flags are published after the values they guard.
+    /// </summary>
+    private void Resolve(ushort glyphId, ref GlyphEntry entry)
+    {
+        var points = GlyphPoints.Rent();
+        try
+        {
+            Rect bounds;
+            float advance;
+            try
+            {
+                advance = Decode(glyphId, points);
+                bounds = points.Bounds();
+            }
+            catch (InvalidFontException)
+            {
+                (advance, bounds) = (float.NaN, Rect.Empty);
+            }
+            entry.Bounds = bounds;
+            entry.Advance = float.IsNaN(advance) ? Face.HorizontalMetrics.Advance(glyphId) : MathF.Max(0, advance);
+            Interlocked.Or(ref entry.Flags, BoundsKnown | AdvanceKnown);
+        }
+        finally
+        {
+            points.Return();
+        }
+    }
+
+    private static FontMetrics VaryMetrics(FontFace face, float[] coordinates)
+    {
+        var m = face.Metrics;
+        if (coordinates.Length == 0 || face.Mvar is not { Store: { } store } mvar) return m;
+        var scalars = store.RegionScalars(coordinates);
+        float Delta(string tag) => mvar.Delta(tag, scalars);
+        var typographic = face.UsesTypographicMetrics;
+        return m with
+        {
+            // Descent is stored as a positive distance; the font's deltas move the (negative) descender.
+            Ascent = m.Ascent + Delta(typographic ? "tasc" : "hasc"),
+            Descent = m.Descent - Delta(typographic ? "tdsc" : "hdsc"),
+            LineGap = m.LineGap + Delta(typographic ? "tlgp" : "hlgp"),
+            CapHeight = m.CapHeight + Delta("cpht"),
+            XHeight = m.XHeight + Delta("xhgt"),
+            UnderlinePosition = m.UnderlinePosition + Delta("undo"),
+            UnderlineThickness = m.UnderlineThickness + Delta("unds"),
+            StrikeoutPosition = m.StrikeoutPosition + Delta("stro"),
+            StrikeoutThickness = m.StrikeoutThickness + Delta("strs"),
+        };
+    }
+
+    private struct GlyphEntry
+    {
+        public Rect Bounds;
+        public float Advance;
+        public int Flags;
+    }
+
+    private sealed class GlyphPage
+    {
+        public readonly GlyphEntry[] Entries = new GlyphEntry[PageSize];
+    }
+}
