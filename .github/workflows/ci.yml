@@ -28,3 +28,9 @@ jobs:
 
       - name: Test
         run: dotnet test Cis.slnx -c Release --no-build
+
+      # Opens a real window, renders frames while resizing it, and exits; non-zero on any failure or if it hangs (the
+      # app's own watchdog, then this step's timeout). Without a Metal device the CPU renderer draws; the log says which.
+      - name: Smoke run
+        timeout-minutes: 3
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
