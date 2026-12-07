@@ -123,6 +123,10 @@ public class CacheTests
     [InlineData(10.9f, 5.4f, 11, 5, 0)]
     [InlineData(-0.1f, -0.4f, 0, 0, 0)]
     [InlineData(-0.3f, 0f, -1, 0, 3)]
+    // Ties round up, never to even: evenly spaced positions must snap evenly.
+    [InlineData(0.125f, 16.5f, 0, 17, 1)]
+    [InlineData(0.375f, 17.5f, 0, 18, 2)]
+    [InlineData(-0.125f, -0.5f, 0, 0, 0)]
     public void Glyph_origins_snap_to_quarter_pixels_horizontally_and_whole_pixels_vertically(float x, float y, int px, int py, int bin)
     {
         Assert.Equal(bin, MaskCache.SnapGlyphOrigin(new Point(x, y), out var sx, out var sy));

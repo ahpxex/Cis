@@ -116,7 +116,7 @@ public sealed class MaskCache
     public static int SnapGlyphOrigin(Point origin, out int x, out int y)
     {
         var fraction = SplitAxis(origin.X, out x);
-        y = (int)MathF.Round(origin.Y);
+        y = (int)RoundHalfUp(origin.Y);
         return (int)(fraction * SubpixelBins);
     }
 
@@ -138,7 +138,7 @@ public sealed class MaskCache
     /// </summary>
     private static float SplitAxis(float translation, out int whole)
     {
-        var steps = MathF.Round(translation * SubpixelBins);
+        var steps = RoundHalfUp(translation * SubpixelBins);
         var floor = MathF.Floor(steps / SubpixelBins);
         whole = (int)floor;
         return (steps - (floor * SubpixelBins)) / SubpixelBins;
@@ -305,6 +305,13 @@ public sealed class MaskCache
         }
         return l > r || t > b ? null : Rect.FromLTRB(l, t, r, b);
     }
+
+    /// <summary>
+    /// Rounds halves up. <see cref="MathF.Round(float)"/> rounds them to even, which snaps evenly spaced positions
+    /// unevenly: at scale 1.5, baselines 2 logical units apart land on 16.5, 19.5, 22.5 and would become 16, 20, 22,
+    /// gaps of 4 and 2 pixels instead of 3.
+    /// </summary>
+    private static float RoundHalfUp(float v) => MathF.Floor(v + 0.5f);
 
     private void SyncGeneration()
     {
