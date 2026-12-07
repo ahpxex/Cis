@@ -10,6 +10,9 @@ internal static class ScriptTags
     public static readonly uint DefaultLanguage = Tags.Make("dflt");
     public static readonly uint Latin = Tags.Make("latn");
 
+    /// <summary>Myanmar's tag from before it had a shaping specification (mym2).</summary>
+    public static readonly uint MyanmarOld = Tags.Make("mymr");
+
     private static readonly uint[] s_old = BuildOld();
 
     /// <summary>Writes the script's tags, most preferred first, and returns how many (at most 3).</summary>

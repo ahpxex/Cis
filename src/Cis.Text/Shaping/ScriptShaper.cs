@@ -71,25 +71,72 @@ internal abstract class ScriptShaper
     /// <summary>
     /// The shaper for a run (HarfBuzz's <c>hb_ot_shaper_categorize</c>), given the script tag GSUB chose for it.
     /// Scripts whose shapers aren't ported yet (Indic, the Universal Shaping Engine's, Khmer, Myanmar, Thai and Lao)
-    /// use the default shaper.
+    /// get an <see cref="UnportedShaper"/>, which shapes as the default shaper does but answers the planner as theirs
+    /// would.
     /// </summary>
     /// <remarks>
     /// Arabic always gets its shaper, for its fallback forms; Syriac unless the script GSUB chose for it is DFLT, so also
-    /// when the font has no GSUB or none of its scripts applies.
+    /// when the font has no GSUB or none of its scripts applies. The Indic scripts, Myanmar and the Universal Shaping
+    /// Engine's take the default shaper when GSUB chose DFLT or latn for them (the font wasn't made for the script).
     /// Text is laid out horizontally only; vertical Arabic and Syriac would take the default shaper.
     /// </remarks>
     public static ScriptShaper For(Script script, TextDirection direction, uint substitutionScript)
     {
         _ = direction;
-        return script switch
+        var generic = substitutionScript == ScriptTags.DefaultScript || substitutionScript == ScriptTags.Latin;
+        switch (script)
         {
-            Script.Arabic => ArabicShaper.Instance,
-            Script.Syriac when substitutionScript != ScriptTags.DefaultScript => ArabicShaper.Instance,
-            Script.Hangul => HangulShaper.Instance,
-            Script.Hebrew => HebrewShaper.Instance,
-            _ => DefaultShaper.Instance,
-        };
+            case Script.Arabic:
+                return ArabicShaper.Instance;
+            case Script.Syriac:
+                return substitutionScript != ScriptTags.DefaultScript ? ArabicShaper.Instance : DefaultShaper.Instance;
+            case Script.Thai:
+            case Script.Lao:
+                return UnportedShaper.Thai;
+            case Script.Hangul:
+                return HangulShaper.Instance;
+            case Script.Hebrew:
+                return HebrewShaper.Instance;
+            case Script.Bengali:
+            case Script.Devanagari:
+            case Script.Gujarati:
+            case Script.Gurmukhi:
+            case Script.Kannada:
+            case Script.Malayalam:
+            case Script.Oriya:
+            case Script.Tamil:
+            case Script.Telugu:
+                // A font made for the script's third version of tags goes to the Universal Shaping Engine.
+                return generic ? DefaultShaper.Instance : (substitutionScript & 0xFF) == '3' ? UnportedShaper.Use : UnportedShaper.Indic;
+            case Script.Khmer:
+                return UnportedShaper.Khmer;
+            case Script.Myanmar:
+                // mymr is the tag from before Myanmar had a shaping specification.
+                return generic || substitutionScript == ScriptTags.MyanmarOld ? DefaultShaper.Instance : UnportedShaper.Myanmar;
+            default:
+                return s_universal.Contains(script) && !generic ? UnportedShaper.Use : DefaultShaper.Instance;
+        }
     }
+
+    /// <summary>The scripts HarfBuzz gives the Universal Shaping Engine (when the font was made for them).</summary>
+    private static readonly HashSet<Script> s_universal =
+    [
+        Script.Tibetan, Script.Mongolian, Script.Sinhala, Script.Buhid, Script.Hanunoo, Script.Tagalog, Script.Tagbanwa,
+        Script.Limbu, Script.TaiLe, Script.Buginese, Script.Kharoshthi, Script.SylotiNagri, Script.Tifinagh, Script.Balinese,
+        Script.Nko, Script.PhagsPa, Script.Cham, Script.KayahLi, Script.Lepcha, Script.Rejang, Script.Saurashtra,
+        Script.Sundanese, Script.EgyptianHieroglyphs, Script.Javanese, Script.Kaithi, Script.MeeteiMayek, Script.TaiTham,
+        Script.TaiViet, Script.Batak, Script.Brahmi, Script.Mandaic, Script.Chakma, Script.Miao, Script.Sharada,
+        Script.Takri, Script.Duployan, Script.Grantha, Script.Khojki, Script.Khudawadi, Script.Mahajani, Script.Manichaean,
+        Script.Modi, Script.PahawhHmong, Script.PsalterPahlavi, Script.Siddham, Script.Tirhuta, Script.Ahom, Script.Multani,
+        Script.Adlam, Script.Bhaiksuki, Script.Marchen, Script.Newa, Script.MasaramGondi, Script.Soyombo,
+        Script.ZanabazarSquare, Script.Dogra, Script.GunjalaGondi, Script.HanifiRohingya, Script.Makasar,
+        Script.Medefaidrin, Script.OldSogdian, Script.Sogdian, Script.Elymaic, Script.Nandinagari,
+        Script.NyiakengPuachueHmong, Script.Wancho, Script.Chorasmian, Script.DivesAkuru, Script.KhitanSmallScript,
+        Script.Yezidi, Script.CyproMinoan, Script.OldUyghur, Script.Tangsa, Script.Toto, Script.Vithkuqi, Script.Kawi,
+        Script.NagMundari, Script.Garay, Script.GurungKhema, Script.KiratRai, Script.OlOnal, Script.Sunuwar, Script.Todhri,
+        Script.TuluTigalari, Script.BeriaErfe, Script.Sidetic, Script.TaiYo, Script.TolongSiki, Script.Jurchen,
+        Script.ProtoCuneiform, Script.Seal,
+    ];
 }
 
 /// <summary>The shaper of scripts that need nothing beyond the common features: Latin, Greek, Cyrillic, Han and most others.</summary>
@@ -100,4 +147,46 @@ internal sealed class DefaultShaper : ScriptShaper
     private DefaultShaper()
     {
     }
+}
+
+/// <summary>
+/// The shaper that replaces a script's own when <c>morx</c> substitutes (HarfBuzz's <c>_hb_ot_shaper_dumber</c>): the
+/// font's state machines do the script's work, so nothing is added, and marks are neither zeroed nor placed by
+/// fallback.
+/// </summary>
+internal sealed class DumberShaper : ScriptShaper
+{
+    public static readonly DumberShaper Instance = new();
+
+    private DumberShaper()
+    {
+    }
+
+    public override ZeroWidthMarks ZeroWidthMarks => ZeroWidthMarks.None;
+
+    public override bool FallbackPosition => false;
+}
+
+/// <summary>
+/// A script whose own shaper isn't ported yet: it shapes as the default shaper does, but answers as HarfBuzz's
+/// shaper for the script does where the planner and positioning ask (whether marks are zeroed and when, whether
+/// marks and kerning fall back), and as a shaper other than the default where <c>morx</c> replaces it.
+/// </summary>
+internal sealed class UnportedShaper : ScriptShaper
+{
+    public static readonly UnportedShaper Indic = new(ZeroWidthMarks.None);
+    public static readonly UnportedShaper Khmer = new(ZeroWidthMarks.None);
+    public static readonly UnportedShaper Myanmar = new(ZeroWidthMarks.ByGdefEarly);
+    public static readonly UnportedShaper Thai = new(ZeroWidthMarks.ByGdefLate);
+    public static readonly UnportedShaper Use = new(ZeroWidthMarks.ByGdefEarly);
+
+    private UnportedShaper(ZeroWidthMarks zeroWidthMarks)
+    {
+        ZeroWidthMarks = zeroWidthMarks;
+    }
+
+    public override ZeroWidthMarks ZeroWidthMarks { get; }
+
+    /// <summary>None of these scripts' shapers falls back to placing marks or to the legacy kern table.</summary>
+    public override bool FallbackPosition => false;
 }
