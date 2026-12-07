@@ -17,19 +17,20 @@ public enum FillRule : byte
 
 /// <summary>
 /// An immutable vector path made of lines and quadratic/cubic Bézier curves. Build one with <see cref="PathBuilder"/>.
-/// Paths are reference types with identity so renderers can cache their rasterized masks.
+/// Paths are reference types with identity so renderers can cache their rasterized masks. Fully immutable
+/// (bounds are computed up front), so they are safe to read from a render thread.
 /// </summary>
 public sealed class Path
 {
     private readonly PathVerb[] _verbs;
     private readonly Point[] _points;
-    private Rect? _bounds;
 
     internal Path(PathVerb[] verbs, Point[] points, FillRule fillRule)
     {
         _verbs = verbs;
         _points = points;
         FillRule = fillRule;
+        Bounds = ComputeBounds(points);
     }
 
     public FillRule FillRule { get; }
@@ -38,13 +39,13 @@ public sealed class Path
     public bool IsEmpty => _verbs.Length == 0;
 
     /// <summary>Conservative bounds (includes control points).</summary>
-    public Rect Bounds => _bounds ??= ComputeBounds();
+    public Rect Bounds { get; }
 
-    private Rect ComputeBounds()
+    private static Rect ComputeBounds(Point[] points)
     {
-        if (_points.Length == 0) return Rect.Empty;
+        if (points.Length == 0) return Rect.Empty;
         float l = float.MaxValue, t = float.MaxValue, r = float.MinValue, b = float.MinValue;
-        foreach (var p in _points)
+        foreach (var p in points)
         {
             l = MathF.Min(l, p.X);
             t = MathF.Min(t, p.Y);
