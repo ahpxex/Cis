@@ -13,6 +13,8 @@ Each case group is written as a header line:
     @ <font> script=<ISO 15924> direction=<ltr|rtl> language=<OpenType tag or -> features=<list or -> \
       variations=<list or -> bot=<0|1> eot=<0|1> before=<escaped> after=<escaped> [drop=<tags>]
 
+(before and after escape spaces as well).
+
 followed by one line per text: the text (UTF-16 code units outside printable ASCII, and # and @, which start comment and
 header lines, escaped as \\uXXXX; a backslash as \\\\), a tab, and the glyphs as `gid,cluster,x_advance,x_offset,y_offset,flags` separated by spaces. Features are
 `tag=value` or `tag=value@start:end` (UTF-16 offsets). `drop` lists tables removed from the font, here and in the
@@ -82,6 +84,31 @@ HANGUL_TEXT = [
     "\uAC00\uAC01 \uD55C\uAD6D\uC5B4", "\u1100\u1161 \u1100\u1161\u11A8 \u1100\u1161\u11C2", "\uAC00\u11A8 \uAC00\u11C3 \uAC01\u11A8",
     "\u1113\u1176\u11C3 \u1100\u1176 \uA960\u1161 \u1100\uD7B0\uD7CB", "\uB098 \uB098\u11A8 \u1102\u1161",
     "\uAC00\u302E \u1100\u1161\u302F \u302E \uAC00\u302E\u302F", "\u3131\u314F \u1100 \u1161 \u11A8", "\u115F\u1160 \u1100\u1160",
+]
+
+# Arabic: joining across words, transparent marks and joiners; lam-alef and the other ligatures; marks in the order
+# UAX #53 gives modifier marks; shadda with a vowel and the three-component ligatures fallback shaping makes; tatweel,
+# digits, the signs that span numbers, Persian and Urdu letters, and Latin among it all.
+ARABIC_TEXT = [
+    "\u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \u0627\u0644\u0631\u062D\u0645\u0646 \u0627\u0644\u0631\u062D\u064A\u0645",
+    "\u0644\u0627 \u0644\u0623 \u0644\u0625 \u0644\u0622 \u0628\u0644\u0627 \u0644\u0627\u0645",
+    "\u0628\u200D \u200D\u0628 \u0628\u200C\u0628 \u0644\u200D\u0627 \u0644\u200C\u0627 \u0628\u034F\u0628",
+    "\u0628\u0651\u064E \u0627\u0654\u064E \u0627\u064F\u0654 \u0628\u0650\u0655 \u0647\u0670 \u0628\u06E8\u0651\u0654",
+    "\u0628\u0651\u064C \u0628\u0651\u064E \u0628\u0651\u064F \u0628\u0651\u0650 \u0628\u064E\u0651 \u0628\u0651\u064B",
+    "\u0644\u0645\u062D \u0644\u0645\u062D\u0628 \u0628\u0644\u0645\u062D \u0644\u0644\u0647 \u0628\u0645 \u0628\u0645\u0628 \u062A\u0645\u0631",
+    "\u0628\u0640\u0628 \u0640\u0628\u0640 \u0661\u0662\u0663 123 \u0600\u0661\u0662 \u0601\u0661\u0662\u0663\u0664",
+    "\u067E\u0686\u0698\u06AF \u06CC\u06A9\u06C1 \u06D2\u06BA \u06F4\u06F5",
+    "\u0628\u0631 \u0628\u0631\u064E \u0646\u0646 \u0628\u0645\u0628 \u0644\u0622 \u06F4",
+    "abc \u0628\u0627\u0628 def", "\u0628", "\u0627", "\u0621", "\u0628\u0628", "\u064E\u0628", "\u0628 \u0627\u0654\u0655",
+]
+
+# Syriac: alaph after the letters that choose its fin2, fin3 and med2 forms, dalath and rish, the abbreviation mark
+# that stch stretches over a word, and vowels.
+SYRIAC_TEXT = [
+    "\u0710 \u0712\u0710 \u0715\u0710 \u072A\u0710 \u0718\u0710 \u0712\u0710\u0712 \u0715\u0710\u0712",
+    "\u0722\u0718\u0717\u072A\u0710 \u0710\u0720\u0717\u0710 \u0712\u072B\u0721\u0710",
+    "\u070F\u0712\u0713\u0714 \u070F\u0729\u0710 \u0712\u070F\u0712\u0712\u0712\u0712",
+    "\u0712\u0730\u0710\u0733 \u0715\u0732\u072A\u0741 \u0710\u0308 \u0712\u0640\u0712",
 ]
 
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
@@ -163,9 +190,46 @@ def _cases():
     cases.append(dict(font=korean, script="Hang", features="-ljmo,calt", texts=HANGUL_TEXT))
     cases.append(dict(font=korean, script="Hang", drop=["GSUB"], texts=HANGUL_TEXT))
     cases.append(dict(font=korean, script="Hang", language="KOR", texts=HANGUL_TEXT))
+    arabic = "NotoSansArabic-Subset.ttf"
+    syriac = "NotoSansSyriac-Subset.ttf"
+    for drop in (None, ["GSUB"], ["GSUB", "GDEF"], ["GSUB", "GPOS", "GDEF"], ["GPOS"]):
+        case = dict(font=arabic, script="Arab", direction="rtl", texts=ARABIC_TEXT)
+        if drop:
+            case["drop"] = drop
+        cases.append(case)
+    cases.append(dict(font=arabic, script="Arab", direction="ltr", texts=ARABIC_TEXT))
+    cases.append(dict(font=arabic, script="Arab", direction="rtl", bot=True, eot=True, texts=ARABIC_TEXT))
+    for before, after in (("\u0628", "\u0628"), ("\u0628\u064E", "\u064E\u0627"), ("\u0627", " "), ("\u200D", "\u200D")):
+        for drop in (None, ["GSUB"]):
+            case = dict(font=arabic, script="Arab", direction="rtl", before=before, after=after,
+                        texts=["\u0628", "\u0644", "\u0627", "\u0628\u0628", "\u064E", "\u0640"])
+            if drop:
+                case["drop"] = drop
+            cases.append(case)
+    for features in ["-rlig", "-liga", "-init,-medi", "-fina", "dlig", "-ccmp", "rlig[0:3]=0", "-isol,-fina,-medi,-init"]:
+        cases.append(dict(font=arabic, script="Arab", direction="rtl", features=features, texts=ARABIC_TEXT))
+        cases.append(dict(font=arabic, script="Arab", direction="rtl", features=features, drop=["GSUB"], texts=ARABIC_TEXT))
+    for language in ("URD", "FAR", "SND"):
+        cases.append(dict(font=arabic, script="Arab", direction="rtl", language=language, texts=ARABIC_TEXT))
+    for font in (SYNTHETIC_ARABIC, marks):
+        for language in (None, "URD"):
+            cases.append(dict(font=font, script="Arab", direction="rtl", language=language, texts=ARABIC_TEXT))
+    cases.append(dict(font=SYNTHETIC_ARABIC, script="Arab", direction="ltr", texts=ARABIC_TEXT[6:7]))
+    cases.append(dict(font=SYNTHETIC_ARABIC, script="Arab", direction="rtl", drop=["GPOS"], texts=ARABIC_TEXT))
+    for drop in (None, ["GSUB"], ["GPOS", "GDEF"]):
+        case = dict(font=syriac, script="Syrc", direction="rtl", texts=SYRIAC_TEXT)
+        if drop:
+            case["drop"] = drop
+        cases.append(case)
+    cases.append(dict(font=syriac, script="Syrc", direction="rtl", features="-stch", texts=SYRIAC_TEXT))
+    cases.append(dict(font=syriac, script="Syrc", direction="ltr", texts=SYRIAC_TEXT))
+    cases.append(dict(font=syriac, script="Arab", direction="rtl", texts=SYRIAC_TEXT))
+    cases.append(dict(font=marks, script="Syrc", direction="rtl", texts=SYRIAC_TEXT))
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     cases.extend(_random_cases([hebrew, korean], seed=20261210))
+    cases.extend(_random_cases([arabic, syriac, SYNTHETIC_ARABIC], seed=20261211))
+    cases.extend(dict(c, drop=["GSUB"]) for c in _random_cases([arabic], seed=20261212))
     return cases
 
 
@@ -176,6 +240,9 @@ def _random_cases(fonts, seed=20261208):
     rng = random.Random(seed)
     extras = [0x0300, 0x0301, 0x0302, 0x0303, 0x0308, 0x030A, 0x0327, 0x0328, 0x0331, 0x200C, 0x200D, 0x200B,
               0x00AD, 0x2003, 0x2009, 0x2044, 0xFE0F, 0x034F, 0x2060, 0x0020]
+    if any(f in fonts for f in ("NotoSansArabic-Subset.ttf", "NotoSansSyriac-Subset.ttf")):
+        # Arabic marks, among them the modifier marks UAX #53 reorders, and tatweel.
+        extras += [0x064B, 0x064E, 0x0650, 0x0651, 0x0652, 0x0654, 0x0655, 0x0670, 0x06DC, 0x06E3, 0x0640, 0x0640]
     cases = []
     for font in fonts:
         cmap = sorted(TTFont(os.path.join(FONTS, font)).getBestCmap())
@@ -187,7 +254,8 @@ def _random_cases(fonts, seed=20261208):
                 chars = [rng.choice(pool) if rng.random() < 0.8 else rng.choice(extras) for _ in range(length)]
                 texts.append("".join(chr(c) for c in chars))
             script = "Hani" if "CJK" in font else "Zyyy" if "Emoji" in font else "Latn"
-            script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang"}.get(font, script)
+            script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang", "NotoSansArabic-Subset.ttf": "Arab",
+                      "NotoSansSyriac-Subset.ttf": "Syrc", SYNTHETIC_ARABIC: "Arab"}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases
@@ -307,24 +375,33 @@ def header(case, font_name, text):
         _features_for(case.get("features", ""), text),
         ",".join("%s=%g" % kv for kv in sorted(variations.items())) or "-",
         1 if case.get("bot") else 0, 1 if case.get("eot") else 0,
-        escape(case.get("before", "")) or "-", escape(case.get("after", "")) or "-") + (
+        _escape_field(case.get("before", "")), _escape_field(case.get("after", ""))) + (
         " drop=" + ",".join(case["drop"]) if case.get("drop") else "")
 
 
+def _escape_field(text):
+    """Context text for a header field, which a space would end: escaped as text is, and spaces too; - when empty."""
+    return escape(text).replace(" ", "\\u0020") or "-"
+
+
 SYNTHETIC = "NotoSans-Synthetic.ttf"
-def build_synthetic_font():
-    """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC."""
+SYNTHETIC_ARABIC = "NotoSansArabic-Synthetic.ttf"
+def build_synthetic_fonts():
+    """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
+    synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
 
-    font = TTFont(os.path.join(FONTS, "NotoSans-Subset.ttf"), recalcTimestamp=False)
-    # Write context positioning without backtrack or lookahead as GPOS 7, not as chained GPOS 8.
-    font.cfg["fontTools.otlLib.builder:WRITE_GPOS7"] = True
-    for tag in ("GSUB", "GPOS", "GDEF"):
-        if tag in font:
-            del font[tag]
-    addOpenTypeFeatures(font, os.path.join(HERE, "synthetic.fea"), tables=["GSUB", "GPOS", "GDEF"])
-    font.save(os.path.join(FONTS, SYNTHETIC))
+    for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
+                                        ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC)):
+        font = TTFont(os.path.join(FONTS, source), recalcTimestamp=False)
+        # Write context positioning without backtrack or lookahead as GPOS 7, not as chained GPOS 8.
+        font.cfg["fontTools.otlLib.builder:WRITE_GPOS7"] = True
+        for tag in tables:
+            if tag in font:
+                del font[tag]
+        addOpenTypeFeatures(font, os.path.join(HERE, fea), tables=list(tables))
+        font.save(os.path.join(FONTS, target))
 
 
 def without_tables(font_path, drop, out_path):
@@ -391,7 +468,7 @@ def main():
             cases = json.load(f)
         write(cases, "/", sys.argv[2])
         return
-    build_synthetic_font()
+    build_synthetic_fonts()
     write(_cases(), FONTS, os.path.join(HERE, "shaping-reference.txt.gz"))
 
 

@@ -73,11 +73,17 @@ internal abstract class ScriptShaper
     /// Scripts whose shapers aren't ported yet (Indic, the Universal Shaping Engine's, Khmer, Myanmar, Thai and Lao)
     /// use the default shaper.
     /// </summary>
+    /// <remarks>
+    /// Arabic always gets its shaper, for its fallback forms; Syriac only when GSUB has a script for it other than DFLT.
+    /// Text is laid out horizontally only; vertical Arabic and Syriac would take the default shaper.
+    /// </remarks>
     public static ScriptShaper For(Script script, TextDirection direction, uint substitutionScript)
     {
-        _ = (direction, substitutionScript);
+        _ = direction;
         return script switch
         {
+            Script.Arabic => ArabicShaper.Instance,
+            Script.Syriac when substitutionScript != ScriptTags.DefaultScript => ArabicShaper.Instance,
             Script.Hangul => HangulShaper.Instance,
             Script.Hebrew => HebrewShaper.Instance,
             _ => DefaultShaper.Instance,

@@ -29,6 +29,8 @@ namespace Cis.Testing;
 /// <item><c>NotoSansKR-Subset.ttf</c>: Noto Sans KR; modern and some old jamo, a few precomposed syllables, tone marks.</item>
 /// <item><c>NotoSans-Synthetic.ttf</c>: <c>NotoSans-Subset.ttf</c> with its layout tables replaced by ones compiled from
 /// <c>tests/Cis.Text.Tests/Shaping/synthetic.fea</c> (by <c>make_shaping_reference.py</c>).</item>
+/// <item><c>NotoSansArabic-Synthetic.ttf</c>: <c>NotoSansArabic-Subset.ttf</c> with its GSUB replaced by one compiled from
+/// <c>synthetic-arabic.fea</c>, which checks the order of the Arabic shaper's stages.</item>
 /// </list>
 /// </remarks>
 public static class TestFonts

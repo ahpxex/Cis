@@ -323,10 +323,12 @@ internal sealed class ShapePlanBuilder
     private readonly int[] _currentStage = new int[2];
     private readonly int[] _scriptIndex = new int[2];
     private readonly int[] _languageIndex = new int[2];
+    private readonly FontLayout _layout;
 
     public ShapePlanBuilder(FontLayout layout, ShapePlanKey key)
     {
         Key = key;
+        _layout = layout;
         for (var table = 0; table < 2; table++)
         {
             var t = layout.Table(table);
@@ -363,6 +365,24 @@ internal sealed class ShapePlanBuilder
 
     /// <summary>Turns a feature off, whatever added it.</summary>
     public void DisableFeature(string tag) => AddFeature(Tags.Make(tag), FeatureFlags.Global, 0);
+
+    /// <summary>
+    /// Whether the chosen language system of GSUB or GPOS offers <paramref name="tag"/> (HarfBuzz's
+    /// <c>hb_ot_map_builder_t::has_feature</c>); the required feature doesn't count.
+    /// </summary>
+    public bool HasFeature(uint tag)
+    {
+        for (var table = 0; table < 2; table++)
+        {
+            var t = _layout.Table(table);
+            if (t is null || _scriptIndex[table] == LayoutTable.NotFound) continue;
+            foreach (var index in t.Language(_scriptIndex[table], _languageIndex[table]).Features)
+            {
+                if (index < t.FeatureCount && t.FeatureTag(index) == tag) return true;
+            }
+        }
+        return false;
+    }
 
     /// <summary>Ends the current GSUB stage, running <paramref name="pause"/> after it.</summary>
     public void AddSubstitutionPause(PauseFunction? pause) => AddPause(0, pause);

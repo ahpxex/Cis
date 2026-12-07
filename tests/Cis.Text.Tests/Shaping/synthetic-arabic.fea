@@ -1,0 +1,47 @@
+# GSUB for NotoSansArabic-Synthetic.ttf: Noto Sans Arabic's glyphs (NotoSansArabic-Subset.ttf, keeping its GPOS and
+# GDEF) with these lookups in place of its own, compiled by make_shaping_reference.py with fontTools' feaLib.
+#
+# The Arabic shaper applies its features in stages, in the specification's order. Here each feature that runs later
+# comes earlier in the lookup list, and each depends on what an earlier stage made, so a stage boundary in the wrong
+# place gives other glyphs: lookups of one stage apply in lookup-list order.
+
+languagesystem DFLT dflt;
+languagesystem arab dflt;
+languagesystem arab URD;
+
+# Last: liga ligates the medial beh calt makes; with rclt present (language URD) calt shares the stage of liga, which
+# then runs first and finds nothing.
+lookup FATHA_TO_KASRA { sub uni064E by uni0650; } FATHA_TO_KASRA;
+feature mset { sub uniFC6A uni064E' lookup FATHA_TO_KASRA; } mset;
+feature clig { sub uniFEE7 uniFEE6 by uniFC8F; } clig;
+feature liga { sub uniFE92 uniFEAE by uniFC6A; } liga;
+feature rclt {
+    script arab;
+    language URD exclude_dflt;
+    sub uni06F4 by uni0664;
+} rclt;
+feature calt { sub uniFE91' uniFEAE by uniFE92; } calt;
+
+# rlig ligates lam and alef in their joining forms.
+feature rlig { sub uniFEDF uniFE8E by uniFEFB; } rlig;
+
+# The forms, init first: its rule for beh before medial meem needs medi to have run.
+feature init {
+    lookup INIT_BEFORE_MEDIAL_MEEM { sub uni0628' uniFEE4 by uniFC9F; } INIT_BEFORE_MEDIAL_MEEM;
+    sub [uni0628 uni0644 uni0645 uni0647 uni0633 uni0646 uni064A] by [uniFE91 uniFEDF uniFEE3 uniFEEB uniFEB3 uniFEE7 uniFEF3];
+} init;
+feature medi {
+    sub [uni0628 uni0644 uni0645 uni0647 uni0633 uni0646 uni064A] by [uniFE92 uniFEE0 uniFEE4 uniFEEC uniFEB4 uniFEE8 uniFEF4];
+} medi;
+feature fina {
+    sub [uni0628 uni0644 uni0645 uni0647 uni0633 uni0646 uni064A uni0627 uni0631 uni062F] by [uniFE90 uniFEDE uniFEE2 uniFEEA uniFEB2 uniFEE6 uniFEF2 uniFE8E uniFEAE uniFEAA];
+} fina;
+# The isolated forms are the nominal glyphs in this font, so isol picks look-alikes that show it applied.
+feature isol { sub [uni0628 uni0644 uni0647] by [uni066E uni06B5 uni06D5]; } isol;
+
+# ccmp, before the forms: alef with madda becomes alef and madda, which then joins as alef.
+feature ccmp { sub uni0622 by uni0627 uni0653; } ccmp;
+
+# stch, first: the sign of the year becomes tiles, fixed (the first and last) and repeating (the middle), which
+# stretch over the digits after it.
+feature stch { sub uni0601 by uni0600 uni0640 uni0601; } stch;

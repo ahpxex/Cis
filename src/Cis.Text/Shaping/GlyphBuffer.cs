@@ -884,6 +884,16 @@ internal sealed class GlyphBuffer
 
     private bool EnsureOutput(int size) => EnsureCapacity(size);
 
+    /// <summary>
+    /// Sets the number of glyphs after the caller wrote them into <see cref="Info"/> and <see cref="Positions"/> directly,
+    /// within the room <see cref="EnsureCapacity"/> made.
+    /// </summary>
+    public void SetLength(int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)length, (uint)_info.Length, nameof(length));
+        Length = length;
+    }
+
     /// <summary>Grows all three arrays to hold <paramref name="size"/> glyphs, within <see cref="MaxLength"/>.</summary>
     public bool EnsureCapacity(int size)
     {
@@ -917,4 +927,6 @@ internal enum ScratchFlags
     HasFractionSlash = 1 << 6,
     HasVariationSelectorFallback = 1 << 7,
     HasBrokenSyllable = 1 << 8,
+    /// <summary>The Arabic shaper recorded glyphs that <c>stch</c> stretches.</summary>
+    ArabicHasStretch = 1 << 9,
 }

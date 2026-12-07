@@ -34,7 +34,7 @@ public sealed class FuzzTests
 
     /// <summary>The fonts with the most layout: every lookup type (the synthetic font) and the script fonts.</summary>
     private static readonly string[] s_layoutFonts =
-        ["NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansHebrew-Subset.ttf", "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf"];
+        ["NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf", "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf"];
 
     /// <summary>
     /// The real test fonts, and synthetic ones for tables they barely use: the Noto emoji subset has COLR layers,
@@ -94,6 +94,27 @@ public sealed class FuzzTests
             if (Run(mutant, font, seed, description, shapeOnly: true)) loaded++;
         }
         Assert.True(loaded >= iterations / 2, $"Only {loaded} of {iterations} mutants of {font} loaded; few reach shaping.");
+    }
+
+    /// <summary>
+    /// An Arabic font without GSUB, whose forms and ligatures shaping makes from the presentation forms in its cmap:
+    /// mutated in the tables that fallback reads.
+    /// </summary>
+    [Theory]
+    [InlineData("NotoSansArabic-Subset.ttf")]
+    public void Mutated_fonts_without_GSUB_fail_only_with_InvalidFontException(string font)
+    {
+        var original = ShapingReferenceTests.WithoutTables(File.ReadAllBytes(PathOf(font)), ["GSUB"]);
+        var iterations = int.TryParse(Environment.GetEnvironmentVariable("CIS_FUZZ_ITERATIONS"), CultureInfo.InvariantCulture, out var n) ? n : DefaultIterations;
+        var fontSeed = StableHash(font) ^ 0x3C3C3C3;
+        var loaded = 0;
+        for (var i = 0; i < iterations; i++)
+        {
+            var seed = fontSeed + i;
+            var (mutant, description) = Mutator.Mutate(original, seed, ["cmap", "GDEF", "GPOS"]);
+            if (Run(mutant, font, seed, description, shapeOnly: true)) loaded++;
+        }
+        Assert.True(loaded >= iterations / 2, $"Only {loaded} of {iterations} mutants of {font} without GSUB loaded; few reach shaping.");
     }
 
     [Theory]
@@ -227,8 +248,9 @@ public sealed class FuzzTests
         ("abcdefghijklmnopqrstuvwxyz Wave AVATAR eat bet nmnmuvw", Script.Latin, TextDirection.LeftToRight),
         ("a\u0301\u0300 e\u0303\u0323 \u1EC7 \u00E9 \u0301 1/2 \u2003 \u200D\u200C", Script.Latin, TextDirection.RightToLeft),
         ("\u0645\u0631\u062D\u0628\u0627 \u0644\u0627 \u0628\u0651\u064E \u0640\u0640 \u0661\u0662", Script.Arabic, TextDirection.RightToLeft),
+        ("\u0628\u0644\u0622 \u0628\u0651\u064C \u0644\u0645\u062D\u0628 \u0627\u064F\u0654\u0655 \u0601\u0661\u0662\u0663 \u0628\u200D\u0627\u0628\u0631", Script.Arabic, TextDirection.RightToLeft),
         ("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD \uFB2A", Script.Hebrew, TextDirection.RightToLeft),
-        ("\u0710\u0712\u0713\u0718 \u0715\u0308", Script.Syriac, TextDirection.RightToLeft),
+        ("\u0710\u0712\u0713\u0718 \u0715\u0308 \u070F\u0712\u0710\u072A\u0710", Script.Syriac, TextDirection.RightToLeft),
         ("\u1100\u1161\u11A8 \u1100\u1161 \uAC00\u302E \u3131", Script.Hangul, TextDirection.LeftToRight),
         ("\u6C49\u5B57 \u300C\u300D ABC \uD83D\uDE00\uD83D\uDC4D\uD83C\uDFFD", Script.Han, TextDirection.LeftToRight),
     ];
