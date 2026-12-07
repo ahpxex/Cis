@@ -37,6 +37,9 @@ public sealed class TextLayout
     /// <summary>How far past the width a line may run and still fit, for rounding in sums of advances.</summary>
     private const float Tolerance = 1e-3f;
 
+    /// <summary>How much of an item a line starting where breaking isn't safe shapes again at first.</summary>
+    private const int HeadChunk = 32;
+
     private const byte ClusterStart = 1;
     private const byte UnsafeToBreak = 2;
 
@@ -261,6 +264,12 @@ public sealed class TextLayout
     /// <summary>Whether every run is shaped again rather than cut from its item's glyphs (to test that cutting is sound).</summary>
     internal bool ReshapeEveryRun { get; set; }
 
+    /// <summary>How many UTF-16 units have been shaped (to test that the work done is in proportion to the text).</summary>
+    internal long ShapedUnits { get; private set; }
+
+    /// <summary>How many advances have been read in breaking lines (to test that the work done is in proportion to the text).</summary>
+    internal long MeasuredUnits { get; private set; }
+
     private void Update()
     {
         if (!_shaped)
@@ -422,9 +431,15 @@ public sealed class TextLayout
     /// <summary>The index of the style the text at <paramref name="offset"/> is in.</summary>
     private int StyleAt(int offset)
     {
-        var style = 0;
-        while (style + 1 < _styleCount && _styles[style + 1].Start <= offset) style++;
-        return style;
+        var low = 0;
+        var high = _styleCount - 1;
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (_styles[middle].Start <= offset) low = middle;
+            else high = middle - 1;
+        }
+        return low;
     }
 
     /// <summary>Eight spaces of the typeface; 0 without one.</summary>
@@ -466,6 +481,7 @@ public sealed class TextLayout
     {
         var text = _text.AsSpan(paragraph.Start, paragraph.End - paragraph.Start);
         var shaper = context.Shaper;
+        ShapedUnits += end - start;
         shaper.Shape(item.Typeface!, text, start - paragraph.Start, end - start, item.Script,
             rightToLeft ? TextDirection.RightToLeft : TextDirection.LeftToRight, item.Style.OpenTypeLanguage, default,
             beginningOfText: start == paragraph.Start, endOfText: end == paragraph.ContentEnd, pointSize: item.Style.Size);
@@ -529,8 +545,10 @@ public sealed class TextLayout
     /// </summary>
     private int FindLineEnd(LayoutContext context, in Paragraph paragraph, int start)
     {
-        // A line starting where breaking isn't safe starts with its item's text shaped again from there.
-        if (!IsSafe(start)) Reshape(context, start, _items[_unitItems[start]].End);
+        // A line starting where breaking isn't safe starts with its item's text shaped again from there: in chunks that
+        // double, as far as the line reaches, so that a long run with nowhere safe to break costs its lines' lengths.
+        var headLimit = IsSafe(start) ? start : _items[_unitItems[start]].End;
+        var headEnd = start;
 
         var limit = paragraph.ContentEnd;
         var end = -1;
@@ -538,17 +556,22 @@ public sealed class TextLayout
         var visible = 0f;
         for (var e = start + 1; e <= limit; e++)
         {
+            if (e - 1 >= headEnd && headEnd < headLimit)
+            {
+                headEnd = Math.Min(headLimit, start + Math.Max(HeadChunk, 2 * (headEnd - start)));
+                Reshape(context, start, headEnd);
+            }
             x += Advance(e - 1, x);
             if (!IsHanging(e - 1)) visible = x;
-            if (e < limit && _breaks[e] == LineBreakOpportunity.None) continue;
-            if (visible <= _maxWidth + Tolerance)
+            // Advances aren't negative: once past the width, no opportunity further on fits.
+            if (visible > _maxWidth + Tolerance)
             {
-                end = e;
-                if (e < limit && _breaks[e] == LineBreakOpportunity.Mandatory) break;
-                continue;
+                if (end < 0) end = BreakWithinWord(start, limit);
+                break;
             }
-            if (end < 0) end = BreakWithinWord(start, e);
-            break;
+            if (e < limit && _breaks[e] == LineBreakOpportunity.None) continue;
+            end = e;
+            if (e < limit && _breaks[e] == LineBreakOpportunity.Mandatory) break;
         }
 
         // Where breaking at the end isn't safe, the line's last item is shaped again up to it, which may make it too
@@ -570,6 +593,8 @@ public sealed class TextLayout
             _advances.AsSpan(fragment, end - fragment).CopyTo(_work.AsSpan(fragment));
             end = earlier;
         }
+        // The text after the line has its item's advances again, for the next line.
+        if (headEnd > end) _advances.AsSpan(end, headEnd - end).CopyTo(_work.AsSpan(end));
         return end;
     }
 
@@ -591,8 +616,8 @@ public sealed class TextLayout
     }
 
     /// <summary>
-    /// The end of the last grapheme cluster from <paramref name="start"/> that fits before <paramref name="limit"/>, or
-    /// of the first.
+    /// The end of the last grapheme cluster from <paramref name="start"/> that fits (at least the first), up to
+    /// <paramref name="limit"/>, the end of the paragraph's text.
     /// </summary>
     private int BreakWithinWord(int start, int limit)
     {
@@ -629,8 +654,11 @@ public sealed class TextLayout
     }
 
     /// <summary>The advance of the cluster starting at <paramref name="unit"/> (0 inside a cluster), a tab's from <paramref name="x"/>.</summary>
-    private float Advance(int unit, float x) =>
-        _items[_unitItems[unit]].Kind == ItemKind.Tab ? TabAdvance(_items[_unitItems[unit]].TabInterval, x) : _work[unit];
+    private float Advance(int unit, float x)
+    {
+        MeasuredUnits++;
+        return _items[_unitItems[unit]].Kind == ItemKind.Tab ? TabAdvance(_items[_unitItems[unit]].TabInterval, x) : _work[unit];
+    }
 
     /// <summary>To the next tab stop after <paramref name="x"/>, or the one after it if that is less than half a space away.</summary>
     internal static float TabAdvance(float interval, float x)

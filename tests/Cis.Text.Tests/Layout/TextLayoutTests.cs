@@ -444,6 +444,25 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void Long_runs_with_nowhere_to_break_take_work_in_proportion()
+    {
+        // A token with no break opportunity, a kerned one and a joined Arabic word with nowhere safe to break, broken
+        // into thousands of lines at two widths: each line costs its own length, not the rest of the text's. (Shaping
+        // what was left of the word at each line, or reading on to the next opportunity, costs thousands of times the
+        // text.)
+        foreach (var piece in (ReadOnlySpan<string>)["a", "AV", "\u0628\u0633\u0645"])
+        {
+            var text = string.Concat(Enumerable.Repeat(piece, 60_000 / piece.Length));
+            var layout = Layout(text, 40);
+            Assert.True(layout.Lines.Length > 1000);
+            layout.MaxWidth = 90;
+            foreach (var line in layout.Lines) Assert.InRange(line.Width, 0, 90 + Tolerance);
+            Assert.InRange(layout.ShapedUnits, text.Length, 20L * text.Length);
+            Assert.InRange(layout.MeasuredUnits, 1, 20L * text.Length);
+        }
+    }
+
+    [Fact]
     public void Laying_out_again_allocates_nothing()
     {
         var text = "Mixed 汉字排版 and \u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \U0001F600\U0001F44D\U0001F3FD!\tabc \u05D0\u05D1\u05D2 supercalifragilistic\nAVATAR office";
