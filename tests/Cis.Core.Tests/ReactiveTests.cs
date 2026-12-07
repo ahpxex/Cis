@@ -175,6 +175,55 @@ public class ReactiveTests
     }
 
     [Fact]
+    public void An_effect_disposed_by_another_in_the_same_flush_does_not_run()
+    {
+        var s = new Signal<int>(0);
+        var secondRuns = 0;
+        Effect? second = null;
+        using var first = new Effect(() =>
+        {
+            if (s.Value == 1) second!.Dispose();
+        });
+        second = new Effect(() =>
+        {
+            _ = s.Value;
+            secondRuns++;
+        });
+        s.Value = 1;
+        Assert.Equal(1, secondRuns);
+        Assert.True(second.IsDisposed);
+        s.Value = 2;
+        Assert.Equal(1, secondRuns);
+    }
+
+    [Fact]
+    public void Writes_during_evaluation_and_nested_notification_settle_every_chain()
+    {
+        var a = new Signal<int>(0);
+        var b = new Signal<int>(0);
+        using var doubled = new Computed<int>(() => a.Value * 2);
+        using var quadrupled = new Computed<int>(() => doubled.Value * 2);
+        // A computed that writes another signal while it evaluates, which notifies a second chain mid-pull.
+        using var mirrored = new Computed<int>(() =>
+        {
+            var value = quadrupled.Value;
+            b.Value = value + 1;
+            return value;
+        });
+        using var fromB = new Computed<int>(() => b.Value * 10);
+        var seen = new List<(int, int)>();
+        using var effect = new Effect(() => seen.Add((mirrored.Value, fromB.Value)));
+        using var writer = new Effect(() =>
+        {
+            // An effect writing during a flush notifies the chains again before the flush ends.
+            if (a.Value == 1) a.Value = 2;
+        });
+        a.Value = 1;
+        Assert.Equal((8, 90), seen[^1]);
+        Assert.Equal((8, 9), (mirrored.Peek(), b.Peek()));
+    }
+
+    [Fact]
     public void Access_from_another_thread_is_rejected()
     {
         var s = new Signal<int>(0);

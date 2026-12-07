@@ -22,11 +22,23 @@ public abstract class SourceNode
         foreach (var o in snapshot) o.MarkStale(state);
     }
 
-    /// <summary>Forces direct observers to Dirty after this node's value changed during a pull.</summary>
+    /// <summary>
+    /// Makes the direct observers waiting to check their sources (<see cref="NodeState.Check"/>) re-run, after this
+    /// node's value changed during a pull.
+    /// </summary>
+    /// <remarks>
+    /// A clean observer stays clean: this node told it to check when it went stale, so a clean one has run since, and
+    /// read the new value (reading a computed brings it up to date first). The observer reading it right now, in the
+    /// middle of its own run, is one; marking it dirty would leave it dirty without being queued, and a stale node
+    /// ignores further notifications, so it would never run again.
+    /// </remarks>
     internal void MarkObserversDirty()
     {
         if (_observers is null) return;
-        foreach (var o in _observers) o.State = NodeState.Dirty;
+        foreach (var o in _observers)
+        {
+            if (o.State == NodeState.Check) o.State = NodeState.Dirty;
+        }
     }
 
     protected internal void VerifyAccess()
