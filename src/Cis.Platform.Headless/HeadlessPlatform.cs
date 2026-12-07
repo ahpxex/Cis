@@ -1,0 +1,123 @@
+namespace Cis.Platform.Headless;
+
+/// <summary>Settings of a <see cref="HeadlessPlatform"/>.</summary>
+public sealed record HeadlessOptions
+{
+    /// <summary>Whether views behave like desktop windows (true) or like a phone's single app screen (false).</summary>
+    public bool SupportsMultipleViews { get; init; } = true;
+
+    /// <summary>Device pixels per logical unit of every new view.</summary>
+    public float Scale { get; init; } = 1;
+
+    /// <summary>
+    /// The size of the screen a single-view platform fills, ignoring <see cref="ViewOptions.Size"/> as mobile
+    /// backends do. Null: views take the size they ask for.
+    /// </summary>
+    public Size? ScreenSize { get; init; }
+
+    /// <summary>Safe-area insets of every new view (a simulated notch or system bars).</summary>
+    public Thickness SafeArea { get; init; }
+
+    /// <summary>The refresh interval reported in <see cref="FrameTiming"/>.</summary>
+    public TimeSpan RefreshInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
+}
+
+/// <summary>
+/// A platform without a display, for tests and tooling. Views are in-memory images drawn by the CPU renderer, and
+/// nothing happens on its own: the caller is the event loop, pumping frames with <see cref="RenderFrames"/>, injecting
+/// input through <see cref="HeadlessView"/>, and moving the clock with <see cref="AdvanceTime"/>.
+/// </summary>
+/// <remarks>
+/// It honors the platform contract the same way a real backend does, so behavior verified here carries over: frames
+/// are produced only when requested and requests coalesce, metric changes request a frame, scenes are double-buffered,
+/// and nothing reaches a handler after its view closed. Everything runs on the calling thread, which plays the UI
+/// thread; rendering happens synchronously after <see cref="IViewHandler.OnFrame"/> returns.
+/// </remarks>
+public sealed class HeadlessPlatform : IPlatform
+{
+    private readonly List<HeadlessView> _views = [];
+    private IApplication? _application;
+
+    public HeadlessPlatform(HeadlessOptions? options = null)
+    {
+        Options = options ?? new HeadlessOptions();
+        if (!(Options.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(options), "Scale must be positive.");
+    }
+
+    public HeadlessOptions Options { get; }
+
+    public bool SupportsMultipleViews => Options.SupportsMultipleViews;
+
+    /// <summary>The open views, in creation order.</summary>
+    public IReadOnlyList<HeadlessView> Views => _views;
+
+    /// <summary>The platform clock, used for frame timing. Starts at zero and moves only through <see cref="AdvanceTime"/>.</summary>
+    public TimeSpan Time { get; private set; }
+
+    /// <summary>Whether the app is in the background (between <see cref="Suspend"/> and <see cref="Resume"/>).</summary>
+    public bool IsSuspended { get; private set; }
+
+    /// <summary>Starts <paramref name="application"/>: the platform is ready, so it receives <see cref="IApplication.OnLaunched"/>.</summary>
+    public void Launch(IApplication application)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        if (_application is not null) throw new InvalidOperationException("The platform has already launched an application.");
+        _application = application;
+        application.OnLaunched(this);
+    }
+
+    public IPlatformView CreateView(ViewOptions options, IViewHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(handler);
+        if (!SupportsMultipleViews && _views.Count > 0)
+            throw new NotSupportedException("This platform shows one view at a time.");
+        var size = !SupportsMultipleViews && Options.ScreenSize is { } screen ? screen : options.Size;
+        var view = new HeadlessView(this, options.Title, handler, new ViewMetrics(size, Options.Scale, Options.SafeArea, default));
+        _views.Add(view);
+        return view;
+    }
+
+    /// <summary>Produces a frame for every open view that requested one; returns how many were produced.</summary>
+    public int RenderFrames()
+    {
+        var produced = 0;
+        // Handlers may open or close views while producing a frame: walk a snapshot. Views opened meanwhile get their
+        // first frame on the next pump; views closed meanwhile produce nothing.
+        foreach (var view in _views.ToArray())
+        {
+            if (view.RenderFrame()) produced++;
+        }
+        return produced;
+    }
+
+    public void AdvanceTime(TimeSpan delta)
+    {
+        if (delta < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(delta), "The clock only moves forward.");
+        Time += delta;
+    }
+
+    /// <summary>Moves the app to the background: frames stop until <see cref="Resume"/>, though requests are kept.</summary>
+    public void Suspend()
+    {
+        var application = Application;
+        if (IsSuspended) return;
+        IsSuspended = true;
+        application.OnSuspended();
+    }
+
+    public void Resume()
+    {
+        var application = Application;
+        if (!IsSuspended) return;
+        IsSuspended = false;
+        application.OnResumed();
+    }
+
+    public void SimulateLowMemory() => Application.OnLowMemory();
+
+    private IApplication Application =>
+        _application ?? throw new InvalidOperationException("Launch an application before driving its lifecycle.");
+
+    internal void Remove(HeadlessView view) => _views.Remove(view);
+}

@@ -20,6 +20,7 @@
     <Project Path="tests/Cis.Core.Tests/Cis.Core.Tests.csproj" />
     <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
     <Project Path="tests/Cis.Interop.ObjC.Tests/Cis.Interop.ObjC.Tests.csproj" />
+    <Project Path="tests/Cis.Platform.Headless.Tests/Cis.Platform.Headless.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Metal.Tests/Cis.Rendering.Metal.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
     <Project Path="tests/Cis.Testing/Cis.Testing.csproj" />

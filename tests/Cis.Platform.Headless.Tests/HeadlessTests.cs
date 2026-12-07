@@ -1,0 +1,256 @@
+using Cis.Graphics;
+
+namespace Cis.Platform.Headless.Tests;
+
+/// <summary>The platform contract, as the headless backend implements it.</summary>
+public class HeadlessTests
+{
+    /// <summary>Records every call and draws a full-view rectangle in <see cref="Fill"/>.</summary>
+    private sealed class RecordingHandler : IViewHandler
+    {
+        private readonly DrawingContext _context = new();
+
+        public List<string> Calls { get; } = [];
+        public List<Scene> Scenes { get; } = [];
+        public List<FrameTiming> Timings { get; } = [];
+        public List<PointerEvent> Pointers { get; } = [];
+        public Color Fill { get; set; } = Colors.Red;
+        public Rect? Damage { get; set; }
+        public bool AllowClose { get; set; } = true;
+        public Action? DuringFrame { get; set; }
+        public HeadlessView? View { get; set; }
+
+        public void OnMetricsChanged(in ViewMetrics metrics) => Calls.Add($"metrics {metrics.Size.Width}x{metrics.Size.Height}@{metrics.Scale}");
+
+        public void OnPointer(in PointerEvent e)
+        {
+            Calls.Add($"pointer {e.Kind}");
+            Pointers.Add(e);
+        }
+
+        public Rect? OnFrame(Scene target, in FrameTiming timing)
+        {
+            Calls.Add("frame");
+            Scenes.Add(target);
+            Timings.Add(timing);
+            DuringFrame?.Invoke();
+            var size = View?.Metrics.Size ?? new Size(1, 1);
+            _context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Fill);
+            _context.FinishScene(target, Colors.White);
+            return Damage;
+        }
+
+        public bool OnCloseRequested()
+        {
+            Calls.Add("close requested");
+            return AllowClose;
+        }
+
+        public void OnClosed() => Calls.Add("closed");
+    }
+
+    private static (HeadlessPlatform Platform, HeadlessView View, RecordingHandler Handler) Open(HeadlessOptions? options = null, Size? size = null)
+    {
+        var platform = new HeadlessPlatform(options);
+        var handler = new RecordingHandler();
+        var view = (HeadlessView)platform.CreateView(new ViewOptions { Title = "test", Size = size ?? new Size(20, 10) }, handler);
+        handler.View = view;
+        return (platform, view, handler);
+    }
+
+    private static (byte B, byte G, byte R, byte A) PixelAt(HeadlessView view, int x, int y)
+    {
+        var i = ((y * view.PixelWidth) + x) * 4;
+        return (view.Pixels[i], view.Pixels[i + 1], view.Pixels[i + 2], view.Pixels[i + 3]);
+    }
+
+    [Fact]
+    public void A_new_view_produces_its_first_frame_without_a_request_and_nothing_more()
+    {
+        var (platform, view, handler) = Open();
+        Assert.Empty(handler.Calls); // the handler is not called while the view is being created
+        Assert.Equal(1, platform.RenderFrames());
+        Assert.Equal(0, platform.RenderFrames());
+        Assert.Equal(["frame"], handler.Calls);
+        Assert.Equal((20, 10), (view.PixelWidth, view.PixelHeight));
+        Assert.Equal(PixelAt(view, 0, 0), PixelAt(view, 19, 9));
+        Assert.Equal(255, PixelAt(view, 5, 5).R);
+    }
+
+    [Fact]
+    public void Frame_requests_coalesce()
+    {
+        var (platform, view, _) = Open();
+        platform.RenderFrames();
+        view.RequestFrame();
+        view.RequestFrame();
+        view.RequestFrame();
+        Assert.Equal(1, platform.RenderFrames());
+        Assert.Equal(0, platform.RenderFrames());
+        Assert.Equal(2, view.FrameCount);
+    }
+
+    [Fact]
+    public void A_frame_requested_while_producing_one_follows_it()
+    {
+        var (platform, view, handler) = Open();
+        var remaining = 3;
+        handler.DuringFrame = () =>
+        {
+            if (--remaining > 0) view.RequestFrame();
+        };
+        while (platform.RenderFrames() > 0) platform.AdvanceTime(platform.Options.RefreshInterval);
+        Assert.Equal(3, view.FrameCount);
+        Assert.Equal([TimeSpan.Zero, platform.Options.RefreshInterval, platform.Options.RefreshInterval * 2], handler.Timings.Select(t => t.TargetTime));
+    }
+
+    [Fact]
+    public void Scenes_alternate_so_none_is_reused_while_it_could_be_in_flight()
+    {
+        var (platform, view, handler) = Open();
+        for (var i = 0; i < 4; i++)
+        {
+            view.RequestFrame();
+            platform.RenderFrames();
+        }
+        Assert.NotSame(handler.Scenes[0], handler.Scenes[1]);
+        Assert.Same(handler.Scenes[0], handler.Scenes[2]);
+        Assert.Same(handler.Scenes[1], handler.Scenes[3]);
+    }
+
+    [Fact]
+    public void Metric_changes_notify_the_handler_and_request_a_frame()
+    {
+        var (platform, view, handler) = Open();
+        platform.RenderFrames();
+        view.Resize(new Size(30, 12));
+        view.Resize(new Size(30, 12)); // unchanged: no call
+        view.SetMetrics(view.Metrics with { Scale = 2 });
+        Assert.Equal(["frame", "metrics 30x12@1", "metrics 30x12@2"], handler.Calls);
+        Assert.True(view.IsFrameRequested);
+        platform.RenderFrames();
+        Assert.Equal((60, 24), (view.PixelWidth, view.PixelHeight));
+        Assert.Throws<ArgumentOutOfRangeException>(() => view.SetMetrics(view.Metrics with { Scale = 0 }));
+    }
+
+    [Fact]
+    public void Damage_limits_what_is_redrawn()
+    {
+        var (platform, view, handler) = Open();
+        platform.RenderFrames();
+        handler.Fill = Colors.Blue;
+        handler.Damage = new Rect(2, 2, 3, 3);
+        view.RequestFrame();
+        platform.RenderFrames();
+        Assert.Equal(handler.Damage, view.LastDamage);
+        // Inside the damage (padded by a pixel) the new frame shows; elsewhere the previous one remains.
+        Assert.Equal(255, PixelAt(view, 3, 3).B);
+        Assert.Equal(255, PixelAt(view, 15, 8).R);
+    }
+
+    [Fact]
+    public void Pointer_events_arrive_in_order()
+    {
+        var (_, view, handler) = Open();
+        PointerEvent Event(PointerEventKind kind, float x) =>
+            new(kind, PointerType.Mouse, 1, new Point(x, 5), kind == PointerEventKind.Down ? PointerButtons.Primary : PointerButtons.None,
+                PointerButtons.Primary, KeyModifiers.None, 0.5f, TimeSpan.Zero);
+        view.SendPointer(Event(PointerEventKind.Down, 1));
+        view.SendPointer(Event(PointerEventKind.Move, 4));
+        view.SendPointer(Event(PointerEventKind.Up, 4));
+        Assert.Equal([PointerEventKind.Down, PointerEventKind.Move, PointerEventKind.Up], handler.Pointers.Select(p => p.Kind));
+        Assert.Equal(new Point(4, 5), handler.Pointers[^1].Position);
+    }
+
+    [Fact]
+    public void A_handler_can_refuse_to_close_and_nothing_follows_OnClosed()
+    {
+        var (platform, view, handler) = Open();
+        handler.AllowClose = false;
+        Assert.False(view.RequestClose());
+        Assert.False(view.IsClosed);
+
+        handler.AllowClose = true;
+        view.RequestFrame();
+        Assert.True(view.RequestClose());
+        Assert.True(view.IsClosed);
+        Assert.Empty(platform.Views);
+
+        // Nothing reaches the handler after OnClosed.
+        view.RequestFrame();
+        Assert.False(view.RenderFrame());
+        view.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => view.SendPointer(default));
+        Assert.Throws<ObjectDisposedException>(() => view.Resize(new Size(5, 5)));
+        Assert.Equal(["close requested", "close requested", "closed"], handler.Calls);
+        Assert.Equal(0, view.Pixels.Length);
+    }
+
+    [Fact]
+    public void A_handler_closing_its_view_while_producing_a_frame_gets_no_further_calls()
+    {
+        var (platform, view, handler) = Open();
+        handler.DuringFrame = view.Dispose;
+        Assert.Equal(0, platform.RenderFrames());
+        Assert.Equal(["frame", "closed"], handler.Calls);
+        Assert.Equal(0, view.FrameCount);
+    }
+
+    [Fact]
+    public void A_single_view_platform_fills_the_screen_with_one_view()
+    {
+        var options = new HeadlessOptions { SupportsMultipleViews = false, ScreenSize = new Size(40, 80), Scale = 3, SafeArea = new Thickness(0, 10, 0, 5) };
+        var (platform, view, _) = Open(options, new Size(800, 600));
+        Assert.Equal(new ViewMetrics(new Size(40, 80), 3, new Thickness(0, 10, 0, 5), default), view.Metrics);
+        Assert.Throws<NotSupportedException>(() => platform.CreateView(new ViewOptions(), new RecordingHandler()));
+        view.Dispose();
+        Assert.NotNull(platform.CreateView(new ViewOptions(), new RecordingHandler()));
+    }
+
+    [Fact]
+    public void Desktop_platforms_render_every_view_that_asked()
+    {
+        var (platform, first, _) = Open();
+        var second = (HeadlessView)platform.CreateView(new ViewOptions { Title = "second", Size = new Size(8, 8) }, new RecordingHandler());
+        Assert.Equal(2, platform.RenderFrames());
+        second.RequestFrame();
+        Assert.Equal(1, platform.RenderFrames());
+        Assert.Equal((1, 2), (first.FrameCount, second.FrameCount));
+        Assert.Equal(["test", "second"], platform.Views.Select(v => ((HeadlessView)v).Title));
+    }
+
+    [Fact]
+    public void The_application_lifecycle_is_forwarded_and_suspension_pauses_frames()
+    {
+        var app = new RecordingApplication();
+        var platform = new HeadlessPlatform();
+        Assert.Throws<InvalidOperationException>(platform.Suspend);
+        Assert.False(platform.IsSuspended);
+        platform.Launch(app);
+        Assert.Throws<InvalidOperationException>(() => platform.Launch(app));
+        var view = (HeadlessView)platform.Views.Single();
+
+        platform.Suspend();
+        Assert.Equal(0, platform.RenderFrames());
+        Assert.True(view.IsFrameRequested); // kept for when the app returns
+        platform.Resume();
+        Assert.Equal(1, platform.RenderFrames());
+        platform.SimulateLowMemory();
+        Assert.Equal(["launched", "suspended", "resumed", "low memory"], app.Calls);
+    }
+
+    private sealed class RecordingApplication : IApplication
+    {
+        public List<string> Calls { get; } = [];
+
+        public void OnLaunched(IPlatform platform)
+        {
+            Calls.Add("launched");
+            platform.CreateView(new ViewOptions { Size = new Size(4, 4) }, new RecordingHandler());
+        }
+
+        public void OnSuspended() => Calls.Add("suspended");
+        public void OnResumed() => Calls.Add("resumed");
+        public void OnLowMemory() => Calls.Add("low memory");
+    }
+}
