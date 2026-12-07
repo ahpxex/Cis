@@ -506,17 +506,16 @@ public sealed class TextLayout
         for (var p = 0; p < _paragraphCount; p++)
         {
             var paragraph = _paragraphs[p];
-            if (paragraph.ContentEnd == paragraph.Start)
-            {
-                AddLine(context, paragraph, paragraph.Start, paragraph.Start, paragraph.End, ref top);
-                continue;
-            }
+            // Text that ends with a line separator (or a vertical tab or form feed) has an empty line after it, as one
+            // with no text has a line: they hold the paragraph separator, if there is one.
+            var emptyLast = paragraph.ContentEnd == paragraph.Start || _items[_unitItems[paragraph.ContentEnd - 1]].Kind == ItemKind.Break;
             for (var start = paragraph.Start; start < paragraph.ContentEnd;)
             {
                 var end = FindLineEnd(context, paragraph, start);
-                AddLine(context, paragraph, start, end, end == paragraph.ContentEnd ? paragraph.End : end, ref top);
+                AddLine(context, paragraph, start, end, end == paragraph.ContentEnd && !emptyLast ? paragraph.End : end, ref top);
                 start = end;
             }
+            if (emptyLast) AddLine(context, paragraph, paragraph.ContentEnd, paragraph.ContentEnd, paragraph.End, ref top);
         }
         _height = top;
         Align();

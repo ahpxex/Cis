@@ -98,6 +98,10 @@ public class TextLayoutTests
         Assert.Equal(layout.Lines[0].Height, last.Height);
         Assert.Equal(last.Top + last.Height, layout.Height, Tolerance);
         Assert.Equal(["a"], LineTexts(Layout("a")));
+        // A line separator, vertical tab or form feed ending the text, or a paragraph, is followed by an empty line too.
+        foreach (var separator in "\u2028\u000B\u000C") Assert.Equal(["a" + separator, ""], LineTexts(Layout("a" + separator)));
+        Assert.Equal(["a\u2028", "\n", "b"], LineTexts(Layout("a\u2028\nb")));
+        Assert.Equal(["a\u2028", "\u2028", "\r\n", ""], LineTexts(Layout("a\u2028\u2028\r\n")));
     }
 
     [Fact]
@@ -344,6 +348,14 @@ public class TextLayoutTests
     private static string Escape(string text) =>
         string.Concat(text.Select(c => c is >= ' ' and < '\u007F' ? c.ToString() : $"\\u{(int)c:X4}"));
 
+    /// <summary>Whether a unit is a line or paragraph separator (none is a surrogate).</summary>
+    private static bool IsSeparator(string text, int unit)
+    {
+        var properties = CharacterData.Get(text[unit]);
+        return !char.IsSurrogate(text[unit]) &&
+            (properties.LineBreakClass is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL || properties.BidiClass == BidiClass.B);
+    }
+
     private static void CheckInvariants(TextLayout layout)
     {
         var text = layout.Text;
@@ -363,6 +375,13 @@ public class TextLayoutTests
             var line = lines[l];
             if (l > 0) Assert.Equal(lines[l - 1].End, line.Start);
             Assert.True(line.End > line.Start || l == lines.Length - 1);
+            // A separator ends its line (CR LF together), and the last line has none.
+            for (var u = line.Start; u < line.End; u++)
+            {
+                if (!IsSeparator(text, u)) continue;
+                Assert.True(u == line.End - 1 || (text[u] == '\r' && text[u + 1] == '\n' && u + 2 == line.End), $"Line {l} goes on past a separator.");
+                Assert.True(l < lines.Length - 1, "The last line holds a separator.");
+            }
             Assert.Equal(top, line.Top, Tolerance);
             top += line.Height;
             Assert.Equal(nextRun, line.RunStart);
@@ -397,16 +416,7 @@ public class TextLayoutTests
                 Assert.Equal(nextGlyph, start);
                 nextGlyph += count;
             }
-            for (var u = line.Start; u < line.End; u++)
-            {
-                var properties = CharacterData.Get(char.IsHighSurrogate(text[u]) && u + 1 < text.Length && char.IsLowSurrogate(text[u + 1])
-                    ? char.ConvertToUtf32(text[u], text[u + 1])
-                    : text[u]);
-                var separator = properties.LineBreakClass is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL ||
-                    properties.BidiClass == BidiClass.B;
-                if (char.IsLowSurrogate(text[u]) && u > line.Start) separator = covered[u - 1 - line.Start] == 0;
-                Assert.Equal(separator ? 0 : 1, covered[u - line.Start]);
-            }
+            for (var u = line.Start; u < line.End; u++) Assert.Equal(IsSeparator(text, u) ? 0 : 1, covered[u - line.Start]);
 
             // The line fits, or holds one grapheme cluster (with what hangs after it).
             if (line.Width > layout.MaxWidth + Tolerance)
