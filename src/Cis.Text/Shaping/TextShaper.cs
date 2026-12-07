@@ -5,8 +5,12 @@ namespace Cis.Text;
 /// GSUB and GPOS tables (or Apple's <c>morx</c> in place of GSUB, Apple's <c>kerx</c> in place of GPOS, and the
 /// legacy <c>kern</c> table where GPOS doesn't kern) and the script's shaper, ported from HarfBuzz's
 /// <c>hb-ot-shape.cc</c>. The result matches HarfBuzz's (with its OpenType font functions) glyph for glyph and unit
-/// for unit, except where a font multiplies glyphs past the limit on a text's length, which HarfBuzz doesn't always
-/// hold (<see cref="GlyphBuffer.EnsureCapacity"/>). Apple's <c>trak</c> table isn't applied yet.
+/// for unit, with two exceptions for broken fonts. Where a font multiplies glyphs past the limit on a text's length,
+/// HarfBuzz doesn't always hold the limit (<see cref="GlyphBuffer.EnsureCapacity"/>). And where one part of a GSUB or
+/// GPOS table is malformed, HarfBuzz drops the whole table (and then shapes as for a font without it: with the legacy
+/// <c>kern</c> table and fallback mark positioning in place of GPOS), while this keeps the table and skips only the
+/// malformed lookup or feature variations, since it reads lookups when they are first used rather than checking the
+/// whole table up front. Apple's <c>trak</c> table isn't applied yet.
 /// </summary>
 /// <remarks>
 /// <para>
