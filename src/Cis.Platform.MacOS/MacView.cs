@@ -41,6 +41,7 @@ internal sealed class MacView : IPlatformView
     private bool _closed;
     private bool _frameRequested;
     private bool _visible = true;
+    private bool _occluded;
     private bool _focused;
     private bool _reportedVisible = true;
     private bool _liveResize;
@@ -82,6 +83,7 @@ internal sealed class MacView : IPlatformView
         // Keys go to the first responder, which is the window itself until something takes it.
         Msg.SendBool(_window, Sel.Get("makeFirstResponder:"), _view);
 
+        _visible = platform.ScreensShown;
         _metrics = ReadMetrics();
         SetContentsScale(_metrics.Scale);
         _loop = new RenderLoop(CreateSurface, OnSkipped, MacPlatform.ReportFailure, $"Cis render: {options.Title}");
@@ -359,7 +361,15 @@ internal sealed class MacView : IPlatformView
     internal void OnOcclusionChanged()
     {
         if (_closed) return;
-        var visible = (Msg.Send(_window, Sel.Get("occlusionState")) & NS.WindowOcclusionStateVisible) != 0;
+        _occluded = (Msg.Send(_window, Sel.Get("occlusionState")) & NS.WindowOcclusionStateVisible) == 0;
+        UpdateVisibility();
+    }
+
+    /// <summary>The window is visible when it is not occluded and the screens are shown (see <see cref="MacPlatform.ScreensShown"/>).</summary>
+    internal void UpdateVisibility()
+    {
+        if (_closed) return;
+        var visible = !_occluded && _platform.ScreensShown;
         if (visible != _visible)
         {
             // Hidden: the display link pauses, so a pending request waits until the window shows again.

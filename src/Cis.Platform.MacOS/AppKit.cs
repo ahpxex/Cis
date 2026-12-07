@@ -118,6 +118,30 @@ internal static partial class Native
     [LibraryImport(Frameworks.CoreGraphics)]
     public static partial nint CGColorSpaceCreateWithName(nint name);
 
+    /// <summary>The login session's state (locked, on the console), or 0 without a window server session; +1 reference.</summary>
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial nint CGSessionCopyCurrentDictionary();
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial uint CGMainDisplayID();
+
+    [LibraryImport(Frameworks.CoreGraphics)]
+    public static partial int CGDisplayIsAsleep(uint display);
+
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial nint CFDictionaryGetValue(nint dictionary, nint key);
+
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial byte CFBooleanGetValue(nint boolean);
+
+    /// <summary>A boolean of the session dictionary (see <see cref="CGSessionCopyCurrentDictionary"/>); false when absent.</summary>
+    public static bool SessionFlag(nint session, string key)
+    {
+        if (session == 0) return false;
+        var value = CFDictionaryGetValue(session, NSString.Create(key));
+        return value != 0 && CFBooleanGetValue(value) != 0;
+    }
+
     [LibraryImport(Frameworks.CoreGraphics)]
     public static partial void CGColorSpaceRelease(nint space);
 

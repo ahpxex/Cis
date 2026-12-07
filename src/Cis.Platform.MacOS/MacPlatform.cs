@@ -37,6 +37,9 @@ public sealed class MacPlatform : IPlatform
     private Dispatcher? _dispatcher;
     private ExceptionDispatchInfo? _failure;
     private bool _stopping;
+    private bool _screensAsleep;
+    private bool _screenLocked;
+    private bool _sessionInactive;
 
     private MacPlatform(IApplication application)
     {
@@ -81,6 +84,12 @@ public sealed class MacPlatform : IPlatform
 
     internal Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
 
+    /// <summary>
+    /// Whether anything on screen can be seen: the displays are awake, the screen is not locked and this login session
+    /// is the one on the console. AppKit reports none of these as window occlusion, yet no frames come while they last.
+    /// </summary>
+    internal bool ScreensShown => !_screensAsleep && !_screenLocked && !_sessionInactive;
+
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -113,6 +122,7 @@ public sealed class MacPlatform : IPlatform
         _delegate = CocoaClasses.AppDelegate.CreateInstance(this);
         Msg.SendVoid(_app, Sel.Get("setDelegate:"), _delegate);
         BuildMainMenu();
+        ObserveScreens();
 
         using var source = new RunLoopSource(CoreFoundation.CFRunLoopGetMain(), RunPending, ReportFailure);
         _dispatcher = new Dispatcher(source.Signal);
@@ -130,6 +140,7 @@ public sealed class MacPlatform : IPlatform
             // The event loop is over, so no AppKit callback is running: what is left can go now.
             ReleaseDeferred();
             Dispatcher.ResetUIThread();
+            StopObservingScreens();
             Msg.SendVoid(_app, Sel.Get("setDelegate:"), 0);
             CocoaClasses.AppDelegate.ClearPeer(_delegate);
             ObjCRuntime.objc_release(_delegate);
@@ -138,6 +149,63 @@ public sealed class MacPlatform : IPlatform
     }
 
     private void RunPending() => _dispatcher?.RunPending();
+
+    // ---- screens -------------------------------------------------------------------------------------------
+
+    private void ObserveScreens()
+    {
+        var session = Native.CGSessionCopyCurrentDictionary();
+        _screenLocked = Native.SessionFlag(session, "CGSSessionScreenIsLocked");
+        // Without a window server session (a remote shell) there is no dictionary: nothing to say about the console.
+        _sessionInactive = session != 0 && !Native.SessionFlag(session, "kCGSSessionOnConsoleKey");
+        if (session != 0) CoreFoundation.CFRelease(session);
+        _screensAsleep = Native.CGDisplayIsAsleep(Native.CGMainDisplayID()) != 0;
+
+        var workspace = WorkspaceCenter();
+        foreach (var (selector, name) in s_workspaceNotifications)
+            Msg.SendVoid(workspace, Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get(selector), Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, name), 0);
+        // Locking is announced only to the whole system, as distributed notifications.
+        var distributed = DistributedCenter();
+        foreach (var (selector, name) in s_lockNotifications)
+            Msg.SendVoid(distributed, Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get(selector), NSString.Create(name), 0);
+    }
+
+    private void StopObservingScreens()
+    {
+        Msg.SendVoid(WorkspaceCenter(), Sel.Get("removeObserver:"), _delegate);
+        Msg.SendVoid(DistributedCenter(), Sel.Get("removeObserver:"), _delegate);
+    }
+
+    private static nint WorkspaceCenter() =>
+        Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace")), Sel.Get("notificationCenter"));
+
+    private static nint DistributedCenter() => Msg.Send(ObjCRuntime.GetClass("NSDistributedNotificationCenter"), Sel.Get("defaultCenter"));
+
+    private static readonly (string Selector, string Name)[] s_workspaceNotifications =
+    [
+        ("cisScreensSlept:", "NSWorkspaceScreensDidSleepNotification"),
+        ("cisScreensWoke:", "NSWorkspaceScreensDidWakeNotification"),
+        ("cisSessionResigned:", "NSWorkspaceSessionDidResignActiveNotification"),
+        ("cisSessionActivated:", "NSWorkspaceSessionDidBecomeActiveNotification"),
+    ];
+
+    private static readonly (string Selector, string Name)[] s_lockNotifications =
+    [
+        ("cisScreenLocked:", "com.apple.screenIsLocked"),
+        ("cisScreenUnlocked:", "com.apple.screenIsUnlocked"),
+    ];
+
+    /// <summary>One of the notifications observed in <see cref="ObserveScreens"/> arrived (its selector names which).</summary>
+    internal void OnScreenNotification(nint selector)
+    {
+        if (selector == Sel.Get("cisScreensSlept:")) _screensAsleep = true;
+        else if (selector == Sel.Get("cisScreensWoke:")) _screensAsleep = false;
+        else if (selector == Sel.Get("cisSessionResigned:")) _sessionInactive = true;
+        else if (selector == Sel.Get("cisSessionActivated:")) _sessionInactive = false;
+        else if (selector == Sel.Get("cisScreenLocked:")) _screenLocked = true;
+        else if (selector == Sel.Get("cisScreenUnlocked:")) _screenLocked = false;
+        foreach (var view in _views.ToArray()) view.UpdateVisibility();
+    }
 
     /// <summary>
     /// Releases <paramref name="handle"/> once the current AppKit callback returned: from the next dispatcher pass, or

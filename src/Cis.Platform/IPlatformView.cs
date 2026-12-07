@@ -78,9 +78,10 @@ public interface IViewHandler
 
     /// <summary>
     /// The view became hidden or visible again. Hidden means nothing of it can be seen: on desktop, a window fully
-    /// covered, minimized, on another desktop, or on a display that is off. A view starts visible. While it is hidden
-    /// no frames are produced: a frame requested meanwhile is produced once it shows again. Pause work whose only
-    /// purpose is what the view shows, such as animations or video.
+    /// covered, minimized, on another desktop, on a display that is asleep, or behind a locked screen. A view starts
+    /// visible (and is told right away if it opens hidden). While it is hidden no frames are produced: a frame
+    /// requested meanwhile is produced once it shows again. Pause work whose only purpose is what the view shows, such
+    /// as animations or video.
     /// </summary>
     void OnVisibilityChanged(bool visible);
 

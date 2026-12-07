@@ -74,6 +74,12 @@ internal static unsafe class CocoaClasses
             .AddMethod("applicationDidFinishLaunching:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFinishLaunching, VoidObject)
             .AddMethod("applicationShouldTerminate:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&ShouldTerminate, "Q@:@")
             .AddMethod("cisQuit:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Quit, VoidObject)
+            .AddMethod("cisScreensSlept:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
+            .AddMethod("cisScreensWoke:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
+            .AddMethod("cisSessionResigned:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
+            .AddMethod("cisSessionActivated:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
+            .AddMethod("cisScreenLocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
+            .AddMethod("cisScreenUnlocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .Register();
     }
 
@@ -406,6 +412,19 @@ internal static unsafe class CocoaClasses
         {
             MacPlatform.ReportFailure(ex);
             return NS.TerminateCancel;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void ScreenNotification(nint self, nint cmd, nint notification)
+    {
+        try
+        {
+            AppDelegate.GetPeer<MacPlatform>(self)?.OnScreenNotification(cmd);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
         }
     }
 
