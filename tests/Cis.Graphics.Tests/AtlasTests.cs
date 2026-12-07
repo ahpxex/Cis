@@ -47,4 +47,18 @@ public class AtlasTests
         atlas.TakeDirtyRegions(dirty);
         Assert.Empty(dirty);
     }
+
+    [Fact]
+    public void An_RGBA_atlas_stores_four_bytes_per_pixel()
+    {
+        var atlas = new MaskAtlas(16, 1, 4);
+        Assert.Equal(64, atlas.Stride);
+        Assert.True(atlas.TryAllocate(2, 2, out var page, out var rect));
+        byte[] image = [1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 9, 10, 11, 12, 13, 14, 15, 16, 0, 0, 0, 0];
+        atlas.Write(page, rect, image, 12);
+        var pixels = atlas.GetPagePixels(page);
+        var at = (rect.Y * 64) + (rect.X * 4);
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], pixels.Slice(at, 8).ToArray());
+        Assert.Equal([9, 10, 11, 12, 13, 14, 15, 16], pixels.Slice(at + 64, 8).ToArray());
+    }
 }

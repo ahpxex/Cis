@@ -39,21 +39,27 @@ public readonly record struct PixelRect(int X, int Y, int Width, int Height)
 }
 
 /// <summary>
-/// CPU-side storage for 8-bit coverage masks (glyphs, path fills), packed into square pages with a shelf
-/// allocator. Renderers mirror each page in a GPU texture and upload the dirty regions it reports.
+/// CPU-side storage for images packed into square pages with a shelf allocator: 8-bit coverage masks (glyphs, path
+/// fills), or premultiplied RGBA8 color glyphs. Renderers mirror each page in a GPU texture and upload the dirty
+/// regions it reports.
 /// </summary>
 public sealed class MaskAtlas
 {
     private const int Padding = 1;
     private readonly List<Page> _pages = [];
 
-    public MaskAtlas(int pageSize = 1024, int maxPages = 4)
+    /// <param name="bytesPerPixel">1 for coverage masks, 4 for RGBA.</param>
+    public MaskAtlas(int pageSize = 1024, int maxPages = 4, int bytesPerPixel = 1)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(bytesPerPixel, 1);
         PageSize = pageSize;
         MaxPages = maxPages;
+        BytesPerPixel = bytesPerPixel;
     }
 
     public int PageSize { get; }
+
+    public int BytesPerPixel { get; }
     public int MaxPages { get; }
     public int PageCount => _pages.Count;
 
@@ -78,7 +84,7 @@ public sealed class MaskAtlas
         }
         if (_pages.Count < MaxPages)
         {
-            var p = new Page(PageSize);
+            var p = new Page(PageSize, BytesPerPixel);
             _pages.Add(p);
             if (p.TryAllocate(w, h, out var r))
             {
@@ -92,16 +98,23 @@ public sealed class MaskAtlas
         return false;
     }
 
-    /// <summary>Pixel storage of a page (row-major, <see cref="PageSize"/> bytes per row).</summary>
+    /// <summary>Bytes per row of a page: <see cref="PageSize"/> pixels of <see cref="BytesPerPixel"/> bytes.</summary>
+    public int Stride => PageSize * BytesPerPixel;
+
+    /// <summary>Pixel storage of a page (row-major, <see cref="Stride"/> bytes per row).</summary>
     public Span<byte> GetPagePixels(int page) => _pages[page].Pixels;
 
-    /// <summary>Copies <paramref name="mask"/> into <paramref name="rect"/> of <paramref name="page"/> and marks it dirty.</summary>
+    /// <summary>
+    /// Copies <paramref name="mask"/> (<paramref name="maskStride"/> bytes per row) into <paramref name="rect"/> of
+    /// <paramref name="page"/> and marks it dirty.
+    /// </summary>
     public void Write(int page, PixelRect rect, ReadOnlySpan<byte> mask, int maskStride)
     {
         var p = _pages[page];
+        var row = rect.Width * BytesPerPixel;
         for (var y = 0; y < rect.Height; y++)
         {
-            mask.Slice(y * maskStride, rect.Width).CopyTo(p.Pixels.AsSpan((rect.Y + y) * PageSize + rect.X, rect.Width));
+            mask.Slice(y * maskStride, row).CopyTo(p.Pixels.AsSpan(((rect.Y + y) * Stride) + (rect.X * BytesPerPixel), row));
         }
         p.Dirty = p.Dirty.Union(new PixelRect(rect.X - Padding, rect.Y - Padding, rect.Width + Padding * 2, rect.Height + Padding * 2));
     }
@@ -131,12 +144,12 @@ public sealed class MaskAtlas
         Generation++;
     }
 
-    private sealed class Page(int size)
+    private sealed class Page(int size, int bytesPerPixel)
     {
         private readonly List<Shelf> _shelves = [];
         private int _nextY;
 
-        public byte[] Pixels { get; } = new byte[size * size];
+        public byte[] Pixels { get; } = new byte[size * size * bytesPerPixel];
         public PixelRect Dirty { get; set; }
 
         public bool TryAllocate(int w, int h, out PixelRect rect)
