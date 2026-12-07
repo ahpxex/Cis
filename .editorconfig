@@ -11,22 +11,187 @@ indent_size = 4
 [*.{csproj,props,targets,slnx,json,xml,yml,yaml}]
 indent_size = 2
 
-[*.cs]
-csharp_style_namespace_declarations = file_scoped:warning
-csharp_prefer_braces = when_multiline:suggestion
-csharp_style_var_for_built_in_types = true:suggestion
-csharp_style_var_when_type_is_apparent = true:suggestion
-dotnet_style_qualification_for_field = false:suggestion
-dotnet_sort_system_directives_first = true
+[*.md]
+# Markdown uses two trailing spaces as a hard line break.
+trim_trailing_whitespace = false
 
-# Private fields: _camelCase
+# ---------------------------------------------------------------------------------------------------------
+# C# code style.
+#
+# Rules at `warning` are enforced in two places:
+#   - `dotnet build` (EnforceCodeStyleInBuild in Directory.Build.props; TreatWarningsAsErrors makes them
+#     errors). The build cannot run every IDE rule: `this.` qualification (IDE0003) and `Int32` vs `int`
+#     (IDE0049) are never reported by the compiler, whatever their severity.
+#   - `dotnet format Cis.slnx --verify-no-changes --severity warn`, which CI runs and which does report those.
+# `dotnet format Cis.slnx --severity warn` fixes them automatically. Rules left at `suggestion` need judgment
+# case by case and are not enforced.
+# ---------------------------------------------------------------------------------------------------------
+[*.cs]
+
+# ----- Formatting (IDE0055). The csharp_* formatting options below are the .NET defaults, made explicit. -----
+dotnet_diagnostic.IDE0055.severity = warning
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+csharp_space_after_cast = false
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_preserve_single_line_blocks = true
+csharp_preserve_single_line_statements = true
+
+# ----- Usings and namespaces -----
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+csharp_using_directive_placement = outside_namespace:warning
+csharp_style_namespace_declarations = file_scoped:warning
+# IDE0005: unnecessary using directives (needs GenerateDocumentationFile, which Directory.Build.props sets).
+dotnet_diagnostic.IDE0005.severity = warning
+# Namespaces group the public API by concept, not by folder: Cis.Core/Geometry/*.cs is `namespace Cis`,
+# Cis.Graphics/Scene/*.cs is `namespace Cis.Graphics`.
+dotnet_style_namespace_match_folder = false
+
+# ----- var: use it wherever the compiler allows (IDE0007/IDE0008) -----
+csharp_style_var_for_built_in_types = true:warning
+csharp_style_var_when_type_is_apparent = true:warning
+csharp_style_var_elsewhere = true:warning
+
+# ----- Types and member access -----
+# No `this.` qualification (IDE0003/IDE0009).
+dotnet_style_qualification_for_field = false:warning
+dotnet_style_qualification_for_property = false:warning
+dotnet_style_qualification_for_method = false:warning
+dotnet_style_qualification_for_event = false:warning
+# `int`, `string`, not `Int32`, `String` (IDE0049).
+dotnet_style_predefined_type_for_locals_parameters_members = true:warning
+dotnet_style_predefined_type_for_member_access = true:warning
+# Write accessibility modifiers explicitly (IDE0040), in the conventional order (IDE0036).
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
+csharp_preferred_modifier_order = public,private,protected,internal,file,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,required,volatile,async:warning
+# Fields that are never reassigned are readonly (IDE0044).
+dotnet_style_readonly_field = true:warning
+# `Foo x = new()` for fields and parameters whose type is spelled out (IDE0090).
+csharp_style_implicit_object_creation_when_type_is_apparent = true:warning
+
+# ----- Blocks -----
+# Braces may be omitted only when the whole statement fits on one line (IDE0011).
+csharp_prefer_braces = when_multiline:warning
+csharp_prefer_simple_using_statement = true:suggestion
+
+# ----- Expressions and patterns -----
+dotnet_style_coalesce_expression = true:warning
+dotnet_style_null_propagation = true:warning
+dotnet_style_prefer_is_null_check_over_reference_equality_method = true:warning
+csharp_style_prefer_null_check_over_type_check = true:warning
+csharp_style_pattern_matching_over_as_with_null_check = true:warning
+csharp_style_pattern_matching_over_is_with_cast_check = true:warning
+csharp_style_prefer_not_pattern = true:warning
+csharp_style_throw_expression = true:suggestion
+csharp_style_inlined_variable_declaration = true:warning
+csharp_style_deconstructed_variable_declaration = true:suggestion
+dotnet_style_object_initializer = true:suggestion
+dotnet_style_collection_initializer = true:suggestion
+dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
+dotnet_style_prefer_compound_assignment = true:warning
+dotnet_style_prefer_simplified_boolean_expressions = true:warning
+csharp_style_prefer_switch_expression = true:suggestion
+csharp_style_prefer_primary_constructors = true:suggestion
+
+# Expression bodies are a judgment call: use them when the member is a single short expression.
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_constructors = false:suggestion
+csharp_style_expression_bodied_operators = when_on_single_line:suggestion
+csharp_style_expression_bodied_properties = true:suggestion
+csharp_style_expression_bodied_indexers = true:suggestion
+csharp_style_expression_bodied_accessors = true:suggestion
+csharp_style_expression_bodied_lambdas = true:suggestion
+csharp_style_expression_bodied_local_functions = when_on_single_line:suggestion
+
+# ----- Unused code -----
+# Unused parameters (IDE0060), private members (IDE0051), private members that are written but never read
+# (IDE0052), and values assigned but never used (IDE0059; discard with `_ =` when intentional).
+dotnet_code_quality_unused_parameters = non_public:warning
+dotnet_diagnostic.IDE0051.severity = warning
+dotnet_diagnostic.IDE0052.severity = warning
+csharp_style_unused_value_assignment_preference = discard_variable:warning
+csharp_style_unused_value_expression_statement_preference = discard_variable:suggestion
+
+# ----- Naming (IDE1006) -----
+# The build reports naming violations only when the rule ID itself has a severity; the per-rule severities
+# below choose which naming rules apply. Rules are matched in order; the first whose symbols match applies.
+dotnet_diagnostic.IDE1006.severity = warning
+dotnet_naming_rule.constants_pascal.symbols = constants
+dotnet_naming_rule.constants_pascal.style = pascal_case
+dotnet_naming_rule.constants_pascal.severity = warning
+
+dotnet_naming_rule.private_static_fields_s_prefix.symbols = private_static_fields
+dotnet_naming_rule.private_static_fields_s_prefix.style = s_camel_case
+dotnet_naming_rule.private_static_fields_s_prefix.severity = warning
+
 dotnet_naming_rule.private_fields_underscore.symbols = private_fields
-dotnet_naming_rule.private_fields_underscore.style = underscore_camel
-dotnet_naming_rule.private_fields_underscore.severity = suggestion
+dotnet_naming_rule.private_fields_underscore.style = underscore_camel_case
+dotnet_naming_rule.private_fields_underscore.severity = warning
+
+dotnet_naming_rule.interfaces_i_prefix.symbols = interfaces
+dotnet_naming_rule.interfaces_i_prefix.style = i_pascal_case
+dotnet_naming_rule.interfaces_i_prefix.severity = warning
+
+dotnet_naming_rule.type_parameters_t_prefix.symbols = type_parameters
+dotnet_naming_rule.type_parameters_t_prefix.style = t_pascal_case
+dotnet_naming_rule.type_parameters_t_prefix.severity = warning
+
+dotnet_naming_rule.types_and_members_pascal.symbols = types_and_members
+dotnet_naming_rule.types_and_members_pascal.style = pascal_case
+dotnet_naming_rule.types_and_members_pascal.severity = warning
+
+dotnet_naming_rule.locals_and_parameters_camel.symbols = locals_and_parameters
+dotnet_naming_rule.locals_and_parameters_camel.style = camel_case
+dotnet_naming_rule.locals_and_parameters_camel.severity = warning
+
+dotnet_naming_symbols.constants.applicable_kinds = field, local
+dotnet_naming_symbols.constants.required_modifiers = const
+
+dotnet_naming_symbols.private_static_fields.applicable_kinds = field
+dotnet_naming_symbols.private_static_fields.applicable_accessibilities = private
+dotnet_naming_symbols.private_static_fields.required_modifiers = static
+
 dotnet_naming_symbols.private_fields.applicable_kinds = field
 dotnet_naming_symbols.private_fields.applicable_accessibilities = private
-dotnet_naming_style.underscore_camel.required_prefix = _
-dotnet_naming_style.underscore_camel.capitalization = camel_case
 
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+
+dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
+
+dotnet_naming_symbols.types_and_members.applicable_kinds = namespace, class, struct, enum, delegate, property, method, event, local_function
+
+dotnet_naming_symbols.locals_and_parameters.applicable_kinds = parameter, local
+
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+
+dotnet_naming_style.camel_case.capitalization = camel_case
+
+dotnet_naming_style.s_camel_case.required_prefix = s_
+dotnet_naming_style.s_camel_case.capitalization = camel_case
+
+dotnet_naming_style.underscore_camel_case.required_prefix = _
+dotnet_naming_style.underscore_camel_case.capitalization = camel_case
+
+dotnet_naming_style.i_pascal_case.required_prefix = I
+dotnet_naming_style.i_pascal_case.capitalization = pascal_case
+
+dotnet_naming_style.t_pascal_case.required_prefix = T
+dotnet_naming_style.t_pascal_case.capitalization = pascal_case
+
+# ----- Analyzer rule overrides (each with its reason) -----
 # Cis is a C#-only framework; parameter names such as `end` are not a hazard for other .NET languages here.
 dotnet_diagnostic.CA1716.severity = none
+
+# Raw libobjc bindings keep the C symbol names (objc_getClass, sel_registerName) so they can be looked up
+# against Apple's headers; the wrappers around them follow normal naming.
+[src/Cis.Interop.ObjC/ObjCRuntime.cs]
+dotnet_naming_rule.types_and_members_pascal.severity = none
+
+# Test methods are named as sentences (Rect_contains_is_half_open), which reads better in test output.
+[tests/**.cs]
+dotnet_naming_rule.types_and_members_pascal.severity = none

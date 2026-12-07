@@ -22,5 +22,9 @@ jobs:
       - name: Build
         run: dotnet build Cis.slnx -c Release
 
+      # The build enforces most code style rules; this also catches the ones it cannot report (see .editorconfig).
+      - name: Check code style
+        run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
+
       - name: Test
         run: dotnet test Cis.slnx -c Release --no-build
