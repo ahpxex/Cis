@@ -79,7 +79,7 @@ internal sealed class FontLayout
     }
 
     /// <summary>The plan for shaping a run with these properties, made on first use.</summary>
-    public ShapePlan GetPlan(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
+    public ShapePlan GetPlan(Script script, TextDirection direction, OpenTypeLanguage language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
     {
         var plans = Volatile.Read(ref _plans);
         foreach (var plan in plans)
@@ -89,7 +89,7 @@ internal sealed class FontLayout
         return AddPlan(script, direction, language, features, instance);
     }
 
-    private ShapePlan AddPlan(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
+    private ShapePlan AddPlan(Script script, TextDirection direction, OpenTypeLanguage language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
     {
         lock (_lock)
         {

@@ -290,7 +290,7 @@ public sealed class FuzzTests
                 // Shape the middle of the text, so contexts on both sides are read too.
                 var start = Math.Min(2, text.Length);
                 var length = text.Length - (2 * start);
-                shaper.Shape(typeface, text, start, length, script, direction, 0, features);
+                shaper.Shape(typeface, text, start, length, script, direction, default, features);
                 var glyphs = shaper.Glyphs;
                 if (glyphs.Length > GlyphBuffer.MaxLengthFor(length)) throw new InvalidOperationException($"Shaping {length} characters made {glyphs.Length} glyphs.");
                 if (shaper.Positions.Length != glyphs.Length) throw new InvalidOperationException("Shaping made a different number of positions than glyphs.");

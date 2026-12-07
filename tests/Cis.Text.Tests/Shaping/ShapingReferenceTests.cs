@@ -220,7 +220,7 @@ public class ShapingReferenceTests
         public required string Font { get; init; }
         public required Script Script { get; init; }
         public required TextDirection Direction { get; init; }
-        public required uint Language { get; init; }
+        public required OpenTypeLanguage Language { get; init; }
         public required FeatureSetting[] Features { get; init; }
         public required string Variations { get; init; }
         public required bool BeginningOfText { get; init; }
@@ -244,7 +244,12 @@ public class ShapingReferenceTests
                 Font = font,
                 Script = ScriptOf(values["script"]),
                 Direction = values["direction"] == "rtl" ? TextDirection.RightToLeft : TextDirection.LeftToRight,
-                Language = values["language"] == "-" ? 0 : Tags.Make(values["language"].PadRight(4)),
+                Language = values["language"] switch
+                {
+                    "-" => OpenTypeLanguage.Default,
+                    ['b', 'c', 'p', '4', '7', ':', .. var tag] => OpenTypeLanguage.FromBcp47(tag),
+                    var tag => OpenTypeLanguage.FromTag(Tags.Make(tag.PadRight(4))),
+                },
                 Features = ParseFeatures(values["features"]),
                 Variations = values["variations"],
                 BeginningOfText = values["bot"] == "1",

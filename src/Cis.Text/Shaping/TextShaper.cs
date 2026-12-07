@@ -54,7 +54,7 @@ internal sealed class TextShaper
     /// whose size in points isn't set.
     /// </summary>
     public void Shape(Typeface typeface, ReadOnlySpan<char> text, int start, int length, Script script, TextDirection direction,
-        uint language = 0, ReadOnlySpan<FeatureSetting> features = default, bool beginningOfText = false, bool endOfText = false,
+        OpenTypeLanguage language = default, ReadOnlySpan<FeatureSetting> features = default, bool beginningOfText = false, bool endOfText = false,
         float pointSize = 0f)
     {
         ArgumentNullException.ThrowIfNull(typeface);

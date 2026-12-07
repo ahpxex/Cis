@@ -20,7 +20,7 @@ public class ShapingLimitTests
         var limit = GlyphBuffer.MaxLengthFor(Runaway.Length);
 
         var fresh = new TextShaper();
-        fresh.Shape(typeface, Runaway, 0, Runaway.Length, Script.Latin, TextDirection.LeftToRight, 0, []);
+        fresh.Shape(typeface, Runaway, 0, Runaway.Length, Script.Latin, TextDirection.LeftToRight, default, []);
         var expected = fresh.Glyphs.ToArray();
         // Stopped by the length limit, not the operation budget: the subtable's output is gone, not cut short.
         Assert.InRange(expected.Length, 1, 2 * Runaway.Length);
@@ -28,8 +28,8 @@ public class ShapingLimitTests
         // A text long enough that its own limit lets the buffer grow far past the runaway's.
         var used = new TextShaper();
         var longText = new string('a', 2 * limit);
-        used.Shape(typeface, longText, 0, longText.Length, Script.Latin, TextDirection.LeftToRight, 0, []);
-        used.Shape(typeface, Runaway, 0, Runaway.Length, Script.Latin, TextDirection.LeftToRight, 0, []);
+        used.Shape(typeface, longText, 0, longText.Length, Script.Latin, TextDirection.LeftToRight, default, []);
+        used.Shape(typeface, Runaway, 0, Runaway.Length, Script.Latin, TextDirection.LeftToRight, default, []);
         Assert.Equal(expected, used.Glyphs.ToArray());
     }
 }

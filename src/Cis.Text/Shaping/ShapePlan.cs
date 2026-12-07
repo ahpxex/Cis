@@ -309,7 +309,7 @@ internal sealed class ShapePlan
 /// </summary>
 internal sealed class ShapePlanKey
 {
-    public ShapePlanKey(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
+    public ShapePlanKey(Script script, TextDirection direction, OpenTypeLanguage language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
     {
         Script = script;
         Direction = direction;
@@ -325,8 +325,8 @@ internal sealed class ShapePlanKey
 
     public TextDirection Direction { get; }
 
-    /// <summary>The OpenType language system tag, or 0 for the default.</summary>
-    public uint Language { get; }
+    /// <summary>The OpenType language systems to look for.</summary>
+    public OpenTypeLanguage Language { get; }
 
     public FeatureSetting[] Features { get; }
 
@@ -366,9 +366,9 @@ internal sealed class ShapePlanKey
     }
 
     /// <summary>Whether a run with these properties shapes as this key's plan does; doesn't allocate.</summary>
-    public bool Matches(Script script, TextDirection direction, uint language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
+    public bool Matches(Script script, TextDirection direction, OpenTypeLanguage language, ReadOnlySpan<FeatureSetting> features, TypefaceLayout instance)
     {
-        if (script != Script || direction != Direction || language != Language || features.Length != Features.Length) return false;
+        if (script != Script || direction != Direction || !language.Equals(Language) || features.Length != Features.Length) return false;
         if (instance.SubstitutionVariation != SubstitutionVariation || instance.PositioningVariation != PositioningVariation) return false;
         if (!instance.SubstitutionLookupVariations.AsSpan().SequenceEqual(SubstitutionLookupVariations)) return false;
         if (!instance.PositioningLookupVariations.AsSpan().SequenceEqual(PositioningLookupVariations)) return false;
@@ -726,12 +726,15 @@ internal sealed class ShapePlanBuilder
         return false;
     }
 
-    /// <summary>Picks the language system: the requested one, else dflt, else the script's default.</summary>
-    private static int SelectLanguage(LayoutTable table, int script, uint language)
+    /// <summary>
+    /// Picks the language system: the first of the requested ones the script has, else dflt, else the script's
+    /// default (HarfBuzz's <c>hb_ot_layout_script_select_language2</c>).
+    /// </summary>
+    private static int SelectLanguage(LayoutTable table, int script, in OpenTypeLanguage language)
     {
-        if (language != 0)
+        for (var i = 0; i < language.Count; i++)
         {
-            var index = table.FindLanguage(script, language);
+            var index = table.FindLanguage(script, language[i]);
             if (index != LayoutTable.NotFound) return index;
         }
         return table.FindLanguage(script, ScriptTags.DefaultLanguage);

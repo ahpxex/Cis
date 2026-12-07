@@ -41,8 +41,8 @@ public class ShapingAllocationTests
         void ShapeAll()
         {
             shaper.Shape(typeface, text, 0, text.Length, (Script)script, direction);
-            shaper.Shape(typeface, text, 0, text.Length, (Script)script, direction, 0, features, pointSize: 9f);
-            shaper.Shape(typeface, text, 2, text.Length - 4, (Script)script, direction, 0, [], beginningOfText: true, endOfText: true);
+            shaper.Shape(typeface, text, 0, text.Length, (Script)script, direction, default, features, pointSize: 9f);
+            shaper.Shape(typeface, text, 2, text.Length - 4, (Script)script, direction, default, [], beginningOfText: true, endOfText: true);
         }
 
         ShapeAll();

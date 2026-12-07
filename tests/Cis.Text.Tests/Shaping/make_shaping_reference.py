@@ -10,7 +10,7 @@ the UTF-16 offsets Cis uses.
 
 Each case group is written as a header line:
 
-    @ <font> script=<ISO 15924> direction=<ltr|rtl> language=<OpenType tag or -> features=<list or -> \
+    @ <font> script=<ISO 15924> direction=<ltr|rtl> language=<OpenType tag, bcp47:<BCP 47 tag>, or -> features=<list or -> \
       variations=<list or -> bot=<0|1> eot=<0|1> before=<escaped> after=<escaped> [drop=<tags>] [ptem=<size>]
 
 (before and after escape spaces as well).
@@ -147,6 +147,8 @@ MORX_TEXT = [
     "pq\u0301 st\u0300u", "kk", "Z", "aZ", "R", "fg", "x yz", "xy", "pawbcq", "ea", "sttu", "tu", "gyy", "y", "gRy", "",
 ]
 
+LANGUAGE_TEXT = ["Şş Ţţ Șș Țț", "l·l L·L ŀl", "Ņņ Ļļ Ķķ", "ga ɡ ɑ", "fi ffi"]
+
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
 
 
@@ -181,6 +183,16 @@ def _cases():
         for features in ["palt", "halt", "fwid", "hwid", "pwid", "dlig", "aalt=2", "-kern", "kern,palt[0:3]"]:
             cases.append(dict(font=font, script="Hani", features=features, texts=CJK_TEXT + LATIN_WORDS[:6]))
         cases.append(dict(font=font, script="Hani", direction="rtl", texts=CJK_TEXT))
+    # BCP 47 tags, given to HarfBuzz as they are and mapped to language systems as it maps them (LanguageTags): for
+    # Macao, ZHTM before ZHH, of which the font has only ZHH; an extended language subtag; a private-use system; and
+    # languages the font has no system for.
+    for bcp47 in ["ja", "ko", "zh", "zh-Hant", "zh-TW", "zh-HK", "zh-Hant-HK", "zh-MO", "zh-Hans-TW", "yue", "zh-yue",
+                  "ja-JP-x-hbotKOR", "x-hbot-5a484820", "en", "und", "JA_jp"]:
+        cases.append(dict(font=cjk, script="Hani", bcp47=bcp47, texts=CJK_TEXT))
+    for bcp47 in ["ro", "mo", "ro-MD", "ca", "mh", "nv", "en-fonipa", "und-fonnapa", "x-hbotROM", "tr"]:
+        cases.append(dict(font="NotoSans-Subset.ttf", bcp47=bcp47, texts=LANGUAGE_TEXT))
+    for bcp47 in ["sr", "mk", "sr-Cyrl-RS", "ru"]:
+        cases.append(dict(font="NotoSans-Subset.ttf", script="Cyrl", bcp47=bcp47, texts=["бгдпт", "БГДПТ ѓќ"]))
     for location in [{"wght": 400}, {"wght": 900}, {"wght": 550}]:
         cases.append(dict(font=cjk_vf, script="Hani", variations=location, texts=CJK_TEXT + LATIN_WORDS[:6]))
         cases.append(dict(font=cjk_vf, script="Hani", variations=location, features="palt", texts=CJK_TEXT))
@@ -579,11 +591,12 @@ def shape_group(case, font_path):
     script = case.get("script", "Latn")
     direction = case.get("direction", "ltr")
     language = case.get("language")
+    bcp47 = case.get("bcp47")
     features = case.get("features", "")
     variations = case.get("variations", {})
     command = [HB_SHAPE, "--font-funcs=ot", "--shapers=ot", "--no-glyph-names", "--show-flags", "--output-format=json",
                "--script=" + script, "--direction=" + direction,
-               "--language=x-hbot" + (language or "dflt").ljust(4)]
+               "--language=" + (bcp47 or "x-hbot" + (language or "dflt").ljust(4))]
     if features:
         command.append("--features=" + features)
     if variations:
@@ -622,7 +635,8 @@ def shape_group(case, font_path):
 def header(case, font_name, text):
     variations = case.get("variations", {})
     return "@ %s script=%s direction=%s language=%s features=%s variations=%s bot=%d eot=%d before=%s after=%s" % (
-        font_name, case.get("script", "Latn"), case.get("direction", "ltr"), case.get("language") or "-",
+        font_name, case.get("script", "Latn"), case.get("direction", "ltr"),
+        case.get("language") or ("bcp47:" + case["bcp47"] if case.get("bcp47") else "-"),
         _features_for(case.get("features", ""), text),
         ",".join("%s=%g" % kv for kv in sorted(variations.items())) or "-",
         1 if case.get("bot") else 0, 1 if case.get("eot") else 0,
