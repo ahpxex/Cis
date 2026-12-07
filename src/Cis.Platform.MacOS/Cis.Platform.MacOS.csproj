@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Cis.Platform.MacOS.Tests" />
+    <InternalsVisibleTo Include="Cis.Platform.MacOS.WindowTests" />
   </ItemGroup>
 
   <ItemGroup>

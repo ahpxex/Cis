@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
+    <!-- Built first so the end-to-end test can launch it; not referenced as an assembly. -->
+    <ProjectReference Include="../Cis.Platform.MacOS.WindowTests/Cis.Platform.MacOS.WindowTests.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

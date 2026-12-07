@@ -100,6 +100,12 @@ internal sealed class MacView : IPlatformView
 
     public ViewMetrics Metrics => _metrics;
 
+    /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
+    internal nint Window => _window;
+
+    /// <summary>The content view (<c>CisView</c>), the first responder.</summary>
+    internal nint ContentView => _view;
+
     public ViewStatistics Statistics => new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer);
 
     public void RequestFrame()

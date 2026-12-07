@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Not a test project: an app that runs the macOS backend on the main thread (which a test host cannot give it),
+    drives a real window with synthesized AppKit events and exits with 0 when everything checked out.
+    Cis.Platform.MacOS.Tests runs it in a separate process.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Cis.Graphics.Path" Alias="Path" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
+  </ItemGroup>
+
+</Project>

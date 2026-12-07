@@ -1,0 +1,57 @@
+using System.Diagnostics;
+
+namespace Cis.Platform.MacOS.Tests;
+
+/// <summary>
+/// The backend end to end, in a real window: <c>Cis.Platform.MacOS.WindowTests</c> runs <see cref="MacPlatform"/> on its
+/// own main thread (a test host cannot give it one), checks input, live resizing and closing from inside a handler, and
+/// exits with 0 when everything held. Its output says what failed otherwise.
+/// </summary>
+public class WindowTests
+{
+    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(90);
+
+    [Fact]
+    public async Task A_real_window_receives_input_resizes_live_and_closes_from_a_handler()
+    {
+        // The host is built next to this assembly: artifacts/bin/<project>/<configuration>/.
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
+        var host = System.IO.Path.GetFullPath(System.IO.Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "Cis.Platform.MacOS.WindowTests", configuration, "Cis.Platform.MacOS.WindowTests.dll"));
+        Assert.True(File.Exists(host), $"The window test host was not built: {host}");
+
+        var start = new ProcessStartInfo(DotnetHost(), [host])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var errors = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(s_patience);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail($"The window test host did not exit within {s_patience.TotalSeconds} s.\n{await output}\n{await errors}");
+        }
+        Assert.True(process.ExitCode == 0, $"The window test host exited with {process.ExitCode}.\n{await output}\n{await errors}");
+    }
+
+    /// <summary>
+    /// The <c>dotnet</c> that runs this test: <c>DOTNET_HOST_PATH</c> when the SDK set it, else the one whose shared
+    /// runtime is loaded (dotnet/shared/Microsoft.NETCore.App/&lt;version&gt;/). Not whatever is first on the path.
+    /// </summary>
+    private static string DotnetHost()
+    {
+        var fromSdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
+        if (!string.IsNullOrEmpty(fromSdk) && File.Exists(fromSdk)) return fromSdk;
+        var runtime = System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        return System.IO.Path.GetFullPath(System.IO.Path.Combine(runtime, "..", "..", "..", "dotnet"));
+    }
+}
