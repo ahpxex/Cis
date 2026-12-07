@@ -1,0 +1,216 @@
+# Layout for NotoSans-Synthetic.ttf: Noto Sans's glyphs (NotoSans-Subset.ttf) with these lookups in place of its own,
+# compiled by make_shaping_reference.py with fontTools' feaLib. Each stylistic set exercises one lookup type or
+# format, so a case enables exactly what it checks; the default features (rand, kern, mark, mkmk, curs) apply to all.
+
+languagesystem DFLT dflt;
+languagesystem latn dflt;
+
+markClass [acutecomb gravecomb tildecomb uni0302] <anchor 0 560> @TOP;
+markClass [dotbelowcomb] <anchor 0 -40> @BOTTOM;
+
+@VOWELS = [a e i o u];
+@CONSONANTS = [b c d f g h j k l m n p q r s t v w x y z];
+
+table GDEF {
+    GlyphClassDef [a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N O P Q R S T U V W X Y Z space period comma],
+                  [uniFB00 uniFB01 uniFB02 uniFB03 uniFB04],
+                  [acutecomb gravecomb tildecomb uni0302 dotbelowcomb hookabovecomb], ;
+} GDEF;
+
+# Single substitution: format 1 (one delta) and format 2 (a list).
+feature ss01 {
+    sub [a b c] by [b c d];
+    sub [x y] by [k Z];
+} ss01;
+
+# Multiple substitution, including into nothing.
+feature ss02 {
+    sub q by q u;
+    sub w by v v;
+    sub z by NULL;
+} ss02;
+
+# Alternates, chosen by the feature's value.
+feature ss03 {
+    sub a from [A B C];
+    sub e from [E];
+} ss03;
+
+# Ligatures: longest match first, marks between components skipped, components remembered for mark attachment.
+lookup LIGATURES {
+    lookupflag IgnoreMarks;
+    sub f f i by uniFB03;
+    sub f f by uniFB00;
+    sub f i by uniFB01;
+    sub f l by uniFB02;
+    sub x y z by X;
+} LIGATURES;
+feature ss04 { lookup LIGATURES; } ss04;
+
+# Chain contexts in each format: glyph rules (1), class rules (2), coverage (3), with nested lookups and ignores.
+lookup UPPER useExtension { sub [a b c d e] by [A B C D E]; } UPPER;
+lookup LOWER { sub [A B C D E] by [a b c d e]; } LOWER;
+lookup DOUBLE { sub n by n n; } DOUBLE;
+lookup LIFT { pos [a e o] <0 100 0 0>; } LIFT;
+lookup ALLUP { sub [a b c d e f g h i j k l m n o p q r s t u v w x y z] by [A B C D E F G H I J K L M N O P Q R S T U V W X Y Z]; } ALLUP;
+lookup EXTENDED useExtension { pos [b d] <30 0 60 0>; } EXTENDED;
+feature ss05 {
+    ignore sub a a';
+    sub a' b by A;
+    sub c' d by C;
+    sub b' c by B;
+} ss05;
+@C1 = [b c d f g];
+@C2 = [h j k l m];
+@C3 = [n p q r s];
+@C4 = [t v w x y];
+# Classes of contiguous glyphs, whose class definitions are small: with many rules over them, format 2 is the
+# smallest encoding, which is what feaLib picks.
+@R1 = [a b c d e];
+@R2 = [f g h i j];
+@R3 = [k l m n o];
+@R4 = [p q r s t];
+@R5 = [u v w x y z];
+feature ss06 {
+    sub @R1 @R1' lookup ALLUP;
+    sub @R1 @R3' lookup ALLUP;
+    sub @R1 @R5' lookup ALLUP;
+    sub @R2 @R2' lookup ALLUP;
+    sub @R2 @R4' lookup ALLUP;
+    sub @R3 @R1' lookup ALLUP;
+    sub @R3 @R3' lookup ALLUP;
+    sub @R3 @R5' lookup ALLUP;
+    sub @R4 @R2' lookup ALLUP;
+    sub @R4 @R4' lookup ALLUP;
+    sub @R5 @R1' lookup ALLUP;
+    sub @R5 @R3' lookup ALLUP;
+    sub @R5 @R5' lookup ALLUP;
+} ss06;
+feature ss07 {
+    sub [a e] [b c]' lookup UPPER [d e]' lookup UPPER [f g];
+    sub n' lookup DOUBLE o' lookup UPPER;
+} ss07;
+lookup MARKED {
+    lookupflag UseMarkFilteringSet [acutecomb gravecomb];
+    sub e' lookup UPPER t;
+} MARKED;
+feature ss08 { lookup MARKED; } ss08;
+
+# Plain contexts, without backtrack or lookahead, which feaLib writes as context lookups (GSUB 5, and GPOS 7 with
+# fontTools' WRITE_GPOS7 option, which make_shaping_reference.py sets).
+feature ss18 {
+    sub a' lookup UPPER b' lookup UPPER c';
+    sub d' lookup UPPER e';
+    sub n' lookup DOUBLE n';
+} ss18;
+feature ss19 {
+    sub @R1' @R2' lookup ALLUP;
+    sub @R1' @R4' lookup ALLUP;
+    sub @R2' @R1' lookup ALLUP;
+    sub @R2' @R3' lookup ALLUP;
+    sub @R2' @R5' lookup ALLUP;
+    sub @R3' @R2' lookup ALLUP;
+    sub @R3' @R4' lookup ALLUP;
+    sub @R4' @R1' lookup ALLUP;
+    sub @R4' @R3' lookup ALLUP;
+    sub @R4' @R5' lookup ALLUP;
+    sub @R5' @R2' lookup ALLUP;
+    sub @R5' @R4' lookup ALLUP;
+} ss19;
+feature ss20 {
+    sub [a e o]' lookup UPPER [n m]' [d t]' lookup UPPER;
+} ss20;
+feature ss22 {
+    pos [a e]' lookup LIFT [n m]' [o]' lookup LIFT;
+} ss22;
+feature ss23 {
+    pos @R1' @R1' lookup LIFT;
+    pos @R1' @R2' lookup LIFT;
+    pos @R1' @R4' lookup LIFT;
+    pos @R1' @R5' lookup LIFT;
+    pos @R2' @R1' lookup LIFT;
+    pos @R2' @R2' lookup LIFT;
+    pos @R2' @R4' lookup LIFT;
+    pos @R2' @R5' lookup LIFT;
+    pos @R4' @R1' lookup LIFT;
+    pos @R4' @R2' lookup LIFT;
+    pos @R4' @R4' lookup LIFT;
+    pos @R4' @R5' lookup LIFT;
+    pos @R5' @R1' lookup LIFT;
+    pos @R5' @R2' lookup LIFT;
+    pos @R5' @R4' lookup LIFT;
+    pos @R5' @R5' lookup LIFT;
+} ss23;
+
+# Reverse chaining, applied from the end.
+feature ss09 {
+    rsub [a b] c' [d e] by C;
+    rsub c' C by d;
+} ss09;
+
+# Single positioning: one value for all (format 1) and one per glyph (format 2); a device-free value record.
+feature ss10 {
+    pos [a b] -50;
+    pos c <10 20 30 0>;
+    pos d <0 -40 0 0>;
+} ss10;
+
+# Pair positioning: glyph pairs (format 1) and class pairs (format 2), with a value on the second glyph.
+feature ss11 {
+    pos A V -80;
+    pos V A -70;
+    pos A <-30 0 -30 0> [T Y] <0 50 0 0>;
+    enum pos [T Y] [a e o] -60;
+    pos [o c] [x v] 20;
+} ss11;
+
+# Cursive attachment, which chains glyphs' exits to entries.
+feature ss12 {
+    lookupflag IgnoreMarks;
+    pos cursive [m n] <anchor 0 0> <anchor 500 120>;
+    pos cursive [u v] <anchor 20 -40> <anchor NULL>;
+    pos cursive [w] <anchor NULL> <anchor 400 40>;
+} ss12;
+
+# Mark to base, mark to ligature (per component), and mark to mark.
+feature ss13 {
+    pos base [a e o] <anchor 280 600> mark @TOP <anchor 280 -20> mark @BOTTOM;
+    pos base [n m] <anchor 320 620> mark @TOP;
+} ss13;
+feature ss14 {
+    pos ligature uniFB01 <anchor 150 760> mark @TOP <anchor 150 -10> mark @BOTTOM
+        ligComponent <anchor 420 760> mark @TOP <anchor NULL>;
+    pos ligature uniFB03 <anchor 120 760> mark @TOP ligComponent <anchor 380 760> mark @TOP
+        ligComponent <anchor 620 760> mark @TOP;
+} ss14;
+feature ss15 {
+    pos mark [acutecomb gravecomb] <anchor 0 800> mark @TOP;
+    pos mark [tildecomb] <anchor 0 820> mark @TOP;
+} ss15;
+
+# Chain context positioning, reaching an extension lookup.
+feature ss16 {
+    pos [a b] [e o]' lookup LIFT n;
+    pos d' lookup EXTENDED e;
+    pos b' lookup EXTENDED;
+} ss16;
+
+# Chain context positioning with glyph rules.
+feature ss21 {
+    pos a b' lookup EXTENDED c;
+    pos d' lookup EXTENDED e f;
+    pos o' lookup LIFT n n;
+} ss21;
+
+# Lookup flags: ignoring base glyphs, ligatures, and marks of other attachment classes.
+lookup SKIP_BASES { lookupflag IgnoreBaseGlyphs; sub acutecomb' gravecomb by tildecomb; } SKIP_BASES;
+lookup SKIP_LIGATURES { lookupflag IgnoreLigatures; sub a' b by c; } SKIP_LIGATURES;
+feature ss17 { lookup SKIP_BASES; lookup SKIP_LIGATURES; } ss17;
+
+# Defaults that apply everywhere: random alternates, kerning, mark placement.
+feature rand { sub g from [G g]; sub h from [H h k]; } rand;
+feature kern { pos [W] [a e o] -40; pos f f -10; } kern;
+feature mark {
+    pos base [i u] <anchor 140 560> mark @TOP <anchor 140 -20> mark @BOTTOM;
+} mark;
+feature mkmk { pos mark [dotbelowcomb] <anchor 0 -200> mark @BOTTOM; } mkmk;

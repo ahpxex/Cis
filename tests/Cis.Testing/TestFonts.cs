@@ -27,6 +27,8 @@ namespace Cis.Testing;
 /// <item><c>NotoSansHebrew-Subset.ttf</c>: Noto Sans Hebrew; Hebrew and its presentation forms.</item>
 /// <item><c>NotoSansSyriac-Subset.ttf</c>: Noto Sans Syriac; Syriac, Syriac Supplement and the Arabic marks it uses.</item>
 /// <item><c>NotoSansKR-Subset.ttf</c>: Noto Sans KR; modern and some old jamo, a few precomposed syllables, tone marks.</item>
+/// <item><c>NotoSans-Synthetic.ttf</c>: <c>NotoSans-Subset.ttf</c> with its layout tables replaced by ones compiled from
+/// <c>tests/Cis.Text.Tests/Shaping/synthetic.fea</c> (by <c>make_shaping_reference.py</c>).</item>
 /// </list>
 /// </remarks>
 public static class TestFonts

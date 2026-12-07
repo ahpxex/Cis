@@ -57,6 +57,15 @@ MARK_TEXT = [
     "\u2002\u0301 x\u200D\u0301 x\u200C\u0301 x\u2060\u0301", "fi\u0301 \uFB01\u0301",
 ]
 
+# For the synthetic font: every letter, the contexts its rules look for, ligatures with marks between their
+# components, and marks stacked on bases, ligatures and each other.
+SYNTHETIC_TEXT = [
+    "abcdefghijklmnopqrstuvwxyz", "aab abc bcd cde ace bed", "eat bet tea net ten", "office affix fluffiest",
+    "f\u0301i f\u0301f\u0301i fi\u0301 ffi\u0300\u0301\u0303", "xyz x\u0301yz xy\u0323z", "quiz wove zebra",
+    "Wave AVATAR Type Yes", "nmnmuvw mnnuw", "a\u0301\u0300 e\u0303\u0301 o\u0323\u0323 i\u0301 u\u0323",
+    "ab\u0301c a\u0301b", "abcdeabcde", "et tet e\u0301t", "noon onon", "g h gh hg gggg hhhh", "ff fff ffff",
+]
+
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
 
 
@@ -109,6 +118,17 @@ def _cases():
         cases.append(dict(font=noto, drop=drop, variations={"wght": 700}, texts=LATIN_WORDS))
     cases.append(dict(font=marks, script="Grek", texts=MARK_TEXT[5:6] + ["\u03B1\u0301\u0345 \u03C9\u0342\u0345"]))
     cases.append(dict(font=marks, script="Cyrl", texts=MARK_TEXT[6:7] + ["\u0430\u0483 \u0436\u0488"]))
+    for features in [None, "ss01", "ss02", "ss03", "ss03=2", "ss03=3", "ss03=4", "ss04", "ss05", "ss06", "ss07", "ss08",
+                     "ss09", "ss10", "ss11", "ss12", "ss13", "ss14", "ss15", "ss16", "ss17", "ss18", "ss19", "ss20",
+                     "ss21", "ss22", "ss23", "ss04,ss14,ss15", "ss01,ss05,ss09", "ss12[2:8]", "-rand,-kern,-mark",
+                     "ss04[0:3],ss14"]:
+        case = dict(font=SYNTHETIC, texts=SYNTHETIC_TEXT)
+        if features:
+            case["features"] = features
+        cases.append(case)
+    for features in ["ss04,ss12,ss14", "ss09,ss16"]:
+        cases.append(dict(font=SYNTHETIC, direction="rtl", features=features, texts=SYNTHETIC_TEXT))
+        cases.append(dict(font=SYNTHETIC, drop=["GDEF"], features=features, texts=SYNTHETIC_TEXT))
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
     return cases
@@ -255,6 +275,22 @@ def header(case, font_name, text):
         " drop=" + ",".join(case["drop"]) if case.get("drop") else "")
 
 
+SYNTHETIC = "NotoSans-Synthetic.ttf"
+def build_synthetic_font():
+    """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC."""
+    from fontTools.feaLib.builder import addOpenTypeFeatures
+    from fontTools.ttLib import TTFont
+
+    font = TTFont(os.path.join(FONTS, "NotoSans-Subset.ttf"), recalcTimestamp=False)
+    # Write context positioning without backtrack or lookahead as GPOS 7, not as chained GPOS 8.
+    font.cfg["fontTools.otlLib.builder:WRITE_GPOS7"] = True
+    for tag in ("GSUB", "GPOS", "GDEF"):
+        if tag in font:
+            del font[tag]
+    addOpenTypeFeatures(font, os.path.join(HERE, "synthetic.fea"), tables=["GSUB", "GPOS", "GDEF"])
+    font.save(os.path.join(FONTS, SYNTHETIC))
+
+
 def without_tables(font_path, drop, out_path):
     """Copies an sfnt without the tables in `drop`, every other table's bytes unchanged (ShapingReferenceTests does the
     same in memory, so both shape the same font)."""
@@ -319,6 +355,7 @@ def main():
             cases = json.load(f)
         write(cases, "/", sys.argv[2])
         return
+    build_synthetic_font()
     write(_cases(), FONTS, os.path.join(HERE, "shaping-reference.txt.gz"))
 
 
