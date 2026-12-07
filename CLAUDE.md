@@ -26,9 +26,12 @@ dotnet format Cis.slnx --verify-no-changes --severity warn  # 只检查不修改
 CIS_UPDATE_SNAPSHOTS=1 dotnet test tests/Cis.Rendering.Software.Tests  # 接受新的快照基准图
 dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke  # 开窗渲染 120 帧（中途改两次窗口大小）后退出，0 为通过
 CIS_RENDERER=software dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll  # 强制用 CPU 渲染器画窗口
+dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.WindowTests.dll  # 单独跑 macOS 窗口端到端测试，0 为通过
 ```
 
-冒烟运行会开一个真实窗口，自带看门狗（30 秒），卡住时以非零退出；本机跑时外面再套一层 `timeout`。不要在前台直接运行会阻塞的 Gallery（不带 `--smoke`）：要看窗口就放到后台启动，用 `screencapture -l <窗口号>` 只截这个窗口，看完结束进程。测试进程的主线程不跑事件循环，所以需要主线程的 AppKit 调用（建窗口、按键盘布局取字符）只能在 Gallery 里验证，不能写进单元测试，否则会死锁。
+冒烟运行会开一个真实窗口，自带看门狗：窗口可见时 10 秒没有新帧就算卡住，以非零退出；窗口被遮住、最小化时按设计不出帧，不算卡住。看门狗只查卡死不查快慢，总时长由外面限制，本机跑时套一层 `timeout`。不要在前台直接运行会阻塞的 Gallery（不带 `--smoke`）：要看窗口就放到后台启动，用 `screencapture -l <窗口号>` 只截这个窗口，看完结束进程。
+
+测试进程的主线程不跑事件循环，需要主线程的 AppKit 调用（建窗口、按键盘布局取字符）直接写进单元测试会死锁。这类检查写在 `tests/Cis.Platform.MacOS.WindowTests`：它是独立的程序，在自己的主线程上运行 `MacPlatform`，通过 `-[NSWindow sendEvent:]` 送入合成的 AppKit 事件，全部通过时以 0 退出。`Cis.Platform.MacOS.Tests` 里的 `WindowTests` 会启动它，所以 `dotnet test` 会开一个真实窗口，CI 的测试步骤也是。
 
 各渲染器共用的参考场景和基准图在 `tests/Cis.Testing`（`ReferenceScenes`、`Snapshots/`），基准图由 CPU 参考渲染器写出；Metal 测试按每个场景测得的误差（平坦区域和边缘分开）与同一批基准图比较，永远不改写它们。其余测试自己的快照放在测试源文件旁的 `Snapshots/` 目录。不匹配时会写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张打开查看，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。
 
@@ -141,12 +144,12 @@ tests/*             各库对应的测试项目
 
 - **Cis.Core**：几何类型、Color、reactive 系统、Dispatcher。
 - **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、Outlines、CoverageRasterizer 与流式的 RasterizerSink、MaskAtlas/MaskCache、LruCache。
-- **Cis.Platform**：平台接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`IClipboard`，指针、滚动、手势、键盘事件，帧统计），契约由 Headless 后端的测试验证。
+- **Cis.Platform**：平台接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`IClipboard`，指针、滚动、手势、键盘事件，焦点与可见性，帧统计），契约由 Headless 后端的测试验证。
 - **Cis.Interop.ObjC**：msgSend 各类原型、运行时建类、NSString、CFRunLoop source、block。
 - **Cis.Rendering.Software**：实现全部 `SceneOp`，每类操作都有快照测试；只重绘 damage 与整帧重绘逐字节一致；稳定状态下每帧零分配。
 - **Cis.Rendering.Metal**：实现全部 `SceneOp`（实例化的统一着色器，图层按嵌套层级打包进共享页面），离屏渲染与读回，呈现到 `CAMetalLayer`（录制完才取 drawable；拿不到时这一帧照常画进帧纹理，由下一帧呈现；改变窗口大小时与 UI 线程的事务同步呈现），设备丢失后可重建，多个渲染线程共用设备；参考快照在误差范围内通过，只重绘 damage 与整帧重绘逐字节一致，稳定状态下零托管分配、显存不增长，帧时间基线记录在 `FrameTests`。
 - **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程。
-- **Cis.Platform.MacOS**：NSApplication 事件循环兼作 UI 线程的 Dispatcher 循环（CFRunLoop source，common modes）；NSWindow + 宿主的 `CAMetalLayer`，由视图的 `CADisplayLink` 按显示器刷新出帧，空闲和被遮挡时暂停；每个窗口一个渲染线程（两个 Scene 交替，UI 线程最多领先一帧，设备丢失时重建，没有 Metal 时用 CPU 渲染器）；改变大小时同步出帧；鼠标、触控板滚动与手势、数位笔、键盘（物理键与逻辑键）、焦点、剪贴板、内存压力；异常不跨越原生边界，由 `Run` 重新抛出。纯逻辑（渲染线程交接、指针状态、键码表、事件转换）有单元测试，窗口路径由 Gallery 冒烟运行覆盖。
+- **Cis.Platform.MacOS**：NSApplication 事件循环兼作 UI 线程的 Dispatcher 循环（CFRunLoop source，common modes）；NSWindow + 宿主的 `CAMetalLayer`，由视图的 `CADisplayLink` 按显示器刷新出帧，空闲和被遮挡时暂停；每个窗口一个渲染线程（两个 Scene 交替，UI 线程最多领先一帧，设备丢失时重建，没有 Metal 时用 CPU 渲染器）；改变大小时同步出帧；鼠标、触控板滚动与手势、数位笔、键盘（物理键与逻辑键）、焦点、剪贴板、内存压力；异常不跨越原生边界，由 `Run` 重新抛出。纯逻辑（渲染线程交接、指针状态、键码表、事件转换）有单元测试；真实窗口里的键盘、鼠标、滚轮、live resize 和在事件处理中关闭窗口由 WindowTests 端到端覆盖，整个出帧流程由 Gallery 冒烟运行覆盖。
 - **Cis.Desktop / Gallery**：`DesktopApp.Run` 按操作系统选后端；Gallery 用 DrawingContext 直接画演示内容，`--smoke` 用于本机验收和 CI。
 
 尚未开始或只是空项目：Text、UI。
