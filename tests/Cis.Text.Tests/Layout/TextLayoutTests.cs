@@ -288,8 +288,13 @@ public class TextLayoutTests
         layout.SetText("汉", LayoutFonts.Style(16, "ja"));
         _ = layout.Lines;
         Assert.Contains("fallback NotoSans-Regular ja", source.Calls);
-        Assert.Equal("ja", layout.Styles[0].Style.Language);
-        Assert.Equal(OpenTypeLanguage.FromBcp47("ja"), layout.Styles[0].Style.OpenTypeLanguage);
+        // Noto Sans has Romanian forms of S and s with cedilla (with a comma below), for ro and for mo, which is ROM.
+        ushort[] Glyphs(string language) => [.. Layout("\u015E\u015F", style: LayoutFonts.Style(16, language)).Glyphs.ToArray().Select(g => g.GlyphId)];
+        var shaper = new TextShaper();
+        shaper.Shape(Noto16, "\u015E\u015F", 0, 2, Script.Latin, TextDirection.LeftToRight, OpenTypeLanguage.FromBcp47("ro"));
+        Assert.Equal(shaper.Glyphs.ToArray().Select(g => (ushort)g.Codepoint), Glyphs("ro"));
+        Assert.NotEqual(Glyphs(""), Glyphs("ro"));
+        Assert.Equal(Glyphs("ro"), Glyphs("mo"));
     }
 
     /// <summary>Text from pieces of every kind the layout treats apart, for the invariant and oracle tests.</summary>
@@ -320,12 +325,14 @@ public class TextLayoutTests
             var text = RandomText(random);
             var width = widths[random.Next(widths.Length)];
             var direction = (ParagraphDirection)random.Next(3);
-            var layout = Layout(text, width, direction: direction);
+            var styles = RandomStyles(random, text);
+            var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = width, Direction = direction };
+            layout.SetText(text, styles);
             try
             {
                 CheckInvariants(layout);
-                var oracle = Layout(text, width, direction: direction);
-                oracle.ReshapeEveryRun = true;
+                var oracle = new TextLayout(LayoutFonts.Library) { MaxWidth = width, Direction = direction, ReshapeEveryRun = true };
+                oracle.SetText(text, styles);
                 Assert.Equal(LayoutFonts.Dump(oracle, byCluster: true), LayoutFonts.Dump(layout, byCluster: true));
                 // Breaking again at another width and back, or laying out afresh, gives the same.
                 var dump = LayoutFonts.Dump(layout);
@@ -335,14 +342,30 @@ public class TextLayoutTests
                 Assert.Equal(dump, LayoutFonts.Dump(layout));
                 layout.SetText(RandomText(random), LayoutFonts.Style());
                 _ = layout.Lines;
-                layout.SetText(text, LayoutFonts.Style());
+                layout.SetText(text, styles);
                 Assert.Equal(dump, LayoutFonts.Dump(layout));
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                throw new InvalidOperationException($"Text {Escape(text)} at {width}, {direction}: {e.Message}", e);
+                var described = string.Join(", ", styles.Select(r => $"{r.Start}: {r.Style}"));
+                throw new InvalidOperationException($"Text {Escape(text)} at {width}, {direction}, styles {described}: {e.Message}", e);
             }
         }
+    }
+
+    private static readonly TextStyle[] s_styles =
+    [
+        LayoutFonts.Style(), LayoutFonts.Style(11), LayoutFonts.Style(24), LayoutFonts.Style(16, "ja"), LayoutFonts.Style(16, "ro"),
+        LayoutFonts.Style(16, "", "Noto Sans Arabic"), LayoutFonts.Style(20, "", "Noto Sans CJK SC"), LayoutFonts.Style(16, "", "AatTest Trak"),
+    ];
+
+    /// <summary>One style, or several starting anywhere: inside words, clusters, surrogate pairs and CRLF.</summary>
+    private static TextStyleRun[] RandomStyles(Random random, string text)
+    {
+        var runs = new List<TextStyleRun> { new(0, s_styles[random.Next(s_styles.Length)]) };
+        if (random.Next(2) == 0) return [.. runs];
+        for (var start = random.Next(1, 6); start < text.Length; start += random.Next(1, 12)) runs.Add(new(start, s_styles[random.Next(s_styles.Length)]));
+        return [.. runs];
     }
 
     private static string Escape(string text) =>
