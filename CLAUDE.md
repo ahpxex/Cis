@@ -155,6 +155,8 @@ tests/*             各库对应的测试项目
 - **Cis.Platform.MacOS**：NSApplication 事件循环兼作 UI 线程的 Dispatcher 循环（CFRunLoop source，common modes）；NSWindow + 宿主的 `CAMetalLayer`，由视图的 `CADisplayLink` 按显示器刷新出帧，空闲和被遮挡时暂停；每个窗口一个渲染线程（两个 Scene 交替，UI 线程最多领先一帧，设备丢失时重建，没有 Metal 时用 CPU 渲染器）；改变大小时同步出帧；鼠标、触控板滚动与手势、数位笔、键盘（物理键与逻辑键）、焦点、剪贴板、内存压力；通过 CoreText 列出系统字体（可在任意线程调用，按本地化家族名也能找到，用 `statvfs` 判断文件是否在只读的系统卷上，只有这些文件才内存映射）；异常不跨越原生边界，由 `Run` 重新抛出。纯逻辑（渲染线程交接、指针状态、键码表、事件转换）有单元测试；真实窗口里的键盘、鼠标、滚轮、live resize 和在事件处理中关闭窗口由 WindowTests 端到端覆盖，整个出帧流程由 Gallery 冒烟运行覆盖。
 - **Cis.Desktop / Gallery**：`DesktopApp.Run` 按操作系统选后端；Gallery 用 DrawingContext 直接画演示内容（含用系统字体排版的多文字段落），`--smoke` 用于本机验收和 CI。
 
-尚未开始或只是空项目：UI。
+- **Cis.UI**：目前只有 `SystemFontSource`，把平台列出的已安装字体和回退列表接到 Text 的 `IFontSource`。
+
+尚未开始：UI 的控件树、布局、输入路由和控件（1.7）。
 
 路线图进度：1.1、1.2、1.3、1.5、1.6 已完成；1.4 已实现，本机验收通过，CI 上的冒烟运行和手动检查（拖动改变窗口大小不闪烁）待验证；下一步是 1.7。

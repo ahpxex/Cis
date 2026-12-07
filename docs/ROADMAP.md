@@ -78,12 +78,13 @@
 
 验收：字符属性表按 Unicode 18 生成，BidiTest、BidiCharacterTest、GraphemeBreakTest、LineBreakTest 全部通过。整形从 HarfBuzz 移植（GSUB/GPOS/GDEF、feature variations、`kern`、`kerx`/`ankr`、`morx`/`mort`、`trak`，默认、阿拉伯文与叙利亚文、希伯来文、韩文整形器），提交的参考数据由 hb-shape 14.6.0 生成，逐字形比对 id、cluster、advance、偏移和 unsafe-to-break 标志；另用一个由特性文件编译的合成字体覆盖每种 lookup 类型和格式。本机还对照了 HarfBuzz 自带的 in-house 测试字体和系统字体（AAT 字体、Hiragino 的 `kerx`、阿拉伯文字体）：已移植整形器的文字全部一致。整形用变异字体做模糊测试，只会停在长度上限、不会抛出意外异常。字体匹配按 CSS 的规则选面并按字号设置 `opsz`；`FontLibrary` 通过可注入的 `IFontSource` 取字体，测试用测试字体，应用用系统字体（macOS 上是 CoreText 的默认回退序列），按字素簇沿回退链选面；BCP 47 语言标签按 HarfBuzz 的方式映射到 OpenType 语言系统。`TextLayout` 按段落、双向层级、文字、样式和字体分段，整形后按 UAX #14 断行（在不能安全断开的位置重新整形），逐行按 L1/L2 排序，支持对齐、制表符和悬挂的行尾空白，保留字形到文本的 cluster 映射和双向层级；有快照测试，随机文本的排版与每个 run 都重新整形的结果逐簇比对，断行时间与文本长度成正比，稳定状态下重新排版和绘制都不分配。
 
-与参照实现的已知差异和尚未覆盖的部分：其余复杂文字（印度系文字、USE、高棉文、缅甸文、泰文和老挝文）的整形器还没有移植，现在由占位整形器按默认方式处理，能显示但不重排字形，HarfBuzz in-house 测试里不一致的 664 条全部属于这些文字。不合成粗体和斜体。GSUB 或 GPOS 部分损坏时 HarfBuzz 丢弃整张表，这里只跳过损坏的 lookup。macOS 上 AppKit 实际使用的界面回退字体（如 `.SFArabic`、`.PingFangUITextSC`）属于没有对应文件的虚拟字体，这里用 CoreText 默认回退序列里有文件的字体（如 PingFang SC），个别字符的回退字体会和 AppKit 不同。
+与参照实现的已知差异和尚未覆盖的部分：其余复杂文字（印度系文字、USE、高棉文、缅甸文、泰文和老挝文）的整形器还没有移植，现在由占位整形器按默认方式处理，能显示但不重排字形（排在 1.9 移植），HarfBuzz in-house 测试里不一致的 664 条全部属于这些文字。不合成粗体和斜体。GSUB 或 GPOS 部分损坏时 HarfBuzz 丢弃整张表，这里只跳过损坏的 lookup。macOS 上 AppKit 实际使用的界面回退字体（如 `.SFArabic`、`.PingFangUITextSC`）属于没有对应文件的虚拟字体，这里用 CoreText 默认回退序列里有文件的字体（如 PingFang SC），个别字符的回退字体会和 AppKit 不同。断行位置不变（以及只改对齐）时重新绘制沿用原来的 `GlyphRun`，不分配；断行位置变了的 run 要新建 `GlyphRun`，因为它不可变，渲染线程可能还持有上一帧的那个，所以拖动改变窗口大小、某行的断点移动时那一帧会分配，要回收它们得知道 Scene 何时被渲染线程用完，放到 1.7 设计控件的显示列表时一起解决。
 
 ### 1.7 UI 核心
 
 - 基于 signal 的控件树、布局系统、命中测试与输入路由、焦点与键盘导航、主题。
 - 基础控件：Text、Button、Stack/Grid、ScrollView、虚拟化列表。
+- 显示列表里 `GlyphRun` 等不可变资源的回收：按 Scene 被渲染线程用完的时机复用，使排版变化（如拖动改变窗口大小时断点移动）的帧也不分配。
 
 **退出条件**：控件测试在 Headless 后端上运行；Gallery 演示每个控件；一万项列表滚动时达到设定的帧时间预算。
 
@@ -100,8 +101,9 @@
 - 把性能基准加进 CI；做压力测试和长时间运行测试；完善崩溃处理。
 - CPU 渲染器提速。它目前逐像素做标量浮点运算，Gallery 的整窗场景在 2 倍缩放下约 190 毫秒一帧，作为没有 GPU 时的兜底太慢。实测（900×620，2 倍）：整窗纯色填充约 22 毫秒（约 10 纳秒每像素）；一个模糊半径 18 的阴影约 58 毫秒，模糊开销随半径线性增长；带圆角裁剪的透明度图层面板约 45 毫秒。另外 `SoftwareSurface` 每帧把整张图复制进新的 CGImage。约束：它的输出就是快照基准，Metal 的误差也按它测得，所以要么做输出不变的优化（缓存模糊后的阴影遮罩、纯色和不透明的快速路径，并对所有字节值穷举证明与 `Blend` 结果相同），要么重画基准并重新测量 Metal 的误差，二者择一。
 - 用 NativeAOT 发布 Gallery。
+- 移植其余复杂文字的整形器（1.6 里由占位整形器处理）：印度系文字（Indic）、USE、高棉文、缅甸文、泰文和老挝文，与 HarfBuzz in-house 测试数据中这些文字的用例一致。
 
-**退出条件**：NativeAOT 发布的 Gallery 正常运行；各项基准都在预算内；发布 macOS 预览版。
+**退出条件**：NativeAOT 发布的 Gallery 正常运行；各项基准都在预算内；本机对照 HarfBuzz in-house 测试字体的整形结果全部一致；发布 macOS 预览版。
 
 ## 阶段二：Linux 与 Windows
 
