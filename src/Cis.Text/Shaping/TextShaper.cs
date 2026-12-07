@@ -109,7 +109,8 @@ internal sealed class TextShaper
         MapGlyphs();
         SubstituteStart();
         if (plan.FallbackGlyphClasses) SynthesizeGlyphClasses();
-        if (plan.Layout.Substitution is { } substitution) ApplyLookups(0, substitution, null);
+        // The stages run even without GSUB: their pauses can do a shaper's work (Arabic's fallback forms).
+        ApplyLookups(0, plan.Layout.Substitution, null);
 
         // Position.
         buffer.ClearPositions();
@@ -349,12 +350,12 @@ internal sealed class TextShaper
     }
 
     /// <summary>Applies the plan's lookups of GSUB (0) or GPOS (1), stage by stage, running the pause after each.</summary>
-    private void ApplyLookups(int tableIndex, LayoutTable table, float[]? scalars)
+    private void ApplyLookups(int tableIndex, LayoutTable? table, float[]? scalars)
     {
         var buffer = _buffer;
         var c = _context;
         var plan = _plan;
-        c.Start(buffer, table, plan.Layout.Definitions, scalars);
+        c.Start(buffer, table, tableIndex == 1, plan.Layout.Definitions, scalars);
         var lookups = plan.Lookups[tableIndex];
         var i = 0;
         foreach (var stage in plan.Stages[tableIndex])
@@ -362,7 +363,8 @@ internal sealed class TextShaper
             for (; i < stage.LastLookup; i++)
             {
                 var map = lookups[i];
-                var lookup = table.GetLookup(map.Index);
+                // A plan has lookups only for a table the font has.
+                var lookup = table!.GetLookup(map.Index);
                 if (lookup is null || !lookup.Digest.MayIntersect(buffer.Digest)) continue;
                 c.LookupIndex = map.Index;
                 c.SetLookupMask(map.Mask);
@@ -370,60 +372,10 @@ internal sealed class TextShaper
                 c.AutoZwnj = map.AutoZwnj;
                 c.Random = map.Random;
                 c.PerSyllable = map.PerSyllable;
-                ApplyString(lookup);
+                c.ApplyString(lookup);
             }
-            if (stage.Pause is { } pause && pause(plan, _typeface, buffer)) buffer.UpdateDigest();
+            if (stage.Pause is { } pause && pause(plan, _typeface, c)) buffer.UpdateDigest();
         }
-    }
-
-    private void ApplyString(Lookup lookup)
-    {
-        var buffer = _buffer;
-        var c = _context;
-        if (buffer.Length == 0 || c.LookupMask == 0) return;
-        c.SetLookupProps(lookup.Props);
-        if (!lookup.IsReverse)
-        {
-            var inPlace = c.IsPositioning;
-            if (!inPlace) buffer.ClearOutput();
-            buffer.Index = 0;
-            ApplyForward(lookup);
-            if (!inPlace) buffer.Sync();
-        }
-        else
-        {
-            buffer.Index = buffer.Length - 1;
-            ApplyBackward(lookup);
-        }
-    }
-
-    private void ApplyForward(Lookup lookup)
-    {
-        var buffer = _buffer;
-        var c = _context;
-        while (buffer.Successful)
-        {
-            var info = buffer.Info;
-            var j = buffer.Index;
-            while (j < buffer.Length && !(lookup.Digest.MayHave(info[j].Codepoint) && (info[j].Mask & c.LookupMask) != 0 && c.CheckGlyphProperty(info[j], c.LookupProps))) j++;
-            if (j > buffer.Index && !buffer.NextGlyphs(j - buffer.Index)) break;
-            if (buffer.Index >= buffer.Length) break;
-            if (!lookup.ApplyOnce(c)) buffer.NextGlyph();
-        }
-    }
-
-    private void ApplyBackward(Lookup lookup)
-    {
-        var buffer = _buffer;
-        var c = _context;
-        do
-        {
-            ref var current = ref buffer.Current;
-            if (lookup.Digest.MayHave(current.Codepoint) && (current.Mask & c.LookupMask) != 0 && c.CheckGlyphProperty(current, c.LookupProps)) lookup.ApplyOnce(c);
-            // A reverse lookup doesn't move the position itself.
-            buffer.Index--;
-        }
-        while (buffer.Index >= 0);
     }
 
     /// <summary>Each glyph advances by its advance width; spaces the font lacked get their fallback widths.</summary>

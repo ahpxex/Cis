@@ -35,8 +35,11 @@ internal enum FeatureFlags
     PerSyllable = 0x40,
 }
 
-/// <summary>A step between lookup stages: a script shaper's work on the buffer; true when it changed the glyphs.</summary>
-internal delegate bool PauseFunction(ShapePlan plan, Typeface typeface, GlyphBuffer buffer);
+/// <summary>
+/// A step between lookup stages: a script shaper's work on the buffer (<see cref="ApplyContext.Buffer"/>), which may
+/// apply lookups of its own through <paramref name="context"/>; true when it changed the glyphs.
+/// </summary>
+internal delegate bool PauseFunction(ShapePlan plan, Typeface typeface, ApplyContext context);
 
 /// <summary>
 /// What shaping a run in one script, language and direction with one font and set of features does: which lookups

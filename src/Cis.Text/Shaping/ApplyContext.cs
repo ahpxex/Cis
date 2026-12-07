@@ -230,7 +230,8 @@ internal sealed class ApplyContext
 
     public GlyphBuffer Buffer { get; private set; } = null!;
 
-    public LayoutTable Table { get; private set; } = null!;
+    /// <summary>The table whose lookups apply, which contextual rules recurse into; null for lookups made without one.</summary>
+    public LayoutTable? Table { get; private set; }
 
     public GlyphDefinitions Definitions { get; private set; } = GlyphDefinitions.Empty;
 
@@ -262,13 +263,16 @@ internal sealed class ApplyContext
     public int LastBase = -1;
     public int LastBaseUntil;
 
-    /// <summary>Starts applying <paramref name="table"/> to <paramref name="buffer"/>.</summary>
-    public void Start(GlyphBuffer buffer, LayoutTable table, GlyphDefinitions definitions, float[]? scalars)
+    /// <summary>
+    /// Starts applying the lookups of GSUB or GPOS (<paramref name="isPositioning"/>) to <paramref name="buffer"/>: those
+    /// of <paramref name="table"/>, or, when the font lacks it, ones a shaper makes.
+    /// </summary>
+    public void Start(GlyphBuffer buffer, LayoutTable? table, bool isPositioning, GlyphDefinitions definitions, float[]? scalars)
     {
         Buffer = buffer;
         Table = table;
         Definitions = definitions;
-        IsPositioning = table.IsPositioning;
+        IsPositioning = isPositioning;
         HasGlyphClasses = definitions.HasGlyphClasses;
         Scalars = scalars;
         LookupMask = 1;
@@ -309,6 +313,71 @@ internal sealed class ApplyContext
     }
 
     /// <summary>
+    /// Applies <paramref name="lookup"/> to the whole buffer under the current mask: forward through an output buffer
+    /// (in place for positioning), or backward in place for a reverse chaining substitution.
+    /// </summary>
+    public void ApplyString(Lookup lookup)
+    {
+        var buffer = Buffer;
+        if (buffer.Length == 0 || LookupMask == 0) return;
+        SetLookupProps(lookup.Props);
+        if (!lookup.IsReverse)
+        {
+            if (!IsPositioning) buffer.ClearOutput();
+            buffer.Index = 0;
+            ApplyForward(lookup);
+            if (!IsPositioning) buffer.Sync();
+        }
+        else
+        {
+            buffer.Index = buffer.Length - 1;
+            ApplyBackward(lookup);
+        }
+    }
+
+    /// <summary>
+    /// Applies a substitution lookup that isn't in the font (a shaper's fallback) under <paramref name="mask"/>, with the
+    /// settings of a fresh context, as HarfBuzz applies these: ZWJ and ZWNJ skipped, nothing random, across syllables.
+    /// </summary>
+    public void ApplySynthesized(Lookup lookup, uint mask)
+    {
+        LookupIndex = -1;
+        AutoZwj = true;
+        AutoZwnj = true;
+        Random = false;
+        PerSyllable = false;
+        SetLookupMask(mask);
+        ApplyString(lookup);
+    }
+
+    private void ApplyForward(Lookup lookup)
+    {
+        var buffer = Buffer;
+        while (buffer.Successful)
+        {
+            var info = buffer.Info;
+            var j = buffer.Index;
+            while (j < buffer.Length && !(lookup.Digest.MayHave(info[j].Codepoint) && (info[j].Mask & LookupMask) != 0 && CheckGlyphProperty(info[j], LookupProps))) j++;
+            if (j > buffer.Index && !buffer.NextGlyphs(j - buffer.Index)) break;
+            if (buffer.Index >= buffer.Length) break;
+            if (!lookup.ApplyOnce(this)) buffer.NextGlyph();
+        }
+    }
+
+    private void ApplyBackward(Lookup lookup)
+    {
+        var buffer = Buffer;
+        do
+        {
+            ref var current = ref buffer.Current;
+            if (lookup.Digest.MayHave(current.Codepoint) && (current.Mask & LookupMask) != 0 && CheckGlyphProperty(current, LookupProps)) lookup.ApplyOnce(this);
+            // A reverse lookup doesn't move the position itself.
+            buffer.Index--;
+        }
+        while (buffer.Index >= 0);
+    }
+
+    /// <summary>
     /// The next number of the random feature's generator: minstd_rand as HarfBuzz computes it, in 32-bit arithmetic
     /// whose product wraps around before the remainder is taken.
     /// </summary>
@@ -342,7 +411,7 @@ internal sealed class ApplyContext
         }
         if (!Buffer.Spend(1)) return false;
 
-        var lookup = Table.GetLookup(lookupIndex);
+        var lookup = Table?.GetLookup(lookupIndex);
         NestingLevelLeft--;
         var savedProps = LookupProps;
         var savedIndex = LookupIndex;
