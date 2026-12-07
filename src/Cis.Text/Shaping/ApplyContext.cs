@@ -261,8 +261,6 @@ internal sealed class ApplyContext
     /// <summary>The base the last mark attached to, for mark-to-base positioning (-1 when unknown).</summary>
     public int LastBase = -1;
     public int LastBaseUntil;
-    /// <summary>The state of the random feature's generator.</summary>
-    public uint RandomState = 1;
 
     /// <summary>Starts applying <paramref name="table"/> to <paramref name="buffer"/>.</summary>
     public void Start(GlyphBuffer buffer, LayoutTable table, GlyphDefinitions definitions, float[]? scalars)
@@ -310,11 +308,14 @@ internal sealed class ApplyContext
         InitIterators();
     }
 
+    /// <summary>
+    /// The next number of the random feature's generator: minstd_rand as HarfBuzz computes it, in 32-bit arithmetic
+    /// whose product wraps around before the remainder is taken.
+    /// </summary>
     public uint NextRandom()
     {
-        // minstd_rand
-        RandomState = (uint)((ulong)RandomState * 48271 % 2147483647);
-        return RandomState;
+        Buffer.RandomState = unchecked(Buffer.RandomState * 48271u) % 2147483647u;
+        return Buffer.RandomState;
     }
 
     /// <summary>Whether a lookup with <paramref name="matchProps"/> sees the glyph.</summary>

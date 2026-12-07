@@ -269,6 +269,9 @@ internal sealed class GlyphBuffer
     /// </summary>
     public GlyphDigest Digest;
 
+    /// <summary>The state of the random feature's generator; every shaping starts from the same state, so it's repeatable.</summary>
+    public uint RandomState = 1;
+
     /// <summary>The direction glyphs are laid out in (changed while shaping a run against its script's native direction).</summary>
     public TextDirection Direction;
 
@@ -326,6 +329,7 @@ internal sealed class GlyphBuffer
         _serial = 0;
         MaxLength = int.MaxValue;
         MaxOperations = int.MaxValue;
+        RandomState = 1;
     }
 
     /// <summary>Adds a character at the end of the text.</summary>
