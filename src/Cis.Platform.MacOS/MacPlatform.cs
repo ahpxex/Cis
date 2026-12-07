@@ -29,6 +29,8 @@ public sealed class MacPlatform : IPlatform
     private readonly List<MacView> _views = [];
     private readonly bool _useMetal;
     private readonly Action _stop;
+    private readonly Action _releaseDeferred;
+    private readonly List<nint> _deferredReleases = [];
     private MacClipboard? _clipboard;
     private nint _app;
     private nint _delegate;
@@ -42,6 +44,7 @@ public sealed class MacPlatform : IPlatform
         _useMetal = !string.Equals(Environment.GetEnvironmentVariable("CIS_RENDERER"), "software", StringComparison.OrdinalIgnoreCase)
             && MetalRenderer.IsSupported;
         _stop = Stop;
+        _releaseDeferred = ReleaseDeferred;
     }
 
     /// <summary>
@@ -124,6 +127,8 @@ public sealed class MacPlatform : IPlatform
         {
             _stopping = true;
             foreach (var view in _views.ToArray()) view.Dispose();
+            // The event loop is over, so no AppKit callback is running: what is left can go now.
+            ReleaseDeferred();
             Dispatcher.ResetUIThread();
             Msg.SendVoid(_app, Sel.Get("setDelegate:"), 0);
             CocoaClasses.AppDelegate.ClearPeer(_delegate);
@@ -133,6 +138,23 @@ public sealed class MacPlatform : IPlatform
     }
 
     private void RunPending() => _dispatcher?.RunPending();
+
+    /// <summary>
+    /// Releases <paramref name="handle"/> once the current AppKit callback returned: from the next dispatcher pass, or
+    /// when the event loop ends.
+    /// </summary>
+    internal void ReleaseLater(nint handle)
+    {
+        if (handle == 0) return;
+        _deferredReleases.Add(handle);
+        if (_deferredReleases.Count == 1) Dispatcher.Post(_releaseDeferred);
+    }
+
+    private void ReleaseDeferred()
+    {
+        foreach (var handle in _deferredReleases) ObjCRuntime.objc_release(handle);
+        _deferredReleases.Clear();
+    }
 
     internal void OnLaunched()
     {

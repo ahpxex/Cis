@@ -394,11 +394,11 @@ internal sealed class MacView : IPlatformView
         {
             CocoaClasses.View.ClearPeer(_view);
             Msg.SendVoid(_window, Sel.Get("setDelegate:"), 0);
-            // The window is still in the middle of closing: release it (and the view and layer) when the current
-            // event's autorelease pool drains, not now.
-            ObjCRuntime.objc_autorelease(_window);
-            ObjCRuntime.objc_autorelease(_view);
-            ObjCRuntime.objc_autorelease(_layer);
+            // The window may be closing from inside one of its own callbacks (a key or click that closes it, a frame):
+            // AppKit still uses it until that returns, so it is released afterwards.
+            _platform.ReleaseLater(_window);
+            _platform.ReleaseLater(_view);
+            _platform.ReleaseLater(_layer);
             _platform.OnViewClosed(this);
         }
     }
