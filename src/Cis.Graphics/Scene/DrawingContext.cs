@@ -149,7 +149,7 @@ public sealed class DrawingContext
             rect.Offset(offset).Inflate(MathF.Max(0, shadow.Spread) + blur * 1.5f));
     }
 
-    /// <summary>Draws a straight line segment. Only butt and round caps are supported for lines.</summary>
+    /// <summary>Draws a straight line segment. A zero-length line draws a dot with round and square caps.</summary>
     public void DrawLine(Point from, Point to, float width, Brush brush, LineCap cap = LineCap.Butt)
     {
         if (width <= 0 || brush.IsTransparent) return;
@@ -163,7 +163,8 @@ public sealed class DrawingContext
                 Brush = brush,
                 Stroke = new StrokeStyle(width, cap),
             },
-            Rect.FromPoints(from, to).Inflate(width * 0.5f));
+            // A square cap's corners lie sqrt(2) half-widths from the endpoint.
+            Rect.FromPoints(from, to).Inflate(width * 0.5f * (cap == LineCap.Square ? 1.41421356f : 1f)));
     }
 
     /// <summary>Fills an arbitrary path. Reuse <see cref="Path"/> instances across frames so their masks stay cached.</summary>
@@ -181,6 +182,11 @@ public sealed class DrawingContext
     }
 
     /// <summary>Draws glyphs with their baseline origin at <paramref name="origin"/>.</summary>
+    /// <remarks>
+    /// Under a transform that only scales uniformly and translates, renderers snap each glyph's device position to a
+    /// quarter pixel horizontally and a whole pixel vertically, so rasterized glyph masks can be reused (see
+    /// <see cref="Rasterization.MaskCache"/>). Other transforms rasterize the outlines exactly where they fall.
+    /// </remarks>
     public void DrawGlyphRun(GlyphRun run, Point origin, Brush brush)
     {
         if (run.Bounds.IsEmpty || brush.IsTransparent) return;
