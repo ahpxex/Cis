@@ -71,7 +71,7 @@ tests/*             各库对应的测试项目
   Cis.Graphics           → Core
   Cis.Text               → Graphics
   Cis.Platform           → Graphics
-  Cis.UI                 → Platform
+  Cis.UI                 → Platform, Text
 
 渲染器与平台后端
   Cis.Interop.ObjC       （无依赖）
