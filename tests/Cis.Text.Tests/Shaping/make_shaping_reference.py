@@ -66,6 +66,16 @@ SYNTHETIC_TEXT = [
     "ab\u0301c a\u0301b", "abcdeabcde", "et tet e\u0301t", "noon onon", "g h gh hg gggg hhhh", "ff fff ffff",
 ]
 
+# Hebrew: points and dagesh (composed into presentation forms only for fonts without mark positioning), shin and sin
+# dots, the patah/qamats + sheva/hiriq + meteg order HarfBuzz rearranges, cantillation, and punctuation.
+HEBREW_TEXT = [
+    "\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD", "\u05D1\u05BC\u05B0\u05E8\u05B5\u05D0\u05E9\u05C1\u05B4\u05D9\u05EA",
+    "\u05D9\u05B4 \u05D0\u05B7 \u05D0\u05B8 \u05D5\u05B9 \u05F2\u05B7", "\u05D1\u05BF \u05DB\u05BF \u05E4\u05BF \u05E9\u05BC\u05C1 \u05E9\u05C2\u05BC",
+    "\u05D0\u05BC \u05D1\u05BC \u05D7\u05BC \u05DE\u05BC \u05EA\u05BC \uFB2A\u05BC \uFB49\u05C2",
+    "\u05D1\u05B7\u05B0\u05BD \u05D1\u05B8\u05B4\u05BD \u05D1\u05B7\u05B0\u05A5 \u05D1\u05B7\u05BD\u05B0",
+    "\u05D1\u0591\u05B7 \u05D1\u05B7\u0591 \u05D0\u05BE\u05D1 \u05F3\u05F4 abc 123", "\u05D9\u05B4\u05E9\u05B0\u05C2\u05E8\u05B8\u05D0\u05B5\u05DC",
+]
+
 CJK_TEXT = ["汉字排版测试", "中文日本語한국어", "「永国体」，。、", "汉字 ABC 123", "日本語のテキスト", "한국어"]
 
 
@@ -129,8 +139,18 @@ def _cases():
     for features in ["ss04,ss12,ss14", "ss09,ss16"]:
         cases.append(dict(font=SYNTHETIC, direction="rtl", features=features, texts=SYNTHETIC_TEXT))
         cases.append(dict(font=SYNTHETIC, drop=["GDEF"], features=features, texts=SYNTHETIC_TEXT))
+    hebrew = "NotoSansHebrew-Subset.ttf"
+    for drop in (None, ["GPOS"], ["GPOS", "GDEF"]):
+        case = dict(font=hebrew, script="Hebr", direction="rtl", texts=HEBREW_TEXT)
+        if drop:
+            case["drop"] = drop
+        cases.append(case)
+    cases.append(dict(font=hebrew, script="Hebr", direction="ltr", texts=HEBREW_TEXT))
+    cases.append(dict(font=hebrew, script="Hebr", direction="rtl", features="-mark,dlig", texts=HEBREW_TEXT))
+    cases.append(dict(font=marks, script="Hebr", direction="rtl", texts=HEBREW_TEXT[:3]))
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
+    cases.extend(_random_cases([hebrew], seed=20261210))
     return cases
 
 
@@ -152,6 +172,7 @@ def _random_cases(fonts, seed=20261208):
                 chars = [rng.choice(pool) if rng.random() < 0.8 else rng.choice(extras) for _ in range(length)]
                 texts.append("".join(chr(c) for c in chars))
             script = "Hani" if "CJK" in font else "Zyyy" if "Emoji" in font else "Latn"
+            script = {"NotoSansHebrew-Subset.ttf": "Hebr"}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases
