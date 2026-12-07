@@ -115,25 +115,51 @@ public static class Snapshot
         string name,
         SnapshotTolerance tolerance)
     {
-        var actualPath = System.IO.Path.Combine(outputDirectory, name + ".actual.png");
-        var diffPath = System.IO.Path.Combine(outputDirectory, name + ".diff.png");
         if (!File.Exists(baselinePath)) throw new SnapshotMismatchException($"No baseline at {baselinePath}.");
         var (baseWidth, baseHeight, baseRgba) = Png.Decode(File.ReadAllBytes(baselinePath));
         Directory.CreateDirectory(outputDirectory);
         if (baseWidth != width || baseHeight != height)
         {
+            var actualPath = System.IO.Path.Combine(outputDirectory, name + ".actual.png");
             File.WriteAllBytes(actualPath, Png.Encode(width, height, PixelFormats.PremultipliedBgraToStraightRgba(premultipliedBgra)));
             throw new SnapshotMismatchException($"'{name}' is {width}x{height} but its baseline is {baseWidth}x{baseHeight}. See {actualPath}.");
         }
-        var expected = PixelFormats.StraightRgbaToPremultipliedBgra(baseRgba);
-        var result = Compare(premultipliedBgra, expected, baseRgba, width, height, tolerance, classify: true);
+        return MatchImage(premultipliedBgra, PixelFormats.StraightRgbaToPremultipliedBgra(baseRgba), width, height, outputDirectory, name, tolerance);
+    }
+
+    /// <summary>
+    /// Compares two premultiplied BGRA images of the same size, <paramref name="expected"/> playing the baseline's
+    /// part, within <paramref name="tolerance"/>. On failure it writes <c>name.actual.png</c>,
+    /// <c>name.expected.png</c> and <c>name.diff.png</c> into <paramref name="outputDirectory"/>.
+    /// </summary>
+    /// <returns>The largest differences found in flat regions and at edges.</returns>
+    public static (int Flat, int Edge) MatchImage(
+        ReadOnlySpan<byte> actual,
+        ReadOnlySpan<byte> expected,
+        int width,
+        int height,
+        string outputDirectory,
+        string name,
+        SnapshotTolerance tolerance)
+    {
+        if (actual.Length != width * height * 4 || expected.Length != width * height * 4)
+            throw new ArgumentException($"Expected two {width}x{height} BGRA images.", nameof(actual));
+        var actualPath = System.IO.Path.Combine(outputDirectory, name + ".actual.png");
+        var expectedPath = System.IO.Path.Combine(outputDirectory, name + ".expected.png");
+        var diffPath = System.IO.Path.Combine(outputDirectory, name + ".diff.png");
+        var expectedBgra = expected.ToArray();
+        var baseRgba = PixelFormats.PremultipliedBgraToStraightRgba(expected);
+        var result = Compare(actual, expectedBgra, baseRgba, width, height, tolerance, classify: true);
         if (result.Mismatched == 0)
         {
             File.Delete(actualPath);
+            File.Delete(expectedPath);
             File.Delete(diffPath);
             return (result.WorstFlat, result.WorstEdge);
         }
-        File.WriteAllBytes(actualPath, Png.Encode(width, height, PixelFormats.PremultipliedBgraToStraightRgba(premultipliedBgra)));
+        Directory.CreateDirectory(outputDirectory);
+        File.WriteAllBytes(actualPath, Png.Encode(width, height, PixelFormats.PremultipliedBgraToStraightRgba(actual)));
+        File.WriteAllBytes(expectedPath, Png.Encode(width, height, baseRgba));
         File.WriteAllBytes(diffPath, Png.Encode(width, height, result.Diff));
         throw new SnapshotMismatchException(
             $"'{name}': {result.Mismatched} pixels beyond tolerance (largest difference {result.WorstFlat} in flat regions, " +

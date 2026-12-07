@@ -30,26 +30,33 @@ public class ContractTests
         RendererContracts.PartialRedrawEqualsFullRedraw(() => new MetalHarness(), damage, scale);
     }
 
-    /// <summary>Many distinct glyph sizes inside opacity layers, enough to fill a small atlas several times.</summary>
+    /// <summary>Many distinct glyph sizes inside layers nested three deep, enough to fill a small atlas several times.</summary>
     private static void ManyGlyphs(DrawingContext ctx)
     {
-        for (var row = 0; row < 6; row++)
+        using (ctx.PushOpacity(0.9f))
         {
-            using (ctx.PushOpacity(0.7f))
+            ctx.FillRectangle(new Rect(0, 0, 200, 180), Color.FromRgba(250, 240, 200, 255));
+            for (var row = 0; row < 6; row++)
             {
-                ctx.FillRectangle(new Rect(0, row * 30, 200, 26), Color.FromRgba(220, 220, 220, 255));
-                for (var i = 0; i < 8; i++)
+                using (ctx.PushOpacity(0.7f))
                 {
-                    var run = Face.CreateRun(10 + (row * 8) + i, TestTypeface.Ring, TestTypeface.Wedge, TestTypeface.Dot);
-                    ctx.DrawGlyphRun(run, new Point(4 + (i * 24), (row * 30) + 22), Colors.Black);
+                    ctx.FillRectangle(new Rect(0, row * 30, 200, 26), Color.FromRgba(220, 220, 220, 255));
+                    using (ctx.PushOpacity(0.8f))
+                    {
+                        for (var i = 0; i < 8; i++)
+                        {
+                            var run = Face.CreateRun(10 + (row * 8) + i, TestTypeface.Ring, TestTypeface.Wedge, TestTypeface.Dot);
+                            ctx.DrawGlyphRun(run, new Point(4 + (i * 24), (row * 30) + 22), Colors.Black);
+                        }
+                        ctx.FillPath(Star, Color.FromRgba(200, 0, 0, 120));
+                    }
                 }
-                ctx.FillPath(Star, Color.FromRgba(200, 0, 0, 120));
             }
         }
     }
 
     [Fact]
-    public void Resetting_a_full_atlas_mid_frame_inside_a_layer_changes_nothing()
+    public void Resetting_a_full_atlas_mid_frame_inside_nested_layers_changes_nothing()
     {
         var scene = Record(ManyGlyphs, Colors.White);
         var size = new Size(200, 180);

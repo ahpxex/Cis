@@ -72,6 +72,68 @@ public class FrameTests
         Assert.Equal(gpuBefore, gpuAfter);
     }
 
+    /// <summary>Layers whose sizes follow the target's, with masks, a bitmap and a large path inside.</summary>
+    private static Scene Churn(Size size) => Record(ctx =>
+    {
+        using (ctx.PushOpacity(0.8f))
+        {
+            ctx.FillRectangle(new Rect(0, 0, size.Width, size.Height), Colors.Teal);
+            using (ctx.PushOpacity(0.5f))
+            {
+                ctx.FillRectangle(new Rect(10, 10, size.Width / 2, size.Height / 2), Colors.Yellow, 6);
+                ctx.DrawBitmap(Checker, new Rect(20, 20, size.Width / 3, size.Height / 3));
+                ctx.DrawGlyphRun(Face.CreateRun(size.Height / 6, TestTypeface.Ring, TestTypeface.Wedge), new Point(20, size.Height - 10), Colors.Black);
+            }
+        }
+        using (ctx.PushTransform(Matrix3x2.CreateScale(size.Width / 30)))
+        {
+            ctx.FillPath(Star, Color.FromRgba(0, 0, 200, 100));
+        }
+    }, Colors.White);
+
+    [Fact]
+    public void Gpu_memory_plateaus_across_resizes_and_returns_to_its_level_when_renderers_are_disposed()
+    {
+        Size[] sizes = [new(300, 200), new(800, 600), new(120, 90), new(1000, 300), new(640, 480)];
+        var scenes = sizes.Select(Churn).ToArray();
+        // The shared context (device, pipelines) outlives renderers; measure from a point where it exists.
+        nint device;
+        using (var first = Gpu.CreateRenderer())
+        {
+            first.Render(scenes[0], sizes[0], 1, null);
+            device = first.Device;
+        }
+        long Allocated() => Msg.Send(device, Sel.Get("currentAllocatedSize"));
+        var empty = Allocated();
+
+        void Cycle(MetalRenderer renderer)
+        {
+            for (var i = 0; i < sizes.Length; i++)
+            {
+                renderer.Render(scenes[i], sizes[i], 2, null);
+                renderer.Render(scenes[i], sizes[i], 2, new Rect(5, 5, 50, 50));
+                renderer.Render(scenes[i], sizes[i], 1.5f, null);
+            }
+            Assert.True(renderer.TryReadPixels(new byte[renderer.PixelWidth * renderer.PixelHeight * 4]));
+        }
+        using (var renderer = Gpu.CreateRenderer())
+        {
+            Cycle(renderer);
+            var plateau = Allocated();
+            for (var i = 0; i < 3; i++)
+            {
+                Cycle(renderer);
+                Assert.Equal(plateau, Allocated());
+            }
+        }
+        for (var i = 0; i < 50; i++)
+        {
+            using var renderer = Gpu.CreateRenderer();
+            renderer.Render(scenes[i % scenes.Length], sizes[i % sizes.Length], 1 + (i % 3 * 0.5f), null);
+        }
+        Assert.Equal(empty, Allocated());
+    }
+
     /// <summary>
     /// The frame-time baseline: a full redraw of <see cref="Screen"/> at 2400 x 1520 device pixels, measured from
     /// <see cref="MetalRenderer.Render"/> until the GPU finishes. On an M-series Mac this takes about 3.5 ms; the budget

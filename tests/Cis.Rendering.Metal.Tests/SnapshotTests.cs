@@ -13,7 +13,8 @@ namespace Cis.Rendering.Metal.Tests;
 /// Where the baselines are flat or a gradient, Metal matches the reference within a level of rounding. Masks (paths,
 /// glyphs) are the reference's own bytes, so those scenes match exactly. The remaining differences are anti-aliasing
 /// along curves: the reference flattens curves to within 0.1 pixel, so its arcs lie slightly inside the true ones the
-/// shader evaluates, and the coverage of edge pixels differs by up to about 25 levels. Tolerances are the largest
+/// shader evaluates, and the coverage of edge pixels differs by up to about 25 levels. (Measured: with the reference
+/// flattening to 0.01 pixel instead, the edges of these scenes agree within 10 levels.) Tolerances are the largest
 /// difference measured on Apple silicon plus a few levels of headroom.
 /// </remarks>
 public class SnapshotTests
