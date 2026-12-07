@@ -11,9 +11,10 @@ namespace Cis.UI.Tests;
 /// </summary>
 internal sealed class UIHarness : IDisposable
 {
-    public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null)
+    /// <param name="checkDamage">Whether to check every frame's damage; turn it off only to measure the window's own cost.</param>
+    public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkDamage = true)
     {
-        Platform = new HeadlessPlatform((options ?? new HeadlessOptions()) with { CheckDamage = true });
+        Platform = new HeadlessPlatform((options ?? new HeadlessOptions()) with { CheckDamage = checkDamage });
         Fonts = new FontLibrary(new SystemFontSource(Platform.Fonts));
         Window = new Window { InitialSize = size ?? new Size(200, 150) };
         if (content is not null) Window.Content = content;

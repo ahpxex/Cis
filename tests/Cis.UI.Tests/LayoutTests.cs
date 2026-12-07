@@ -169,45 +169,41 @@ public class LayoutTests
     }
 
     [Fact]
-    public void Composing_an_unchanged_tree_again_and_laying_out_allocate_nothing()
+    public void Frames_that_lay_out_compose_and_route_input_without_drawing_anything_new_allocate_nothing()
     {
-        var root = new TestBox();
+        var root = new TestBox { ClipToBounds = true };
         for (var i = 0; i < 20; i++)
         {
             var child = new TestBox(10, 10, Colors.Red) { Margin = new Thickness(i * 3, i * 2, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
             child.AddChild(new TestBox(4, 4, Colors.Blue) { Opacity = 0.5f });
+            child.PointerMove += _ => { };
             root.AddChild(child);
         }
-        root.ClipToBounds = true;
-        using var ui = new UIHarness(root);
+        // Damage checking draws every frame twice; the window's own work is what is measured here.
+        using var ui = new UIHarness(root, checkDamage: false);
         ui.Frames();
-        var leaf = (TestBox)root.GetChild(3);
-        var size = 10f;
+        var moving = (TestBox)root.GetChild(3);
+        var x = 9f;
+
         void Frames()
         {
             for (var i = 0; i < 5; i++)
             {
-                // A layout change, then a frame with nothing changed.
-                size = size == 10 ? 12 : 10;
-                leaf.ContentSize = new Size(size, size);
-                ui.Platform.RenderFrames();
+                // A frame with nothing changed.
                 ui.Window.RequestFrame();
+                ui.Platform.RenderFrames();
+                // An element moves: laid out and composed again, its display list kept.
+                x = x == 9 ? 11 : 9;
+                moving.Margin = new Thickness(x, 6, 0, 0);
+                ui.Platform.RenderFrames();
+                // A pointer crosses elements: hover and routing, with nothing drawn differently.
+                ui.Move(5 + i * 3, 3 + i * 2);
+                ui.Move(40, 40);
                 ui.Platform.RenderFrames();
             }
         }
 
         Frames();
-        // The frames themselves (the renderer's damage check included) are what the platform allocates; measure the
-        // window's part by checking its work, not the renderer's.
-        Assert.Equal(0, Allocations.Measure(() =>
-        {
-            for (var i = 0; i < 5; i++)
-            {
-                size = size == 10 ? 12 : 10;
-                leaf.ContentSize = new Size(size, size);
-                ui.Window.Content!.Measure(ui.Window.ContentArea.Size);
-                ui.Window.Content.Arrange(ui.Window.ContentArea);
-            }
-        }));
+        Assert.Equal(0, Allocations.Measure(Frames));
     }
 }
