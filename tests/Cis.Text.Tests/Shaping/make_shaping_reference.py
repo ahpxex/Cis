@@ -195,6 +195,7 @@ def _cases():
         if features:
             case["features"] = features
         cases.append(case)
+    cases.append(dict(font=SYNTHETIC, features="ss25", texts=SYNTHETIC_TEXT + ["ms mms sms mmmms"]))
     for features in ["ss04,ss12,ss14", "ss09,ss16"]:
         cases.append(dict(font=SYNTHETIC, direction="rtl", features=features, texts=SYNTHETIC_TEXT))
         cases.append(dict(font=SYNTHETIC, drop=["GDEF"], features=features, texts=SYNTHETIC_TEXT))

@@ -667,11 +667,15 @@ internal sealed class GlyphBuffer
     /// <summary>Tatweel insertion points aren't produced; the places are only unsafe to break.</summary>
     public void SafeToInsertTatweel(int start, int end) => UnsafeToBreak(start, end);
 
+    /// <remarks>
+    /// The span's length is taken as HarfBuzz takes it, unsigned: from the output, whose end can be past the input's
+    /// position once glyphs were added, a start past the end makes a span too long to flag.
+    /// </remarks>
     private void SetGlyphFlags(uint mask, int start, int end, bool interior, bool fromOutBuffer)
     {
-        if (end != int.MaxValue && end - start > 255) return;
+        if (end != int.MaxValue && (uint)(end - start) > 255) return;
         end = Math.Min(end, Length);
-        if (interior && !fromOutBuffer && end - start < 2) return;
+        if (interior && !fromOutBuffer && (uint)(end - start) < 2) return;
 
         if (!fromOutBuffer || !HaveOutput)
         {

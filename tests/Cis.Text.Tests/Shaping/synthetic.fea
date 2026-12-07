@@ -148,6 +148,15 @@ lookup SPLIT_X { sub x by x period; } SPLIT_X;
 lookup LIGATE_FX { lookupflag IgnoreMarks; sub f x by uniFB01; } LIGATE_FX;
 feature ss24 { lookup SPLIT_X; lookup LIGATE_FX; } ss24;
 
+# A chain context that grows the output past the input (a nested multiple substitution), then matches a later glyph
+# with backtrack in that output: the span unsafe to break starts further into the output than it ends in the input,
+# a length HarfBuzz takes unsigned, as too long to flag.
+lookup QUADRUPLE { sub m by m m m m; } QUADRUPLE;
+feature ss25 {
+    sub m' lookup QUADRUPLE;
+    sub m s' lookup ALLUP;
+} ss25;
+
 # Reverse chaining, applied from the end.
 feature ss09 {
     rsub [a b] c' [d e] by C;
