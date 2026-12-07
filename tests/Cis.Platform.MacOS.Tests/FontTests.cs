@@ -91,18 +91,22 @@ public class FontTests
 
     /// <summary>
     /// The text engine reads every face the system lists: each loads (files on the read-only system volume mapped,
-    /// others read) and answers for a glyph at its instance, or is reported malformed. Faces in formats the engine
-    /// does not read (such as old Mac resource fonts) are listed in the test output.
+    /// others read) and answers for a glyph at its instance, or is reported malformed. How each face was found is
+    /// checked too: a named instance must have the axis values CoreText reports for it, and no system font may be
+    /// found only by guessing from its family in a collection. Faces that fail are listed in the test output.
     /// </summary>
     [Fact]
-    public void Every_installed_face_loads_or_is_reported_malformed()
+    public void Every_installed_face_loads_as_the_face_the_system_names()
     {
         var fonts = _fonts.GetFonts();
         var failures = new List<string>();
+        var guesses = new List<string>();
+        var found = new Dictionary<string, int>();
         var stopwatch = Stopwatch.StartNew();
         foreach (var file in fonts.GroupBy(f => f.Path))
         {
             var data = file.First().IsImmutable ? default : File.ReadAllBytes(file.Key);
+            var isCollection = IsCollection(file.Key);
             foreach (var font in file)
             {
                 try
@@ -110,13 +114,10 @@ public class FontTests
                     var face = font.IsImmutable
                         ? FontFile.LoadFace(font.Path, font.PostScriptName, font.FamilyName, mapped: true)
                         : FontFile.LoadFace(data, font.PostScriptName, font.FamilyName);
-                    var typeface = new Typeface(face, [.. font.Variations]);
-                    Assert.True(float.IsFinite(typeface.Metrics.Ascent));
-                    if (face.TryGetGlyph('A', out var glyph) || face.TryGetGlyph(0x6C38, out glyph))
-                    {
-                        _ = typeface.GetGlyphBounds(glyph);
-                        _ = typeface.GetAdvanceWidth(glyph);
-                    }
+                    var how = Found(face, font, isCollection);
+                    found[how] = found.GetValueOrDefault(how) + 1;
+                    if (how == "family") guesses.Add(font.ToString());
+                    Draw(face, font);
                 }
                 catch (InvalidFontException ex)
                 {
@@ -125,12 +126,65 @@ public class FontTests
             }
         }
         var output = TestContext.Current.TestOutputHelper;
-        output?.WriteLine($"{fonts.Count - failures.Count} of {fonts.Count} faces loaded in {stopwatch.ElapsedMilliseconds} ms.");
+        output?.WriteLine($"{fonts.Count - failures.Count} of {fonts.Count} faces loaded in {stopwatch.ElapsedMilliseconds} ms, found by "
+            + string.Join(", ", found.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}: {p.Value}")) + ".");
         foreach (var failure in failures) output?.WriteLine(failure);
+        foreach (var guess in guesses) output?.WriteLine($"Found by family only: {guess}");
+
         // Every face of the fonts macOS ships in /System/Library/Fonts is one the engine reads, except bitmap-only
         // fonts (embedded bitmaps are not drawn, so loading one would map characters to glyphs that draw nothing).
         Assert.All(failures.Where(f => f.Contains("(/System/Library/Fonts/", StringComparison.Ordinal)),
             f => Assert.EndsWith(": The font has only embedded bitmaps (bhed), which are not supported.", f, StringComparison.Ordinal));
+        Assert.DoesNotContain(guesses, g => g.Contains("(/System/Library/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_interface_font_loads_by_its_own_name_and_draws()
+    {
+        var font = _fonts.GetInterfaceFont()!;
+        var face = FontFile.LoadFace(font.Path, font.PostScriptName, font.FamilyName, font.IsImmutable);
+        Assert.Equal(font.PostScriptName, face.PostScriptName);
+        var typeface = new Typeface(face, [.. font.Variations]);
+        Assert.True(face.TryGetGlyph('A', out var glyph));
+        Assert.False(typeface.GetGlyphBounds(glyph).IsEmpty);
+        Assert.True(typeface.GetAdvanceWidth(glyph) > 0);
+    }
+
+    /// <summary>
+    /// How <see cref="FontFile.LoadFace(string, string, string?, bool)"/> found the face: by its own name, by a named
+    /// instance (whose axis values must be the ones CoreText reports), as the only face, or by family.
+    /// </summary>
+    private static string Found(FontFace face, SystemFont font, bool isCollection)
+    {
+        if (face.PostScriptName == font.PostScriptName) return "name";
+        if (face.NamedInstances.FirstOrDefault(i => i.PostScriptName == font.PostScriptName) is { } instance)
+        {
+            foreach (var reported in font.Variations)
+            {
+                var value = Assert.Single(instance.Variations, v => v.Tag == reported.Tag).Value;
+                Assert.True(MathF.Abs(value - reported.Value) <= 0.01f, $"{font}: {reported.Tag} is {value} in the font and {reported.Value} in CoreText.");
+            }
+            return "instance";
+        }
+        return isCollection ? "family" : "only face";
+    }
+
+    private static void Draw(FontFace face, SystemFont font)
+    {
+        var typeface = new Typeface(face, [.. font.Variations]);
+        Assert.True(float.IsFinite(typeface.Metrics.Ascent));
+        if (face.TryGetGlyph('A', out var glyph) || face.TryGetGlyph(0x6C38, out glyph))
+        {
+            _ = typeface.GetGlyphBounds(glyph);
+            _ = typeface.GetAdvanceWidth(glyph);
+        }
+    }
+
+    private static bool IsCollection(string path)
+    {
+        Span<byte> tag = stackalloc byte[4];
+        using var stream = File.OpenRead(path);
+        return stream.Read(tag) == 4 && tag.SequenceEqual("ttcf"u8);
     }
 
     [Fact]
