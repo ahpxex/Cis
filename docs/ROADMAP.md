@@ -4,7 +4,7 @@
 
 每个小阶段都有退出条件。框架以性能和稳定性优先，所以“做完”必须能被测试、快照或冒烟运行验证。
 
-已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）和 `Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas），有测试覆盖。`Cis.Interop.ObjC` 已写好，但还没有测试。
+已完成的基础：`Cis.Core`（几何、颜色、reactive、Dispatcher）、`Cis.Graphics`（Scene、路径、描边、覆盖率光栅化、mask atlas）、`Cis.Interop.ObjC`、CPU 参考渲染器和 Headless 后端，都有测试覆盖。
 
 ## 阶段一：macOS
 
@@ -22,11 +22,11 @@
 
 **退出条件**：`IRenderer`、`Scene` 和平台接口按上述决定改完，契约写在 XML 文档注释里；构建通过，现有测试全部通过。
 
-### 1.2 测试基础设施
+### 1.2 测试基础设施（已完成）
 
 - 补上 ObjC 互操作测试：msgSend 原型、运行时建类、block、CFRunLoop source、NSString。
 - 实现 `Cis.Platform.Headless` 后端。
-- 实现 CPU 参考渲染器：基于 `CoverageRasterizer` 实现 `IRenderer`，输出到 `Bitmap`。它既是测试基准，也是 GPU 不可用时的兜底。它只重绘 damage 区域，以此验证 damage 契约，包括跳过的帧要补画。
+- 实现 CPU 参考渲染器 `Cis.Rendering.Software`：基于 `CoverageRasterizer` 实现 `IRenderer`，输出到自己持有的 BGRA 图像。它既是测试基准，也是 GPU 不可用时的兜底。它只重绘 damage 区域，以此验证 damage 契约。它总是呈现，不会跳过帧，所以“跳过的帧要补画”留到 1.3 在 Metal 上验证。
 - 快照测试工具：渲染结果与 PNG 基准图比较，误差可设定。
 
 **退出条件**：互操作测试覆盖上面列出的每一项；每种 `SceneOp` 在 CPU 渲染器上都有快照测试并通过；只重绘 damage 的结果与整帧重绘逐像素一致；Headless 后端实现 `IPlatform` 和 `IPlatformView`，能驱动完整的出帧流程。
@@ -35,6 +35,7 @@
 
 - 离屏渲染与读回，实现全部 `SceneOp`。
 - mask atlas 上传、离屏图层，以及设备和资源的生命周期。
+- 拿不到 drawable 时返回 `Skipped`，把跳过的帧的 damage 并入下一帧。
 
 **退出条件**：1.2 的整套快照在 Metal 上通过，与 CPU 参考的结果在误差范围内一致；记录典型场景的帧时间基线；长时间运行后内存不增长。
 

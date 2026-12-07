@@ -23,7 +23,10 @@ dotnet test Cis.slnx                                        # xUnit v3，跑在 
 dotnet test tests/Cis.Core.Tests
 dotnet format Cis.slnx --severity warn                      # 自动修复代码风格
 dotnet format Cis.slnx --verify-no-changes --severity warn  # 只检查不修改，CI 跑的就是这条
+CIS_UPDATE_SNAPSHOTS=1 dotnet test tests/Cis.Rendering.Software.Tests  # 接受新的快照基准图
 ```
+
+快照基准图放在测试源文件旁的 `Snapshots/` 目录。不匹配时会在旁边写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张打开查看，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。
 
 构建产物统一输出到 `artifacts/`（`UseArtifactsOutput`），已加入 gitignore。
 
@@ -37,13 +40,15 @@ Cis.Graphics        Scene 显示列表、DrawingContext、Path/Stroker、覆盖�
 Cis.Text            OpenType 解析、字形轮廓、排版（尚未实现）
 Cis.Platform        平台抽象：窗口、输入、剪贴板、字体发现
 Cis.Interop.ObjC    ObjC runtime 互操作（internal，只对 Apple 后端可见）
+Cis.Rendering.Software CPU 参考渲染器：测试基准、GPU 不可用时的兜底、Headless 的渲染器
 Cis.Rendering.Metal Metal 渲染器
 Cis.Platform.MacOS  AppKit 后端
-Cis.Platform.Headless 无窗口后端，供测试使用
+Cis.Platform.Headless 无窗口后端：内存中的视图，由调用方手动出帧、注入输入，供测试和工具使用
 Cis.UI              控件树、布局、输入路由、控件
 Cis.Desktop         入口，按操作系统选择后端
 src/Cis             打包项目，不含代码，把各库装进 nuget 包 Cis
 samples/Cis.Gallery 示例
+tests/Cis.Testing   测试支持库（不含测试）：快照比较、PNG 编解码、测试字体
 tests/*             各库对应的测试项目
 ```
 
@@ -59,11 +64,12 @@ tests/*             各库对应的测试项目
   Cis.Platform           → Graphics
   Cis.UI                 → Platform
 
-平台相关
+渲染器与平台后端
   Cis.Interop.ObjC       （无依赖）
+  Cis.Rendering.Software → Graphics（纯 C#，各平台通用）
   Cis.Rendering.Metal    → Graphics, Interop.ObjC
   Cis.Platform.MacOS     → Platform, Interop.ObjC, Rendering.Metal
-  Cis.Platform.Headless  → Platform
+  Cis.Platform.Headless  → Platform, Rendering.Software
 
 入口
   Cis.Desktop            → UI, Platform.MacOS（以后加上其他平台后端）
@@ -128,15 +134,14 @@ tests/*             各库对应的测试项目
 已完成并有测试覆盖：
 
 - **Cis.Core**：几何类型、Color、reactive 系统、Dispatcher。
-- **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、CoverageRasterizer、MaskAtlas/MaskCache、LruCache。
+- **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、Outlines、CoverageRasterizer 与流式的 RasterizerSink、MaskAtlas/MaskCache、LruCache。
+- **Cis.Platform**：平台接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`PointerEvent`），契约由 Headless 后端的测试验证。
+- **Cis.Interop.ObjC**：msgSend 各类原型、运行时建类、NSString、CFRunLoop source、block。
+- **Cis.Rendering.Software**：实现全部 `SceneOp`，每类操作都有快照测试；只重绘 damage 与整帧重绘逐字节一致；稳定状态下每帧零分配。
+- **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程。
 
-已完成但尚无测试：
+尚未开始或只是空项目：Metal 渲染器（目前只有 `MetalNative.cs` 里的结构体和枚举）、Text、macOS 后端、UI、Gallery。
 
-- **Cis.Platform**：核心接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`PointerEvent`），还没有任何实现。
-- **Cis.Interop.ObjC**：msgSend 原型、运行时建类、NSString、CFRunLoop source、block。`InternalsVisibleTo` 已开放给 `tests/Cis.Rendering.Metal.Tests`，但该项目目前为空。
+路线图进度：1.1、1.2 已完成，下一步是 1.3。
 
-尚未开始或只是空项目：Metal 渲染器（目前只有 `MetalNative.cs` 里的结构体和枚举）、Text、macOS 后端、Headless、UI、Gallery。
-
-路线图进度：1.1 已完成，下一步是 1.2。
-
-计划的验证方式：Metal 离屏渲染后读回成 PNG 做快照；Gallery 加一个 `--smoke` 参数，渲染若干帧后自动退出。不要在前台运行会阻塞的 `[NSApp run]`。
+计划的验证方式：Metal 离屏渲染后读回，与 CPU 渲染器共用同一套快照基准图，在误差范围内比较；Gallery 加一个 `--smoke` 参数，渲染若干帧后自动退出。不要在前台运行会阻塞的 `[NSApp run]`。
