@@ -193,6 +193,7 @@ public class FrameTests
         var expected = Gpu.Read(reference).Pixels;
 
         using var start = new Barrier(2);
+        using var rendered = new Barrier(2);
         using var lost = new Barrier(2);
         // A thread whose assertion failed never reaches the barrier: the other gives up instead of hiding the failure.
         static void Meet(Barrier barrier) =>
@@ -204,6 +205,8 @@ public class FrameTests
             {
                 Meet(start);
                 for (var i = 0; i < 20; i++) Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
+                // Both rendered on the healthy device before one loses it for both.
+                Meet(rendered);
                 if (simulateLoss) renderer.SimulateDeviceLoss();
                 Meet(lost);
                 Assert.Equal(RenderResult.DeviceLost, renderer.Render(scene, size, 1, null));
