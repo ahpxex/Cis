@@ -66,8 +66,8 @@ public sealed class SoakTest : GalleryRun
         // The heap right after a full collection: exact but for the runtime's own bookkeeping.
         new("managed heap", s => s.Managed, Megabytes, 1 << 20),
         // The process's pages in memory, from every allocator (native included), the GC's regions, which it keeps or
-        // gives back as it sees fit, and window-sized surfaces mapped into the process (7 MB at 820 by 560, scale 2).
-        // Measured: steps of 2 to 8 MB between samples while the managed heap and GPU memory stayed flat.
+        // gives back as it sees fit, and what the system maps into the process for its windows. Measured over twenty
+        // cycles: steps of 2 to 8 MB between samples, while the managed heap and GPU memory stayed flat.
         new("resident memory", s => s.Resident, Megabytes, 32 << 20),
         // Textures, buffers and pipelines on the device, shared with every view on it (the second window's are gone).
         // A layer page the size of the window is kept while the last 120 frames used it, which depends on where the
