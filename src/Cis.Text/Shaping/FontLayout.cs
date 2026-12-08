@@ -22,7 +22,10 @@ internal sealed class FontLayout
     {
         Face = face;
         var axisCount = face.Axes.Count;
-        Definitions = face.Table("GDEF") is { Length: > 0 } gdef ? new GlyphDefinitions(gdef, axisCount) : GlyphDefinitions.Empty;
+        var gdef = face.Table("GDEF");
+        Definitions = gdef.Length > 0 && !GlyphDefinitions.IsBlocklisted(gdef.Length, face.Table("GSUB").Length, face.Table("GPOS").Length)
+            ? new GlyphDefinitions(gdef, axisCount)
+            : GlyphDefinitions.Empty;
         Substitution = LayoutTable.Open(face.Table("GSUB"), isPositioning: false);
         Positioning = LayoutTable.Open(face.Table("GPOS"), isPositioning: true);
         Kerning = KerningTable.Read(face.Table("kern"), face.GlyphCount);

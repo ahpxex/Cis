@@ -280,6 +280,7 @@ def _cases():
     cases.extend(_kerx_cases())
     cases.extend(_morx_cases())
     cases.extend(_trak_cases())
+    cases.extend(_gdef_cases())
     cases.extend(_lookup_variation_cases())
     cases.extend(_random_cases([sans, noto, cjk, emoji, marks]))
     cases.extend(dict(c, drop=["GPOS", "GDEF"]) for c in _random_cases([marks], seed=20261209))
@@ -467,6 +468,21 @@ def _trak_cases():
     for font in ("AatTest-TrakBadVertical.ttf", "AatTest-TrakVersion2.ttf", "AatTest-TrakStat10.ttf",
                  "AatTest-TrakBadStat.ttf"):
         add(font, False, ptem=5)
+    return cases
+
+
+def _gdef_cases():
+    """
+    A GDEF HarfBuzz ignores by the lengths of the face's tables (aat_fonts.py): the letter x it classes a mark keeps
+    its advance and takes no mark position, as the twin font's doesn't, and a real mark is still placed by GPOS.
+    Without GPOS the lengths no longer match, and the GDEF counts. `changes` is checked as for the kern table.
+    """
+    texts = ["xax", "Wx\u0301a\u0323", "x\u0300"]
+    cases = []
+    for font, blocked in (("AatTest-Gdef.ttf", False), ("AatTest-GdefBlocked.ttf", True)):
+        cases.append(dict(font=font, texts=texts, changes={"GDEF": not blocked}))
+        cases.append(dict(font=font, texts=texts, changes={"GDEF": not blocked}, direction="rtl"))
+        cases.append(dict(font=font, texts=texts, changes={"GDEF": True}, drop=["GPOS"]))
     return cases
 
 

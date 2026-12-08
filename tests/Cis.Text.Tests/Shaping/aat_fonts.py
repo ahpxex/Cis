@@ -1,5 +1,7 @@
 """Builds the test fonts with Apple layout tables (kerx, ankr, morx, mort, feat, trak) and the legacy kern table (AatTest-*.ttf), for make_shaping_reference.py.
 
+Two more are built on the same glyphs: one whose GDEF HarfBuzz ignores by its tables' lengths, and its twin.
+
 The fonts are made here from nothing, so they carry no one else's license: simple rectangles for ASCII letters, a few
 punctuation marks and three combining marks, with GDEF classes, and optionally a GPOS that attaches the marks. Their
 kern, kerx, ankr, morx, mort, feat, trak and STAT tables are assembled byte by byte, to reach the formats and header
@@ -1008,6 +1010,30 @@ def morx_fonts():
     ]
 
 
+# --- GDEF HarfBuzz ignores ---
+
+# A GDEF that classes the letter x a mark, so its advance is zeroed when the GDEF counts, and a GSUB to pad.
+GDEF_X_MARK_FEA = """
+languagesystem DFLT dflt;
+languagesystem latn dflt;
+@BASES = [%s];
+@MARKS = [%s x];
+table GDEF { GlyphClassDef @BASES, , @MARKS, ; } GDEF;
+feature ccmp { sub W by V; } ccmp;
+""" % (" ".join(c for c in LOWER + UPPER if c != "x"), " ".join(MARKS))
+
+
+def gdef_fonts():
+    """
+    The fonts with GDEF_X_MARK_FEA's GDEF and GPOS_FEA's GPOS: name, and lengths to pad the tables to. Padded to the
+    lengths of Cantarell 0.0.21's tables, HarfBuzz's blocklist ignores the GDEF; unpadded, it counts.
+    """
+    return [
+        ("AatTest-Gdef.ttf", None),
+        ("AatTest-GdefBlocked.ttf", {"GDEF": 188, "GSUB": 248, "GPOS": 3852}),
+    ]
+
+
 # --- trak and STAT ---
 
 def track_data(at, tracks, sizes):
@@ -1119,6 +1145,15 @@ def build(font_dir):
                 font[tag] = raw_table(tag, tables[tag] + b"\0" * (length - len(tables[tag])))
             else:
                 font[tag] = _padded(font, tag, length)
+        font.save(os.path.join(font_dir, name))
+        names.append(name)
+    for name, pad in gdef_fonts():
+        from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+        font = base_font(True)
+        del font["GDEF"]
+        addOpenTypeFeaturesFromString(font, GDEF_X_MARK_FEA, tables=["GDEF", "GSUB"])
+        for tag, length in (pad or {}).items():
+            font[tag] = _padded(font, tag, length)
         font.save(os.path.join(font_dir, name))
         names.append(name)
     for name, gpos, trak, stat in trak_fonts():
