@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Platform;
 using Cis.Reactive;
 
 namespace Cis.UI.Tests;
@@ -37,5 +38,35 @@ public class ModifierTests
         counter.Dispose();
         count.Value = 1;
         Assert.Equal("30 clicks", counter.Text);
+    }
+
+    [Fact]
+    public void A_text_box_binds_its_text_both_ways_and_the_echo_keeps_the_caret_and_the_history()
+    {
+        var name = new Signal<string>("Ada");
+        var submitted = new List<string>();
+        var shown = new Label().Text(() => $"Hello, {name.Value}");
+        var box = new TextBox().Text(name).Placeholder("Name").ReadOnly(false).OnSubmitted(() => submitted.Add(name.Value));
+        using var ui = new UIHarness(new StackPanel { box, shown });
+        ui.Frames();
+        Assert.Equal(("Ada", "Name"), (box.Text, box.Placeholder));
+
+        box.Focus();
+        ui.Press(Key.ArrowLeft);
+        ui.View.SendText("n");
+        Assert.Equal("Adna", name.Value);
+        Assert.Equal(TextRange.Caret(3), box.Selection);
+        ui.View.SendText("!");
+        ui.Press(Key.Z, KeyModifiers.Control);
+        Assert.Equal("Ada", name.Value);
+        ui.Press(Key.Enter);
+        Assert.Equal(["Ada"], submitted);
+        ui.Frames();
+        Assert.Equal("Hello, Ada", shown.Text);
+
+        // The app setting the signal sets the box.
+        name.Value = "Grace";
+        Assert.Equal("Grace", box.Text);
+        Assert.False(box.CanUndo);
     }
 }
