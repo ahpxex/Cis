@@ -35,6 +35,32 @@ public class LayoutTests
     }
 
     [Fact]
+    public void Margins_wider_than_the_slot_leave_an_empty_element_at_the_inner_edge()
+    {
+        // Margins of 60 on each side of a 100 wide slot: nothing is left, at 60 whatever the alignment.
+        foreach (var alignment in (ReadOnlySpan<Alignment>)[Alignment.Start, Alignment.Center, Alignment.End, Alignment.Stretch])
+        {
+            var box = new TestBox(20, 10) { Margin = new Thickness(60, 0), HorizontalAlignment = alignment, VerticalAlignment = Alignment.Start };
+            Assert.Equal(new Rect(60, 0, 0, 10), Arrange(box, new Size(100, 50)));
+        }
+    }
+
+    [Fact]
+    public void Content_is_measured_in_what_the_margin_leaves()
+    {
+        // Text that wraps is measured in the slot less the margin, so it wraps there and is as tall as that makes it.
+        const string Text = "Words that wrap differently in a narrower width than in a wider one.";
+        var label = new Label(Text) { Margin = new Thickness(50, 0) };
+        var narrow = new Label(Text) { Width = 100, HorizontalAlignment = Alignment.Start };
+        using var ui = new UIHarness(new StackPanel { label, narrow }, new Size(200, 300));
+        ui.Frames();
+        Assert.True(narrow.Layout!.Lines.Length > 1);
+        Assert.Equal(narrow.DesiredSize.Height, label.DesiredSize.Height);
+        Assert.Equal(new Rect(50, 0, 100, narrow.Bounds.Height), label.Bounds);
+        foreach (var line in label.Layout!.Lines) Assert.True(line.Width <= 100, $"A line is {line.Width} wide.");
+    }
+
+    [Fact]
     public void Padding_and_border_surround_the_content_and_hidden_elements_take_no_space()
     {
         var inner = new TestBox(30, 20) { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
