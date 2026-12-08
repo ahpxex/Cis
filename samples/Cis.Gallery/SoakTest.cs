@@ -25,7 +25,8 @@ namespace Cis.Gallery;
 /// <para>
 /// The cycles are counted in frames, not time: a hidden window produces none, so a run covered for a while still ends
 /// with all its cycles (and fails with 4 if hidden for long, as every run). Exit code 5: the list made no rows, or more
-/// than fit in the window.
+/// than fit in the window. The run's windows stay above other apps' (<see cref="Window.IsTopmost"/>), so a machine in use
+/// doesn't hide them.
 /// </para>
 /// </remarks>
 public sealed class SoakTest : GalleryRun
@@ -135,7 +136,7 @@ public sealed class SoakTest : GalleryRun
     private void OpenSecondWindow()
     {
         if (App is not { } app) return;
-        var window = new Window { Title = "Cis Gallery (soak)", InitialSize = new Size(400, 300) };
+        var window = new Window { Title = "Cis Gallery (soak)", InitialSize = new Size(400, 300), IsTopmost = true };
         var page = new GalleryPage(window);
         window.Content = page.Root;
         window.Rendering += timing =>

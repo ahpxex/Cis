@@ -16,12 +16,13 @@ namespace Cis.Gallery;
 /// <remarks>
 /// <para>
 /// The watchdog measures stalls, not throughput: a slow renderer (the CPU one on a loaded machine) passes as long as
-/// frames keep coming. Time the window spends hidden (covered by another window, on another desktop) does not count,
-/// since no frames are produced then by design. Bounding the total time is left to whatever runs the gallery.
+/// frames keep coming. Time the window spends hidden (minimized, on another desktop) does not count, since no frames
+/// are produced then by design. Bounding the total time is left to whatever runs the gallery.
 /// </para>
 /// <para>
 /// Exit codes every run shares: 0 passed; 1 no frame reached the display; 2 Metal required but not used; 3 stalled (a
-/// hang); 4 the window stayed hidden longer than <see cref="HiddenLimit"/> (covered, or the screen locked or asleep),
+/// hang); 4 the window stayed hidden longer than <see cref="HiddenLimit"/> (the screen locked or asleep, or another desktop
+/// or full-screen app in front: the gallery keeps a run's windows above other apps' windows, so these alone hide them),
 /// so nothing was checked. Each run adds its own from 5 on.
 /// </para>
 /// </remarks>
@@ -122,7 +123,7 @@ public abstract class GalleryRun
         {
             var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
             if (hidden < HiddenLimit || Interlocked.Exchange(ref _done, 1) != 0) return;
-            PrintError($"the window stayed hidden for {hidden.TotalSeconds:F0} s (covered by other windows, or the screen locked or asleep?).");
+            PrintError($"the window stayed hidden for {hidden.TotalSeconds:F0} s (the screen locked or asleep, or another desktop or a full-screen app in front?).");
             Environment.Exit(4);
         }
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));

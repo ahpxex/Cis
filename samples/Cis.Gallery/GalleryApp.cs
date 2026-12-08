@@ -9,7 +9,9 @@ public sealed class GalleryApp(GalleryRun? run) : Application
 
     protected override void OnStarted()
     {
-        var window = new Window { Title = "Cis Gallery", InitialSize = new Size(1000, 680) };
+        // A scripted run needs its window seen to get frames: above other apps' windows, it keeps going while the
+        // machine is in use.
+        var window = new Window { Title = "Cis Gallery", InitialSize = new Size(1000, 680), IsTopmost = run is not null };
         var page = new GalleryPage(window);
         window.Content = page.Root;
         window.Rendering += timing =>
