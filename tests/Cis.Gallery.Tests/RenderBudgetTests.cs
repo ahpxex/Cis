@@ -26,11 +26,19 @@ public class RenderBudgetTests(ITestOutputHelper output)
 
     /// <summary>
     /// A full redraw of the gallery at 1000 x 680 at scale 2 (2000 x 1360 device pixels), with every mask the renderer
-    /// caches already made, as from the second frame on.
+    /// caches already made, in a running app.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The JIT first compiles a method without optimizing it and recompiles it optimized only after some 30 calls, and
+    /// <see cref="SoftwareRenderer.Render"/> runs once a frame: redraws before that take about three times as long. The
+    /// warm-up is long enough for every method a redraw runs to be optimized, as in an app that has been showing a
+    /// window for a second (and in a NativeAOT app from the first frame).
+    /// </para>
+    /// <para>
     /// The fastest of the timed redraws is held to the budget: it is the renderer's own cost, with the least of the
     /// machine's other work in it. Unoptimized builds take several times as long, so only optimized ones are timed.
+    /// </para>
     /// </remarks>
     [Fact]
     public void A_full_redraw_of_the_gallery_at_scale_2_keeps_within_the_budget()
@@ -38,11 +46,11 @@ public class RenderBudgetTests(ITestOutputHelper output)
 #if DEBUG
         Assert.Skip("Renderer budgets are timed in optimized builds: dotnet test -c Release.");
 #endif
-        const double BudgetMilliseconds = 100;
+        const double BudgetMilliseconds = 20;
         var size = new Size(1000, 680);
         var scene = GalleryScene(size, scale: 2);
         using var renderer = new SoftwareRenderer();
-        for (var i = 0; i < 3; i++) renderer.Render(scene, size, 2, null);
+        for (var i = 0; i < 60; i++) renderer.Render(scene, size, 2, null);
         var times = new List<double>();
         var clock = new Stopwatch();
         for (var i = 0; i < 15; i++)
