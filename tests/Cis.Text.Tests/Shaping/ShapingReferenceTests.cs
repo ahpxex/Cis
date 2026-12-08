@@ -10,7 +10,9 @@ namespace Cis.Text.Tests;
 
 /// <summary>
 /// Shapes the texts of the reference data (<c>make_shaping_reference.py</c>, from HarfBuzz's hb-shape) and checks every
-/// glyph: its id, cluster, advance, offsets and unsafe-to-break flag.
+/// glyph: its id, cluster, advance, offsets and unsafe-to-break flag. Each text is shaped as HarfBuzz shapes it, then
+/// with the clusters merged into order (<see cref="TextShaper.OrderClusters"/>), which must change nothing but the
+/// clusters HarfBuzz leaves out of order.
 /// </summary>
 /// <remarks>
 /// Setting <c>CIS_SHAPING_REFERENCE</c> to a file the script wrote for other fonts (by absolute path) checks those
@@ -85,13 +87,26 @@ public class ShapingReferenceTests
             var full = group.Before + text + group.After;
             var offset = group.Before.Length;
             var features = group.Features.Select(f => f.IsGlobal ? f : f with { Start = f.Start + offset, End = f.End == int.MaxValue ? int.MaxValue : f.End + offset }).ToArray();
+            // As HarfBuzz shapes, clusters out of order and all; then with them merged into order, which changes
+            // nothing where HarfBuzz's are in order.
+            checkedCount++;
+            shaper.OrderClusters = false;
             shaper.Shape(typeface, full, offset, text.Length, group.Script, group.Direction, group.Language, features,
                 group.BeginningOfText, group.EndOfText, group.PointSize, group.LanguageTag);
-            var actual = Format(shaper, group.Before.Length);
-            checkedCount++;
+            var actual = Format(shaper, offset);
             if (actual != expected)
             {
                 failures.Add($"{group.Header}\n  text:     {Escape(text)}\n  expected: {expected}\n  actual:   {actual}");
+                continue;
+            }
+            shaper.OrderClusters = true;
+            shaper.Shape(typeface, full, offset, text.Length, group.Script, group.Direction, group.Language, features,
+                group.BeginningOfText, group.EndOfText, group.PointSize, group.LanguageTag);
+            var ordered = Format(shaper, offset);
+            var falling = group.Direction == TextDirection.RightToLeft;
+            if (InOrder(expected, falling) ? ordered != expected : !InOrder(ordered, falling) || WithoutClusters(ordered) != WithoutClusters(expected))
+            {
+                failures.Add($"{group.Header}\n  text:     {Escape(text)}\n  expected: {expected}\n  ordered:  {ordered}");
             }
         }
         Assert.True(checkedCount > 0, "The reference file holds no texts.");
@@ -117,6 +132,24 @@ public class ShapingReferenceTests
         }
         return builder.ToString();
     }
+
+    private static int[] Clusters(string glyphs) =>
+        [.. glyphs.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(g => int.Parse(g.Split(',')[1], CultureInfo.InvariantCulture))];
+
+    /// <summary>Whether the glyphs' clusters rise (or fall) from first to last.</summary>
+    private static bool InOrder(string glyphs, bool falling)
+    {
+        var clusters = Clusters(glyphs);
+        for (var i = 1; i < clusters.Length; i++)
+        {
+            if (falling ? clusters[i] > clusters[i - 1] : clusters[i] < clusters[i - 1]) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The glyphs in the reference format without their clusters and flags: ids and positions.</summary>
+    private static string WithoutClusters(string glyphs) =>
+        string.Join(' ', glyphs.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(g => g.Split(',')).Select(f => $"{f[0]},{f[2]},{f[3]},{f[4]}"));
 
     private static IEnumerable<string> ReadLines(string path)
     {

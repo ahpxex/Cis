@@ -14,6 +14,15 @@ namespace Cis.Text;
 /// </summary>
 /// <remarks>
 /// <para>
+/// The clusters are in order: rising left to right, falling right to left. HarfBuzz leaves them out of order in a few
+/// cases, which its own <c>hb-shape --verify</c> rejects. Those found are the Indic shaper's: it reorders a syllable
+/// longer than <see cref="GlyphBuffer.MaxSyllableLength"/> glyphs in pieces, which can leave a left matra's cluster
+/// above those of the glyphs after it; and it merges a left matra's cluster with the base only after the basic features, so a lookup among them that
+/// deletes the glyph before the syllable merges that glyph's cluster into the matra's, which then comes out lower than
+/// those of the glyphs it ends up after. Where that happens, the clusters out of order are merged into one (<see cref="GlyphBuffer.OrderClusters"/>);
+/// everywhere else the result is HarfBuzz's.
+/// </para>
+/// <para>
 /// The buffers are reused from one run to the next, so shaping in a steady state doesn't allocate. One shaper serves
 /// one thread at a time; the fonts and their plans are shared.
 /// </para>
@@ -37,6 +46,12 @@ internal sealed class TextShaper
     private TextDirection _targetDirection;
     private float _pointSize;
     private string? _languageTag;
+
+    /// <summary>
+    /// Whether the clusters are merged into order where HarfBuzz leaves them out of it (<see cref="GlyphBuffer.OrderClusters"/>);
+    /// on but for the tests that compare the port with HarfBuzz as it is.
+    /// </summary>
+    internal bool OrderClusters { get; set; } = true;
 
     /// <summary>The result of the last run: glyph ids (in <see cref="GlyphInfo.Codepoint"/>), clusters and flags.</summary>
     public ReadOnlySpan<GlyphInfo> Glyphs => _buffer.Info.AsSpan(0, _buffer.Length);
@@ -157,6 +172,7 @@ internal sealed class TextShaper
         plan.Shaper.PostprocessGlyphs(plan, buffer, _typeface);
         PropagateFlags();
         buffer.Direction = _targetDirection;
+        if (OrderClusters) buffer.OrderClusters(falling: _targetDirection == TextDirection.RightToLeft);
     }
 
     /// <summary>

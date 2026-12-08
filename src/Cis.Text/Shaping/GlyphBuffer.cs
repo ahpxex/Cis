@@ -249,6 +249,7 @@ internal sealed class GlyphBuffer
     private GlyphPosition[] _pos = new GlyphPosition[64];
     private bool _separateOutput;
     private byte _serial;
+    private int[] _clusterBounds = [];
 
     /// <summary>The glyphs (the input array while a substitution runs).</summary>
     public GlyphInfo[] Info => _info;
@@ -654,6 +655,51 @@ internal sealed class GlyphBuffer
             for (var i = Index; i < Length && _info[i].Cluster == output[end - 1].Cluster; i++) SetCluster(ref _info[i], cluster);
         }
         for (var i = start; i < end; i++) SetCluster(ref output[i], cluster);
+    }
+
+    /// <summary>
+    /// Merges the clusters into order where they aren't in it: rising from the first glyph to the last, or falling if
+    /// <paramref name="falling"/>. The glyphs are cut only where every cluster before the cut lies wholly on one side
+    /// of every cluster after it, so that no character's glyphs end up in two clusters; the glyphs between two cuts that
+    /// have more than one cluster take one, the lowest, and are unsafe to break before if any of them was. Clusters
+    /// already in order stay as they are, and nothing is allocated then.
+    /// </summary>
+    public void OrderClusters(bool falling)
+    {
+        var info = _info;
+        var count = Length;
+        var ordered = true;
+        for (var i = 1; i < count && ordered; i++) ordered = falling ? info[i].Cluster <= info[i - 1].Cluster : info[i].Cluster >= info[i - 1].Cluster;
+        if (ordered) return;
+
+        // From each glyph to the last, the cluster nearest the start of the order: the lowest rising, the highest falling.
+        if (_clusterBounds.Length < count) _clusterBounds = new int[Math.Max(count, 2 * _clusterBounds.Length)];
+        var bounds = _clusterBounds;
+        bounds[count - 1] = info[count - 1].Cluster;
+        for (var i = count - 2; i >= 0; i--) bounds[i] = falling ? Math.Max(bounds[i + 1], info[i].Cluster) : Math.Min(bounds[i + 1], info[i].Cluster);
+
+        // Everything before a block lies wholly on one side of it, so the block's own lowest and highest clusters
+        // decide whether a cut after a glyph holds.
+        var start = 0;
+        int low = info[0].Cluster, high = low;
+        for (var i = 0; i < count; i++)
+        {
+            low = Math.Min(low, info[i].Cluster);
+            high = Math.Max(high, info[i].Cluster);
+            if (i + 1 < count && !(falling ? low > bounds[i + 1] : high < bounds[i + 1])) continue;
+            if (low != high)
+            {
+                uint flags = 0;
+                for (var j = start; j <= i; j++) flags |= info[j].Mask & GlyphFlags.UnsafeToBreak;
+                for (var j = start; j <= i; j++)
+                {
+                    info[j].Cluster = low;
+                    info[j].Mask |= flags;
+                }
+            }
+            start = i + 1;
+            if (start < count) low = high = info[start].Cluster;
+        }
     }
 
     /// <summary>Merges the clusters of graphemes (the clusters are always graphemes here).</summary>
