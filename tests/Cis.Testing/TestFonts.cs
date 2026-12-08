@@ -29,8 +29,8 @@ namespace Cis.Testing;
 /// <item><c>NotoSansHebrew-Subset.ttf</c>: Noto Sans Hebrew; Hebrew and its presentation forms.</item>
 /// <item><c>NotoSansSyriac-Subset.ttf</c>: Noto Sans Syriac; Syriac, Syriac Supplement and the Arabic marks it uses.</item>
 /// <item><c>NotoSansKR-Subset.ttf</c>: Noto Sans KR; modern and some old jamo, a few precomposed syllables, tone marks.</item>
-/// <item><c>NotoSansThai-Subset.ttf</c>, <c>NotoSansLao-Subset.ttf</c>: Noto Sans Thai and Noto Sans Lao; their blocks,
-/// ASCII, the joiners and U+25CC.</item>
+/// <item><c>NotoSansThai-Subset.ttf</c>, <c>NotoSansLao-Subset.ttf</c>, <c>NotoSansKhmer-Subset.ttf</c>: Noto Sans Thai,
+/// Lao and Khmer; their blocks (Khmer's with Khmer Symbols), ASCII, the joiners and U+25CC.</item>
 /// <item><c>NotoSansThai-Pua.ttf</c>: <c>NotoSansThai-Subset.ttf</c> without GSUB, mapping the private-use characters of
 /// old Thai fonts to Latin letters (by <c>make_shaping_reference.py</c>).</item>
 /// <item><c>NotoSans-Synthetic.ttf</c>: <c>NotoSans-Subset.ttf</c> with its layout tables replaced by ones compiled from

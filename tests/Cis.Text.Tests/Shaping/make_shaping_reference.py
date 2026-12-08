@@ -137,6 +137,21 @@ LAO_TEXT = [
     "\u0EAA\u0EB0\u0E9A\u0EB2\u0E8D\u0E94\u0EB5", "\u0EAB\u0EBC\u0EB2\u0EA7 \u0E81\u0EB8\u0EC8 \u0E9B\u0EB4\u0EC9",
 ]
 
+# Khmer: COENG RO after the base and after other COENGs (moved to the start, what follows it taking cfar), pre-base
+# and split vowels (decomposed into U+17C1 and themselves), broken syllables (given dotted circles), ROBAT, the
+# Xgroup and Ygroup marks, joiners inside syllables, syllables longer than the 64 glyphs taken as one, and words.
+KHMER_TEXT = [
+    "\u1780\u17D2\u179A", "\u1784\u17D2\u179A\u17D2\u1782", "\u1784\u17D2\u1782\u17D2\u179A",
+    "\u1780\u17D2\u1781\u17D2\u1782\u17D2\u179A", "\u1780\u17D2\u179A\u17C1 \u1780\u17D2\u179A\u17BE",
+    "\u1780\u17C1 \u1780\u17BE \u1780\u17BF \u1780\u17C0 \u1780\u17C4 \u1780\u17C5 \u1780\u17C2\u17C6",
+    "\u17C1 \u17D2\u1780 \u17B6\u17C6 \u17C7\u17C7 \u17CC\u17D2\u1780", "\u17BE",
+    "\u1780\u17CC \u1780\u200D\u17CC \u1780\u17C6 \u1780\u17C7 \u1780\u17B7\u17C6\u17C7 \u1780\u17D2\u1781\u17C9",
+    "\u1780\u200C\u17D2\u1781 \u1780\u17D2\u200D\u1781 \u1780\u200C\u17B7 \u1780\u17D2\u17A2",
+    "\u1780" + "\u17C7" * 70, "\u1780" + "\u17D2\u1781" * 40 + "\u17C1",
+    "\u1797\u17B6\u179F\u17B6\u1781\u17D2\u1798\u17C2\u179A \u179F\u17BD\u179F\u17D2\u178F\u17B8",
+    "\u1780\u1798\u17D2\u1796\u17BB\u1787\u17B6 \u17E1\u17E2\u17E3 \u17D4 \u25CC\u17C1 \u00A0\u17B7",
+]
+
 KERN_TEXT = [
     "AVA VAV", "Tote To Yo. LT LV", "P, P. K, Ka", "avav ff", "Wa, We. Wx", "T\u0301o A\u0301V a\u0323v",
     "T-o Te-a", "TTo", "T\u0301o V\u0323", "abcd bcd", "ab\u0301cdx a\u0301b\u0323c", "Tea Toe Tab", "r, r. ro", "x", "",
@@ -311,6 +326,16 @@ def _cases():
         cases.append(case)
     cases.append(dict(font=THAI_PUA, script="Laoo", texts=THAI_TEXT))
     cases.append(dict(font=marks, script="Thai", texts=THAI_TEXT[:6]))
+    for drop in (None, ["GPOS"], ["GSUB"], ["GSUB", "GPOS", "GDEF"]):
+        case = dict(font=KHMER, script="Khmr", texts=KHMER_TEXT)
+        if drop:
+            case["drop"] = drop
+        cases.append(case)
+    cases.append(dict(font=KHMER, script="Khmr", direction="rtl", texts=KHMER_TEXT))
+    cases.append(dict(font=KHMER, script="Khmr", features="-pref,-blwf,liga,clig=0", texts=KHMER_TEXT))
+    # The shaper inserts the dotted circles of a font without Khmer, and a script that isn't Khmer gets none.
+    cases.append(dict(font=marks, script="Khmr", texts=KHMER_TEXT))
+    cases.append(dict(font=KHMER, script="Latn", texts=KHMER_TEXT))
     cases.extend(_kern_cases())
     cases.extend(_kerx_cases())
     cases.extend(_morx_cases())
@@ -323,6 +348,7 @@ def _cases():
     cases.extend(_random_cases([arabic, syriac, SYNTHETIC_ARABIC], seed=20261211))
     cases.extend(dict(c, drop=["GSUB"]) for c in _random_cases([arabic], seed=20261212))
     cases.extend(_random_cases([thai, lao, THAI_PUA], seed=20261213))
+    cases.extend(_random_cases([KHMER], seed=20261214))
     return cases
 
 
@@ -569,6 +595,9 @@ def _random_cases(fonts, seed=20261208):
         # SARA AM and the marks around it, Thai and Lao.
         extras += [0x0E33, 0x0E33, 0x0E48, 0x0E49, 0x0E4B, 0x0E31, 0x0E34, 0x0E38, 0x0E3A, 0x0E4D,
                    0x0EB3, 0x0EB3, 0x0EC8, 0x0EC9, 0x0EB1, 0x0EB4, 0x0EBB, 0x0ECD]
+    if KHMER in fonts:
+        # COENG, RO, pre-base and split vowels, ROBAT, Xgroup and Ygroup marks.
+        extras += [0x17D2, 0x17D2, 0x17D2, 0x179A, 0x179A, 0x17C1, 0x17BE, 0x17C4, 0x17CC, 0x17C6, 0x17C7, 0x17C9]
     cases = []
     for font in fonts:
         cmap = sorted(TTFont(os.path.join(FONTS, font)).getBestCmap())
@@ -582,7 +611,7 @@ def _random_cases(fonts, seed=20261208):
             script = "Hani" if "CJK" in font else "Zyyy" if "Emoji" in font else "Latn"
             script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang", "NotoSansArabic-Subset.ttf": "Arab",
                       "NotoSansSyriac-Subset.ttf": "Syrc", SYNTHETIC_ARABIC: "Arab", "NotoSansThai-Subset.ttf": "Thai",
-                      "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai"}.get(font, script)
+                      "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai", KHMER: "Khmr"}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases
@@ -719,6 +748,7 @@ def _escape_field(text):
 SYNTHETIC = "NotoSans-Synthetic.ttf"
 SYNTHETIC_ARABIC = "NotoSansArabic-Synthetic.ttf"
 THAI_PUA = "NotoSansThai-Pua.ttf"
+KHMER = "NotoSansKhmer-Subset.ttf"
 
 # The private-use characters THAI_PUA maps, for the Thai shaper's fallback to them, with the letters whose glyphs it
 # maps them to so that each shows: Windows' for shifting marks down and left, the Mac's for shifting them down-left

@@ -19,6 +19,7 @@ public class ShapingAllocationTests
         { "NotoSansThai-Subset.ttf", "\u0E19\u0E49\u0E33 \u0E1B\u0E31\u0E49\u0E33 \u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35", (int)Script.Thai, "" },
         { "NotoSansThai-Pua.ttf", "\u0E19\u0E49\u0E33 \u0E1B\u0E34\u0E49 \u0E0D\u0E38 \u0E01\u0E48", (int)Script.Thai, "" },
         { "NotoSansLao-Subset.ttf", "\u0E99\u0EC9\u0EB3 \u0E81\u0EB3", (int)Script.Lao, "" },
+        { "NotoSansKhmer-Subset.ttf", "\u1797\u17B6\u179F\u17B6\u1781\u17D2\u1798\u17C2\u179A \u1784\u17D2\u1782\u17D2\u179A\u17BE \u17C1", (int)Script.Khmer, "" },
         { "NotoSansCJKsc-Subset.otf", TestFonts.CjkSample, (int)Script.Han, "" },
         { "AatTest-Morx.ttf", "abcdefghijklmnopq xyz stu Wave", (int)Script.Latin, "" },
         { "AatTest-Mort.ttf", "abcdefghijklmnopq xyz stu Wave", (int)Script.Latin, "" },
