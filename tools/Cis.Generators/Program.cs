@@ -24,6 +24,7 @@ internal static class Program
         new("arabic-tables", "<ucd>", ArabicTables.Run),
         new("indic-tables", "<harfbuzz/src> <ucd> [<harfbuzz dump>]", IndicTables.Run),
         new("syllable-machines", "<harfbuzz/src>", SyllableMachines.Run),
+        new("vowel-constraints", "<harfbuzz/src> <ucd>", VowelConstraints.Run),
         new("language-tags", "<harfbuzz/src>", LanguageTags.Run),
         new("aat-feature-mappings", "<harfbuzz/src>", AatFeatureMappings.Run),
         new("cmap-tables", "<harfbuzz/src>", CmapTables.Run),

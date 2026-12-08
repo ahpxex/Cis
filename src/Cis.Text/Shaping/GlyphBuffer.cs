@@ -164,6 +164,9 @@ internal struct GlyphInfo
 
     public readonly bool IsLigatedAndDidntMultiply => IsLigated && !IsMultiplied;
 
+    /// <summary>Forgets that the glyph came from a ligature or a multiple substitution, as if it were the character's own.</summary>
+    public void ClearLigatedAndMultiplied() => GlyphProps &= unchecked((ushort)~(Text.GlyphProps.Ligated | Text.GlyphProps.Multiplied));
+
     // Ligature properties. When a ligature forms, it and the marks between its components get a new ligature id; the
     // ligature keeps its component count, and each mark the component it follows (1-based). Marks after the last
     // component get the ligature id and the last component. A multiple substitution gives its glyphs ligature id 0

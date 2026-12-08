@@ -167,6 +167,107 @@ MYANMAR_TEXT = [
     "\u1041\u1042\u1043\u104A\u104B", "\u1000" + "\u1036" * 70,
 ]
 
+# The Indic scripts. Devanagari: left matras (moved past half forms, back to the base after a halant and ZWNJ but not
+# ZWJ, a halant after one staying), the reph (and none of a Ra without another consonant, before a ZWJ or with only a sign after it), the eyelash
+# Ra, nuktas and RRA (which doesn't decompose), syllable modifiers and vedic signs, broken syllables, vowel sequences
+# broken with a dotted circle (the three-character one too), syllables longer than the 64 glyphs taken as one, words.
+DEVANAGARI_TEXT = [
+    "\u0915\u093F \u0915\u094D\u0937\u093F \u0938\u094D\u0924\u094D\u0930\u0940 \u0915\u093F\u093F",
+    "\u0930\u094D\u0915 \u0930\u094D\u0915\u093F \u0930\u094D\u0915\u0947 \u0930\u094D\u0915\u0902 \u0927\u0930\u094D\u092E",
+    "\u0930\u094D \u0930\u094D\u200D \u0930\u094D\u200C\u0915 \u0930\u094D\u200D\u0915 \u0930\u200D\u094D\u0915",
+    "\u0924\u094D\u0930\u094D\u0915 \u0924\u094D\u0930\u094D\u200D\u0915 \u091F\u094D\u0930\u094D \u0926\u094D\u0930",
+    "\u091F\u094D\u200C\u092F\u093F \u091F\u094D\u200D\u092F\u093F \u0915\u094D\u200D \u0915\u200D\u094D\u0937",
+    "\u092B\u093F\u094D \u0930\u094D\u0915\u094B\u094D \u0915\u094D\u0915\u094D \u0938\u094D\u200C",
+    "\u0915\u093C \u0931 \u0930\u093C \u0929 \u095B\u093F \u0915\u093C\u094D\u0937",
+    "\u0915\u0901 \u0915\u093E\u0902 \u0915\u0903 \u0915\u0951 \u0915\u093F\u0902 \u0930\u094D\u0915\u0951",
+    "\u0930\u094D\u0902 \u0930\u094D\u0903 \u094D\u0915\u093F",
+    "\u093F \u094D\u0915 \u0905\u093E \u0905\u0945 \u0906\u0947 \u0930\u094D\u0907 \u25CC\u093F \u00A0\u093F",
+    "\u0939\u093F\u0928\u094D\u0926\u0940 \u0926\u0947\u0935\u0928\u093E\u0917\u0930\u0940 \u0915\u094D\u0937\u0924\u094D\u0930\u093F\u092F",
+    "\u0967\u0968\u0969 \u0964 \u0915\u0964", "\u0915" + "\u094D\u0915" * 40 + "\u093F", "\u0915" + "\u0901" * 70,
+]
+
+# Bengali: the reph after the below-base forms, Ya-phalaa (Ra, halant, Ya; with a ZWJ before or after the halant), a
+# post-base form before a below-base one (the base), below-base forms before the base, split matras (decomposed, and
+# not composed again), RRA and RHA (which don't decompose) and YYA (composed from YA and NUKTA), left matras at the
+# start of a word (taking init) and after a letter, KHANDA TA, broken syllables, vowel sequences, conjuncts, words.
+BENGALI_TEXT = [
+    "\u09B0\u09CD\u0995 \u09B0\u09CD\u0995\u09BF \u09B0\u09CD\u0995\u09CD\u09AF \u09B0\u09CD\u09AF \u0995\u09CD\u09AF",
+    "\u09B0\u200D\u09CD\u09AF \u09B0\u09CD\u200D\u09AF \u09B0\u09CD\u200C\u0995",
+    "\u0995\u09CB \u0995\u09CC \u0995\u09C7\u09BE \u0995\u09C7\u09D7 \u09B0\u09CD\u0995\u09CB",
+    "\u09DC \u09DD \u09DF \u09AF\u09BC \u09A1\u09BC \u09A2\u09BC\u09BF",
+    "\u0995\u09BF \u0995\u09C7 \u0995\u09BF\u0995\u09BF \u0986\u0995\u09C8 x\u0995\u09BF \u200C\u0995\u09BF",
+    "\u09CE \u09BF \u09CD\u0995 \u0985\u09BE \u098B\u09C3 \u098C\u09E2",
+    "\u0995\u09CD\u09B7 \u099C\u09CD\u099E \u09B8\u09CD\u09A4\u09CD\u09B0 \u0995\u09CD\u09B0 \u09AA\u09CD\u09B0\u09C7",
+    "\u09AC\u09BE\u0982\u09B2\u09BE \u09AD\u09BE\u09B7\u09BE \u0986\u09AE\u09BE\u09B0 \u09B8\u09CB\u09A8\u09BE\u09B0",
+    "\u0995\u0981 \u0995\u0982 \u0995\u0983 \u09E6\u09E7 \u09F3 \u0995\u09CD\u200D",
+    "\u0995\u09CD\u09AF\u09CD\u09B0 \u0995\u09CD\u09B0\u09CD\u0995 \u09AA\u09CD\u09B0\u09CD\u09A4",
+]
+
+# Gurmukhi: subjoined and post-base forms (a post-base form before a below-base one is the base), the reph's place
+# (before the below-base forms), BINDI before the matra II, ADDAK and TIPPI, nuktas (LLA and SHA, excluded from
+# composition), broken syllables, vowel sequences, words.
+GURMUKHI_TEXT = [
+    "\u0A15\u0A3F \u0A15\u0A4D\u0A30 \u0A15\u0A4D\u0A35 \u0A15\u0A4D\u0A2F \u0A15\u0A4D\u0A39 \u0A15\u0A4D\u0A30\u0A3F",
+    "\u0A30\u0A4D\u0A15 \u0A30\u0A4D\u0A15\u0A3F", "\u0A71\u0A15 \u0A15\u0A70 \u0A15\u0A71\u0A47 \u0A15\u0A51",
+    "\u0A15\u0A02\u0A40 \u0A15\u0A4D\u0A2F\u0A02\u0A40 \u0A15\u0A4D\u0A2F\u0A4D\u0A30",
+    "\u0A5B \u0A15\u0A3C \u0A33 \u0A36 \u0A32\u0A3C",
+    "\u0A3F \u0A4D \u0A05\u0A3E \u0A72\u0A3F \u0A73\u0A41 \u0A73\u0A4B",
+    "\u0A2A\u0A70\u0A1C\u0A3E\u0A2C\u0A40 \u0A17\u0A41\u0A30\u0A2E\u0A41\u0A16\u0A40",
+]
+
+# Oriya: the reph after the main consonant, split matras, conjuncts and post-base forms, broken syllables, vowel
+# sequences, words.
+ORIYA_TEXT = [
+    "\u0B30\u0B4D\u0B15 \u0B30\u0B4D\u0B15\u0B3F \u0B30\u0B4D\u0B15\u0B4D\u0B5F \u0B30\u0B4D\u0B15\u0B4D\u0B30",
+    "\u0B15\u0B48 \u0B15\u0B4B \u0B15\u0B4C \u0B15\u0B47\u0B3E \u0B15\u0B47\u0B57 \u0B15\u0B47\u0B56",
+    "\u0B15\u0B4D\u0B37 \u0B15\u0B4D\u0B30 \u0B15\u0B4D\u0B5F \u0B38\u0B4D\u0B24\u0B4D\u0B30 \u0B15\u0B4D\u0B30\u0B47",
+    "\u0B47 \u0B4D\u0B15 \u0B05\u0B3E \u0B0F\u0B57 \u0B13\u0B57",
+    "\u0B13\u0B21\u0B3C\u0B3F\u0B06 \u0B2D\u0B3E\u0B37\u0B3E",
+]
+
+# Tamil: split matras (AU, which doesn't decompose), left matras (which go after what 'half' formed), conjuncts, SHRI,
+# the reph's place after the post-base forms, broken syllables, vowel sequences, words.
+TAMIL_TEXT = [
+    "\u0B95\u0BCA \u0B95\u0BCB \u0B95\u0BCC \u0B95\u0BC6\u0BBE \u0B94 \u0B92\u0BD7",
+    "\u0B95\u0BCD\u0BB7 \u0BB8\u0BCD\u0BB0\u0BC0 \u0B95\u0BCD\u0B95\u0BC8 \u0B95\u0BCD\u0BB7\u0BC6 \u0B9F\u0BBF \u0B9F\u0BC0",
+    "\u0BB0\u0BCD\u0B95 \u0BB0\u0BCD\u0B95\u0BC6", "\u0BC6 \u0BCD \u0B85\u0BC6 \u0B92\u0BCC",
+    "\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD \u0BA8\u0BC6\u0BB1\u0BCD\u0BB1\u0BBF \u0BB8\u0BCD\u0BB0\u0BC0\u0BB2",
+]
+
+# Telugu: the reph written explicitly (Ra, halant, ZWJ) and not, and moved after a halant and joiner before the base,
+# below-base forms after the base only, the split matra AI, broken syllables, vowel sequences, words.
+TELUGU_TEXT = [
+    "\u0C30\u0C4D\u0C15 \u0C30\u0C4D\u200D\u0C15 \u0C30\u0C4D\u200D\u0C15\u0C3F \u0C30\u0C4D\u200D",
+    "\u0C30\u0C4D\u200D\u0C15\u0C4D\u200D\u0C15 \u0C30\u0C4D\u200D\u0C15\u0C4D\u0C15",
+    "\u0C15\u0C4D\u0C15 \u0C15\u0C4D\u0C37 \u0C38\u0C4D\u0C24\u0C4D\u0C30 \u0C15\u0C4D\u0C30\u0C41 \u0C15\u0C4D\u0C15\u0C4D",
+    "\u0C15\u0C48 \u0C15\u0C46\u0C56 \u0C15\u0C3F\u0C55", "\u0C3F \u0C4D \u0C12\u0C55 \u0C12\u0C4C \u0C06\u0C46",
+    "\u0C24\u0C46\u0C32\u0C41\u0C17\u0C41 \u0C2D\u0C3E\u0C37",
+]
+
+# Kannada: Ra, halant, ZWJ (taken as Ra, ZWJ, halant), the reph after the post-base forms (or after a halant and joiner
+# before the base), below-base forms after the base only, split matras, two halants in a row, broken syllables, vowel
+# sequences, words.
+KANNADA_TEXT = [
+    "\u0CB0\u0CCD\u0C95 \u0CB0\u0CCD\u200D\u0C95 \u0CB0\u200D\u0CCD\u0C95 \u0CB0\u0CCD\u0C95\u0CBF",
+    "\u0CB0\u0CCD\u0C95\u0CCD\u200D\u0C95 \u0CB0\u0CCD\u0C95\u0CCD\u0C95",
+    "\u0C95\u0CC0 \u0C95\u0CC7 \u0C95\u0CC8 \u0C95\u0CCA \u0C95\u0CCB \u0C95\u0CBF\u0CD5 \u0C95\u0CC6\u0CC2",
+    "\u0C9A\u0CCD\u0C9A\u0CCD \u0C95\u0CCD\u0C95\u0CCD\u0C95 \u0C95\u0CCD\u0CB7 \u0C95\u0CCD\u0CB0\u0CC6",
+    "\u0CBF \u0CCD \u0C89\u0CBE \u0C8B\u0CBE \u0C92\u0CCC",
+    "\u0C95\u0CA8\u0CCD\u0CA8\u0CA1 \u0CAD\u0CBE\u0CB7\u0CC6",
+]
+
+# Malayalam: DOT REPH (a broken syllable of its own gets its dotted circle after it), the pre-base-reordering Ra,
+# split matras, chillus, below-base forms that didn't form, broken syllables, vowel sequences, words.
+MALAYALAM_TEXT = [
+    "\u0D4E\u0D15 \u0D4E\u0D15\u0D4D\u0D15 \u0D4E\u0D15\u0D3F \u0D4E \u0D4E\u0D4E",
+    "\u0D15\u0D4D\u0D30 \u0D15\u0D4D\u0D30\u0D46 \u0D15\u0D4D\u0D30\u0D3F \u0D2A\u0D4D\u0D30\u0D47 \u0D15\u0D4D\u200D\u0D30",
+    "\u0D15\u0D4A \u0D15\u0D4B \u0D15\u0D4C \u0D15\u0D46\u0D57 \u0D30\u0D4D\u0D15",
+    "\u0D7A \u0D7B \u0D7C \u0D28\u0D4D\u200D \u0D15\u0D4D\u0D15 \u0D15\u0D4D\u0D37 \u0D2F\u0D4D\u0D2F",
+    "\u0D15\u0D4D\u0D32 \u0D2A\u0D4D\u0D32 \u0D15\u0D4D\u0D35 \u0D15\u0D4D\u0D32\u0D46 \u0D38\u0D4D\u0D31\u0D4D\u0D31",
+    "\u0D3F \u0D4D \u0D07\u0D57 \u0D12\u0D3E \u0D0E\u0D46",
+    "\u0D2E\u0D32\u0D2F\u0D3E\u0D33\u0D02 \u0D15\u0D47\u0D30\u0D33\u0D02",
+]
+
 KERN_TEXT = [
     "AVA VAV", "Tote To Yo. LT LV", "P, P. K, Ka", "avav ff", "Wa, We. Wx", "T\u0301o A\u0301V a\u0323v",
     "T-o Te-a", "TTo", "T\u0301o V\u0323", "abcd bcd", "ab\u0301cdx a\u0301b\u0323c", "Tea Toe Tab", "r, r. ro", "x", "",
@@ -364,6 +465,28 @@ def _cases():
     # The order of the shaper's stages (synthetic-myanmar.fea).
     cases.append(dict(font=SYNTHETIC_MYANMAR, script="Mymr", texts=MYANMAR_TEXT + [
         "\u1001 \u1000\u1031 \u1000\u1039\u1001\u103C \u1000\u1039\u1001\u103C\u1031 \u1001\u1039\u1000\u1031"]))
+    # The Indic shaper, with and without each layout table, and with a GSUB for none of the font's scripts (the
+    # default shaper); Gujarati has Devanagari's configuration, and is left to HarfBuzz's own tests (see
+    # ShapingReferenceTests).
+    for font, script, texts in INDIC:
+        for drop in (None, ["GPOS"], ["GSUB"], ["GSUB", "GPOS", "GDEF"]):
+            case = dict(font=font, script=script, texts=texts)
+            if drop:
+                case["drop"] = drop
+            cases.append(case)
+    cases.append(dict(font=DEVANAGARI, script="Deva", direction="rtl", texts=DEVANAGARI_TEXT))
+    cases.append(dict(font=DEVANAGARI, script="Deva", features="-rphf,-half,-blwf,-cjct", texts=DEVANAGARI_TEXT))
+    cases.append(dict(font=BENGALI, script="Beng", features="-init,liga,-pstf", texts=BENGALI_TEXT))
+    cases.append(dict(font=MALAYALAM, script="Mlym", features="-pref", texts=MALAYALAM_TEXT))
+    cases.append(dict(font=marks, script="Deva", texts=DEVANAGARI_TEXT))
+    cases.append(dict(font=DEVANAGARI, script="Latn", texts=DEVANAGARI_TEXT))
+    # The old tags (deva, mlym, knda): halants moved after the last consonant, below-base forms after the base only,
+    # Devanagari's eyelash Ra, lookups asked with their context.
+    cases.append(dict(font=DEVANAGARI_OLD, script="Deva", texts=DEVANAGARI_TEXT))
+    cases.append(dict(font=MALAYALAM_OLD, script="Mlym", texts=MALAYALAM_TEXT))
+    cases.append(dict(font=KANNADA_OLD, script="Knda", texts=KANNADA_TEXT))
+    # The Khmer shaper's normalization doesn't compose marks: Bengali's split matra stays split.
+    cases.append(dict(font=BENGALI, script="Khmr", texts=["\u0995\u09C7\u09BE \u0995\u09CB \u09C7\u09BE"]))
     cases.extend(_kern_cases())
     cases.extend(_kerx_cases())
     cases.extend(_morx_cases())
@@ -378,6 +501,8 @@ def _cases():
     cases.extend(_random_cases([thai, lao, THAI_PUA], seed=20261213))
     cases.extend(_random_cases([KHMER], seed=20261214))
     cases.extend(_random_cases([MYANMAR], seed=20261215))
+    for i, (font, _, _) in enumerate(INDIC):
+        cases.extend(_random_cases([font], seed=20261216 + i))
     return cases
 
 
@@ -630,6 +755,9 @@ def _random_cases(fonts, seed=20261208):
     if MYANMAR in fonts:
         # Kinzi's ASAT and VIRAMA, the medial RA, pre-base and below vowels, marks after them, a variation selector.
         extras += [0x1039, 0x1039, 0x103A, 0x1004, 0x103C, 0x1031, 0x1031, 0x102F, 0x1036, 0x1037, 0xFE00]
+    for font, _, _ in INDIC:
+        if font in fonts:
+            extras += INDIC_EXTRAS[font]
     cases = []
     for font in fonts:
         cmap = sorted(TTFont(os.path.join(FONTS, font)).getBestCmap())
@@ -643,7 +771,8 @@ def _random_cases(fonts, seed=20261208):
             script = "Hani" if "CJK" in font else "Zyyy" if "Emoji" in font else "Latn"
             script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang", "NotoSansArabic-Subset.ttf": "Arab",
                       "NotoSansSyriac-Subset.ttf": "Syrc", SYNTHETIC_ARABIC: "Arab", "NotoSansThai-Subset.ttf": "Thai",
-                      "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai", KHMER: "Khmr", MYANMAR: "Mymr"}.get(font, script)
+                      "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai", KHMER: "Khmr", MYANMAR: "Mymr",
+                      **{f: t for f, t, _ in INDIC}}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases
@@ -786,6 +915,37 @@ THAI_PUA = "NotoSansThai-Pua.ttf"
 KHMER = "NotoSansKhmer-Subset.ttf"
 MYANMAR = "NotoSansMyanmar-Subset.ttf"
 SYNTHETIC_MYANMAR = "NotoSansMyanmar-Synthetic.ttf"
+DEVANAGARI = "NotoSansDevanagari-Subset.ttf"
+BENGALI = "NotoSansBengali-Subset.ttf"
+MALAYALAM = "NotoSansMalayalam-Subset.ttf"
+KANNADA = "NotoSansKannada-Subset.ttf"
+INDIC = [
+    (DEVANAGARI, "Deva", DEVANAGARI_TEXT), (BENGALI, "Beng", BENGALI_TEXT),
+    ("NotoSansGurmukhi-Subset.ttf", "Guru", GURMUKHI_TEXT), ("NotoSansOriya-Subset.ttf", "Orya", ORIYA_TEXT),
+    ("NotoSansTamil-Subset.ttf", "Taml", TAMIL_TEXT), ("NotoSansTelugu-Subset.ttf", "Telu", TELUGU_TEXT),
+    (KANNADA, "Knda", KANNADA_TEXT), (MALAYALAM, "Mlym", MALAYALAM_TEXT),
+]
+# For each Indic font's random texts: its virama (twice), Ra, nukta, left and split matras, the joiners, a dotted
+# circle; Malayalam's DOT REPH.
+INDIC_EXTRAS = {
+    DEVANAGARI: [0x094D, 0x094D, 0x0930, 0x093C, 0x093F, 0x0947, 0x0902, 0x0951, 0x200C, 0x200D, 0x25CC],
+    BENGALI: [0x09CD, 0x09CD, 0x09B0, 0x09AF, 0x09BC, 0x09BF, 0x09C7, 0x09BE, 0x09D7, 0x200C, 0x200D, 0x25CC],
+    "NotoSansGurmukhi-Subset.ttf": [0x0A4D, 0x0A4D, 0x0A30, 0x0A3C, 0x0A3F, 0x0A71, 0x0A70, 0x200C, 0x200D, 0x25CC],
+    "NotoSansOriya-Subset.ttf": [0x0B4D, 0x0B4D, 0x0B30, 0x0B3C, 0x0B47, 0x0B3E, 0x0B56, 0x0B57, 0x200C, 0x200D, 0x25CC],
+    "NotoSansTamil-Subset.ttf": [0x0BCD, 0x0BCD, 0x0BB0, 0x0BC6, 0x0BC7, 0x0BBE, 0x0BD7, 0x200C, 0x200D, 0x25CC],
+    "NotoSansTelugu-Subset.ttf": [0x0C4D, 0x0C4D, 0x0C30, 0x0C46, 0x0C56, 0x0C55, 0x200C, 0x200D, 0x200D, 0x25CC],
+    KANNADA: [0x0CCD, 0x0CCD, 0x0CB0, 0x0CBC, 0x0CBF, 0x0CC6, 0x0CC2, 0x0CD5, 0x200C, 0x200D, 0x200D, 0x25CC],
+    MALAYALAM: [0x0D4D, 0x0D4D, 0x0D30, 0x0D4E, 0x0D46, 0x0D47, 0x0D3E, 0x0D57, 0x200C, 0x200D, 0x25CC],
+}
+# The Indic fonts with only the old tags: (font, its new script tag, the old one, the font made, the texts it is
+# subset to). Devanagari and Malayalam have both, and lose the new one; Kannada's new one is renamed.
+DEVANAGARI_OLD = "NotoSansDevanagari-Old.ttf"
+MALAYALAM_OLD = "NotoSansMalayalam-Old.ttf"
+KANNADA_OLD = "NotoSansKannada-Old.ttf"
+OLD_INDIC = [
+    (DEVANAGARI, "dev2", "deva", DEVANAGARI_OLD, DEVANAGARI_TEXT), (MALAYALAM, "mlm2", "mlym", MALAYALAM_OLD, MALAYALAM_TEXT),
+    (KANNADA, "knd2", "knda", KANNADA_OLD, KANNADA_TEXT),
+]
 
 # The private-use characters THAI_PUA maps, for the Thai shaper's fallback to them, with the letters whose glyphs it
 # maps them to so that each shows: Windows' for shifting marks down and left, the Mac's for shifting them down-left
@@ -800,8 +960,8 @@ THAI_PUA_CHARACTERS = {
 def build_synthetic_fonts():
     """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
     synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC, and
-    synthetic-myanmar.fea likewise onto MYANMAR into SYNTHETIC_MYANMAR; and makes THAI_PUA. Then builds the fonts of
-    aat_fonts.py and variation_fonts.py."""
+    synthetic-myanmar.fea likewise onto MYANMAR into SYNTHETIC_MYANMAR; and makes THAI_PUA and the fonts of OLD_INDIC.
+    Then builds the fonts of aat_fonts.py and variation_fonts.py."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
 
@@ -832,6 +992,26 @@ def build_synthetic_fonts():
         if table.isUnicode():
             table.cmap.update({u: cmap[ord(letter)] for u, letter in THAI_PUA_CHARACTERS.items()})
     font.save(os.path.join(FONTS, THAI_PUA))
+
+    # The fonts of OLD_INDIC, subset to the characters of their texts to stay small.
+    from fontTools import subset
+    for source, new, old, target, texts in OLD_INDIC:
+        font = TTFont(os.path.join(FONTS, source), recalcTimestamp=False)
+        for tag in ("GSUB", "GPOS"):
+            scripts = font[tag].table.ScriptList
+            if any(record.ScriptTag == old for record in scripts.ScriptRecord):
+                scripts.ScriptRecord = [record for record in scripts.ScriptRecord if record.ScriptTag != new]
+            else:
+                for record in scripts.ScriptRecord:
+                    if record.ScriptTag == new:
+                        record.ScriptTag = old
+            scripts.ScriptRecord.sort(key=lambda record: record.ScriptTag)
+            scripts.ScriptCount = len(scripts.ScriptRecord)
+        options = subset.Options(layout_features=["*"], layout_scripts=["*"], hinting=False)
+        subsetter = subset.Subsetter(options)
+        subsetter.populate(unicodes={ord(c) for text in texts for c in text} | {0x20, 0x25CC})
+        subsetter.subset(font)
+        font.save(os.path.join(FONTS, target))
 
 
 def without_tables(font_path, drop, out_path):

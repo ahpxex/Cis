@@ -19,7 +19,7 @@ internal static partial class SyllableMachines
     private const string Output = "src/Cis.Text/Shaping/SyllableMachines.g.cs";
 
     /// <summary>The machines the shapers use, by HarfBuzz's name, with the C# name of the machine.</summary>
-    private static readonly (string Machine, string Name)[] s_machines = [("khmer", "Khmer"), ("myanmar", "Myanmar")];
+    private static readonly (string Machine, string Name)[] s_machines = [("indic", "Indic"), ("khmer", "Khmer"), ("myanmar", "Myanmar")];
 
     // The kinds of action, as SyllableMachine.ActionKind numbers them, and the flag of a broken syllable.
     private const int TokenEnd = 1, TokenEndAct = 2, FoundBefore = 3, FoundThrough = 4, FoundAtTokenEnd = 5, FoundByAct = 6;

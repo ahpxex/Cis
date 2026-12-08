@@ -33,6 +33,13 @@ namespace Cis.Testing;
 /// <c>NotoSansMyanmar-Subset.ttf</c>: Noto Sans Thai, Lao, Khmer and Myanmar; their blocks (Khmer's with Khmer Symbols,
 /// Myanmar's with its extensions A and B, a variation selector and the placeholders the Myanmar specification names),
 /// ASCII, the joiners and U+25CC.</item>
+/// <item><c>NotoSansDevanagari-Subset.ttf</c>, <c>NotoSansBengali-Subset.ttf</c>, <c>NotoSansGurmukhi-Subset.ttf</c>,
+/// <c>NotoSansOriya-Subset.ttf</c>, <c>NotoSansTamil-Subset.ttf</c>, <c>NotoSansTelugu-Subset.ttf</c>,
+/// <c>NotoSansKannada-Subset.ttf</c>, <c>NotoSansMalayalam-Subset.ttf</c>: Noto Sans Devanagari, Bengali, Gurmukhi,
+/// Oriya, Tamil, Telugu, Kannada and Malayalam; their blocks, the dandas, ASCII, the joiners and U+25CC.</item>
+/// <item><c>NotoSansDevanagari-Old.ttf</c>, <c>NotoSansMalayalam-Old.ttf</c>, <c>NotoSansKannada-Old.ttf</c>: those
+/// fonts with only the old Indic script tags (<c>deva</c>, <c>mlym</c>; Kannada's <c>knd2</c> renamed <c>knda</c>),
+/// subset to the characters of their texts (by <c>make_shaping_reference.py</c>).</item>
 /// <item><c>NotoSansThai-Pua.ttf</c>: <c>NotoSansThai-Subset.ttf</c> without GSUB, mapping the private-use characters of
 /// old Thai fonts to Latin letters (by <c>make_shaping_reference.py</c>).</item>
 /// <item><c>NotoSans-Synthetic.ttf</c>: <c>NotoSans-Subset.ttf</c> with its layout tables replaced by ones compiled from

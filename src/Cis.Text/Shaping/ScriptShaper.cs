@@ -70,7 +70,7 @@ internal abstract class ScriptShaper
 
     /// <summary>
     /// The shaper for a run (HarfBuzz's <c>hb_ot_shaper_categorize</c>), given the script tag GSUB chose for it.
-    /// Scripts whose shapers aren't ported yet (Indic and the Universal Shaping Engine's) get an
+    /// Scripts whose shapers aren't ported yet (the Universal Shaping Engine's) get an
     /// <see cref="UnportedShaper"/>, which shapes as the default shaper does but answers the planner as theirs
     /// would.
     /// </summary>
@@ -107,7 +107,7 @@ internal abstract class ScriptShaper
             case Script.Tamil:
             case Script.Telugu:
                 // A font made for the script's third version of tags goes to the Universal Shaping Engine.
-                return generic ? DefaultShaper.Instance : (substitutionScript & 0xFF) == '3' ? UnportedShaper.Use : UnportedShaper.Indic;
+                return generic ? DefaultShaper.Instance : (substitutionScript & 0xFF) == '3' ? UnportedShaper.Use : IndicShaper.Instance;
             case Script.Khmer:
                 return KhmerShaper.Instance;
             case Script.Myanmar:
@@ -174,7 +174,6 @@ internal sealed class DumberShaper : ScriptShaper
 /// </summary>
 internal sealed class UnportedShaper : ScriptShaper
 {
-    public static readonly UnportedShaper Indic = new(ZeroWidthMarks.None);
     public static readonly UnportedShaper Use = new(ZeroWidthMarks.ByGdefEarly);
 
     private UnportedShaper(ZeroWidthMarks zeroWidthMarks)
