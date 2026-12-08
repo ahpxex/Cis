@@ -139,7 +139,11 @@ public interface ITextInputClient
     /// <summary>The text being composed (marked text), or null when there is no composition.</summary>
     TextRange? Composition { get; }
 
-    /// <summary>The text in <paramref name="range"/>, which lies within the text.</summary>
+    /// <summary>
+    /// The text in <paramref name="range"/>, which lies within the text; for a password
+    /// (<see cref="TextInputKind.Password"/>), a bullet (U+2022) for each code unit instead, so that nothing reading the
+    /// text through text input learns the secret.
+    /// </summary>
     string GetText(TextRange range);
 
     /// <summary>Selects <paramref name="selection"/>, which lies within the text (empty to place the caret).</summary>

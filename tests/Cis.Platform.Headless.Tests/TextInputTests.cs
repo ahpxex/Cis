@@ -16,10 +16,11 @@ public class TextInputTests
         public bool UseCommands { get; set; } = true;
         // Breaks the contract on purpose, to see the view's checks catch it.
         public bool LeaveCaretBehind { get; set; }
+        public bool IsPassword { get; set; }
 
         public int Length => Text.Length;
 
-        public string GetText(TextRange range) => Text.ToString(range.Start, range.Length);
+        public string GetText(TextRange range) => IsPassword ? new string('\u2022', range.Length) : Text.ToString(range.Start, range.Length);
 
         public void SetSelection(TextRange selection) => Selection = selection;
 
@@ -203,6 +204,29 @@ public class TextInputTests
         var plain = "no breaks";
         Assert.Same(plain, TextInputOptions.ToSingleLine(plain));
         Assert.Equal("a  b ", TextInputOptions.ToSingleLine("a\v\fb\u0085"));
+    }
+
+    /// <summary>
+    /// A password reads back as bullets, one for each code unit (dead keys compose even where input methods are off):
+    /// the view checks text and compositions against that, and a password client that gives its text away is caught.
+    /// </summary>
+    [Fact]
+    public void A_password_reads_back_as_bullets()
+    {
+        var (view, _) = Open();
+        var password = new TextInputOptions(TextInputKind.Password);
+        var editable = new Editable { IsPassword = true };
+        view.SetTextInput(editable, password);
+        view.SendText("se");
+        view.SendComposition("\u00B4", TextRange.Caret(1));
+        view.SendComposition("\u00E9", TextRange.Caret(1));
+        view.FinishComposition();
+        view.SendText("cr\U0001F511t");
+        Assert.Equal("se\u00E9cr\U0001F511t", editable.Text.ToString());
+
+        var leaky = new Editable();
+        view.SetTextInput(leaky, password);
+        Assert.Throws<InvalidOperationException>(() => view.SendText("x"));
     }
 
     [Fact]

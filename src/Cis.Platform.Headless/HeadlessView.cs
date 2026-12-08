@@ -322,7 +322,7 @@ public sealed class HeadlessView : IPlatformView
         client.CommitText(text, replace);
         Check(client.Composition is null, "still has a composition after text was committed");
         Check(client.Length == length - target.Length + text.Length, "doesn't have the length the commit gives");
-        Check(client.GetText(new TextRange(target.Start, target.Start + text.Length)) == text, "doesn't hold the committed text where it went");
+        Check(client.GetText(new TextRange(target.Start, target.Start + text.Length)) == AsRead(text), "doesn't hold the committed text where it went");
         Check(client.Selection == TextRange.Caret(target.Start + text.Length), "doesn't have the caret after the committed text");
     }
 
@@ -349,9 +349,12 @@ public sealed class HeadlessView : IPlatformView
         }
         var composition = new TextRange(target.Start, target.Start + text.Length);
         Check(client.Composition == composition, "doesn't have the composition where it was put");
-        Check(client.GetText(composition) == text, "doesn't hold the composed text");
+        Check(client.GetText(composition) == AsRead(text), "doesn't hold the composed text");
         Check(client.Selection == new TextRange(target.Start + selection.Start, target.Start + selection.End), "doesn't select what the composition selects");
     }
+
+    /// <summary><paramref name="text"/> as the active client reads it back: a password as bullets (see <see cref="ITextInputClient.GetText"/>).</summary>
+    private string AsRead(string text) => TextInputOptions.Kind == TextInputKind.Password ? new string('\u2022', text.Length) : text;
 
     /// <summary>Ends the active client's composition as it stands, as an input method does when it is switched off.</summary>
     public void FinishComposition()
