@@ -195,6 +195,47 @@ public class AccessibilityTests
         Assert.NotSame(groupNode, Children(ui.View.Accessibility!).Single());
     }
 
+    /// <summary>
+    /// Bounds are told once a frame, after its layout; a hidden view has no frames, yet scrolling still moves what it
+    /// shows, and the platform can still read it (a covered window is hidden), so moves there are told at once, and so
+    /// is a move not yet told when the view hides.
+    /// </summary>
+    [Fact]
+    public void Scrolling_a_hidden_view_tells_the_bounds_that_moved()
+    {
+        var content = new StackPanel();
+        for (var i = 0; i < 30; i++) content.Add(new Label($"Row {i}").Height(20));
+        var scroll = new ScrollView(content);
+        var ui = new UIHarness(scroll, new Size(200, 100));
+        using var _ = ui;
+        ui.Frames();
+        var layouts = 0;
+        ui.View.AccessibilityChanged += (_, changes) =>
+        {
+            if ((changes & AccessibilityChanges.Layout) != 0) layouts++;
+        };
+
+        ui.View.SetVisible(false);
+        scroll.ScrollBy(0, 60);
+        Assert.Equal(1, layouts);
+        ui.View.CheckAccessibility();
+
+        scroll.ScrollBy(0, 60);
+        ui.View.SetVisible(true);
+        scroll.ScrollBy(0, 60);
+        ui.View.SetVisible(false);
+        Assert.Equal(3, layouts);
+        ui.View.CheckAccessibility();
+
+        // Shown, moves are told once, in the frame after them.
+        ui.View.SetVisible(true);
+        scroll.ScrollBy(0, 10);
+        scroll.ScrollBy(0, 10);
+        Assert.Equal(3, layouts);
+        ui.Frames();
+        Assert.Equal(4, layouts);
+    }
+
     [Fact]
     public void A_text_box_reads_its_text_and_selection_and_a_password_only_bullets()
     {

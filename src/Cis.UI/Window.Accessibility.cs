@@ -146,10 +146,16 @@ public partial class Window
         foreach (var child in element.Children) NotifyAccessibilityEnabled(child);
     }
 
-    /// <summary>Elements moved: their nodes' bounds are told once, after the frame's layout.</summary>
+    /// <summary>
+    /// Elements moved: their nodes' bounds are told once, after the frame's layout. A hidden view has no frames, yet
+    /// scrolling still moves elements and the platform may still read the tree (a covered window is hidden), so moves
+    /// there are told at once.
+    /// </summary>
     private void OnAccessibilityLayoutChanged()
     {
-        if (_accessibilityActive) _accessibilityLayoutChanged = true;
+        if (!_accessibilityActive) return;
+        _accessibilityLayoutChanged = true;
+        if (!IsShown && _phase == FramePhase.None) FlushAccessibilityLayout();
     }
 
     /// <summary>Tells that bounds changed, once a frame at most.</summary>

@@ -262,6 +262,8 @@ public partial class Window : IViewHandler
     {
         if (IsShown == visible) return;
         IsShown = visible;
+        // Moves waiting for the next frame are told now: none comes until the view shows again.
+        if (!visible) FlushAccessibilityLayout();
         ShownChanged?.Invoke(visible);
     }
 
