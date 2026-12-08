@@ -210,6 +210,30 @@ public class CaretTests
     }
 
     [Fact]
+    public void Word_movement_passes_spaces_and_punctuation_and_a_double_click_takes_the_segment_hit()
+    {
+        var layout = Layout("Hello, world  can't 😀 stop");
+        Assert.Equal(5, layout.GetNextWordEnd(0));
+        Assert.Equal(12, layout.GetNextWordEnd(5));
+        Assert.Equal(19, layout.GetNextWordEnd(12));
+        // The emoji isn't a word: the movement goes past it.
+        Assert.Equal(27, layout.GetNextWordEnd(19));
+        Assert.Equal(27, layout.GetNextWordEnd(27));
+        Assert.Equal(23, layout.GetPreviousWordStart(27));
+        Assert.Equal(14, layout.GetPreviousWordStart(23));
+        Assert.Equal(7, layout.GetPreviousWordStart(14));
+        Assert.Equal(0, layout.GetPreviousWordStart(3));
+
+        Assert.Equal((14, 19), layout.GetWordRange(new TextPosition(16)));
+        Assert.Equal((12, 14), layout.GetWordRange(new TextPosition(12)));
+        // Upstream sticks to the segment before: the end of "world" selects "world".
+        Assert.Equal((7, 12), layout.GetWordRange(new TextPosition(12, CaretAffinity.Upstream)));
+        Assert.Equal((20, 22), layout.GetWordRange(new TextPosition(22, CaretAffinity.Upstream)));
+        Assert.Equal((23, 27), layout.GetWordRange(new TextPosition(27)));
+        Assert.Equal((0, 0), Layout("").GetWordRange(new TextPosition(0)));
+    }
+
+    [Fact]
     public void Moving_across_a_line_of_random_text_goes_one_way_on_the_screen_from_end_to_end()
     {
         var random = new Random(78);

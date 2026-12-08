@@ -201,6 +201,60 @@ public sealed partial class TextLayout
     }
 
     /// <summary>
+    /// Where the word movement forward from <paramref name="offset"/> stops: past the spaces and punctuation after it,
+    /// at the end of the next word (UAX #29 word boundaries), or at the text's end.
+    /// </summary>
+    public int GetNextWordEnd(int offset)
+    {
+        Update();
+        var start = Math.Clamp(offset, 0, _text.Length);
+        while (start < _text.Length)
+        {
+            var end = Words.NextBoundary(_text, start);
+            if (Words.IsWord(_text, start, end)) return end;
+            start = end;
+        }
+        return _text.Length;
+    }
+
+    /// <summary>
+    /// Where the word movement backward from <paramref name="offset"/> stops: past the spaces and punctuation before
+    /// it, at the start of the word before, or at the text's start.
+    /// </summary>
+    public int GetPreviousWordStart(int offset)
+    {
+        Update();
+        var end = Math.Clamp(offset, 0, _text.Length);
+        while (end > 0)
+        {
+            var start = Words.PreviousBoundary(_text, end);
+            if (Words.IsWord(_text, start, end)) return start;
+            end = start;
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// The word segment at <paramref name="position"/>, as a double click selects it: the word, run of spaces or
+    /// punctuation mark the position sticks to (the segment before it, sticking upstream; else the one after).
+    /// </summary>
+    public (int Start, int End) GetWordRange(TextPosition position)
+    {
+        Update();
+        var offset = Math.Clamp(position.Offset, 0, _text.Length);
+        if (_text.Length == 0) return (0, 0);
+        // The character the position sticks to, and the segment holding it.
+        var inside = offset;
+        if ((position.Affinity == CaretAffinity.Upstream || offset == _text.Length) && offset > 0)
+        {
+            _ = Utf16.CodePointBefore(_text, offset, out var length);
+            inside = offset - length;
+        }
+        var start = Words.IsBoundary(_text, inside) ? inside : Words.PreviousBoundary(_text, inside);
+        return (start, Words.NextBoundary(_text, start));
+    }
+
+    /// <summary>
     /// The caret position one grapheme left or right of <paramref name="position"/> on the screen, as the arrow keys
     /// move: across text of either direction, and at a line's end onto the next line in reading order (the line after
     /// for left-to-right paragraphs, the line before for right-to-left ones, moving right; the other way moving left).
