@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- For Assert.Skip, in checks that hold only in some builds. -->
+    <PackageReference Include="xunit.v3.assert" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Cis.Graphics/Cis.Graphics.csproj" />
     <ProjectReference Include="../../src/Cis.Text/Cis.Text.csproj" />
   </ItemGroup>

@@ -250,6 +250,7 @@ public class BidiTests
         bidi.Resolve(text, BidiDirection.Auto);
         var levels = new byte[text.Length];
         var order = new int[text.Length];
+        Allocations.SkipUnlessOptimized();
         Assert.Equal(0, Allocations.Measure(() =>
         {
             for (var i = 0; i < 10; i++)

@@ -7,6 +7,10 @@ namespace Cis.UI.Tests;
 /// </summary>
 public class RecyclingTests
 {
+    // Measured code reads its inputs from arrays: in unoptimized builds, every read of a span over constant data
+    // (a collection expression of ints or floats) allocates.
+    private static readonly float[] s_resizeWidths = [300, 240, 170, 130, 170, 240];
+
     private static readonly string[] s_texts =
     [
         "A label that wraps onto a few lines",
@@ -52,7 +56,7 @@ public class RecyclingTests
         var lines = new HashSet<int>();
         void Resize()
         {
-            foreach (var width in (ReadOnlySpan<float>)[300, 240, 170, 130, 170, 240])
+            foreach (var width in s_resizeWidths)
             {
                 ui.View.Resize(new Size(width, 200));
                 ui.Platform.RenderFrames();

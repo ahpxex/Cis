@@ -36,4 +36,21 @@ public static class Allocations
         }
         return fewest;
     }
+
+    /// <summary>
+    /// Skips the rest of the test in unoptimized (Debug) builds, where a steady state that allocates nothing in
+    /// optimized code still allocates: call it just before asserting that code reading the text engine's tables
+    /// allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Those tables are spans over constant data (<c>ReadOnlySpan&lt;int&gt;</c> properties of generated code). Optimized
+    /// code reads them in place; unoptimized code gets each through a field handle, and the runtime allocates a handle
+    /// object (72 bytes) every time, so code that looks characters up allocates in proportion to the text.
+    /// </remarks>
+    public static void SkipUnlessOptimized()
+    {
+#if DEBUG
+        Xunit.Assert.Skip("Unoptimized code allocates a field handle for every read of a span over constant data; this is checked in optimized builds: dotnet test -c Release.");
+#endif
+    }
 }

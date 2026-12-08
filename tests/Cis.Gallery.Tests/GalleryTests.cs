@@ -76,6 +76,17 @@ public class GalleryTests
         // Laid out once, the list knows how far it can scroll.
         Frame(platform);
 
+        animate = true;
+        window.RequestFrame();
+        for (var i = 0; i < 200; i++) Frame(platform);
+        var time = page.Canvas.Time.Value;
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 120; i++) Frame(platform);
+        }));
+        Assert.True(page.Canvas.Time.Value > time);
+        animate = false;
+
         // Rows take other items as the list scrolls, a few rows at a time and a screen at a time.
         void Scroll(int frames)
         {
@@ -86,24 +97,17 @@ public class GalleryTests
             }
         }
         Scroll(400);
-        var frameCount = view.FrameCount;
-        Assert.Equal(0, Allocations.Measure(() => Scroll(120)));
-        Assert.True(view.FrameCount >= frameCount + 120);
-        Assert.InRange(page.List.RowCount, 1, 20);
-
-        animate = true;
-        window.RequestFrame();
-        for (var i = 0; i < 200; i++) Frame(platform);
-        var time = page.Canvas.Time.Value;
-        Assert.Equal(0, Allocations.Measure(() =>
-        {
-            for (var i = 0; i < 120; i++) Frame(platform);
-        }));
-        Assert.True(page.Canvas.Time.Value > time);
 
         // Nothing read the accessibility tree, so none of it was made or told.
         Assert.Equal(0, window.AccessibilityNodesMade);
         Assert.Equal(0, told);
+
+        // The rows' new items are set in text, which reads the text engine's tables.
+        Allocations.SkipUnlessOptimized();
+        var frameCount = view.FrameCount;
+        Assert.Equal(0, Allocations.Measure(() => Scroll(120)));
+        Assert.True(view.FrameCount >= frameCount + 120);
+        Assert.InRange(page.List.RowCount, 1, 20);
     }
 
     [Fact]

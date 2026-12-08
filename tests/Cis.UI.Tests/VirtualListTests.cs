@@ -142,6 +142,7 @@ public class VirtualListTests
         }
         Fling();
         Fling();
+        Allocations.SkipUnlessOptimized();
         Assert.Equal(0, Allocations.Measure(Fling));
     }
 

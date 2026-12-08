@@ -327,6 +327,7 @@ public class FontLibraryTests
             }
         }
         Run();
+        Allocations.SkipUnlessOptimized();
         Assert.Equal(0, Allocations.Measure(Run));
     }
 

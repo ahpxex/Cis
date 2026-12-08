@@ -46,6 +46,7 @@ public class ShapingAllocationTests
         }
 
         ShapeAll();
+        Allocations.SkipUnlessOptimized();
         Assert.Equal(0, Allocations.Measure(() =>
         {
             for (var i = 0; i < 5; i++) ShapeAll();

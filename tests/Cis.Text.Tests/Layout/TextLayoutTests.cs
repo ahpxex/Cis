@@ -11,6 +11,11 @@ namespace Cis.Text.Tests;
 /// </summary>
 public class TextLayoutTests
 {
+    // Measured code reads its inputs from arrays: in unoptimized builds, every read of a span over constant data
+    // (a collection expression of ints or floats) allocates.
+    private static readonly float[] s_relayoutWidths = [90, 37, 200, float.PositiveInfinity];
+    private static readonly float[] s_recycledWidths = [90, 64, 37, 90, 64, 37];
+
     private const float Tolerance = 1e-3f;
 
     private static TextLayout Layout(string text, float width = float.PositiveInfinity, TextStyle? style = null,
@@ -515,7 +520,7 @@ public class TextLayoutTests
 
         void Relayout()
         {
-            foreach (var width in (ReadOnlySpan<float>)[90, 37, 200, float.PositiveInfinity])
+            foreach (var width in s_relayoutWidths)
             {
                 layout.MaxWidth = width;
                 _ = layout.Lines;
@@ -535,12 +540,12 @@ public class TextLayoutTests
         Redraw();
         Assert.Equal(0, Allocations.Measure(() =>
         {
-            for (var i = 0; i < 3; i++) Relayout();
+            for (var i = 0; i < 3; i++) Redraw();
         }));
-        Redraw();
+        Allocations.SkipUnlessOptimized();
         Assert.Equal(0, Allocations.Measure(() =>
         {
-            for (var i = 0; i < 3; i++) Redraw();
+            for (var i = 0; i < 3; i++) Relayout();
         }));
     }
 
@@ -563,15 +568,6 @@ public class TextLayoutTests
         var lines = LineTexts(layout);
         BreakAndDraw(91, TextAlignment.Start);
         Assert.Equal(lines, LineTexts(layout));
-        // Each attempt breaks the lines again before drawing them, at widths that move no break and in other
-        // alignments, so making the glyph runs again would allocate in every one.
-        Assert.Equal(0, Allocations.Measure(() =>
-        {
-            BreakAndDraw(90, TextAlignment.Start);
-            BreakAndDraw(91, TextAlignment.Start);
-            BreakAndDraw(91, TextAlignment.Center);
-            BreakAndDraw(90, TextAlignment.End);
-        }));
 
         // Where the lines do change, the text draws as a layout that was never drawn at another width.
         foreach (var width in (ReadOnlySpan<float>)[37, 200, 90, float.PositiveInfinity, 64, 91])
@@ -579,6 +575,17 @@ public class TextLayoutTests
             BreakAndDraw(width, TextAlignment.Center);
             Assert.Equal(Render(Layout(text, width, alignment: TextAlignment.Center)), Render(layout));
         }
+
+        // Each attempt breaks the lines again before drawing them, at widths that move no break and in other
+        // alignments, so making the glyph runs again would allocate in every one.
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            BreakAndDraw(90, TextAlignment.Start);
+            BreakAndDraw(91, TextAlignment.Start);
+            BreakAndDraw(91, TextAlignment.Center);
+            BreakAndDraw(90, TextAlignment.End);
+        }));
 
         static byte[] Render(TextLayout layout)
         {
@@ -618,16 +625,17 @@ public class TextLayoutTests
         {
             foreach (var width in (ReadOnlySpan<float>)[90, 64, 37]) Frame(width);
         }
-        Assert.Equal(0, Allocations.Measure(() =>
-        {
-            foreach (var width in (ReadOnlySpan<float>)[90, 64, 37, 90, 64, 37]) Frame(width);
-        }));
         // Recycled runs draw what new ones would.
         foreach (var width in (ReadOnlySpan<float>)[37, 200, 64])
         {
             Frame(width);
             Assert.Equal(Render(Layout(text, width), new DrawingContext()), Render(layout, context));
         }
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            foreach (var width in s_recycledWidths) Frame(width);
+        }));
 
         static byte[] Render(TextLayout layout, DrawingContext context)
         {
