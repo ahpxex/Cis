@@ -23,6 +23,7 @@ internal static class Program
         new("character-data", "<ucd>", CharacterData.Run),
         new("arabic-tables", "<ucd>", ArabicTables.Run),
         new("indic-tables", "<harfbuzz/src> <ucd> [<harfbuzz dump>]", IndicTables.Run),
+        new("use-tables", "<harfbuzz/src> <ucd> [<harfbuzz dump>]", UseTables.Run),
         new("syllable-machines", "<harfbuzz/src>", SyllableMachines.Run),
         new("vowel-constraints", "<harfbuzz/src> <ucd>", VowelConstraints.Run),
         new("language-tags", "<harfbuzz/src>", LanguageTags.Run),
