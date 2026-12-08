@@ -139,6 +139,7 @@ public partial class TextBox : Element
             if (_placeholder == value) return;
             _placeholder = value;
             InvalidateVisual();
+            NotifyAccessibilityChanged(AccessibilityChanges.Label);
         }
     }
 
@@ -186,6 +187,8 @@ public partial class TextBox : Element
             InvalidateTextInput();
             InvalidateMeasure();
             InvalidateVisual();
+            // A field becomes an area: another node.
+            Window?.OnAccessibilityExposureChanged(this);
         }
     }
 
@@ -200,6 +203,7 @@ public partial class TextBox : Element
             InvalidateTextInput();
             InvalidateMeasure();
             InvalidateVisual();
+            NotifyAccessibilityChanged(AccessibilityChanges.Value | AccessibilityChanges.States);
         }
     }
 
@@ -215,6 +219,7 @@ public partial class TextBox : Element
             NotifyTextInputChanged(told);
             InvalidateTextInput();
             InvalidateVisual();
+            NotifyAccessibilityChanged(AccessibilityChanges.States);
         }
     }
 

@@ -215,7 +215,11 @@ public partial class Window
     }
 
     /// <summary>Elements moved (laid out again, or scrolled): what a still pointer is over may have changed.</summary>
-    internal void OnElementsMoved() => _elementsMoved = true;
+    internal void OnElementsMoved()
+    {
+        _elementsMoved = true;
+        OnAccessibilityLayoutChanged();
+    }
 
     /// <summary>Hovers each pointer in the view over what is where it is now.</summary>
     private void HoverAgain()
@@ -378,6 +382,7 @@ public partial class Window
             if (_viewFocused) element.OnGotFocus();
         }
         SyncTextInput();
+        NotifyAccessibilityFocus();
     }
 
     /// <summary>

@@ -78,6 +78,18 @@ public class Button : Element
     /// <summary>Raises <see cref="Click"/>.</summary>
     protected virtual void OnClick() => Click?.Invoke();
 
+    /// <summary>A button reads as one: its content is its label (give an icon-only one an <see cref="Element.AccessibilityLabel"/>).</summary>
+    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Button;
+
+    protected internal override AccessibilityActions DefaultAccessibilityActions => AccessibilityActions.Press;
+
+    protected internal override bool OnAccessibilityAction(AccessibilityActions action)
+    {
+        if (action != AccessibilityActions.Press) return false;
+        OnClick();
+        return true;
+    }
+
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;

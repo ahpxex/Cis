@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Platform;
 using Cis.Text;
 
 namespace Cis.UI;
@@ -172,6 +173,34 @@ public static class Modifiers
     public static T Focusable<T>(this T element, bool focusable = true) where T : Element
     {
         element.Focusable = focusable;
+        return element;
+    }
+
+    /// <summary>Sets what assistive technology reads the element as (see <see cref="Element.AccessibilityLabel"/>).</summary>
+    public static T Accessible<T>(this T element, string? label) where T : Element
+    {
+        element.AccessibilityLabel = label;
+        return element;
+    }
+
+    /// <summary>Makes the element a node of the given role, read as <paramref name="label"/> (see <see cref="Element.AccessibilityRole"/>).</summary>
+    public static T Accessible<T>(this T element, AccessibilityRole role, string? label) where T : Element
+    {
+        element.AccessibilityRole = role;
+        element.AccessibilityLabel = label;
+        return element;
+    }
+
+    public static T Accessible<T>(this T element, Func<string?> label) where T : Element
+    {
+        element.Bind(label, value => element.AccessibilityLabel = value);
+        return element;
+    }
+
+    /// <summary>Hides the element and its subtree from assistive technology: for what only decorates.</summary>
+    public static T AccessibilityHidden<T>(this T element, bool hidden = true) where T : Element
+    {
+        element.IsAccessibilityHidden = hidden;
         return element;
     }
 

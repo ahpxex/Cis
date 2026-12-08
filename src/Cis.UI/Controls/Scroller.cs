@@ -65,6 +65,7 @@ public abstract class Scroller : Element
             if (_vertical == value) return;
             _vertical = value;
             InvalidateMeasure();
+            NotifyAccessibilityChanged(AccessibilityChanges.States);
         }
     }
 
@@ -159,6 +160,19 @@ public abstract class Scroller : Element
         _verticalThumb.Arrange(_verticalThumb.Place(content));
         _horizontalThumb.Arrange(_horizontalThumb.Place(content));
     }
+
+    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.ScrollArea;
+
+    /// <summary>Paging, where the scroller scrolls vertically: how assistive technology reaches what is out of view.</summary>
+    protected internal override AccessibilityActions DefaultAccessibilityActions =>
+        _vertical ? AccessibilityActions.ScrollForward | AccessibilityActions.ScrollBackward : AccessibilityActions.None;
+
+    protected internal override bool OnAccessibilityAction(AccessibilityActions action) => action switch
+    {
+        AccessibilityActions.ScrollForward => ScrollBy(0, ViewportSize.Height),
+        AccessibilityActions.ScrollBackward => ScrollBy(0, -ViewportSize.Height),
+        _ => false,
+    };
 
     /// <summary>The scroller is hit where nothing in it is, so that it scrolls over empty space too.</summary>
     protected internal override bool HitTestCore(Point point) => true;

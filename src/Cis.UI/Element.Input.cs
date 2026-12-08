@@ -55,6 +55,7 @@ public abstract partial class Element
             if (_focusable == value) return;
             _focusable = value;
             if (!value) Window?.OnFocusLost(this);
+            NotifyAccessibilityChanged(AccessibilityChanges.States);
         }
     }
 

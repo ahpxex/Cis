@@ -1,0 +1,204 @@
+using Cis.Platform;
+
+namespace Cis.UI;
+
+/// <summary>The window's accessibility tree, which the platform reads for assistive technology.</summary>
+/// <remarks>
+/// The tree is the elements that have a role (see <see cref="Element.AccessibilityRole"/>), made into nodes as the
+/// platform reads them. Until it first reads them the window makes and tells nothing: every hook below returns at
+/// once, so a window nobody reads with assistive technology pays one test per change.
+/// </remarks>
+public partial class Window
+{
+    private Tree? _accessibilityTree;
+    // Whether the platform has read the tree: from then on, nodes are made and changes told.
+    private bool _accessibilityActive;
+    // Whether elements moved since the last layout notice.
+    private bool _accessibilityLayoutChanged;
+    // The nodes a retirement ends at the top of their subtrees, each told once (reused).
+    private readonly List<ElementAccessibilityNode> _retiredNodes = new();
+
+    IAccessibilityTree? IViewHandler.Accessibility => _accessibilityTree ??= new Tree(this);
+
+    /// <summary>How many accessibility nodes the window has made: none until the platform reads its tree.</summary>
+    internal int AccessibilityNodesMade { get; private set; }
+
+    /// <summary>The node standing for <paramref name="element"/>, which must be exposed; made on first use.</summary>
+    internal ElementAccessibilityNode AccessibilityNodeOf(Element element)
+    {
+        if (element.AccessibilityNode is { } node) return node;
+        AccessibilityNodesMade++;
+        return element.AccessibilityNode = new ElementAccessibilityNode(element);
+    }
+
+    /// <summary>The node keyboard focus is on: the focused element's, or the leaf's it is inside of; null for none.</summary>
+    internal ElementAccessibilityNode? AccessibilityFocus() =>
+        Exposure(_focused) is { Self: { } self } ? AccessibilityNodeOf(self) : null;
+
+    /// <summary>
+    /// How <paramref name="element"/> shows in the tree: whether it is in it at all (it and every ancestor shown and not
+    /// hidden), the outermost leaf it is inside of (or is), and the nearest element with a role at or above it.
+    /// </summary>
+    private static (bool Shown, Element? Leaf, Element? Nearest, Element? Self) Exposure(Element? element)
+    {
+        if (element is null) return (false, null, null, null);
+        Element? leaf = null;
+        Element? nearest = null;
+        for (var each = element; each is not null; each = each.Parent)
+        {
+            if (!each.IsVisible || each.IsAccessibilityHidden) return (false, null, null, null);
+            if (each.EffectiveAccessibilityRole is not { } role) continue;
+            nearest ??= each;
+            if (Element.IsLeaf(role)) leaf = each;
+        }
+        var self = leaf ?? (element.EffectiveAccessibilityRole is not null ? element : null);
+        return (true, leaf, nearest, self);
+    }
+
+    /// <summary>Tells what changed in how <paramref name="element"/> reads (see <see cref="Element.NotifyAccessibilityChanged"/>).</summary>
+    internal void NotifyAccessibilityChanged(Element element, AccessibilityChanges changes)
+    {
+        if (!_accessibilityActive || _view is null) return;
+        var exposure = Exposure(element);
+        if (exposure.Self is not { AccessibilityNode: { } node } self) return;
+        // What changes inside a leaf is what the leaf reads as.
+        _view.NotifyAccessibilityChanged(node, ReferenceEquals(self, element) ? changes : AccessibilityChanges.Label);
+    }
+
+    /// <summary>Which elements are children of <paramref name="parent"/> (the window's when null) changed.</summary>
+    internal void OnAccessibilityStructureChanged(Element? parent)
+    {
+        if (!_accessibilityActive || _view is null) return;
+        if (parent is null)
+        {
+            _view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
+            return;
+        }
+        var exposure = Exposure(parent);
+        if (!exposure.Shown) return;
+        if (exposure.Leaf is { } leaf)
+        {
+            // Inside a leaf, children are read as its label.
+            if (leaf.AccessibilityNode is { } leafNode) _view.NotifyAccessibilityChanged(leafNode, AccessibilityChanges.Label);
+        }
+        else if (exposure.Nearest is { } nearest)
+        {
+            if (nearest.AccessibilityNode is { } node) _view.NotifyAccessibilityChanged(node, AccessibilityChanges.Children);
+        }
+        else
+        {
+            _view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="element"/> is a node changed (shown or hidden, its role, hidden from accessibility): what
+    /// stood for its subtree ends, and its parent's children change.
+    /// </summary>
+    internal void OnAccessibilityExposureChanged(Element element)
+    {
+        if (!_accessibilityActive) return;
+        RetireAccessibility(element);
+        OnAccessibilityStructureChanged(element.Parent);
+    }
+
+    /// <summary>
+    /// A list's row shows another item: the nodes that stood for the item before end, so that assistive technology
+    /// resting on them doesn't silently find itself on the new one.
+    /// </summary>
+    internal void OnAccessibilityItemChanged(Element row) => OnAccessibilityExposureChanged(row);
+
+    /// <summary>Ends the nodes standing for <paramref name="element"/>'s subtree, telling each subtree once.</summary>
+    private void RetireAccessibility(Element element)
+    {
+        if (!_accessibilityActive) return;
+        _retiredNodes.Clear();
+        Retire(element, covered: false);
+        foreach (var node in _retiredNodes) _view?.NotifyAccessibilityChanged(node, AccessibilityChanges.Removed);
+        _retiredNodes.Clear();
+        // Focus inside it now rests on another node.
+        if (_focused is { } focused && IsWithin(focused, element)) _view?.NotifyAccessibilityChanged(AccessibilityFocus(), AccessibilityChanges.Focus);
+
+        void Retire(Element each, bool covered)
+        {
+            if (each.AccessibilityNode is { } node)
+            {
+                node.Retire();
+                each.AccessibilityNode = null;
+                if (!covered) _retiredNodes.Add(node);
+                covered = true;
+            }
+            foreach (var child in each.Children) Retire(child, covered);
+        }
+    }
+
+    /// <summary>Keyboard focus moved: tells the node it is on now.</summary>
+    private void NotifyAccessibilityFocus()
+    {
+        if (_accessibilityActive) _view?.NotifyAccessibilityChanged(AccessibilityFocus(), AccessibilityChanges.Focus);
+    }
+
+    /// <summary><paramref name="element"/> was enabled or disabled: the nodes in its subtree change state.</summary>
+    private void NotifyAccessibilityEnabled(Element element)
+    {
+        if (!_accessibilityActive || _view is null) return;
+        if (element.AccessibilityNode is { } node) _view.NotifyAccessibilityChanged(node, AccessibilityChanges.States);
+        foreach (var child in element.Children) NotifyAccessibilityEnabled(child);
+    }
+
+    /// <summary>Elements moved: their nodes' bounds are told once, after the frame's layout.</summary>
+    private void OnAccessibilityLayoutChanged()
+    {
+        if (_accessibilityActive) _accessibilityLayoutChanged = true;
+    }
+
+    /// <summary>Tells that bounds changed, once a frame at most.</summary>
+    private void FlushAccessibilityLayout()
+    {
+        if (!_accessibilityLayoutChanged) return;
+        _accessibilityLayoutChanged = false;
+        _view?.NotifyAccessibilityChanged(null, AccessibilityChanges.Layout);
+    }
+
+    /// <summary>The deepest element with a role at <paramref name="point"/>, within what clips it.</summary>
+    private static Element? AccessibleAt(Element element, Point point, Rect clip)
+    {
+        if (!element.IsVisible || element.IsAccessibilityHidden) return null;
+        var bounds = element.BoundsInWindow;
+        var role = element.EffectiveAccessibilityRole;
+        var hit = clip.Intersect(bounds).Contains(point);
+        if (role is { } leaf && Element.IsLeaf(leaf)) return hit ? element : null;
+        var childClip = element.ClipToBounds ? clip.Intersect(bounds) : clip;
+        var children = element.Children;
+        for (var i = children.Length - 1; i >= 0; i--)
+        {
+            if (AccessibleAt(children[i], point, childClip) is { } found) return found;
+        }
+        return role is not null && hit ? element : null;
+    }
+
+    private sealed class Tree(Window window) : IAccessibilityTree
+    {
+        public void GetChildren(List<IAccessibilityNode> children)
+        {
+            ArgumentNullException.ThrowIfNull(children);
+            window._accessibilityActive = true;
+            window._content?.CollectAccessible(children);
+        }
+
+        public IAccessibilityNode? NodeAt(Point point)
+        {
+            window._accessibilityActive = true;
+            return window._content is { } content && AccessibleAt(content, point, Rect.Infinite) is { } element ? window.AccessibilityNodeOf(element) : null;
+        }
+
+        public IAccessibilityNode? Focused
+        {
+            get
+            {
+                window._accessibilityActive = true;
+                return window.AccessibilityFocus();
+            }
+        }
+    }
+}

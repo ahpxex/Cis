@@ -101,6 +101,7 @@ public partial class Window : IViewHandler
             }
             _content = value;
             value?.Attach(this);
+            OnAccessibilityStructureChanged(null);
             RequestFrame();
         }
     }
@@ -235,8 +236,6 @@ public partial class Window : IViewHandler
     /// </summary>
     public void RequestFrameAt(TimeSpan time) => _view?.RequestFrameAt(time);
 
-    IAccessibilityTree? IViewHandler.Accessibility => null;
-
     /// <summary>Whether the user may close the window (the close button, a shortcut); raises <see cref="Closing"/>.</summary>
     protected virtual bool OnCloseRequested()
     {
@@ -314,6 +313,7 @@ public partial class Window : IViewHandler
                 Reactive.Reactive.Batch(this, static window => window.HoverAgain());
                 UpdateLayout();
             }
+            FlushAccessibilityLayout();
             _phase = FramePhase.Composition;
             return Compose(target);
         }
@@ -483,6 +483,7 @@ public partial class Window : IViewHandler
     internal void OnDetaching(Element element)
     {
         ReleaseInput(element);
+        RetireAccessibility(element);
         ForgetComposition(element);
         if (element == _content) _content = null;
     }
@@ -509,6 +510,7 @@ public partial class Window : IViewHandler
     internal void OnEnabledChanged(Element element)
     {
         if (!element.IsEnabled) OnDisabled(element);
+        NotifyAccessibilityEnabled(element);
     }
 }
 

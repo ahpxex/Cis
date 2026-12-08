@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 
 namespace Cis.UI;
@@ -49,6 +50,7 @@ public class VirtualList : Scroller
             if (_count == value) return;
             _count = value;
             InvalidateContentMeasure();
+            Window?.OnAccessibilityStructureChanged(this);
         }
     }
 
@@ -74,6 +76,11 @@ public class VirtualList : Scroller
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_count, nameof(index));
         ScrollIntoView(new Rect(Offset.X, index * _rowHeight, 0, _rowHeight));
     }
+
+    /// <summary>A list reads as one, its rows as its items: only the rows made, with how many items there are.</summary>
+    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.List;
+
+    protected internal override int AccessibilityItemCount => _count;
 
     private protected override bool ViewportSizeDependsOnContent => false;
 
@@ -133,6 +140,8 @@ public class VirtualList : Scroller
             if (next < free)
             {
                 ref var row = ref _rows[next++];
+                // Showing another item, the row is another node; a hidden one already ended its node.
+                if (row.Element.IsVisible) Window?.OnAccessibilityItemChanged(row.Element);
                 row.Index.Value = item;
                 row.Element.IsVisible = true;
             }
@@ -165,6 +174,7 @@ public class VirtualList : Scroller
             index = new Signal<int>(item);
             element = _createRow(index);
         }
+        element.ListItemIndex = index;
         if (_rowCount == _rows.Length) Array.Resize(ref _rows, Math.Max(8, _rows.Length * 2));
         _rows[_rowCount++] = new Row(element, index);
         AddContent(element);

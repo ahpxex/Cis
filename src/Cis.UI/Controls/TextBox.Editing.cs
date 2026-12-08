@@ -24,6 +24,7 @@ public partial class TextBox
         _revealCaret = true;
         RestartBlink();
         NotifyTextInputChanged(told);
+        NotifyAccessibilityChanged(AccessibilityChanges.Value | AccessibilityChanges.Selection);
         var text = _buffer.Text;
         _textSignal?.Set(text);
         TextChanged?.Invoke(text);
@@ -35,6 +36,7 @@ public partial class TextBox
         _revealCaret = true;
         RestartBlink();
         NotifyTextInputChanged(told);
+        NotifyAccessibilityChanged(AccessibilityChanges.Selection);
     }
 
     /// <summary>Ends a composition the app interrupts, keeping its text; returns what to tell the platform.</summary>

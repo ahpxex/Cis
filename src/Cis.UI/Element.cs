@@ -129,6 +129,7 @@ public abstract partial class Element : Owner
         if (Window is { } window) child.Attach(window);
         OnChildAdded(index, child);
         InvalidateMeasure();
+        Window?.OnAccessibilityStructureChanged(this);
     }
 
     /// <summary>Removes the child at <paramref name="index"/>, without disposing it.</summary>
@@ -136,6 +137,7 @@ public abstract partial class Element : Owner
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_childCount, nameof(index));
         var child = _children[index];
+        var window = Window;
         if (child.Window is not null) child.Detach();
         _childCount--;
         Array.Copy(_children, index + 1, _children, index, _childCount - index);
@@ -143,6 +145,7 @@ public abstract partial class Element : Owner
         child.Parent = null;
         OnChildRemoved(index, child);
         InvalidateMeasure();
+        window?.OnAccessibilityStructureChanged(this);
     }
 
     /// <summary>Removes <paramref name="child"/>, without disposing it.</summary>
@@ -343,6 +346,7 @@ public abstract partial class Element : Owner
             _isVisible = value;
             InvalidateMeasure();
             if (!value) Window?.OnHidden(this);
+            Window?.OnAccessibilityExposureChanged(this);
         }
     }
 

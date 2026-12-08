@@ -18,14 +18,14 @@ internal sealed class UIHarness : IDisposable
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
 
     /// <param name="checkFrames">
-    /// Whether to check every frame's damage and the previous scene's lifetime; turn it off only to measure the window's
-    /// own cost.
+    /// Whether to check every frame's damage, the previous scene's lifetime, and that every change to the accessibility
+    /// tree was told (which reads the tree, so the window builds it); turn it off only to measure the window's own cost.
     /// </param>
     public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkFrames = true)
     {
         options ??= new HeadlessOptions();
         if (options.Fonts.Count == 0) options = options with { Fonts = [s_sans, s_arabic, s_cjk], InterfaceFont = s_sans, FallbackFonts = [s_arabic, s_cjk] };
-        Platform = new HeadlessPlatform(options with { CheckDamage = checkFrames, CheckSceneLifetime = checkFrames });
+        Platform = new HeadlessPlatform(options with { CheckDamage = checkFrames, CheckSceneLifetime = checkFrames, CheckAccessibility = checkFrames });
         Fonts = new FontLibrary(new SystemFontSource(Platform.Fonts));
         Window = new Window { InitialSize = size ?? new Size(200, 150) };
         if (content is not null) Window.Content = content;

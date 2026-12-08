@@ -1,0 +1,256 @@
+using Cis.Platform;
+using Cis.Reactive;
+
+namespace Cis.UI;
+
+/// <summary>How the element shows to assistive technology (see <see cref="IAccessibilityTree"/>).</summary>
+/// <remarks>
+/// <para>
+/// An element with a role (its own, <see cref="DefaultAccessibilityRole"/>, or one set with
+/// <see cref="AccessibilityRole"/>) is a node of the window's accessibility tree; one without is left out, and its
+/// accessible descendants take its place among its parent's. Layout panels have no role, so a button inside two
+/// panels is still a child of the list around them. A leaf role (text, button, field, image) ends the tree there:
+/// what is inside a button is read as its label, not visited.
+/// </para>
+/// <para>
+/// A node stands for the element only while it is exposed: in an open window, shown, not hidden from accessibility,
+/// and not inside a leaf. Leaving the tree, being hidden, changing role, or (for a list's row) showing another item
+/// ends it, and a new node stands for the element when it is next read. Nothing is made or told until the platform
+/// first reads the window's tree.
+/// </para>
+/// </remarks>
+public abstract partial class Element
+{
+    private string? _accessibilityLabel;
+    private AccessibilityRole? _accessibilityRole;
+    private bool _isAccessibilityHidden;
+
+    // The node standing for the element, from when the platform first read it until it is retired.
+    internal ElementAccessibilityNode? AccessibilityNode;
+
+    // For a row of a list (set by VirtualList): the index of the item it shows.
+    internal IReadOnlySignal<int>? ListItemIndex;
+
+    /// <summary>
+    /// What assistive technology reads the element as, instead of what it would say itself (a label's text, a button's
+    /// content); null for that. Give one to an element that shows no text: an icon-only button, a drawing.
+    /// </summary>
+    public string? AccessibilityLabel
+    {
+        get => _accessibilityLabel;
+        set
+        {
+            if (_accessibilityLabel == value) return;
+            _accessibilityLabel = value;
+            NotifyAccessibilityChanged(AccessibilityChanges.Label);
+        }
+    }
+
+    /// <summary>
+    /// What the element is to assistive technology, instead of its own role (<see cref="DefaultAccessibilityRole"/>);
+    /// null for that. Give a role to an element drawn by the app (an image, a group with a label) to make it a node.
+    /// </summary>
+    public AccessibilityRole? AccessibilityRole
+    {
+        get => _accessibilityRole;
+        set
+        {
+            if (_accessibilityRole == value) return;
+            _accessibilityRole = value;
+            Window?.OnAccessibilityExposureChanged(this);
+        }
+    }
+
+    /// <summary>Whether assistive technology skips the element and its subtree: for what only decorates.</summary>
+    public bool IsAccessibilityHidden
+    {
+        get => _isAccessibilityHidden;
+        set
+        {
+            if (_isAccessibilityHidden == value) return;
+            _isAccessibilityHidden = value;
+            Window?.OnAccessibilityExposureChanged(this);
+        }
+    }
+
+    /// <summary>The role the element has of itself; null (the default) leaves it out of the tree.</summary>
+    protected internal virtual AccessibilityRole? DefaultAccessibilityRole => null;
+
+    /// <summary>
+    /// The label the element has of itself (a label's text, a field's placeholder), when <see cref="AccessibilityLabel"/>
+    /// gives none. Null (the default) reads a button's or image's content as its label. Tell changes with
+    /// <see cref="NotifyAccessibilityChanged"/>.
+    /// </summary>
+    protected internal virtual string? DefaultAccessibilityLabel => null;
+
+    /// <summary>What the element holds, as read out (an editable's text); null for none. Tell changes with <see cref="NotifyAccessibilityChanged"/>.</summary>
+    protected internal virtual string? AccessibilityValue => null;
+
+    /// <summary>The element's text, for an editable; null otherwise.</summary>
+    protected internal virtual IAccessibilityText? AccessibilityText => null;
+
+    /// <summary>States the element adds of itself (read-only, protected). Tell changes with <see cref="NotifyAccessibilityChanged"/>.</summary>
+    protected internal virtual AccessibilityStates DefaultAccessibilityStates => AccessibilityStates.None;
+
+    /// <summary>
+    /// Actions the element carries out of itself (<see cref="OnAccessibilityAction"/>), beside focusing and scrolling into
+    /// view, which every element offers where they apply.
+    /// </summary>
+    protected internal virtual AccessibilityActions DefaultAccessibilityActions => AccessibilityActions.None;
+
+    /// <summary>For a list, how many items it has, made into rows or not; -1 otherwise.</summary>
+    protected internal virtual int AccessibilityItemCount => -1;
+
+    /// <summary>Carries out one of <see cref="DefaultAccessibilityActions"/>; returns whether it did.</summary>
+    protected internal virtual bool OnAccessibilityAction(AccessibilityActions action) => false;
+
+    /// <summary>
+    /// Tells assistive technology what changed in how the element reads. Changes inside a leaf (a label in a button)
+    /// are its label's. Free while nothing reads the window's tree.
+    /// </summary>
+    protected void NotifyAccessibilityChanged(AccessibilityChanges changes) => Window?.NotifyAccessibilityChanged(this, changes);
+
+    /// <summary>The element's role as a node, or null when it has none (it is left out, or hidden).</summary>
+    internal AccessibilityRole? EffectiveAccessibilityRole =>
+        _isAccessibilityHidden ? null : _accessibilityRole ?? (ListItemIndex is not null ? Platform.AccessibilityRole.ListItem : DefaultAccessibilityRole);
+
+    /// <summary>Whether a role ends the tree: what is inside is read as the node's label, not visited.</summary>
+    internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or
+        Platform.AccessibilityRole.TextField or Platform.AccessibilityRole.TextArea or Platform.AccessibilityRole.Image;
+
+    /// <summary>The label read out: the one set, the element's own, or (for a button or image) the text inside it.</summary>
+    internal string? ResolveAccessibilityLabel()
+    {
+        if (_accessibilityLabel is { } label) return label;
+        if (DefaultAccessibilityLabel is { } own) return own;
+        if (EffectiveAccessibilityRole is not { } role || !IsLeaf(role)) return null;
+        var text = new System.Text.StringBuilder();
+        for (var i = 0; i < _childCount; i++) _children[i].AppendAccessibleText(text);
+        return text.Length == 0 ? null : text.ToString();
+    }
+
+    private void AppendAccessibleText(System.Text.StringBuilder text)
+    {
+        if (!_isVisible || _isAccessibilityHidden) return;
+        var own = _accessibilityLabel ?? DefaultAccessibilityLabel;
+        if (own is not null)
+        {
+            if (own.Length == 0) return;
+            if (text.Length > 0) text.Append(' ');
+            text.Append(own);
+            return;
+        }
+        for (var i = 0; i < _childCount; i++) _children[i].AppendAccessibleText(text);
+    }
+
+    /// <summary>Adds the accessible nodes among the element's descendants, nearest first, in order.</summary>
+    internal void CollectAccessibleChildren(List<IAccessibilityNode> nodes)
+    {
+        for (var i = 0; i < _childCount; i++) _children[i].CollectAccessible(nodes);
+    }
+
+    /// <summary>Adds the element's node if it has one, or else its accessible descendants'.</summary>
+    internal void CollectAccessible(List<IAccessibilityNode> nodes)
+    {
+        if (!_isVisible || _isAccessibilityHidden) return;
+        if (EffectiveAccessibilityRole is not null) nodes.Add(Window!.AccessibilityNodeOf(this));
+        else CollectAccessibleChildren(nodes);
+    }
+
+    /// <summary>The states of the element's node.</summary>
+    internal AccessibilityStates ResolveAccessibilityStates(bool focused)
+    {
+        var states = DefaultAccessibilityStates & ~AccessibilityStates.Focused;
+        if (!IsEffectivelyEnabled) states |= AccessibilityStates.Disabled;
+        if (_focusable) states |= AccessibilityStates.Focusable;
+        if (focused) states |= AccessibilityStates.Focused;
+        return states;
+    }
+
+    /// <summary>The actions of the element's node.</summary>
+    internal AccessibilityActions ResolveAccessibilityActions()
+    {
+        var actions = DefaultAccessibilityActions & ~(AccessibilityActions.Focus | AccessibilityActions.ScrollIntoView);
+        if (_focusable) actions |= AccessibilityActions.Focus;
+        for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is Scroller)
+            {
+                actions |= AccessibilityActions.ScrollIntoView;
+                break;
+            }
+        }
+        return actions;
+    }
+
+    /// <summary>Carries out an action on the element's node.</summary>
+    internal bool PerformAccessibilityAction(AccessibilityActions action)
+    {
+        var actions = ResolveAccessibilityActions();
+        if (action == AccessibilityActions.None || (action & (action - 1)) != 0 || (actions & action) == 0) return false;
+        switch (action)
+        {
+            case AccessibilityActions.Focus:
+                return Focus();
+            case AccessibilityActions.ScrollIntoView:
+                Window.ShowInScrollers(this);
+                return true;
+            default:
+                return IsEffectivelyEnabled && OnAccessibilityAction(action);
+        }
+    }
+}
+
+/// <summary>The node standing for an element while it is exposed (see <see cref="Element"/>'s accessibility remarks).</summary>
+internal sealed class ElementAccessibilityNode(Element element) : IAccessibilityNode
+{
+    private Element? _element = element;
+
+    /// <summary>The element, or null once the node was retired.</summary>
+    public Element? Element => _element;
+
+    public bool IsAlive => _element is not null;
+
+    /// <summary>Ends the node: from now on it answers with nothing.</summary>
+    public void Retire() => _element = null;
+
+    public AccessibilityRole Role => _element?.EffectiveAccessibilityRole ?? AccessibilityRole.Group;
+
+    public string? Label => _element?.ResolveAccessibilityLabel();
+
+    public string? Value => _element?.AccessibilityValue;
+
+    public AccessibilityStates States =>
+        _element is { Window: { } window } e ? e.ResolveAccessibilityStates(ReferenceEquals(window.AccessibilityFocus(), this)) : AccessibilityStates.None;
+
+    public AccessibilityActions Actions => _element?.ResolveAccessibilityActions() ?? AccessibilityActions.None;
+
+    public Rect Bounds => _element?.BoundsInWindow ?? default;
+
+    public IAccessibilityNode? Parent
+    {
+        get
+        {
+            if (_element is not { Window: { } window } e) return null;
+            for (var ancestor = e.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                if (ancestor.EffectiveAccessibilityRole is not null) return window.AccessibilityNodeOf(ancestor);
+            }
+            return null;
+        }
+    }
+
+    public void GetChildren(List<IAccessibilityNode> children)
+    {
+        ArgumentNullException.ThrowIfNull(children);
+        if (_element is { EffectiveAccessibilityRole: { } role } e && !Element.IsLeaf(role)) e.CollectAccessibleChildren(children);
+    }
+
+    public int ItemIndex => _element is { ListItemIndex: { } index, EffectiveAccessibilityRole: AccessibilityRole.ListItem } ? index.Peek() : -1;
+
+    public int ItemCount => _element is { EffectiveAccessibilityRole: AccessibilityRole.List } e ? e.AccessibilityItemCount : -1;
+
+    public IAccessibilityText? Text => _element?.AccessibilityText;
+
+    public bool Perform(AccessibilityActions action) => _element?.PerformAccessibilityAction(action) ?? false;
+}

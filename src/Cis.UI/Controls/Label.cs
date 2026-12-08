@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Platform;
 using Cis.Text;
 
 namespace Cis.UI;
@@ -60,8 +61,14 @@ public class Label : Element
             _text = value;
             _textChanged = true;
             InvalidateText();
+            NotifyAccessibilityChanged(AccessibilityChanges.Label);
         }
     }
+
+    /// <summary>A label reads as text: its own.</summary>
+    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Text;
+
+    protected internal override string? DefaultAccessibilityLabel => _text;
 
     /// <summary>The families and style of the text; null (the default) for the theme's.</summary>
     public FontDescription? Font
