@@ -57,6 +57,12 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>Whether the view can be seen. A new view starts visible; hide it with <see cref="SetVisible"/>.</summary>
     public bool IsVisible { get; private set; } = true;
 
+    /// <summary>
+    /// Raised as each frame is produced, with its scene and the damage the handler reported, before the view renders
+    /// it: for tests that also draw every frame with another renderer. Render the scene before returning; don't keep it.
+    /// </summary>
+    public event Action<Scene, Rect?>? FrameProduced;
+
     /// <summary>The damage the handler reported for the last frame (null: everything).</summary>
     public Rect? LastDamage { get; private set; }
 
@@ -88,6 +94,7 @@ public sealed class HeadlessView : IPlatformView
         _nextScene ^= 1;
         var damage = _handler.OnFrame(scene, new FrameTiming(_platform.Time, _platform.Options.RefreshInterval));
         if (IsClosed) return false; // The handler closed its own view.
+        FrameProduced?.Invoke(scene, damage);
         LastDamage = damage;
         _renderer.Render(scene, _metrics.Size, _metrics.Scale, damage);
         FrameCount++;

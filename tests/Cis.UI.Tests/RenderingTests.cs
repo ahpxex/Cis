@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Cis.Platform.Headless;
 
 namespace Cis.UI.Tests;
@@ -188,7 +189,36 @@ public class RenderingTests
     [InlineData(10)]
     [InlineData(11)]
     [InlineData(12)]
-    public void Random_changes_to_a_tree_report_damage_that_redraws_it_exactly(int seed)
+    public void Random_changes_to_a_tree_report_damage_that_redraws_it_exactly(int seed) => RandomChanges(seed);
+
+    /// <summary>The same changes drawn by the Metal renderer: redrawing only the damage gives the full redraw's bytes.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Random_changes_to_a_tree_drawn_by_Metal_redraw_the_damage_exactly(int seed)
+    {
+        if (OperatingSystem.IsMacOS() && MetalDamageCheck.IsSupported)
+        {
+            WithMetal(seed);
+            return;
+        }
+        if (Environment.GetEnvironmentVariable("CIS_REQUIRE_METAL") == "1") Assert.Fail("No Metal device, and CIS_REQUIRE_METAL=1 requires one.");
+        Assert.Skip("No Metal device on this machine.");
+
+        [SupportedOSPlatform("macos")]
+        static void WithMetal(int seed)
+        {
+            using var check = new MetalDamageCheck();
+            RandomChanges(seed, check.Attach);
+            Assert.True(check.Frames > 100, $"Only {check.Frames} frames were checked.");
+        }
+    }
+
+    /// <summary>Makes random changes to a tree of boxes, a few at a time, each followed by a frame the harness checks.</summary>
+    /// <param name="attach">Called with the harness before the first frame.</param>
+    private static void RandomChanges(int seed, Action<UIHarness>? attach = null)
     {
         var random = new Random(seed);
         var root = new TestBox { Background = Colors.White };
@@ -196,6 +226,7 @@ public class RenderingTests
         var ids = new Dictionary<TestBox, int> { [root] = 0 };
         var log = new List<string>();
         using var ui = new UIHarness(root, new Size(160, 120), new HeadlessOptions { Scale = (seed % 4) switch { 0 => 2, 1 => 1.5f, 2 => 1, _ => 1.25f } });
+        attach?.Invoke(ui);
         var colors = new[] { Colors.Red, Colors.Green, Colors.Blue, Colors.Black, Color.FromRgba(255, 128, 0, 128) };
 
         TestBox NewBox()
