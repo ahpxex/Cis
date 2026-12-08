@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Cis.Graphics.Rasterization;
 
 /// <summary>
@@ -177,29 +179,55 @@ public sealed class CoverageRasterizer
     }
 
     /// <summary>Resolves coverage into 8-bit alpha, writing <c>Width</c> bytes per row at <paramref name="stride"/>.</summary>
+    /// <remarks>
+    /// Edges deposit only around themselves, so most cells of a large outline's canvas are +0, and adding +0 leaves the
+    /// running sum, and so the coverage, as it is. Runs of +0 cells (found on their bits, which a vector search can
+    /// compare) are therefore one fill with the coverage before them; every other cell, -0 included, is summed. The
+    /// bytes are those of summing every cell.
+    /// </remarks>
     public void Resolve(Span<byte> destination, int stride, FillRule rule)
     {
-        var a = _acc;
+        var bits = MemoryMarshal.Cast<float, uint>(_acc.AsSpan());
         for (var y = 0; y < _height; y++)
         {
             float acc = 0;
-            var row = y * _stride;
+            byte coverage = 0;
+            var row = _acc.AsSpan(y * _stride, _width);
+            var rowBits = bits.Slice(y * _stride, _width);
             var dst = destination.Slice(y * stride, _width);
-            for (var x = 0; x < _width; x++)
+            for (var x = 0; x < row.Length;)
             {
-                acc += a[row + x];
-                float cov;
-                if (rule == FillRule.NonZero)
+                if (rowBits[x] == 0)
                 {
-                    cov = MathF.Min(1f, MathF.Abs(acc));
+                    var run = rowBits[x..].IndexOfAnyExcept(0u);
+                    if (run < 0) run = row.Length - x;
+                    dst.Slice(x, run).Fill(coverage);
+                    x += run;
+                    continue;
                 }
-                else
-                {
-                    var m = MathF.Abs(acc) % 2f;
-                    cov = m > 1f ? 2f - m : m;
-                }
-                dst[x] = (byte)(cov * 255f + 0.5f);
+                acc += row[x];
+                coverage = Coverage(acc, rule);
+                dst[x++] = coverage;
             }
         }
     }
+
+    /// <summary>The 8-bit alpha of a running sum <paramref name="acc"/> (0 at the start of a row: 0 alpha).</summary>
+    private static byte Coverage(float acc, FillRule rule)
+    {
+        float cov;
+        if (rule == FillRule.NonZero)
+        {
+            cov = MathF.Min(1f, MathF.Abs(acc));
+        }
+        else
+        {
+            var m = MathF.Abs(acc) % 2f;
+            cov = m > 1f ? 2f - m : m;
+        }
+        return (byte)(cov * 255f + 0.5f);
+    }
+
+    /// <summary>The accumulation cells, rows <c>Width + 2</c> apart, for tests that resolve them by the definition.</summary>
+    internal ReadOnlySpan<float> Cells => _acc.AsSpan(0, _stride * _height);
 }

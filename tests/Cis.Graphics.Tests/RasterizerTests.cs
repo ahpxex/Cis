@@ -25,6 +25,64 @@ public class RasterizerTests
 
     private static double TotalCoverage(byte[] mask) => mask.Sum(b => b / 255.0);
 
+    /// <summary>
+    /// Random polygons (some reaching past the canvas on every side, some with edges on its right border, some small
+    /// enough to leave most cells empty) resolve to the bytes of summing every cell of each row, under both rules.
+    /// </summary>
+    [Theory]
+    [InlineData(FillRule.NonZero)]
+    [InlineData(FillRule.EvenOdd)]
+    public void Resolving_gives_the_bytes_of_summing_every_cell(FillRule rule)
+    {
+        var random = new Random(11);
+        var r = new CoverageRasterizer();
+        for (var round = 0; round < 400; round++)
+        {
+            int w = random.Next(1, 90), h = random.Next(1, 60);
+            r.Reset(w, h);
+            for (var polygon = random.Next(1, 4); polygon > 0; polygon--)
+            {
+                var spread = random.Next(3) switch { 0 => 0.2f, 1 => 1f, _ => 1.5f };
+                var points = new Point[random.Next(3, 9)];
+                for (var i = 0; i < points.Length; i++)
+                {
+                    var x = random.Next(8) == 0 ? w : (float)(((random.NextDouble() - 0.5) * spread + 0.5) * w);
+                    points[i] = new Point(x, (float)(((random.NextDouble() - 0.5) * spread + 0.5) * h));
+                }
+                r.AddPolygon(points);
+            }
+            var expected = Definition(r.Cells, w, h, rule);
+            var actual = new byte[w * h];
+            r.Resolve(actual, w, rule);
+            Assert.Equal(expected, actual);
+        }
+
+        static byte[] Definition(ReadOnlySpan<float> cells, int w, int h, FillRule rule)
+        {
+            var bytes = new byte[w * h];
+            for (var y = 0; y < h; y++)
+            {
+                float acc = 0;
+                for (var x = 0; x < w; x++)
+                {
+                    acc += cells[(y * (w + 2)) + x];
+                    float cov;
+                    if (rule == FillRule.NonZero)
+                    {
+                        cov = MathF.Min(1f, MathF.Abs(acc));
+                    }
+                    else
+                    {
+                        var m = MathF.Abs(acc) % 2f;
+                        cov = m > 1f ? 2f - m : m;
+                    }
+                    bytes[(y * w) + x] = (byte)(cov * 255f + 0.5f);
+                }
+            }
+            return bytes;
+        }
+    }
+
     [Theory]
     [InlineData(9, 40)]
     [InlineData(0, 27)]
