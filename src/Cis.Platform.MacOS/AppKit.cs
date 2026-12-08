@@ -20,6 +20,7 @@ internal static class NS
     public const nint TerminateCancel = 0;
     public const nint TerminateNow = 1;
 
+    public const nint EventTypeKeyDown = 10;
     public const nint EventTypeApplicationDefined = 15;
 
     // NSEventModifierFlags
@@ -110,6 +111,17 @@ internal static unsafe class AppKitMsg
 internal static partial class Native
 {
     private const string LibSystem = "/usr/lib/libSystem.B.dylib";
+    private const string HIToolbox = "/System/Library/Frameworks/Carbon.framework/Frameworks/HIToolbox.framework/HIToolbox";
+
+    /// <summary>
+    /// Guards the keyboard against other processes (key loggers, event taps) while a password is typed. Counted
+    /// system-wide: every call must be balanced by <see cref="DisableSecureEventInput"/>, or other apps stay cut off.
+    /// </summary>
+    [LibraryImport(HIToolbox)]
+    public static partial int EnableSecureEventInput();
+
+    [LibraryImport(HIToolbox)]
+    public static partial int DisableSecureEventInput();
 
     /// <summary>Non-zero on the process's main thread, the only thread AppKit allows windows and events on.</summary>
     [LibraryImport(LibSystem)]

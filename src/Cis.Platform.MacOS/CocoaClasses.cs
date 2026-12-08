@@ -63,7 +63,32 @@ internal static unsafe class CocoaClasses
             .AddMethod("windowDidBecomeKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&BecameKey, VoidObject)
             .AddMethod("windowDidResignKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ResignedKey, VoidObject)
             .AddMethod("cisDisplayLinkFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayLinkFired, VoidObject)
-            .AddMethod("cisFrameTimerFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FrameTimerFired, VoidObject);
+            .AddMethod("cisFrameTimerFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FrameTimerFired, VoidObject)
+            .AddMethod("performKeyEquivalent:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&PerformKeyEquivalent, BoolObject)
+            // Text input: the view is the client AppKit's input methods talk to.
+            .AddProtocol("NSTextInputClient")
+            .AddMethod("inputContext", (nint)(delegate* unmanaged<nint, nint, nint>)&InputContext, "@@:")
+            .AddMethod("insertText:replacementRange:", (nint)(delegate* unmanaged<nint, nint, nint, NSRange, void>)&InsertText,
+                "v@:@" + TypeEncodings.NSRange)
+            .AddMethod("setMarkedText:selectedRange:replacementRange:",
+                (nint)(delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)&SetMarkedText, "v@:@" + TypeEncodings.NSRange + TypeEncodings.NSRange)
+            .AddMethod("unmarkText", (nint)(delegate* unmanaged<nint, nint, void>)&UnmarkText, Void)
+            .AddMethod("selectedRange", (nint)(delegate* unmanaged<nint, nint, NSRange>)&SelectedRange, TypeEncodings.NSRange + "@:")
+            .AddMethod("markedRange", (nint)(delegate* unmanaged<nint, nint, NSRange>)&MarkedRange, TypeEncodings.NSRange + "@:")
+            .AddMethod("hasMarkedText", (nint)(delegate* unmanaged<nint, nint, byte>)&HasMarkedText, Bool)
+            .AddMethod("attributedSubstringForProposedRange:actualRange:",
+                (nint)(delegate* unmanaged<nint, nint, NSRange, NSRange*, nint>)&AttributedSubstring, "@@:" + TypeEncodings.NSRange + "^" + TypeEncodings.NSRange)
+            .AddMethod("validAttributesForMarkedText", (nint)(delegate* unmanaged<nint, nint, nint>)&ValidAttributes, "@@:")
+            .AddMethod("firstRectForCharacterRange:actualRange:",
+                (nint)(delegate* unmanaged<nint, nint, NSRange, NSRange*, CGRect>)&FirstRect, TypeEncodings.CGRect + "@:" + TypeEncodings.NSRange + "^" + TypeEncodings.NSRange)
+            .AddMethod("characterIndexForPoint:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nuint>)&CharacterIndex, "Q@:" + TypeEncodings.CGPoint)
+            .AddMethod("doCommandBySelector:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DoCommand, "v@::")
+            .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateMenuItem, BoolObject);
+        // The Edit menu's actions reach the first responder: the editable's commands.
+        foreach (var (action, _) in TextInputSelectors.EditActions)
+        {
+            builder.AddMethod(action, (nint)(delegate* unmanaged<nint, nint, nint, void>)&EditAction, VoidObject);
+        }
         return builder.Register();
     }
 
@@ -203,13 +228,227 @@ internal static unsafe class CocoaClasses
     {
         try
         {
-            // An unused key goes up the responder chain, where AppKit plays the alert sound if nothing takes it.
-            if (ViewPeer(self)?.OnKey(e, KeyEventKind.Down) != true) Msg.SendSuperVoid(self, View.SuperClass, cmd, e);
+            // The peer passes an unused key up the responder chain, where AppKit plays the alert sound if nothing
+            // takes it.
+            if (ViewPeer(self) is { } peer) peer.OnKeyDown(e);
+            else Msg.SendSuperVoid(self, View.SuperClass, cmd, e);
         }
         catch (Exception ex)
         {
             MacPlatform.ReportFailure(ex);
         }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte PerformKeyEquivalent(nint self, nint cmd, nint e)
+    {
+        try
+        {
+            if (ViewPeer(self)?.OnKeyEquivalent(e) == true) return 1;
+            return Msg.SendSuperBool(self, View.SuperClass, cmd, e) ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    // ---- text input ----------------------------------------------------------------------------------------
+    // Each returns a harmless answer (nothing, NSNotFound, an empty rectangle) if the managed side fails.
+
+    [UnmanagedCallersOnly]
+    private static nint InputContext(nint self, nint cmd)
+    {
+        try
+        {
+            return ViewPeer(self)?.WantsInputContext == true ? Msg.SendSuper(self, View.SuperClass, cmd) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void InsertText(nint self, nint cmd, nint text, NSRange replacement)
+    {
+        try
+        {
+            ViewPeer(self)?.InsertText(text, replacement);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SetMarkedText(nint self, nint cmd, nint text, NSRange selection, NSRange replacement)
+    {
+        try
+        {
+            ViewPeer(self)?.SetMarkedText(text, selection, replacement);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void UnmarkText(nint self, nint cmd)
+    {
+        try
+        {
+            ViewPeer(self)?.UnmarkText();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange SelectedRange(nint self, nint cmd)
+    {
+        try
+        {
+            return ViewPeer(self)?.SelectedRange() ?? NSRange.Empty;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange MarkedRange(nint self, nint cmd)
+    {
+        try
+        {
+            return ViewPeer(self)?.MarkedRange() ?? NSRange.Empty;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte HasMarkedText(nint self, nint cmd)
+    {
+        try
+        {
+            return ViewPeer(self)?.HasMarkedText() == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint AttributedSubstring(nint self, nint cmd, NSRange range, NSRange* actual)
+    {
+        try
+        {
+            if (ViewPeer(self) is { } peer) return peer.AttributedSubstring(range, actual);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        if (actual != null) *actual = NSRange.Empty;
+        return 0;
+    }
+
+    /// <summary>No attributes of marked text are drawn as the input method asks: the editable underlines it itself.</summary>
+    [UnmanagedCallersOnly]
+    private static nint ValidAttributes(nint self, nint cmd) => Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("array"));
+
+    [UnmanagedCallersOnly]
+    private static CGRect FirstRect(nint self, nint cmd, NSRange range, NSRange* actual)
+    {
+        try
+        {
+            if (ViewPeer(self) is { } peer) return peer.FirstRect(range, actual);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        if (actual != null) *actual = NSRange.Empty;
+        return default;
+    }
+
+    [UnmanagedCallersOnly]
+    private static nuint CharacterIndex(nint self, nint cmd, CGPoint point)
+    {
+        try
+        {
+            return ViewPeer(self)?.CharacterIndex(point) ?? NSRange.NotFound;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.NotFound;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void DoCommand(nint self, nint cmd, nint selector)
+    {
+        try
+        {
+            ViewPeer(self)?.DoCommand(selector);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void EditAction(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            if (EditCommand(cmd) is { } kind) ViewPeer(self)?.PerformEditAction(kind);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte ValidateMenuItem(nint self, nint cmd, nint item)
+    {
+        try
+        {
+            // Only the Edit menu's items have the view as their target.
+            if (EditCommand(Msg.Send(item, Sel.Get("action"))) is not { } kind) return 1;
+            return ViewPeer(self)?.CanPerformEditAction(kind) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    private static TextCommandKind? EditCommand(nint action)
+    {
+        foreach (var (name, kind) in TextInputSelectors.EditActions)
+        {
+            if (Sel.Get(name) == action) return kind;
+        }
+        return null;
     }
 
     [UnmanagedCallersOnly]

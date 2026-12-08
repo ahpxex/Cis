@@ -22,7 +22,7 @@ namespace Cis.Platform.MacOS;
 /// <c>CAMetalLayer</c> when Metal is available and a plain layer showing CPU-rendered images otherwise.
 /// </para>
 /// </remarks>
-internal sealed class MacView : IPlatformView
+internal sealed partial class MacView : IPlatformView
 {
     private readonly MacPlatform _platform;
     private readonly IViewHandler _handler;
@@ -168,24 +168,6 @@ internal sealed class MacView : IPlatformView
         // The view follows the window's content, and setFrameSize: delivers the change synchronously.
         Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
         return true;
-    }
-
-    /// <summary>The editable text input goes to, while it is active.</summary>
-    internal ITextInputClient? TextInput { get; private set; }
-
-    internal TextInputOptions TextInputOptions { get; private set; }
-
-    public void SetTextInput(ITextInputClient? client, TextInputOptions options = default)
-    {
-        ObjectDisposedException.ThrowIf(_closed, this);
-        TextInput = client;
-        TextInputOptions = client is null ? default : options;
-    }
-
-    public void NotifyTextInputChanged(TextInputChanges changes)
-    {
-        ObjectDisposedException.ThrowIf(_closed, this);
-        if (TextInput is null) throw new InvalidOperationException("Text input changes are only told while text input is active.");
     }
 
     /// <summary>Closes the window without asking the handler.</summary>
@@ -470,6 +452,8 @@ internal sealed class MacView : IPlatformView
     {
         if (focused == _focused) return;
         _focused = focused;
+        // The keyboard is guarded only while the window has it.
+        UpdateSecureInput();
         _handler.OnFocusChanged(focused);
     }
 
@@ -486,7 +470,7 @@ internal sealed class MacView : IPlatformView
         _ready = false;
         // The timer retains the view too.
         CancelFrameTimer();
-        TextInput = null;
+        EndTextInput();
         if (_displayLink != 0)
         {
             // The link retains its target (the view): invalidating breaks the cycle.
