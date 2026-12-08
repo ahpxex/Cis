@@ -471,6 +471,7 @@ internal sealed partial class MacView : IPlatformView
         // The timer retains the view too.
         CancelFrameTimer();
         EndTextInput();
+        EndAccessibility();
         if (_displayLink != 0)
         {
             // The link retains its target (the view): invalidating breaks the cycle.

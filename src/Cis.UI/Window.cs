@@ -235,6 +235,8 @@ public partial class Window : IViewHandler
     /// </summary>
     public void RequestFrameAt(TimeSpan time) => _view?.RequestFrameAt(time);
 
+    IAccessibilityTree? IViewHandler.Accessibility => null;
+
     /// <summary>Whether the user may close the window (the close button, a shortcut); raises <see cref="Closing"/>.</summary>
     protected virtual bool OnCloseRequested()
     {

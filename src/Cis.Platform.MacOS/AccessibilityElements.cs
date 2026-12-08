@@ -1,0 +1,537 @@
+using System.Runtime.InteropServices;
+using Cis.Interop.ObjC;
+
+namespace Cis.Platform.MacOS;
+
+/// <summary>
+/// <c>CisAccessibilityElement</c>: the <c>NSAccessibilityElement</c> subclass standing for an accessibility node, whose
+/// peer is an <see cref="AccessibilityPeer"/>. Its methods read the node on AppKit's request; an element whose node
+/// died (its peer unlinked) answers with nothing, however long assistive technology keeps it. Exceptions never cross
+/// into AppKit: they go to <see cref="MacPlatform.ReportFailure"/>.
+/// </summary>
+/// <remarks>
+/// Everything the node offers goes through the <c>NSAccessibility</c> protocol's methods, except scrolling into view
+/// and by pages, which only the older action names (<c>AXScrollToVisible</c>, <c>AXScrollDownByPage</c>) express.
+/// </remarks>
+internal static unsafe class AccessibilityElements
+{
+    private static readonly Lazy<ObjCClass> s_class = new(Register);
+
+    public static ObjCClass Class => s_class.Value;
+
+    private const string Object = "@@:";
+    private const string Bool = "c@:";
+    private const string Integer = "q@:";
+
+    private static ObjCClass Register()
+    {
+        Frameworks.EnsureAppKitLoaded();
+        var range = TypeEncodings.NSRange;
+        return new ObjCClassBuilder("CisAccessibilityElement", "NSAccessibilityElement")
+            .AddMethod("accessibilityRole", (nint)(delegate* unmanaged<nint, nint, nint>)&Role, Object)
+            .AddMethod("accessibilitySubrole", (nint)(delegate* unmanaged<nint, nint, nint>)&Subrole, Object)
+            .AddMethod("accessibilityLabel", (nint)(delegate* unmanaged<nint, nint, nint>)&Label, Object)
+            .AddMethod("accessibilityValue", (nint)(delegate* unmanaged<nint, nint, nint>)&Value, Object)
+            .AddMethod("accessibilityFrame", (nint)(delegate* unmanaged<nint, nint, CGRect>)&Frame, TypeEncodings.CGRect + "@:")
+            .AddMethod("accessibilityParent", (nint)(delegate* unmanaged<nint, nint, nint>)&Parent, Object)
+            .AddMethod("accessibilityChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
+            .AddMethod("accessibilityWindow", (nint)(delegate* unmanaged<nint, nint, nint>)&Window, Object)
+            .AddMethod("accessibilityTopLevelUIElement", (nint)(delegate* unmanaged<nint, nint, nint>)&Window, Object)
+            .AddMethod("isAccessibilityElement", (nint)(delegate* unmanaged<nint, nint, byte>)&IsElement, Bool)
+            .AddMethod("isAccessibilityEnabled", (nint)(delegate* unmanaged<nint, nint, byte>)&IsEnabled, Bool)
+            .AddMethod("isAccessibilityFocused", (nint)(delegate* unmanaged<nint, nint, byte>)&IsFocused, Bool)
+            .AddMethod("setAccessibilityFocused:", (nint)(delegate* unmanaged<nint, nint, byte, void>)&SetFocused, "v@:c")
+            .AddMethod("accessibilityPerformPress", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformPress, Bool)
+            .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&HitTest, "@@:" + TypeEncodings.CGPoint)
+            .AddMethod("accessibilityRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
+            .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
+            .AddMethod("accessibilityIndex", (nint)(delegate* unmanaged<nint, nint, nint>)&Index, Integer)
+            .AddMethod("isAccessibilityProtectedContent", (nint)(delegate* unmanaged<nint, nint, byte>)&IsProtected, Bool)
+            .AddMethod("accessibilityNumberOfCharacters", (nint)(delegate* unmanaged<nint, nint, nint>)&CharacterCount, Integer)
+            .AddMethod("accessibilitySelectedText", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedText, Object)
+            .AddMethod("accessibilitySelectedTextRange", (nint)(delegate* unmanaged<nint, nint, NSRange>)&SelectedRange, range + "@:")
+            .AddMethod("setAccessibilitySelectedTextRange:", (nint)(delegate* unmanaged<nint, nint, NSRange, void>)&SetSelectedRange, "v@:" + range)
+            .AddMethod("accessibilityVisibleCharacterRange", (nint)(delegate* unmanaged<nint, nint, NSRange>)&WholeRange, range + "@:")
+            .AddMethod("accessibilityInsertionPointLineNumber", (nint)(delegate* unmanaged<nint, nint, nint>)&InsertionLine, Integer)
+            .AddMethod("accessibilityStringForRange:", (nint)(delegate* unmanaged<nint, nint, NSRange, nint>)&StringForRange, "@@:" + range)
+            .AddMethod("accessibilityLineForIndex:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&LineForIndex, "q@:q")
+            .AddMethod("accessibilityRangeForLine:", (nint)(delegate* unmanaged<nint, nint, nint, NSRange>)&RangeForLine, range + "@:q")
+            .AddMethod("accessibilityFrameForRange:", (nint)(delegate* unmanaged<nint, nint, NSRange, CGRect>)&FrameForRange, TypeEncodings.CGRect + "@:" + range)
+            .AddMethod("accessibilityRangeForPosition:", (nint)(delegate* unmanaged<nint, nint, CGPoint, NSRange>)&RangeForPosition, range + "@:" + TypeEncodings.CGPoint)
+            .AddMethod("accessibilityActionNames", (nint)(delegate* unmanaged<nint, nint, nint>)&ActionNames, Object)
+            .AddMethod("accessibilityPerformAction:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&PerformAction, "v@:@")
+            .AddMethod("isAccessibilitySelectorAllowed:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&SelectorAllowed, "c@::")
+            .Register();
+    }
+
+    /// <summary>The live node and view of an element; false once the node died or its view closed.</summary>
+    private static bool Resolve(nint self, out IAccessibilityNode node, out MacView view)
+    {
+        if (Class.GetPeer<AccessibilityPeer>(self) is { Node: { IsAlive: true } alive, Bridge.Host: MacView owner } && !owner.IsClosed)
+        {
+            node = alive;
+            view = owner;
+            return true;
+        }
+        node = null!;
+        view = null!;
+        return false;
+    }
+
+    private static byte ToBool(bool value) => value ? (byte)1 : (byte)0;
+
+    private static nint String(string? value) => value is null ? 0 : NSString.Create(value);
+
+    private static nint Constant(string name) => Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, name);
+
+    [UnmanagedCallersOnly]
+    private static nint Role(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? Constant(AccessibilityBridge.RoleConstant(node.Role)) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Subrole(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) && AccessibilityBridge.SubroleConstant(node) is { } subrole ? Constant(subrole) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Label(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? String(node.Label) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Value(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? String(node.Value) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static CGRect Frame(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var view) ? view.ToScreen(node.Bounds) : default;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return default;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Parent(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var view) ? view.AccessibilityParentOf(node) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Children(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var view) ? view.AccessibilityChildrenOf(node) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Window(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out _, out var view) ? view.Window : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte IsElement(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out _, out _));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte IsEnabled(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && (node.States & AccessibilityStates.Disabled) == 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte IsFocused(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && (node.States & AccessibilityStates.Focused) != 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SetFocused(nint self, nint cmd, byte focused)
+    {
+        try
+        {
+            if (focused != 0 && Resolve(self, out var node, out _)) node.Perform(AccessibilityActions.Focus);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte PerformPress(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && node.Perform(AccessibilityActions.Press));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint HitTest(nint self, nint cmd, CGPoint point)
+    {
+        try
+        {
+            if (!Resolve(self, out _, out var view)) return 0;
+            return view.AccessibilityHitTest(point) is var hit && hit != 0 ? hit : self;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Index(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? node.ItemIndex : -1;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return -1;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte IsProtected(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && (node.States & AccessibilityStates.Protected) != 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    // ---- text ------------------------------------------------------------------------------------------------
+
+    private static bool ResolveText(nint self, out IAccessibilityText text, out MacView view)
+    {
+        if (Resolve(self, out var node, out view) && node.Text is { } found)
+        {
+            text = found;
+            return true;
+        }
+        text = null!;
+        return false;
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint CharacterCount(nint self, nint cmd)
+    {
+        try
+        {
+            return ResolveText(self, out var text, out _) ? text.Length : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint SelectedText(nint self, nint cmd)
+    {
+        try
+        {
+            return ResolveText(self, out var text, out _) ? String(text.GetText(text.Selection)) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange SelectedRange(nint self, nint cmd)
+    {
+        try
+        {
+            return ResolveText(self, out var text, out _) ? TextInputRouter.ToNSRange(text.Selection) : NSRange.Empty;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SetSelectedRange(nint self, nint cmd, NSRange range)
+    {
+        try
+        {
+            if (ResolveText(self, out var text, out _) && TextInputRouter.ToTextRange(range, text.Length) is { } selection) text.SetSelection(selection);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange WholeRange(nint self, nint cmd)
+    {
+        try
+        {
+            return ResolveText(self, out var text, out _) ? new NSRange(0, (nuint)text.Length) : NSRange.Empty;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint InsertionLine(nint self, nint cmd)
+    {
+        try
+        {
+            return ResolveText(self, out var text, out _) ? text.GetLineAt(text.Selection.End) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint StringForRange(nint self, nint cmd, NSRange range)
+    {
+        try
+        {
+            return ResolveText(self, out var text, out _) && TextInputRouter.ToTextRange(range, text.Length) is { } within ? String(text.GetText(within)) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint LineForIndex(nint self, nint cmd, nint index)
+    {
+        try
+        {
+            return ResolveText(self, out var text, out _) ? text.GetLineAt((int)Math.Clamp(index, 0, text.Length)) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange RangeForLine(nint self, nint cmd, nint line)
+    {
+        try
+        {
+            if (!ResolveText(self, out var text, out _) || line < 0 || line > text.GetLineAt(text.Length)) return NSRange.Empty;
+            return TextInputRouter.ToNSRange(text.GetLine((int)line));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static CGRect FrameForRange(nint self, nint cmd, NSRange range)
+    {
+        try
+        {
+            if (!ResolveText(self, out var text, out var view) || TextInputRouter.ToTextRange(range, text.Length) is not { } within) return default;
+            return view.ToScreen(text.GetBounds(within));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return default;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange RangeForPosition(nint self, nint cmd, CGPoint point)
+    {
+        try
+        {
+            if (!ResolveText(self, out var text, out var view) || text.GetOffsetAt(view.FromScreen(point)) is not { } offset) return NSRange.Empty;
+            return new NSRange((nuint)offset, offset < text.Length ? 1u : 0u);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    // ---- actions and what is allowed ---------------------------------------------------------------------------
+
+    [UnmanagedCallersOnly]
+    private static nint ActionNames(nint self, nint cmd)
+    {
+        try
+        {
+            var names = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("arrayWithArray:"), Msg.SendSuper(self, Class.SuperClass, cmd));
+            if (Resolve(self, out var node, out _))
+            {
+                foreach (var (name, action) in AccessibilityBridge.ScrollActions)
+                {
+                    if ((node.Actions & action) != 0) Msg.SendVoid(names, Sel.Get("addObject:"), NSString.Create(name));
+                }
+            }
+            return names;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void PerformAction(nint self, nint cmd, nint name)
+    {
+        try
+        {
+            var action = NSString.ToManaged(name);
+            foreach (var (each, scroll) in AccessibilityBridge.ScrollActions)
+            {
+                if (each != action) continue;
+                if (Resolve(self, out var node, out _)) node.Perform(scroll);
+                return;
+            }
+            Msg.SendSuperVoid(self, Class.SuperClass, cmd, name);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte SelectorAllowed(nint self, nint cmd, nint selector)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && AccessibilityBridge.Allows(node, Sel.GetName(selector)));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+}

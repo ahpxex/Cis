@@ -349,6 +349,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnClosed() => _closed = true;
 
+    public IAccessibilityTree? Accessibility => null;
+
     public void OnSuspended()
     {
     }

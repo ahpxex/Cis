@@ -113,6 +113,7 @@ public sealed class HeadlessView : IPlatformView
         FrameCount++;
         if (_platform.Options.CheckDamage) CheckDamage(scene, damage);
         if (_platform.Options.CheckSceneLifetime) CheckSceneLifetime(index);
+        if (_platform.Options.CheckAccessibility) CheckAccessibility();
         return true;
     }
 
@@ -259,6 +260,29 @@ public sealed class HeadlessView : IPlatformView
         ThrowIfClosed();
         if (TextInput is null) throw new InvalidOperationException("Text input changes are only told while text input is active.");
         _textInputChanges |= changes;
+    }
+
+    // The tree as notices alone keep it, once it was first pulled (CheckAccessibility).
+    private AccessibilityMirror? _accessibilityMirror;
+
+    /// <summary>The handler's accessibility tree (<see cref="IViewHandler.Accessibility"/>), for reading as assistive technology does.</summary>
+    public IAccessibilityTree? Accessibility => _handler.Accessibility;
+
+    /// <summary>Raised for every <see cref="NotifyAccessibilityChanged"/>.</summary>
+    public event Action<IAccessibilityNode?, AccessibilityChanges>? AccessibilityChanged;
+
+    /// <inheritdoc/>
+    public void NotifyAccessibilityChanged(IAccessibilityNode? node, AccessibilityChanges changes)
+    {
+        ThrowIfClosed();
+        _accessibilityMirror?.Notify(node, changes);
+        AccessibilityChanged?.Invoke(node, changes);
+    }
+
+    private void CheckAccessibility()
+    {
+        if (_accessibilityMirror is { } mirror) mirror.Check();
+        else if (_handler.Accessibility is { } tree) (_accessibilityMirror = new AccessibilityMirror(tree)).Pull();
     }
 
     /// <summary>The changes told with <see cref="NotifyTextInputChanged"/> since the last call, which clears them.</summary>

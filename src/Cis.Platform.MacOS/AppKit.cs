@@ -123,6 +123,14 @@ internal static partial class Native
     [LibraryImport(HIToolbox)]
     public static partial int DisableSecureEventInput();
 
+    /// <summary>The nearest of <paramref name="element"/> and its ancestors that AppKit doesn't ignore for accessibility.</summary>
+    [LibraryImport(Frameworks.AppKit)]
+    public static partial nint NSAccessibilityUnignoredAncestor(nint element);
+
+    /// <summary>Tells assistive technology <paramref name="notification"/> (an <c>NSAccessibility…Notification</c>) about <paramref name="element"/>.</summary>
+    [LibraryImport(Frameworks.AppKit)]
+    public static partial void NSAccessibilityPostNotification(nint element, nint notification);
+
     /// <summary>Non-zero on the process's main thread, the only thread AppKit allows windows and events on.</summary>
     [LibraryImport(LibSystem)]
     public static partial int pthread_main_np();

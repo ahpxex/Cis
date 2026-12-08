@@ -83,7 +83,11 @@ internal static unsafe class CocoaClasses
                 (nint)(delegate* unmanaged<nint, nint, NSRange, NSRange*, CGRect>)&FirstRect, TypeEncodings.CGRect + "@:" + TypeEncodings.NSRange + "^" + TypeEncodings.NSRange)
             .AddMethod("characterIndexForPoint:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nuint>)&CharacterIndex, "Q@:" + TypeEncodings.CGPoint)
             .AddMethod("doCommandBySelector:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DoCommand, "v@::")
-            .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateMenuItem, BoolObject);
+            .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateMenuItem, BoolObject)
+            // Accessibility: the handler's nodes are the view's children (the view itself is ignored, as an NSView is).
+            .AddMethod("accessibilityChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&AccessibilityChildren, "@@:")
+            .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&AccessibilityHitTest, "@@:" + TypeEncodings.CGPoint)
+            .AddMethod("accessibilityFocusedUIElement", (nint)(delegate* unmanaged<nint, nint, nint>)&AccessibilityFocused, "@@:");
         // The Edit menu's actions reach the first responder: the editable's commands.
         foreach (var (action, _) in TextInputSelectors.EditActions)
         {
@@ -440,6 +444,51 @@ internal static unsafe class CocoaClasses
             MacPlatform.ReportFailure(ex);
             return 0;
         }
+    }
+
+    // ---- accessibility -------------------------------------------------------------------------------------------
+    // Where the handler has no node, AppKit's own answer stands.
+
+    [UnmanagedCallersOnly]
+    private static nint AccessibilityChildren(nint self, nint cmd)
+    {
+        try
+        {
+            if (ViewPeer(self)?.AccessibilityChildren() is { } children && children != 0) return children;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        return Msg.SendSuper(self, View.SuperClass, cmd);
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint AccessibilityHitTest(nint self, nint cmd, CGPoint point)
+    {
+        try
+        {
+            if (ViewPeer(self)?.AccessibilityHitTest(point) is { } hit && hit != 0) return hit;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        return Msg.SendSuper(self, View.SuperClass, cmd, point);
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint AccessibilityFocused(nint self, nint cmd)
+    {
+        try
+        {
+            if (ViewPeer(self)?.AccessibilityFocused() is { } focused && focused != 0) return focused;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        return Msg.SendSuper(self, View.SuperClass, cmd);
     }
 
     private static TextCommandKind? EditCommand(nint action)

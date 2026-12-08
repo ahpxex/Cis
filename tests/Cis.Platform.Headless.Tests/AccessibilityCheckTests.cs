@@ -1,0 +1,162 @@
+using Cis.Graphics;
+
+namespace Cis.Platform.Headless.Tests;
+
+/// <summary>
+/// The accessibility check: after the first frame the view reads the handler's tree and keeps it from notices alone,
+/// and a change the handler didn't tell fails the next frame.
+/// </summary>
+public class AccessibilityCheckTests
+{
+    private sealed class Node(string label) : IAccessibilityNode
+    {
+        public bool IsAlive { get; set; } = true;
+        public AccessibilityRole Role { get; set; } = AccessibilityRole.Button;
+        public string? Label { get; set; } = label;
+        public string? Value { get; set; }
+        public AccessibilityStates States { get; set; }
+        public AccessibilityActions Actions { get; set; }
+        public Rect Bounds { get; set; }
+        public IAccessibilityNode? Parent { get; set; }
+        public List<Node> Children { get; } = [];
+        public int ItemIndex => -1;
+        public int ItemCount => -1;
+        public IAccessibilityText? Text => null;
+
+        public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Children);
+
+        public bool Perform(AccessibilityActions action) => false;
+    }
+
+    private sealed class Handler : IViewHandler, IAccessibilityTree
+    {
+        private readonly DrawingContext _context = new();
+
+        public List<Node> Top { get; } = [];
+        public Node? FocusedNode { get; set; }
+
+        public IAccessibilityTree? Accessibility => this;
+
+        public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Top);
+
+        public IAccessibilityNode? NodeAt(Point point) => null;
+
+        public IAccessibilityNode? Focused => FocusedNode;
+
+        public Rect? OnFrame(Scene target, in FrameTiming timing)
+        {
+            _context.FinishScene(target, Colors.White);
+            return null;
+        }
+
+        public void OnMetricsChanged(in ViewMetrics metrics)
+        {
+        }
+
+        public void OnPointer(in PointerEvent e)
+        {
+        }
+
+        public void OnScroll(in ScrollEvent e)
+        {
+        }
+
+        public void OnGesture(in GestureEvent e)
+        {
+        }
+
+        public bool OnKey(in KeyEvent e) => false;
+
+        public void OnFocusChanged(bool focused)
+        {
+        }
+
+        public void OnVisibilityChanged(bool visible)
+        {
+        }
+
+        public bool OnCloseRequested() => true;
+
+        public void OnClosed()
+        {
+        }
+    }
+
+    /// <summary>A view whose handler's tree is a group holding two buttons, read after a first frame.</summary>
+    private static (HeadlessView View, Handler Handler, Node Group) Open()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { CheckAccessibility = true });
+        var handler = new Handler();
+        var group = new Node("Group") { Role = AccessibilityRole.Group };
+        group.Children.Add(new Node("A") { Parent = group });
+        group.Children.Add(new Node("B") { Parent = group });
+        handler.Top.Add(group);
+        var view = (HeadlessView)platform.CreateView(new ViewOptions(), handler);
+        Frame(view);
+        return (view, handler, group);
+    }
+
+    private static void Frame(HeadlessView view)
+    {
+        view.RequestFrame();
+        Assert.True(view.RenderFrame());
+    }
+
+    [Fact]
+    public void Told_changes_pass_and_an_untold_one_fails_the_next_frame()
+    {
+        var (view, handler, group) = Open();
+        group.Children[0].Label = "Apply";
+        view.NotifyAccessibilityChanged(group.Children[0], AccessibilityChanges.Label);
+        group.Children[1].Bounds = new Rect(1, 2, 3, 4);
+        view.NotifyAccessibilityChanged(null, AccessibilityChanges.Layout);
+        handler.FocusedNode = group.Children[1];
+        group.Children[1].States = AccessibilityStates.Focused;
+        view.NotifyAccessibilityChanged(group.Children[1], AccessibilityChanges.Focus);
+        var added = new Node("C") { Parent = group };
+        group.Children.Add(added);
+        view.NotifyAccessibilityChanged(group, AccessibilityChanges.Children);
+        Frame(view);
+
+        added.Value = "untold";
+        var failure = Assert.Throws<InvalidOperationException>(() => Frame(view));
+        Assert.Contains("value of Button 'C'", failure.Message);
+    }
+
+    [Fact]
+    public void A_removal_covers_its_subtree_and_a_node_that_dies_untold_fails()
+    {
+        var (view, handler, group) = Open();
+        handler.Top.Clear();
+        group.IsAlive = false;
+        group.Children.ForEach(child => child.IsAlive = false);
+        view.NotifyAccessibilityChanged(group, AccessibilityChanges.Removed);
+        view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
+        Frame(view);
+
+        // Removed while alive can't be: the platform would drop a node that still answers.
+        var (other, _, otherGroup) = Open();
+        Assert.Throws<InvalidOperationException>(() => other.NotifyAccessibilityChanged(otherGroup.Children[0], AccessibilityChanges.Removed));
+        // A label notice needs a node.
+        Assert.Throws<InvalidOperationException>(() => other.NotifyAccessibilityChanged(null, AccessibilityChanges.Label));
+
+        // Children dropped without their removal: they died untold.
+        otherGroup.Children[1].IsAlive = false;
+        otherGroup.Children.RemoveAt(1);
+        other.NotifyAccessibilityChanged(otherGroup, AccessibilityChanges.Children);
+        var failure = Assert.Throws<InvalidOperationException>(() => Frame(other));
+        Assert.Contains("died without being told removed", failure.Message);
+    }
+
+    [Fact]
+    public void Children_changed_untold_and_focus_moved_untold_fail()
+    {
+        var (view, _, group) = Open();
+        group.Children.Reverse();
+        Assert.Contains("children of Group 'Group'", Assert.Throws<InvalidOperationException>(() => Frame(view)).Message);
+
+        var (other, handler, otherGroup) = Open();
+        handler.FocusedNode = otherGroup.Children[0];
+        Assert.Contains("focus", Assert.Throws<InvalidOperationException>(() => Frame(other)).Message);
+    }
+}

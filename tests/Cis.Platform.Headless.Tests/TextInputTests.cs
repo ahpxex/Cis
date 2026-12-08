@@ -105,6 +105,8 @@ public class TextInputTests
         public void OnClosed()
         {
         }
+
+        public IAccessibilityTree? Accessibility => null;
     }
 
     private static (HeadlessView View, KeyHandler Handler) Open(KeyBindingStyle bindings = KeyBindingStyle.Pc)

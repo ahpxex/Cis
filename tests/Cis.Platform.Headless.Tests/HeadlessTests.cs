@@ -62,6 +62,8 @@ public class HeadlessTests
         }
 
         public void OnClosed() => Calls.Add("closed");
+
+        public IAccessibilityTree? Accessibility => null;
     }
 
     private static (HeadlessPlatform Platform, HeadlessView View, RecordingHandler Handler) Open(HeadlessOptions? options = null, Size? size = null)

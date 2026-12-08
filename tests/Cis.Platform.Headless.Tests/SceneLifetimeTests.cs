@@ -73,6 +73,8 @@ public class SceneLifetimeTests
         public void OnClosed()
         {
         }
+
+        public IAccessibilityTree? Accessibility => null;
     }
 
     private static readonly Color[] s_fills = [Colors.Red, Colors.Blue, Colors.Green];

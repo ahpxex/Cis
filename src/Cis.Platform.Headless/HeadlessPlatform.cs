@@ -37,6 +37,15 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool CheckSceneLifetime { get; init; }
 
+    /// <summary>
+    /// Whether to check that handlers tell every change to their accessibility tree. After a view's first frame its
+    /// tree is pulled, as assistive technology does, and from then on kept up to date from the handler's notices
+    /// alone (<see cref="IPlatformView.NotifyAccessibilityChanged"/>); after each frame it is compared with a fresh pull,
+    /// and a difference (a change without a notice, a node that died untold) fails the frame with an
+    /// <see cref="InvalidOperationException"/>. It costs a walk of the tree per frame, and makes the handler build its tree.
+    /// </summary>
+    public bool CheckAccessibility { get; init; }
+
     /// <summary>The refresh interval reported in <see cref="FrameTiming"/>.</summary>
     public TimeSpan RefreshInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
 

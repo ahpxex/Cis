@@ -1,0 +1,203 @@
+using Cis.Interop.ObjC;
+
+namespace Cis.Platform.MacOS;
+
+/// <summary>The notifications the bridge posts, each one of AppKit's <c>NSAccessibility…Notification</c>s.</summary>
+internal enum AccessibilityNotification
+{
+    /// <summary><c>NSAccessibilityUIElementDestroyedNotification</c>.</summary>
+    Destroyed,
+
+    /// <summary><c>NSAccessibilityValueChangedNotification</c>.</summary>
+    ValueChanged,
+
+    /// <summary><c>NSAccessibilityTitleChangedNotification</c>.</summary>
+    TitleChanged,
+
+    /// <summary><c>NSAccessibilitySelectedTextChangedNotification</c>.</summary>
+    SelectedTextChanged,
+
+    /// <summary><c>NSAccessibilityLayoutChangedNotification</c>.</summary>
+    LayoutChanged,
+
+    /// <summary><c>NSAccessibilityFocusedUIElementChangedNotification</c>.</summary>
+    FocusChanged,
+}
+
+/// <summary>What the <see cref="AccessibilityBridge"/> needs of AppKit: making, releasing and announcing elements.</summary>
+internal interface IAccessibilityHost
+{
+    /// <summary>Makes the Objective-C element for <paramref name="peer"/>, retained once for the bridge.</summary>
+    nint CreateElement(AccessibilityPeer peer);
+
+    /// <summary>Unlinks an element from its peer (it answers with nothing from now on) and releases the bridge's retain.</summary>
+    void ReleaseElement(nint element);
+
+    /// <summary>Posts <paramref name="notification"/> for <paramref name="element"/> (the view when 0).</summary>
+    void Post(nint element, AccessibilityNotification notification);
+}
+
+/// <summary>
+/// The Objective-C object standing for one accessibility node, as long as the node lives. Once it dies the object stays
+/// valid (assistive technology may keep it) but answers with nothing.
+/// </summary>
+internal sealed class AccessibilityPeer(AccessibilityBridge bridge, IAccessibilityNode node)
+{
+    public AccessibilityBridge Bridge { get; } = bridge;
+
+    /// <summary>The node, or null once it died.</summary>
+    public IAccessibilityNode? Node { get; private set; } = node;
+
+    public nint Element { get; internal set; }
+
+    internal void Kill() => Node = null;
+}
+
+/// <summary>
+/// Keeps an Objective-C element for each accessibility node AppKit has asked about, and turns the handler's notices into
+/// AppKit's notifications.
+/// </summary>
+/// <remarks>
+/// Elements are made when AppKit first meets a node (as a child, a parent, at a point, focused) and released when the
+/// node dies: a removal notice sweeps every element whose node is no longer alive, which covers the removed node's whole
+/// subtree. Notices about nodes AppKit never met are dropped, since it reads them afresh when it does.
+/// </remarks>
+internal sealed class AccessibilityBridge(IAccessibilityHost host)
+{
+    private readonly Dictionary<IAccessibilityNode, AccessibilityPeer> _peers = new(ReferenceEqualityComparer.Instance);
+    private readonly List<IAccessibilityNode> _dead = new();
+
+    public IAccessibilityHost Host => host;
+
+    /// <summary>How many elements are alive.</summary>
+    public int Count => _peers.Count;
+
+    /// <summary>The element standing for <paramref name="node"/>, made on first use; 0 for none or a dead node.</summary>
+    public nint ElementOf(IAccessibilityNode? node)
+    {
+        if (node is not { IsAlive: true }) return 0;
+        if (_peers.TryGetValue(node, out var peer)) return peer.Element;
+        peer = new AccessibilityPeer(this, node);
+        peer.Element = host.CreateElement(peer);
+        _peers.Add(node, peer);
+        return peer.Element;
+    }
+
+    /// <summary>Turns a handler's notice into AppKit's notifications.</summary>
+    public void Notify(IAccessibilityNode? node, AccessibilityChanges changes)
+    {
+        if ((changes & AccessibilityChanges.Removed) != 0)
+        {
+            Sweep();
+            return;
+        }
+        if ((changes & AccessibilityChanges.Focus) != 0) host.Post(ElementOf(node), AccessibilityNotification.FocusChanged);
+        if (node is null)
+        {
+            if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(0, AccessibilityNotification.LayoutChanged);
+            return;
+        }
+        if (!_peers.TryGetValue(node, out var peer)) return;
+        var element = peer.Element;
+        if ((changes & AccessibilityChanges.Label) != 0) host.Post(element, AccessibilityNotification.TitleChanged);
+        if ((changes & AccessibilityChanges.Value) != 0) host.Post(element, AccessibilityNotification.ValueChanged);
+        if ((changes & AccessibilityChanges.Selection) != 0) host.Post(element, AccessibilityNotification.SelectedTextChanged);
+        if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(element, AccessibilityNotification.LayoutChanged);
+    }
+
+    /// <summary>Releases every element whose node died, telling AppKit each is gone.</summary>
+    private void Sweep()
+    {
+        _dead.Clear();
+        foreach (var (node, _) in _peers)
+        {
+            if (!node.IsAlive) _dead.Add(node);
+        }
+        foreach (var node in _dead)
+        {
+            _peers.Remove(node, out var peer);
+            host.Post(peer!.Element, AccessibilityNotification.Destroyed);
+            peer.Kill();
+            host.ReleaseElement(peer.Element);
+        }
+        _dead.Clear();
+    }
+
+    /// <summary>The view is closing: every element answers with nothing from now on.</summary>
+    public void Clear()
+    {
+        foreach (var (_, peer) in _peers)
+        {
+            peer.Kill();
+            host.ReleaseElement(peer.Element);
+        }
+        _peers.Clear();
+    }
+
+    // ---- how nodes read to AppKit ----------------------------------------------------------------------------
+
+    /// <summary>The name of the AppKit constant for <paramref name="role"/> (<c>NSAccessibilityButtonRole</c>).</summary>
+    public static string RoleConstant(AccessibilityRole role) => role switch
+    {
+        AccessibilityRole.Text => "NSAccessibilityStaticTextRole",
+        AccessibilityRole.Button => "NSAccessibilityButtonRole",
+        AccessibilityRole.TextField => "NSAccessibilityTextFieldRole",
+        AccessibilityRole.TextArea => "NSAccessibilityTextAreaRole",
+        AccessibilityRole.Image => "NSAccessibilityImageRole",
+        AccessibilityRole.ScrollArea => "NSAccessibilityScrollAreaRole",
+        AccessibilityRole.List => "NSAccessibilityListRole",
+        AccessibilityRole.ListItem => "NSAccessibilityRowRole",
+        _ => "NSAccessibilityGroupRole",
+    };
+
+    /// <summary>The name of the AppKit constant for the node's subrole, or null: a password field is a secure one.</summary>
+    public static string? SubroleConstant(IAccessibilityNode node) =>
+        node.Role == AccessibilityRole.TextField && (node.States & AccessibilityStates.Protected) != 0 ? "NSAccessibilitySecureTextFieldSubrole" : null;
+
+    /// <summary>The names of the AppKit constants for the notifications.</summary>
+    public static string NotificationConstant(AccessibilityNotification notification) => notification switch
+    {
+        AccessibilityNotification.Destroyed => "NSAccessibilityUIElementDestroyedNotification",
+        AccessibilityNotification.ValueChanged => "NSAccessibilityValueChangedNotification",
+        AccessibilityNotification.TitleChanged => "NSAccessibilityTitleChangedNotification",
+        AccessibilityNotification.SelectedTextChanged => "NSAccessibilitySelectedTextChangedNotification",
+        AccessibilityNotification.LayoutChanged => "NSAccessibilityLayoutChangedNotification",
+        _ => "NSAccessibilityFocusedUIElementChangedNotification",
+    };
+
+    /// <summary>The legacy action names for what the protocol has no method for: scrolling into view and by pages.</summary>
+    public static readonly (string Name, AccessibilityActions Action)[] ScrollActions =
+    [
+        ("AXScrollToVisible", AccessibilityActions.ScrollIntoView),
+        ("AXScrollDownByPage", AccessibilityActions.ScrollForward),
+        ("AXScrollUpByPage", AccessibilityActions.ScrollBackward),
+    ];
+
+    /// <summary>
+    /// Whether AppKit may ask <paramref name="node"/> for what <paramref name="selector"/> reads or does
+    /// (<c>isAccessibilitySelectorAllowed:</c>): text methods only for editable text, list methods only for lists and
+    /// their items, pressing only where the node presses. Methods not named here are AppKit's to decide.
+    /// </summary>
+    public static bool Allows(IAccessibilityNode node, string selector)
+    {
+        var role = node.Role;
+        var text = role is AccessibilityRole.TextField or AccessibilityRole.TextArea;
+        return selector switch
+        {
+            "accessibilityPerformPress" => (node.Actions & AccessibilityActions.Press) != 0,
+            "accessibilityValue" => node.Value is not null,
+            "accessibilityRows" or "accessibilityVisibleRows" => role == AccessibilityRole.List,
+            "accessibilityIndex" => role == AccessibilityRole.ListItem,
+            "accessibilityNumberOfCharacters" or "accessibilitySelectedText" or "accessibilitySelectedTextRange" or
+                "setAccessibilitySelectedTextRange:" or "accessibilityVisibleCharacterRange" or "accessibilityInsertionPointLineNumber" or
+                "accessibilityStringForRange:" or "accessibilityLineForIndex:" or "accessibilityRangeForLine:" or
+                "accessibilityFrameForRange:" or "accessibilityRangeForPosition:" => text,
+            "isAccessibilityProtectedContent" => (node.States & AccessibilityStates.Protected) != 0,
+            "setAccessibilityFocused:" => (node.Actions & AccessibilityActions.Focus) != 0,
+            _ => true,
+        };
+    }
+
+    /// <summary>The selected text range of a text node as AppKit's range; NSNotFound without text.</summary>
+    public static NSRange SelectedRange(IAccessibilityNode node) => TextInputRouter.ToNSRange(node.Text?.Selection);
+}

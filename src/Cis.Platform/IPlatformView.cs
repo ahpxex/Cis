@@ -70,6 +70,14 @@ public interface IPlatformView : IDisposable
     /// made by the input method itself (through the client) need no notice.
     /// </summary>
     void NotifyTextInputChanged(TextInputChanges changes);
+
+    /// <summary>
+    /// Tells assistive technology what changed in the handler's accessibility tree (<see cref="IViewHandler.Accessibility"/>):
+    /// in <paramref name="node"/>, or at the top level when it is null (for <see cref="AccessibilityChanges.Children"/>,
+    /// <see cref="AccessibilityChanges.Layout"/> and <see cref="AccessibilityChanges.Focus"/>). Only nodes the platform
+    /// has pulled need notices.
+    /// </summary>
+    void NotifyAccessibilityChanged(IAccessibilityNode? node, AccessibilityChanges changes);
 }
 
 /// <summary>Receives a view's events. Implemented by the UI layer; every call arrives on the UI thread.</summary>
@@ -138,4 +146,10 @@ public interface IViewHandler
 
     /// <summary>The view is gone; no further calls follow.</summary>
     void OnClosed();
+
+    /// <summary>
+    /// The view's accessible content, which the platform pulls when assistive technology asks for it; null when the view
+    /// shows nothing to it. Asked on the UI thread, possibly often: return the same tree each time.
+    /// </summary>
+    IAccessibilityTree? Accessibility { get; }
 }

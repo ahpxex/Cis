@@ -242,5 +242,7 @@ public unsafe partial class InputTests
         public void OnClosed()
         {
         }
+
+        public IAccessibilityTree? Accessibility => null;
     }
 }
