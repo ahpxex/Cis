@@ -4,8 +4,9 @@ using Cis.UI;
 namespace Cis.Gallery;
 
 /// <summary>
-/// The gallery's content, built with the declarative API: a section for each control (text, buttons, panels and
-/// grids, custom drawing, scrolling), and beside them a list of ten thousand items that makes only the rows in view.
+/// The gallery's content, built with the declarative API: a section for each control (text, buttons, text boxes,
+/// panels and grids, custom drawing, scrolling), and beside them a list of ten thousand items that makes only the rows
+/// in view.
 /// </summary>
 public sealed class GalleryPage
 {
@@ -25,6 +26,7 @@ public sealed class GalleryPage
     private readonly Window _window;
     private readonly Signal<int> _clicks = new(0);
     private readonly Signal<bool> _animating = new(true);
+    private readonly Signal<string> _name = new("");
     private TimeSpan _start = TimeSpan.MinValue;
 
     public GalleryPage(Window window)
@@ -59,6 +61,7 @@ public sealed class GalleryPage
         {
             Section("Text", TextSection()),
             Section("Buttons", ButtonSection()),
+            Section("Text input", TextInputSection()),
             Section("Panels and grids", LayoutSection()),
             Section("Custom drawing", DrawingSection()),
         }.Spacing(16).Padding(16);
@@ -120,6 +123,15 @@ public sealed class GalleryPage
             new Label().Text(() => _clicks.Value == 0 ? "Click a button, or Tab to one and press Space." : $"{_clicks.Value} clicks"),
         }.Spacing(10);
     }
+
+    private StackPanel TextInputSection() => new StackPanel
+    {
+        new TextBox().Text(_name).Placeholder("Your name"),
+        new Label().Text(() => _name.Value.Length == 0 ? "Type a name; input methods (pinyin, kana) compose in place." : $"Hello, {_name.Value}!"),
+        new TextBox().Password().Placeholder("Password"),
+        new TextBox("Several lines of text wrap at the box's width, and Enter starts a new line.").Multiline().Placeholder("Notes"),
+        new TextBox("Read-only text can be selected and copied, but not changed.").ReadOnly(),
+    }.Spacing(10);
 
     private static StackPanel LayoutSection()
     {
