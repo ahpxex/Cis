@@ -19,10 +19,10 @@ public sealed class FontFile
     /// <exception cref="InvalidFontException">The data is not a font this library reads, or one of its faces is malformed.</exception>
     public static FontFile Load(ReadOnlyMemory<byte> data)
     {
-        var bytes = new FontBytes(data);
-        var offsets = FaceOffsets(bytes);
+        var file = new MemoryFontData(data);
+        var offsets = FaceOffsets(file);
         var faces = new FontFace[offsets.Length];
-        for (var i = 0; i < faces.Length; i++) faces[i] = FontFace.Parse(bytes, offsets[i], i);
+        for (var i = 0; i < faces.Length; i++) faces[i] = FontFace.Parse(file, offsets[i], i);
         return new FontFile(faces);
     }
 
@@ -45,28 +45,30 @@ public sealed class FontFile
     /// </remarks>
     /// <exception cref="InvalidFontException">No face matches, or the one that does is malformed.</exception>
     public static FontFace LoadFace(ReadOnlyMemory<byte> data, string postScriptName, string? familyName = null) =>
-        LoadFace(data, FindFace(data, postScriptName, familyName));
+        LoadFace(new MemoryFontData(data), postScriptName, familyName);
 
-    /// <summary>Parses the face at <paramref name="index"/> in the file.</summary>
+    internal static FontFace LoadFace(FontData file, string postScriptName, string? familyName) =>
+        LoadFace(file, FindFace(file, postScriptName, familyName));
+
+    /// <summary>Parses the face at <paramref name="index"/> in the file, reading only its own tables.</summary>
     /// <exception cref="InvalidFontException">There is no such face, or it is malformed.</exception>
-    internal static FontFace LoadFace(ReadOnlyMemory<byte> data, int index)
+    internal static FontFace LoadFace(FontData file, int index)
     {
-        var bytes = new FontBytes(data);
-        var offsets = FaceOffsets(bytes);
+        var offsets = FaceOffsets(file);
         if ((uint)index >= (uint)offsets.Length) InvalidFontException.Throw($"The font has no face {index}.");
-        return FontFace.Parse(bytes, offsets[index], index);
+        return FontFace.Parse(file, offsets[index], index);
     }
 
     /// <summary>
     /// The index of the face <see cref="LoadFace(ReadOnlyMemory{byte}, string, string?)"/> loads for these names,
-    /// found by reading only the faces' names, so that faces already loaded needn't be parsed again.
+    /// found by reading only the faces' directories, names and instances, so that faces already loaded needn't be
+    /// parsed again, and the tables of faces never loaded needn't be read.
     /// </summary>
     /// <exception cref="InvalidFontException">No face matches.</exception>
-    internal static int FindFace(ReadOnlyMemory<byte> data, string postScriptName, string? familyName)
+    internal static int FindFace(FontData file, string postScriptName, string? familyName)
     {
         ArgumentNullException.ThrowIfNull(postScriptName);
-        var bytes = new FontBytes(data);
-        var offsets = FaceOffsets(bytes);
+        var offsets = FaceOffsets(file);
         if (offsets.Length == 1) return 0;
 
         int? byName = null, byInstance = null, byFamily = null;
@@ -75,16 +77,16 @@ public sealed class FontFile
         {
             try
             {
-                var tables = FontFace.ReadTableDirectory(bytes, offsets[i]);
-                var nameTable = new NameTable(tables.GetValueOrDefault(Tags.Make("name")));
+                var tables = FontFace.ReadTableDirectory(file, offsets[i]);
+                var nameTable = new NameTable(Table(file, tables, "name"));
                 nameTable.Get([NameTable.PostScriptName, NameTable.TypographicFamily, NameTable.Family], names);
                 if (names[0] == postScriptName)
                 {
                     byName = i;
                     continue;
                 }
-                if (byInstance is null && tables.TryGetValue(Tags.Make("fvar"), out var fvar)
-                    && Array.Exists(VariationAxes.ReadInstances(fvar, nameTable), instance => instance.PostScriptName == postScriptName))
+                if (byInstance is null && tables.ContainsKey(Tags.Make("fvar"))
+                    && Array.Exists(VariationAxes.ReadInstances(Table(file, tables, "fvar"), nameTable), instance => instance.PostScriptName == postScriptName))
                 {
                     byInstance = i;
                 }
@@ -105,35 +107,53 @@ public sealed class FontFile
         return index.Value;
     }
 
-    /// <summary>Reads the face of the font file at <paramref name="path"/> that <paramref name="postScriptName"/> names.</summary>
+    /// <summary>A table of a face's directory read from the file, or empty bytes when the face has none.</summary>
+    private static FontBytes Table(FontData file, Dictionary<uint, (long Start, long Length)> tables, string tag) =>
+        tables.TryGetValue(Tags.Make(tag), out var range) ? file.Read(range.Start, range.Length) : default;
+
+    /// <summary>
+    /// Reads the face of the font file at <paramref name="path"/> that <paramref name="postScriptName"/> names. Unless
+    /// mapped, only what finding and loading the face needs is read from the file: its tables, and the other faces'
+    /// directories, names and instances.
+    /// </summary>
     /// <inheritdoc cref="LoadFace(ReadOnlyMemory{byte}, string, string?)" path="/remarks"/>
     /// <param name="path">The font file.</param>
     /// <param name="postScriptName">The PostScript name of the face, or of a named instance of it.</param>
     /// <param name="familyName">The face's family, for faces the name does not find.</param>
     /// <param name="mapped">
-    /// Map the file into memory instead of reading all of it: only the pages read get loaded, and the system can drop
-    /// them under memory pressure. Only for files that cannot change or go away while the app runs, such as fonts on
-    /// the read-only system volume: a mapped file truncated or unmounted under the process crashes it on the next
-    /// read of a lost page.
+    /// Map the file into memory instead of reading the face's tables: only the pages read get loaded, and the system
+    /// can drop them under memory pressure. Only for files that cannot change or go away while the app runs, such as
+    /// fonts on the read-only system volume: a mapped file truncated or unmounted under the process crashes it on the
+    /// next read of a lost page. Read tables are copies, which the file can no longer affect.
     /// Mappings are kept for the life of the process and shared by every load of the same file.
     /// </param>
     /// <exception cref="InvalidFontException">No face matches, or the one that does is malformed.</exception>
+    /// <exception cref="IOException">The file can't be read.</exception>
     public static FontFace LoadFace(string path, string postScriptName, string? familyName = null, bool mapped = false) =>
-        LoadFace(Read(path, mapped), postScriptName, familyName);
+        LoadFace(Open(path, mapped), postScriptName, familyName);
 
-    internal static ReadOnlyMemory<byte> Read(string path, bool mapped)
+    /// <summary>The file at <paramref name="path"/>, mapped, or to be read a range at a time.</summary>
+    internal static FontData Open(string path, bool mapped)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return mapped ? new MemoryFontData(MappedFontData.Map(path)) : new FileFontData(path);
+    }
+
+    private static ReadOnlyMemory<byte> Read(string path, bool mapped)
     {
         ArgumentNullException.ThrowIfNull(path);
         return mapped ? MappedFontData.Map(path) : File.ReadAllBytes(path);
     }
 
     /// <summary>Where each face's table directory starts: the collection's face list, or the one face at 0.</summary>
-    private static long[] FaceOffsets(FontBytes bytes)
+    private static long[] FaceOffsets(FontData file)
     {
-        if (bytes.Length < 12) InvalidFontException.Throw("The data is too short to be a font.");
-        if (bytes.U32(0) != CollectionTag) return [0];
-        var count = bytes.U32(8);
+        if (file.Length < 12) InvalidFontException.Throw("The data is too short to be a font.");
+        var header = file.Read(0, 12);
+        if (header.U32(0) != CollectionTag) return [0];
+        var count = header.U32(8);
         if (count == 0 || count > MaxFaces) InvalidFontException.Throw($"The collection declares {count} faces.");
+        var bytes = file.Read(0, 12 + (4L * count));
         bytes.CheckArray(12, count, 4, "collection's face list");
         var offsets = new long[count];
         for (var i = 0; i < offsets.Length; i++) offsets[i] = bytes.U32(12 + (4L * i));

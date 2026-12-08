@@ -136,6 +136,46 @@ public sealed class FuzzTests
         foreach (var length in lengths) Run(original[..length], font, length, $"truncated to {length} bytes");
     }
 
+    /// <summary>
+    /// Mutated and truncated fonts load from a file read a range at a time (as fonts that may not be mapped are) as
+    /// from their bytes in memory: the same face with the same tables, or the same error, and nothing else thrown.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Fonts))]
+    public void Files_read_a_range_at_a_time_load_as_their_bytes_in_memory(string font)
+    {
+        var original = File.ReadAllBytes(PathOf(font));
+        var fontSeed = StableHash(font) ^ 0x1F1F1F1;
+        var random = new Random(fontSeed);
+        var inputs = Enumerable.Range(0, 60).Select(i => Mutator.Mutate(original, fontSeed + i))
+            .Concat(Enumerable.Range(0, 30).Select(_ => random.Next(original.Length)).Prepend(11).Prepend(0).Select(length => (original[..length], $"truncated to {length} bytes")))
+            .Prepend((original, "unmutated"));
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-ranges-{Guid.NewGuid():N}.bin");
+        try
+        {
+            foreach (var (data, description) in inputs)
+            {
+                File.WriteAllBytes(path, data);
+                foreach (var (postScriptName, familyName) in s_faceNames)
+                {
+                    try
+                    {
+                        LoadingTests.AssertSameOutcome(data, path, postScriptName, familyName);
+                    }
+                    catch (Exception e)
+                    {
+                        File.WriteAllBytes(path + ".input", data);
+                        throw new InvalidOperationException($"{font} ({description}), face {postScriptName}: {e.Message} The input is saved at {path}.input.", e);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Unmutated_fonts_load_and_exercise_cleanly()
     {

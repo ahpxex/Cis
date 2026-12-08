@@ -79,10 +79,10 @@ public sealed class FontFace
     private readonly Lazy<Typeface> _default;
     private FontLayout? _layout;
 
-    private FontFace(FontBytes file, long offset, int index)
+    private FontFace(Dictionary<uint, FontBytes> tables, int index)
     {
         Index = index;
-        _tables = ReadTableDirectory(file, offset);
+        _tables = tables;
 
         // Apple bitmap-only fonts carry their header as bhed, so that readers without bitmap support skip them.
         if (!_tables.ContainsKey(Tags.Make("head")) && _tables.ContainsKey(Tags.Make("bhed")))
@@ -252,7 +252,8 @@ public sealed class FontFace
     /// <summary>The glyph's advance width in font units, for the default instance.</summary>
     public float GetAdvanceWidth(ushort glyph) => _hmtx.Advance(glyph);
 
-    internal static FontFace Parse(FontBytes file, long offset, int index) => new(file, offset, index);
+    /// <summary>Parses the face whose table directory is at <paramref name="offset"/>, reading only its own tables.</summary>
+    internal static FontFace Parse(FontData file, long offset, int index) => new(ReadTables(file, offset), index);
 
     private FontLayout CreateLayout()
     {
@@ -269,28 +270,46 @@ public sealed class FontFace
     /// <summary>The table with <paramref name="tag"/>, or empty bytes when the face has none.</summary>
     internal FontBytes Table(string tag) => _tables.TryGetValue(Tags.Make(tag), out var table) ? table : default;
 
-    internal static Dictionary<uint, FontBytes> ReadTableDirectory(FontBytes file, long offset)
+    /// <summary>The tables of the face whose directory is at <paramref name="offset"/>, read from the file.</summary>
+    internal static Dictionary<uint, FontBytes> ReadTables(FontData file, long offset)
     {
-        var version = file.U32(offset);
+        var directory = ReadTableDirectory(file, offset);
+        var tables = new Dictionary<uint, FontBytes>(directory.Count);
+        foreach (var (tag, (start, length)) in directory) tables.Add(tag, file.Read(start, length));
+        return tables;
+    }
+
+    /// <summary>
+    /// Where each table of the face whose directory is at <paramref name="offset"/> lies in the file, without reading
+    /// the tables: finding a face by name reads only the names of the others.
+    /// </summary>
+    internal static Dictionary<uint, (long Start, long Length)> ReadTableDirectory(FontData file, long offset)
+    {
+        var header = file.Read(offset, 12);
+        var version = header.U32(0);
         if (version is not (TrueTypeVersion or CffVersion or AppleTrueTypeVersion))
         {
             InvalidFontException.Throw($"The data is not an OpenType font (version 0x{version:X8}).");
         }
-        var count = file.U16(offset + 4);
-        file.CheckArray(offset + 12, count, 16, "table directory");
-        var tables = new Dictionary<uint, FontBytes>(count);
+        var count = header.U16(4);
+        var records = file.Read(offset, 12 + (16L * count));
+        records.CheckArray(12, count, 16, "table directory");
+        var tables = new Dictionary<uint, (long, long)>(count);
         for (var i = 0; i < count; i++)
         {
-            var record = offset + 12 + (16L * i);
-            var tag = file.U32(record);
-            var start = file.U32(record + 8);
-            var length = file.U32(record + 12);
-            if (!file.Contains(start, length)) InvalidFontException.Throw($"The {Tags.ToString(tag)} table runs past the end of the file.");
+            var record = 12 + (16L * i);
+            var tag = records.U32(record);
+            var start = records.U32(record + 8);
+            var length = records.U32(record + 12);
+            if (start > file.Length - (long)length) InvalidFontException.Throw($"The {Tags.ToString(tag)} table runs past the end of the file.");
             // A repeated tag is malformed; the first record wins, as in other readers.
-            tables.TryAdd(tag, file.Slice(start, length));
+            tables.TryAdd(tag, (start, length));
         }
         return tables;
     }
+
+    /// <summary>The tags of the face's tables, for tests that compare faces loaded different ways.</summary>
+    internal IEnumerable<uint> TableTags => _tables.Keys;
 
     private FontMetrics ReadMetrics(FontBytes head, FontBytes os2, FontBytes hhea, FontBytes post, out int weight, out int width, out FontStyle style)
     {

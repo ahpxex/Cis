@@ -23,7 +23,7 @@ public sealed class FontLibrary
     internal const int ChainCapacity = 256;
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, ReadOnlyMemory<byte>> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FontData> _files = new(StringComparer.Ordinal);
     private readonly Dictionary<FaceKey, FontFace> _faces = [];
     private readonly Dictionary<FontLocation, FontFace?> _locations = [];
     private readonly Dictionary<FontFace, FontLocation> _locationOf = [];
@@ -139,7 +139,7 @@ public sealed class FontLibrary
         FontFace? face;
         try
         {
-            var data = location.Path is { } path ? ReadFile(path, location.CanMap) : location.Data;
+            var data = location.Path is { } path ? OpenFile(path, location.CanMap) : new MemoryFontData(location.Data);
             var index = FontFile.FindFace(data, location.PostScriptName, location.FamilyName.Length > 0 ? location.FamilyName : null);
             var key = new FaceKey(location.Path, location.Path is null ? location.Data : default, index);
             if (!_faces.TryGetValue(key, out face))
@@ -158,11 +158,15 @@ public sealed class FontLibrary
         return face;
     }
 
-    private ReadOnlyMemory<byte> ReadFile(string path, bool map)
+    /// <summary>
+    /// The file at <paramref name="path"/>, opened once: mapped, or read a range at a time, so that the faces loaded
+    /// from it share what was read and hold only their own tables (a CJK collection is several times one face).
+    /// </summary>
+    private FontData OpenFile(string path, bool map)
     {
         if (!_files.TryGetValue(path, out var data))
         {
-            data = FontFile.Read(path, map);
+            data = FontFile.Open(path, map);
             _files[path] = data;
         }
         return data;

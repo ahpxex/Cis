@@ -112,6 +112,160 @@ public class LoadingTests
     }
 
     [Fact]
+    public void A_face_read_from_a_file_reads_only_its_tables_and_the_others_names()
+    {
+        var path = TempCopy(File.ReadAllBytes(s_collection));
+        try
+        {
+            var whole = File.ReadAllBytes(path);
+            foreach (var name in new[] { "SourceSans3-Regular", "NotoSans-Bold", "NotoSansCJKsc-Thin" })
+            {
+                var file = new FileFontData(path);
+                var read = FontFile.LoadFace(file, name, null);
+                var expected = FontFile.LoadFace(whole, name);
+                AssertSameTables(expected, read);
+
+                // At least the face's own tables and directory; at most those and, for finding it, every face's directory,
+                // names and instances (with the headers read before the records): never another face's other tables.
+                var header = 12 + (4 * 3);
+                long own = header, most = header + 12;
+                for (var face = 0; face < 3; face++)
+                {
+                    var directory = FontFace.ReadTableDirectory(new MemoryFontData(whole), FaceOffset(whole, face));
+                    var records = 12 + (16L * directory.Count);
+                    most += 12 + records;
+                    if (face == read.Index) own += records;
+                    foreach (var (tag, (_, length)) in directory)
+                    {
+                        if (face == read.Index) own += length;
+                        if (face == read.Index || tag == Tags.Make("name") || tag == Tags.Make("fvar")) most += length;
+                    }
+                }
+                Assert.InRange(file.BytesRead, own, most);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Faces_of_a_file_that_share_tables_read_them_once_and_share_their_bytes()
+    {
+        // A collection of two faces whose directories point at the same tables, as CJK collections share outlines.
+        var font = File.ReadAllBytes(System.IO.Path.Combine(SyntheticTests.Directory, "composites.ttf"));
+        var path = TempCopy(SharingCollection(font));
+        try
+        {
+            var file = new FileFontData(path);
+            var first = FontFile.LoadFace(file, 0);
+            var once = file.BytesRead;
+            var second = FontFile.LoadFace(file, 1);
+            Assert.Equal(1, second.Index);
+            // The second face reads only its own directory: the header, then the records.
+            var directoryLength = 12 + (16 * BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4)));
+            Assert.Equal(once + 12 + directoryLength, file.BytesRead);
+            foreach (var tag in first.TableTags)
+            {
+                Assert.True(first.Table(Tags.ToString(tag)).Span == second.Table(Tags.ToString(tag)).Span, $"The {Tags.ToString(tag)} table was read twice.");
+            }
+            AssertSameTables(FontFile.LoadFace(new MemoryFontData(File.ReadAllBytes(path)), 0), first);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_file_read_a_range_at_a_time_fails_as_one_read_whole_does()
+    {
+        var whole = File.ReadAllBytes(s_collection);
+        // A table running past the end of the file, a directory cut short, and a file too short to be a font.
+        var pastEnd = (byte[])whole.Clone();
+        BinaryPrimitives.WriteUInt32BigEndian(pastEnd.AsSpan(TableRecord(pastEnd, 1, "glyf") + 12), (uint)whole.Length);
+        foreach (var data in new[] { pastEnd, whole[..(FaceOffset(whole, 2) + 20)], whole[..11], Array.Empty<byte>() })
+        {
+            var path = TempCopy(data);
+            try
+            {
+                foreach (var name in new[] { "NotoSans-Bold", "NotoSansCJKsc-Bold", "SourceSans3-Regular" }) AssertSameOutcome(data, path, name, null);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+        var missing = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-missing-{Guid.NewGuid():N}.ttf");
+        Assert.Throws<FileNotFoundException>(() => FontFile.LoadFace(missing, "Any"));
+    }
+
+    /// <summary>
+    /// Checks a face loads from the file at <paramref name="path"/>, read a range at a time, as from its bytes in
+    /// memory: the same face with the same tables, or the same error.
+    /// </summary>
+    internal static void AssertSameOutcome(byte[] data, string path, string postScriptName, string? familyName)
+    {
+        FontFace? expected = null;
+        string? expectedError = null;
+        try
+        {
+            expected = FontFile.LoadFace(data, postScriptName, familyName);
+        }
+        catch (InvalidFontException e)
+        {
+            expectedError = e.Message;
+        }
+        if (expected is null)
+        {
+            Assert.Equal(expectedError, Assert.Throws<InvalidFontException>(() => FontFile.LoadFace(path, postScriptName, familyName)).Message);
+            return;
+        }
+        AssertSameTables(expected, FontFile.LoadFace(path, postScriptName, familyName));
+    }
+
+    /// <summary>A collection of two faces, each <paramref name="font"/>'s directory, both pointing at its one copy of the tables.</summary>
+    private static byte[] SharingCollection(byte[] font)
+    {
+        const int Header = 12 + 8;
+        var count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        var directoryLength = 12 + (16 * count);
+        var data = new byte[Header + font.Length + directoryLength];
+        "ttcf"u8.CopyTo(data);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(4), 0x00010000);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(8), 2);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(12), Header);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(16), (uint)(Header + font.Length));
+        font.CopyTo(data, Header);
+        for (var i = 0; i < count; i++)
+        {
+            var record = Header + 12 + (16 * i);
+            BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(record + 8), BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(record + 8)) + Header);
+        }
+        data.AsSpan(Header, directoryLength).CopyTo(data.AsSpan(Header + font.Length));
+        return data;
+    }
+
+    /// <summary>Checks two loads of a face read the same face: the same tables, byte for byte.</summary>
+    internal static void AssertSameTables(FontFace expected, FontFace actual)
+    {
+        Assert.Equal(expected.Index, actual.Index);
+        Assert.Equal(expected.TableTags.Order(), actual.TableTags.Order());
+        foreach (var tag in expected.TableTags)
+        {
+            Assert.True(expected.Table(Tags.ToString(tag)).Span.SequenceEqual(actual.Table(Tags.ToString(tag)).Span), $"The {Tags.ToString(tag)} tables differ.");
+        }
+    }
+
+    private static string TempCopy(byte[] data)
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-font-{Guid.NewGuid():N}.bin");
+        File.WriteAllBytes(path, data);
+        return path;
+    }
+
+    [Fact]
     public void Files_too_short_to_map_are_not_fonts_and_missing_ones_are_missing()
     {
         var path = System.IO.Path.GetTempFileName();
