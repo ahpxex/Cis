@@ -238,7 +238,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         using (AutoreleasePool.Push())
         {
             var used = Msg.SendBool(view.Window, Sel.Get("performKeyEquivalent:"), CommandC());
-            Check(!used && _keys is [{ Key: Key.C, Modifiers: KeyModifiers.Meta }], $"the handler had Command+C once as a key equivalent and left it: {string.Join(", ", _keys)}");
+            Check(!used && _keys is [{ PhysicalKey: Key.C, Modifiers: KeyModifiers.Meta }], $"the handler had Command+C once as a key equivalent and left it: {string.Join(", ", _keys)}");
             Check(editable.Commands.Count == 0, $"a key equivalent is not a command by itself: {string.Join(", ", editable.Commands)}");
             var copy = MenuItems(Msg.Send(App, Sel.Get("mainMenu")))
                 .Where(item => NSString.ToManaged(Msg.Send(item, Sel.Get("keyEquivalent"))) == "c" &&
@@ -255,7 +255,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         if (Msg.SendBool(App, Sel.Get("isActive")))
         {
             using (AutoreleasePool.Push()) Msg.SendVoid(App, Sel.Get("sendEvent:"), CommandC());
-            Check(_keys is [{ Key: Key.C, Modifiers: KeyModifiers.Meta }], $"through the application, the handler had Command+C once: {string.Join(", ", _keys)}");
+            Check(_keys is [{ PhysicalKey: Key.C, Modifiers: KeyModifiers.Meta }], $"through the application, the handler had Command+C once: {string.Join(", ", _keys)}");
             Check(editable.Commands is [{ Kind: TextCommandKind.Copy }], $"through the application, the Edit menu's Copy reached the editable: {string.Join(", ", editable.Commands)}");
         }
         else
