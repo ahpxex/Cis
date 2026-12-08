@@ -182,7 +182,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - 圆角裁剪下的透明面板：7 毫秒 → 4.7 毫秒。
   - `SoftwareSurface` 每帧复制整张图进 CGImage，实测 1800×1240 只要 0.18 毫秒，保持原样。
 - 基准：Gallery 整窗、上面四个渲染场景和一万项列表的帧时间都有预算测试，CI 的测试步骤用 Release 构建，都会跑。
-- NativeAOT：本机（2026-12-08 换的新机器）的 .NET SDK 是 Homebrew 的 `dotnet@10`，它从源码构建（运行时包里有 `nonportable.txt`），NativeAOT 链接时要 Homebrew 的 OpenSSL 和 brotli，链接器找不到 `libssl` 而失败；就算链接上，可执行文件也会依赖 `/opt/homebrew` 下的库，过不了只链接系统库的检查。CI 用微软官方的 SDK，不受影响；本机要发布就得装官方 SDK。
+- NativeAOT：本机（2026-12-08 换的新机器）默认的 .NET SDK 是 Homebrew 的 `dotnet@10`，它从源码构建（运行时包里有 `nonportable.txt`），NativeAOT 链接时要 Homebrew 的 OpenSSL 和 brotli，链接器找不到 `libssl` 而失败；就算链接上，可执行文件也会依赖 `/opt/homebrew` 下的库。现在另装了微软官方的 SDK 10.0.404（`~/.dotnet`，用官方的 `dotnet-install.sh` 装的），本机发布时用它：`DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH dotnet publish samples/Cis.Gallery -c Release -r osx-arm64`。这样发布出的 Gallery 只链接系统库，冒烟运行在 Metal 和 CPU 渲染器下都以 0 通过。
 - NativeAOT：Gallery 发布为 4 MB 的单个可执行文件，ILC 没有裁剪或 AOT 警告，只链接 /usr/lib 和 /System/Library 下的库。CI 发布后检查链接并做冒烟运行，这两步还没在 CI 上跑过。本机在解锁的屏幕上，JIT 和 NativeAOT 两种 Gallery 的冒烟运行在 Metal 和 CPU 渲染器下都以 0 通过。
 - 压力测试和长时间运行测试：
   - 控件树模糊测试（`FuzzTests`）：按种子随机地建控件树，增删、移动、销毁持有焦点、指针捕获、悬停或组合文本的元素，送指针、滚动、按键和文本输入，改 signal、主题、大小、缩放、焦点和可见性，换内容、关窗口（也在点击处理里关）；每帧检查 damage、Scene 寿命和无障碍通知，结束后检查删掉的元素都被回收、signal 没有剩下的观察者。找到并修掉的问题：裁剪边缘外一个像素内的墨迹没算进 damage、点击处理器删掉指针下的元素或关掉窗口后悬停还指着旧元素（关掉的窗口因此留住按钮）、关掉和隐藏的窗口留住元素等。本机 3000 个种子全部通过。
