@@ -39,12 +39,16 @@ public partial class TextBox
         NotifyAccessibilityChanged(AccessibilityChanges.Selection);
     }
 
-    /// <summary>Ends a composition the app interrupts, keeping its text; returns what to tell the platform.</summary>
+    /// <summary>
+    /// Ends a composition the app interrupts, keeping its text; returns what to tell text input. The caret moves to the
+    /// composition's end, which assistive technology hears of here: not every caller goes on to change the selection.
+    /// </summary>
     private TextInputChanges EndComposition()
     {
         if (_buffer.Composition is null) return TextInputChanges.None;
         _buffer.FinishComposition();
         InvalidateVisual();
+        NotifyAccessibilityChanged(AccessibilityChanges.Selection);
         return TextInputChanges.CompositionEnded | TextInputChanges.Selection;
     }
 

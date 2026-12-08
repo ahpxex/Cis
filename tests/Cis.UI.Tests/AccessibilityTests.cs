@@ -278,6 +278,45 @@ public class AccessibilityTests
     }
 
     [Fact]
+    public void A_composition_the_app_ends_tells_the_caret_it_leaves_at_its_end()
+    {
+        // Each way the app ends a composition without the selection otherwise changing: the caret, inside the
+        // composition, moves to its end, and the harness checks every frame that assistive technology heard of it.
+        var box = new TextBox("ab");
+        var other = new Button(new Label("Other"));
+        var ui = new UIHarness(new StackPanel { box, other }, new Size(300, 100));
+        using var _ = ui;
+        ui.Frames();
+        var text = Children(ui.View.Accessibility!).First().Text!;
+
+        Compose();
+        other.Focus();
+        ui.Frames();
+        Assert.Equal(TextRange.Caret(4), text.Selection);
+
+        Compose();
+        box.IsReadOnly = true;
+        ui.Frames();
+        Assert.Equal(TextRange.Caret(6), text.Selection);
+        box.IsReadOnly = false;
+
+        // Deleting forward at the end of the text, where the composition ends, deletes nothing.
+        box.Selection = TextRange.Caret(box.Text.Length);
+        Compose();
+        ui.Press(Key.Delete);
+        ui.Frames();
+        Assert.Equal(TextRange.Caret(8), text.Selection);
+
+        void Compose()
+        {
+            box.Focus();
+            ui.View.SendComposition("xy", TextRange.Caret(0));
+            ui.Frames();
+            Assert.Equal(box.Selection.Start, text.Selection.Start);
+        }
+    }
+
+    [Fact]
     public void The_node_at_a_point_is_the_deepest_one_there_within_what_clips_it()
     {
         var button = new Button(new Label("Inside")).Align(Alignment.Start, Alignment.Start);
