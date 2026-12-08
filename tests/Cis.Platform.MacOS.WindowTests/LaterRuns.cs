@@ -52,6 +52,19 @@ internal sealed class LaterRuns
             Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, 0, "", window));
         }), (app, thrown) => CheckFailure(app, thrown, reported, "failure", ["told", "closed"]));
 
+        // As when a render thread fails: from another thread, while the UI thread is draining posted work.
+        var elsewhere = new InvalidOperationException("elsewhere");
+        Run("a failure on another thread", app =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                app.Calls.Add("failure");
+                Task.Run(() => MacPlatform.ReportFailure(elsewhere)).Wait();
+            });
+            // Queued before the failure, in the same drain: it must not run either.
+            Dispatcher.UIThread.Post(() => app.Calls.Add("posted before the failure, run after it"));
+        }, (app, thrown) => CheckFailure(app, thrown, elsewhere, "failure", ["told", "closed"]));
+
         Run("a posted callback that throws", app => Dispatcher.UIThread.Post(() =>
         {
             Dispatcher.UIThread.Post(() => app.Calls.Add("posted after the failure"));

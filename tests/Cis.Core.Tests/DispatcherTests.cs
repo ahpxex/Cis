@@ -40,4 +40,40 @@ public class DispatcherTests
         d.RunPending();
         Assert.True(ranAfter);
     }
+
+    [Fact]
+    public void Shutting_down_stops_a_drain_after_the_callback_running_now()
+    {
+        var d = new Dispatcher(() => { });
+        var ran = new List<string>();
+        d.Post(() =>
+        {
+            ran.Add("first");
+            // As a render thread does when the app fails, while the UI thread is busy with posted work.
+            var other = new Thread(d.Shutdown);
+            other.Start();
+            other.Join();
+        });
+        d.Post(() => ran.Add("second"));
+
+        Assert.Equal(1, d.RunPending());
+        Assert.True(d.HasShutDown);
+        Assert.Equal(["first"], ran);
+    }
+
+    [Fact]
+    public void Work_posted_after_shutting_down_wakes_the_loop_but_never_runs()
+    {
+        var wakes = 0;
+        var d = new Dispatcher(() => Interlocked.Increment(ref wakes));
+        d.Shutdown();
+        var ran = false;
+        d.Post(() => ran = true);
+
+        Assert.Equal(1, wakes);
+        Assert.Equal(0, d.RunPending());
+        Assert.False(ran);
+        // Nothing to come back for: the drain doesn't wake the loop again for what stays queued.
+        Assert.Equal(1, wakes);
+    }
 }

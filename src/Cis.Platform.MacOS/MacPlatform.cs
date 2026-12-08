@@ -131,6 +131,9 @@ public sealed class MacPlatform : IPlatform
         var first = platform is not null && Interlocked.CompareExchange(ref platform._failure, ExceptionDispatchInfo.Capture(exception), null) is null;
         Log(first ? "The application failed and stops" : "The application threw again as it stopped", exception);
         if (platform is null) return;
+        // Posted work stops at once, even in the middle of a drain on the UI thread while another thread fails; a post
+        // still wakes the loop, and RunPending then stops it.
+        platform._dispatcher?.Shutdown();
         if (platform._dispatcher?.CheckAccess() == true) platform.Stop();
         else platform._dispatcher?.Post(platform._stop);
     }
@@ -216,8 +219,8 @@ public sealed class MacPlatform : IPlatform
 
     private void RunPending()
     {
-        // Once the application failed, posted work no longer runs: only the loop stops (which ReportFailure posts from
-        // other threads).
+        // Once the application failed, posted work no longer runs (the dispatcher is shut down): only the loop stops,
+        // which is what ReportFailure posts from other threads.
         if (Failed)
         {
             Stop();

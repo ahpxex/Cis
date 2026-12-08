@@ -14,6 +14,7 @@ public sealed class Dispatcher
     private readonly ConcurrentQueue<Action> _queue = new();
     private readonly Action _wakeUp;
     private int _wakePending;
+    private volatile bool _shutDown;
 
     public Dispatcher(Action wakeUp)
     {
@@ -56,6 +57,19 @@ public sealed class Dispatcher
             throw new InvalidOperationException("This operation must run on the UI thread. Use Dispatcher.Post to marshal it.");
     }
 
+    /// <summary>
+    /// Whether <see cref="Shutdown"/> was called: posted work no longer runs.
+    /// </summary>
+    public bool HasShutDown => _shutDown;
+
+    /// <summary>
+    /// Stops running posted work, for good: a <see cref="RunPending"/> in progress stops after the callback running
+    /// now, and later ones run nothing, so what is queued, or posted from now on, never runs (a post still wakes the
+    /// event loop). The platform calls it when the application failed, from the moment it did (see
+    /// <c>IApplication.OnUnhandledException</c>). Callable from any thread.
+    /// </summary>
+    public void Shutdown() => _shutDown = true;
+
     /// <summary>Queues <paramref name="action"/> to run on the dispatcher thread.</summary>
     public void Post(Action action)
     {
@@ -94,7 +108,10 @@ public sealed class Dispatcher
     /// <summary>Runs <paramref name="action"/> every <paramref name="interval"/> on the dispatcher thread until disposed.</summary>
     public IDisposable StartTimer(TimeSpan interval, Action action) => new DispatcherTimer(this, interval, interval, action);
 
-    /// <summary>Drains the queue. Called by the platform event loop on the dispatcher thread.</summary>
+    /// <summary>
+    /// Drains the queue, up to what was queued when it started; nothing once <see cref="Shutdown"/> was called. Called
+    /// by the platform event loop on the dispatcher thread.
+    /// </summary>
     /// <returns>The number of callbacks executed.</returns>
     public int RunPending()
     {
@@ -103,7 +120,7 @@ public sealed class Dispatcher
         var count = 0;
         // Bound the drain to what is queued now so callbacks that re-post cannot starve the event loop.
         var budget = _queue.Count;
-        while (count < budget && _queue.TryDequeue(out var action))
+        while (count < budget && !_shutDown && _queue.TryDequeue(out var action))
         {
             count++;
             try
@@ -117,7 +134,7 @@ public sealed class Dispatcher
                 if (!args.Handled) throw;
             }
         }
-        if (!_queue.IsEmpty && Interlocked.Exchange(ref _wakePending, 1) == 0) _wakeUp();
+        if (!_shutDown && !_queue.IsEmpty && Interlocked.Exchange(ref _wakePending, 1) == 0) _wakeUp();
         return count;
     }
 
