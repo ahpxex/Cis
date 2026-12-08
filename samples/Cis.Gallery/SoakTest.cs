@@ -25,7 +25,8 @@ namespace Cis.Gallery;
 /// <para>
 /// The cycles are counted in frames, not time: a hidden window produces none, so a run covered for a while still ends
 /// with all its cycles (and fails with 4 if hidden for long, as every run). Exit code 5: the list made no rows, or more
-/// than fit in the window. The run's windows stay above other apps' (<see cref="Window.IsTopmost"/>), so a machine in use
+/// than fit in the window. Exit code 7: a second window closed without having shown a frame, so it exercised nothing
+/// of rendering. The run's windows stay above other apps' (<see cref="Window.IsTopmost"/>), so a machine in use
 /// doesn't hide them.
 /// </para>
 /// </remarks>
@@ -83,6 +84,7 @@ public sealed class SoakTest : GalleryRun
     private long _cycleStart = Stopwatch.GetTimestamp();
     private Window? _second;
     private int _secondWindows;
+    private int _unseenSecondWindows;
     private int _maxRows;
 
     /// <param name="cycles">The cycles to run, at least <see cref="MinCycles"/>.</param>
@@ -123,7 +125,7 @@ public sealed class SoakTest : GalleryRun
         if (phase % ThemeEvery == 0) window.Theme = window.Theme == Theme.Dark ? Theme.Light : Theme.Dark;
         if (phase % NameEvery == 0) page.Name.Value = s_names[phase / NameEvery % s_names.Length];
         if (phase % SecondWindowEvery == SecondWindowOpens) OpenSecondWindow();
-        if (phase % SecondWindowEvery == SecondWindowCloses) CloseSecondWindow();
+        if (phase % SecondWindowEvery == SecondWindowCloses) CloseSecondWindow(countUnseen: true);
 
         if (phase == 0) TakeSample(window);
     }
@@ -148,9 +150,12 @@ public sealed class SoakTest : GalleryRun
         _secondWindows++;
     }
 
-    private void CloseSecondWindow()
+    /// <param name="countUnseen">Whether a window that never showed a frame counts against the run (it had its time open).</param>
+    private void CloseSecondWindow(bool countUnseen)
     {
-        _second?.Close();
+        if (_second is null) return;
+        if (countUnseen && _second.View is { Statistics.Presented: 0 }) _unseenSecondWindows++;
+        _second.Close();
         _second = null;
     }
 
@@ -169,14 +174,19 @@ public sealed class SoakTest : GalleryRun
 
     protected override int Check(Window window, GalleryPage page, ViewStatistics stats)
     {
-        CloseSecondWindow();
-        Print($"{Cycles} cycles in {Stopwatch.GetElapsedTime(_start).TotalMinutes:F1} min; {_secondWindows} second windows opened and closed; " +
-            $"at most {_maxRows} rows made");
+        CloseSecondWindow(countUnseen: false);
+        Print($"{Cycles} cycles in {Stopwatch.GetElapsedTime(_start).TotalMinutes:F1} min; {_secondWindows} second windows opened and closed " +
+            $"({_unseenSecondWindows} never showed a frame); at most {_maxRows} rows made");
         var exitCode = 0;
         if (_maxRows is 0 or > MaxRows)
         {
             PrintError($"the list made {_maxRows} rows at most.");
             exitCode = 5;
+        }
+        if (_unseenSecondWindows > 0)
+        {
+            PrintError($"{_unseenSecondWindows} second windows closed without showing a frame.");
+            exitCode = 7;
         }
         foreach (var measure in s_measures)
         {
