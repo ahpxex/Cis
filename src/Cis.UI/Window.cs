@@ -275,8 +275,10 @@ public partial class Window : IViewHandler
         var content = _content;
         Content = null;
         content?.Dispose();
-        for (var i = 0; i < _drawnBeforeCount; i++) _drawnBefore[i] = null!;
-        _drawnBeforeCount = 0;
+        // The elements the last frame drew are kept to compare with the next one, which never comes.
+        Array.Clear(_drawn, 0, _drawnCount);
+        Array.Clear(_drawnBefore, 0, _drawnBeforeCount);
+        _drawnCount = _drawnBeforeCount = 0;
         Closed?.Invoke();
     }
 

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Cis.UI.Tests;
 
 /// <summary>A window's life: shown and hidden, asked to close, closed; and the frames it asks for.</summary>
@@ -43,6 +45,32 @@ public class WindowTests
         Assert.True(box.IsDisposed);
         Assert.Null(ui.Window.Content);
         Assert.Equal(1, closed);
+    }
+
+    /// <summary>
+    /// A window keeps the elements its last frame drew, to compare with the next frame; once it closes there is no next
+    /// frame, so it lets them go: a closed window that is still referenced keeps none of its content alive.
+    /// </summary>
+    [Fact]
+    public void A_closed_window_keeps_nothing_its_last_frame_drew_alive()
+    {
+        using var ui = new UIHarness();
+        var drawn = DrawAndClose(ui);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(drawn.TryGetTarget(out _), "The closed window keeps its content alive");
+        GC.KeepAlive(ui.Window);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> DrawAndClose(UIHarness ui)
+    {
+        var box = new TestBox(10, 10, Colors.Red);
+        ui.Window.Content = new Box(box);
+        ui.Frames();
+        ui.Window.Close();
+        return new WeakReference<Element>(box);
     }
 
     [Fact]
