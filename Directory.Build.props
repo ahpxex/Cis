@@ -24,7 +24,7 @@
     <Copyright>Copyright (c) Cis contributors</Copyright>
 
     <!-- Packaging. Only projects that opt in with IsPackable=true produce NuGet packages. -->
-    <Version>0.0.1-preview.2</Version>
+    <Version>0.1.0-preview.1</Version>
     <IsPackable>false</IsPackable>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/ahpxex/Cis</PackageProjectUrl>
