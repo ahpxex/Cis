@@ -64,6 +64,7 @@ internal sealed class TextShaper
 
         var buffer = _buffer;
         buffer.Clear();
+        buffer.FitTo(length);
         buffer.Script = script;
         buffer.Direction = direction;
         buffer.BeginningOfText = beginningOfText;

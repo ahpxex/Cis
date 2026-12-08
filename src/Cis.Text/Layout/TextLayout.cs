@@ -336,13 +336,24 @@ public sealed partial class TextLayout
         var context = Context;
         var text = _text.AsSpan();
         var n = text.Length;
-        Grow(ref _classes, n);
-        Grow(ref _trail, n);
-        Grow(ref _levels, n);
-        Grow(ref _breaks, n + 1);
-        Grow(ref _unitItems, n);
-        Grow(ref _advances, n);
-        Grow(ref _flags, n);
+        // Sized for this text; buffers a much longer text left (see TextBuffers) are given up. The glyphs, items,
+        // lines and runs number at most about one per unit.
+        TextBuffers.Fit(ref _classes, n);
+        TextBuffers.Fit(ref _trail, n);
+        TextBuffers.Fit(ref _levels, n);
+        TextBuffers.Fit(ref _breaks, n + 1);
+        TextBuffers.Fit(ref _unitItems, n);
+        TextBuffers.Fit(ref _advances, n);
+        TextBuffers.Fit(ref _flags, n);
+        TextBuffers.Trim(ref _paragraphs, n);
+        TextBuffers.Trim(ref _items, n);
+        TextBuffers.Trim(ref _shapedGlyphs, n);
+        TextBuffers.Trim(ref _work, n);
+        TextBuffers.Trim(ref _lines, n);
+        TextBuffers.Trim(ref _runs, n);
+        TextBuffers.Trim(ref _glyphs, n);
+        TextBuffers.Trim(ref _glyphAdvances, n);
+        TextBuffers.Trim(ref _glyphClusters, n);
         context.GrowUnits(n);
         _advances.AsSpan(0, n).Clear();
         _flags.AsSpan(0, n).Clear();
@@ -1024,17 +1035,17 @@ public sealed partial class TextLayout
 
         public void GrowUnits(int length)
         {
-            Grow(ref UnitKinds, length);
-            Grow(ref UnitFaces, length);
-            Grow(ref UnitStyles, length);
+            TextBuffers.Fit(ref UnitKinds, length);
+            TextBuffers.Fit(ref UnitFaces, length);
+            TextBuffers.Fit(ref UnitStyles, length);
         }
 
         public void GrowLine(int length)
         {
-            Grow(ref LineLevels, length);
-            Grow(ref LogicalRuns, length);
-            Grow(ref RunLevels, length);
-            Grow(ref Order, length);
+            TextBuffers.Fit(ref LineLevels, length);
+            TextBuffers.Fit(ref LogicalRuns, length);
+            TextBuffers.Fit(ref RunLevels, length);
+            TextBuffers.Fit(ref Order, length);
         }
     }
 }

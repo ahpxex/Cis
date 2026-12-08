@@ -200,9 +200,9 @@ internal sealed class BidiParagraph
     private void Classify(ReadOnlySpan<char> text)
     {
         var n = text.Length;
-        if (_original.Length < n)
+        if (_original.Length < n || TextBuffers.Oversized<int>(_original.Length, n))
         {
-            var capacity = Math.Max(n, _original.Length * 2);
+            var capacity = _original.Length < n ? Math.Max(n, _original.Length * 2) : n;
             _original = new BidiClass[capacity];
             _types = new BidiClass[capacity];
             _trail = new bool[capacity];

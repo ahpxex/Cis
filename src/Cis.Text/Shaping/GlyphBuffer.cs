@@ -922,6 +922,19 @@ internal sealed class GlyphBuffer
         Length = length;
     }
 
+    /// <summary>
+    /// Gives up arrays a much longer text grew (see <see cref="TextBuffers"/>) before <paramref name="length"/> units of
+    /// text are added, keeping them at least as long as they start.
+    /// </summary>
+    public void FitTo(int length)
+    {
+        if (!TextBuffers.Oversized<GlyphInfo>(_info.Length, length)) return;
+        var capacity = Math.Max(64, length + (length >> 1) + 32);
+        _info = new GlyphInfo[capacity];
+        _outInfo = new GlyphInfo[capacity];
+        _pos = new GlyphPosition[capacity];
+    }
+
     /// <summary>Grows all three arrays to hold <paramref name="size"/> glyphs, within <see cref="MaxLength"/>.</summary>
     /// <remarks>
     /// The limit holds whether or not the arrays must grow. HarfBuzz checks it only when growing, so a buffer that an
