@@ -51,6 +51,12 @@ public sealed record Theme
     /// <summary>A scroll bar's thumb.</summary>
     public Color ScrollThumb { get; init; }
 
+    /// <summary>Behind selected text in the editable with focus; the text is drawn over it unchanged.</summary>
+    public Color Selection { get; init; }
+
+    /// <summary>Behind selected text in an editable without focus, which keeps its selection.</summary>
+    public Color InactiveSelection { get; init; }
+
     /// <summary>The families and style of text, unless a control is given its own.</summary>
     public FontDescription Font { get; init; } = FontDescription.Default;
 
@@ -92,6 +98,8 @@ public sealed record Theme
         ControlFillDisabled = Color.FromRgb(240, 241, 244),
         FocusRing = Color.FromRgba(46, 104, 224, 140),
         ScrollThumb = Color.FromRgba(28, 31, 38, 90),
+        Selection = Color.FromRgba(46, 104, 224, 70),
+        InactiveSelection = Color.FromRgba(28, 31, 38, 30),
     };
 
     /// <summary>A dark theme.</summary>
@@ -111,5 +119,7 @@ public sealed record Theme
         ControlFillDisabled = Color.FromRgb(38, 41, 48),
         FocusRing = Color.FromRgba(92, 140, 245, 160),
         ScrollThumb = Color.FromRgba(232, 234, 240, 90),
+        Selection = Color.FromRgba(92, 140, 245, 95),
+        InactiveSelection = Color.FromRgba(232, 234, 240, 40),
     };
 }
