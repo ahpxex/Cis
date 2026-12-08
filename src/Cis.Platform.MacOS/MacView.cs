@@ -118,6 +118,49 @@ internal sealed class MacView : IPlatformView
         UpdateDisplayLink();
     }
 
+    // The timer of the frame asked for at a time, retained until it fires or is replaced, and that time.
+    private nint _frameTimer;
+    private TimeSpan _frameDueAt;
+
+    public void RequestFrameAt(TimeSpan time)
+    {
+        if (_closed) return;
+        var now = TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime());
+        // Due by the next refresh: that refresh's frame is the one.
+        if (time <= now + _refreshInterval)
+        {
+            RequestFrame();
+            return;
+        }
+        if (_frameTimer != 0 && _frameDueAt <= time) return;
+        CancelFrameTimer();
+        using var pool = AutoreleasePool.Push();
+        // In the common modes, so it fires during live resize and modal loops too. The timer retains the view.
+        var timer = Msg.Send(ObjCRuntime.GetClass("NSTimer"), Sel.Get("timerWithTimeInterval:target:selector:userInfo:repeats:"),
+            (time - now).TotalSeconds, _view, Sel.Get("cisFrameTimerFired:"), 0, false);
+        _frameTimer = Msg.Send(timer, Sel.Get("retain"));
+        _frameDueAt = time;
+        Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSRunLoop"), Sel.Get("mainRunLoop")), Sel.Get("addTimer:forMode:"), timer,
+            Frameworks.ReadPointerConstant(Frameworks.FoundationHandle, "NSRunLoopCommonModes"));
+    }
+
+    /// <summary>The timer of <see cref="RequestFrameAt"/> fired: the time has come.</summary>
+    internal void OnFrameTimer()
+    {
+        if (_frameTimer == 0) return;
+        Msg.SendVoid(_frameTimer, Sel.Get("release"));
+        _frameTimer = 0;
+        RequestFrame();
+    }
+
+    private void CancelFrameTimer()
+    {
+        if (_frameTimer == 0) return;
+        Msg.SendVoid(_frameTimer, Sel.Get("invalidate"));
+        Msg.SendVoid(_frameTimer, Sel.Get("release"));
+        _frameTimer = 0;
+    }
+
     public bool TryResize(Size size)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
@@ -439,6 +482,9 @@ internal sealed class MacView : IPlatformView
         if (_closed) return;
         _closed = true;
         _ready = false;
+        // The timer retains the view too.
+        CancelFrameTimer();
+        TextInput = null;
         if (_displayLink != 0)
         {
             // The link retains its target (the view): invalidating breaks the cycle.

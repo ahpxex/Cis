@@ -62,7 +62,8 @@ internal static unsafe class CocoaClasses
             .AddMethod("windowDidChangeOcclusionState:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&OcclusionChanged, VoidObject)
             .AddMethod("windowDidBecomeKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&BecameKey, VoidObject)
             .AddMethod("windowDidResignKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ResignedKey, VoidObject)
-            .AddMethod("cisDisplayLinkFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayLinkFired, VoidObject);
+            .AddMethod("cisDisplayLinkFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayLinkFired, VoidObject)
+            .AddMethod("cisFrameTimerFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FrameTimerFired, VoidObject);
         return builder.Register();
     }
 
@@ -379,6 +380,19 @@ internal static unsafe class CocoaClasses
         try
         {
             ViewPeer(self)?.OnDisplayLink(link);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void FrameTimerFired(nint self, nint cmd, nint timer)
+    {
+        try
+        {
+            ViewPeer(self)?.OnFrameTimer();
         }
         catch (Exception ex)
         {

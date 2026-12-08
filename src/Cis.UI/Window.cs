@@ -208,6 +208,14 @@ public partial class Window : IViewHandler
         }
     }
 
+    /// <summary>
+    /// Asks for a frame at the first display refresh at or after <paramref name="time"/>, on the clock of
+    /// <see cref="FrameTiming.TargetTime"/>: for what changes at a known time (a caret blinking) without a frame every
+    /// refresh meanwhile. Only the earliest time is kept, and the frame it brings uses it up: ask again from
+    /// <see cref="Rendering"/> while it is still needed.
+    /// </summary>
+    public void RequestFrameAt(TimeSpan time) => _view?.RequestFrameAt(time);
+
     /// <summary>Whether the user may close the window (the close button, a shortcut); raises <see cref="Closing"/>.</summary>
     protected virtual bool OnCloseRequested()
     {

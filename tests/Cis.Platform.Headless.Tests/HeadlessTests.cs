@@ -106,6 +106,36 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void A_frame_asked_for_at_a_time_comes_once_the_clock_reaches_it_and_the_earliest_time_wins()
+    {
+        var (platform, view, handler) = Open();
+        platform.RenderFrames();
+        view.RequestFrameAt(platform.Time + TimeSpan.FromMilliseconds(500));
+        view.RequestFrameAt(platform.Time + TimeSpan.FromMilliseconds(300));
+        view.RequestFrameAt(platform.Time + TimeSpan.FromMilliseconds(400));
+        Assert.Equal(platform.Time + TimeSpan.FromMilliseconds(300), view.FrameDueAt);
+        platform.AdvanceTime(TimeSpan.FromMilliseconds(200));
+        Assert.Equal(0, platform.RenderFrames());
+
+        // A frame for another reason meanwhile leaves the timed request standing.
+        view.RequestFrame();
+        Assert.Equal(1, platform.RenderFrames());
+        Assert.NotNull(view.FrameDueAt);
+
+        platform.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(1, platform.RenderFrames());
+        Assert.Equal(TimeSpan.FromMilliseconds(300), handler.Timings[^1].TargetTime);
+        // That frame used the request up; later times asked for were dropped with it.
+        Assert.Null(view.FrameDueAt);
+        platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        Assert.Equal(0, platform.RenderFrames());
+
+        view.RequestFrameAt(platform.Time + TimeSpan.FromSeconds(1));
+        view.Dispose();
+        Assert.Null(view.FrameDueAt);
+    }
+
+    [Fact]
     public void A_frame_requested_while_producing_one_follows_it()
     {
         var (platform, view, handler) = Open();

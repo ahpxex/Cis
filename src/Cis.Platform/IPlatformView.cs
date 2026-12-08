@@ -40,6 +40,14 @@ public interface IPlatformView : IDisposable
     void RequestFrame();
 
     /// <summary>
+    /// Asks for <see cref="IViewHandler.OnFrame"/> at the first display refresh at or after <paramref name="time"/>, on
+    /// the clock of <see cref="FrameTiming.TargetTime"/>: for what changes at a known time (a caret blinking, a delay
+    /// running out) without a frame every refresh meanwhile. Only the earliest time asked for is kept, and the frame
+    /// it brings uses it up: ask again from each frame while it is still needed.
+    /// </summary>
+    void RequestFrameAt(TimeSpan time);
+
+    /// <summary>
     /// Asks for a new size, in logical units: a desktop window's content size. The change arrives through
     /// <see cref="IViewHandler.OnMetricsChanged"/>, possibly adjusted (to the screen, a minimum size).
     /// </summary>

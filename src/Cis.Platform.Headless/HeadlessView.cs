@@ -79,6 +79,17 @@ public sealed class HeadlessView : IPlatformView
         if (!IsClosed) IsFrameRequested = true;
     }
 
+    /// <summary>The earliest time a frame was asked for with <see cref="RequestFrameAt"/>, until a frame uses it up.</summary>
+    public TimeSpan? FrameDueAt { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>The frame is produced by the first <see cref="HeadlessPlatform.RenderFrames"/> once the platform's clock reaches the time.</remarks>
+    public void RequestFrameAt(TimeSpan time)
+    {
+        if (IsClosed) return;
+        if (FrameDueAt is not { } due || time < due) FrameDueAt = time;
+    }
+
     /// <summary>
     /// Produces a frame if one was requested, the view is visible and the app is in the foreground: the handler fills a
     /// scene, which is rendered right away. The request is cleared first, so the handler can request the next frame
@@ -87,8 +98,10 @@ public sealed class HeadlessView : IPlatformView
     /// <returns>Whether a frame was produced.</returns>
     public bool RenderFrame()
     {
-        if (IsClosed || !IsFrameRequested || !IsVisible || _platform.IsSuspended) return false;
+        var due = FrameDueAt is { } at && at <= _platform.Time;
+        if (IsClosed || !(IsFrameRequested || due) || !IsVisible || _platform.IsSuspended) return false;
         IsFrameRequested = false;
+        if (due) FrameDueAt = null;
         var index = _nextScene;
         var scene = _scenes[index];
         _nextScene ^= 1;
@@ -368,6 +381,7 @@ public sealed class HeadlessView : IPlatformView
         if (IsClosed) return;
         IsClosed = true;
         IsFrameRequested = false;
+        FrameDueAt = null;
         TextInput = null;
         _platform.Remove(this);
         _renderer.Dispose();
