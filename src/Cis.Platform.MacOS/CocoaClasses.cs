@@ -7,7 +7,8 @@ namespace Cis.Platform.MacOS;
 /// The Objective-C classes the backend defines at runtime: the content view of every window (also its window
 /// delegate and display link target) and the application delegate. Their methods forward to the managed peer and
 /// never let an exception cross into AppKit: it goes to <see cref="MacPlatform.ReportFailure"/>, and
-/// <see cref="MacPlatform.Run"/> rethrows it.
+/// <see cref="MacPlatform.Run"/> rethrows it. Once the application failed, they find no peer (and do what they do
+/// without one), but for <c>windowWillClose:</c>, which closes the view and tells its handler.
 /// </summary>
 internal static unsafe class CocoaClasses
 {
@@ -113,7 +114,11 @@ internal static unsafe class CocoaClasses
             .Register();
     }
 
-    private static MacView? ViewPeer(nint self) => View.GetPeer<MacView>(self);
+    /// <summary>The view's peer, unless the application failed.</summary>
+    private static MacView? ViewPeer(nint self) => View.GetPeer<MacView>(self) is { Platform.Failed: false } peer ? peer : null;
+
+    /// <summary>The application delegate's peer, unless the application failed.</summary>
+    private static MacPlatform? PlatformPeer(nint self) => AppDelegate.GetPeer<MacPlatform>(self) is { Failed: false } peer ? peer : null;
 
     // ---- view ----------------------------------------------------------------------------------------------
 
@@ -615,7 +620,8 @@ internal static unsafe class CocoaClasses
     {
         try
         {
-            ViewPeer(self)?.OnWindowClosing();
+            // Even once the application failed: the view closes, and its handler hears of it.
+            View.GetPeer<MacView>(self)?.OnWindowClosing();
         }
         catch (Exception ex)
         {
@@ -695,7 +701,7 @@ internal static unsafe class CocoaClasses
     {
         try
         {
-            AppDelegate.GetPeer<MacPlatform>(self)?.OnLaunched();
+            PlatformPeer(self)?.OnLaunched();
         }
         catch (Exception ex)
         {
@@ -708,6 +714,7 @@ internal static unsafe class CocoaClasses
     {
         try
         {
+            // Failed or not: the platform decides (a failed one ends through Run).
             return AppDelegate.GetPeer<MacPlatform>(self)?.OnTerminationRequested() ?? NS.TerminateNow;
         }
         catch (Exception ex)
@@ -722,7 +729,7 @@ internal static unsafe class CocoaClasses
     {
         try
         {
-            AppDelegate.GetPeer<MacPlatform>(self)?.OnScreenNotification(cmd);
+            PlatformPeer(self)?.OnScreenNotification(cmd);
         }
         catch (Exception ex)
         {
@@ -735,7 +742,7 @@ internal static unsafe class CocoaClasses
     {
         try
         {
-            AppDelegate.GetPeer<MacPlatform>(self)?.Quit();
+            PlatformPeer(self)?.Quit();
         }
         catch (Exception ex)
         {

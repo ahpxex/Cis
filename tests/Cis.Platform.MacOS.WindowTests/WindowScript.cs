@@ -433,6 +433,11 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     {
     }
 
+    // Run rethrows the exception, and the host reports it (exit code 2).
+    public void OnUnhandledException(Exception exception)
+    {
+    }
+
     // ---- helpers -------------------------------------------------------------------------------------------
 
     private void Step(string name)

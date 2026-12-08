@@ -72,10 +72,17 @@ public sealed record HeadlessOptions
 /// input through <see cref="HeadlessView"/>, and moving the clock with <see cref="AdvanceTime"/>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// It honors the platform contract the same way a real backend does, so behavior verified here carries over: frames
 /// are produced only when requested and requests coalesce, metric changes request a frame, scenes are double-buffered,
 /// and nothing reaches a handler after its view closed. Everything runs on the calling thread, which plays the UI
 /// thread; rendering happens synchronously after <see cref="IViewHandler.OnFrame"/> returns.
+/// </para>
+/// <para>
+/// An exception a handler or the application throws comes out of the call that ran it (<see cref="RenderFrames"/>, an
+/// input method of a view, <see cref="Suspend"/>): the caller, being the event loop, is the one to hear of it, so
+/// <see cref="IApplication.OnUnhandledException"/> is never called.
+/// </para>
 /// </remarks>
 public sealed class HeadlessPlatform : IPlatform
 {

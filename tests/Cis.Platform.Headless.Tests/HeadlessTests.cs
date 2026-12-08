@@ -417,5 +417,6 @@ public class HeadlessTests
         public void OnSuspended() => Calls.Add("suspended");
         public void OnResumed() => Calls.Add("resumed");
         public void OnLowMemory() => Calls.Add("low memory");
+        public void OnUnhandledException(Exception exception) => Calls.Add("unhandled exception");
     }
 }

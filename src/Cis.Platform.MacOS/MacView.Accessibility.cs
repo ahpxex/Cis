@@ -45,7 +45,7 @@ internal sealed partial class MacView : IAccessibilityHost
 
     // ---- IAccessibilityHost ------------------------------------------------------------------------------------
 
-    bool IAccessibilityHost.IsOpen => !_closed;
+    bool IAccessibilityHost.IsOpen => !_closed && !_platform.Failed;
 
     IAccessibilityTree? IAccessibilityHost.Tree => _handler.Accessibility;
 

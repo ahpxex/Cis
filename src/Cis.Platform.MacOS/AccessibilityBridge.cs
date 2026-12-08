@@ -33,7 +33,9 @@ internal enum AccessibilityNotification
 /// </summary>
 internal interface IAccessibilityHost
 {
-    /// <summary>Whether the view is open; once it closes, every element answers with nothing.</summary>
+    /// <summary>
+    /// Whether the view is open and its application hasn't failed; once not, every element answers with nothing.
+    /// </summary>
     bool IsOpen { get; }
 
     /// <summary>The handler's tree, or null.</summary>

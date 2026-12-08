@@ -21,6 +21,34 @@ public interface IApplication
 
     /// <summary>The system is short of memory: release caches that can be rebuilt.</summary>
     void OnLowMemory();
+
+    /// <summary>
+    /// The app threw <paramref name="exception"/> into the platform (from a view's handler, a callback or timer posted to
+    /// the UI dispatcher, or a render thread), so it stops: whatever threw may have left the app's state half changed,
+    /// so nothing of the app runs on as if it hadn't.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// From the moment of the failure the platform calls nothing of the app but this and
+    /// <see cref="IViewHandler.OnClosed"/>, records the exception in the system log, and stops its event loop. Then it
+    /// calls this, once, on the UI thread, with the first exception if several were thrown, and closes the views still
+    /// open (each handler gets <see cref="IViewHandler.OnClosed"/>; a view whose <see cref="IViewHandler.OnClosed"/>
+    /// threw the first exception is closed already). The platform's entry point then rethrows the exception, with its
+    /// stack trace, once the views' render threads have stopped.
+    /// </para>
+    /// <para>
+    /// Save what can be saved here, or report the failure. The event loop has stopped: work posted to the UI dispatcher
+    /// (an <c>await</c> continuation among it) no longer runs. What this throws is recorded in the system log; the
+    /// failure stays the first exception.
+    /// </para>
+    /// <para>
+    /// A posted callback's exception can be handled before it gets here, with
+    /// <see cref="Cis.Threading.Dispatcher.UnhandledException"/>. Exceptions on the app's own threads never reach the
+    /// platform: they end the process as .NET ends it (see <see cref="AppDomain.UnhandledException"/>). A backend whose
+    /// caller runs the event loop itself (the headless one) never calls this: the exception reaches that caller.
+    /// </para>
+    /// </remarks>
+    void OnUnhandledException(Exception exception);
 }
 
 /// <summary>Services of the running platform backend.</summary>

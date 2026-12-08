@@ -4,8 +4,10 @@ namespace Cis.Platform.MacOS.Tests;
 
 /// <summary>
 /// The backend end to end, in a real window: <c>Cis.Platform.MacOS.WindowTests</c> runs <see cref="MacPlatform"/> on its
-/// own main thread (a test host cannot give it one), checks input, live resizing and closing from inside a handler, and
-/// exits with 0 when everything it checked held. Its output says what failed otherwise. A check it could not make here
+/// own main thread (a test host cannot give it one), checks input, live resizing and closing from inside a handler,
+/// then runs it again several times, as the app throwing into it from a posted callback, a timer, a click, a frame or a
+/// closing view (the platform tells the app once, calls nothing else of it but OnClosed, and Run rethrows that
+/// exception), and exits with 0 when everything it checked held. Its output says what failed otherwise. A check it could not make here
 /// (one that needs the application active, which macOS refuses while the user works in another) skips the test rather
 /// than passing it.
 /// </summary>

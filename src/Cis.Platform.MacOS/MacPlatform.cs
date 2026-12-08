@@ -13,8 +13,11 @@ namespace Cis.Platform.MacOS;
 /// render thread.
 /// </para>
 /// <para>
-/// Exceptions never cross into AppKit: one thrown by the application on the UI thread, or by a render thread, stops
-/// the event loop and is rethrown by <see cref="Run"/>.
+/// Exceptions never cross into AppKit. One thrown by the application into the platform (from a handler, a posted
+/// callback or timer, or a render thread) is a failure the app doesn't come back from: the platform records it in the
+/// system log, stops the event loop and from then on calls nothing of the app but <see cref="IViewHandler.OnClosed"/>;
+/// once the loop stopped it tells the application (<see cref="IApplication.OnUnhandledException"/>), closes the views
+/// and <see cref="Run"/> rethrows it.
 /// </para>
 /// <para>
 /// The <c>CIS_RENDERER</c> environment variable set to <c>software</c> forces the CPU renderer, for diagnosing
@@ -65,6 +68,10 @@ public sealed class MacPlatform : IPlatform
     /// When macOS itself ends the app (log out, restart), the views are asked and closed as for Quit, then the process
     /// exits without returning, as macOS expects; a view refusing to close cancels the logout.
     /// </remarks>
+    /// <exception cref="Exception">
+    /// The first exception the application threw into the platform, rethrown with its stack trace (see
+    /// <see cref="IApplication.OnUnhandledException"/>). Its render threads have stopped and its views are closed.
+    /// </exception>
     public static void Run(IApplication application)
     {
         ArgumentNullException.ThrowIfNull(application);
@@ -110,17 +117,62 @@ public sealed class MacPlatform : IPlatform
         return view;
     }
 
+    /// <summary>Whether the application failed: nothing of it but <see cref="IViewHandler.OnClosed"/> is called anymore.</summary>
+    internal bool Failed => Volatile.Read(ref _failure) is not null;
+
     /// <summary>
-    /// Records <paramref name="exception"/> (the first one wins) and stops the event loop, so <see cref="Run"/>
-    /// rethrows it. Callable from any thread.
+    /// Records <paramref name="exception"/>, which the application threw into the platform, in the system log and, if
+    /// it is the first, as the failure <see cref="Run"/> rethrows, and stops the event loop. Callable from any thread;
+    /// never throws, as it is what the platform's native entry points call when they catch one.
     /// </summary>
     internal static void ReportFailure(Exception exception)
     {
         var platform = s_current;
+        var first = platform is not null && Interlocked.CompareExchange(ref platform._failure, ExceptionDispatchInfo.Capture(exception), null) is null;
+        Log(first ? "The application failed and stops" : "The application threw again as it stopped", exception);
         if (platform is null) return;
-        Interlocked.CompareExchange(ref platform._failure, ExceptionDispatchInfo.Capture(exception), null);
         if (platform._dispatcher?.CheckAccess() == true) platform.Stop();
         else platform._dispatcher?.Post(platform._stop);
+    }
+
+    /// <summary>Writes <paramref name="exception"/> to the system log, as best it can: never throws.</summary>
+    private static void Log(string what, Exception exception)
+    {
+        string text;
+        try
+        {
+            text = exception.ToString();
+        }
+        catch (Exception)
+        {
+            // Its message or stack trace threw: the type is all there is.
+            text = exception.GetType().FullName ?? "an exception";
+        }
+        try
+        {
+            SystemLog.Write($"{what}: {text}");
+        }
+        catch (Exception)
+        {
+            // Out of memory, most likely: what failed is still rethrown by Run, or was already recorded.
+        }
+    }
+
+    /// <summary>
+    /// Tells the application of its failure, if it failed, after the event loop stopped. What it throws is logged; the
+    /// failure stays the one <see cref="Run"/> rethrows.
+    /// </summary>
+    private void TellFailure()
+    {
+        if (_failure is not { } failure) return;
+        try
+        {
+            _application.OnUnhandledException(failure.SourceException);
+        }
+        catch (Exception ex)
+        {
+            Log("The application threw from OnUnhandledException", ex);
+        }
     }
 
     private void RunEventLoop()
@@ -136,7 +188,7 @@ public sealed class MacPlatform : IPlatform
         using var source = new RunLoopSource(CoreFoundation.CFRunLoopGetMain(), RunPending, ReportFailure);
         _dispatcher = new Dispatcher(source.Signal);
         Dispatcher.InitializeUIThread(_dispatcher);
-        using var memory = new MemoryPressure(_application.OnLowMemory, ReportFailure);
+        using var memory = new MemoryPressure(OnLowMemory, ReportFailure);
         // The first run launches the application from applicationDidFinishLaunching:; AppKit doesn't send it again.
         if (s_finishedLaunching) _dispatcher.Post(OnLaunched);
         try
@@ -147,6 +199,9 @@ public sealed class MacPlatform : IPlatform
         finally
         {
             _stopping = true;
+            // Views still open here only if the application failed (Stop is called once the last view closed, and
+            // Quit closes them all first), and it is told before they close.
+            TellFailure();
             foreach (var view in _views.ToArray()) view.Dispose();
             // The event loop is over, so no AppKit callback is running: what is left can go now.
             ReleaseDeferred();
@@ -159,7 +214,22 @@ public sealed class MacPlatform : IPlatform
         }
     }
 
-    private void RunPending() => _dispatcher?.RunPending();
+    private void RunPending()
+    {
+        // Once the application failed, posted work no longer runs: only the loop stops (which ReportFailure posts from
+        // other threads).
+        if (Failed)
+        {
+            Stop();
+            return;
+        }
+        _dispatcher?.RunPending();
+    }
+
+    private void OnLowMemory()
+    {
+        if (!Failed) _application.OnLowMemory();
+    }
 
     // ---- screens -------------------------------------------------------------------------------------------
 
@@ -258,7 +328,10 @@ public sealed class MacPlatform : IPlatform
     /// <summary>applicationShouldTerminate: macOS (or something calling <c>terminate:</c>) wants the app to end.</summary>
     internal nint OnTerminationRequested()
     {
-        if (!CloseAllViews()) return NS.TerminateCancel;
+        // Failed, before the views close or as they do (an OnClosed that throws), the app ends through Run, which tells
+        // it and rethrows: ending the process here would lose both. The logout is cancelled, and can be tried again
+        // once the app is gone.
+        if (Failed || !CloseAllViews() || Failed) return NS.TerminateCancel;
         // The views are closed and their render threads stopped; AppKit now exits the process.
         Dispatcher.ResetUIThread();
         return NS.TerminateNow;

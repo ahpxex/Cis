@@ -172,5 +172,9 @@ public class ServiceTests
         public void OnLowMemory()
         {
         }
+
+        public void OnUnhandledException(Exception exception)
+        {
+        }
     }
 }

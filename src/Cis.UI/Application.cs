@@ -61,4 +61,9 @@ public class Application : IApplication
     public virtual void OnLowMemory()
     {
     }
+
+    /// <inheritdoc/>
+    public virtual void OnUnhandledException(Exception exception)
+    {
+    }
 }

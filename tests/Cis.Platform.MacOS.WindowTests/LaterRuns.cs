@@ -1,28 +1,150 @@
 using Cis.Graphics;
+using Cis.Interop.ObjC;
 using Cis.Threading;
 
 namespace Cis.Platform.MacOS.WindowTests;
 
 /// <summary>
 /// Runs of <see cref="MacPlatform.Run"/> after the script's, in the same process, as an app that runs more than once
-/// does: each launches an application with one view and checks what it was told. None waits for a frame, so they
-/// check the same whether or not the window can be seen.
+/// does: each launches an application with one view and checks what it was told. Most are failures: the app throws
+/// into the platform from somewhere, and the platform must tell it once, on the UI thread, call nothing else of it but
+/// <see cref="IViewHandler.OnClosed"/>, and rethrow that very exception from <see cref="MacPlatform.Run"/>. Only the
+/// failure in a frame waits for a frame, and isn't checked if none comes (the window can't be seen); the others check
+/// the same either way.
 /// </summary>
 internal sealed class LaterRuns
 {
-    /// <summary>The longest a run may take: each ends on its own within a few event loop passes.</summary>
+    /// <summary>The longest a run may take: each ends on its own within a few event loop passes, or a few seconds.</summary>
     private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(10);
 
+    /// <summary>How long the failure in a frame waits for one.</summary>
+    private static readonly TimeSpan s_frameWait = TimeSpan.FromSeconds(3);
+
+    private const nint LeftMouseDown = 1;
+    private const nint LeftMouseUp = 2;
+    private const nint FlagsChanged = 12;
+
     private readonly List<string> _failures = [];
+    private readonly List<string> _notChecked = [];
 
     public void RunAll()
     {
         Run("a later run", app => Dispatcher.UIThread.Post(() => app.View!.Dispose()), (app, thrown) =>
         {
             Check(thrown is null, $"the run returned: {thrown}");
-            Check(app.Count("launched") == 1, $"the application launched once: {app.Describe()}");
             Check(app.Calls[^1] == "closed", $"the view closed: {app.Describe()}");
+            Check(app.Told is null, "the application wasn't told of a failure");
         });
+
+        // The gate itself: a failure reported, then events and posted work that would reach the app if it were open.
+        var reported = new InvalidOperationException("reported");
+        Run("a failure, then events and posted work", app => Dispatcher.UIThread.Post(() =>
+        {
+            app.Calls.Add("failure");
+            MacPlatform.ReportFailure(reported);
+            Dispatcher.UIThread.Post(() => app.Calls.Add("posted after the failure"));
+            app.View!.RequestFrame();
+            var view = (MacView)app.View;
+            var window = Msg.Send(view.Window, Sel.Get("windowNumber"));
+            Send(view, SyntheticEvents.Mouse(LeftMouseDown, 60, 60, window));
+            Send(view, SyntheticEvents.Mouse(LeftMouseUp, 60, 60, window));
+            Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, NS.ModifierShift | NS.DeviceLeftShift, "", window));
+            Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, 0, "", window));
+        }), (app, thrown) => CheckFailure(app, thrown, reported, "failure", ["told", "closed"]));
+
+        Run("a posted callback that throws", app => Dispatcher.UIThread.Post(() =>
+        {
+            Dispatcher.UIThread.Post(() => app.Calls.Add("posted after the failure"));
+            Throw(app, "posted");
+        }), (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]));
+
+        Run("a timer that throws", app => Dispatcher.UIThread.PostDelayed(TimeSpan.FromMilliseconds(50), () => Throw(app, "timer")),
+            (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]));
+
+        Run("a handler that throws on a click", app =>
+        {
+            app.ThrowOnPointerDown = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                var view = (MacView)app.View!;
+                var window = Msg.Send(view.Window, Sel.Get("windowNumber"));
+                Send(view, SyntheticEvents.Mouse(LeftMouseDown, 60, 60, window));
+                // The failure was in the click: the release doesn't reach the handler.
+                Send(view, SyntheticEvents.Mouse(LeftMouseUp, 60, 60, window));
+            });
+        }, (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]));
+
+        Run("a handler that throws on closing", app =>
+        {
+            app.ThrowOnClosed = true;
+            Dispatcher.UIThread.Post(() => app.View!.Dispose());
+        }, (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told"]));
+
+        Run("macOS asking to end the app, and a handler that throws on closing", app =>
+        {
+            app.ThrowOnClosed = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                // As at log out: the delegate is asked, and the app must not end before Run tells it and rethrows.
+                var application = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
+                var reply = Msg.Send(Msg.Send(application, Sel.Get("delegate")), Sel.Get("applicationShouldTerminate:"), application);
+                Check(reply == NS.TerminateCancel, $"the app doesn't end at once (reply {reply})");
+            });
+        }, (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told"]));
+
+        var original = new InvalidOperationException("original");
+        Run("an application that throws when told of its failure", app =>
+        {
+            app.ThrowWhenTold = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                app.Calls.Add("failure");
+                throw original;
+            });
+        }, (app, thrown) => CheckFailure(app, thrown, original, "failure", ["told", "closed"]));
+
+        Run("a frame that throws", app =>
+        {
+            app.ThrowOnFrame = true;
+            Dispatcher.UIThread.PostDelayed(s_frameWait, () =>
+            {
+                if (app.Thrown is not null) return;
+                _notChecked.Add($"a frame that throws: no frame in {s_frameWait.TotalSeconds:F0} s (the window can't be seen)");
+                app.View!.Dispose();
+            });
+        }, (app, thrown) =>
+        {
+            if (app.Thrown is not null) CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]);
+        });
+    }
+
+    private static void Throw(RecordingApp app, string where)
+    {
+        app.Calls.Add("throw");
+        app.Thrown = new InvalidOperationException(where);
+        throw app.Thrown;
+    }
+
+    /// <summary>
+    /// Checks a failed run: <see cref="MacPlatform.Run"/> threw <paramref name="expected"/> itself, the application was
+    /// told once, on the thread it launched on, and after <paramref name="marker"/> (the failure) received exactly
+    /// <paramref name="after"/>.
+    /// </summary>
+    private void CheckFailure(RecordingApp app, Exception? thrown, Exception? expected, string marker, string[] after)
+    {
+        Check(expected is not null && ReferenceEquals(thrown, expected), $"the run threw the failure itself: {thrown}");
+        Check(ReferenceEquals(app.Told, expected), $"the application was told of the failure: {app.Told}");
+        Check(app.Count("told") == 1, $"the application was told once: {app.Describe()}");
+        Check(app.ToldThread == app.LaunchThread, "the application was told on the UI thread");
+        var index = app.Calls.LastIndexOf(marker);
+        var tail = index < 0 ? [] : app.Calls[(index + 1)..];
+        Check(tail.SequenceEqual(after), $"after the failure the application heard {string.Join(", ", after)}: {app.Describe()}");
+    }
+
+    private static void Send(MacView view, nint e)
+    {
+        using var pool = AutoreleasePool.Push();
+        Msg.SendVoid(view.Window, Sel.Get("sendEvent:"), e);
     }
 
     /// <summary>
@@ -33,6 +155,7 @@ internal sealed class LaterRuns
     {
         var app = new RecordingApp(launched);
         Exception? thrown = null;
+        var before = _failures.Count;
         using (new Timer(_ => Stalled(name), null, s_limit, Timeout.InfiniteTimeSpan))
         {
             try
@@ -44,7 +167,7 @@ internal sealed class LaterRuns
                 thrown = ex;
             }
         }
-        var before = _failures.Count;
+        Check(app.Count("launched") == 1, $"the application launched once: {app.Describe()}");
         check(app, thrown);
         for (var i = before; i < _failures.Count; i++) _failures[i] = $"{name}: {_failures[i]}";
     }
@@ -63,16 +186,38 @@ internal sealed class LaterRuns
     public int Report()
     {
         foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
+        foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: {what}");
         return _failures.Count == 0 ? 0 : 1;
     }
 }
 
-/// <summary>An application with one view that records the calls it receives, in order (frames and metrics aside).</summary>
+/// <summary>
+/// An application with one view that records the calls it receives, in order (frames and metrics aside), and throws
+/// where it is told to.
+/// </summary>
 internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication, IViewHandler
 {
     public List<string> Calls { get; } = [];
 
     public IPlatformView? View { get; private set; }
+
+    public bool ThrowOnPointerDown { get; set; }
+
+    public bool ThrowOnClosed { get; set; }
+
+    public bool ThrowOnFrame { get; set; }
+
+    public bool ThrowWhenTold { get; set; }
+
+    /// <summary>What the app threw where it was told to.</summary>
+    public Exception? Thrown { get; set; }
+
+    /// <summary>The failure <see cref="OnUnhandledException"/> was told of.</summary>
+    public Exception? Told { get; private set; }
+
+    public int LaunchThread { get; private set; }
+
+    public int ToldThread { get; private set; }
 
     public int Count(string call) => Calls.Count(c => c == call);
 
@@ -81,6 +226,7 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     public void OnLaunched(IPlatform platform)
     {
         Calls.Add("launched");
+        LaunchThread = Environment.CurrentManagedThreadId;
         View = platform.CreateView(new ViewOptions { Title = "Cis window tests (later run)", Size = new Size(240, 160) }, this);
         launched(this);
     }
@@ -91,13 +237,25 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public void OnLowMemory() => Calls.Add("low memory");
 
+    public void OnUnhandledException(Exception exception)
+    {
+        Calls.Add("told");
+        Told = exception;
+        ToldThread = Environment.CurrentManagedThreadId;
+        if (ThrowWhenTold) throw new InvalidOperationException("thrown when told");
+    }
+
     public IAccessibilityTree? Accessibility => null;
 
     public void OnMetricsChanged(in ViewMetrics metrics)
     {
     }
 
-    public void OnPointer(in PointerEvent e) => Calls.Add($"pointer {e.Kind}");
+    public void OnPointer(in PointerEvent e)
+    {
+        Calls.Add($"pointer {e.Kind}");
+        if (ThrowOnPointerDown && e.Kind == PointerEventKind.Down) Throw("pointer");
+    }
 
     public void OnScroll(in ScrollEvent e) => Calls.Add("scroll");
 
@@ -113,7 +271,11 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public void OnVisibilityChanged(bool visible) => Calls.Add(visible ? "shown" : "hidden");
 
-    public Rect? OnFrame(Scene target, in FrameTiming timing) => null;
+    public Rect? OnFrame(Scene target, in FrameTiming timing)
+    {
+        if (ThrowOnFrame) Throw("frame");
+        return null;
+    }
 
     public bool OnCloseRequested()
     {
@@ -121,5 +283,16 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
         return true;
     }
 
-    public void OnClosed() => Calls.Add("closed");
+    public void OnClosed()
+    {
+        Calls.Add("closed");
+        if (ThrowOnClosed) Throw("closed");
+    }
+
+    private void Throw(string where)
+    {
+        Calls.Add("throw");
+        Thrown = new InvalidOperationException(where);
+        throw Thrown;
+    }
 }

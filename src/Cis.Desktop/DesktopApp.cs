@@ -11,6 +11,10 @@ public static class DesktopApp
     /// last view closes.
     /// </summary>
     /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
+    /// <exception cref="Exception">
+    /// The first exception the application threw into the platform, after the views closed (see
+    /// <see cref="IApplication.OnUnhandledException"/>).
+    /// </exception>
     public static void Run(IApplication application)
     {
         ArgumentNullException.ThrowIfNull(application);
