@@ -48,14 +48,18 @@ internal sealed unsafe class RunLoopSource : IDisposable
     [UnmanagedCallersOnly]
     private static void Perform(nint info)
     {
-        if (GCHandle.FromIntPtr(info).Target is not RunLoopSource self) return;
+        RunLoopSource? self = null;
         try
         {
+            self = (RunLoopSource?)GCHandle.FromIntPtr(info).Target;
+            if (self is null) return;
             using var pool = AutoreleasePool.Push();
             self._perform();
         }
         catch (Exception ex)
         {
+            // Without the source (its handle is no handle, which only a bug here can cause) there is no one to tell.
+            if (self is null) Environment.FailFast("A run loop source was called with an invalid context.", ex);
             self._onFailed(ex);
         }
     }

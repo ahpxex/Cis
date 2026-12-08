@@ -36,19 +36,33 @@ internal sealed unsafe partial class MemoryPressure : IDisposable
     [UnmanagedCallersOnly]
     private static void OnEvent(nint context)
     {
-        if (GCHandle.FromIntPtr(context).Target is not MemoryPressure self || self._cancelled) return;
+        MemoryPressure? self = null;
         try
         {
+            self = (MemoryPressure?)GCHandle.FromIntPtr(context).Target;
+            if (self is null || self._cancelled) return;
             self._onPressure();
         }
         catch (Exception ex)
         {
+            // Without the source (its context is no handle, which only a bug here can cause) there is no one to tell.
+            if (self is null) Environment.FailFast("The memory pressure source was called with an invalid context.", ex);
             self._onFailed(ex);
         }
     }
 
     [UnmanagedCallersOnly]
-    private static void OnCancelled(nint context) => GCHandle.FromIntPtr(context).Free();
+    private static void OnCancelled(nint context)
+    {
+        try
+        {
+            GCHandle.FromIntPtr(context).Free();
+        }
+        catch (Exception ex)
+        {
+            Environment.FailFast("The memory pressure source was cancelled with an invalid context.", ex);
+        }
+    }
 
     public void Dispose()
     {
