@@ -40,6 +40,7 @@ public sealed partial class SoftwareRenderer : IRenderer
     private readonly MaskCache _masks;
     private readonly ColorGlyphCache _colors;
     private readonly LruCache<PathMaskKey, LargeMask> _largeMasks = new(LargeMaskBudget, null);
+    private readonly ShadowMasks _shadowMasks = new();
     private readonly CoverageRasterizer _rasterizer = new();
     private readonly RasterizerSink _sink = new();
 
@@ -141,6 +142,7 @@ public sealed partial class SoftwareRenderer : IRenderer
         if (_disposed) return;
         _disposed = true;
         _largeMasks.Clear();
+        _shadowMasks.Clear();
         _target = [];
         _width = _height = 0;
         _clipMasks.Clear();

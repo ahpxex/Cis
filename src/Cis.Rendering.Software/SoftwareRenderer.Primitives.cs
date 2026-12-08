@@ -296,13 +296,22 @@ public sealed partial class SoftwareRenderer
         // Pixels of the shape up to the blur's reach outside the clip still blur into it.
         var window = Grow(PixelRect.Enclosing(shape.TransformBounds(transform)), reachX, reachY).Intersect(Grow(Clip.Window, reachX, reachY));
         if (!window.Intersects(WriteRegion)) return;
+        var local = transform * Matrix3x2.CreateTranslation(-window.X, -window.Y);
+        var key = new ShadowMaskKey(window.Width, window.Height, local, shape, radius, sigmaX, sigmaY);
+        if (_shadowMasks.TryGet(key, out var cached))
+        {
+            Composite(cached, window.Width, window, paint, 1);
+            return;
+        }
         _rasterizer.Reset(window.Width, window.Height);
-        _sink.Begin(_rasterizer, transform * Matrix3x2.CreateTranslation(-window.X, -window.Y), Tolerance);
+        _sink.Begin(_rasterizer, local, Tolerance);
         Outlines.AddRoundedRect(_sink, shape, radius);
         _sink.End();
-        var coverage = CoverageBuffer(window.Width * window.Height);
+        var size = window.Width * window.Height;
+        var coverage = CoverageBuffer(size);
         _rasterizer.Resolve(coverage, window.Width, FillRule.NonZero);
         if (reachX > 0 || reachY > 0) _blur.Apply(coverage, window.Width, window.Height, sigmaX, reachX, sigmaY, reachY);
+        _shadowMasks.Offer(key, coverage.AsSpan(0, size));
         Composite(coverage, window.Width, window, paint, 1);
 
         static float Spread(float corner, float spread) => corner > 0 ? MathF.Max(0, corner + spread) : 0;
