@@ -25,6 +25,23 @@ public class WindowTests
     }
 
     [Fact]
+    public void Staying_on_top_is_given_to_the_platform_on_opening_and_whenever_it_changes()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        Assert.False(ui.View.IsTopmost);
+        ui.Window.IsTopmost = true;
+        Assert.True(ui.View.IsTopmost);
+        ui.Window.IsTopmost = false;
+        Assert.False(ui.View.IsTopmost);
+
+        // Set before the window opens, it applies to the view the window opens in.
+        var window = new Window { IsTopmost = true };
+        window.Open(ui.Platform, ui.Fonts);
+        Assert.True(ui.Platform.Views[^1].IsTopmost);
+        window.Close();
+    }
+
+    [Fact]
     public void A_close_request_can_be_refused_and_closing_disposes_the_content_and_is_told()
     {
         var box = new TestBox(10, 10, Colors.Red);

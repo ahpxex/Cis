@@ -147,6 +147,15 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(stats.Renderer == "Metal" ? stats.GpuMemory > 0 : stats.GpuMemory == 0,
             $"the statistics report the GPU memory the {stats.Renderer} renderer uses ({stats.GpuMemory} bytes)");
 
+        Step("topmost");
+        // On top at the floating level, and otherwise an ordinary window: on its own desktop, in the Command+` cycle.
+        const nint Managed = 1 << 2, Transient = 1 << 3, ParticipatesInCycle = 1 << 5, IgnoresCycle = 1 << 6;
+        Check(view.TrySetTopmost(true) && Msg.Send(view.Window, Sel.Get("level")) == 3, $"a topmost window floats: level {Msg.Send(view.Window, Sel.Get("level"))}");
+        var behavior = Msg.Send(view.Window, Sel.Get("collectionBehavior"));
+        Check((behavior & (Managed | ParticipatesInCycle)) == (Managed | ParticipatesInCycle) && (behavior & (Transient | IgnoresCycle)) == 0,
+            $"a topmost window stays on its desktop and in the window cycle: behavior {behavior:X}");
+        Check(view.TrySetTopmost(false) && Msg.Send(view.Window, Sel.Get("level")) == 0, $"a window no longer topmost is normal again: level {Msg.Send(view.Window, Sel.Get("level"))}");
+
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.
         PostWorkspaceNotification("NSWorkspaceScreensDidSleepNotification");

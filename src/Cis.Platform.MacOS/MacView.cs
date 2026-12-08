@@ -173,6 +173,20 @@ internal sealed partial class MacView : IPlatformView
         return true;
     }
 
+    public bool TrySetTopmost(bool topmost)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        // The floating level, no higher: above it, the view would have to tell input methods its level (the text
+        // input client's windowLevel) so that their windows show above it.
+        Msg.SendVoid(_window, Sel.Get("setLevel:"), topmost ? NS.FloatingWindowLevel : NS.NormalWindowLevel);
+        // A window above the normal level otherwise follows the user to every desktop and leaves the Command+`
+        // cycle; topmost, it stays an ordinary window apart from its level. (These are the normal level's defaults,
+        // so they change nothing once it is back there.)
+        var behavior = Msg.Send(_window, Sel.Get("collectionBehavior"));
+        Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), behavior | NS.WindowCollectionManaged | NS.WindowCollectionParticipatesInCycle);
+        return true;
+    }
+
     /// <summary>Closes the window without asking the handler.</summary>
     public void Dispose()
     {

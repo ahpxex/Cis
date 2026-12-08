@@ -16,6 +16,14 @@ internal static class NS
     public const nint ApplicationActivationPolicyRegular = 0;
     public const nint WindowOcclusionStateVisible = 1 << 1;
 
+    // NSWindowLevel (kCGNormalWindowLevel, kCGFloatingWindowLevel)
+    public const nint NormalWindowLevel = 0;
+    public const nint FloatingWindowLevel = 3;
+
+    // NSWindowCollectionBehavior
+    public const nint WindowCollectionManaged = 1 << 2;
+    public const nint WindowCollectionParticipatesInCycle = 1 << 5;
+
     // NSApplicationTerminateReply
     public const nint TerminateCancel = 0;
     public const nint TerminateNow = 1;

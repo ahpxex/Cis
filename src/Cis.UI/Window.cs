@@ -35,6 +35,7 @@ public partial class Window : IViewHandler
     private Element? _content;
     private Theme _theme = Theme.Light;
     private IPlatformView? _view;
+    private bool _isTopmost;
     private FontLibrary? _fonts;
     private ViewMetrics _metrics;
 
@@ -76,6 +77,22 @@ public partial class Window : IViewHandler
 
     /// <summary>The size of the window's content in logical units, asked of the platform when it opens.</summary>
     public Size InitialSize { get; set; } = new(800, 600);
+
+    /// <summary>
+    /// Whether the window stays above the windows of every app, also while another app is active
+    /// (<see cref="IPlatformView.TrySetTopmost"/>): given to the platform when the window opens, and whenever it
+    /// changes while open. Platforms without such a thing (a phone's app screen) ignore it.
+    /// </summary>
+    public bool IsTopmost
+    {
+        get => _isTopmost;
+        set
+        {
+            if (_isTopmost == value) return;
+            _isTopmost = value;
+            _ = _view?.TrySetTopmost(value);
+        }
+    }
 
     /// <summary>The root of the window's element tree.</summary>
     /// <exception cref="InvalidOperationException">The element is already in a tree.</exception>
@@ -185,6 +202,7 @@ public partial class Window : IViewHandler
         _frameRequested = true;
         _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize }, this);
         _metrics = _view.Metrics;
+        if (_isTopmost) _ = _view.TrySetTopmost(true);
         _content?.InvalidateMeasure();
     }
 

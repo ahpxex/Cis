@@ -59,6 +59,13 @@ public interface IPlatformView : IDisposable
     /// <returns>False where the platform alone decides the size (a phone's app screen).</returns>
     bool TryResize(Size size);
 
+    /// <summary>
+    /// Keeps a desktop window above the ordinary windows of every app, also while another app is active, or lets it
+    /// be ordered among them again. Windows of a full-screen app on its own desktop still hide it.
+    /// </summary>
+    /// <returns>False where the platform has no such thing (a phone's app screen).</returns>
+    bool TrySetTopmost(bool topmost);
+
     /// <summary>The view's frame counters. Rendering happens on another thread, so they may lag the latest frame.</summary>
     ViewStatistics Statistics { get; }
 

@@ -361,12 +361,27 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void A_window_records_whether_it_stays_on_top()
+    {
+        var (_, view, _) = Open();
+        Assert.False(view.IsTopmost);
+        Assert.True(view.TrySetTopmost(true));
+        Assert.True(view.IsTopmost);
+        Assert.True(view.TrySetTopmost(false));
+        Assert.False(view.IsTopmost);
+        view.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => view.TrySetTopmost(true));
+    }
+
+    [Fact]
     public void A_single_view_platform_fills_the_screen_with_one_view()
     {
         var options = new HeadlessOptions { SupportsMultipleViews = false, ScreenSize = new Size(40, 80), Scale = 3, SafeArea = new Thickness(0, 10, 0, 5) };
         var (platform, view, _) = Open(options, new Size(800, 600));
         Assert.Equal(new ViewMetrics(new Size(40, 80), 3, new Thickness(0, 10, 0, 5), default), view.Metrics);
         Assert.False(view.TryResize(new Size(10, 10)));
+        Assert.False(view.TrySetTopmost(true));
+        Assert.False(view.IsTopmost);
         Assert.Throws<NotSupportedException>(() => platform.CreateView(new ViewOptions(), new RecordingHandler()));
         view.Dispose();
         Assert.NotNull(platform.CreateView(new ViewOptions(), new RecordingHandler()));

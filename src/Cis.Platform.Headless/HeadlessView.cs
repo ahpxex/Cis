@@ -193,6 +193,19 @@ public sealed class HeadlessView : IPlatformView
         return true;
     }
 
+    /// <summary>Whether the view was last asked to stay above other windows (<see cref="TrySetTopmost"/>).</summary>
+    public bool IsTopmost { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Recorded on a multi-view platform; a single view fills the screen and has nothing to stay above.</remarks>
+    public bool TrySetTopmost(bool topmost)
+    {
+        ThrowIfClosed();
+        if (!_platform.SupportsMultipleViews) return false;
+        IsTopmost = topmost;
+        return true;
+    }
+
     /// <summary>Delivers a pointer event, as if the user moved, pressed or released a pointer over the view.</summary>
     /// <summary>
     /// Delivers a pointer event. Its <see cref="PointerEvent.ClickCount"/> is the caller's to give, as a platform counts
