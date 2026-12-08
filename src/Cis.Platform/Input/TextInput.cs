@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Text;
+
 namespace Cis.Platform;
 
 /// <summary>A range of text, in UTF-16 offsets: from <see cref="Start"/> up to (not including) <see cref="End"/>.</summary>
@@ -38,7 +41,45 @@ public enum TextInputKind : byte
 }
 
 /// <summary>How an editable wants its text input.</summary>
-public readonly record struct TextInputOptions(TextInputKind Kind = TextInputKind.Text, bool IsMultiline = false);
+/// <param name="Kind">What the text is, which decides whether input methods may help with it.</param>
+/// <param name="IsMultiline">
+/// Whether the text may hold line breaks. A single-line editable gets none from text input: the platform turns those in
+/// text it commits or composes into spaces (<see cref="ToSingleLine"/>).
+/// </param>
+/// <param name="IsReadOnly">
+/// Whether the text can't be edited but can still be selected and copied: text input sends it editing commands and
+/// selections, and never text or a composition.
+/// </param>
+public readonly record struct TextInputOptions(TextInputKind Kind = TextInputKind.Text, bool IsMultiline = false, bool IsReadOnly = false)
+{
+    /// <summary>
+    /// <paramref name="text"/> as a single-line editable takes it: each line break (CR LF as one) becomes a space. The
+    /// text itself when it has none.
+    /// </summary>
+    public static string ToSingleLine(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var first = text.AsSpan().IndexOfAny(s_lineBreaks);
+        if (first < 0) return text;
+        var result = new StringBuilder(text.Length);
+        result.Append(text, 0, first);
+        for (var i = first; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (!s_lineBreaks.Contains(c))
+            {
+                result.Append(c);
+                continue;
+            }
+            result.Append(' ');
+            if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') i++;
+        }
+        return result.ToString();
+    }
+
+    // The mandatory breaks of UAX #14: CR, LF, VT, FF, NEL, LS, PS.
+    private static readonly SearchValues<char> s_lineBreaks = SearchValues.Create("\r\n\v\f\u0085\u2028\u2029");
+}
 
 /// <summary>What an app changed in an editable without the input method, which it must be told about.</summary>
 [Flags]
@@ -80,6 +121,11 @@ public enum TextInputChanges : byte
 /// arrives as <see cref="CommitText"/> or <see cref="SetComposition"/> and not as a key event; a key it leaves goes to
 /// <see cref="IViewHandler.OnKey"/>, and if unused there comes back here as an editing command (<see cref="OnCommand"/>)
 /// from the platform's key bindings, then goes on to the system.
+/// </para>
+/// <para>
+/// What the options say holds for every change text input makes: a read-only editable
+/// (<see cref="TextInputOptions.IsReadOnly"/>) gets no text and no composition, only selections and commands, and a
+/// single-line one gets no line breaks.
 /// </para>
 /// </remarks>
 public interface ITextInputClient

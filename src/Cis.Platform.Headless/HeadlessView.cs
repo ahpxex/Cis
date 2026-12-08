@@ -272,12 +272,14 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>
     /// Commits <paramref name="text"/> to the active client, as an input method does for a typed character or a
     /// finished composition (see <see cref="ITextInputClient.CommitText"/>). Checks the client applied it: the text in
-    /// place, no composition, and the caret after the text.
+    /// place, no composition, and the caret after the text. As on a real backend, a single-line client gets line
+    /// breaks as spaces, and a read-only one gets no text at all (sending it some throws).
     /// </summary>
     public void SendText(string text, TextRange? replace = null)
     {
-        var client = ActiveTextInput();
+        var client = EditableTextInput();
         ArgumentNullException.ThrowIfNull(text);
+        if (!TextInputOptions.IsMultiline) text = TextInputOptions.ToSingleLine(text);
         var target = CheckRange(client, replace ?? client.Composition ?? client.Selection);
         var length = client.Length;
         client.CommitText(text, replace);
@@ -290,12 +292,14 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>
     /// Composes <paramref name="text"/> in the active client, as an input method does while the user types a word
     /// it will convert (see <see cref="ITextInputClient.SetComposition"/>); empty text removes the composition. Checks
-    /// the client applied it: the composition and selection where they were put.
+    /// the client applied it: the composition and selection where they were put. Line breaks and read-only clients
+    /// are as for <see cref="SendText"/>.
     /// </summary>
     public void SendComposition(string text, TextRange selection, TextRange? replace = null)
     {
-        var client = ActiveTextInput();
+        var client = EditableTextInput();
         ArgumentNullException.ThrowIfNull(text);
+        if (!TextInputOptions.IsMultiline) text = TextInputOptions.ToSingleLine(text);
         if (selection.End > text.Length) throw new ArgumentOutOfRangeException(nameof(selection), "The selection lies outside the composed text.");
         var target = CheckRange(client, replace ?? client.Composition ?? client.Selection);
         var length = client.Length;
@@ -335,6 +339,13 @@ public sealed class HeadlessView : IPlatformView
     {
         ThrowIfClosed();
         return TextInput ?? throw new InvalidOperationException("Text input isn't active: no editable has focus.");
+    }
+
+    private ITextInputClient EditableTextInput()
+    {
+        var client = ActiveTextInput();
+        if (TextInputOptions.IsReadOnly) throw new InvalidOperationException("The editable is read-only: text input sends it no text.");
+        return client;
     }
 
     private static TextRange CheckRange(ITextInputClient client, TextRange range)

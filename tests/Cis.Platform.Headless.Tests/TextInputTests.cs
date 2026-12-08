@@ -179,6 +179,31 @@ public class TextInputTests
     }
 
     [Fact]
+    public void A_single_line_editable_gets_line_breaks_as_spaces_and_a_read_only_one_gets_no_text()
+    {
+        var (view, _) = Open();
+        var editable = new Editable();
+        view.SetTextInput(editable);
+        view.SendText("one\r\ntwo\nthree\u2029");
+        Assert.Equal("one two three ", editable.Text.ToString());
+        view.SendComposition("a\rb", TextRange.Caret(3));
+        Assert.Equal("a b", editable.GetText(editable.Composition!.Value));
+        view.FinishComposition();
+
+        view.SetTextInput(editable, new TextInputOptions(IsReadOnly: true));
+        Assert.Throws<InvalidOperationException>(() => view.SendText("x"));
+        Assert.Throws<InvalidOperationException>(() => view.SendComposition("x", TextRange.Caret(1)));
+        // Selections and commands still arrive.
+        view.SendSelection(new TextRange(0, 3));
+        Assert.True(view.SendKey(Down(Key.ArrowLeft)));
+        Assert.Equal("one two three a b", editable.Text.ToString());
+
+        var plain = "no breaks";
+        Assert.Same(plain, TextInputOptions.ToSingleLine(plain));
+        Assert.Equal("a  b ", TextInputOptions.ToSingleLine("a\v\fb\u0085"));
+    }
+
+    [Fact]
     public void Keys_the_handler_leaves_become_editing_commands_only_while_text_input_is_active()
     {
         var (view, handler) = Open();
