@@ -49,6 +49,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private bool _closeOnPointerUp;
     // Whether the handler uses keys (it does, until the text input step lets them through to the editable).
     private bool _useKeys = true;
+    // Whether every frame asks for the next one (until the step that asks for a frame at a time).
+    private bool _continuous = true;
     private bool _closed;
     private volatile string _step = "starting";
     private volatile bool _hidden;
@@ -116,6 +118,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(_scrolls.Count == 1 && _scrolls[0] is { Unit: ScrollUnit.Line, Delta.Y: > 0 }, $"a wheel click scrolls down by lines: {string.Join(", ", _scrolls)}");
 
         await TextInput(view);
+        await FrameAtATime(view);
 
         Step("live resize");
         // As during a drag of the window's edge: every frame renders synchronously with the resize.
@@ -239,6 +242,28 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await Frames(1);
     }
 
+    /// <summary>A view that asks for no frames gets none, and a frame asked for at a time comes then, not before.</summary>
+    private async Task FrameAtATime(MacView view)
+    {
+        Step("frame at a time");
+        _continuous = false;
+        await Frames(2);
+        var idle = _frames;
+        await Task.Delay(200);
+        Check(_frames == idle, $"no frames come unasked ({_frames - idle} came)");
+        var asked = _clock.Elapsed;
+        _frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        view.RequestFrameAt(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()) + TimeSpan.FromMilliseconds(150));
+        await _frame.Task;
+        var waited = _clock.Elapsed - asked;
+        Check(waited >= TimeSpan.FromMilliseconds(140), $"the frame waited for its time ({waited.TotalMilliseconds:F0} ms)");
+        var after = _frames;
+        await Task.Delay(200);
+        Check(_frames == after, $"the frame used up the request ({_frames - after} more came)");
+        _continuous = true;
+        await Frames(2);
+    }
+
     private static unsafe void SetMarkedText(nint view, string text, NSRange selection, NSRange replacement) =>
         ((delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)Msg.Handle)(
             view, Sel.Get("setMarkedText:selectedRange:replacementRange:"), NSString.Create(text), selection, replacement);
@@ -277,7 +302,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         _context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Color.FromRgba((byte)(_frames * 8), 120, 200, 255));
         _context.FillRectangle(new Rect(10, 10, size.Width - 20, 20), Colors.White, new CornerRadius(4, 4, 4, 4));
         _context.FinishScene(target, Colors.White);
-        _view.RequestFrame();
+        if (_continuous) _view.RequestFrame();
         if (_resizeEveryFrame) _view.TryResize(_frames % 2 == 0 ? new Size(400, 300) : new Size(460, 340));
         var frame = _frame;
         _frame = null;
