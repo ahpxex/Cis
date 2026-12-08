@@ -139,6 +139,12 @@ public partial class Window : IViewHandler
     public bool IsShown { get; private set; } = true;
 
     /// <summary>
+    /// Raised when the view is hidden or shown again (see <see cref="IsShown"/>). No frames are produced while it is
+    /// hidden: pause work whose only purpose is what the window shows.
+    /// </summary>
+    public event Action<bool>? ShownChanged;
+
+    /// <summary>
     /// Raised at the start of every frame, before layout, with the frame's timing: advance animations here, and call
     /// <see cref="RequestFrame"/> to have another frame after this one.
     /// </summary>
@@ -224,7 +230,12 @@ public partial class Window : IViewHandler
         else _content?.InvalidateArrange();
     }
 
-    void IViewHandler.OnVisibilityChanged(bool visible) => IsShown = visible;
+    void IViewHandler.OnVisibilityChanged(bool visible)
+    {
+        if (IsShown == visible) return;
+        IsShown = visible;
+        ShownChanged?.Invoke(visible);
+    }
 
     bool IViewHandler.OnCloseRequested() => OnCloseRequested();
 
