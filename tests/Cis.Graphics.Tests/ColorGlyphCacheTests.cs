@@ -70,6 +70,28 @@ public sealed class ColorGlyphCacheTests
         Assert.Throws<ArgumentException>(() => new ColorGlyphCache(new MaskAtlas(64, 1)));
     }
 
+    /// <summary>
+    /// Blank glyphs take no room in the atlas, so a size changing every frame would add entries forever: past the most
+    /// entries the cache asks to be reset as when the atlas is full, and afterwards starts over.
+    /// </summary>
+    [Fact]
+    public void Blank_glyphs_at_ever_new_sizes_fill_the_cache_until_it_asks_to_be_reset()
+    {
+        var atlas = new MaskAtlas(64, 1, 4);
+        var cache = new ColorGlyphCache(atlas);
+        var face = new SizedTypeface();
+        var size = 10f;
+        for (var i = 0; i < ColorGlyphCache.MaxEntries; i++, size += 0.01f) Assert.True(cache.TryGetGlyph(face, 0, size, Colors.Red, out _));
+        Assert.Equal(ColorGlyphCache.MaxEntries, cache.Count);
+        Assert.True(cache.TryGetGlyph(face, 0, 10, Colors.Red, out var known));
+        Assert.True(known.IsEmpty);
+        Assert.False(cache.TryGetGlyph(face, 0, size, Colors.Red, out _));
+        atlas.Reset();
+        Assert.Equal(0, cache.Count);
+        Assert.True(cache.TryGetGlyph(face, 0, size, Colors.Red, out _));
+        Assert.Equal(1, cache.Count);
+    }
+
     private static (int R, int G, int B, int A) Pixel(ColorGlyphCache cache, MaskEntry entry, int x, int y)
     {
         var i = ((entry.Rect.Y + y) * cache.Atlas.Stride) + ((entry.Rect.X + x) * 4);

@@ -50,6 +50,14 @@ public readonly record struct PathMaskKey(Path Path, Matrix3x2 Transform, Stroke
 /// are rasterized every draw by <see cref="RasterizeClipped"/>, limited to the visible pixels. Both reuse one buffer,
 /// so filling allocates only when a mask is larger than any before it (stroking also builds an outline).
 /// </para>
+/// <para>
+/// Entries live until the atlas is reset, which happens when it is full. A tiny mask takes little of it (a few pixels
+/// with its padding, so a full atlas holds hundreds of thousands), and one without pixels (an outline that encloses
+/// nothing though the font gives the glyph bounds) none. So the cache also counts as full once it holds
+/// <see cref="MaxGlyphs"/> glyphs or <see cref="MaxPaths"/> paths: otherwise tiny text at a size that changes every
+/// frame would grow it by hundreds of thousands of entries before a reset, and tiny paths made anew every frame would
+/// keep as many paths alive.
+/// </para>
 /// </remarks>
 public sealed class MaskCache
 {
@@ -58,6 +66,15 @@ public sealed class MaskCache
 
     /// <summary>Largest side, in device pixels, of a path mask that is rasterized whole for caching.</summary>
     public const int MaxLargeMaskSide = 4096;
+
+    /// <summary>
+    /// Most glyphs remembered between atlas resets: more than a full atlas holds of masks at text sizes, so only tiny
+    /// glyphs, or ones without pixels, reach it.
+    /// </summary>
+    public const int MaxGlyphs = 1 << 15;
+
+    /// <summary>Most paths remembered between atlas resets; each entry keeps its <see cref="Path"/> alive.</summary>
+    public const int MaxPaths = 1 << 12;
 
     private const float Tolerance = 0.1f;
 
@@ -77,13 +94,27 @@ public sealed class MaskCache
 
     public MaskAtlas Atlas { get; }
 
+    /// <summary>Glyphs and paths remembered since the atlas was last reset.</summary>
+    public int Count
+    {
+        get
+        {
+            SyncGeneration();
+            return _glyphs.Count + _paths.Count;
+        }
+    }
+
     /// <summary>Gets (rasterizing if needed) the mask of a glyph at <paramref name="pixelSize"/> device pixels per em.</summary>
-    /// <returns>False if the atlas is full: flush pending draws, reset the atlas and retry.</returns>
+    /// <returns>
+    /// False if the atlas is full, or the cache holds <see cref="MaxGlyphs"/> glyphs: flush pending draws, reset the
+    /// atlas and retry.
+    /// </returns>
     public bool TryGetGlyph(IGlyphTypeface face, ushort glyphId, float pixelSize, int subpixelBin, out MaskEntry entry)
     {
         SyncGeneration();
         var key = new GlyphKey(face.CacheId, glyphId, pixelSize, subpixelBin);
         if (_glyphs.TryGetValue(key, out entry)) return true;
+        if (_glyphs.Count >= MaxGlyphs) return false;
 
         var s = pixelSize / face.UnitsPerEm;
         var transform = new Matrix3x2(s, 0, 0, -s, subpixelBin / (float)SubpixelBins, 0);
@@ -149,11 +180,15 @@ public sealed class MaskCache
     /// Gets the atlas mask of a filled (or, with a stroke, stroked) path. The key's transform must already have its
     /// translation reduced to the fractional part (see <see cref="SplitTranslation"/>).
     /// </summary>
-    /// <returns>False if the atlas is full: flush pending draws, reset the atlas and retry.</returns>
+    /// <returns>
+    /// False if the atlas is full, or the cache holds <see cref="MaxPaths"/> paths: flush pending draws, reset the atlas
+    /// and retry.
+    /// </returns>
     public bool TryGetPath(PathMaskKey key, out MaskEntry entry)
     {
         SyncGeneration();
         if (_paths.TryGetValue(key, out entry)) return true;
+        if (_paths.Count >= MaxPaths) return false;
         var polygons = BuildPathPolygons(key.Path, key.Transform, key.Stroke, out var rule);
         if (!TryRasterizeToAtlas(polygons, rule, out entry)) return false;
         _paths[key] = entry;

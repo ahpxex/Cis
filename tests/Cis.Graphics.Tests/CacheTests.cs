@@ -155,6 +155,40 @@ public class CacheTests
         Assert.Equal((px, py), (sx, sy));
     }
 
+    /// <summary>
+    /// Blank glyphs and empty paths take no room in the atlas, so a size changing every frame, or an empty path made
+    /// anew every frame, would add entries forever: past the most of each the cache asks to be reset as when the atlas
+    /// is full, and afterwards starts over.
+    /// </summary>
+    [Fact]
+    public void Blank_masks_fill_the_cache_until_it_asks_to_be_reset()
+    {
+        var atlas = new MaskAtlas(pageSize: 256);
+        var cache = new MaskCache(atlas);
+        var face = new TestTypeface();
+        var size = 10f;
+        for (var i = 0; i < MaskCache.MaxGlyphs; i++, size += 0.01f) Assert.True(cache.TryGetGlyph(face, TestTypeface.Picture, size, 0, out _));
+        Assert.True(cache.TryGetGlyph(face, TestTypeface.Picture, 10, 0, out var known));
+        Assert.True(known.IsEmpty);
+        Assert.False(cache.TryGetGlyph(face, TestTypeface.Picture, size, 0, out _));
+
+        // Paths count apart from glyphs.
+        var empty = new List<Path>();
+        for (var i = 0; i < MaskCache.MaxPaths; i++)
+        {
+            empty.Add(new PathBuilder().Build());
+            Assert.True(cache.TryGetPath(new PathMaskKey(empty[^1], Matrix3x2.Identity, null), out _));
+        }
+        Assert.Equal(MaskCache.MaxGlyphs + MaskCache.MaxPaths, cache.Count);
+        Assert.False(cache.TryGetPath(new PathMaskKey(new PathBuilder().Build(), Matrix3x2.Identity, null), out _));
+
+        atlas.Reset();
+        Assert.Equal(0, cache.Count);
+        Assert.True(cache.TryGetGlyph(face, TestTypeface.Picture, size, 0, out _));
+        Assert.True(cache.TryGetPath(new PathMaskKey(new PathBuilder().Build(), Matrix3x2.Identity, null), out _));
+        Assert.Equal(2, cache.Count);
+    }
+
     [Fact]
     public void Glyphs_larger_than_a_page_do_not_fit_in_the_atlas()
     {

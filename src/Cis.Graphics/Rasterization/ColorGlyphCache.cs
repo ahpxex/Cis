@@ -14,6 +14,11 @@ namespace Cis.Graphics.Rasterization;
 /// glyphs whose pixels depend on it (which can differ by size: a bitmap glyph may fall back to its outline at one).
 /// </para>
 /// <para>
+/// Entries live until the atlas is reset, which happens when it is full. A tiny glyph takes little room in it, and one
+/// without a color form or ink none, so the cache also counts as full once it holds <see cref="MaxEntries"/> entries:
+/// otherwise such glyphs at a size that changes every frame would add entries by the hundred thousand before a reset.
+/// </para>
+/// <para>
 /// Not thread-safe: one per renderer. Steady drawing of cached glyphs allocates nothing.
 /// </para>
 /// </remarks>
@@ -21,6 +26,9 @@ public sealed class ColorGlyphCache
 {
     /// <summary>The largest side of a region <see cref="RenderRegion"/> draws: a square of <see cref="ColorGlyphRasterizer.MaxPixels"/>.</summary>
     public const int TileSize = 1024;
+
+    /// <summary>Most entries remembered between atlas resets: far more than a full atlas of color glyphs holds.</summary>
+    public const int MaxEntries = 1 << 14;
 
     private readonly ColorGlyphRasterizer _rasterizer = new();
     private readonly Dictionary<Key, Entry> _glyphs = new();
@@ -37,6 +45,16 @@ public sealed class ColorGlyphCache
     }
 
     public MaskAtlas Atlas { get; }
+
+    /// <summary>Entries remembered since the atlas was last reset (a glyph that uses the foreground takes one more per color).</summary>
+    public int Count
+    {
+        get
+        {
+            SyncGeneration();
+            return _glyphs.Count;
+        }
+    }
 
     /// <summary>Whether the glyph at <paramref name="pixelSize"/> device pixels per em fits in an atlas page.</summary>
     public bool FitsInAtlas(IGlyphTypeface face, ushort glyphId, float pixelSize)
@@ -60,15 +78,14 @@ public sealed class ColorGlyphCache
     /// <see cref="MaskEntry.OffsetY"/>). Call only for a glyph that <see cref="FitsInAtlas"/>.
     /// </summary>
     /// <param name="foreground">The color the glyph's foreground parts take, opaque: renderers apply the text's alpha when compositing.</param>
-    /// <returns>False if the atlas is full: flush pending draws, reset the atlas and retry.</returns>
+    /// <returns>
+    /// False if the atlas is full, or the cache holds <see cref="MaxEntries"/> entries: flush pending draws, reset the
+    /// atlas and retry.
+    /// </returns>
     public bool TryGetGlyph(IGlyphTypeface face, ushort glyphId, float pixelSize, Color foreground, out MaskEntry entry)
     {
         ArgumentNullException.ThrowIfNull(face);
-        if (Atlas.Generation != _generation)
-        {
-            _glyphs.Clear();
-            _generation = Atlas.Generation;
-        }
+        SyncGeneration();
         var plain = new Key(face.CacheId, glyphId, pixelSize, default, false);
         var colored = plain with { Foreground = foreground, ByForeground = true };
         if (_glyphs.TryGetValue(plain, out var known))
@@ -85,6 +102,12 @@ public sealed class ColorGlyphCache
             }
         }
 
+        // A miss adds one entry, or two for a glyph that uses the foreground: the count may end one over the most.
+        if (_glyphs.Count >= MaxEntries)
+        {
+            entry = default;
+            return false;
+        }
         var window = Window(face, glyphId, pixelSize);
         if (window.IsEmpty || !face.IsColorGlyph(glyphId))
         {
@@ -129,6 +152,13 @@ public sealed class ColorGlyphCache
         var stride = region.Width * 4;
         pixels[..(stride * region.Height)].Clear();
         _rasterizer.Render(face, glyphId, fontToDevice * Matrix3x2.CreateTranslation(-region.X, -region.Y), foreground, pixels, region.Width, region.Height, stride, out _);
+    }
+
+    private void SyncGeneration()
+    {
+        if (Atlas.Generation == _generation) return;
+        _glyphs.Clear();
+        _generation = Atlas.Generation;
     }
 
     /// <summary>The pixels the glyph covers at <paramref name="pixelSize"/>, upright with its origin at (0, 0).</summary>
