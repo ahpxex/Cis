@@ -24,6 +24,9 @@ public class GalleryTests
     [Fact]
     public void The_smoke_run_scrolls_resizes_and_closes_the_window_with_every_frame_checked()
     {
+        // The dispatcher becomes the thread's synchronization context, and resetting it leaves none: the test runner's
+        // own is put back after.
+        var context = SynchronizationContext.Current;
         Dispatcher.InitializeUIThread(new Dispatcher(() => { }));
         try
         {
@@ -49,6 +52,7 @@ public class GalleryTests
         finally
         {
             Dispatcher.ResetUIThread();
+            SynchronizationContext.SetSynchronizationContext(context);
         }
     }
 
