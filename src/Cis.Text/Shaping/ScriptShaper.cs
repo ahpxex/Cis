@@ -70,9 +70,6 @@ internal abstract class ScriptShaper
 
     /// <summary>
     /// The shaper for a run (HarfBuzz's <c>hb_ot_shaper_categorize</c>), given the script tag GSUB chose for it.
-    /// Scripts whose shapers aren't ported yet (the Universal Shaping Engine's) get an
-    /// <see cref="UnportedShaper"/>, which shapes as the default shaper does but answers the planner as theirs
-    /// would.
     /// </summary>
     /// <remarks>
     /// Arabic always gets its shaper, for its fallback forms; Syriac unless the script GSUB chose for it is DFLT, so also
@@ -107,14 +104,14 @@ internal abstract class ScriptShaper
             case Script.Tamil:
             case Script.Telugu:
                 // A font made for the script's third version of tags goes to the Universal Shaping Engine.
-                return generic ? DefaultShaper.Instance : (substitutionScript & 0xFF) == '3' ? UnportedShaper.Use : IndicShaper.Instance;
+                return generic ? DefaultShaper.Instance : (substitutionScript & 0xFF) == '3' ? UseShaper.Instance : IndicShaper.Instance;
             case Script.Khmer:
                 return KhmerShaper.Instance;
             case Script.Myanmar:
                 // mymr is the tag from before Myanmar had a shaping specification.
                 return generic || substitutionScript == ScriptTags.MyanmarOld ? DefaultShaper.Instance : MyanmarShaper.Instance;
             default:
-                return s_universal.Contains(script) && !generic ? UnportedShaper.Use : DefaultShaper.Instance;
+                return s_universal.Contains(script) && !generic ? UseShaper.Instance : DefaultShaper.Instance;
         }
     }
 
@@ -164,25 +161,5 @@ internal sealed class DumberShaper : ScriptShaper
 
     public override ZeroWidthMarks ZeroWidthMarks => ZeroWidthMarks.None;
 
-    public override bool FallbackPosition => false;
-}
-
-/// <summary>
-/// A script whose own shaper isn't ported yet: it shapes as the default shaper does, but answers as HarfBuzz's
-/// shaper for the script does where the planner and positioning ask (whether marks are zeroed and when, whether
-/// marks and kerning fall back), and as a shaper other than the default where <c>morx</c> replaces it.
-/// </summary>
-internal sealed class UnportedShaper : ScriptShaper
-{
-    public static readonly UnportedShaper Use = new(ZeroWidthMarks.ByGdefEarly);
-
-    private UnportedShaper(ZeroWidthMarks zeroWidthMarks)
-    {
-        ZeroWidthMarks = zeroWidthMarks;
-    }
-
-    public override ZeroWidthMarks ZeroWidthMarks { get; }
-
-    /// <summary>None of these scripts' shapers falls back to placing marks or to the legacy kern table.</summary>
     public override bool FallbackPosition => false;
 }

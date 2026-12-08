@@ -108,14 +108,17 @@ internal sealed partial class ArabicShaper : ScriptShaper
 
     public override object? CreatePlanData(ShapePlan plan)
     {
-        var masks = new uint[NoAction + 1];
         var fallback = plan.Script == Script.Arabic;
-        for (var i = 0; i < s_features.Length; i++)
-        {
-            masks[i] = plan.GetOneMask(s_features[i]);
-            fallback = fallback && (IsSyriacFeature(s_features[i]) || plan.NeedsFallback(s_features[i]));
-        }
-        return new PlanData(masks, fallback, plan.GetOneMask(Tags.Make("stch")) != 0);
+        foreach (var feature in s_features) fallback = fallback && (IsSyriacFeature(feature) || plan.NeedsFallback(feature));
+        return new PlanData(JoiningMasks(plan), fallback, plan.GetOneMask(Tags.Make("stch")) != 0);
+    }
+
+    /// <summary>The mask of the feature that gives each joining action its form, 0 for none, as <see cref="SetupJoiningMasks"/> takes them.</summary>
+    internal static uint[] JoiningMasks(ShapePlan plan)
+    {
+        var masks = new uint[NoAction + 1];
+        for (var i = 0; i < s_features.Length; i++) masks[i] = plan.GetOneMask(s_features[i]);
+        return masks;
     }
 
     public override void SetupMasks(ShapePlan plan, GlyphBuffer buffer, Typeface typeface) =>

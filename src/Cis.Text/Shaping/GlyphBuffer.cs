@@ -164,6 +164,9 @@ internal struct GlyphInfo
 
     public readonly bool IsLigatedAndDidntMultiply => IsLigated && !IsMultiplied;
 
+    /// <summary>Forgets that a substitution replaced the glyph, so that a later step sees whether one does again.</summary>
+    public void ClearSubstituted() => GlyphProps &= unchecked((ushort)~Text.GlyphProps.Substituted);
+
     /// <summary>Forgets that the glyph came from a ligature or a multiple substitution, as if it were the character's own.</summary>
     public void ClearLigatedAndMultiplied() => GlyphProps &= unchecked((ushort)~(Text.GlyphProps.Ligated | Text.GlyphProps.Multiplied));
 
@@ -249,7 +252,7 @@ internal sealed class GlyphBuffer
     private GlyphPosition[] _pos = new GlyphPosition[64];
     private bool _separateOutput;
     private byte _serial;
-    private int[] _clusterBounds = [];
+    private int[] _scratchIndices = [];
 
     /// <summary>The glyphs (the input array while a substitution runs).</summary>
     public GlyphInfo[] Info => _info;
@@ -673,8 +676,7 @@ internal sealed class GlyphBuffer
         if (ordered) return;
 
         // From each glyph to the last, the cluster nearest the start of the order: the lowest rising, the highest falling.
-        if (_clusterBounds.Length < count) _clusterBounds = new int[Math.Max(count, 2 * _clusterBounds.Length)];
-        var bounds = _clusterBounds;
+        var bounds = ScratchIndices(count);
         bounds[count - 1] = info[count - 1].Cluster;
         for (var i = count - 2; i >= 0; i--) bounds[i] = falling ? Math.Max(bounds[i + 1], info[i].Cluster) : Math.Min(bounds[i + 1], info[i].Cluster);
 
@@ -700,6 +702,16 @@ internal sealed class GlyphBuffer
             start = i + 1;
             if (start < count) low = high = info[start].Cluster;
         }
+    }
+
+    /// <summary>
+    /// Room for <paramref name="count"/> indices, kept by the buffer for reuse so that steady-state shaping allocates
+    /// nothing: each caller uses it only until it returns, and none of the steps that use it call another.
+    /// </summary>
+    public Span<int> ScratchIndices(int count)
+    {
+        if (_scratchIndices.Length < count) _scratchIndices = new int[Math.Max(count, 2 * _scratchIndices.Length)];
+        return _scratchIndices.AsSpan(0, count);
     }
 
     /// <summary>Merges the clusters of graphemes (the clusters are always graphemes here).</summary>

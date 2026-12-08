@@ -23,7 +23,8 @@ test alike, to reach the fallbacks for fonts without them (positioning marks and
 without GDEF). `ptem` is the size in points the text is set at (hb-shape's `--font-ptem`), which Apple's trak table
 depends on. The file is gzipped deterministically.
 
-Before writing, it builds the synthetic fonts and those of aat_fonts.py, variation_fonts.py and indic_fonts.py, and
+Before writing, it builds the synthetic fonts and those of aat_fonts.py, variation_fonts.py, indic_fonts.py and
+use_fonts.py, and
 checks that each Apple table test group shapes differently without each table its `changes` names exactly when it
 says the table changes the result (so a table HarfBuzz rejects or ignores can't pass for one it applies).
 
@@ -268,6 +269,47 @@ MALAYALAM_TEXT = [
     "\u0D2E\u0D32\u0D2F\u0D3E\u0D33\u0D02 \u0D15\u0D47\u0D30\u0D33\u0D02",
 ]
 
+# The Universal Shaping Engine. Newa: pre-base vowels moved to the start of the syllable, the reph (Ra and virama, with a
+# ZWJ and a ZWNJ after them, alone), moved before the first glyph after the base, half and post-base forms, signs,
+# broken syllables, words, digits and dandas, a syllable longer than 64 glyphs.
+NEWA_TEXT = [
+    "\U0001140E\U00011436 \U0001140E\U00011442\U00011432\U00011436 \U00011433\U00011442\U0001141F\U00011442\U0001142C\U00011437",
+    "\U0001142C\U00011442\U0001140E \U0001142C\U00011442\U0001140E\U00011436 \U0001142C\U00011442\U0001140E\U0001143E \U0001142C\U00011442\U0001140E\U00011444 \U00011422\U0001142C\U00011442\U00011429",
+    "\U0001142C\U00011442 \U0001142C\U00011442‍\U0001140E \U0001142C\U00011442‌\U0001140E \U0001140E\U00011442‍\U00011432 \U0001140E\U00011442‌\U00011432",
+    "\U0001140E\U00011442\U0001142B \U00011425\U00011442\U0001142C\U00011436 \U0001140E\U00011442\U0001142C \U00011433\U00011442\U00011430 \U0001142C\U00011442\U0001141F\U00011442\U00011430\U00011436",
+    "\U0001140E\U00011443 \U0001140E\U00011435\U00011444 \U0001140E\U00011445 \U0001140E\U00011446\U00011436 \U0001142C\U00011442\U00011444 \U0001140E\U00011438\U00011440",
+    "\U00011436 \U00011442\U0001140E \U00011400\U00011435 ◌\U00011436  \U00011436 \U00011444\U00011444",
+    "\U00011423\U0001143E\U00011425\U00011435\U0001142E \U00011428\U00011435\U00011432\U00011435",
+    "\U00011451\U00011452\U00011453 \U0001144B \U0001140E\U0001144C", "\U0001140E" + "\U00011442\U0001140E" * 40 + "\U00011436",
+]
+
+# Sinhala: the conjuncts a ZWJ makes (yansaya, rakaransaya, repaya, touching letters) and the explicit al-lakuna, the
+# kombuva and the split vowels with it, written whole and in pieces (which stay in pieces), after conjuncts, the
+# other vowel signs, broken syllables, vowel sequences broken with a dotted circle, words, Sinhala Lith digits.
+SINHALA_TEXT = [
+    "ඥ ක්‍ය ක්‍ර ර්‍ක ක‍්ක ක්ක",
+    "කෙ කේ කෛ කො කෝ කෞ",
+    "කේ කො කෝ කෞ",
+    "ක්‍රෙ ක්‍යේ ර්‍කෙ ක්කෙ",
+    "කං කඃ කි කී කු කූ කෘ රු",
+    "ෙ ් ාං ◌ෙ  ්",
+    "අා උෟ ඍෘ එ් ඔෟ",
+    "සිංහල ශ්‍රී ලංකා",
+    "෧෨ ෴", "ක" + "්ක" * 40 + "ෙ",
+]
+
+# Mongolian, which the Universal Shaping Engine joins as Arabic: words, a letter alone and joined, free variation
+# selectors (which take the form of the letter before them), the vowel separator, NNBSP (whose suffix joins), the
+# joiners, Todo, Sibe, Manchu and Ali Gali letters, digits and punctuation.
+MONGOLIAN_TEXT = [
+    "ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ",
+    "ᠠ ᠠᠠ ᠠᠠᠠ ᠨᠠ ᠠᠨ ᠠᠨᠠ",
+    "ᠠ᠋ ᠠ᠋ᠠ ᠭ᠌ᠠ ᠨ᠋ᠠ᠍ ᠠᠠ᠏",
+    "ᠠ᠎ᠠ ᠨᠠ᠎ᠠ ᠠ ᠠᠠ ᠮᠠ‍ ᠠ‌ᠠ ‍ᠠ‍",
+    "ᡗᡃ ᡣᠠ ᡶᠠ ᢇᢂ ᠠᢩ",
+    "᠑᠒ ᠀ᠠ ᠂ ᠃ ᠠ᠆ᠠ",
+]
+
 KERN_TEXT = [
     "AVA VAV", "Tote To Yo. LT LV", "P, P. K, Ka", "avav ff", "Wa, We. Wx", "T\u0301o A\u0301V a\u0323v",
     "T-o Te-a", "TTo", "T\u0301o V\u0323", "abcd bcd", "ab\u0301cdx a\u0301b\u0323c", "Tea Toe Tab", "r, r. ro", "x", "",
@@ -490,6 +532,38 @@ def _cases():
     for font in (indic_fonts.NEW, indic_fonts.OLD):
         for script in indic_fonts.SCRIPTS:
             cases.append(dict(font=font, script=script, texts=indic_fonts.texts(script)))
+    # The Universal Shaping Engine, with and without each layout table, and with a GSUB for none of the font's scripts
+    # (the default shaper).
+    for font, script, texts in USE:
+        for drop in (None, ["GPOS"], ["GSUB"], ["GSUB", "GPOS", "GDEF"]):
+            case = dict(font=font, script=script, texts=texts)
+            if drop:
+                case["drop"] = drop
+            cases.append(case)
+        cases.append(dict(font=font, script=script, direction="rtl", texts=texts))
+        cases.append(dict(font=font, script="Latn", texts=texts))
+    cases.append(dict(font=NEWA, script="Newa", features="-rphf,-pref,-half", texts=NEWA_TEXT))
+    cases.append(dict(font=SINHALA, script="Sinh", features="-rphf,-vatu,-pstf,-akhn", texts=SINHALA_TEXT))
+    # Mongolian's forms come from the Arabic shaper's joining, not from the syllables.
+    cases.append(dict(font=MONGOLIAN, script="Mong", features="-init,-medi", texts=MONGOLIAN_TEXT))
+    cases.append(dict(font=MONGOLIAN, script="Mong", features="fina[1:2]=0", texts=MONGOLIAN_TEXT))
+    # The marks font has no script of these, so the default shaper takes them, and gives no dotted circles.
+    cases.append(dict(font=marks, script="Newa", texts=NEWA_TEXT))
+    # The steps of the Universal Shaping Engine that real fonts leave alone (use_fonts.py), and the topographical forms
+    # with the features turned on and off by the text, everywhere and over a range.
+    import use_fonts
+    devanagari = use_fonts.texts(use_fonts.LETTERS, use_fonts.DEVANAGARI)
+    malayalam = use_fonts.texts(use_fonts.MALAYALAM_LETTERS, use_fonts.MALAYALAM)
+    for font in (use_fonts.FULL, use_fonts.DEV3):
+        cases.append(dict(font=font, script="Deva", texts=devanagari))
+        cases.append(dict(font=font, script="Mlym", texts=malayalam))
+    runs = use_fonts.texts(use_fonts.LETTERS, ["P", "PP", "PPP", "PPPP", "P PP", "PPDP", "KPP"])
+    for features in ["isol", "init", "medi", "fina", "isol,init,medi,fina", "-isol", "-init,-fina", "init[1:2]",
+                     "isol[0:2]", "medi[2:3]=0", "fina=2"]:
+        cases.append(dict(font=use_fonts.FULL, script="Deva", features=features, texts=runs))
+    for features in ["-rphf", "-pref", "-akhn", "-ccmp", "-rkrf,-half"]:
+        cases.append(dict(font=use_fonts.FULL, script="Deva", features=features, texts=devanagari))
+    cases.append(dict(font=use_fonts.FULL, script="Deva", direction="rtl", texts=devanagari))
     # The Khmer shaper's normalization doesn't compose marks: Bengali's split matra stays split.
     cases.append(dict(font=BENGALI, script="Khmr", texts=["\u0995\u09C7\u09BE \u0995\u09CB \u09C7\u09BE"]))
     cases.extend(_kern_cases())
@@ -508,6 +582,9 @@ def _cases():
     cases.extend(_random_cases([MYANMAR], seed=20261215))
     for i, (font, _, _) in enumerate(INDIC):
         cases.extend(_random_cases([font], seed=20261216 + i))
+    for i, (font, _, _) in enumerate(USE):
+        cases.extend(_random_cases([font], seed=20261224 + i))
+    cases.extend(_random_cases([use_fonts.FULL], seed=20261227))
     return cases
 
 
@@ -760,7 +837,7 @@ def _random_cases(fonts, seed=20261208):
     if MYANMAR in fonts:
         # Kinzi's ASAT and VIRAMA, the medial RA, pre-base and below vowels, marks after them, a variation selector.
         extras += [0x1039, 0x1039, 0x103A, 0x1004, 0x103C, 0x1031, 0x1031, 0x102F, 0x1036, 0x1037, 0xFE00]
-    for font, _, _ in INDIC:
+    for font, _, _ in INDIC + USE:
         if font in fonts:
             extras += INDIC_EXTRAS[font]
     cases = []
@@ -777,7 +854,7 @@ def _random_cases(fonts, seed=20261208):
             script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang", "NotoSansArabic-Subset.ttf": "Arab",
                       "NotoSansSyriac-Subset.ttf": "Syrc", SYNTHETIC_ARABIC: "Arab", "NotoSansThai-Subset.ttf": "Thai",
                       "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai", KHMER: "Khmr", MYANMAR: "Mymr",
-                      **{f: t for f, t, _ in INDIC}}.get(font, script)
+                      "UseTest.ttf": "Deva", **{f: t for f, t, _ in INDIC + USE}}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases
@@ -942,6 +1019,18 @@ INDIC_EXTRAS = {
     KANNADA: [0x0CCD, 0x0CCD, 0x0CB0, 0x0CBC, 0x0CBF, 0x0CC6, 0x0CC2, 0x0CD5, 0x200C, 0x200D, 0x200D, 0x25CC],
     MALAYALAM: [0x0D4D, 0x0D4D, 0x0D30, 0x0D4E, 0x0D46, 0x0D47, 0x0D3E, 0x0D57, 0x200C, 0x200D, 0x25CC],
 }
+# The Universal Shaping Engine's fonts, and the characters mixed into their random texts: Newa's virama (twice), Ra,
+# pre-base vowel, nukta and signs; Sinhala's al-lakuna (twice) and the consonants it joins with a ZWJ, the kombuva and
+# the vowel signs that make split vowels with it; Mongolian's free variation selectors, vowel separator and NNBSP.
+NEWA = "NotoSansNewa-Subset.ttf"
+SINHALA = "NotoSansSinhala-Subset.ttf"
+MONGOLIAN = "NotoSansMongolian-Subset.ttf"
+USE = [(NEWA, "Newa", NEWA_TEXT), (SINHALA, "Sinh", SINHALA_TEXT), (MONGOLIAN, "Mong", MONGOLIAN_TEXT)]
+INDIC_EXTRAS.update({
+    NEWA: [0x11442, 0x11442, 0x1142C, 0x11436, 0x11446, 0x11443, 0x11444, 0x200C, 0x200D, 0x25CC],
+    SINHALA: [0x0DCA, 0x0DCA, 0x200D, 0x200D, 0x0DBB, 0x0DBA, 0x0DD9, 0x0DCF, 0x0DDF, 0x0D82, 0x25CC],
+    MONGOLIAN: [0x180B, 0x180C, 0x180D, 0x180F, 0x180E, 0x202F, 0x200D, 0x200C],
+})
 # The Indic fonts with only the old tags: (font, its new script tag, the old one, the font made, the texts it is
 # subset to). Devanagari and Malayalam have both, and lose the new one; Kannada's new one is renamed.
 DEVANAGARI_OLD = "NotoSansDevanagari-Old.ttf"
@@ -966,7 +1055,7 @@ def build_synthetic_fonts():
     """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
     synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC, and
     synthetic-myanmar.fea likewise onto MYANMAR into SYNTHETIC_MYANMAR; and makes THAI_PUA and the fonts of OLD_INDIC.
-    Then builds the fonts of aat_fonts.py, variation_fonts.py and indic_fonts.py."""
+    Then builds the fonts of aat_fonts.py, variation_fonts.py, indic_fonts.py and use_fonts.py."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
 
@@ -974,10 +1063,12 @@ def build_synthetic_fonts():
     sys.dont_write_bytecode = True
     import aat_fonts
     import indic_fonts
+    import use_fonts
     import variation_fonts
     aat_fonts.build(FONTS)
     variation_fonts.build(FONTS)
     indic_fonts.build(FONTS)
+    use_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
                                         ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC),

@@ -5,8 +5,8 @@ namespace Cis.Testing;
 /// <summary>
 /// Real font files for tests, subset to what the tests draw so they stay small. Each is under its own license (the
 /// SIL Open Font License; see the license files beside them in <c>tests/Cis.Testing/Fonts</c>), except the
-/// <c>AatTest-*.ttf</c>, <c>VariationTest-*.ttf</c> and <c>IndicTest-*.ttf</c> fonts, which are made from nothing for the
-/// shaping tests and are under this repository's.
+/// <c>AatTest-*.ttf</c>, <c>VariationTest-*.ttf</c>, <c>IndicTest-*.ttf</c> and <c>UseTest*.ttf</c> fonts, which are made
+/// from nothing for the shaping tests and are under this repository's.
 /// </summary>
 /// <remarks>
 /// Made with fontTools' <c>pyftsubset</c> (keeping every layout feature) from the upstream releases:
@@ -37,6 +37,10 @@ namespace Cis.Testing;
 /// <c>NotoSansOriya-Subset.ttf</c>, <c>NotoSansTamil-Subset.ttf</c>, <c>NotoSansTelugu-Subset.ttf</c>,
 /// <c>NotoSansKannada-Subset.ttf</c>, <c>NotoSansMalayalam-Subset.ttf</c>: Noto Sans Devanagari, Bengali, Gurmukhi,
 /// Oriya, Tamil, Telugu, Kannada and Malayalam; their blocks, the dandas, ASCII, the joiners and U+25CC.</item>
+/// <item><c>NotoSansNewa-Subset.ttf</c>, <c>NotoSansSinhala-Subset.ttf</c>, <c>NotoSansMongolian-Subset.ttf</c>: Noto Sans
+/// Newa, Sinhala (its variable font instanced at the default axes first) and Mongolian, for the Universal Shaping
+/// Engine and for joining in it; their blocks (Sinhala's with Sinhala Archaic Numbers and the dandas, Mongolian's with
+/// the Mongolian Supplement and U+202F), ASCII, U+00A0, the joiners and U+25CC.</item>
 /// <item><c>NotoSansDevanagari-Old.ttf</c>, <c>NotoSansMalayalam-Old.ttf</c>, <c>NotoSansKannada-Old.ttf</c>: those
 /// fonts with only the old Indic script tags (<c>deva</c>, <c>mlym</c>; Kannada's <c>knd2</c> renamed <c>knda</c>),
 /// subset to the characters of their texts (by <c>make_shaping_reference.py</c>).</item>
@@ -59,6 +63,10 @@ namespace Cis.Testing;
 /// <item><c>IndicTest-New.ttf</c>, <c>IndicTest-Old.ttf</c>: rectangles for a few letters and signs of each script of
 /// the Indic shaper, with a GSUB (under the new script tags in one, the old in the other) whose lookups reach the
 /// shaper's steps that real fonts leave alone (<c>indic_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
+/// <item><c>UseTest.ttf</c>, <c>UseTest-Dev3.ttf</c>: rectangles for some Devanagari and Malayalam letters and a character
+/// of each category of the Universal Shaping Engine's that those scripts lack, with a GSUB and GPOS under the third
+/// version of the Indic tags (with and without <c>dev2</c> beside <c>dev3</c>), whose lookups reach the shaper's steps
+/// that real fonts leave alone (<c>use_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
 /// </list>
 /// </remarks>
 public static class TestFonts

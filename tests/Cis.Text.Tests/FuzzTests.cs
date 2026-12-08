@@ -35,7 +35,7 @@ public sealed class FuzzTests
     /// <summary>
     /// The fonts with the most layout: every lookup type (the synthetic font), the script fonts (Thai's also with the
     /// private-use glyphs it falls back to, three Indic ones also with only their old tags, and the synthetic Indic
-    /// ones), the legacy kern table's subtable formats in its OpenType and Apple forms, kerx's formats with ankr, and
+    /// and Universal Shaping Engine ones), the legacy kern table's subtable formats in its OpenType and Apple forms, kerx's formats with ankr, and
     /// every subtable type of morx and of mort, with feat, and records of morx turned on by the languages of ltag.
     /// </summary>
     private static readonly string[] s_layoutFonts =
@@ -47,7 +47,8 @@ public sealed class FuzzTests
         "NotoSansMyanmar-Subset.ttf", "NotoSansMyanmar-Synthetic.ttf", "NotoSansDevanagari-Subset.ttf", "NotoSansDevanagari-Old.ttf",
         "NotoSansBengali-Subset.ttf", "NotoSansGurmukhi-Subset.ttf", "NotoSansOriya-Subset.ttf", "NotoSansTamil-Subset.ttf",
         "NotoSansTelugu-Subset.ttf", "NotoSansKannada-Subset.ttf", "NotoSansKannada-Old.ttf", "NotoSansMalayalam-Subset.ttf",
-        "NotoSansMalayalam-Old.ttf", "IndicTest-New.ttf", "IndicTest-Old.ttf", "VariationTest-Lookups.ttf",
+        "NotoSansMalayalam-Old.ttf", "IndicTest-New.ttf", "IndicTest-Old.ttf", "NotoSansNewa-Subset.ttf", "NotoSansSinhala-Subset.ttf",
+        "NotoSansMongolian-Subset.ttf", "UseTest.ttf", "UseTest-Dev3.ttf", "VariationTest-Lookups.ttf",
     ];
 
     /// <summary>
@@ -324,6 +325,10 @@ public sealed class FuzzTests
         ("\u0C30\u0C4D\u200D\u0C15 \u0C15\u0C4D\u0C37 \u0C15\u0C48 \u0C38\u0C4D\u0C24\u0C4D\u0C30", Script.Telugu, TextDirection.LeftToRight),
         ("\u0CB0\u0CCD\u200D\u0C95 \u0C9A\u0CCD\u0C9A\u0CCD \u0C95\u0CCA \u0C95\u0CA8\u0CCD\u0CA8\u0CA1", Script.Kannada, TextDirection.LeftToRight),
         ("\u0D4E\u0D15 \u0D15\u0D4D\u0D30\u0D46 \u0D15\u0D4D\u0D32 \u0D2E\u0D32\u0D2F\u0D3E\u0D33\u0D02 \u0D4E", Script.Malayalam, TextDirection.LeftToRight),
+        ("\U00011423\U00011442\U00011421\U00011436 \U0001142C\U00011442\U0001140E\U0001143E\U00011444 \U0001140E\U00011442\u200D\U00011432 \U00011436 \U0001144B", Script.Newa, TextDirection.LeftToRight),
+        ("\u0DC1\u0DCA\u200D\u0DBB\u0DD3 \u0DBD\u0D82\u0D9A\u0DCF \u0DBB\u0DCA\u200D\u0D9A \u0D9A\u0DD9\u0DDB \u0DD9", Script.Sinhala, TextDirection.LeftToRight),
+        ("\u182E\u1823\u1828\u182D\u1823\u182F \u182A\u1822\u1842\u1822\u182D\u180B \u1820\u180E\u1820 \u1828\u200D \u18A9", Script.Mongolian, TextDirection.LeftToRight),
+        ("\u0930\u094D\u0915\u1BAB \u0915\u1C34\u0902 \u00B2\u034F \u092C\u092C \u092A\u092A\u092A \u0915\uAA34\u1A60\u0915 \u0915\u1B03\u17CB", Script.Devanagari, TextDirection.LeftToRight),
         ("\u6C49\u5B57 \u300C\u300D ABC \uD83D\uDE00\uD83D\uDC4D\uD83C\uDFFD", Script.Han, TextDirection.LeftToRight),
     ];
 
