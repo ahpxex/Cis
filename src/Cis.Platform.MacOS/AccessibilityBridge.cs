@@ -27,9 +27,30 @@ internal enum AccessibilityNotification
     RowCountChanged,
 }
 
-/// <summary>What the <see cref="AccessibilityBridge"/> needs of AppKit: making, releasing and announcing elements.</summary>
+/// <summary>
+/// What the <see cref="AccessibilityBridge"/> and its elements need of the view and AppKit: the tree, the screen's
+/// coordinates, and making, releasing and announcing elements.
+/// </summary>
 internal interface IAccessibilityHost
 {
+    /// <summary>Whether the view is open; once it closes, every element answers with nothing.</summary>
+    bool IsOpen { get; }
+
+    /// <summary>The handler's tree, or null.</summary>
+    IAccessibilityTree? Tree { get; }
+
+    /// <summary>The window, for <c>accessibilityWindow</c>.</summary>
+    nint WindowElement { get; }
+
+    /// <summary>What a top-level node's parent is: the view's nearest ancestor AppKit doesn't ignore.</summary>
+    nint TopLevelParent { get; }
+
+    /// <summary>A rectangle in the view (y down) on the screen (AppKit's, y up).</summary>
+    CGRect ToScreen(Rect rect);
+
+    /// <summary>A point on the screen in the view.</summary>
+    Point FromScreen(CGPoint point);
+
     /// <summary>Makes the Objective-C element for <paramref name="peer"/>, retained once for the bridge.</summary>
     nint CreateElement(AccessibilityPeer peer);
 
@@ -85,6 +106,30 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         _peers.Add(node, peer);
         return peer.Element;
     }
+
+    /// <summary>The element of the node's parent, or for a top-level node the view's nearest ancestor AppKit doesn't ignore.</summary>
+    public nint ParentOf(IAccessibilityNode node) => node.Parent is { } parent ? ElementOf(parent) : host.TopLevelParent;
+
+    /// <summary>The elements of the node's children (the top level's when null) as an autoreleased array; 0 without a tree.</summary>
+    public nint ChildrenOf(IAccessibilityNode? node)
+    {
+        if (host.Tree is not { } tree) return 0;
+        var nodes = new List<IAccessibilityNode>();
+        if (node is null) tree.GetChildren(nodes);
+        else node.GetChildren(nodes);
+        var array = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("arrayWithCapacity:"), nodes.Count);
+        foreach (var child in nodes)
+        {
+            if (ElementOf(child) is var element && element != 0) Msg.SendVoid(array, Sel.Get("addObject:"), element);
+        }
+        return array;
+    }
+
+    /// <summary>The element of the deepest node at a point on the screen, or 0.</summary>
+    public nint HitTest(CGPoint screen) => host.Tree is { } tree ? ElementOf(tree.NodeAt(host.FromScreen(screen))) : 0;
+
+    /// <summary>The element of the focused node, or 0.</summary>
+    public nint Focused() => ElementOf(host.Tree?.Focused);
 
     /// <summary>Turns a handler's notice into AppKit's notifications.</summary>
     public void Notify(IAccessibilityNode? node, AccessibilityChanges changes)
@@ -198,9 +243,9 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// <summary>
     /// Whether AppKit may ask <paramref name="node"/> for what <paramref name="selector"/> reads or does
     /// (<c>isAccessibilitySelectorAllowed:</c>): text methods only for editable text, list methods only for lists and
-    /// their items, pressing only where the node presses. Methods not named here are AppKit's to decide.
+    /// their items, pressing only where the node presses. Null for methods not named here: those are AppKit's to decide.
     /// </summary>
-    public static bool Allows(IAccessibilityNode node, string selector)
+    public static bool? Allows(IAccessibilityNode node, string selector)
     {
         var role = node.Role;
         var text = role is AccessibilityRole.TextField or AccessibilityRole.TextArea;
@@ -216,7 +261,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
                 "accessibilityFrameForRange:" or "accessibilityRangeForPosition:" => text,
             "isAccessibilityProtectedContent" => (node.States & AccessibilityStates.Protected) != 0,
             "setAccessibilityFocused:" => (node.Actions & AccessibilityActions.Focus) != 0,
-            _ => true,
+            _ => null,
         };
     }
 

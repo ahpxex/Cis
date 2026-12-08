@@ -14,8 +14,6 @@ internal sealed partial class MacView : IAccessibilityHost
 {
     private AccessibilityBridge? _accessibility;
 
-    internal bool IsClosed => _closed;
-
     /// <summary>The bridge, made on AppKit's first question.</summary>
     internal AccessibilityBridge Accessibility => _accessibility ??= new AccessibilityBridge(this);
 
@@ -37,68 +35,36 @@ internal sealed partial class MacView : IAccessibilityHost
     // ---- what AppKit asks the view -------------------------------------------------------------------------------
 
     /// <summary><c>accessibilityChildren</c> of the view: the top-level nodes' elements (autoreleased), or 0 for none.</summary>
-    internal nint AccessibilityChildren()
-    {
-        if (_closed || _handler.Accessibility is not { } tree) return 0;
-        var nodes = new List<IAccessibilityNode>();
-        tree.GetChildren(nodes);
-        return ElementArray(nodes);
-    }
+    internal nint AccessibilityChildren() => _closed ? 0 : Accessibility.ChildrenOf(null);
 
     /// <summary><c>accessibilityHitTest:</c> at a point on the screen: the deepest node's element there, or 0.</summary>
-    internal nint AccessibilityHitTest(CGPoint screen)
-    {
-        if (_closed || _handler.Accessibility is not { } tree) return 0;
-        return Accessibility.ElementOf(tree.NodeAt(FromScreen(screen)));
-    }
+    internal nint AccessibilityHitTest(CGPoint screen) => _closed ? 0 : Accessibility.HitTest(screen);
 
     /// <summary><c>accessibilityFocusedUIElement</c>: the focused node's element, or 0.</summary>
-    internal nint AccessibilityFocused()
-    {
-        if (_closed || _handler.Accessibility is not { } tree) return 0;
-        return Accessibility.ElementOf(tree.Focused);
-    }
+    internal nint AccessibilityFocused() => _closed ? 0 : Accessibility.Focused();
 
-    // ---- what elements ask -----------------------------------------------------------------------------------------
+    // ---- IAccessibilityHost ------------------------------------------------------------------------------------
 
-    /// <summary>The element of the node's parent, or for a top-level node the view's nearest ancestor AppKit doesn't ignore.</summary>
-    internal nint AccessibilityParentOf(IAccessibilityNode node) =>
-        node.Parent is { } parent ? Accessibility.ElementOf(parent) : Native.NSAccessibilityUnignoredAncestor(_view);
+    bool IAccessibilityHost.IsOpen => !_closed;
 
-    internal nint AccessibilityChildrenOf(IAccessibilityNode node)
-    {
-        var nodes = new List<IAccessibilityNode>();
-        node.GetChildren(nodes);
-        return ElementArray(nodes);
-    }
+    IAccessibilityTree? IAccessibilityHost.Tree => _handler.Accessibility;
 
-    private nint ElementArray(List<IAccessibilityNode> nodes)
-    {
-        var array = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("arrayWithCapacity:"), nodes.Count);
-        var bridge = Accessibility;
-        foreach (var node in nodes)
-        {
-            if (bridge.ElementOf(node) is var element && element != 0) Msg.SendVoid(array, Sel.Get("addObject:"), element);
-        }
-        return array;
-    }
+    nint IAccessibilityHost.WindowElement => _window;
 
-    /// <summary>A rectangle in the view (y down) on the screen (AppKit's, y up).</summary>
-    internal CGRect ToScreen(Rect rect)
+    nint IAccessibilityHost.TopLevelParent => Native.NSAccessibilityUnignoredAncestor(_view);
+
+    CGRect IAccessibilityHost.ToScreen(Rect rect)
     {
         var inWindow = Msg.SendRect(_view, Sel.Get("convertRect:toView:"), new CGRect(rect.X, rect.Y, rect.Width, rect.Height), 0);
         return Msg.SendRect(_window, Sel.Get("convertRectToScreen:"), inWindow);
     }
 
-    /// <summary>A point on the screen in the view.</summary>
-    internal Point FromScreen(CGPoint screen)
+    Point IAccessibilityHost.FromScreen(CGPoint point)
     {
-        var inWindow = Msg.SendPoint(_window, Sel.Get("convertPointFromScreen:"), screen);
+        var inWindow = Msg.SendPoint(_window, Sel.Get("convertPointFromScreen:"), point);
         var inView = Msg.SendPoint(_view, Sel.Get("convertPoint:fromView:"), inWindow, 0);
         return new Point((float)inView.X, (float)inView.Y);
     }
-
-    // ---- IAccessibilityHost ------------------------------------------------------------------------------------
 
     nint IAccessibilityHost.CreateElement(AccessibilityPeer peer) => AccessibilityElements.Class.CreateInstance(peer);
 

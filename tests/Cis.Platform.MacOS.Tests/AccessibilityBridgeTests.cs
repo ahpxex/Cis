@@ -20,36 +20,124 @@ public class AccessibilityBridgeTests
         public string? Value { get; set; }
         public AccessibilityStates States { get; set; }
         public AccessibilityActions Actions { get; set; }
-        public Rect Bounds => default;
-        public IAccessibilityNode? Parent => null;
-        public int ItemIndex => -1;
-        public int ItemCount => -1;
-        public IAccessibilityText? Text => null;
+        public Rect Bounds { get; set; }
+        public IAccessibilityNode? Parent { get; private set; }
+        public List<Node> Children { get; } = [];
+        public int ItemIndex { get; set; } = -1;
+        public int ItemCount { get; set; } = -1;
+        public IAccessibilityText? Text { get; set; }
+        public List<AccessibilityActions> Performed { get; } = [];
 
-        public void GetChildren(List<IAccessibilityNode> children)
+        public Node Add(Node child)
         {
+            child.Parent = this;
+            Children.Add(child);
+            return child;
         }
 
-        public bool Perform(AccessibilityActions action) => false;
+        public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Children);
+
+        public bool Perform(AccessibilityActions action)
+        {
+            if ((Actions & action) == 0) return false;
+            Performed.Add(action);
+            return true;
+        }
     }
 
-    private sealed class Host : IAccessibilityHost
+    /// <summary>Text laid out on lines split at '\n', each character 10 wide and each line 20 tall.</summary>
+    private sealed class Text(string text) : IAccessibilityText
+    {
+        public int Length => text.Length;
+        public TextRange Selection { get; set; }
+
+        public string GetText(TextRange range) => text[range.Start..range.End];
+
+        public Rect GetBounds(TextRange range)
+        {
+            var line = GetLineAt(range.Start);
+            var column = range.Start - GetLine(line).Start;
+            return new Rect(column * 10, line * 20, range.Length * 10, 20);
+        }
+
+        public int GetLineAt(int offset) => text[..offset].Count(c => c == '\n');
+
+        public TextRange GetLine(int line)
+        {
+            var start = 0;
+            for (var i = 0; i < line; i++) start = text.IndexOf('\n', start) + 1;
+            var end = text.IndexOf('\n', start);
+            return new TextRange(start, end < 0 ? text.Length : end + 1);
+        }
+
+        public int? GetOffsetAt(Point point)
+        {
+            var line = GetLine((int)(point.Y / 20));
+            return Math.Min(line.Start + (int)(point.X / 10), line.End);
+        }
+
+        public void SetSelection(TextRange selection) => Selection = selection;
+    }
+
+    private sealed class Tree : IAccessibilityTree
+    {
+        public List<Node> Top { get; } = [];
+        public Func<Point, Node?> At { get; set; } = _ => null;
+        public Node? FocusedNode { get; set; }
+
+        public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Top);
+
+        public IAccessibilityNode? NodeAt(Point point) => At(point);
+
+        public IAccessibilityNode? Focused => FocusedNode;
+    }
+
+    /// <summary>
+    /// AppKit as the bridge sees it. Elements are numbers unless <see cref="RealElements"/>, when they are real
+    /// <c>CisAccessibilityElement</c> objects. The view sits at (1000, 500) on a screen 2000 tall.
+    /// </summary>
+    private sealed class Host(bool realElements = false) : IAccessibilityHost, IDisposable
     {
         private nint _next = 100;
 
         public List<AccessibilityPeer> Made { get; } = [];
         public List<nint> Released { get; } = [];
         public List<(nint Element, AccessibilityNotification Notification)> Posted { get; } = [];
+        public bool RealElements => realElements;
+
+        public bool IsOpen { get; set; } = true;
+        public IAccessibilityTree? Tree { get; set; }
+        public nint WindowElement { get; } = realElements ? NewObject() : 1;
+        public nint TopLevelParent { get; } = realElements ? NewObject() : 2;
+
+        private static nint NewObject() => Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSObject"), Sel.Get("alloc")), Sel.Get("init"));
+
+        public CGRect ToScreen(Rect rect) => new(1000 + rect.X, 2000 - 500 - rect.Y - rect.Height, rect.Width, rect.Height);
+
+        public Point FromScreen(CGPoint point) => new((float)(point.X - 1000), (float)(2000 - 500 - point.Y));
 
         public nint CreateElement(AccessibilityPeer peer)
         {
             Made.Add(peer);
-            return _next++;
+            return realElements ? AccessibilityElements.Class.CreateInstance(peer) : _next++;
         }
 
-        public void ReleaseElement(nint element) => Released.Add(element);
+        public void ReleaseElement(nint element)
+        {
+            Released.Add(element);
+            if (!realElements) return;
+            AccessibilityElements.Class.ClearPeer(element);
+            ObjCRuntime.objc_release(element);
+        }
 
         public void Post(nint element, AccessibilityNotification notification) => Posted.Add((element, notification));
+
+        public void Dispose()
+        {
+            if (!realElements) return;
+            ObjCRuntime.objc_release(WindowElement);
+            ObjCRuntime.objc_release(TopLevelParent);
+        }
     }
 
     [Fact]
@@ -160,7 +248,7 @@ public class AccessibilityBridgeTests
         Assert.False(AccessibilityBridge.Allows(text, "setAccessibilityFocused:"));
         Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.Group), "accessibilityRows"));
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.List), "accessibilityRows"));
-        Assert.True(AccessibilityBridge.Allows(text, "accessibilityLabel"));
+        Assert.Null(AccessibilityBridge.Allows(text, "accessibilityLabel"));
         // Static text's words are its value.
         Assert.True(AccessibilityBridge.Allows(text, "accessibilityValue"));
         Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.Text), "accessibilityValue"));
@@ -183,14 +271,14 @@ public class AccessibilityBridgeTests
     }
 
     [Fact]
-    public unsafe void An_element_without_a_live_node_in_an_open_view_answers_with_nothing()
+    public unsafe void An_element_whose_view_closed_or_node_died_answers_with_nothing()
     {
         using var pool = AutoreleasePool.Push();
-        var peer = new AccessibilityPeer(new AccessibilityBridge(new Host()), new Node { Label = "Gone" });
+        var peer = new AccessibilityPeer(new AccessibilityBridge(new Host { IsOpen = false }), new Node { Label = "Gone" });
         var element = AccessibilityElements.Class.CreateInstance(peer);
         try
         {
-            // Its bridge's host is no view: as after the view closed.
+            // Its view closed: the node is alive, but nothing is read from a closed view.
             Assert.Equal(0, Msg.Send(element, Sel.Get("accessibilityLabel")));
             Assert.Equal(0, Msg.Send(element, Sel.Get("accessibilityRole")));
             Assert.False(Msg.SendBool(element, Sel.Get("isAccessibilityElement")));
@@ -204,6 +292,13 @@ public class AccessibilityBridgeTests
             Assert.False(string.IsNullOrEmpty(NSString.ToManaged(Msg.Send(element, Sel.Get("accessibilityActionDescription:"), NSString.Create("AXPress")))));
             var frame = ((delegate* unmanaged<nint, nint, CGRect>)Msg.Handle)(element, Sel.Get("accessibilityFrame"));
             Assert.Equal(0, frame.Width);
+            // Open again, it answers; once the node dies it doesn't.
+            ((Host)peer.Bridge.Host).IsOpen = true;
+            Assert.True(Msg.SendBool(element, Sel.Get("isAccessibilityElement")));
+            ((Node)peer.Node!).IsAlive = false;
+            Assert.False(Msg.SendBool(element, Sel.Get("isAccessibilityElement")));
+            Assert.Equal(0, Msg.Send(element, Sel.Get("accessibilityLabel")));
+            ((Node)peer.Node!).IsAlive = true;
             AccessibilityElements.Class.ClearPeer(element);
             Assert.False(Msg.SendBool(element, Sel.Get("isAccessibilityElement")));
         }
@@ -211,6 +306,210 @@ public class AccessibilityBridgeTests
         {
             AccessibilityElements.Class.ClearPeer(element);
             ObjCRuntime.objc_release(element);
+        }
+    }
+
+    private static string? Read(nint nsString) => nsString == 0 ? null : NSString.ToManaged(nsString);
+
+    private static List<nint> Items(nint array)
+    {
+        var items = new List<nint>();
+        if (array == 0) return items;
+        var count = (int)Msg.Send(array, Sel.Get("count"));
+        for (var i = 0; i < count; i++) items.Add(Msg.Send(array, Sel.Get("objectAtIndex:"), i));
+        return items;
+    }
+
+    private static unsafe CGRect RectOf(nint element, string selector) =>
+        ((delegate* unmanaged<nint, nint, CGRect>)Msg.Handle)(element, Sel.Get(selector));
+
+    private static unsafe NSRange RangeOf(nint element, string selector, nint argument) =>
+        ((delegate* unmanaged<nint, nint, nint, NSRange>)Msg.Handle)(element, Sel.Get(selector), argument);
+
+    private static bool Allowed(nint element, string selector) => Msg.SendBool(element, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get(selector));
+
+    /// <summary>
+    /// Every method of <c>CisAccessibilityElement</c>, called as AppKit calls it on real elements of live nodes: a list
+    /// of rows holding static text, a button, a multi-line text area and a password field.
+    /// </summary>
+    [Fact]
+    public unsafe void Elements_answer_every_method_from_their_live_nodes()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var list = new Node(AccessibilityRole.List)
+        {
+            Label = "Items",
+            ItemCount = 10_000,
+            Actions = AccessibilityActions.ScrollForward | AccessibilityActions.ScrollBackward,
+            Bounds = new Rect(0, 0, 200, 100),
+        };
+        var row = list.Add(new Node(AccessibilityRole.ListItem) { ItemIndex = 4, Bounds = new Rect(0, 40, 200, 20), Actions = AccessibilityActions.ScrollIntoView });
+        row.Add(new Node(AccessibilityRole.Text) { Label = "Row 4", Bounds = new Rect(4, 40, 50, 20) });
+        list.Add(new Node(AccessibilityRole.ListItem) { ItemIndex = 5, Bounds = new Rect(0, 60, 200, 20) });
+        var button = new Node { Label = "Apply", Actions = AccessibilityActions.Press | AccessibilityActions.Focus, States = AccessibilityStates.Focusable, Bounds = new Rect(210, 0, 60, 24) };
+        var notes = new Text("one\ntwo") { Selection = new TextRange(4, 7) };
+        var area = new Node(AccessibilityRole.TextArea)
+        {
+            Label = "Notes",
+            Value = "one\ntwo",
+            Text = notes,
+            Actions = AccessibilityActions.Focus,
+            States = AccessibilityStates.Focusable | AccessibilityStates.Focused,
+            Bounds = new Rect(0, 110, 200, 40),
+        };
+        var password = new Node(AccessibilityRole.TextField) { Value = "••", Text = new Text("••"), States = AccessibilityStates.Protected | AccessibilityStates.Disabled };
+        tree.Top.AddRange([list, button, area, password]);
+        tree.FocusedNode = area;
+        try
+        {
+            // The view's questions: its children, what is at a point, what has focus.
+            var top = Items(bridge.ChildrenOf(null));
+            Assert.Equal(4, top.Count);
+            var (listElement, buttonElement, areaElement, passwordElement) = (top[0], top[1], top[2], top[3]);
+            Assert.Equal(areaElement, bridge.Focused());
+            tree.At = point => point.X >= 210 ? button : null;
+            Assert.Equal(buttonElement, bridge.HitTest(new CGPoint(1220, 1490)));
+            Assert.Equal(0, bridge.HitTest(new CGPoint(1010, 1490)));
+
+            // Roles, subroles, labels and values.
+            Assert.Equal("AXList", Read(Msg.Send(listElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXButton", Read(Msg.Send(buttonElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXTextArea", Read(Msg.Send(areaElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXTextField", Read(Msg.Send(passwordElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXSecureTextField", Read(Msg.Send(passwordElement, Sel.Get("accessibilitySubrole"))));
+            Assert.Null(Read(Msg.Send(buttonElement, Sel.Get("accessibilitySubrole"))));
+            Assert.Equal("Apply", Read(Msg.Send(buttonElement, Sel.Get("accessibilityLabel"))));
+            Assert.Null(Read(Msg.Send(buttonElement, Sel.Get("accessibilityValue"))));
+            Assert.Equal("Notes", Read(Msg.Send(areaElement, Sel.Get("accessibilityLabel"))));
+            Assert.Equal("one\ntwo", Read(Msg.Send(areaElement, Sel.Get("accessibilityValue"))));
+
+            // The list: its rows, their indices among all items, and their static text.
+            Assert.Equal(10_000, Msg.Send(listElement, Sel.Get("accessibilityRowCount")));
+            var rows = Items(Msg.Send(listElement, Sel.Get("accessibilityChildren")));
+            Assert.Equal(rows, Items(Msg.Send(listElement, Sel.Get("accessibilityRows"))));
+            Assert.Equal(rows, Items(Msg.Send(listElement, Sel.Get("accessibilityVisibleRows"))));
+            Assert.Equal(2, rows.Count);
+            Assert.Equal("AXRow", Read(Msg.Send(rows[0], Sel.Get("accessibilityRole"))));
+            Assert.Equal(4, Msg.Send(rows[0], Sel.Get("accessibilityIndex")));
+            Assert.Equal(5, Msg.Send(rows[1], Sel.Get("accessibilityIndex")));
+            Assert.Equal(-1, Msg.Send(buttonElement, Sel.Get("accessibilityIndex")));
+            var words = Assert.Single(Items(Msg.Send(rows[0], Sel.Get("accessibilityChildren"))));
+            Assert.Equal("AXStaticText", Read(Msg.Send(words, Sel.Get("accessibilityRole"))));
+            Assert.Equal("Row 4", Read(Msg.Send(words, Sel.Get("accessibilityValue"))));
+            Assert.Null(Read(Msg.Send(words, Sel.Get("accessibilityLabel"))));
+            Assert.Empty(Items(Msg.Send(rows[1], Sel.Get("accessibilityChildren"))));
+
+            // Parents: a node's parent's element, and for the top level the view's unignored ancestor.
+            Assert.Equal(rows[0], Msg.Send(words, Sel.Get("accessibilityParent")));
+            Assert.Equal(listElement, Msg.Send(rows[0], Sel.Get("accessibilityParent")));
+            Assert.Equal(host.TopLevelParent, Msg.Send(listElement, Sel.Get("accessibilityParent")));
+            Assert.Equal(host.WindowElement, Msg.Send(words, Sel.Get("accessibilityWindow")));
+            Assert.Equal(host.WindowElement, Msg.Send(words, Sel.Get("accessibilityTopLevelUIElement")));
+
+            // Frames are on the screen, y up.
+            Assert.Equal(new CGRect(1210, 1476, 60, 24), RectOf(buttonElement, "accessibilityFrame"));
+            Assert.Equal(new CGRect(1000, 1440, 200, 20), RectOf(rows[0], "accessibilityFrame"));
+            // Hit testing an element asks the tree; where no node is, the element answers itself.
+            Assert.Equal(buttonElement, Msg.Send(listElement, Sel.Get("accessibilityHitTest:"), new CGPoint(1220, 1490)));
+            Assert.Equal(listElement, Msg.Send(listElement, Sel.Get("accessibilityHitTest:"), new CGPoint(1010, 1490)));
+
+            // States.
+            Assert.True(Msg.SendBool(buttonElement, Sel.Get("isAccessibilityElement")));
+            Assert.True(Msg.SendBool(buttonElement, Sel.Get("isAccessibilityEnabled")));
+            Assert.False(Msg.SendBool(passwordElement, Sel.Get("isAccessibilityEnabled")));
+            Assert.True(Msg.SendBool(areaElement, Sel.Get("isAccessibilityFocused")));
+            Assert.False(Msg.SendBool(buttonElement, Sel.Get("isAccessibilityFocused")));
+            Assert.True(Msg.SendBool(passwordElement, Sel.Get("isAccessibilityProtectedContent")));
+            Assert.False(Msg.SendBool(areaElement, Sel.Get("isAccessibilityProtectedContent")));
+
+            // Actions: pressing, focusing, and the scrolling the protocol has no method for.
+            Assert.True(Msg.SendBool(buttonElement, Sel.Get("accessibilityPerformPress")));
+            Assert.False(Msg.SendBool(listElement, Sel.Get("accessibilityPerformPress")));
+            Msg.SendVoid(buttonElement, Sel.Get("setAccessibilityFocused:"), true);
+            Msg.SendVoid(buttonElement, Sel.Get("setAccessibilityFocused:"), false);
+            Assert.Equal([AccessibilityActions.Press, AccessibilityActions.Focus], button.Performed);
+            var listActions = Items(Msg.Send(listElement, Sel.Get("accessibilityActionNames"))).Select(Read).ToList();
+            Assert.Contains("AXScrollDownByPage", listActions);
+            Assert.Contains("AXScrollUpByPage", listActions);
+            Assert.DoesNotContain("AXScrollToVisible", listActions);
+            Assert.DoesNotContain("AXPress", listActions);
+            Assert.Contains("AXScrollToVisible", Items(Msg.Send(rows[0], Sel.Get("accessibilityActionNames"))).Select(Read));
+            Assert.Contains("AXPress", Items(Msg.Send(buttonElement, Sel.Get("accessibilityActionNames"))).Select(Read));
+            Msg.SendVoid(listElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXScrollDownByPage"));
+            Msg.SendVoid(listElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXScrollUpByPage"));
+            Msg.SendVoid(rows[0], Sel.Get("accessibilityPerformAction:"), NSString.Create("AXScrollToVisible"));
+            Assert.Equal([AccessibilityActions.ScrollForward, AccessibilityActions.ScrollBackward], list.Performed);
+            Assert.Equal([AccessibilityActions.ScrollIntoView], row.Performed);
+            // Pressing by name presses; a name the node doesn't do, or nobody knows, does nothing.
+            Msg.SendVoid(buttonElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXPress"));
+            Msg.SendVoid(buttonElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXScrollDownByPage"));
+            Msg.SendVoid(buttonElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXRaise"));
+            Assert.Equal([AccessibilityActions.Press, AccessibilityActions.Focus, AccessibilityActions.Press], button.Performed);
+            Assert.False(string.IsNullOrEmpty(Read(Msg.Send(buttonElement, Sel.Get("accessibilityActionDescription:"), NSString.Create("AXPress")))));
+
+            // What AppKit may ask, by the node.
+            Assert.True(Allowed(buttonElement, "accessibilityPerformPress"));
+            Assert.False(Allowed(listElement, "accessibilityPerformPress"));
+            Assert.True(Allowed(listElement, "accessibilityRowCount"));
+            Assert.False(Allowed(buttonElement, "accessibilityRowCount"));
+            Assert.True(Allowed(words, "accessibilityValue"));
+            Assert.True(Allowed(areaElement, "accessibilityStringForRange:"));
+            Assert.False(Allowed(buttonElement, "accessibilityStringForRange:"));
+            // What the bridge doesn't decide, AppKit does.
+            Assert.True(Allowed(buttonElement, "accessibilityLabel"));
+
+            // Text: length, selection, lines, strings, frames and positions.
+            Assert.Equal(7, Msg.Send(areaElement, Sel.Get("accessibilityNumberOfCharacters")));
+            Assert.Equal("two", Read(Msg.Send(areaElement, Sel.Get("accessibilitySelectedText"))));
+            Assert.Equal("{4, 3}", Msg.SendRange(areaElement, Sel.Get("accessibilitySelectedTextRange")).ToString());
+            Assert.Equal("{0, 7}", Msg.SendRange(areaElement, Sel.Get("accessibilityVisibleCharacterRange")).ToString());
+            Assert.Equal(1, Msg.Send(areaElement, Sel.Get("accessibilityInsertionPointLineNumber")));
+            ((delegate* unmanaged<nint, nint, NSRange, void>)Msg.Handle)(areaElement, Sel.Get("setAccessibilitySelectedTextRange:"), new NSRange(1, 2));
+            Assert.Equal(new TextRange(1, 3), notes.Selection);
+            // A range past the end is cut to the text.
+            ((delegate* unmanaged<nint, nint, NSRange, void>)Msg.Handle)(areaElement, Sel.Get("setAccessibilitySelectedTextRange:"), new NSRange(5, 100));
+            Assert.Equal(new TextRange(5, 7), notes.Selection);
+            Assert.Equal("ne", Read(((delegate* unmanaged<nint, nint, NSRange, nint>)Msg.Handle)(areaElement, Sel.Get("accessibilityStringForRange:"), new NSRange(1, 2))));
+            Assert.Equal(0, Msg.Send(areaElement, Sel.Get("accessibilityLineForIndex:"), 2));
+            Assert.Equal(1, Msg.Send(areaElement, Sel.Get("accessibilityLineForIndex:"), 5));
+            Assert.Equal(1, Msg.Send(areaElement, Sel.Get("accessibilityLineForIndex:"), 99));
+            Assert.Equal("{0, 4}", RangeOf(areaElement, "accessibilityRangeForLine:", 0).ToString());
+            Assert.Equal("{4, 3}", RangeOf(areaElement, "accessibilityRangeForLine:", 1).ToString());
+            Assert.True(RangeOf(areaElement, "accessibilityRangeForLine:", 2).IsNotFound);
+            Assert.True(RangeOf(areaElement, "accessibilityRangeForLine:", -1).IsNotFound);
+            var frame = ((delegate* unmanaged<nint, nint, NSRange, CGRect>)Msg.Handle)(areaElement, Sel.Get("accessibilityFrameForRange:"), new NSRange(5, 2));
+            Assert.Equal(new CGRect(1010, 1460, 20, 20), frame);
+            var atPoint = ((delegate* unmanaged<nint, nint, CGPoint, NSRange>)Msg.Handle)(areaElement, Sel.Get("accessibilityRangeForPosition:"), new CGPoint(1015, 1465));
+            Assert.Equal("{5, 1}", atPoint.ToString());
+            var atEnd = ((delegate* unmanaged<nint, nint, CGPoint, NSRange>)Msg.Handle)(areaElement, Sel.Get("accessibilityRangeForPosition:"), new CGPoint(1095, 1465));
+            Assert.Equal("{7, 0}", atEnd.ToString());
+            // Text methods on an element without text answer with nothing.
+            Assert.Equal(0, Msg.Send(buttonElement, Sel.Get("accessibilityNumberOfCharacters")));
+            Assert.True(Msg.SendRange(buttonElement, Sel.Get("accessibilitySelectedTextRange")).IsNotFound);
+
+            // A row that ends is gone for good: its element answers nothing, and the removal releases it.
+            row.IsAlive = false;
+            ((Node)row.Children[0]).IsAlive = false;
+            Assert.False(Msg.SendBool(rows[0], Sel.Get("isAccessibilityElement")));
+            Assert.Equal(0, Msg.Send(words, Sel.Get("accessibilityParent")));
+            list.Children.RemoveAt(0);
+            bridge.Notify(row, AccessibilityChanges.Removed);
+            Assert.Contains(rows[0], host.Released);
+            Assert.Contains(words, host.Released);
+            Assert.Equal([rows[1]], Items(Msg.Send(listElement, Sel.Get("accessibilityChildren"))));
+
+            // Once the view closes, nothing answers.
+            host.IsOpen = false;
+            Assert.Equal(0, Msg.Send(buttonElement, Sel.Get("accessibilityLabel")));
+            Assert.Equal(0, Msg.Send(listElement, Sel.Get("accessibilityChildren")));
+        }
+        finally
+        {
+            bridge.Clear();
         }
     }
 }

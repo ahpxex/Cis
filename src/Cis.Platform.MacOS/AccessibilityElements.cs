@@ -69,17 +69,17 @@ internal static unsafe class AccessibilityElements
             .Register();
     }
 
-    /// <summary>The live node and view of an element; false once the node died or its view closed.</summary>
-    private static bool Resolve(nint self, out IAccessibilityNode node, out MacView view)
+    /// <summary>The live node of an element and its bridge; false once the node died or its view closed.</summary>
+    private static bool Resolve(nint self, out IAccessibilityNode node, out AccessibilityBridge bridge)
     {
-        if (Class.GetPeer<AccessibilityPeer>(self) is { Node: { IsAlive: true } alive, Bridge.Host: MacView owner } && !owner.IsClosed)
+        if (Class.GetPeer<AccessibilityPeer>(self) is { Node: { IsAlive: true } alive } peer && peer.Bridge.Host.IsOpen)
         {
             node = alive;
-            view = owner;
+            bridge = peer.Bridge;
             return true;
         }
         node = null!;
-        view = null!;
+        bridge = null!;
         return false;
     }
 
@@ -150,7 +150,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return Resolve(self, out var node, out var view) ? view.ToScreen(node.Bounds) : default;
+            return Resolve(self, out var node, out var bridge) ? bridge.Host.ToScreen(node.Bounds) : default;
         }
         catch (Exception ex)
         {
@@ -164,7 +164,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return Resolve(self, out var node, out var view) ? view.AccessibilityParentOf(node) : 0;
+            return Resolve(self, out var node, out var bridge) ? bridge.ParentOf(node) : 0;
         }
         catch (Exception ex)
         {
@@ -178,7 +178,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return Resolve(self, out var node, out var view) ? view.AccessibilityChildrenOf(node) : 0;
+            return Resolve(self, out var node, out var bridge) ? bridge.ChildrenOf(node) : 0;
         }
         catch (Exception ex)
         {
@@ -192,7 +192,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return Resolve(self, out _, out var view) ? view.Window : 0;
+            return Resolve(self, out _, out var bridge) ? bridge.Host.WindowElement : 0;
         }
         catch (Exception ex)
         {
@@ -275,8 +275,8 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            if (!Resolve(self, out _, out var view)) return 0;
-            return view.AccessibilityHitTest(point) is var hit && hit != 0 ? hit : self;
+            if (!Resolve(self, out _, out var bridge)) return 0;
+            return bridge.HitTest(point) is var hit && hit != 0 ? hit : self;
         }
         catch (Exception ex)
         {
@@ -329,9 +329,9 @@ internal static unsafe class AccessibilityElements
 
     // ---- text ------------------------------------------------------------------------------------------------
 
-    private static bool ResolveText(nint self, out IAccessibilityText text, out MacView view)
+    private static bool ResolveText(nint self, out IAccessibilityText text, out AccessibilityBridge bridge)
     {
-        if (Resolve(self, out var node, out view) && node.Text is { } found)
+        if (Resolve(self, out var node, out bridge) && node.Text is { } found)
         {
             text = found;
             return true;
@@ -471,8 +471,8 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            if (!ResolveText(self, out var text, out var view) || TextInputRouter.ToTextRange(range, text.Length) is not { } within) return default;
-            return view.ToScreen(text.GetBounds(within));
+            if (!ResolveText(self, out var text, out var bridge) || TextInputRouter.ToTextRange(range, text.Length) is not { } within) return default;
+            return bridge.Host.ToScreen(text.GetBounds(within));
         }
         catch (Exception ex)
         {
@@ -486,7 +486,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            if (!ResolveText(self, out var text, out var view) || text.GetOffsetAt(view.FromScreen(point)) is not { } offset) return NSRange.Empty;
+            if (!ResolveText(self, out var text, out var bridge) || text.GetOffsetAt(bridge.Host.FromScreen(point)) is not { } offset) return NSRange.Empty;
             return new NSRange((nuint)offset, offset < text.Length ? 1u : 0u);
         }
         catch (Exception ex)
@@ -556,7 +556,8 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return ToBool(Resolve(self, out var node, out _) && AccessibilityBridge.Allows(node, Sel.GetName(selector)));
+            if (!Resolve(self, out var node, out _)) return 0;
+            return ToBool(AccessibilityBridge.Allows(node, Sel.GetName(selector)) ?? Msg.SendSuperBool(self, Class.SuperClass, cmd, selector));
         }
         catch (Exception ex)
         {
