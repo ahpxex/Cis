@@ -102,7 +102,9 @@ internal sealed class UIFuzzer : IDisposable
         _random = new Random(seed);
         _ui = new UIHarness(null, new Size(320, 240));
         _ui.Window.Closing += request => request.Cancel = _cancelClose;
-        _ui.Window.Content = NewElement(0);
+        // A bound label beside the random tree, so that every run binds the signals and the check that none are
+        // observed at the end checks something.
+        _ui.Window.Content = Track(new StackPanel { Track(NewLabel()), NewElement(0) });
         Log($"start: {Describe(_ui.Window.Content)}");
     }
 
@@ -141,6 +143,7 @@ internal sealed class UIFuzzer : IDisposable
     public List<(WeakReference<Element> Element, string Name)> Run(int steps)
     {
         Do("first frames", () => _ui.Frames());
+        _peakObservers = Observers();
         for (_step = 0; _step < steps && IsOpen; _step++)
         {
             Step();
