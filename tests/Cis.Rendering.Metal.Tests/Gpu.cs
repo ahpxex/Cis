@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
+using Cis.Interop.ObjC;
 using Cis.Testing;
 
 namespace Cis.Rendering.Metal.Tests;
@@ -40,6 +42,65 @@ internal static class Gpu
         using var renderer = CreateRenderer(atlas);
         Assert.Equal(RenderResult.Presented, renderer.Render(scene.Record(), scene.Size, scene.Scale, null));
         return Read(renderer);
+    }
+}
+
+/// <summary>
+/// Reads of the memory a Metal device has allocated (<c>currentAllocatedSize</c>), which the whole process shares.
+/// </summary>
+/// <remarks>
+/// The count drops a little after resources are released, not at the release: under full CPU load (a busy-looping
+/// process per core), right after <see cref="MetalRenderer.Dispose"/> returned, the count still included the renderer's
+/// whole allocation (40 MB in the plateau test) in about one run in a thousand, and had dropped by the time the failed
+/// assertion was caught. Reading right after each of 2 000 disposals in a row found delays of up to 3 ms. So a reading that follows a release waits for
+/// the count to get where it should (<see cref="WaitFor"/>), and a baseline waits for the count to stop changing
+/// (<see cref="Settled"/>): a baseline taken while a release is still pending would be too high for any later reading
+/// to match.
+/// </remarks>
+internal static class GpuMemory
+{
+    /// <summary>How long the count must stay unchanged to count as settled: far longer than the delays measured.</summary>
+    private static readonly TimeSpan s_quiet = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>How long a reading may take to settle before the test fails: far longer still.</summary>
+    private static readonly TimeSpan s_deadline = TimeSpan.FromSeconds(5);
+
+    public static long Allocated(nint device) => Msg.Send(device, Sel.Get("currentAllocatedSize"));
+
+    /// <summary>
+    /// Reads the count until it has not changed for <see cref="s_quiet"/>, so that releases still pending have landed.
+    /// </summary>
+    public static long Settled(nint device)
+    {
+        var clock = Stopwatch.StartNew();
+        var value = Allocated(device);
+        var since = clock.Elapsed;
+        while (clock.Elapsed - since < s_quiet)
+        {
+            Assert.True(clock.Elapsed < s_deadline, $"GPU memory kept changing for {s_deadline.TotalSeconds} s.");
+            Thread.Sleep(1);
+            var next = Allocated(device);
+            if (next == value) continue;
+            value = next;
+            since = clock.Elapsed;
+        }
+        return value;
+    }
+
+    /// <summary>
+    /// Reads the count until it equals <paramref name="expected"/> or <see cref="s_deadline"/> passes, and returns the
+    /// last reading, for the caller to compare with <paramref name="expected"/>.
+    /// </summary>
+    public static long WaitFor(nint device, long expected)
+    {
+        var clock = Stopwatch.StartNew();
+        var value = Allocated(device);
+        while (value != expected && clock.Elapsed < s_deadline)
+        {
+            Thread.Sleep(1);
+            value = Allocated(device);
+        }
+        return value;
     }
 }
 

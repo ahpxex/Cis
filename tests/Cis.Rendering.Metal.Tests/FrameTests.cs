@@ -85,8 +85,9 @@ public class FrameTests
         var plain = Record(ctx => ctx.FillRectangle(new Rect(20, 20, 300, 200), Colors.Teal), Colors.White);
         using var renderer = Gpu.CreateRenderer();
         for (var i = 0; i < 3; i++) renderer.Render(plain, size, 2, null);
-        long Allocated() => Msg.Send(renderer.Device, Sel.Get("currentAllocatedSize"));
-        var plainMemory = Allocated();
+        long Allocated() => GpuMemory.Allocated(renderer.Device);
+        // Earlier tests' renderers may still be giving their memory back.
+        var plainMemory = GpuMemory.Settled(renderer.Device);
 
         renderer.Render(deep, size, 2, null);
         Assert.Equal(6, renderer.LayerPageCount);
@@ -98,7 +99,7 @@ public class FrameTests
         Assert.Equal(created, renderer.LayerPagesCreated);
         for (var i = 0; i < 200; i++) renderer.Render(plain, size, 2, null);
         Assert.Equal(0, renderer.LayerPageCount);
-        Assert.Equal(plainMemory, Allocated());
+        Assert.Equal(plainMemory, GpuMemory.WaitFor(renderer.Device, plainMemory));
 
         static void Nest(DrawingContext ctx, int depth)
         {
@@ -143,8 +144,7 @@ public class FrameTests
             first.Render(scenes[0], sizes[0], 1, null);
             device = first.Device;
         }
-        long Allocated() => Msg.Send(device, Sel.Get("currentAllocatedSize"));
-        var empty = Allocated();
+        var empty = GpuMemory.Settled(device);
 
         void Cycle(MetalRenderer renderer)
         {
@@ -159,11 +159,12 @@ public class FrameTests
         using (var renderer = Gpu.CreateRenderer())
         {
             Cycle(renderer);
-            var plateau = Allocated();
+            // Resizing replaced textures, whose memory may still be on its way back.
+            var plateau = GpuMemory.Settled(device);
             for (var i = 0; i < 3; i++)
             {
                 Cycle(renderer);
-                Assert.Equal(plateau, Allocated());
+                Assert.Equal(plateau, GpuMemory.WaitFor(device, plateau));
             }
         }
         for (var i = 0; i < 50; i++)
@@ -171,7 +172,7 @@ public class FrameTests
             using var renderer = Gpu.CreateRenderer();
             renderer.Render(scenes[i % scenes.Length], sizes[i % sizes.Length], 1 + (i % 3 * 0.5f), null);
         }
-        Assert.Equal(empty, Allocated());
+        Assert.Equal(empty, GpuMemory.WaitFor(device, empty));
     }
 
     /// <summary>
