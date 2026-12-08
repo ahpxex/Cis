@@ -103,6 +103,21 @@ internal sealed class UIFuzzer : IDisposable
         _ui = new UIHarness(null, new Size(320, 240));
         _ui.Window.Closing += request => request.Cancel = _cancelClose;
         _ui.Window.Content = NewElement(0);
+        Log($"start: {Describe(_ui.Window.Content)}");
+    }
+
+    /// <summary>The fuzzer's elements in <paramref name="element"/>'s subtree, nested in brackets.</summary>
+    private string Describe(Element element)
+    {
+        var text = new StringBuilder(Name(element));
+        var children = new List<string>();
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            var child = element.GetChild(i);
+            if (Owns(child) || child.ChildCount > 0) children.Add(Owns(child) ? Describe(child) : Describe(child));
+        }
+        if (children.Count > 0) text.Append(" [").Append(string.Join(", ", children)).Append(']');
+        return text.ToString();
     }
 
     public int Seed { get; }
@@ -210,8 +225,7 @@ internal sealed class UIFuzzer : IDisposable
 
     private void Do(string operation, Action action)
     {
-        _log.Enqueue($"{_step}: {operation}");
-        if (_log.Count > 40) _log.Dequeue();
+        Log($"{_step}: {operation}");
         try
         {
             action();
@@ -220,6 +234,25 @@ internal sealed class UIFuzzer : IDisposable
         {
             throw new InvalidOperationException($"Seed {Seed}, step {_step}, operation '{operation}' failed (replay with CIS_FUZZ_SEED={Seed}). {Recent}", e);
         }
+    }
+
+    private void Log(string line)
+    {
+        _log.Enqueue(line);
+        if (_log.Count > 60) _log.Dequeue();
+    }
+
+    /// <summary>Adds what the current operation did to the log, to replay a failure by hand.</summary>
+    private void Note(string detail) => Log("    " + detail);
+
+    private string Name(Element? element)
+    {
+        if (element is null) return "nothing";
+        foreach (var (reference, name) in _made)
+        {
+            if (reference.TryGetTarget(out var e) && ReferenceEquals(e, element)) return name;
+        }
+        return element.GetType().Name;
     }
 
     // ---- Elements ----------------------------------------------------------------------------------------------
@@ -298,7 +331,7 @@ internal sealed class UIFuzzer : IDisposable
     /// <summary>A click does what a handler might: change state, dispose its button or more, swap the content or close.</summary>
     private void OnClick(Button button)
     {
-        _log.Enqueue($"{_step}: click handler");
+        Log($"{_step}: click handler on {Name(button)}");
         switch (_random.Next(10))
         {
             case 0: Dispose(button); break;
@@ -402,6 +435,7 @@ internal sealed class UIFuzzer : IDisposable
     private void PressOrRelease()
     {
         if (_random.Next(3) == 0) Move();
+        Note($"{(_down ? "up" : "down")} at {_pointer} on {Name(Window.HitTest(_pointer))}");
         if (_down)
         {
             _down = false;
@@ -424,7 +458,10 @@ internal sealed class UIFuzzer : IDisposable
     private void PressKey()
     {
         if (!_ui.View.IsFocused) return;
-        _ui.Press(s_keys[_random.Next(s_keys.Length)], s_modifiers[_random.Next(s_modifiers.Length)]);
+        var key = s_keys[_random.Next(s_keys.Length)];
+        var modifiers = s_modifiers[_random.Next(s_modifiers.Length)];
+        Note($"{modifiers} {key} to {Name(Window.FocusedElement)}");
+        _ui.Press(key, modifiers);
     }
 
     private void TextInput()
@@ -433,34 +470,46 @@ internal sealed class UIFuzzer : IDisposable
         {
             // Focus an editable to type into, as the user would by clicking it.
             var boxes = TreeElements().OfType<TextBox>().Where(b => b.IsVisible && b.IsEnabled).ToList();
-            if (boxes.Count > 0 && _ui.View.IsFocused) boxes[_random.Next(boxes.Count)].Focus();
+            if (boxes.Count == 0 || !_ui.View.IsFocused) return;
+            var box = boxes[_random.Next(boxes.Count)];
+            Note($"focus {Name(box)}: {box.Focus()}");
             return;
         }
+        Note($"into {Name(Window.FocusedElement)}, text '{client.GetText(new TextRange(0, client.Length))}', selection {client.Selection}, composition {client.Composition}");
         var readOnly = _ui.View.TextInputOptions.IsReadOnly;
         switch (readOnly ? 3 : _random.Next(5))
         {
             case 0:
-                _ui.View.SendText(s_texts[_random.Next(s_texts.Length)]);
+                var text = s_texts[_random.Next(s_texts.Length)];
+                Note($"commit '{text}'");
+                _ui.View.SendText(text);
                 break;
             case 1:
                 var composed = s_compositions[_random.Next(s_compositions.Length)];
                 var at = _random.Next(composed.Length + 1);
+                Note($"compose '{composed}' at {at}");
                 _ui.View.SendComposition(composed, TextRange.Caret(at));
                 break;
             case 2:
+                Note("finish composition");
                 _ui.View.FinishComposition();
                 break;
             default:
                 var a = _random.Next(client.Length + 1);
                 var b = _random.Next(client.Length + 1);
-                if (client.Composition is null) _ui.View.SendSelection(new TextRange(Math.Min(a, b), Math.Max(a, b)));
+                if (client.Composition is not null) break;
+                Note($"select {Math.Min(a, b)}..{Math.Max(a, b)}");
+                _ui.View.SendSelection(new TextRange(Math.Min(a, b), Math.Max(a, b)));
                 break;
         }
     }
 
     private void Add()
     {
-        if (RandomPanel() is { } panel) AddTo(panel, NewElement(2));
+        if (RandomPanel() is not { } panel) return;
+        var element = NewElement(2);
+        Note($"{Name(element)} into {Name(panel)}");
+        AddTo(panel, element);
     }
 
     private void Remove()
@@ -469,10 +518,12 @@ internal sealed class UIFuzzer : IDisposable
         var panel = (Panel)child.Parent!;
         if (_random.Next(2) == 0)
         {
+            Note($"{Name(child)} from {Name(panel)}");
             panel.Remove(child);
         }
         else
         {
+            Note($"disposed {Name(child)}");
             Dispose(child);
         }
     }
@@ -487,10 +538,12 @@ internal sealed class UIFuzzer : IDisposable
             if (_random.Next(3) == 0) continue;
             if (_random.Next(3) == 0 && e.Parent is Panel panel && Owns(panel))
             {
+                Note($"{Name(e)} from {Name(panel)}");
                 panel.Remove(e);
             }
             else
             {
+                Note($"disposed {Name(e)}");
                 Dispose(e);
             }
             return;
@@ -503,6 +556,7 @@ internal sealed class UIFuzzer : IDisposable
         if (detached.Count == 0 || RandomPanel() is not { } panel) return;
         var element = detached[_random.Next(detached.Count)];
         if (IsAncestor(element, panel)) return;
+        Note($"{Name(element)} into {Name(panel)}");
         AddTo(panel, element);
     }
 
@@ -510,6 +564,7 @@ internal sealed class UIFuzzer : IDisposable
     private void MoveElement()
     {
         if (RandomChild() is not { } child || RandomPanel() is not { } panel || IsAncestor(child, panel)) return;
+        Note($"{Name(child)} from {Name(child.Parent)} to {Name(panel)}");
         ((Panel)child.Parent!).Remove(child);
         AddTo(panel, child);
     }
@@ -527,11 +582,11 @@ internal sealed class UIFuzzer : IDisposable
     {
         switch (_random.Next(5))
         {
-            case 0: _text.Value = s_texts[_random.Next(s_texts.Length)]; break;
-            case 1: _count.Value = _random.Next(-2, 1000); break;
-            case 2: _flag.Value = !_flag.Value; break;
-            case 3: _shade.Value = _random.NextSingle(); break;
-            default: _readOnly.Value = !_readOnly.Value; break;
+            case 0: _text.Value = s_texts[_random.Next(s_texts.Length)]; Note($"text = '{_text.Value}'"); break;
+            case 1: _count.Value = _random.Next(-2, 1000); Note($"count = {_count.Value}"); break;
+            case 2: _flag.Value = !_flag.Value; Note($"flag = {_flag.Value}"); break;
+            case 3: _shade.Value = _random.NextSingle(); Note($"shade = {_shade.Value}"); break;
+            default: _readOnly.Value = !_readOnly.Value; Note($"read-only = {_readOnly.Value}"); break;
         }
     }
 
@@ -540,32 +595,43 @@ internal sealed class UIFuzzer : IDisposable
         var elements = TreeElements().Where(Owns).ToList();
         if (elements.Count == 0) return;
         var element = elements[_random.Next(elements.Count)];
+        Note(Name(element));
         switch (element)
         {
             case TextBox box:
                 switch (_random.Next(5))
                 {
-                    case 0: box.IsMultiline = !box.IsMultiline; break;
-                    case 1: box.IsPassword = !box.IsPassword; break;
-                    case 2: box.IsReadOnly = !box.IsReadOnly; break;
-                    case 3: box.Text = s_texts[_random.Next(s_texts.Length)]; break;
-                    default: box.SelectAll(); break;
+                    case 0: box.IsMultiline = !box.IsMultiline; Note($"multiline {box.IsMultiline}"); break;
+                    case 1: box.IsPassword = !box.IsPassword; Note($"password {box.IsPassword}"); break;
+                    case 2: box.IsReadOnly = !box.IsReadOnly; Note($"read-only {box.IsReadOnly}"); break;
+                    case 3: box.Text = s_texts[_random.Next(s_texts.Length)]; Note($"text '{box.Text}'"); break;
+                    default: box.SelectAll(); Note("select all"); break;
                 }
                 break;
             case VirtualList list:
-                if (_random.Next(2) == 0) list.Count = _random.Next(0, 2000);
-                else if (list.Count > 0) list.ScrollToIndex(_random.Next(list.Count));
+                if (_random.Next(2) == 0)
+                {
+                    list.Count = _random.Next(0, 2000);
+                    Note($"count {list.Count}");
+                }
+                else if (list.Count > 0)
+                {
+                    var index = _random.Next(list.Count);
+                    Note($"scroll to {index}");
+                    list.ScrollToIndex(index);
+                }
                 break;
             case ScrollView scroll:
                 scroll.ScrollBy(Next(-100, 100), Next(-300, 300));
+                Note($"offset {scroll.Offset}");
                 break;
             default:
                 switch (_random.Next(4))
                 {
-                    case 0: element.IsVisible = !element.IsVisible; break;
-                    case 1: element.IsEnabled = !element.IsEnabled; break;
-                    case 2: element.Margin(Next(0, 12)); break;
-                    default: element.Width(_random.Next(3) == 0 ? float.NaN : Next(10, 300)); break;
+                    case 0: element.IsVisible = !element.IsVisible; Note($"visible {element.IsVisible}"); break;
+                    case 1: element.IsEnabled = !element.IsEnabled; Note($"enabled {element.IsEnabled}"); break;
+                    case 2: element.Margin(Next(0, 12)); Note($"margin {element.Margin}"); break;
+                    default: element.Width(_random.Next(3) == 0 ? float.NaN : Next(10, 300)); Note($"width {element.Width}"); break;
                 }
                 break;
         }
@@ -576,11 +642,16 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(2) == 0)
         {
             Window.Theme = Window.Theme == Theme.Dark ? Theme.Light : Theme.Dark;
+            Note($"window {(Window.Theme == Theme.Dark ? "dark" : "light")}");
         }
         else
         {
             var elements = TreeElements().Where(Owns).ToList();
-            if (elements.Count > 0) elements[_random.Next(elements.Count)].Theme(_random.Next(2) == 0 ? Theme.Dark : Theme.Light);
+            if (elements.Count == 0) return;
+            var element = elements[_random.Next(elements.Count)];
+            var dark = _random.Next(2) == 0;
+            Note($"{Name(element)} {(dark ? "dark" : "light")}");
+            element.Theme(dark ? Theme.Dark : Theme.Light);
         }
     }
 
@@ -589,17 +660,27 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(4) == 0)
         {
             _ui.View.SetMetrics(Window.Metrics with { Scale = s_scales[_random.Next(s_scales.Length)] });
+            Note($"scale {Window.Metrics.Scale}");
         }
         else
         {
             _ui.View.Resize(new Size(Next(1, 600), Next(1, 500)));
+            Note($"size {Window.Metrics.Size}");
         }
     }
 
     private void ViewState()
     {
-        if (_random.Next(2) == 0) _ui.View.SetFocus(!_ui.View.IsFocused);
-        else _ui.View.SetVisible(!_ui.View.IsVisible);
+        if (_random.Next(2) == 0)
+        {
+            _ui.View.SetFocus(!_ui.View.IsFocused);
+            Note($"focused {_ui.View.IsFocused}");
+        }
+        else
+        {
+            _ui.View.SetVisible(!_ui.View.IsVisible);
+            Note($"visible {_ui.View.IsVisible}");
+        }
     }
 
     private void SwapContent()
@@ -607,7 +688,12 @@ internal sealed class UIFuzzer : IDisposable
         var old = Window.Content;
         var detached = Detached();
         Window.Content = detached.Count > 0 && _random.Next(3) == 0 ? detached[_random.Next(detached.Count)] : NewElement(0);
-        if (old is not null && _random.Next(2) == 0) Dispose(old);
+        Note($"{Name(Window.Content)} for {Name(old)}");
+        if (old is not null && _random.Next(2) == 0)
+        {
+            Note($"disposed {Name(old)}");
+            Dispose(old);
+        }
     }
 
     private void RequestClose()
