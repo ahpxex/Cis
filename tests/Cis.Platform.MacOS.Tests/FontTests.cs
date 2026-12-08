@@ -115,6 +115,37 @@ public class FontTests
         Assert.False(MacSystemFonts.IsOnSystemVolume("/no/such/file.ttf"));
     }
 
+    [Fact]
+    public void Files_System_Integrity_Protection_guards_on_the_data_volume_are_immutable_too()
+    {
+        // Where macOS keeps the fonts it downloads as assets: restricted, on the data volume.
+        const string Assets = "/System/Library/AssetsV2";
+        Assert.True(MacSystemFonts.IsSystemProtected(Assets));
+        Assert.False(MacSystemFonts.IsOnSystemVolume(Assets));
+        Assert.True(MacSystemFonts.IsImmutable(Assets));
+        // The sealed volume's files carry no such flag, and needn't.
+        Assert.False(MacSystemFonts.IsSystemProtected(Helvetica));
+        Assert.True(MacSystemFonts.IsImmutable(Helvetica));
+
+        var temporary = System.IO.Path.GetTempFileName();
+        try
+        {
+            Assert.False(MacSystemFonts.IsSystemProtected(temporary));
+            Assert.False(MacSystemFonts.IsImmutable(temporary));
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+        Assert.False(MacSystemFonts.IsSystemProtected("/no/such/file.ttf"));
+
+        // PingFang, the CJK fallback, is such an asset where the system downloaded it: it is mapped, not copied.
+        foreach (var font in _fonts.GetFamily("PingFang SC").Where(f => f.Path.StartsWith(Assets, StringComparison.Ordinal)))
+        {
+            Assert.True(font.IsImmutable, font.Path);
+        }
+    }
+
     /// <summary>
     /// The text engine reads every face the system lists: each loads (files on the read-only system volume mapped,
     /// others read) and answers for a glyph at its instance, or is reported malformed. How each face was found is

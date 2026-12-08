@@ -18,6 +18,9 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
 {
     private const string LibSystem = "/usr/lib/libSystem.B.dylib";
     private const ulong ReadOnlyFlag = 1; // ST_RDONLY
+    private const uint RestrictedFlag = 0x00080000; // SF_RESTRICTED
+    private const uint CommonFlagsAttribute = 0x00040000; // ATTR_CMN_FLAGS
+    private const string DataVolume = "/System/Volumes/Data";
 
     public IReadOnlyList<SystemFont> GetFonts()
     {
@@ -140,6 +143,39 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
             && statvfs("/", &root) == 0 && (root.Flag & ReadOnlyFlag) != 0 && file.FileSystemId == root.FileSystemId;
     }
 
+    /// <summary>
+    /// Whether the file at <paramref name="path"/> cannot change or go away while the app runs (see
+    /// <see cref="SystemFont.IsImmutable"/>): on the sealed system volume, or protected by System Integrity Protection
+    /// on the system's data volume.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Fonts macOS downloads as assets (PingFang, the CJK fallback, among them) live under <c>/System/Library/AssetsV2</c>,
+    /// on the writable data volume, where they are marked restricted: no process may write them, root included, but
+    /// the system's own, which installs a new version of an asset beside the old one and deletes the old one. Deleting
+    /// a mapped file is safe (its pages stay until unmapped); only writing it in place is not, which the flag
+    /// forbids, so these files are as safe to map as the system volume's. Read instead, such a collection would be
+    /// copied into the process a face at a time, its outlines included: 12 MB for each face of PingFang used.
+    /// </para>
+    /// <para>
+    /// The flag counts only on the data volume of the running system: on another disk it protects nothing while
+    /// that disk is ejected. With System Integrity Protection turned off, root could write these files, as it could
+    /// change any other system file; the system is not meant to run that way, and an app cannot tell without private
+    /// calls.
+    /// </para>
+    /// </remarks>
+    internal static bool IsImmutable(string path) => IsOnSystemVolume(path) || IsSystemProtected(path);
+
+    /// <summary>Whether the file is restricted by System Integrity Protection and on the running system's data volume.</summary>
+    internal static bool IsSystemProtected(string path)
+    {
+        var request = new AttributeList { BitmapCount = 5, CommonAttributes = CommonFlagsAttribute };
+        FlagsAttribute flags;
+        if (getattrlist(path, &request, &flags, (nuint)sizeof(FlagsAttribute), 0) != 0 || (flags.Flags & RestrictedFlag) == 0) return false;
+        Statvfs file, data;
+        return statvfs(path, &file) == 0 && statvfs(DataVolume, &data) == 0 && file.FileSystemId == data.FileSystemId;
+    }
+
     /// <summary>Describes each descriptor in <paramref name="array"/> (a <c>CFArray</c> the caller owned; released here).</summary>
     private static List<SystemFont> DescribeAll(nint array)
     {
@@ -169,7 +205,7 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
         var postScriptName = CopyString(descriptor, CoreText.NameAttribute);
         if (string.IsNullOrEmpty(postScriptName)) return null;
         var familyName = CopyString(descriptor, CoreText.FamilyNameAttribute) ?? "";
-        return new SystemFont(path, postScriptName, familyName, Variations(descriptor), IsOnSystemVolume(path));
+        return new SystemFont(path, postScriptName, familyName, Variations(descriptor), IsImmutable(path));
     }
 
     private static string? CopyString(nint descriptor, nint attribute)
@@ -229,6 +265,30 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
 
     [LibraryImport(LibSystem, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int statvfs(string path, Statvfs* info);
+
+    [LibraryImport(LibSystem, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int getattrlist(string path, AttributeList* attributes, void* buffer, nuint bufferSize, uint options);
+
+    /// <summary><c>struct attrlist</c>: which attributes <c>getattrlist</c> returns, the same on arm64 and x86-64.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AttributeList
+    {
+        public ushort BitmapCount;
+        public ushort Reserved;
+        public uint CommonAttributes;
+        public uint VolumeAttributes;
+        public uint DirectoryAttributes;
+        public uint FileAttributes;
+        public uint ForkAttributes;
+    }
+
+    /// <summary>What <c>getattrlist</c> returns for <c>ATTR_CMN_FLAGS</c> alone: its length, then the file's flags.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FlagsAttribute
+    {
+        public uint Length;
+        public uint Flags;
+    }
 
     /// <summary><c>struct statvfs</c>, the same on arm64 and x86-64 (64 bytes, flags at offset 48).</summary>
     [StructLayout(LayoutKind.Sequential)]

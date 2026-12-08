@@ -87,8 +87,9 @@ public sealed class SystemFont
     /// <summary>
     /// Whether the file cannot change or go away while the app runs: it is on the system's own read-only volume (on
     /// macOS, the sealed system volume; not a read-only disk image or share, which can be ejected or change on the
-    /// server). Only such a file is safe to memory-map: a mapped file that shrinks or vanishes under the process
-    /// faults on the next read of a lost page, which no exception handler can catch.
+    /// server), or the system protects it from being written (on macOS, fonts downloaded as system assets, which
+    /// System Integrity Protection guards). Only such a file is safe to memory-map: a mapped file that shrinks or
+    /// vanishes under the process faults on the next read of a lost page, which no exception handler can catch.
     /// </summary>
     public bool IsImmutable { get; }
 
