@@ -70,8 +70,8 @@ internal abstract class ScriptShaper
 
     /// <summary>
     /// The shaper for a run (HarfBuzz's <c>hb_ot_shaper_categorize</c>), given the script tag GSUB chose for it.
-    /// Scripts whose shapers aren't ported yet (Indic, the Universal Shaping Engine's, Khmer, Myanmar, Thai and Lao)
-    /// get an <see cref="UnportedShaper"/>, which shapes as the default shaper does but answers the planner as theirs
+    /// Scripts whose shapers aren't ported yet (Indic, the Universal Shaping Engine's, Khmer and Myanmar) get an
+    /// <see cref="UnportedShaper"/>, which shapes as the default shaper does but answers the planner as theirs
     /// would.
     /// </summary>
     /// <remarks>
@@ -92,7 +92,7 @@ internal abstract class ScriptShaper
                 return substitutionScript != ScriptTags.DefaultScript ? ArabicShaper.Instance : DefaultShaper.Instance;
             case Script.Thai:
             case Script.Lao:
-                return UnportedShaper.Thai;
+                return ThaiShaper.Instance;
             case Script.Hangul:
                 return HangulShaper.Instance;
             case Script.Hebrew:
@@ -177,7 +177,6 @@ internal sealed class UnportedShaper : ScriptShaper
     public static readonly UnportedShaper Indic = new(ZeroWidthMarks.None);
     public static readonly UnportedShaper Khmer = new(ZeroWidthMarks.None);
     public static readonly UnportedShaper Myanmar = new(ZeroWidthMarks.ByGdefEarly);
-    public static readonly UnportedShaper Thai = new(ZeroWidthMarks.ByGdefLate);
     public static readonly UnportedShaper Use = new(ZeroWidthMarks.ByGdefEarly);
 
     private UnportedShaper(ZeroWidthMarks zeroWidthMarks)

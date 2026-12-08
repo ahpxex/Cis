@@ -120,6 +120,23 @@ SYRIAC_TEXT = [
 
 # For the kern test fonts (aat_fonts.py): the pairs each subtable kerns, marks between them, the state machine's T
 # and vowels (with a hyphen it steps back over), the glyphs it raises and drops across the line, and pairs none kerns.
+# Thai: SARA AM after tone and above-base vowel marks (decomposed, its NIKHAHIT moved before them), alone and after a
+# NIKHAHIT of its own, consonants with ascenders and with removable and strict descenders under marks of each kind,
+# PHINTHU among the below vowels, and words.
+THAI_TEXT = [
+    "\u0E19\u0E49\u0E33", "\u0E14\u0E4B\u0E33", "\u0E01\u0E33", "\u0E1B\u0E31\u0E49\u0E33", "\u0E33", "\u0E01\u0E4D\u0E48\u0E33",
+    "\u0E1B\u0E48 \u0E1B\u0E34\u0E49 \u0E1B\u0E31\u0E4C \u0E1F\u0E37\u0E48 \u0E1D\u0E4C",
+    "\u0E0D\u0E38 \u0E10\u0E39 \u0E0E\u0E38 \u0E0F\u0E3A \u0E0D\u0E34\u0E49 \u0E01\u0E38\u0E48 \u0E01\u0E3A\u0E38",
+    "\u0E01\u0E48 \u0E01\u0E34\u0E48 \u0E01\u0E47\u0E4C \u0E01\u0E4D\u0E4B", "\u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35\u0E04\u0E23\u0E31\u0E1A",
+    "\u0E20\u0E32\u0E29\u0E32\u0E44\u0E17\u0E22 \u0E51\u0E52\u0E53", "\u0E48\u0E33 \u0E38", "a\u0E33\u0E49",
+]
+
+# Lao: SARA AM after tone and above-base marks, alone, and words.
+LAO_TEXT = [
+    "\u0E99\u0EC9\u0EB3", "\u0E81\u0EB3", "\u0E81\u0EB1\u0EC9\u0EB3", "\u0EB3", "\u0E81\u0EBB\u0EC8\u0EB3",
+    "\u0EAA\u0EB0\u0E9A\u0EB2\u0E8D\u0E94\u0EB5", "\u0EAB\u0EBC\u0EB2\u0EA7 \u0E81\u0EB8\u0EC8 \u0E9B\u0EB4\u0EC9",
+]
+
 KERN_TEXT = [
     "AVA VAV", "Tote To Yo. LT LV", "P, P. K, Ka", "avav ff", "Wa, We. Wx", "T\u0301o A\u0301V a\u0323v",
     "T-o Te-a", "TTo", "T\u0301o V\u0323", "abcd bcd", "ab\u0301cdx a\u0301b\u0323c", "Tea Toe Tab", "r, r. ro", "x", "",
@@ -276,6 +293,24 @@ def _cases():
     cases.append(dict(font=marks, script="Syrc", direction="rtl", texts=SYRIAC_TEXT))
     # Syriac takes the Arabic shaper only when GSUB has a script for it other than DFLT, or has none at all.
     cases.append(dict(font=SYNTHETIC_ARABIC, script="Syrc", direction="rtl", texts=ARABIC_TEXT))
+    thai = "NotoSansThai-Subset.ttf"
+    lao = "NotoSansLao-Subset.ttf"
+    for drop in (None, ["GPOS"], ["GSUB"], ["GSUB", "GPOS", "GDEF"]):
+        case = dict(font=thai, script="Thai", texts=THAI_TEXT)
+        if drop:
+            case["drop"] = drop
+        cases.append(case)
+        cases.append(dict(case, font=lao, script="Laoo", texts=LAO_TEXT))
+    cases.append(dict(font=thai, script="Thai", direction="rtl", texts=THAI_TEXT))
+    cases.append(dict(font=thai, script="Thai", features="-ccmp,-mark", texts=THAI_TEXT))
+    # Without a Thai script in GSUB, marks take the private-use glyphs the font has, Windows' before the Mac's; Lao never.
+    for drop in (None, ["GPOS"]):
+        case = dict(font=THAI_PUA, script="Thai", texts=THAI_TEXT)
+        if drop:
+            case["drop"] = drop
+        cases.append(case)
+    cases.append(dict(font=THAI_PUA, script="Laoo", texts=THAI_TEXT))
+    cases.append(dict(font=marks, script="Thai", texts=THAI_TEXT[:6]))
     cases.extend(_kern_cases())
     cases.extend(_kerx_cases())
     cases.extend(_morx_cases())
@@ -287,6 +322,7 @@ def _cases():
     cases.extend(_random_cases([hebrew, korean], seed=20261210))
     cases.extend(_random_cases([arabic, syriac, SYNTHETIC_ARABIC], seed=20261211))
     cases.extend(dict(c, drop=["GSUB"]) for c in _random_cases([arabic], seed=20261212))
+    cases.extend(_random_cases([thai, lao, THAI_PUA], seed=20261213))
     return cases
 
 
@@ -529,6 +565,10 @@ def _random_cases(fonts, seed=20261208):
     if any(f in fonts for f in ("NotoSansArabic-Subset.ttf", "NotoSansSyriac-Subset.ttf")):
         # Arabic marks, among them the modifier marks UAX #53 reorders, and tatweel.
         extras += [0x064B, 0x064E, 0x0650, 0x0651, 0x0652, 0x0654, 0x0655, 0x0670, 0x06DC, 0x06E3, 0x0640, 0x0640]
+    if any(f in fonts for f in ("NotoSansThai-Subset.ttf", "NotoSansLao-Subset.ttf")):
+        # SARA AM and the marks around it, Thai and Lao.
+        extras += [0x0E33, 0x0E33, 0x0E48, 0x0E49, 0x0E4B, 0x0E31, 0x0E34, 0x0E38, 0x0E3A, 0x0E4D,
+                   0x0EB3, 0x0EB3, 0x0EC8, 0x0EC9, 0x0EB1, 0x0EB4, 0x0EBB, 0x0ECD]
     cases = []
     for font in fonts:
         cmap = sorted(TTFont(os.path.join(FONTS, font)).getBestCmap())
@@ -541,7 +581,8 @@ def _random_cases(fonts, seed=20261208):
                 texts.append("".join(chr(c) for c in chars))
             script = "Hani" if "CJK" in font else "Zyyy" if "Emoji" in font else "Latn"
             script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang", "NotoSansArabic-Subset.ttf": "Arab",
-                      "NotoSansSyriac-Subset.ttf": "Syrc", SYNTHETIC_ARABIC: "Arab"}.get(font, script)
+                      "NotoSansSyriac-Subset.ttf": "Syrc", SYNTHETIC_ARABIC: "Arab", "NotoSansThai-Subset.ttf": "Thai",
+                      "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai"}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases
@@ -677,10 +718,22 @@ def _escape_field(text):
 
 SYNTHETIC = "NotoSans-Synthetic.ttf"
 SYNTHETIC_ARABIC = "NotoSansArabic-Synthetic.ttf"
+THAI_PUA = "NotoSansThai-Pua.ttf"
+
+# The private-use characters THAI_PUA maps, for the Thai shaper's fallback to them, with the letters whose glyphs it
+# maps them to so that each shows: Windows' for shifting marks down and left, the Mac's for shifting them down-left
+# and for consonants without descenders (whose Windows code points it leaves out, as old Mac fonts do).
+THAI_PUA_CHARACTERS = {
+    0xF70A: "A", 0xF70B: "B", 0xF70C: "C", 0xF70D: "D", 0xF70E: "E", 0xF718: "F", 0xF719: "G", 0xF71A: "H",  # down
+    0xF713: "I", 0xF714: "J", 0xF715: "K", 0xF716: "L", 0xF717: "M", 0xF710: "N", 0xF701: "O", 0xF702: "P",  # left
+    0xF703: "Q", 0xF704: "R", 0xF712: "S", 0xF711: "T",
+    0xF88C: "a", 0xF88F: "b", 0xF892: "c", 0xF895: "d", 0xF898: "e",  # down-left, Mac
+    0xF89A: "f", 0xF89E: "g",  # without descender, Mac
+}
 def build_synthetic_fonts():
     """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
-    synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC. Then builds
-    the fonts of aat_fonts.py and variation_fonts.py."""
+    synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC; and makes
+    THAI_PUA. Then builds the fonts of aat_fonts.py and variation_fonts.py."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
 
@@ -701,6 +754,15 @@ def build_synthetic_fonts():
                 del font[tag]
         addOpenTypeFeatures(font, os.path.join(HERE, fea), tables=list(tables))
         font.save(os.path.join(FONTS, target))
+
+    # NotoSansThai-Subset.ttf without GSUB, and with THAI_PUA_CHARACTERS.
+    font = TTFont(os.path.join(FONTS, "NotoSansThai-Subset.ttf"), recalcTimestamp=False)
+    del font["GSUB"]
+    cmap = font.getBestCmap()
+    for table in font["cmap"].tables:
+        if table.isUnicode():
+            table.cmap.update({u: cmap[ord(letter)] for u, letter in THAI_PUA_CHARACTERS.items()})
+    font.save(os.path.join(FONTS, THAI_PUA))
 
 
 def without_tables(font_path, drop, out_path):

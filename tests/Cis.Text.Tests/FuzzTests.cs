@@ -33,7 +33,8 @@ public sealed class FuzzTests
     private const long AllocationBudget = 256L << 20;
 
     /// <summary>
-    /// The fonts with the most layout: every lookup type (the synthetic font), the script fonts, the legacy kern
+    /// The fonts with the most layout: every lookup type (the synthetic font), the script fonts (Thai's also with the
+    /// private-use glyphs it falls back to), the legacy kern
     /// table's subtable formats in its OpenType and Apple forms, kerx's formats with ankr, and every subtable type of
     /// morx and of mort, with feat, and records of morx turned on by the languages of ltag.
     /// </summary>
@@ -42,6 +43,7 @@ public sealed class FuzzTests
         "NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf",
         "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf", "AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
         "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf", "AatTest-MorxLtag.ttf", "AatTest-Trak.ttf",
+        "NotoSansThai-Subset.ttf", "NotoSansThai-Pua.ttf", "NotoSansLao-Subset.ttf",
         "VariationTest-Lookups.ttf",
     ];
 
@@ -307,6 +309,8 @@ public sealed class FuzzTests
         ("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD \uFB2A", Script.Hebrew, TextDirection.RightToLeft),
         ("\u0710\u0712\u0713\u0718 \u0715\u0308 \u070F\u0712\u0710\u072A\u0710", Script.Syriac, TextDirection.RightToLeft),
         ("\u1100\u1161\u11A8 \u1100\u1161 \uAC00\u302E \u3131", Script.Hangul, TextDirection.LeftToRight),
+        ("\u0E19\u0E49\u0E33 \u0E1B\u0E31\u0E49\u0E33 \u0E0D\u0E38 \u0E1B\u0E34\u0E49 \u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35", Script.Thai, TextDirection.LeftToRight),
+        ("\u0E99\u0EC9\u0EB3 \u0E81\u0EB1\u0EC9\u0EB3 \u0EAA\u0EB0\u0E9A\u0EB2\u0E8D", Script.Lao, TextDirection.LeftToRight),
         ("\u6C49\u5B57 \u300C\u300D ABC \uD83D\uDE00\uD83D\uDC4D\uD83C\uDFFD", Script.Han, TextDirection.LeftToRight),
     ];
 
