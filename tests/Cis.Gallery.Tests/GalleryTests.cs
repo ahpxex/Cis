@@ -71,6 +71,8 @@ public class GalleryTests
         };
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         var view = platform.Views[^1];
+        var told = 0;
+        view.AccessibilityChanged += (_, _) => told++;
         // Laid out once, the list knows how far it can scroll.
         Frame(platform);
 
@@ -98,6 +100,52 @@ public class GalleryTests
             for (var i = 0; i < 120; i++) Frame(platform);
         }));
         Assert.True(page.Canvas.Time.Value > time);
+
+        // Nothing read the accessibility tree, so none of it was made or told.
+        Assert.Equal(0, window.AccessibilityNodesMade);
+        Assert.Equal(0, told);
+    }
+
+    [Fact]
+    public void Every_part_of_the_page_reads_to_assistive_technology()
+    {
+        var platform = Platform(checkFrames: true, scale: 1);
+        var window = new Window { InitialSize = new Size(1000, 680) };
+        var page = new GalleryPage(window);
+        window.Content = page.Root;
+        window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
+        var view = platform.Views[^1];
+        // The first frame lays out; the check reads the tree after it.
+        Frame(platform);
+        var nodes = new List<IAccessibilityNode>();
+        void Walk(IAccessibilityNode node)
+        {
+            nodes.Add(node);
+            var children = new List<IAccessibilityNode>();
+            node.GetChildren(children);
+            foreach (var child in children) Walk(child);
+        }
+        var tree = view.Accessibility!;
+        var top = new List<IAccessibilityNode>();
+        tree.GetChildren(top);
+        foreach (var node in top) Walk(node);
+
+        Assert.Equal("Cis Gallery", top[0].Label);
+        Assert.Contains(nodes, n => n is { Role: AccessibilityRole.Image, Label: not null });
+        // Every control says what it is for.
+        Assert.All(nodes.Where(n => n.Role is AccessibilityRole.Button or AccessibilityRole.TextField or AccessibilityRole.TextArea or AccessibilityRole.List),
+            n => Assert.False(string.IsNullOrEmpty(n.Label), $"a {n.Role} without a label"));
+        var list = Assert.Single(nodes, n => n.Role == AccessibilityRole.List);
+        Assert.Equal(GalleryPage.ItemCount, list.ItemCount);
+        Assert.InRange(nodes.Count(n => n.Role == AccessibilityRole.ListItem), 1, 20);
+
+        // Pressed through assistive technology, the theme button switches the theme and reads its new label.
+        var theme = Assert.Single(nodes, n => n.Label == "Dark theme");
+        Assert.True(theme.Perform(AccessibilityActions.Press));
+        Frame(platform);
+        Assert.Same(Theme.Dark, window.Theme);
+        Assert.Equal("Light theme", theme.Label);
+        Assert.Same(theme, tree.NodeAt(theme.Bounds.Center));
     }
 
     private static void Frame(HeadlessPlatform platform)
@@ -115,6 +163,7 @@ public class GalleryTests
         Scale = scale,
         CheckDamage = checkFrames,
         CheckSceneLifetime = checkFrames,
+        CheckAccessibility = checkFrames,
     });
 
     private static SystemFont Font(string file, string family) =>

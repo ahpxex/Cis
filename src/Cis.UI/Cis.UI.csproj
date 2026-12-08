@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Cis.UI.Tests" />
+    <InternalsVisibleTo Include="Cis.Gallery.Tests" />
   </ItemGroup>
 
 </Project>

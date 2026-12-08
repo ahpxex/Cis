@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 
@@ -6,7 +7,7 @@ namespace Cis.Gallery;
 /// <summary>
 /// The gallery's content, built with the declarative API: a section for each control (text, buttons, text boxes,
 /// panels and grids, custom drawing, scrolling), and beside them a list of ten thousand items that makes only the rows
-/// in view.
+/// in view. Every part reads to assistive technology: the custom drawing is labeled as a picture.
 /// </summary>
 public sealed class GalleryPage
 {
@@ -32,8 +33,9 @@ public sealed class GalleryPage
     public GalleryPage(Window window)
     {
         _window = window;
-        Canvas = new ShapesCanvas().Height(150);
-        List = new VirtualList(Row) { Count = ItemCount, RowHeight = 40 };
+        // Drawn by the app, it reads as a picture of what it shows.
+        Canvas = new ShapesCanvas().Height(150).Accessible(AccessibilityRole.Image, "Animated shapes: a gradient, a glowing circle and a turning star");
+        List = new VirtualList(Row) { Count = ItemCount, RowHeight = 40 }.Accessible($"{ItemCount:N0} items");
         Root = Build();
     }
 
@@ -130,7 +132,7 @@ public sealed class GalleryPage
         new Label().Text(() => _name.Value.Length == 0 ? "Type a name; input methods (pinyin, kana) compose in place." : $"Hello, {_name.Value}!"),
         new TextBox().Password().Placeholder("Password"),
         new TextBox("Several lines of text wrap at the box's width, and Enter starts a new line.").Multiline().Placeholder("Notes"),
-        new TextBox("Read-only text can be selected and copied, but not changed.").ReadOnly(),
+        new TextBox("Read-only text can be selected and copied, but not changed.").ReadOnly().Accessible("Read-only example"),
     }.Spacing(10);
 
     private static StackPanel LayoutSection()
