@@ -42,7 +42,8 @@ public sealed record HeadlessOptions
     /// tree is pulled, as assistive technology does, and from then on kept up to date from the handler's notices
     /// alone (<see cref="IPlatformView.NotifyAccessibilityChanged"/>); after each frame it is compared with a fresh pull,
     /// and a difference (a change without a notice, a node that died untold) fails the frame with an
-    /// <see cref="InvalidOperationException"/>. It costs a walk of the tree per frame, and makes the handler build its tree.
+    /// <see cref="InvalidOperationException"/>. <see cref="HeadlessView.CheckAccessibility"/> checks between frames. It
+    /// costs a walk of the tree per frame, and makes the handler build its tree.
     /// </summary>
     public bool CheckAccessibility { get; init; }
 

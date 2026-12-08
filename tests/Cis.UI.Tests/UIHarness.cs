@@ -45,7 +45,10 @@ internal sealed class UIHarness : IDisposable
 
     public HeadlessView View { get; }
 
-    /// <summary>Produces frames until none is requested; returns how many there were.</summary>
+    /// <summary>
+    /// Produces frames until none is requested; returns how many there were. When checking frames, the idle window's
+    /// accessibility tree is then checked too, which catches changes told to nobody that ask for no frame.
+    /// </summary>
     public int Frames()
     {
         var count = 0;
@@ -53,6 +56,7 @@ internal sealed class UIHarness : IDisposable
         {
             if (++count > 20) throw new InvalidOperationException("The window kept asking for frames.");
         }
+        if (Platform.Options.CheckAccessibility && !View.IsClosed) View.CheckAccessibility();
         return count;
     }
 

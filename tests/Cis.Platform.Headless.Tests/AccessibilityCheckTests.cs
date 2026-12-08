@@ -149,6 +149,21 @@ public class AccessibilityCheckTests
     }
 
     [Fact]
+    public void A_check_between_frames_finds_an_untold_change_that_asked_for_no_frame()
+    {
+        var (view, _, group) = Open();
+        view.CheckAccessibility();
+        group.Children[0].States = AccessibilityStates.Disabled;
+        Assert.False(view.IsFrameRequested);
+        Assert.Contains("states of Button 'A'", Assert.Throws<InvalidOperationException>(view.CheckAccessibility).Message);
+
+        // Before the first frame there is nothing to compare with: the tree isn't even read.
+        var platform = new HeadlessPlatform(new HeadlessOptions { CheckAccessibility = true });
+        var unread = (HeadlessView)platform.CreateView(new ViewOptions(), new Handler());
+        unread.CheckAccessibility();
+    }
+
+    [Fact]
     public void Children_changed_untold_and_focus_moved_untold_fail()
     {
         var (view, _, group) = Open();

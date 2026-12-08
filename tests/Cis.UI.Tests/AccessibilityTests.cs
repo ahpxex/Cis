@@ -264,4 +264,63 @@ public class AccessibilityTests
         ui.Frames();
         Assert.Equal(0, scroll.Offset.Y);
     }
+
+    /// <summary>
+    /// Each property that changes how an element reads, changed alone after the tree was read: the harness checks the
+    /// idle window's tree against what was told, so a property that asks for no frame is checked too.
+    /// </summary>
+    [Fact]
+    public void Every_property_that_changes_how_an_element_reads_tells_it()
+    {
+        var inButton = new StackPanel { new Label("Save") };
+        var button = new Button(inButton);
+        var box = new TextBox().Placeholder("Email");
+        var scroll = new ScrollView { Content = new TestBox(10, 400) }.Height(40);
+        var drawing = new TestBox(20, 20);
+        drawing.AccessibilityLabel = "A chart";
+        var ui = new UIHarness(new StackPanel { button, box, scroll, drawing }, new Size(200, 300));
+        using var _ = ui;
+        ui.Frames();
+        var tree = ui.View.Accessibility!;
+        var top = Children(tree);
+        Assert.Equal("Button 'Save', TextField 'Email', ScrollArea ''", Describe(top));
+        var (buttonNode, boxNode, scrollNode) = (top[0], top[1], top[2]);
+
+        box.Placeholder("Mail");
+        ui.Frames();
+        Assert.Equal("Mail", boxNode.Label);
+
+        box.IsReadOnly = true;
+        ui.Frames();
+        Assert.True((boxNode.States & AccessibilityStates.ReadOnly) != 0);
+
+        button.Focusable = false;
+        ui.Frames();
+        Assert.False((buttonNode.States & AccessibilityStates.Focusable) != 0);
+
+        scroll.VerticalScroll = false;
+        ui.Frames();
+        Assert.Equal(AccessibilityActions.None, scrollNode.Actions & AccessibilityActions.ScrollForward);
+
+        // A role makes an element a node; hidden from accessibility, it is none.
+        drawing.AccessibilityRole = AccessibilityRole.Image;
+        ui.Frames();
+        var image = Children(tree)[^1];
+        Assert.Equal("Image 'A chart'", Describe([image]));
+        drawing.IsAccessibilityHidden = true;
+        ui.Frames();
+        Assert.False(image.IsAlive);
+        Assert.Equal(3, Children(tree).Count);
+
+        // A child added inside a leaf is read as the leaf's label.
+        inButton.Add(new Label("all"));
+        ui.Frames();
+        Assert.Equal("Save all", buttonNode.Label);
+
+        // New content is a new top level.
+        ui.Window.Content = new StackPanel { new Label("Other") };
+        ui.Frames();
+        Assert.False(buttonNode.IsAlive);
+        Assert.Equal("Text 'Other'", Describe(Children(tree)));
+    }
 }

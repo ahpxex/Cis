@@ -113,7 +113,7 @@ public sealed class HeadlessView : IPlatformView
         FrameCount++;
         if (_platform.Options.CheckDamage) CheckDamage(scene, damage);
         if (_platform.Options.CheckSceneLifetime) CheckSceneLifetime(index);
-        if (_platform.Options.CheckAccessibility) CheckAccessibility();
+        if (_platform.Options.CheckAccessibility) CheckAccessibilityAfterFrame();
         return true;
     }
 
@@ -279,10 +279,23 @@ public sealed class HeadlessView : IPlatformView
         AccessibilityChanged?.Invoke(node, changes);
     }
 
-    private void CheckAccessibility()
+    // After the first frame the tree is pulled; after each later one it is checked.
+    private void CheckAccessibilityAfterFrame()
     {
-        if (_accessibilityMirror is { } mirror) mirror.Check();
-        else if (_handler.Accessibility is { } tree) (_accessibilityMirror = new AccessibilityMirror(tree)).Pull();
+        if (_accessibilityMirror is null && _handler.Accessibility is { } tree) (_accessibilityMirror = new AccessibilityMirror(tree)).Pull();
+        else CheckAccessibility();
+    }
+
+    /// <summary>
+    /// Compares the tree as the notices kept it with a fresh read, as after every frame (see
+    /// <see cref="HeadlessOptions.CheckAccessibility"/>); throws at the first change never told. Assistive technology
+    /// reads whenever it likes, not only at frames, so once the handler is idle (no frame requested) everything must
+    /// have been told, including changes that never ask for a frame. Does nothing before the first frame pulled the tree.
+    /// </summary>
+    public void CheckAccessibility()
+    {
+        ThrowIfClosed();
+        _accessibilityMirror?.Check();
     }
 
     /// <summary>The changes told with <see cref="NotifyTextInputChanged"/> since the last call, which clears them.</summary>
