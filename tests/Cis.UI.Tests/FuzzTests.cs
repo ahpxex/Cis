@@ -1,0 +1,622 @@
+using System.Text;
+using Cis.Platform;
+using Cis.Reactive;
+
+namespace Cis.UI.Tests;
+
+/// <summary>
+/// Random use of a window: trees of every control built, moved, removed and disposed while they hold focus, pointer
+/// captures, hover or a composition; pointer, scroll, key and text input; signals the elements bind changed; theme,
+/// size, scale, focus and visibility changed; the content swapped and the window closed, also from a click handler.
+/// Every frame is checked (damage, scene lifetime, accessibility notices), and once the run ends nothing it removed is
+/// kept alive and the signals it bound have no observers left.
+/// </summary>
+/// <remarks>
+/// A run is a seed and a number of steps, so a failure is replayed exactly: it reports the seed, the step, the
+/// operation and the operations before it. <c>CIS_FUZZ_SEED</c> runs only that seed, <c>CIS_FUZZ_SEEDS</c> runs seeds
+/// 1 to that many instead of the fixed list, and <c>CIS_FUZZ_STEPS</c> sets the steps a run takes.
+/// </remarks>
+public class FuzzTests
+{
+    private const int DefaultSteps = 400;
+
+    public static TheoryData<int> Seeds()
+    {
+        var data = new TheoryData<int>();
+        if (int.TryParse(Environment.GetEnvironmentVariable("CIS_FUZZ_SEED"), out var seed))
+        {
+            data.Add(seed);
+        }
+        else if (int.TryParse(Environment.GetEnvironmentVariable("CIS_FUZZ_SEEDS"), out var count))
+        {
+            for (var i = 1; i <= count; i++) data.Add(i);
+        }
+        else
+        {
+            foreach (var s in new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }) data.Add(s);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Random_use_keeps_every_frame_right_and_leaves_nothing_behind(int seed)
+    {
+        var steps = int.TryParse(Environment.GetEnvironmentVariable("CIS_FUZZ_STEPS"), out var s) ? s : DefaultSteps;
+        using var fuzzer = new UIFuzzer(seed);
+        var removed = fuzzer.Run(steps);
+        CheckCollected(removed, fuzzer, "removed during the run");
+        var all = fuzzer.Finish();
+        CheckCollected(all, fuzzer, "made during the run, once the run ended");
+        fuzzer.CheckSignalsUnobserved();
+    }
+
+    private static void CheckCollected(List<(WeakReference<Element> Element, string Name)> elements, UIFuzzer fuzzer, string which)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var alive = elements.Where(e => e.Element.TryGetTarget(out _)).Select(e => e.Name).ToList();
+        Assert.True(alive.Count == 0, $"Seed {fuzzer.Seed}: {alive.Count} of {elements.Count} elements {which} are still alive: {string.Join(", ", alive.Take(10))}. {fuzzer.Recent}");
+        GC.KeepAlive(fuzzer);
+    }
+}
+
+/// <summary>The fuzzer's window and what it made; see <see cref="FuzzTests"/>.</summary>
+internal sealed class UIFuzzer : IDisposable
+{
+    private static readonly string[] s_texts = ["", "a", "Hello world", "مرحبا بالعالم", "你好世界", "one two\nthree", "x\ty", "a\u0301b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
+    private static readonly Key[] s_keys =
+    [
+        Key.Tab, Key.Enter, Key.Space, Key.Escape, Key.Backspace, Key.Delete, Key.ArrowLeft, Key.ArrowRight, Key.ArrowUp,
+        Key.ArrowDown, Key.Home, Key.End, Key.PageUp, Key.PageDown, Key.A, Key.C, Key.V, Key.X, Key.Z,
+    ];
+    private static readonly string[] s_compositions = ["n", "ni", "nih", "你", ""];
+    private static readonly float[] s_scales = [1, 1.5f, 2, 3];
+    private static readonly KeyModifiers[] s_modifiers = [KeyModifiers.None, KeyModifiers.None, KeyModifiers.Shift, KeyModifiers.Meta, KeyModifiers.Meta | KeyModifiers.Shift, KeyModifiers.Alt, KeyModifiers.Control];
+
+    private readonly Random _random;
+    private readonly UIHarness _ui;
+    // Long-lived state the elements bind, as an application's model.
+    private readonly Signal<string> _text = new("Hello");
+    private readonly Signal<int> _count = new(3);
+    private readonly Signal<bool> _flag = new(false);
+    private readonly Signal<float> _shade = new(0.5f);
+    private readonly Signal<bool> _readOnly = new(false);
+    // Elements the fuzzer made and hasn't seen disposed; those out of any tree it may put back.
+    private readonly List<Element> _mine = new();
+    private readonly List<(WeakReference<Element> Element, string Name)> _made = new();
+    private readonly List<(WeakReference<Element> Element, string Name)> _disposed = new();
+    private readonly Queue<string> _log = new();
+    private int _step;
+    // The most observers the signals had at once, to show the check that none are left at the end checks something.
+    private int _peakObservers;
+    private int _madeCount;
+    private Point _pointer;
+    private bool _down;
+    private bool _cancelClose;
+
+    public UIFuzzer(int seed)
+    {
+        Seed = seed;
+        _random = new Random(seed);
+        _ui = new UIHarness(null, new Size(320, 240));
+        _ui.Window.Closing += request => request.Cancel = _cancelClose;
+        _ui.Window.Content = NewElement(0);
+    }
+
+    public int Seed { get; }
+
+    /// <summary>The last operations taken, for a failure's message.</summary>
+    public string Recent
+    {
+        get
+        {
+            var recent = new StringBuilder("Recent operations:\n");
+            foreach (var line in _log) recent.Append("  ").AppendLine(line);
+            return recent.ToString();
+        }
+    }
+
+    private Window Window => _ui.Window;
+
+    private bool IsOpen => !_ui.View.IsClosed;
+
+    /// <summary>Takes <paramref name="steps"/> random steps, or fewer if the window closes; returns the elements disposed.</summary>
+    public List<(WeakReference<Element> Element, string Name)> Run(int steps)
+    {
+        Do("first frames", () => _ui.Frames());
+        for (_step = 0; _step < steps && IsOpen; _step++)
+        {
+            Step();
+            if (IsOpen && _random.Next(10) < 6) Do("frames", () => _ui.Frames());
+            _peakObservers = Math.Max(_peakObservers, Observers());
+        }
+        _step = steps;
+        // Elements out of the tree go, and the window draws once more, so nothing should hold the disposed ones.
+        Do("dispose the elements out of the tree", () =>
+        {
+            foreach (var element in _mine.ToArray())
+            {
+                if (!element.IsDisposed && element.Parent is null && element.Window is null) Dispose(element);
+            }
+        });
+        if (IsOpen)
+        {
+            Do("release the pointer", () =>
+            {
+                if (_down) _ui.Up(_pointer.X, _pointer.Y);
+                _ui.Pointer(PointerEventKind.Leave, -10, -10);
+            });
+            Do("frames", () => _ui.Frames());
+        }
+        Forget();
+        return _disposed;
+    }
+
+    /// <summary>Closes the window and disposes everything; returns every element made.</summary>
+    public List<(WeakReference<Element> Element, string Name)> Finish()
+    {
+        Do("close", () =>
+        {
+            if (_random.Next(2) == 0 && IsOpen)
+            {
+                var content = Window.Content;
+                Window.Content = null;
+                _ui.Frames();
+                content?.Dispose();
+                _ui.Frames();
+            }
+            if (IsOpen) Window.Close();
+            foreach (var element in _mine) element.Dispose();
+        });
+        _mine.Clear();
+        return _made;
+    }
+
+    public void CheckSignalsUnobserved()
+    {
+        Assert.True(_peakObservers > 0, $"Seed {Seed}: no element ever bound the signals, so their observers say nothing");
+        Assert.True(Observers() == 0, $"Seed {Seed}: the signals still have observers ({_text.ObserverCount} text, {_count.ObserverCount} count, " +
+            $"{_flag.ObserverCount} flag, {_shade.ObserverCount} shade, {_readOnly.ObserverCount} read-only) once every element is gone. {Recent}");
+    }
+
+    private int Observers() => _text.ObserverCount + _count.ObserverCount + _flag.ObserverCount + _shade.ObserverCount + _readOnly.ObserverCount;
+
+    private void Step()
+    {
+        switch (_random.Next(100))
+        {
+            case < 14: Do("move", Move); break;
+            case < 24: Do("press or release", PressOrRelease); break;
+            case < 29: Do("scroll", Scroll); break;
+            case < 38: Do("key", PressKey); break;
+            case < 47: Do("text input", TextInput); break;
+            case < 54: Do("add", Add); break;
+            case < 60: Do("remove", Remove); break;
+            case < 66: Do("dispose what holds input", DisposeHolder); break;
+            case < 70: Do("put back", PutBack); break;
+            case < 73: Do("move element", MoveElement); break;
+            case < 81: Do("change signal", ChangeSignal); break;
+            case < 86: Do("change element", ChangeElement); break;
+            case < 88: Do("theme", ChangeTheme); break;
+            case < 91: Do("resize", Resize); break;
+            case < 93: Do("view focus or visibility", ViewState); break;
+            case < 95: Do("swap content", SwapContent); break;
+            case < 99: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
+            default: Do("request close", RequestClose); break;
+        }
+    }
+
+    private void Do(string operation, Action action)
+    {
+        _log.Enqueue($"{_step}: {operation}");
+        if (_log.Count > 40) _log.Dequeue();
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            throw new InvalidOperationException($"Seed {Seed}, step {_step}, operation '{operation}' failed (replay with CIS_FUZZ_SEED={Seed}). {Recent}", e);
+        }
+    }
+
+    // ---- Elements ----------------------------------------------------------------------------------------------
+
+    private Element NewElement(int depth)
+    {
+        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(10)) switch
+        {
+            0 => NewLabel(),
+            1 => NewButton(),
+            2 => NewTextBox(),
+            3 => new Box().Size(Next(4, 60), Next(4, 40)).Background(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255))),
+            4 => new Box().Margin(Next(0, 6)).Opacity(() => 0.4f + (_shade.Value * 0.6f)),
+            5 => Fill(new StackPanel { Orientation = _random.Next(2) == 0 ? Orientation.Vertical : Orientation.Horizontal, Spacing = Next(0, 8) }, depth),
+            6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Star(), 30], Columns = [GridLength.Star(), GridLength.Auto] }, depth),
+            7 => Fill(new Box().Padding(Next(0, 10)).Background(Colors.Gray).CornerRadius(new CornerRadius(4, 4, 4, 4)), depth),
+            8 => new ScrollView(NewScrollContent(depth)).Height(Next(40, 160)),
+            _ => NewList(),
+        };
+        if (_random.Next(8) == 0) element.Visible(() => !_flag.Value);
+        if (_random.Next(10) == 0) element.Enabled(() => _count.Value % 3 != 0);
+        return Track(element);
+    }
+
+    private StackPanel NewScrollContent(int depth)
+    {
+        var panel = new StackPanel();
+        for (var i = _random.Next(3, 12); i > 0; i--) panel.Add(NewElement(depth + 1));
+        return Track(panel);
+    }
+
+    private T Fill<T>(T panel, int depth) where T : Panel
+    {
+        for (var i = _random.Next(4); i > 0; i--) AddTo(panel, NewElement(depth + 1));
+        return panel;
+    }
+
+    private Label NewLabel() =>
+        new Label()
+            .Text(() => $"{_text.Value} {_count.Value}")
+            .Wrapping(_random.Next(2) == 0 ? TextWrapping.Wrap : TextWrapping.NoWrap)
+            .FontSize(_random.Next(3) == 0 ? 9 : 14);
+
+    private Button NewButton()
+    {
+        var button = _random.Next(2) == 0 ? new Button(s_texts[_random.Next(s_texts.Length)]) : new Button(Track(NewLabel()));
+        button.IsAccent = _random.Next(3) == 0;
+        button.Click += () => OnClick(button);
+        return button;
+    }
+
+    private TextBox NewTextBox()
+    {
+        var box = new TextBox(s_texts[_random.Next(s_texts.Length)])
+        {
+            IsMultiline = _random.Next(3) == 0,
+            IsPassword = _random.Next(5) == 0,
+        };
+        if (_random.Next(2) == 0) box.Text(_text);
+        if (_random.Next(4) == 0) box.ReadOnly(() => _readOnly.Value);
+        return box.Width(Next(40, 200));
+    }
+
+    private VirtualList NewList()
+    {
+        // Rows belong to the list; they are only watched, to check they are collected once the list is gone.
+        var list = new VirtualList(index => Watch(new Box(new Label().Text(() => $"{index.Value}: {_text.Value}"))
+            .Background(() => index.Value % 2 == _count.Value % 2 ? Color.FromRgba(210, 210, 210, 255) : null)))
+        {
+            Count = _random.Next(0, 3) == 0 ? 0 : _random.Next(1, 500),
+            RowHeight = Next(12, 40),
+        };
+        return list.Height(Next(40, 160));
+    }
+
+    /// <summary>A click does what a handler might: change state, dispose its button or more, swap the content or close.</summary>
+    private void OnClick(Button button)
+    {
+        _log.Enqueue($"{_step}: click handler");
+        switch (_random.Next(10))
+        {
+            case 0: Dispose(button); break;
+            case 1: if (button.Parent is { } parent && Owns(parent)) Dispose(parent); break;
+            case 2: SwapContent(); break;
+            case 3: if (_random.Next(4) == 0) Window.Close(); break;
+            case 4: Add(); break;
+            default: _count.Value++; break;
+        }
+    }
+
+    private T Track<T>(T element) where T : Element
+    {
+        _mine.Add(element);
+        return Watch(element);
+    }
+
+    private T Watch<T>(T element) where T : Element
+    {
+        var name = $"{element.GetType().Name} #{_madeCount++} (step {_step})";
+        _made.Add((new WeakReference<Element>(element), name));
+        return element;
+    }
+
+    private bool Owns(Element element) => _mine.Contains(element) && !element.IsDisposed;
+
+    private void Dispose(Element element)
+    {
+        if (element.IsDisposed) return;
+        element.Dispose();
+        Forget();
+    }
+
+    /// <summary>Drops the elements seen disposed, noting them to check they are collected.</summary>
+    private void Forget()
+    {
+        for (var i = _mine.Count - 1; i >= 0; i--)
+        {
+            if (!_mine[i].IsDisposed) continue;
+            var reference = _made.Find(m => m.Element.TryGetTarget(out var e) && ReferenceEquals(e, _mine[i]));
+            _disposed.Add(reference);
+            _mine.RemoveAt(i);
+        }
+    }
+
+    private void AddTo(Panel panel, Element child)
+    {
+        if (panel is Grid grid)
+        {
+            grid.Add(child, _random.Next(3), _random.Next(2), _random.Next(1, 3), _random.Next(1, 3));
+        }
+        else if (panel.ChildCount > 0 && _random.Next(2) == 0)
+        {
+            panel.Insert(_random.Next(panel.ChildCount + 1), child);
+        }
+        else
+        {
+            panel.Add(child);
+        }
+    }
+
+    /// <summary>Every element in the window's tree, the fuzzer's or not.</summary>
+    private List<Element> TreeElements()
+    {
+        var elements = new List<Element>();
+        void Walk(Element element)
+        {
+            elements.Add(element);
+            for (var i = 0; i < element.ChildCount; i++) Walk(element.GetChild(i));
+        }
+        if (Window.Content is { } content) Walk(content);
+        return elements;
+    }
+
+    private Panel? RandomPanel()
+    {
+        var panels = TreeElements().OfType<Panel>().Where(Owns).ToList();
+        return panels.Count == 0 ? null : panels[_random.Next(panels.Count)];
+    }
+
+    /// <summary>A random element the fuzzer made that sits in one of its panels.</summary>
+    private Element? RandomChild()
+    {
+        var children = TreeElements().Where(e => Owns(e) && e.Parent is Panel p && Owns(p)).ToList();
+        return children.Count == 0 ? null : children[_random.Next(children.Count)];
+    }
+
+    private List<Element> Detached() => _mine.Where(e => !e.IsDisposed && e.Parent is null && e.Window is null).ToList();
+
+    // ---- Operations --------------------------------------------------------------------------------------------
+
+    private void Move()
+    {
+        var size = Window.Metrics.Size;
+        _pointer = _random.Next(8) == 0
+            ? new Point(Next(-20, size.Width + 20), Next(-20, size.Height + 20))
+            : new Point(Next(0, size.Width), Next(0, size.Height));
+        _ui.Move(_pointer.X, _pointer.Y, buttons: _down ? PointerButtons.Primary : PointerButtons.None);
+    }
+
+    private void PressOrRelease()
+    {
+        if (_random.Next(3) == 0) Move();
+        if (_down)
+        {
+            _down = false;
+            _ui.Up(_pointer.X, _pointer.Y);
+        }
+        else
+        {
+            _down = true;
+            _ui.Down(_pointer.X, _pointer.Y, clicks: _random.Next(1, 4));
+        }
+    }
+
+    private void Scroll()
+    {
+        if (_random.Next(2) == 0) Move();
+        var delta = new System.Numerics.Vector2(Next(-3, 3), Next(-5, 5));
+        _ui.View.SendScroll(new ScrollEvent(_pointer, delta, ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, _ui.Platform.Time));
+    }
+
+    private void PressKey()
+    {
+        if (!_ui.View.IsFocused) return;
+        _ui.Press(s_keys[_random.Next(s_keys.Length)], s_modifiers[_random.Next(s_modifiers.Length)]);
+    }
+
+    private void TextInput()
+    {
+        if (_ui.View.TextInput is not { } client)
+        {
+            // Focus an editable to type into, as the user would by clicking it.
+            var boxes = TreeElements().OfType<TextBox>().Where(b => b.IsVisible && b.IsEnabled).ToList();
+            if (boxes.Count > 0 && _ui.View.IsFocused) boxes[_random.Next(boxes.Count)].Focus();
+            return;
+        }
+        var readOnly = _ui.View.TextInputOptions.IsReadOnly;
+        switch (readOnly ? 3 : _random.Next(5))
+        {
+            case 0:
+                _ui.View.SendText(s_texts[_random.Next(s_texts.Length)]);
+                break;
+            case 1:
+                var composed = s_compositions[_random.Next(s_compositions.Length)];
+                var at = _random.Next(composed.Length + 1);
+                _ui.View.SendComposition(composed, TextRange.Caret(at));
+                break;
+            case 2:
+                _ui.View.FinishComposition();
+                break;
+            default:
+                var a = _random.Next(client.Length + 1);
+                var b = _random.Next(client.Length + 1);
+                if (client.Composition is null) _ui.View.SendSelection(new TextRange(Math.Min(a, b), Math.Max(a, b)));
+                break;
+        }
+    }
+
+    private void Add()
+    {
+        if (RandomPanel() is { } panel) AddTo(panel, NewElement(2));
+    }
+
+    private void Remove()
+    {
+        if (RandomChild() is not { } child) return;
+        var panel = (Panel)child.Parent!;
+        if (_random.Next(2) == 0)
+        {
+            panel.Remove(child);
+        }
+        else
+        {
+            Dispose(child);
+        }
+    }
+
+    /// <summary>Removes or disposes what holds focus, the pointer's hover or capture, or one of its ancestors.</summary>
+    private void DisposeHolder()
+    {
+        var holder = _random.Next(2) == 0 ? Window.FocusedElement : Window.HitTest(_pointer);
+        for (var e = holder; e is not null; e = e.Parent)
+        {
+            if (!Owns(e) || e == Window.Content && _random.Next(2) == 0) continue;
+            if (_random.Next(3) == 0) continue;
+            if (_random.Next(3) == 0 && e.Parent is Panel panel && Owns(panel))
+            {
+                panel.Remove(e);
+            }
+            else
+            {
+                Dispose(e);
+            }
+            return;
+        }
+    }
+
+    private void PutBack()
+    {
+        var detached = Detached();
+        if (detached.Count == 0 || RandomPanel() is not { } panel) return;
+        var element = detached[_random.Next(detached.Count)];
+        if (IsAncestor(element, panel)) return;
+        AddTo(panel, element);
+    }
+
+    /// <summary>Moves an element from one panel to another in one step, while it may hold input.</summary>
+    private void MoveElement()
+    {
+        if (RandomChild() is not { } child || RandomPanel() is not { } panel || IsAncestor(child, panel)) return;
+        ((Panel)child.Parent!).Remove(child);
+        AddTo(panel, child);
+    }
+
+    private static bool IsAncestor(Element element, Element of)
+    {
+        for (var e = of; e is not null; e = e.Parent)
+        {
+            if (e == element) return true;
+        }
+        return false;
+    }
+
+    private void ChangeSignal()
+    {
+        switch (_random.Next(5))
+        {
+            case 0: _text.Value = s_texts[_random.Next(s_texts.Length)]; break;
+            case 1: _count.Value = _random.Next(-2, 1000); break;
+            case 2: _flag.Value = !_flag.Value; break;
+            case 3: _shade.Value = _random.NextSingle(); break;
+            default: _readOnly.Value = !_readOnly.Value; break;
+        }
+    }
+
+    private void ChangeElement()
+    {
+        var elements = TreeElements().Where(Owns).ToList();
+        if (elements.Count == 0) return;
+        var element = elements[_random.Next(elements.Count)];
+        switch (element)
+        {
+            case TextBox box:
+                switch (_random.Next(5))
+                {
+                    case 0: box.IsMultiline = !box.IsMultiline; break;
+                    case 1: box.IsPassword = !box.IsPassword; break;
+                    case 2: box.IsReadOnly = !box.IsReadOnly; break;
+                    case 3: box.Text = s_texts[_random.Next(s_texts.Length)]; break;
+                    default: box.SelectAll(); break;
+                }
+                break;
+            case VirtualList list:
+                if (_random.Next(2) == 0) list.Count = _random.Next(0, 2000);
+                else if (list.Count > 0) list.ScrollToIndex(_random.Next(list.Count));
+                break;
+            case ScrollView scroll:
+                scroll.ScrollBy(Next(-100, 100), Next(-300, 300));
+                break;
+            default:
+                switch (_random.Next(4))
+                {
+                    case 0: element.IsVisible = !element.IsVisible; break;
+                    case 1: element.IsEnabled = !element.IsEnabled; break;
+                    case 2: element.Margin(Next(0, 12)); break;
+                    default: element.Width(_random.Next(3) == 0 ? float.NaN : Next(10, 300)); break;
+                }
+                break;
+        }
+    }
+
+    private void ChangeTheme()
+    {
+        if (_random.Next(2) == 0)
+        {
+            Window.Theme = Window.Theme == Theme.Dark ? Theme.Light : Theme.Dark;
+        }
+        else
+        {
+            var elements = TreeElements().Where(Owns).ToList();
+            if (elements.Count > 0) elements[_random.Next(elements.Count)].Theme(_random.Next(2) == 0 ? Theme.Dark : Theme.Light);
+        }
+    }
+
+    private void Resize()
+    {
+        if (_random.Next(4) == 0)
+        {
+            _ui.View.SetMetrics(Window.Metrics with { Scale = s_scales[_random.Next(s_scales.Length)] });
+        }
+        else
+        {
+            _ui.View.Resize(new Size(Next(1, 600), Next(1, 500)));
+        }
+    }
+
+    private void ViewState()
+    {
+        if (_random.Next(2) == 0) _ui.View.SetFocus(!_ui.View.IsFocused);
+        else _ui.View.SetVisible(!_ui.View.IsVisible);
+    }
+
+    private void SwapContent()
+    {
+        var old = Window.Content;
+        var detached = Detached();
+        Window.Content = detached.Count > 0 && _random.Next(3) == 0 ? detached[_random.Next(detached.Count)] : NewElement(0);
+        if (old is not null && _random.Next(2) == 0) Dispose(old);
+    }
+
+    private void RequestClose()
+    {
+        _cancelClose = _random.Next(3) != 0;
+        _ui.View.RequestClose();
+    }
+
+    public void Dispose() => _ui.Dispose();
+
+    private float Next(float min, float max) => min + (_random.NextSingle() * (max - min));
+}
