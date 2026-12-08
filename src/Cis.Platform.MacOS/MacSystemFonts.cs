@@ -152,10 +152,11 @@ internal sealed unsafe partial class MacSystemFonts : ISystemFonts
     /// <para>
     /// Fonts macOS downloads as assets (PingFang, the CJK fallback, among them) live under <c>/System/Library/AssetsV2</c>,
     /// on the writable data volume, where they are marked restricted: no process may write them, root included, but
-    /// the system's own, which installs a new version of an asset beside the old one and deletes the old one. Deleting
-    /// a mapped file is safe (its pages stay until unmapped); only writing it in place is not, which the flag
-    /// forbids, so these files are as safe to map as the system volume's. Read instead, such a collection would be
-    /// copied into the process a face at a time, its outlines included: 12 MB for each face of PingFang used.
+    /// the system's own. The system maps them itself: CoreText maps the fonts it opens, so the font daemon and every
+    /// app showing Chinese text has PingFang mapped (as lsof lists), and writing such a file in place would crash
+    /// them all; deleting a mapped file is safe (its pages stay until unmapped). So these files are as safe to map
+    /// as the system volume's. Read instead, such a collection would be copied into the process a face at a time,
+    /// its outlines included: 12 MB for each face of PingFang used.
     /// </para>
     /// <para>
     /// The flag counts only on the data volume of the running system: on another disk it protects nothing while
