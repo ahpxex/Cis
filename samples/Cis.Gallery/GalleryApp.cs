@@ -2,10 +2,10 @@ using Cis.UI;
 
 namespace Cis.Gallery;
 
-/// <summary>The gallery app: one window showing <see cref="GalleryPage"/>, optionally driven by the smoke test.</summary>
-public sealed class GalleryApp(SmokeTest? smoke) : Application
+/// <summary>The gallery app: one window showing <see cref="GalleryPage"/>, optionally driven by a scripted run.</summary>
+public sealed class GalleryApp(GalleryRun? run) : Application
 {
-    public SmokeTest? Smoke => smoke;
+    public GalleryRun? Run => run;
 
     protected override void OnStarted()
     {
@@ -15,9 +15,10 @@ public sealed class GalleryApp(SmokeTest? smoke) : Application
         window.Rendering += timing =>
         {
             if (page.Advance(timing.TargetTime)) window.RequestFrame();
-            smoke?.OnFrame(window, page);
+            run?.OnFrame(window, page);
         };
-        if (smoke is not null) window.ShownChanged += smoke.OnVisibilityChanged;
+        if (run is not null) window.ShownChanged += run.OnVisibilityChanged;
         window.Open(this);
+        run?.OnStarted(this);
     }
 }

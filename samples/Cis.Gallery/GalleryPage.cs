@@ -45,6 +45,9 @@ public sealed class GalleryPage
     /// <summary>The list of <see cref="ItemCount"/> items.</summary>
     public VirtualList List { get; }
 
+    /// <summary>The name typed in the text input section, bound both ways to its text box.</summary>
+    public Signal<string> Name => _name;
+
     /// <summary>The animated drawing.</summary>
     public ShapesCanvas Canvas { get; }
 

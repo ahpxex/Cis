@@ -35,6 +35,13 @@ jobs:
         timeout-minutes: 3
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
 
+      # A short soak: the gallery's cycle of scrolling, resizing, theme and text changes and a second window opened and
+      # closed, three times over, failing if the managed heap, resident or GPU memory, or threads grew. Local
+      # acceptance runs the full twenty cycles (--soak).
+      - name: Soak run
+        timeout-minutes: 8
+        run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak 3
+
       # The same smoke run from the Gallery compiled ahead of time to a native executable, which must load only the
       # system's libraries.
       - name: Publish native
