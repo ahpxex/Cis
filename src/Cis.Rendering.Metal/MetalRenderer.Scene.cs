@@ -724,6 +724,40 @@ public sealed partial class MetalRenderer
     }
 
     /// <summary>
+    /// Frames a layer page may go unused before it is given up: a frame that once nested layers deeply, or made one
+    /// larger than the standard page, would otherwise keep their pages (16 MB each at the standard size) for as long as
+    /// the renderer lives. Pages used every frame or two are never given up, so steady frames allocate nothing.
+    /// </summary>
+    private const int LayerPageIdleFrames = 120;
+
+    /// <summary>
+    /// After a frame is committed, gives up the layer pages that have gone unused for <see cref="LayerPageIdleFrames"/>
+    /// frames. Their textures are released with the retired ones; the command buffers of earlier frames that drew into
+    /// them retain them until they complete.
+    /// </summary>
+    private void RetireIdleLayerPages()
+    {
+        for (var i = _layerPages.Count - 1; i >= 0; i--)
+        {
+            var page = _layerPages[i];
+            if (page.Level >= 0)
+            {
+                page.IdleFrames = 0;
+                continue;
+            }
+            if (++page.IdleFrames <= LayerPageIdleFrames) continue;
+            _retired.Add(page.TakeTexture());
+            _layerPages.RemoveAt(i);
+        }
+    }
+
+    /// <summary>The layer pages held, for tests.</summary>
+    internal int LayerPageCount => _layerPages.Count;
+
+    /// <summary>The layer pages ever created, for tests.</summary>
+    internal int LayerPagesCreated { get; private set; }
+
+    /// <summary>
     /// Finds room for a layer of <paramref name="width"/> x <paramref name="height"/> pixels at nesting
     /// <paramref name="level"/>. Layers of one level share pages, so one pass draws all of them, and the passes of
     /// deeper levels run first: a layer's content is complete before the pass that composites it.
@@ -745,6 +779,7 @@ public sealed partial class MetalRenderer
         }
         var created = new LayerPage(_context, Math.Max(LayerPage.StandardSize, width), Math.Max(LayerPage.StandardSize, height)) { Level = level };
         _layerPages.Add(created);
+        LayerPagesCreated++;
         created.TryAllocate(width, height, out x, out y);
         return created;
     }
@@ -836,7 +871,8 @@ public sealed partial class MetalRenderer
 
     /// <summary>
     /// A texture holding the layers of one nesting level for a frame, packed by a shelf allocator. Pages persist
-    /// across frames and are reassigned each frame; a page is cleared by its first pass in a frame.
+    /// across frames and are reassigned each frame; a page is cleared by its first pass in a frame. One left unused for
+    /// <see cref="LayerPageIdleFrames"/> frames is given up (see <see cref="RetireIdleLayerPages"/>).
     /// </summary>
     private sealed class LayerPage(MetalContext context, int width, int height) : IDisposable
     {
@@ -852,6 +888,9 @@ public sealed partial class MetalRenderer
 
         /// <summary>The nesting level whose layers this page holds this frame, or -1 while unused.</summary>
         public int Level { get; set; } = -1;
+
+        /// <summary>Frames in a row this page went unused.</summary>
+        public int IdleFrames { get; set; }
 
         public bool ClearedThisFrame { get; set; }
 
@@ -880,6 +919,14 @@ public sealed partial class MetalRenderer
             Level = -1;
             ClearedThisFrame = false;
             _x = _y = _shelf = 0;
+        }
+
+        /// <summary>Gives up the texture to the caller, who releases it.</summary>
+        public nint TakeTexture()
+        {
+            var texture = Texture;
+            Texture = 0;
+            return texture;
         }
 
         public void Dispose()

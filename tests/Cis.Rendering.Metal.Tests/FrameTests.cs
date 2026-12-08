@@ -71,6 +71,47 @@ public class FrameTests
         Assert.Equal(gpuBefore, gpuAfter);
     }
 
+    /// <summary>
+    /// A frame that nests opacity layers six deep (a page per level), then frames without layers: once the deep frame's
+    /// pages have gone unused for a while they are given up, and GPU memory returns to the plain frames' level. Pages
+    /// still in use every other frame are kept.
+    /// </summary>
+    [Fact]
+    public void Layer_pages_left_unused_are_given_up_and_pages_in_use_are_kept()
+    {
+        var size = new Size(600, 400);
+        var deep = Record(ctx => Nest(ctx, 6), Colors.White);
+        var shallow = Record(ctx => Nest(ctx, 1), Colors.White);
+        var plain = Record(ctx => ctx.FillRectangle(new Rect(20, 20, 300, 200), Colors.Teal), Colors.White);
+        using var renderer = Gpu.CreateRenderer();
+        for (var i = 0; i < 3; i++) renderer.Render(plain, size, 2, null);
+        long Allocated() => Msg.Send(renderer.Device, Sel.Get("currentAllocatedSize"));
+        var plainMemory = Allocated();
+
+        renderer.Render(deep, size, 2, null);
+        Assert.Equal(6, renderer.LayerPageCount);
+        Assert.True(Allocated() > plainMemory);
+        // A layer every other frame keeps its page, never making another; the five deeper levels' go.
+        var created = renderer.LayerPagesCreated;
+        for (var i = 0; i < 300; i++) renderer.Render(i % 2 == 0 ? shallow : plain, size, 2, null);
+        Assert.Equal(1, renderer.LayerPageCount);
+        Assert.Equal(created, renderer.LayerPagesCreated);
+        for (var i = 0; i < 200; i++) renderer.Render(plain, size, 2, null);
+        Assert.Equal(0, renderer.LayerPageCount);
+        Assert.Equal(plainMemory, Allocated());
+
+        static void Nest(DrawingContext ctx, int depth)
+        {
+            if (depth == 0) return;
+            using (ctx.PushOpacity(0.9f))
+            {
+                ctx.FillRectangle(new Rect(10 * depth, 10 * depth, 400, 300), Color.FromRgb((byte)(40 * depth), 90, 160));
+                ctx.FillRectangle(new Rect((10 * depth) + 20, (10 * depth) + 20, 400, 300), Colors.Orange);
+                Nest(ctx, depth - 1);
+            }
+        }
+    }
+
     /// <summary>Layers whose sizes follow the target's, with masks, a bitmap and a large path inside.</summary>
     private static Scene Churn(Size size) => Record(ctx =>
     {

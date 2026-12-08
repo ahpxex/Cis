@@ -195,6 +195,7 @@ public sealed partial class MetalRenderer : IRenderer
             slot.Submitted(commandBuffer);
             if (drawable != 0) _presenter!.Committed(commandBuffer);
         }
+        RetireIdleLayerPages();
         ReleaseRetired();
         return result;
     }
