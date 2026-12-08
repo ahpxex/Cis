@@ -16,7 +16,8 @@ Each case group is written as a header line:
 (before and after escape spaces as well).
 
 followed by one line per text: the text (UTF-16 code units outside printable ASCII, and # and @, which start comment and
-header lines, escaped as \\uXXXX; a backslash as \\\\), a tab, and the glyphs as `gid,cluster,x_advance,x_offset,y_offset,flags` separated by spaces. Features are
+header lines, escaped as \\uXXXX; a backslash as \\\\; a text of just -, which stands for an empty one, as \\u002D), a
+tab, and the glyphs as `gid,cluster,x_advance,x_offset,y_offset,flags` separated by spaces. Features are
 `tag=value` or `tag=value@start:end` (UTF-16 offsets). `drop` lists tables removed from the font, here and in the
 test alike, to reach the fallbacks for fonts without them (positioning marks and spaces without GPOS, glyph classes
 without GDEF). `ptem` is the size in points the text is set at (hb-shape's `--font-ptem`), which Apple's trak table
@@ -649,6 +650,9 @@ def _random_cases(fonts, seed=20261208):
 
 
 def escape(text):
+    # A lone "-" stands for an empty text or field.
+    if text == "-":
+        return "\\u002D"
     out = []
     for unit in _utf16_units(text):
         if unit == 0x5C:
