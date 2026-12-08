@@ -44,7 +44,7 @@ public sealed class FuzzTests
         "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf", "AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
         "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf", "AatTest-MorxLtag.ttf", "AatTest-Trak.ttf",
         "NotoSansThai-Subset.ttf", "NotoSansThai-Pua.ttf", "NotoSansLao-Subset.ttf", "NotoSansKhmer-Subset.ttf",
-        "VariationTest-Lookups.ttf",
+        "NotoSansMyanmar-Subset.ttf", "NotoSansMyanmar-Synthetic.ttf", "VariationTest-Lookups.ttf",
     ];
 
     /// <summary>
@@ -312,6 +312,7 @@ public sealed class FuzzTests
         ("\u0E19\u0E49\u0E33 \u0E1B\u0E31\u0E49\u0E33 \u0E0D\u0E38 \u0E1B\u0E34\u0E49 \u0E2A\u0E27\u0E31\u0E2A\u0E14\u0E35", Script.Thai, TextDirection.LeftToRight),
         ("\u0E99\u0EC9\u0EB3 \u0E81\u0EB1\u0EC9\u0EB3 \u0EAA\u0EB0\u0E9A\u0EB2\u0E8D", Script.Lao, TextDirection.LeftToRight),
         ("\u1797\u17B6\u179F\u17B6\u1781\u17D2\u1798\u17C2\u179A \u1784\u17D2\u1782\u17D2\u179A\u17BE \u17C1\u17D2\u1780", Script.Khmer, TextDirection.LeftToRight),
+        ("\u1019\u103C\u1014\u103A\u1019\u102C \u1004\u103A\u1039\u1000\u103C\u1031\u1031 \u1031\u1000\u1039\u1001\u103C", Script.Myanmar, TextDirection.LeftToRight),
         ("\u6C49\u5B57 \u300C\u300D ABC \uD83D\uDE00\uD83D\uDC4D\uD83C\uDFFD", Script.Han, TextDirection.LeftToRight),
     ];
 

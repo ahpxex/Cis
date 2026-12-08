@@ -152,6 +152,20 @@ KHMER_TEXT = [
     "\u1780\u1798\u17D2\u1796\u17BB\u1787\u17B6 \u17E1\u17E2\u17E3 \u17D4 \u25CC\u17C1 \u00A0\u17B7",
 ]
 
+# Myanmar: kinzi (moved after the base), the medial RA and pre-base vowels (moved before it, in their order, each
+# with its variation selector), below vowels and the marks after them, the other medials, stacked consonants, broken
+# syllables, placeholders, joiners, Shan, and words.
+MYANMAR_TEXT = [
+    "\u1004\u103A\u1039\u1000 \u1004\u103A\u1039\u1000\u103C\u1031", "\u1000\u103C \u1000\u1031 \u1000\u103C\u1031\u102C\u103A",
+    "\u1000\u1031\u1031 \u1000\u1031\uFE00\u1031 \u1000\u103C\u1031\u1031\u102D", "\u1000\uFE00 \u1000\u1031\uFE00",
+    "\u1000\u102F\u1036 \u1000\u102F\u1037 \u1000\u102F\u102D\u1037 \u1000\u1030\u1036\u1038",
+    "\u1019\u1039\u1018 \u1000\u103B\u103D\u103E \u1000\u103E\u102F", "\u1031 \u103C\u1000 \u102D\u102F \u1039\u1000",
+    "\u2022\u1031 \u00A0\u102D \u25CC\u103C \u104E\u1031", "\u1000\u200C\u103A \u1000\u200D\u1031 \u1000\u103A\u200D",
+    "\u1075\u1087 \u1075\u1082\u1062\u1089 \u101B\u103A\u1039\u1000",
+    "\u1019\u103C\u1014\u103A\u1019\u102C \u1019\u1004\u103A\u1039\u1002\u101C\u102C\u1015\u102B",
+    "\u1041\u1042\u1043\u104A\u104B", "\u1000" + "\u1036" * 70,
+]
+
 KERN_TEXT = [
     "AVA VAV", "Tote To Yo. LT LV", "P, P. K, Ka", "avav ff", "Wa, We. Wx", "T\u0301o A\u0301V a\u0323v",
     "T-o Te-a", "TTo", "T\u0301o V\u0323", "abcd bcd", "ab\u0301cdx a\u0301b\u0323c", "Tea Toe Tab", "r, r. ro", "x", "",
@@ -336,6 +350,19 @@ def _cases():
     # The shaper inserts the dotted circles of a font without Khmer, and a script that isn't Khmer gets none.
     cases.append(dict(font=marks, script="Khmr", texts=KHMER_TEXT))
     cases.append(dict(font=KHMER, script="Latn", texts=KHMER_TEXT))
+    # Without GSUB, the Myanmar shaper still runs (and inserts dotted circles); with a GSUB for no Myanmar script, the
+    # default shaper does.
+    for drop in (None, ["GPOS"], ["GSUB"], ["GSUB", "GPOS", "GDEF"]):
+        case = dict(font=MYANMAR, script="Mymr", texts=MYANMAR_TEXT)
+        if drop:
+            case["drop"] = drop
+        cases.append(case)
+    cases.append(dict(font=MYANMAR, script="Mymr", direction="rtl", texts=MYANMAR_TEXT))
+    cases.append(dict(font=MYANMAR, script="Mymr", features="-blwf,-ccmp,-mark", texts=MYANMAR_TEXT))
+    cases.append(dict(font=marks, script="Mymr", texts=MYANMAR_TEXT))
+    # The order of the shaper's stages (synthetic-myanmar.fea).
+    cases.append(dict(font=SYNTHETIC_MYANMAR, script="Mymr", texts=MYANMAR_TEXT + [
+        "\u1001 \u1000\u1031 \u1000\u1039\u1001\u103C \u1000\u1039\u1001\u103C\u1031 \u1001\u1039\u1000\u1031"]))
     cases.extend(_kern_cases())
     cases.extend(_kerx_cases())
     cases.extend(_morx_cases())
@@ -349,6 +376,7 @@ def _cases():
     cases.extend(dict(c, drop=["GSUB"]) for c in _random_cases([arabic], seed=20261212))
     cases.extend(_random_cases([thai, lao, THAI_PUA], seed=20261213))
     cases.extend(_random_cases([KHMER], seed=20261214))
+    cases.extend(_random_cases([MYANMAR], seed=20261215))
     return cases
 
 
@@ -598,6 +626,9 @@ def _random_cases(fonts, seed=20261208):
     if KHMER in fonts:
         # COENG, RO, pre-base and split vowels, ROBAT, Xgroup and Ygroup marks.
         extras += [0x17D2, 0x17D2, 0x17D2, 0x179A, 0x179A, 0x17C1, 0x17BE, 0x17C4, 0x17CC, 0x17C6, 0x17C7, 0x17C9]
+    if MYANMAR in fonts:
+        # Kinzi's ASAT and VIRAMA, the medial RA, pre-base and below vowels, marks after them, a variation selector.
+        extras += [0x1039, 0x1039, 0x103A, 0x1004, 0x103C, 0x1031, 0x1031, 0x102F, 0x1036, 0x1037, 0xFE00]
     cases = []
     for font in fonts:
         cmap = sorted(TTFont(os.path.join(FONTS, font)).getBestCmap())
@@ -611,7 +642,7 @@ def _random_cases(fonts, seed=20261208):
             script = "Hani" if "CJK" in font else "Zyyy" if "Emoji" in font else "Latn"
             script = {"NotoSansHebrew-Subset.ttf": "Hebr", "NotoSansKR-Subset.ttf": "Hang", "NotoSansArabic-Subset.ttf": "Arab",
                       "NotoSansSyriac-Subset.ttf": "Syrc", SYNTHETIC_ARABIC: "Arab", "NotoSansThai-Subset.ttf": "Thai",
-                      "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai", KHMER: "Khmr"}.get(font, script)
+                      "NotoSansLao-Subset.ttf": "Laoo", THAI_PUA: "Thai", KHMER: "Khmr", MYANMAR: "Mymr"}.get(font, script)
             cases.append(dict(font=font, script=script, direction=direction, texts=texts))
             cases.append(dict(font=font, script=script, direction=direction, features="smcp,-liga,onum", texts=texts[:40]))
     return cases
@@ -749,6 +780,8 @@ SYNTHETIC = "NotoSans-Synthetic.ttf"
 SYNTHETIC_ARABIC = "NotoSansArabic-Synthetic.ttf"
 THAI_PUA = "NotoSansThai-Pua.ttf"
 KHMER = "NotoSansKhmer-Subset.ttf"
+MYANMAR = "NotoSansMyanmar-Subset.ttf"
+SYNTHETIC_MYANMAR = "NotoSansMyanmar-Synthetic.ttf"
 
 # The private-use characters THAI_PUA maps, for the Thai shaper's fallback to them, with the letters whose glyphs it
 # maps them to so that each shows: Windows' for shifting marks down and left, the Mac's for shifting them down-left
@@ -762,8 +795,9 @@ THAI_PUA_CHARACTERS = {
 }
 def build_synthetic_fonts():
     """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
-    synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC; and makes
-    THAI_PUA. Then builds the fonts of aat_fonts.py and variation_fonts.py."""
+    synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC, and
+    synthetic-myanmar.fea likewise onto MYANMAR into SYNTHETIC_MYANMAR; and makes THAI_PUA. Then builds the fonts of
+    aat_fonts.py and variation_fonts.py."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
 
@@ -775,7 +809,8 @@ def build_synthetic_fonts():
     variation_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
-                                        ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC)):
+                                        ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC),
+                                        (MYANMAR, "synthetic-myanmar.fea", ("GSUB",), SYNTHETIC_MYANMAR)):
         font = TTFont(os.path.join(FONTS, source), recalcTimestamp=False)
         # Write context positioning without backtrack or lookahead as GPOS 7, not as chained GPOS 8.
         font.cfg["fontTools.otlLib.builder:WRITE_GPOS7"] = True

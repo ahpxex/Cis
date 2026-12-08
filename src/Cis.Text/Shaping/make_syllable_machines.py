@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUTPUT = os.path.join(HERE, "SyllableMachines.g.cs")
 
 # The machines the shapers use, by HarfBuzz's name, with the C# name of the machine.
-MACHINES = [("khmer", "Khmer")]
+MACHINES = [("khmer", "Khmer"), ("myanmar", "Myanmar")]
 
 # The kinds of action, as SyllableMachine.ActionKind numbers them.
 TOKEN_END, TOKEN_END_ACT, FOUND_BEFORE, FOUND_THROUGH, FOUND_AT_TOKEN_END, FOUND_BY_ACT = range(1, 7)

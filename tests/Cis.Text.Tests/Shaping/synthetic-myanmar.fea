@@ -1,0 +1,25 @@
+# GSUB for NotoSansMyanmar-Synthetic.ttf: Noto Sans Myanmar's glyphs (NotoSansMyanmar-Subset.ttf, keeping its GPOS
+# and GDEF) with these lookups in place of its own, compiled by make_shaping_reference.py with fontTools' feaLib.
+#
+# The Myanmar shaper applies locl and ccmp to the text in logical order, then reorders each syllable, then applies
+# rphf, pref, blwf and pstf one at a time, each in a stage of its own, then the other features all at once. Here each
+# feature that runs later comes earlier in the lookup list, and each depends on what an earlier stage made, so a stage
+# boundary in the wrong place gives other glyphs: lookups of one stage apply in lookup-list order. On U+1001: rphf
+# makes U+1002 of it, pref U+1003 of that, blwf U+1004, pstf U+1005, and psts U+1006.
+
+languagesystem DFLT dflt;
+languagesystem mym2 dflt;
+
+feature psts { sub uni1005 by uni1006; } psts;
+feature pstf { sub uni1004 by uni1005; } pstf;
+feature blwf { sub uni1003 by uni1004; } blwf;
+feature pref { sub uni1002 by uni1003; } pref;
+feature rphf { sub uni1001 by uni1002; } rphf;
+
+feature ccmp {
+    # In logical order KA comes before the pre-base vowel E, which reordering then moves before it.
+    lookup KA_BEFORE_E { sub uni1000' uni1031 by uni1010; } KA_BEFORE_E;
+    # A ligature of KA and VIRAMA isn't taken for a consonant when the base is looked for, so the consonant after it is
+    # the base, and the medial RA moves before that one rather than before the ligature.
+    lookup KA_VIRAMA { sub uni1000 uni1039 by uni1011; } KA_VIRAMA;
+} ccmp;

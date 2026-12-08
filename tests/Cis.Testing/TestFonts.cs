@@ -29,14 +29,18 @@ namespace Cis.Testing;
 /// <item><c>NotoSansHebrew-Subset.ttf</c>: Noto Sans Hebrew; Hebrew and its presentation forms.</item>
 /// <item><c>NotoSansSyriac-Subset.ttf</c>: Noto Sans Syriac; Syriac, Syriac Supplement and the Arabic marks it uses.</item>
 /// <item><c>NotoSansKR-Subset.ttf</c>: Noto Sans KR; modern and some old jamo, a few precomposed syllables, tone marks.</item>
-/// <item><c>NotoSansThai-Subset.ttf</c>, <c>NotoSansLao-Subset.ttf</c>, <c>NotoSansKhmer-Subset.ttf</c>: Noto Sans Thai,
-/// Lao and Khmer; their blocks (Khmer's with Khmer Symbols), ASCII, the joiners and U+25CC.</item>
+/// <item><c>NotoSansThai-Subset.ttf</c>, <c>NotoSansLao-Subset.ttf</c>, <c>NotoSansKhmer-Subset.ttf</c>,
+/// <c>NotoSansMyanmar-Subset.ttf</c>: Noto Sans Thai, Lao, Khmer and Myanmar; their blocks (Khmer's with Khmer Symbols,
+/// Myanmar's with its extensions A and B, a variation selector and the placeholders the Myanmar specification names),
+/// ASCII, the joiners and U+25CC.</item>
 /// <item><c>NotoSansThai-Pua.ttf</c>: <c>NotoSansThai-Subset.ttf</c> without GSUB, mapping the private-use characters of
 /// old Thai fonts to Latin letters (by <c>make_shaping_reference.py</c>).</item>
 /// <item><c>NotoSans-Synthetic.ttf</c>: <c>NotoSans-Subset.ttf</c> with its layout tables replaced by ones compiled from
 /// <c>tests/Cis.Text.Tests/Shaping/synthetic.fea</c> (by <c>make_shaping_reference.py</c>).</item>
 /// <item><c>NotoSansArabic-Synthetic.ttf</c>: <c>NotoSansArabic-Subset.ttf</c> with its GSUB replaced by one compiled from
 /// <c>synthetic-arabic.fea</c>, which checks the order of the Arabic shaper's stages.</item>
+/// <item><c>NotoSansMyanmar-Synthetic.ttf</c>: <c>NotoSansMyanmar-Subset.ttf</c> with its GSUB replaced by one compiled
+/// from <c>synthetic-myanmar.fea</c>, which checks the order of the Myanmar shaper's stages.</item>
 /// <item><c>AatTest-*.ttf</c>: rectangles for ASCII letters, a few punctuation marks and three combining marks, with GDEF
 /// and in some a GPOS that attaches the marks (and a GSUB), plus legacy <c>kern</c> tables and Apple's <c>kerx</c>,
 /// <c>ankr</c>, <c>morx</c>, <c>mort</c>, <c>feat</c> and <c>trak</c> tables (with <c>STAT</c>) assembled byte by byte in
