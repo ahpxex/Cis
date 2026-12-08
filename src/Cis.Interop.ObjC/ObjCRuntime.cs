@@ -16,6 +16,10 @@ internal static unsafe partial class ObjCRuntime
     [LibraryImport(LibObjC, StringMarshalling = StringMarshalling.Utf8)]
     public static partial nint sel_registerName(string name);
 
+    /// <summary>The name of a selector: a C string the runtime owns.</summary>
+    [LibraryImport(LibObjC)]
+    public static partial nint sel_getName(nint sel);
+
     [LibraryImport(LibObjC, StringMarshalling = StringMarshalling.Utf8)]
     public static partial nint objc_allocateClassPair(nint superclass, string name, nuint extraBytes);
 

@@ -117,6 +117,8 @@ internal static unsafe class Msg
 
     public static CGPoint SendPoint(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, CGPoint>)Handle)(obj, sel);
 
+    public static CGPoint SendPoint(nint obj, nint sel, CGPoint a) => ((delegate* unmanaged<nint, nint, CGPoint, CGPoint>)Handle)(obj, sel, a);
+
     public static CGPoint SendPoint(nint obj, nint sel, CGPoint a, nint b) => ((delegate* unmanaged<nint, nint, CGPoint, nint, CGPoint>)Handle)(obj, sel, a, b);
 
     public static NSRange SendRange(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, NSRange>)Handle)(obj, sel);
@@ -147,6 +149,12 @@ internal static unsafe class Msg
     {
         var sup = new ObjCSuper(obj, superClass);
         ((delegate* unmanaged<ObjCSuper*, nint, nint, void>)SuperHandle)(&sup, sel, a);
+    }
+
+    public static bool SendSuperBool(nint obj, nint superClass, nint sel, nint a)
+    {
+        var sup = new ObjCSuper(obj, superClass);
+        return ((delegate* unmanaged<ObjCSuper*, nint, nint, byte>)SuperHandle)(&sup, sel, a) != 0;
     }
 
     public static void SendSuperVoid(nint obj, nint superClass, nint sel, CGSize a)
