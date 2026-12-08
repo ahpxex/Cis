@@ -5,14 +5,20 @@ using Cis.Platform.MacOS.WindowTests;
 // check failed; 2 the backend threw; 3 stalled (a hang); 4 the window stayed hidden (the screen is locked or asleep), so
 // nothing could be checked.
 var script = new WindowScript();
-using var watchdog = new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-try
+using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
 {
-    MacPlatform.Run(script);
+    try
+    {
+        MacPlatform.Run(script);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"The backend failed: {ex}");
+        return 2;
+    }
 }
-catch (Exception ex)
-{
-    Console.Error.WriteLine($"The backend failed: {ex}");
-    return 2;
-}
-return script.Report();
+var result = script.Report();
+// Then the platform again, as many times: these runs have their own watchdog.
+var later = new LaterRuns();
+later.RunAll();
+return Math.Max(result, later.Report());

@@ -25,6 +25,12 @@ public sealed class MacPlatform : IPlatform
 {
     private static MacPlatform? s_current;
 
+    /// <summary>
+    /// Whether AppKit finished launching in this process: it says so once (<c>applicationDidFinishLaunching:</c>), on
+    /// the first <see cref="Run"/>, so a later one launches its application itself.
+    /// </summary>
+    private static bool s_finishedLaunching;
+
     private readonly IApplication _application;
     private readonly List<MacView> _views = [];
     private readonly bool _useMetal;
@@ -52,7 +58,8 @@ public sealed class MacPlatform : IPlatform
 
     /// <summary>
     /// Runs <paramref name="application"/> on the calling thread, which must be the process's main thread. Returns once
-    /// its last view closed (the user closed the windows or chose Quit, or the application disposed them).
+    /// its last view closed (the user closed the windows or chose Quit, or the application disposed them). Once it
+    /// returned, it may be called again, with the same application or another.
     /// </summary>
     /// <remarks>
     /// When macOS itself ends the app (log out, restart), the views are asked and closed as for Quit, then the process
@@ -130,9 +137,11 @@ public sealed class MacPlatform : IPlatform
         _dispatcher = new Dispatcher(source.Signal);
         Dispatcher.InitializeUIThread(_dispatcher);
         using var memory = new MemoryPressure(_application.OnLowMemory, ReportFailure);
+        // The first run launches the application from applicationDidFinishLaunching:; AppKit doesn't send it again.
+        if (s_finishedLaunching) _dispatcher.Post(OnLaunched);
         try
         {
-            // Returns after Stop; OnLaunched is called from applicationDidFinishLaunching:.
+            // Returns after Stop.
             Msg.SendVoid(_app, Sel.Get("run"));
         }
         finally
@@ -228,6 +237,7 @@ public sealed class MacPlatform : IPlatform
 
     internal void OnLaunched()
     {
+        s_finishedLaunching = true;
         Msg.SendVoid(_app, Sel.Get("activate"));
         _application.OnLaunched(this);
     }
