@@ -25,7 +25,8 @@ namespace Cis.Gallery;
 /// 5 the list didn't scroll, or made more rows than fit in the window.
 /// </para>
 /// </remarks>
-public sealed class SmokeTest
+/// <param name="requireMetal">Whether rendering with anything but Metal fails the run (exit code 2).</param>
+public sealed class SmokeTest(bool requireMetal)
 {
     public const int Frames = 120;
 
@@ -68,8 +69,9 @@ public sealed class SmokeTest
         if (_frames == 20) Dispatcher.UIThread.Post(() => view.TryResize(new Size(640, 480)));
         if (_frames == 40) Dispatcher.UIThread.Post(() => view.TryResize(new Size(1000, 680)));
         // Through the list, a few rows a frame, from the top again at its end.
-        if (!page.List.ScrollBy(0, ScrollStep)) page.List.Offset = Point.Zero;
-        _scrolled += ScrollStep;
+        var before = page.List.Offset.Y;
+        if (page.List.ScrollBy(0, ScrollStep)) _scrolled += page.List.Offset.Y - before;
+        else page.List.Offset = Point.Zero;
         window.RequestFrame();
         if (_frames < Frames) return;
         var stats = view.Statistics;
@@ -84,9 +86,9 @@ public sealed class SmokeTest
             Console.Error.WriteLine($"smoke: the list is at {page.List.Offset.Y} with {page.List.RowCount} rows made.");
             ExitCode = 5;
         }
-        if (Environment.GetEnvironmentVariable("CIS_REQUIRE_METAL") == "1" && stats.Renderer != "Metal")
+        if (requireMetal && stats.Renderer != "Metal")
         {
-            Console.Error.WriteLine($"smoke: Metal is required (CIS_REQUIRE_METAL=1) but the window used {stats.Renderer}.");
+            Console.Error.WriteLine($"smoke: Metal is required but the window used {stats.Renderer}.");
             ExitCode = 2;
         }
         Dispatcher.UIThread.Post(window.Close);
