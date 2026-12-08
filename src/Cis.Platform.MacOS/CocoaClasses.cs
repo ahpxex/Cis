@@ -83,7 +83,8 @@ internal static unsafe class CocoaClasses
             .AddMethod("firstRectForCharacterRange:actualRange:",
                 (nint)(delegate* unmanaged<nint, nint, NSRange, NSRange*, CGRect>)&FirstRect, TypeEncodings.CGRect + "@:" + TypeEncodings.NSRange + "^" + TypeEncodings.NSRange)
             .AddMethod("characterIndexForPoint:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nuint>)&CharacterIndex, "Q@:" + TypeEncodings.CGPoint)
-            // Optional in the protocol, but asked for unconditionally once the view tells of a moved selection.
+            // Optional in the protocol, but AppKit asks for the first without checking once the view tells of a moved
+            // selection (seen on macOS 26.6).
             .AddMethod("unionRectInVisibleSelectedRange", (nint)(delegate* unmanaged<nint, nint, CGRect>)&UnionRectInVisibleSelectedRange,
                 TypeEncodings.CGRect + "@:")
             .AddMethod("documentVisibleRect", (nint)(delegate* unmanaged<nint, nint, CGRect>)&DocumentVisibleRect, TypeEncodings.CGRect + "@:")

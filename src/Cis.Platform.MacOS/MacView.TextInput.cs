@@ -164,9 +164,10 @@ internal sealed partial class MacView : ITextInputHost
         if (changes == TextInputChanges.None || !WantsInputContext || InputContext() is not (var context and not 0)) return;
         using var pool = AutoreleasePool.Push();
         if ((changes & TextInputChanges.CompositionEnded) != 0) Msg.SendVoid(context, Sel.Get("discardMarkedText"));
-        // Since macOS 15.4 the system also hears of a moved selection, and of text that scrolled: it asks the view
-        // where the selected text is (unionRectInVisibleSelectedRange) to place its writing tools beside it. Older
-        // systems only read coordinates again.
+        // Systems from macOS 15.4 also hear of a moved selection and of text that scrolled; older ones only read
+        // coordinates again. On macOS 26.6, hearing of the selection makes AppKit ask the view where the selected text
+        // is (unionRectInVisibleSelectedRange, whether or not the view answers it) and schedule its writing tools'
+        // affordance there; hearing of a scroll does nothing yet.
         if ((changes & (TextInputChanges.Text | TextInputChanges.Selection)) != 0) SendIfImplemented(context, "textInputClientDidUpdateSelection");
         if ((changes & TextInputChanges.Geometry) != 0) SendIfImplemented(context, "textInputClientDidScroll");
         Msg.SendVoid(context, Sel.Get("invalidateCharacterCoordinates"));
