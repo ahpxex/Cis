@@ -1,3 +1,4 @@
+using System.Buffers;
 using Cis.Reactive;
 using Cis.Testing;
 
@@ -322,7 +323,15 @@ public class ReactiveTests
         }
 
         Frames();
-        Assert.Equal(0, Allocations.Measure(Frames));
+        // Nothing depends on the shared array pool, which a full collection under memory pressure empties: before each
+        // attempt, take every small array it holds for the graph's nodes, as such a collection would drop them.
+        var taken = new List<Computation[]>();
+        void EmptyPool()
+        {
+            for (var i = 0; i <= Environment.ProcessorCount * 32; i++) taken.Add(ArrayPool<Computation>.Shared.Rent(16));
+        }
+        Assert.Equal(0, Allocations.Measure(Frames, EmptyPool));
+        taken.ForEach(array => ArrayPool<Computation>.Shared.Return(array));
         Assert.Equal(runs - 1, cleanups);
         Assert.Equal(sum.Peek(), (2 * offset.Peek()) + other.Peek());
     }

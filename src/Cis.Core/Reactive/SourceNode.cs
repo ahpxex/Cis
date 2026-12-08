@@ -1,5 +1,3 @@
-using System.Buffers;
-
 namespace Cis.Reactive;
 
 /// <summary>A node whose value can be observed: a <see cref="Signal{T}"/> or a <see cref="Computed{T}"/>.</summary>
@@ -19,9 +17,10 @@ public abstract class SourceNode
     {
         if (_observers is null || _observers.Count == 0) return;
         // Copy: marking can re-enter and mutate the set (e.g. an effect disposing itself). Notifications nest (a
-        // computed going stale notifies its own observers), so each takes its own buffer from the pool.
+        // computed going stale notifies its own observers), so each level has its own buffer.
+        var runtime = ReactiveRuntime.Current;
         var count = _observers.Count;
-        var snapshot = ArrayPool<Computation>.Shared.Rent(count);
+        var snapshot = runtime.RentSnapshot(count);
         try
         {
             _observers.CopyTo(snapshot);
@@ -29,7 +28,7 @@ public abstract class SourceNode
         }
         finally
         {
-            ArrayPool<Computation>.Shared.Return(snapshot, clearArray: true);
+            runtime.ReturnSnapshot(snapshot, count);
         }
     }
 

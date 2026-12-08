@@ -16,13 +16,20 @@ public static class Allocations
     /// allocation that comes only every so often (when a buffer grows, or a cache cycles): repeat the work inside
     /// <paramref name="action"/>.
     /// </remarks>
-    public static long Measure(Action action, int attempts = 4)
+    public static long Measure(Action action, int attempts = 4) => Measure(action, setup: null, attempts);
+
+    /// <summary>
+    /// As <see cref="Measure(Action, int)"/>, running <paramref name="setup"/> before each attempt without counting what
+    /// it allocates: to put back, every time, a state the first attempt would otherwise repair for the rest.
+    /// </summary>
+    public static long Measure(Action action, Action? setup, int attempts = 4)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(attempts);
         var fewest = long.MaxValue;
         for (var i = 0; i < attempts && fewest > 0; i++)
         {
+            setup?.Invoke();
             var before = GC.GetAllocatedBytesForCurrentThread();
             action();
             fewest = Math.Min(fewest, GC.GetAllocatedBytesForCurrentThread() - before);
