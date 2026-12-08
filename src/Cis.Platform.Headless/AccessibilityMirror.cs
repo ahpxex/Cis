@@ -87,8 +87,10 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             return;
         }
         // A notice about a node the platform never pulled changes nothing of it: the platform reads the node in full
-        // when it first sees it.
-        var known = node is null ? null : _nodes.GetValueOrDefault(node);
+        // when it first sees it. Nor does one about a node that died since it was given (the platform acts on notices
+        // after the fact): a dead node reads as nothing, not as having lost its children, and what the platform knew
+        // of it goes with its removal notice.
+        var known = node is null || !node.IsAlive ? null : _nodes.GetValueOrDefault(node);
         if ((changes & AccessibilityChanges.Children) != 0 && (node is null || known is not null))
         {
             var children = Children(node);

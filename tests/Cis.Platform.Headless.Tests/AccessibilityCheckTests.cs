@@ -148,6 +148,28 @@ public class AccessibilityCheckTests
         Assert.Contains("died without being told removed", failure.Message);
     }
 
+    /// <summary>
+    /// Notices are acted on after the fact, as a platform does: one about a node that died since it was given reads
+    /// nothing from the node (a dead node answers nothing, not that it lost its children), and the node's removal still
+    /// covers the subtree the platform knew.
+    /// </summary>
+    [Fact]
+    public void A_notice_about_a_node_that_died_since_reads_nothing_from_it()
+    {
+        var (view, handler, group) = Open();
+        var added = new Node("C") { Parent = group };
+        group.Children.Add(added);
+        view.NotifyAccessibilityChanged(group, AccessibilityChanges.Children | AccessibilityChanges.Label);
+        handler.Top.Clear();
+        group.IsAlive = false;
+        group.Children.ForEach(child => child.IsAlive = false);
+        group.Children.Clear();
+        group.Label = null;
+        view.NotifyAccessibilityChanged(group, AccessibilityChanges.Removed);
+        view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
+        Frame(view);
+    }
+
     [Fact]
     public void A_check_between_frames_finds_an_untold_change_that_asked_for_no_frame()
     {
