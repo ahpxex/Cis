@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 
 namespace Cis.UI;
@@ -143,6 +144,28 @@ public abstract partial class Element
     protected internal virtual void OnLostFocus()
     {
     }
+
+    /// <summary>
+    /// The editable the platform's text input goes into while this element has focus (in a window that has the
+    /// platform's), or null for an element that takes no text. Read when the element gets focus, and again after
+    /// <see cref="InvalidateTextInput"/>.
+    /// </summary>
+    protected internal virtual ITextInputClient? TextInputClient => null;
+
+    /// <summary>How the element wants its text input (read with <see cref="TextInputClient"/>).</summary>
+    protected internal virtual TextInputOptions TextInputOptions => default;
+
+    /// <summary>
+    /// Tells the window that <see cref="TextInputClient"/> or <see cref="TextInputOptions"/> changed (the editable became
+    /// read-only, a password field shows its text), so text input starts again with them if it is the element's.
+    /// </summary>
+    protected void InvalidateTextInput() => Window?.SyncTextInput();
+
+    /// <summary>
+    /// Tells the platform's text input what the element changed in its text without it (see
+    /// <see cref="IPlatformView.NotifyTextInputChanged"/>); nothing while its text input isn't active.
+    /// </summary>
+    protected void NotifyTextInputChanged(TextInputChanges changes) => Window?.NotifyTextInputChanged(this, changes);
 }
 
 /// <summary>States of an element that input changes and that it may draw.</summary>

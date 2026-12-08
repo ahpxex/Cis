@@ -19,6 +19,10 @@ public partial class Window
     private bool _focusVisible;
     private bool _lastInputWasKeyboard;
     private bool _keyHandled;
+    // The element whose text input is active, the client and options it was started with.
+    private Element? _textInputElement;
+    private ITextInputClient? _textInputClient;
+    private TextInputOptions _textInputOptions;
 
     /// <summary>The element that receives key events, if any; it has visible focus only while the view has the platform's.</summary>
     public Element? FocusedElement => _focused;
@@ -331,6 +335,7 @@ public partial class Window
         element.SetState(InteractionStates.FocusVisible, focused && _focusVisible);
         if (focused) element.OnGotFocus();
         else element.OnLostFocus();
+        SyncTextInput();
     }
 
     /// <summary>Gives <paramref name="element"/> focus, shown if the last input was from the keyboard.</summary>
@@ -372,6 +377,28 @@ public partial class Window
             element.SetState(InteractionStates.FocusVisible, _viewFocused && _focusVisible);
             if (_viewFocused) element.OnGotFocus();
         }
+        SyncTextInput();
+    }
+
+    /// <summary>
+    /// Starts the platform's text input for the focused element's client, or ends it, so that it is active exactly
+    /// while an element that takes text has focus in a window that has the platform's.
+    /// </summary>
+    internal void SyncTextInput()
+    {
+        var element = _viewFocused && _view is not null ? _focused : null;
+        var client = element?.TextInputClient;
+        var options = client is null ? default : element!.TextInputOptions;
+        _textInputElement = client is null ? null : element;
+        if (ReferenceEquals(client, _textInputClient) && options == _textInputOptions) return;
+        _textInputClient = client;
+        _textInputOptions = options;
+        _view?.SetTextInput(client, options);
+    }
+
+    internal void NotifyTextInputChanged(Element element, TextInputChanges changes)
+    {
+        if (element == _textInputElement && changes != TextInputChanges.None) _view?.NotifyTextInputChanged(changes);
     }
 
     /// <summary>A press focuses the nearest focusable element at or above what it hit, or takes focus away.</summary>
@@ -527,6 +554,7 @@ public partial class Window
         _pointers.Clear();
         _focused = null;
         _viewFocused = false;
+        SyncTextInput();
     }
 
     private static bool IsWithin(Element element, Element ancestor)
