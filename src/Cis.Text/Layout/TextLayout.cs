@@ -24,7 +24,9 @@ namespace Cis.Text;
 /// <see cref="Draw"/> makes a <see cref="GlyphRun"/> for a run the first time it draws it after the lines are laid
 /// out, and keeps it (a scene holds glyph runs for its render thread), so drawing an unchanged layout again allocates
 /// nothing; a run whose glyphs come out the same when the lines are broken again (at a width that moves no break, or
-/// in another alignment) keeps its glyph run too. Not thread-safe: one thread at a time uses a layout.
+/// in another alignment) keeps its glyph run too. Drawn with a context that recycles, the runs it makes are recycled
+/// ones and those it stops drawing go back, so drawing other lines allocates nothing either. Not thread-safe: one
+/// thread at a time uses a layout.
 /// </para>
 /// <para>
 /// Spaces at the end of a line hang: they don't count toward its width or its alignment, and extend past its text in
@@ -82,10 +84,13 @@ public sealed class TextLayout
     private int[] _glyphClusters = [];
     private int _glyphCount;
     private GlyphRun?[] _glyphRuns = [];
-    // The glyph runs drawn before the lines were last broken, by their runs' starts, for runs that come out the same.
+    // The glyph runs drawn before the lines were last broken, by their runs' starts, for runs that come out the same;
+    // null once taken again.
     private int[] _drawnStarts = [];
-    private GlyphRun[] _drawnRuns = [];
+    private GlyphRun?[] _drawnRuns = [];
     private int _drawnCount;
+    // The recycler of the context last drawn with, whose producer's scenes may hold the runs kept.
+    private Recycler? _recycler;
     private float _width;
     private float _height;
 
@@ -249,10 +254,23 @@ public sealed class TextLayout
     /// Draws the text with its top left corner at <paramref name="origin"/>. The glyph runs are made on the first draw
     /// after a change (or kept from before it, for runs it left the same) and kept.
     /// </summary>
+    /// <remarks>
+    /// With a context that has a <see cref="DrawingContext.Recycler"/>, runs are made with it, and those drawn before
+    /// that the new lines don't have are released to it as the draw ends: by then only display lists recorded before
+    /// hold them. So draw the layout into one display list at a time, recorded again each time the layout is drawn,
+    /// and don't draw an earlier list after the frame it was replaced in. A context with another recycler (or none) is
+    /// another producer's, whose scenes the runs kept so far may be in: the layout leaves those to the garbage
+    /// collector and makes new ones.
+    /// </remarks>
     public void Draw(DrawingContext context, Point origin, Brush brush)
     {
         ArgumentNullException.ThrowIfNull(context);
         Update();
+        if (!ReferenceEquals(context.Recycler, _recycler))
+        {
+            ForgetGlyphRuns();
+            _recycler = context.Recycler;
+        }
         for (var l = 0; l < _lineCount; l++)
         {
             var line = _lines[l];
@@ -260,10 +278,25 @@ public sealed class TextLayout
             {
                 var run = _runs[r];
                 if (run.Typeface is null || run.GlyphCount == 0) continue;
-                var glyphRun = _glyphRuns[r] ??= DrawnRun(run) ?? new GlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
+                var glyphRun = _glyphRuns[r] ??= TakeDrawnRun(run) ?? context.CreateGlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
                 context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline), brush);
             }
         }
+        // Runs drawn before that the lines no longer have.
+        for (var i = 0; i < _drawnCount; i++)
+        {
+            if (_drawnRuns[i] is { } stale) context.Release(stale);
+        }
+        _drawnRuns.AsSpan(0, _drawnCount).Clear();
+        _drawnCount = 0;
+    }
+
+    /// <summary>Drops the glyph runs kept, without releasing them anywhere: the next draw makes new ones.</summary>
+    private void ForgetGlyphRuns()
+    {
+        _glyphRuns.AsSpan(0, _runCount).Clear();
+        _drawnRuns.AsSpan(0, _drawnCount).Clear();
+        _drawnCount = 0;
     }
 
     /// <summary>Whether every run is shaped again rather than cut from its item's glyphs (to test that cutting is sound).</summary>
@@ -573,14 +606,18 @@ public sealed class TextLayout
         _drawnStarts.AsSpan(0, _drawnCount).Sort(_drawnRuns.AsSpan(0, _drawnCount));
     }
 
-    /// <summary>The glyph run drawn before for the text <paramref name="run"/> holds, if its glyphs are the same.</summary>
-    private GlyphRun? DrawnRun(in TextLayoutRun run)
+    /// <summary>Takes the glyph run drawn before for the text <paramref name="run"/> holds, if its glyphs are the same.</summary>
+    private GlyphRun? TakeDrawnRun(in TextLayoutRun run)
     {
         var i = _drawnStarts.AsSpan(0, _drawnCount).BinarySearch(run.Start);
-        if (i < 0) return null;
-        var drawn = _drawnRuns[i];
-        return ReferenceEquals(drawn.Typeface, run.Typeface) && drawn.FontSize == run.FontSize &&
-            drawn.Glyphs.SequenceEqual(_glyphs.AsSpan(run.GlyphStart, run.GlyphCount)) ? drawn : null;
+        if (i < 0 || _drawnRuns[i] is not { } drawn) return null;
+        if (!ReferenceEquals(drawn.Typeface, run.Typeface) || drawn.FontSize != run.FontSize ||
+            !drawn.Glyphs.SequenceEqual(_glyphs.AsSpan(run.GlyphStart, run.GlyphCount)))
+        {
+            return null;
+        }
+        _drawnRuns[i] = null;
+        return drawn;
     }
 
     /// <summary>

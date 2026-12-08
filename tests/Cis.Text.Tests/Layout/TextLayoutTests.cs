@@ -573,6 +573,86 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void Drawn_with_a_recycler_lines_broken_differently_draw_with_recycled_runs_and_allocate_nothing()
+    {
+        var text = "Mixed \u6C49\u5B57\u6392\u7248 and \u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \U0001F600\U0001F44D\U0001F3FD!\tabc supercalifragilistic\nAVATAR office";
+        var layout = Layout(text, 90);
+        var recycler = new Recycler();
+        var context = new DrawingContext(recycler);
+        var scene = new Scene();
+        void Frame(float width)
+        {
+            // As a window does: a frame starts, then the text is broken and drawn again.
+            recycler.NextFrame();
+            layout.MaxWidth = width;
+            layout.Draw(context, new Point(5, 5), Colors.Black);
+            context.FinishScene(scene, Colors.White);
+        }
+
+        Frame(90);
+        var before = LineTexts(layout);
+        Frame(64);
+        Assert.NotEqual(before, LineTexts(layout));
+        // The runs the narrower lines don't have went back, to reuse from the next frame.
+        Assert.Equal(0, recycler.FreeGlyphRuns);
+        recycler.NextFrame();
+        Assert.True(recycler.FreeGlyphRuns > 0);
+        for (var i = 0; i < 2; i++)
+        {
+            foreach (var width in (ReadOnlySpan<float>)[90, 64, 37]) Frame(width);
+        }
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            foreach (var width in (ReadOnlySpan<float>)[90, 64, 37, 90, 64, 37]) Frame(width);
+        }));
+        // Recycled runs draw what new ones would.
+        foreach (var width in (ReadOnlySpan<float>)[37, 200, 64])
+        {
+            Frame(width);
+            Assert.Equal(Render(Layout(text, width), new DrawingContext()), Render(layout, context));
+        }
+
+        static byte[] Render(TextLayout layout, DrawingContext context)
+        {
+            using var renderer = new SoftwareRenderer();
+            var scene = new Scene();
+            layout.Draw(context, new Point(5, 5), Colors.Black);
+            context.FinishScene(scene, Colors.White);
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(260, 640), 1, null));
+            return renderer.Pixels.ToArray();
+        }
+    }
+
+    [Fact]
+    public void Drawn_with_another_recycler_the_runs_kept_are_left_to_the_collector_and_new_ones_made()
+    {
+        var layout = Layout("Text drawn by one window, then another.", 90);
+        var first = new Recycler();
+        var second = new Recycler();
+        var firstContext = new DrawingContext(first);
+        var secondContext = new DrawingContext(second);
+        layout.Draw(firstContext, Point.Zero, Colors.Black);
+        var drawn = firstContext.FinishDisplayList();
+        // The other window's scenes may hold these runs: drawn there, the layout makes its own and releases none.
+        layout.Draw(secondContext, Point.Zero, Colors.Black);
+        var other = secondContext.FinishDisplayList();
+        Assert.Empty(drawn.Ops.ToArray().Select(op => op.Payload).Intersect(other.Ops.ToArray().Select(op => op.Payload)));
+        layout.MaxWidth = 40;
+        layout.Draw(secondContext, Point.Zero, Colors.Black);
+        secondContext.Reset();
+        first.NextFrame();
+        second.NextFrame();
+        Assert.Equal(0, first.FreeGlyphRuns);
+        Assert.True(second.FreeGlyphRuns > 0);
+        // And back: the runs from the second are left alone too.
+        layout.MaxWidth = 90;
+        layout.Draw(firstContext, Point.Zero, Colors.Black);
+        firstContext.Reset();
+        first.NextFrame();
+        Assert.Equal(0, first.FreeGlyphRuns);
+    }
+
+    [Fact]
     public void Paragraphs_draw_as_laid_out()
     {
         const int Width = 320, Height = 240;
