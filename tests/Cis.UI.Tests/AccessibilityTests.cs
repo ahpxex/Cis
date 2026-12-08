@@ -312,6 +312,12 @@ public class AccessibilityTests
         Assert.False(image.IsAlive);
         Assert.Equal(3, Children(tree).Count);
 
+        // Disabling a panel disables the nodes inside it.
+        ((StackPanel)ui.Window.Content!).IsEnabled = false;
+        ui.Frames();
+        Assert.True((buttonNode.States & AccessibilityStates.Disabled) != 0);
+        Assert.True((boxNode.States & AccessibilityStates.Disabled) != 0);
+
         // A child added inside a leaf is read as the leaf's label.
         inButton.Add(new Label("all"));
         ui.Frames();
