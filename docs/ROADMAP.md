@@ -116,7 +116,8 @@ IME。`Cis.Platform` 的文本输入契约（`ITextInputClient`）按 TSF/NSText
 - 按键绑定的选择器映射到平台命令（含用户自己的 KeyBindings）。
 - 菜单快捷键先在 `performKeyEquivalent:` 给处理器；Edit 菜单的各项交给有焦点的可编辑元素，按它允许的启用。
 - 密码框只允许罗马字输入源，窗口有键盘时打开安全输入，严格配对。
-- 按键路由与选择器映射有单元测试；协议方法、命令键和经过 Edit 菜单的 Command+C 写进了窗口端到端测试。
+- 选区在屏幕上的范围（`unionRectInVisibleSelectedRange`）和文字可见的区域（`documentVisibleRect`）：协议里是可选的，但从 macOS 15.4 起应用告知选区移动（`textInputClientDidUpdateSelection`）后，AppKit 会不加判断地向视图要前者，视图不答应用就崩溃（2026-12-08 在 Gallery 里点文本框时发现）。客户端报告一段文字所有行的并集和文字能显示的区域（边框以内，被裁剪的祖先截去）。
+- 按键路由与选择器映射有单元测试；协议方法、命令键、经过 Edit 菜单的 Command+C，以及应用自己告知的每种变化（选区、文本、位置、结束组合）写进了窗口端到端测试。
 
 无障碍。`Cis.Platform` 的语义树契约（`IAccessibilityTree`）：
 - 节点有角色、名称、值、状态、边界、动作，可编辑节点另有文本（按范围、行、位置读取，可设选区）。
