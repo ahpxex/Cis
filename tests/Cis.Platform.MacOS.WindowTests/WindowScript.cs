@@ -138,6 +138,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(stats.Presented - presented >= 30, $"frames were presented during the resize ({stats.Presented - presented})");
         Check(_maxGap < s_maxResizeGap, $"no frame took longer than {s_maxResizeGap.TotalMilliseconds} ms while resizing (longest {_maxGap.TotalMilliseconds:F0} ms)");
         Check(view.Metrics.Size == new Size(400, 300), $"the last resize took effect: {view.Metrics.Size}");
+        Check(stats.Renderer == "Metal" ? stats.GpuMemory > 0 : stats.GpuMemory == 0,
+            $"the statistics report the GPU memory the {stats.Renderer} renderer uses ({stats.GpuMemory} bytes)");
 
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.
@@ -156,7 +158,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(_closed, "releasing the button closed the view from inside its handler");
         Check(Environment.GetEnvironmentVariable("CIS_REQUIRE_METAL") != "1" || stats.Renderer == "Metal",
             $"Metal is required (CIS_REQUIRE_METAL=1) but the window used {stats.Renderer}");
-        Console.WriteLine($"window tests: {stats.Produced} frames produced, {stats.Presented} presented, renderer {stats.Renderer}");
+        Console.WriteLine($"window tests: {stats.Produced} frames produced, {stats.Presented} presented, renderer {stats.Renderer}, {stats.GpuMemory / 1048576.0:F1} MB of GPU memory");
     }
 
     /// <summary>

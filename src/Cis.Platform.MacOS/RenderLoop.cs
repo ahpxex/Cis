@@ -55,6 +55,7 @@ internal sealed class RenderLoop : IDisposable
     private long _presented;
     private long _skipped;
     private int _deviceLosses;
+    private long _gpuMemory;
     private volatile string _renderer = "None";
 
     /// <param name="createSurface">Creates the renderer, on the render thread; null when none can be created.</param>
@@ -72,6 +73,9 @@ internal sealed class RenderLoop : IDisposable
     public long Presented => Interlocked.Read(ref _presented);
     public long Skipped => Interlocked.Read(ref _skipped);
     public int DeviceLosses => Volatile.Read(ref _deviceLosses);
+
+    /// <summary>The GPU memory the surface's device had allocated after the latest frame; see <see cref="ViewStatistics.GpuMemory"/>.</summary>
+    public long GpuMemory => Interlocked.Read(ref _gpuMemory);
 
     /// <summary>The name of the surface drawing now ("None" before the first frame).</summary>
     public string Renderer => _renderer;
@@ -207,6 +211,7 @@ internal sealed class RenderLoop : IDisposable
                 continue;
             }
             if (synchronous) _scheduled = _surface;
+            Interlocked.Exchange(ref _gpuMemory, _surface.GpuMemory);
             if (result == RenderResult.Presented)
             {
                 Interlocked.Increment(ref _presented);

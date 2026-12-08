@@ -17,6 +17,10 @@ public class RenderLoopTests
 
         public string Name => "Fake";
 
+        public long Memory;
+
+        public long GpuMemory => Volatile.Read(ref Memory);
+
         public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
         {
             gate?.Wait(s_patience);
@@ -149,6 +153,24 @@ public class RenderLoopTests
         Assert.Same(scene, redrawn.Scene);
         Assert.Null(redrawn.Damage);
         Assert.Empty(harness.Failures);
+    }
+
+    [Fact]
+    public void The_GPU_memory_reported_is_the_surfaces_after_the_latest_frame()
+    {
+        var surface = new FakeSurface();
+        using var harness = new Harness(surface);
+        Assert.Equal(0, harness.Loop.GpuMemory);
+        Volatile.Write(ref surface.Memory, 1000);
+        harness.Submit(1);
+        harness.Loop.WaitIdle();
+        Assert.Equal(1000, harness.Loop.GpuMemory);
+        // Read only as frames render: a change shows once the next frame is drawn.
+        Volatile.Write(ref surface.Memory, 600);
+        Assert.Equal(1000, harness.Loop.GpuMemory);
+        harness.Submit(2);
+        harness.Loop.WaitIdle();
+        Assert.Equal(600, harness.Loop.GpuMemory);
     }
 
     [Fact]

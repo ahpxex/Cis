@@ -49,7 +49,7 @@ public sealed class HeadlessView : IPlatformView
 
     /// <inheritdoc/>
     /// <remarks>Rendering is synchronous and always presents, so every produced frame counts as presented.</remarks>
-    public ViewStatistics Statistics => new(FrameCount, FrameCount, 0, 0, "Software");
+    public ViewStatistics Statistics => new(FrameCount, FrameCount, 0, 0, "Software", 0);
 
     /// <summary>Whether the view has keyboard focus. A new view starts without it; give it with <see cref="SetFocus"/>.</summary>
     public bool IsFocused { get; private set; }

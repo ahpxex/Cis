@@ -291,7 +291,7 @@ public class HeadlessTests
         platform.RenderFrames();
         view.RequestFrame();
         platform.RenderFrames();
-        Assert.Equal(new ViewStatistics(2, 2, 0, 0, "Software"), view.Statistics);
+        Assert.Equal(new ViewStatistics(2, 2, 0, 0, "Software", 0), view.Statistics);
 
         var clipboard = ((IPlatform)platform).Clipboard;
         Assert.Null(await clipboard.GetTextAsync());

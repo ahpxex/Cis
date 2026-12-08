@@ -25,7 +25,12 @@ public readonly record struct FrameTiming(TimeSpan TargetTime, TimeSpan RefreshI
 /// </param>
 /// <param name="DeviceLosses">Times the GPU device was lost and the renderer recreated.</param>
 /// <param name="Renderer">The renderer drawing the view now (e.g. "Metal", "Software").</param>
-public readonly record struct ViewStatistics(long Produced, long Presented, long Skipped, int DeviceLosses, string Renderer);
+/// <param name="GpuMemory">
+/// Bytes allocated on the GPU device the view renders with, as of its latest rendered frame: textures, buffers and
+/// pipelines of every view and renderer sharing the device, so it also counts what other views hold. 0 when the view
+/// renders without a GPU. For long runs that check memory stays bounded.
+/// </param>
+public readonly record struct ViewStatistics(long Produced, long Presented, long Skipped, int DeviceLosses, string Renderer, long GpuMemory);
 
 /// <summary>A surface the platform shows and renders into: a window on desktop, the app's screen on mobile.</summary>
 /// <remarks>Members must be called on the UI thread.</remarks>

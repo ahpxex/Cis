@@ -12,6 +12,9 @@ internal interface IRenderSurface : IDisposable
     /// <summary>The renderer's name, reported in <see cref="ViewStatistics.Renderer"/>.</summary>
     string Name { get; }
 
+    /// <summary>Bytes allocated on the surface's GPU device, by every user of it; 0 without a GPU.</summary>
+    long GpuMemory { get; }
+
     /// <summary>
     /// Renders a frame. A synchronous frame is not shown by the render thread: the UI thread shows it with
     /// <see cref="ShowScheduled"/>, inside the Core Animation transaction that changes the window (see
@@ -56,6 +59,8 @@ internal sealed class MetalSurface : IRenderSurface
 
     public string Name => "Metal";
 
+    public long GpuMemory => _renderer.DeviceAllocatedSize;
+
     public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
     {
         _presenter.Synchronous = synchronous;
@@ -88,6 +93,8 @@ internal sealed unsafe class SoftwareSurface : IRenderSurface
     public SoftwareSurface(nint layer) => _layer = ObjCRuntime.objc_retain(layer);
 
     public string Name => "Software";
+
+    public long GpuMemory => 0;
 
     public RenderResult Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
     {

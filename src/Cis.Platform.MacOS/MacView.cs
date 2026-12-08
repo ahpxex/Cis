@@ -109,7 +109,7 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>The content view (<c>CisView</c>), the first responder.</summary>
     internal nint ContentView => _view;
 
-    public ViewStatistics Statistics => new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer);
+    public ViewStatistics Statistics => new(Interlocked.Read(ref _produced), _loop.Presented, _loop.Skipped, _loop.DeviceLosses, _loop.Renderer, _loop.GpuMemory);
 
     public void RequestFrame()
     {

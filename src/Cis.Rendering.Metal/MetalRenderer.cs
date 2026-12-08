@@ -121,6 +121,12 @@ public sealed partial class MetalRenderer : IRenderer
     /// <summary>The Metal device, for tests that check its memory.</summary>
     internal nint Device => _context.Device;
 
+    /// <summary>
+    /// Bytes allocated on the device (<c>currentAllocatedSize</c>), by every renderer sharing it: for statistics that
+    /// show memory stays bounded over long runs.
+    /// </summary>
+    internal long DeviceAllocatedSize => Msg.Send(_context.Device, Sel.Get("currentAllocatedSize"));
+
     /// <summary>The number of device pixels that <paramref name="logical"/> units span at <paramref name="scale"/>.</summary>
     public static int ToPixels(float logical, float scale)
     {
