@@ -91,10 +91,18 @@ public interface IViewHandler
     /// everything may have changed.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The platform renders the scene on its render thread after this returns. It owns the scenes and never passes
     /// one that is still being rendered, so the handler may fill <paramref name="target"/> freely and must not keep it.
     /// If the platform drops a produced scene without handing it to the renderer (e.g. a newer one replaced it), it
     /// merges that scene's damage into the next one it renders.
+    /// </para>
+    /// <para>
+    /// When this is called, renderers are done with every scene produced before the previous call: at most the scene
+    /// produced just before may still be rendering, and no scene is rendered again once a later one has been produced.
+    /// What only older scenes hold (display lists and glyph runs the handler stopped drawing a frame ago) may be
+    /// reused, as a <see cref="Recycler"/> does.
+    /// </para>
     /// </remarks>
     Rect? OnFrame(Scene target, in FrameTiming timing);
 

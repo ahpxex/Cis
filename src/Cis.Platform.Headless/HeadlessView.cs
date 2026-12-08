@@ -13,6 +13,11 @@ public sealed class HeadlessView : IPlatformView
     private readonly IViewHandler _handler;
     private readonly SoftwareRenderer _renderer = new();
     private SoftwareRenderer? _fullRenderer;
+    private SoftwareRenderer? _lifetimeRenderer;
+    // Each scene's full image as it was produced and the metrics it was drawn at, to check it still draws the same.
+    private readonly byte[][] _sceneImages = [[], []];
+    private readonly ViewMetrics[] _sceneMetrics = new ViewMetrics[2];
+    private readonly int[] _sceneFrames = [-1, -1];
 
     // Two scenes, as a real backend fills one while the other is being rendered: a handler that wrongly keeps a scene
     // sees it change under it here too.
@@ -78,7 +83,8 @@ public sealed class HeadlessView : IPlatformView
     {
         if (IsClosed || !IsFrameRequested || !IsVisible || _platform.IsSuspended) return false;
         IsFrameRequested = false;
-        var scene = _scenes[_nextScene];
+        var index = _nextScene;
+        var scene = _scenes[index];
         _nextScene ^= 1;
         var damage = _handler.OnFrame(scene, new FrameTiming(_platform.Time, _platform.Options.RefreshInterval));
         if (IsClosed) return false; // The handler closed its own view.
@@ -86,7 +92,47 @@ public sealed class HeadlessView : IPlatformView
         _renderer.Render(scene, _metrics.Size, _metrics.Scale, damage);
         FrameCount++;
         if (_platform.Options.CheckDamage) CheckDamage(scene, damage);
+        if (_platform.Options.CheckSceneLifetime) CheckSceneLifetime(index);
         return true;
+    }
+
+    /// <summary>Checks the scenes renderers may still be drawing, after the frame filled scene <paramref name="index"/>.</summary>
+    private void CheckSceneLifetime(int index)
+    {
+        var producing = $"Producing frame {FrameCount} of view '{Title}'";
+        // The render thread may have been drawing the frame before all the while this one was produced.
+        CheckUnchanged(index ^ 1, producing);
+        _lifetimeRenderer ??= new SoftwareRenderer();
+        _lifetimeRenderer.Render(_scenes[index], _metrics.Size, _metrics.Scale, null);
+        var image = _lifetimeRenderer.Pixels;
+        if (_sceneImages[index].Length != image.Length) _sceneImages[index] = new byte[image.Length];
+        image.CopyTo(_sceneImages[index]);
+        _sceneMetrics[index] = _metrics;
+        _sceneFrames[index] = FrameCount;
+        // Other views' render threads may be drawing (or about to draw) either of their scenes meanwhile.
+        foreach (var view in _platform.Views)
+        {
+            if (view == this || view.IsClosed) continue;
+            view.CheckUnchanged(0, producing);
+            view.CheckUnchanged(1, producing);
+        }
+    }
+
+    /// <summary>Fails if scene <paramref name="index"/> no longer draws what it did when it was produced.</summary>
+    private void CheckUnchanged(int index, string during)
+    {
+        if (_sceneFrames[index] < 0) return;
+        _lifetimeRenderer ??= new SoftwareRenderer();
+        var metrics = _sceneMetrics[index];
+        _lifetimeRenderer.Render(_scenes[index], metrics.Size, metrics.Scale, null);
+        var again = _lifetimeRenderer.Pixels;
+        var expected = _sceneImages[index];
+        var at = again.CommonPrefixLength(expected);
+        if (at == again.Length && again.Length == expected.Length) return;
+        var pixel = at / 4;
+        throw new InvalidOperationException(
+            $"{during} changed what the scene of frame {_sceneFrames[index]} of view '{Title}' draws, while a renderer may still have been " +
+            $"drawing it, first at device pixel ({pixel % _lifetimeRenderer.PixelWidth}, {pixel / _lifetimeRenderer.PixelWidth}).");
     }
 
     private void CheckDamage(Scene scene, Rect? damage)

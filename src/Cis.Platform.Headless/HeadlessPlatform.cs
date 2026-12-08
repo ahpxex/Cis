@@ -25,6 +25,18 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool CheckDamage { get; init; }
 
+    /// <summary>
+    /// Whether to check that handlers leave alone what a renderer may still be reading. On a real backend a view's
+    /// render thread may still be drawing the scene of its frame before while the view produces a frame (see
+    /// <see cref="IViewHandler.OnFrame"/>), and between the view's frames, while other views produce theirs, its last
+    /// two scenes (one being drawn, one waiting). Here, after each frame, those scenes are drawn again in full: the
+    /// frame before, for the view that produced this one, and the last two of every other view. A pixel that differs
+    /// from the image the scene gave when it was produced (a handler changed a display list or glyph run the scene
+    /// holds, say by reusing it too early) fails the frame with an <see cref="InvalidOperationException"/>. It costs a
+    /// full redraw per scene checked, and one more per frame.
+    /// </summary>
+    public bool CheckSceneLifetime { get; init; }
+
     /// <summary>The refresh interval reported in <see cref="FrameTiming"/>.</summary>
     public TimeSpan RefreshInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
 
