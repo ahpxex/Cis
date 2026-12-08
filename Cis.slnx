@@ -18,6 +18,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cis.Core.Tests/Cis.Core.Tests.csproj" />
+    <Project Path="tests/Cis.Gallery.Tests/Cis.Gallery.Tests.csproj" />
     <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
     <Project Path="tests/Cis.Interop.ObjC.Tests/Cis.Interop.ObjC.Tests.csproj" />
     <Project Path="tests/Cis.Platform.Headless.Tests/Cis.Platform.Headless.Tests.csproj" />
