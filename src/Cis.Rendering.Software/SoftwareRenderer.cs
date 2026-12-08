@@ -81,6 +81,15 @@ public sealed partial class SoftwareRenderer : IRenderer
         _colors = new ColorGlyphCache(colorAtlas ?? new MaskAtlas(1024, 2, 4));
     }
 
+    /// <summary>The glyph and path masks kept between frames.</summary>
+    internal MaskCache Masks => _masks;
+
+    /// <summary>The color glyphs kept between frames.</summary>
+    internal ColorGlyphCache ColorGlyphs => _colors;
+
+    /// <summary>The blurred shadow masks kept between frames.</summary>
+    internal ShadowMasks ShadowMasks => _shadowMasks;
+
     /// <summary>Width of the rendered image in device pixels.</summary>
     public int PixelWidth => _width;
 
