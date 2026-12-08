@@ -449,7 +449,10 @@ public class AccessibilityBridgeTests
             Msg.SendVoid(buttonElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXScrollDownByPage"));
             Msg.SendVoid(buttonElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXRaise"));
             Assert.Equal([AccessibilityActions.Press, AccessibilityActions.Focus, AccessibilityActions.Press], button.Performed);
-            Assert.False(string.IsNullOrEmpty(Read(Msg.Send(buttonElement, Sel.Get("accessibilityActionDescription:"), NSString.Create("AXPress")))));
+            foreach (var (name, _) in AccessibilityBridge.ActionNames)
+            {
+                Assert.False(string.IsNullOrEmpty(Read(Msg.Send(listElement, Sel.Get("accessibilityActionDescription:"), NSString.Create(name)))), name);
+            }
 
             // What AppKit may ask, by the node.
             Assert.True(Allowed(buttonElement, "accessibilityPerformPress"));
@@ -459,8 +462,21 @@ public class AccessibilityBridgeTests
             Assert.True(Allowed(words, "accessibilityValue"));
             Assert.True(Allowed(areaElement, "accessibilityStringForRange:"));
             Assert.False(Allowed(buttonElement, "accessibilityStringForRange:"));
-            // What the bridge doesn't decide, AppKit does.
+            // What the bridge doesn't decide, AppKit does, and it allows every other method the element has on every node.
             Assert.True(Allowed(buttonElement, "accessibilityLabel"));
+            var nodes = new (nint Element, IAccessibilityNode Node)[]
+            {
+                (listElement, list), (rows[0], row), (words, row.Children[0]), (buttonElement, button), (areaElement, area), (passwordElement, password),
+            };
+            var methods = ObjCRuntime.GetMethodNames(AccessibilityElements.Class.Handle);
+            Assert.Contains("accessibilityRowCount", methods);
+            foreach (var (element, node) in nodes)
+            {
+                foreach (var method in methods)
+                {
+                    Assert.True(Allowed(element, method) == (AccessibilityBridge.Allows(node, method) ?? true), $"{node.Role} {method}");
+                }
+            }
 
             // Text: length, selection, lines, strings, frames and positions.
             Assert.Equal(7, Msg.Send(areaElement, Sel.Get("accessibilityNumberOfCharacters")));

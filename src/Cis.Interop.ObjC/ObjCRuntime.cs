@@ -44,6 +44,13 @@ internal static unsafe partial class ObjCRuntime
     [LibraryImport(LibObjC)]
     public static partial nint object_getClass(nint obj);
 
+    /// <summary>The methods a class itself defines (not its superclasses'): a malloc'd array the caller frees.</summary>
+    [LibraryImport(LibObjC)]
+    public static partial nint* class_copyMethodList(nint cls, out uint count);
+
+    [LibraryImport(LibObjC)]
+    public static partial nint method_getName(nint method);
+
     [LibraryImport(LibObjC)]
     public static partial nint ivar_getOffset(nint ivar);
 
@@ -61,6 +68,22 @@ internal static unsafe partial class ObjCRuntime
 
     [LibraryImport(LibObjC)]
     public static partial void objc_autoreleasePoolPop(nint pool);
+
+    /// <summary>The selector names of the methods <paramref name="cls"/> itself defines.</summary>
+    public static List<string> GetMethodNames(nint cls)
+    {
+        var methods = class_copyMethodList(cls, out var count);
+        try
+        {
+            var names = new List<string>((int)count);
+            for (var i = 0; i < count; i++) names.Add(Sel.GetName(method_getName(methods[i])));
+            return names;
+        }
+        finally
+        {
+            NativeMemory.Free(methods);
+        }
+    }
 
     /// <summary>Returns the class named <paramref name="name"/>, throwing if it is not loaded.</summary>
     public static nint GetClass(string name)
