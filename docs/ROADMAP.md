@@ -124,7 +124,7 @@ IME。`Cis.Platform` 的文本输入契约（`ITextInputClient`）按 TSF/NSText
 - 边界变化每帧最多通知一次。
 - 平台读树、处理器推送变化，平台第一次读之前什么都不建、不通知。
 
-Headless 可选地检查通知：第一帧后读树，之后只靠通知维护镜像，每帧与重新读取的树比较，漏掉的变化、没通知就死掉的节点、删除仍然活着的节点都让这一帧失败。`UIHarness` 默认打开这项检查，所以每个控件测试都顺带证明了通知完整；删掉任何一处通知的变异都被测试抓到。
+Headless 可选地检查通知：第一帧后读树，之后只靠通知维护镜像，每帧与重新读取的树比较，漏掉的变化、没通知就死掉的节点、删除仍然活着的节点都让这一帧失败。帧之间也能随时检查：辅助技术随时读树，窗口空闲时所有变化都必须已经通知，包括不请求帧的变化（无障碍名称、角色、能否获得焦点）。`UIHarness` 默认打开这项检查，每次 `Frames()` 出完帧后再查一次，所以每个控件测试都顺带证明了通知完整；逐一删掉 UI 里 29 处通知的变异全部被测试抓到。
 
 UI：
 - 有角色的元素是节点，面板让位给子元素，叶子角色（文本、按钮、输入框、图片）把内容读作名称。
@@ -135,9 +135,10 @@ UI：
 
 macOS：
 - 视图被 AppKit 忽略，处理器的节点是它的子元素，每个节点一个 `NSAccessibilityElement` 子类对象，通过 `NSAccessibility` 协议读写。
-- 滚动到可见和翻页用旧式动作名（协议没有对应方法），`isAccessibilitySelectorAllowed:` 按角色限制方法。
+- 静态文本的文字作为值（`accessibilityValue`）朗读，不作为标签，变化时发值变化通知；列表的 `accessibilityRowCount` 是总项数，不只是已建出的行。
+- 动作名（`accessibilityActionNames`、`accessibilityActionDescription:`、`accessibilityPerformAction:`）由对象自己回答，包括按下：`NSAccessibilityElement` 没有这些方法，调用父类会抛出 Objective-C 异常、结束进程（写对象方法的单元测试时发现）。滚动到可见和翻页只有旧式动作名（协议没有对应方法）。`isAccessibilitySelectorAllowed:` 按角色限制方法，其余交给父类。
 - 节点删除后对象仍有效但什么都不回答。
-- 桥的纯逻辑和用到的 AppKit 常量名有单元测试，真实窗口里的子元素、坐标、命中测试、焦点、按下和删除写进了窗口端到端测试。
+- 对象读视图的部分（屏幕坐标、父元素、窗口、树）都经过宿主接口，单元测试用假宿主建出真实的对象，在列表、行、静态文本、按钮、多行文本和密码框组成的活节点上调用每个方法。桥的纯逻辑和用到的 AppKit 常量名有单元测试，真实窗口里的子元素、坐标、命中测试、焦点、按下和删除写进了窗口端到端测试。
 
 Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树，检查每个控件都有名称，并通过辅助技术按下切换主题的按钮。
 
@@ -152,7 +153,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - Home、End 和翻页键实际发出的选择器；快捷键没被菜单接住时 Command 键是否还到 `keyDown:`。
 - 输入上下文能否看到 `inputContext` 返回值的变化。
 - 安全输入。
-- VoiceOver 对 `AXList`/`AXRow`、旧式翻页动作的实际处理。
+- VoiceOver 对 `AXList`/`AXRow`、旧式翻页动作的实际处理；AppKit 是否为 `NSAccessibilityElement` 的子类读取 `accessibilityActionNames`（AppKit 自己的不少元素实现了它，但新式协议的元素可能只看 `accessibilityPerform…` 方法）。
+- 视图对宿主接口的实现：真实窗口里的屏幕坐标换算和 `NSAccessibilityUnignoredAncestor`。
 
 ### 1.9 加固与发布
 
