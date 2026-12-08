@@ -336,8 +336,8 @@ public sealed partial class TextLayout
         var context = Context;
         var text = _text.AsSpan();
         var n = text.Length;
-        // Sized for this text; buffers a much longer text left (see TextBuffers) are given up. The glyphs, items,
-        // lines and runs number at most about one per unit.
+        // Sized for this text; buffers a much longer text left (see TextBuffers) are given up. Paragraphs, items and
+        // glyphs number at most about one per unit; their counts start over here, so nothing reads the old ones.
         TextBuffers.Fit(ref _classes, n);
         TextBuffers.Fit(ref _trail, n);
         TextBuffers.Fit(ref _levels, n);
@@ -345,15 +345,6 @@ public sealed partial class TextLayout
         TextBuffers.Fit(ref _unitItems, n);
         TextBuffers.Fit(ref _advances, n);
         TextBuffers.Fit(ref _flags, n);
-        TextBuffers.Trim(ref _paragraphs, n);
-        TextBuffers.Trim(ref _items, n);
-        TextBuffers.Trim(ref _shapedGlyphs, n);
-        TextBuffers.Trim(ref _work, n);
-        TextBuffers.Trim(ref _lines, n);
-        TextBuffers.Trim(ref _runs, n);
-        TextBuffers.Trim(ref _glyphs, n);
-        TextBuffers.Trim(ref _glyphAdvances, n);
-        TextBuffers.Trim(ref _glyphClusters, n);
         context.GrowUnits(n);
         _advances.AsSpan(0, n).Clear();
         _flags.AsSpan(0, n).Clear();
@@ -361,6 +352,9 @@ public sealed partial class TextLayout
         _paragraphCount = 0;
         _itemCount = 0;
         _shapedCount = 0;
+        TextBuffers.Trim(ref _paragraphs, n);
+        TextBuffers.Trim(ref _items, n);
+        TextBuffers.Trim(ref _shapedGlyphs, n);
 
         var direction = _direction switch
         {
@@ -564,12 +558,19 @@ public sealed partial class TextLayout
     {
         var context = Context;
         var n = _text.Length;
-        Grow(ref _work, n);
+        TextBuffers.Fit(ref _work, n);
         _advances.AsSpan(0, n).CopyTo(_work);
         KeepDrawnRuns();
         _lineCount = 0;
         _runCount = 0;
         _glyphCount = 0;
+        // The lines, runs and glyphs of a much longer text are given up (see TextBuffers) only now: the runs drawn before
+        // were just read for reuse, and their counts start over.
+        TextBuffers.Trim(ref _lines, n);
+        TextBuffers.Trim(ref _runs, n);
+        TextBuffers.Trim(ref _glyphs, n);
+        TextBuffers.Trim(ref _glyphAdvances, n);
+        TextBuffers.Trim(ref _glyphClusters, n);
         _width = 0;
         var top = 0f;
         for (var p = 0; p < _paragraphCount; p++)

@@ -317,6 +317,23 @@ public class TextLayoutTests
         return builder.ToString();
     }
 
+    /// <summary>
+    /// A layout drawn with a text long enough that its buffers are given up for a short one (see TextBuffers) lays out
+    /// and draws the short one: the runs drawn before are read for reuse before the buffers holding them go.
+    /// </summary>
+    [Fact]
+    public void A_drawn_long_text_replaced_by_a_short_one_lays_out_and_draws_it()
+    {
+        var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = 300 };
+        layout.SetText(string.Concat(Enumerable.Repeat("lorem ipsum dolor \u0628\u0633\u0645 ", 100_000 / 22)), LayoutFonts.Style());
+        _ = TestScenes.Record(context => layout.Draw(context, new Point(5, 5), Colors.Black), Colors.White);
+        Assert.True(layout.Lines.Length > 2000);
+        layout.SetText("short", LayoutFonts.Style());
+        _ = TestScenes.Record(context => layout.Draw(context, new Point(5, 5), Colors.Black), Colors.White);
+        Assert.Equal(1, layout.Lines.Length);
+        Assert.Equal(5, layout.Runs.ToArray().Sum(r => r.End - r.Start));
+    }
+
     [Fact]
     public void Random_text_keeps_the_invariants_and_cutting_runs_matches_shaping_them_alone()
     {
