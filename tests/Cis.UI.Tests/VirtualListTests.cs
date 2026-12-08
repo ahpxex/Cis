@@ -118,6 +118,27 @@ public class VirtualListTests
         Assert.Equal(0, Allocations.Measure(Scroll));
     }
 
+    /// <summary>
+    /// A row disposed by whatever else held it (rows belong to the list, but anything can dispose an element) leaves the
+    /// list, which makes another to show its item.
+    /// </summary>
+    [Fact]
+    public void A_disposed_row_is_replaced_by_a_new_one()
+    {
+        var (ui, list, rows) = Open(10_000);
+        using var _ = ui;
+        var gone = rows.Single(r => ShownIndex(r) == 4);
+        gone.Dispose();
+        ui.Frames();
+        var shown = rows.Where(r => !r.IsDisposed && r.IsVisible).ToList();
+        Assert.Equal(Enumerable.Range(0, 10), shown.Select(ShownIndex).Order());
+        Assert.Equal(11, rows.Count);
+
+        list.Offset = new Point(0, 3000);
+        ui.Frames();
+        Assert.Equal(Enumerable.Range(100, 10), rows.Where(r => !r.IsDisposed && r.IsVisible).Select(ShownIndex).Order());
+    }
+
     [Fact]
     public void Flinging_through_rows_of_text_allocates_nothing()
     {

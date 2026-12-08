@@ -180,5 +180,19 @@ public class VirtualList : Scroller
         AddContent(element);
     }
 
+    /// <summary>A row was disposed (by whatever else held it): it is forgotten, and another is made if one is needed.</summary>
+    protected override void OnContentRemoved(Element content)
+    {
+        base.OnContentRemoved(content);
+        for (var i = 0; i < _rowCount; i++)
+        {
+            if (!ReferenceEquals(_rows[i].Element, content)) continue;
+            Array.Copy(_rows, i + 1, _rows, i, _rowCount - i - 1);
+            _rows[--_rowCount] = default;
+            InvalidateContentArrange();
+            return;
+        }
+    }
+
     private readonly record struct Row(Element Element, Signal<int> Index);
 }

@@ -54,6 +54,26 @@ public class ScrollTests
         Assert.Equal(Point.Zero, scroll.Offset);
     }
 
+    /// <summary>
+    /// Content disposed by whatever else held it leaves the scroll view, as from any parent: the view shows nothing and
+    /// lays out without it, and can be given other content.
+    /// </summary>
+    [Fact]
+    public void Disposed_content_leaves_the_scroll_view()
+    {
+        var (ui, scroll, _) = Open();
+        using var _ = ui;
+        var stack = scroll.Content!;
+        stack.Dispose();
+        Assert.Null(scroll.Content);
+        ui.Frames();
+        Assert.Equal(Point.Zero, scroll.MaxOffset);
+
+        scroll.Content = new TestBox(50, 400);
+        ui.Frames();
+        Assert.Equal(400, scroll.Extent.Height);
+    }
+
     [Fact]
     public void Scrolling_lays_nothing_out_and_draws_nothing_again()
     {

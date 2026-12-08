@@ -92,6 +92,14 @@ public abstract class Scroller : Element
     /// <summary>Removes <paramref name="content"/> from what the scroller shows, without disposing it.</summary>
     protected void RemoveContent(Element content) => _viewport.Remove(content);
 
+    /// <summary>
+    /// <paramref name="content"/> left what the scroller shows: removed with <see cref="RemoveContent"/>, or disposed
+    /// (which removes an element from its parent), so it is not to be laid out again.
+    /// </summary>
+    protected virtual void OnContentRemoved(Element content)
+    {
+    }
+
     /// <summary>Measures and arranges the content again in the next frame (<see cref="MeasureContent"/> and <see cref="ArrangeContent"/> run).</summary>
     protected void InvalidateContentMeasure() => _viewport.InvalidateMeasure();
 
@@ -221,6 +229,12 @@ public abstract class Scroller : Element
         public void Add(Element content) => AddChild(content);
 
         public void Remove(Element content) => RemoveChild(content);
+
+        protected override void OnChildRemoved(int index, Element child)
+        {
+            base.OnChildRemoved(index, child);
+            _owner.OnContentRemoved(child);
+        }
 
         protected override Size MeasureOverride(Size available) =>
             _owner.MeasureContent(new Size(_owner._horizontal ? float.PositiveInfinity : available.Width, _owner._vertical ? float.PositiveInfinity : available.Height));
@@ -363,6 +377,12 @@ public class ScrollView : Scroller
             _content = value;
             if (value is not null) AddContent(value);
         }
+    }
+
+    protected override void OnContentRemoved(Element content)
+    {
+        base.OnContentRemoved(content);
+        if (ReferenceEquals(content, _content)) _content = null;
     }
 
     protected override Size MeasureContent(Size available)
