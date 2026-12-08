@@ -47,6 +47,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private bool _measureGaps;
     private bool _resizeEveryFrame;
     private bool _closeOnPointerUp;
+    // Whether the handler uses keys (it does, until the text input step lets them through to the editable).
+    private bool _useKeys = true;
     private bool _closed;
     private volatile string _step = "starting";
     private volatile bool _hidden;
@@ -113,6 +115,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         CoreFoundation.CFRelease(wheel);
         Check(_scrolls.Count == 1 && _scrolls[0] is { Unit: ScrollUnit.Line, Delta.Y: > 0 }, $"a wheel click scrolls down by lines: {string.Join(", ", _scrolls)}");
 
+        await TextInput(view);
+
         Step("live resize");
         // As during a drag of the window's edge: every frame renders synchronously with the resize.
         Msg.SendVoid(view.ContentView, Sel.Get("viewWillStartLiveResize"));
@@ -147,6 +151,118 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             $"Metal is required (CIS_REQUIRE_METAL=1) but the window used {stats.Renderer}");
         Console.WriteLine($"window tests: {stats.Produced} frames produced, {stats.Presented} presented, renderer {stats.Renderer}");
     }
+
+    /// <summary>
+    /// The view as AppKit's text input client: the protocol's calls made directly, as an input method makes them, and
+    /// keys that mean editing commands through AppKit's own dispatch. Typing letters is left out: what a letter key
+    /// types depends on the input source, which a test doesn't switch.
+    /// </summary>
+    private async Task TextInput(MacView view)
+    {
+        Step("text input");
+        var content = view.ContentView;
+        Check(Msg.Send(content, Sel.Get("inputContext")) == 0, "without an editable the view offers no input context");
+        var editable = new Editable();
+        view.SetTextInput(editable);
+        Check(Msg.Send(content, Sel.Get("inputContext")) != 0, "an editable gets an input context");
+
+        using (AutoreleasePool.Push())
+        {
+            Msg.SendVoid(content, Sel.Get("insertText:replacementRange:"), NSString.Create("hi"), NSRange.Empty);
+            Check(editable.Text.ToString() == "hi", $"inserted text arrives: '{editable.Text}'");
+            SetMarkedText(content, "ni", new NSRange(2, 0), NSRange.Empty);
+            Check(Msg.SendBool(content, Sel.Get("hasMarkedText")), "the composition is marked text");
+            var marked = Msg.SendRange(content, Sel.Get("markedRange"));
+            var selected = Msg.SendRange(content, Sel.Get("selectedRange"));
+            Check((marked.Location, marked.Length) == (2, 2), $"the marked range: {marked.Location},{marked.Length}");
+            Check((selected.Location, selected.Length) == (4, 0), $"the caret is after the composition: {selected.Location},{selected.Length}");
+            Msg.SendVoid(content, Sel.Get("unmarkText"));
+            Check(!Msg.SendBool(content, Sel.Get("hasMarkedText")) && editable.Text.ToString() == "hini", $"unmarking keeps the text: '{editable.Text}'");
+
+            var substring = AttributedSubstring(content, new NSRange(1, 99), out var actual);
+            Check(substring == "ini" && (actual.Location, actual.Length) == (1, 3), $"a substring is cut to the text: '{substring}' at {actual.Location},{actual.Length}");
+
+            // Where the editable says a range is drawn, on the screen: same size, inside the window.
+            var rect = FirstRect(content, new NSRange(0, 1), out actual);
+            var frame = Msg.SendRect(view.Window, Sel.Get("frame"));
+            Check(rect.Width == 30 && rect.Height == 16 && (actual.Location, actual.Length) == (0, 1), $"the first rect keeps its size: {rect.Width}x{rect.Height}");
+            Check(rect.X >= frame.X && rect.Y >= frame.Y && rect.X + rect.Width <= frame.X + frame.Width && rect.Y + rect.Height <= frame.Y + frame.Height,
+                "the first rect is on the window");
+            // And back: the point at its top left (y up on the screen) is the editable's (10, 20).
+            var index = CharacterIndex(content, new CGPoint(rect.X, rect.Y + rect.Height));
+            Check(index == 1 && editable.LastPoint is { } p && Math.Abs(p.X - 10) < 0.01 && Math.Abs(p.Y - 20) < 0.01,
+                $"a point on the screen reaches the editable in the view's coordinates: {editable.LastPoint}");
+
+            // A command outside a key applies at once.
+            Msg.SendVoid(content, Sel.Get("doCommandBySelector:"), Sel.Get("moveWordLeft:"));
+            Check(editable.Commands is [{ Kind: TextCommandKind.MoveWordLeft, Extend: false }], $"the command arrived: {string.Join(", ", editable.Commands)}");
+            editable.Commands.Clear();
+
+            // The Edit menu's items go to the editable, enabled as it allows.
+            var copyItem = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("new")), Sel.Get("autorelease"));
+            Msg.SendVoid(copyItem, Sel.Get("setAction:"), Sel.Get("copy:"));
+            Check(Msg.SendBool(content, Sel.Get("validateMenuItem:"), copyItem), "Copy is enabled for an editable");
+            Msg.SendVoid(content, Sel.Get("copy:"), copyItem);
+            Check(editable.Commands is [{ Kind: TextCommandKind.Copy }], $"Copy reached the editable: {string.Join(", ", editable.Commands)}");
+            editable.Commands.Clear();
+            view.SetTextInput(editable, new TextInputOptions(TextInputKind.Password));
+            Check(!Msg.SendBool(content, Sel.Get("validateMenuItem:"), copyItem), "a password is never copied");
+            view.SetTextInput(editable);
+        }
+
+        // A key the handler leaves goes through the key bindings to the editable as its command, once.
+        _useKeys = false;
+        _keys.Clear();
+        Send(KeyEvent(KeyDown, 0x7B, NS.ModifierFunction | NS.ModifierShift, "\uF702"));
+        Check(_keys.Count == 1 && _keys[0].Key == Key.ArrowLeft, $"the handler had the arrow first: {string.Join(", ", _keys)}");
+        Check(editable.Commands is [{ Kind: TextCommandKind.MoveLeft, Extend: true }], $"Shift+Left extends the selection left: {string.Join(", ", editable.Commands)}");
+        editable.Commands.Clear();
+        // The handler using a key keeps it from the editable.
+        _useKeys = true;
+        Send(KeyEvent(KeyDown, 0x7B, NS.ModifierFunction, "\uF702"));
+        Check(editable.Commands.Count == 0, $"a key the handler used is not a command too: {string.Join(", ", editable.Commands)}");
+
+        // Command+C goes through the application: the handler has it first as a key equivalent, then the Edit menu.
+        _useKeys = false;
+        _keys.Clear();
+        using (AutoreleasePool.Push())
+        {
+            var app = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
+            Msg.SendVoid(app, Sel.Get("sendEvent:"), KeyEvent(KeyDown, 0x08, NS.ModifierCommand | NS.DeviceLeftCommand, "c"));
+        }
+        Check(_keys.Count == 1 && _keys[0].Modifiers == KeyModifiers.Meta, $"the handler had Command+C once: {string.Join(", ", _keys)}");
+        Check(editable.Commands is [{ Kind: TextCommandKind.Copy }], $"the Edit menu's Copy reached the editable: {string.Join(", ", editable.Commands)}");
+        _useKeys = true;
+
+        view.SetTextInput(null);
+        Check(Msg.Send(content, Sel.Get("inputContext")) == 0, "ending text input takes the input context away");
+        await Frames(1);
+    }
+
+    private static unsafe void SetMarkedText(nint view, string text, NSRange selection, NSRange replacement) =>
+        ((delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)Msg.Handle)(
+            view, Sel.Get("setMarkedText:selectedRange:replacementRange:"), NSString.Create(text), selection, replacement);
+
+    private static unsafe string? AttributedSubstring(nint view, NSRange range, out NSRange actual)
+    {
+        NSRange result;
+        var attributed = ((delegate* unmanaged<nint, nint, NSRange, NSRange*, nint>)Msg.Handle)(
+            view, Sel.Get("attributedSubstringForProposedRange:actualRange:"), range, &result);
+        actual = result;
+        return attributed == 0 ? null : NSString.ToManaged(Msg.Send(attributed, Sel.Get("string")));
+    }
+
+    private static unsafe CGRect FirstRect(nint view, NSRange range, out NSRange actual)
+    {
+        NSRange result;
+        var rect = ((delegate* unmanaged<nint, nint, NSRange, NSRange*, CGRect>)Msg.Handle)(
+            view, Sel.Get("firstRectForCharacterRange:actualRange:"), range, &result);
+        actual = result;
+        return rect;
+    }
+
+    private static unsafe nuint CharacterIndex(nint view, CGPoint point) =>
+        ((delegate* unmanaged<nint, nint, CGPoint, nuint>)Msg.Handle)(view, Sel.Get("characterIndexForPoint:"), point);
 
     // ---- handler -------------------------------------------------------------------------------------------
 
@@ -184,7 +300,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     public bool OnKey(in KeyEvent e)
     {
         _keys.Add(e);
-        return true;
+        return _useKeys;
     }
 
     public void OnFocusChanged(bool focused)
