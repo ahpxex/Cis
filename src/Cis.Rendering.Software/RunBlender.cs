@@ -4,8 +4,8 @@ using System.Runtime.CompilerServices;
 namespace Cis.Rendering.Software;
 
 /// <summary>
-/// Blends one paint onto runs of pixels that share a coverage byte, each pixel also under its clip mask byte: the
-/// work of compositing a coverage mask, done a run at a time.
+/// Blends one paint (or one color at a time) onto runs of pixels that share a factor, each pixel also under its clip
+/// mask byte: the work of compositing a coverage mask or an opacity layer, done a run at a time.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,7 +22,7 @@ namespace Cis.Rendering.Software;
 internal struct RunBlender
 {
     private readonly Paint _paint;
-    private readonly Vector4 _color;
+    private Vector4 _color;
     private readonly bool _solid;
     // The factor of one step of coverage: the opacity over 255.
     private readonly float _scale;
@@ -36,6 +36,20 @@ internal struct RunBlender
         _solid = paint.IsSolid;
         _color = _solid ? paint.Sample(0, 0) : default;
         _scale = alpha * (1f / 255f);
+        _termK = float.NaN;
+    }
+
+    /// <summary>A blender of one premultiplied color at a time (see <see cref="SetColor"/>), at factors given directly.</summary>
+    public RunBlender()
+    {
+        _solid = true;
+        _termK = float.NaN;
+    }
+
+    /// <summary>Makes <paramref name="color"/> (premultiplied B, G, R, A) the color blended from now on.</summary>
+    public void SetColor(Vector4 color)
+    {
+        _color = color;
         _termK = float.NaN;
     }
 
@@ -56,9 +70,16 @@ internal struct RunBlender
     /// <paramref name="y"/>)), all with coverage <paramref name="coverage"/>, each also under its byte of
     /// <paramref name="mask"/> unless it is empty.
     /// </summary>
-    public void Blend(Span<byte> pixels, ReadOnlySpan<byte> mask, int coverage, int x, int y)
+    public void Blend(Span<byte> pixels, ReadOnlySpan<byte> mask, int coverage, int x, int y) =>
+        BlendFactor(pixels, mask, coverage * _scale, x, y);
+
+    /// <summary>
+    /// Blends the paint scaled by <paramref name="k"/> onto <paramref name="pixels"/> (the first at device pixel
+    /// (<paramref name="x"/>, <paramref name="y"/>)), each pixel's factor also multiplied by its byte of
+    /// <paramref name="mask"/> over 255 unless the mask is empty.
+    /// </summary>
+    public void BlendFactor(Span<byte> pixels, ReadOnlySpan<byte> mask, float k, int x, int y)
     {
-        var k = coverage * _scale;
         if (mask.IsEmpty)
         {
             Uniform(pixels, k, x, y);

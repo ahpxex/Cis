@@ -307,24 +307,35 @@ public sealed partial class SoftwareRenderer : IRenderer
 
         ref readonly var clip = ref Clip;
         var r = layer.Bounds;
-        var target = _surface;
+        // Layer content is mostly flat fills: each run of one pixel value is one color at one factor.
+        var blender = new RunBlender();
         for (var y = r.Y; y < r.Bottom; y++)
         {
-            var src = (y - r.Y) * layer.Stride;
-            ref var row = ref Row(target, r.X, y, r.Width);
-            for (var x = 0; x < r.Width; x++, src += 4)
+            var source = layer.Pixels.AsSpan((y - r.Y) * layer.Stride, r.Width * 4);
+            var words = MemoryMarshal.Cast<byte, uint>(source);
+            var pixels = PixelRow(_surface, r.X, y, r.Width);
+            var mask = MaskRow(clip, r.X, y, r.Width);
+            for (var x = 0; x < words.Length;)
             {
-                var a = layer.Pixels[src + 3];
-                if (a == 0 && layer.Pixels[src] == 0 && layer.Pixels[src + 1] == 0 && layer.Pixels[src + 2] == 0) continue;
-                var k = opacity;
-                if (clip.Mask is { } mask)
+                var word = words[x];
+                if (word == 0)
                 {
-                    var m = mask[clip.MaskIndex(r.X + x, y)];
-                    if (m == 0) continue;
-                    k *= m * (1f / 255f);
+                    // Nothing was drawn there.
+                    var skip = words[x..].IndexOfAnyExcept(0u);
+                    if (skip < 0) break;
+                    x += skip;
+                    continue;
                 }
-                var color = new Vector4(layer.Pixels[src], layer.Pixels[src + 1], layer.Pixels[src + 2], a) * (1f / 255f);
-                BlendTerm.Blend(ref Unsafe.Add(ref row, x * 4), color, k);
+                var length = 1;
+                if (x + 1 < words.Length && words[x + 1] == word)
+                {
+                    length = words[x..].IndexOfAnyExcept(word);
+                    if (length < 0) length = words.Length - x;
+                }
+                var i = x * 4;
+                blender.SetColor(new Vector4(source[i], source[i + 1], source[i + 2], source[i + 3]) * (1f / 255f));
+                blender.BlendFactor(pixels.Slice(i, length * 4), mask.IsEmpty ? default : mask.Slice(x, length), opacity, r.X + x, y);
+                x += length;
             }
         }
     }
@@ -421,18 +432,10 @@ public sealed partial class SoftwareRenderer : IRenderer
 
     private static void Fill(Surface surface, PixelRect r, Vector4 color)
     {
-        byte b = ToByte(color.X * 255), g = ToByte(color.Y * 255), red = ToByte(color.Z * 255), a = ToByte(color.W * 255);
-        for (var y = r.Y; y < r.Bottom; y++)
-        {
-            var i = surface.Offset(r.X, y);
-            for (var x = 0; x < r.Width; x++, i += 4)
-            {
-                surface.Pixels[i] = b;
-                surface.Pixels[i + 1] = g;
-                surface.Pixels[i + 2] = red;
-                surface.Pixels[i + 3] = a;
-            }
-        }
+        // The pixel's four bytes in memory order, as one word.
+        ReadOnlySpan<byte> bytes = [ToByte(color.X * 255), ToByte(color.Y * 255), ToByte(color.Z * 255), ToByte(color.W * 255)];
+        var pixel = MemoryMarshal.Read<uint>(bytes);
+        for (var y = r.Y; y < r.Bottom; y++) MemoryMarshal.Cast<byte, uint>(PixelRow(surface, r.X, y, r.Width)).Fill(pixel);
     }
 
     /// <summary>Returns the reusable buffer at <paramref name="index"/> of a pool, grown to at least <paramref name="size"/>.</summary>
