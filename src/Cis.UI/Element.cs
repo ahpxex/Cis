@@ -63,6 +63,8 @@ public abstract partial class Element : Owner
     private Action? _runRender;
     private DrawingContext? _recorder;
     private DisplayList? _display;
+    // The recorder that recorded _display: the window whose scenes may hold it.
+    private DrawingContext? _displayRecorder;
 
     /// <summary>Creates an element owned by the owner current now (<see cref="Owner.Current"/>), if any.</summary>
     protected Element()
@@ -214,7 +216,9 @@ public abstract partial class Element : Owner
             // A child removes itself as it is disposed.
             if (i < _childCount) _children[i].Dispose();
         }
+        // Not released: disposing may happen between frames, while a renderer draws a scene that holds it.
         _display = null;
+        _displayRecorder = null;
     }
 
     // ---- Layout properties -----------------------------------------------------------------------------------
@@ -796,10 +800,19 @@ public abstract partial class Element : Owner
     /// <summary>What the composition knew of the element in the last frame (see <see cref="Window"/>).</summary>
     internal CompositionState Composition;
 
-    /// <summary>The element's display list, recorded with <paramref name="recorder"/> if it was invalidated.</summary>
+    /// <summary>
+    /// The element's display list, recorded with <paramref name="recorder"/> if it was invalidated or another window's
+    /// recorder made it. Call only while producing a frame: the list it replaces is released to the recorder.
+    /// </summary>
+    /// <remarks>
+    /// What a recorder recycles stays within its window's scenes: a list made by another window's recorder (the
+    /// element moved) is recorded again rather than drawn here, and the one it replaces is left to the garbage
+    /// collector, as the other window's scenes may still hold it. Drawing again with this window's recorder also has
+    /// the element's text drawn with new glyph runs (see <c>TextLayout.Draw</c>).
+    /// </remarks>
     internal DisplayList Render(DrawingContext recorder)
     {
-        if ((_dirty & Dirty.Render) == 0 && _display is not null) return _display;
+        if ((_dirty & Dirty.Render) == 0 && _display is not null && ReferenceEquals(_displayRecorder, recorder)) return _display;
         _dirty &= ~Dirty.Render;
         recorder.Reset();
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
@@ -819,7 +832,12 @@ public abstract partial class Element : Owner
             _recorder = null;
         }
         if (_borderBrush is { } border && _borderWidth > 0) recorder.DrawBorder(bounds, _borderWidth, border, _cornerRadius);
+        var previous = _display;
+        var previousRecorder = _displayRecorder;
         _display = recorder.FinishDisplayList();
+        _displayRecorder = recorder;
+        // The scene a renderer may be drawing still holds the list replaced: the recorder reuses it once that is done.
+        if (previous is not null && ReferenceEquals(previousRecorder, recorder)) recorder.Release(previous);
         RenderVersion++;
         return _display;
     }

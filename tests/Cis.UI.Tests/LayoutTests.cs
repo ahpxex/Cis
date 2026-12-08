@@ -228,7 +228,7 @@ public class LayoutTests
             root.AddChild(child);
         }
         // Damage checking draws every frame twice; the window's own work is what is measured here.
-        using var ui = new UIHarness(root, checkDamage: false);
+        using var ui = new UIHarness(root, checkFrames: false);
         ui.Frames();
         var moving = (TestBox)root.GetChild(3);
         var x = 9f;

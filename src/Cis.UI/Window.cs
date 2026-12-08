@@ -28,7 +28,9 @@ public partial class Window : IViewHandler
     /// <summary>How many times one frame lays the tree out while layout keeps invalidating it, before drawing it as it is.</summary>
     private const int MaxLayoutPasses = 8;
 
-    private readonly DrawingContext _recorder = new();
+    // Recycles elements' display lists and their text's glyph runs within this window's scenes.
+    private readonly Recycler _recycler = new();
+    private readonly DrawingContext _recorder;
     private readonly DrawingContext _composer = new();
     private Element? _content;
     private Theme _theme = Theme.Light;
@@ -52,9 +54,11 @@ public partial class Window : IViewHandler
 
     public Window()
     {
+        _recorder = new DrawingContext(_recycler);
     }
 
     public Window(Element content)
+        : this()
     {
         Content = content;
     }
@@ -241,6 +245,9 @@ public partial class Window : IViewHandler
 
     Rect? IViewHandler.OnFrame(Scene target, in FrameTiming timing)
     {
+        // Renderers are done with every scene but the last one produced (see IViewHandler.OnFrame): what elements
+        // released while producing it is free now.
+        _recycler.NextFrame();
         _frameRequested = false;
         _nextFrameRequested = false;
         try

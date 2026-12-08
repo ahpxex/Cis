@@ -9,20 +9,20 @@ namespace Cis.UI.Tests;
 public class VirtualListTests(ITestOutputHelper output)
 {
     /// <summary>A list 300 tall of 30-tall rows that record the item each shows; rows count their work.</summary>
-    private static (UIHarness Ui, VirtualList List, List<TestBox> Rows) Open(int count, bool checkDamage = true, bool drawIndex = true)
+    private static (UIHarness Ui, VirtualList List, List<TestBox> Rows) Open(int count, bool checkFrames = true)
     {
         var rows = new List<TestBox>();
         var list = new VirtualList(index =>
         {
             var row = new TestBox(10, 30);
-            if (drawIndex) row.Bind(() => index.Value, i => row.Fill = i % 2 == 0 ? Colors.Red : Colors.Blue);
+            row.Bind(() => index.Value, i => row.Fill = i % 2 == 0 ? Colors.Red : Colors.Blue);
             row.Background = Colors.White;
             row.MeasureWith = () => new Size(10, 30 + index.Value % 3);
             rows.Add(row);
             return row;
         })
         { Count = count, RowHeight = 30, Height = 300, VerticalAlignment = Alignment.Start };
-        var ui = new UIHarness(list, new Size(200, 320), checkDamage: checkDamage);
+        var ui = new UIHarness(list, new Size(200, 320), checkFrames: checkFrames);
         ui.Frames();
         return (ui, list, rows);
     }
@@ -102,12 +102,11 @@ public class VirtualListTests(ITestOutputHelper output)
         Assert.InRange(small.Measured, 1, 20 * 11);
     }
 
-    /// <summary>Scrolling, and giving rows new items (which lays them out again), allocates nothing.</summary>
+    /// <summary>Scrolling, and giving rows new items (which lays them out and draws them again), allocates nothing.</summary>
     [Fact]
     public void Scroll_frames_that_give_rows_new_items_allocate_nothing()
     {
-        // The rows lay out by their item but draw the same whatever it is: drawing anew records new display lists.
-        var (ui, list, _) = Open(10_000, checkDamage: false, drawIndex: false);
+        var (ui, list, _) = Open(10_000, checkFrames: false);
         using var __ = ui;
         void Scroll()
         {
@@ -119,6 +118,33 @@ public class VirtualListTests(ITestOutputHelper output)
         }
         Scroll();
         Assert.Equal(0, Allocations.Measure(Scroll));
+    }
+
+    [Fact]
+    public void Flinging_through_rows_of_text_allocates_nothing()
+    {
+        // The strings are the app's: made once, so what is measured is the list's and the labels' own work.
+        var texts = Enumerable.Range(0, 1000).Select(i => $"Item {i}: {new string('x', i % 23)} and some more words").ToArray();
+        var list = new VirtualList(index => new Box
+        {
+            new Label().Text(() => texts[index.Value]).Align(Alignment.Start, Alignment.Center),
+        }.Padding(12, 0))
+        { Count = texts.Length, RowHeight = 32 };
+        using var ui = new UIHarness(list, new Size(300, 400), checkFrames: false);
+        ui.Frames();
+        void Fling()
+        {
+            list.Offset = Point.Zero;
+            ui.Platform.RenderFrames();
+            for (var i = 0; i < 40; i++)
+            {
+                list.ScrollBy(0, i % 4 == 0 ? 400 : 45);
+                ui.Platform.RenderFrames();
+            }
+        }
+        Fling();
+        Fling();
+        Assert.Equal(0, Allocations.Measure(Fling));
     }
 
     [Fact]
@@ -183,7 +209,7 @@ public class VirtualListTests(ITestOutputHelper output)
             return new Box { label }.Padding(12, 0);
         })
         { Count = 10_000, RowHeight = 32 };
-        using var ui = new UIHarness(list, new Size(400, 700), checkDamage: false);
+        using var ui = new UIHarness(list, new Size(400, 700), checkFrames: false);
         ui.Frames();
         var handler = (IViewHandler)ui.Window;
         var scene = new Scene();
