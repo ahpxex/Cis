@@ -116,10 +116,14 @@ public abstract class Scroller : Element
         SetOffset(new Point(Axis(_offset.X, rect.X, rect.Width, viewport.Width), Axis(_offset.Y, rect.Y, rect.Height, viewport.Height)));
     }
 
-    /// <summary>Scrolls as little as needed to show <paramref name="descendant"/>, an element in the content.</summary>
-    internal void ShowDescendant(Element descendant)
+    /// <summary>
+    /// Scrolls as little as needed to show <paramref name="descendant"/>, an element in the content, or the part of it
+    /// <paramref name="area"/> covers (in its coordinates).
+    /// </summary>
+    internal void ShowDescendant(Element descendant, Rect? area = null)
     {
         var target = descendant.BoundsInWindow;
+        if (area is { } part) target = new Rect(target.X + part.X, target.Y + part.Y, part.Width, part.Height);
         var viewport = _viewport.BoundsInWindow;
         var shift = _viewport.ChildOffset;
         ScrollIntoView(new Rect(target.X - viewport.X + shift.X, target.Y - viewport.Y + shift.Y, target.Width, target.Height));

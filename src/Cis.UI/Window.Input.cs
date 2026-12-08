@@ -446,12 +446,15 @@ public partial class Window
         }
     }
 
-    /// <summary>Scrolls each scroller around <paramref name="element"/>, innermost first, to show it.</summary>
-    private static void ShowInScrollers(Element element)
+    /// <summary>
+    /// Scrolls each scroller around <paramref name="element"/>, innermost first, to show it, or the part of it
+    /// <paramref name="area"/> covers (in its coordinates).
+    /// </summary>
+    internal static void ShowInScrollers(Element element, Rect? area = null)
     {
         for (var ancestor = element.Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
-            if (ancestor is Scroller scroller) scroller.ShowDescendant(element);
+            if (ancestor is Scroller scroller) scroller.ShowDescendant(element, area);
         }
     }
 

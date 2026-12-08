@@ -1,0 +1,538 @@
+using Cis.Graphics;
+using Cis.Platform;
+using Cis.Reactive;
+using Cis.Text;
+
+namespace Cis.UI;
+
+/// <summary>
+/// An editable line or block of text. Text arrives through the platform's text input, input methods and their
+/// compositions included; the platform's key bindings move through it, select and edit; the pointer places the caret,
+/// selects by drag, a double click selects a word and a triple click a paragraph. It copies, cuts and pastes through
+/// the window's clipboard, and undoes and redoes edits in steps (typing merges until the caret moves).
+/// </summary>
+/// <remarks>
+/// <para>
+/// A single-line box keeps what is typed, composed and pasted on one line (line breaks in it become spaces; text the
+/// app sets is shown as it is) and scrolls sideways to keep the caret in view. A multi-line box wraps its text and grows to fit it: put it in a
+/// <see cref="ScrollView"/> to scroll, and the scroll view follows the caret.
+/// </para>
+/// <para>
+/// A password box shows a bullet for each grapheme, tells the platform to turn input methods off and guard the
+/// keyboard, and never copies its text. A read-only box can still be selected, moved through and copied.
+/// </para>
+/// </remarks>
+public partial class TextBox : Element
+{
+    /// <summary>How long the caret shows, and then hides, while it blinks.</summary>
+    public static readonly TimeSpan CaretBlinkInterval = TimeSpan.FromMilliseconds(530);
+
+    // What a password box shows for each grapheme.
+    private const char Bullet = '\u2022';
+
+    private readonly TextBuffer _buffer = new();
+    private readonly Client _client;
+    private readonly Action<FrameTiming> _onRendering;
+    private readonly Action _onLayoutUpdated;
+    // Rectangles of a selection or composition (reused).
+    private readonly List<Rect> _rects = new();
+    private Signal<string>? _textSignal;
+    private string _placeholder = "";
+    private FontDescription? _font;
+    private float _fontSize = float.NaN;
+    private bool _isMultiline;
+    private bool _isPassword;
+    private bool _isReadOnly;
+
+    // The layout of what is shown (the text, or a bullet for each of its graphemes), and of the placeholder.
+    private TextLayout? _layout;
+    private TextLayout? _placeholderLayout;
+    private int _layoutVersion = -1;
+    private bool _layoutPassword;
+    private TextStyle? _style;
+    private FontDescription? _styleFont;
+    private string? _placeholderShown;
+    private TextStyle? _placeholderStyle;
+    // In a password box, where each grapheme of the text starts, then the text's length: the bullet at index i stands
+    // for the grapheme from _graphemeStarts[i] to _graphemeStarts[i + 1].
+    private int[] _graphemeStarts = [0];
+    private int _graphemeCount;
+
+    // How far a single-line box's text is scrolled left.
+    private float _scrollX;
+    // The x moving up and down keeps, so that crossing a short line doesn't lose it.
+    private float? _goalX;
+    // The caret's blink: whether it shows now, when it last started showing, and whether activity restarted it.
+    private Window? _renderingWindow;
+    private bool _caretOn = true;
+    private bool _blinkRestart = true;
+    private TimeSpan _blinkStart;
+    private bool _revealCaret;
+    // Where the caret was in the view when the platform last heard of it.
+    private Rect _toldCaret;
+
+    public TextBox()
+        : this("")
+    {
+    }
+
+    public TextBox(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        Focusable = true;
+        _client = new Client(this);
+        _onRendering = OnWindowRendering;
+        _onLayoutUpdated = OnWindowLayoutUpdated;
+        _buffer.SetText(text);
+    }
+
+    /// <summary>
+    /// Raised after each change to the text, whoever made it (typing, an input method's composition, an edit command,
+    /// undo, the app), with the text as it is now, composed text included.
+    /// </summary>
+    public event Action<string>? TextChanged;
+
+    /// <summary>Raised when Enter is pressed in a single-line box; while nobody listens, Enter goes on to the system.</summary>
+    public event Action? Submitted;
+
+    /// <summary>The text. Setting it (to a different text) clears the undo history and puts the caret at the end.</summary>
+    /// <remarks>Reactive: reading it while tracking ties the reader to every change.</remarks>
+    public string Text
+    {
+        get
+        {
+            // The signal only exists once something tracks the text.
+            if (_textSignal is null && Reactive.Reactive.IsTracking) _textSignal = new Signal<string>(_buffer.Text);
+            return _textSignal?.Value ?? _buffer.Text;
+        }
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            // A binding that sets back what the box reported must not reset the caret and the history.
+            if (value == _buffer.Text) return;
+            var composing = _buffer.Composition is not null;
+            _buffer.SetText(value);
+            TextEdited(Told(composing) | TextInputChanges.Text | TextInputChanges.Selection);
+        }
+    }
+
+    /// <summary>The selection, from its lower end to its higher one; an empty range at the caret.</summary>
+    public TextRange Selection
+    {
+        get => _buffer.Selection;
+        set
+        {
+            if (value.End > _buffer.Length) throw new ArgumentOutOfRangeException(nameof(value), $"{value} lies outside the text of {_buffer.Length}.");
+            var told = EndComposition();
+            _buffer.Select(value.Start, new TextPosition(value.End));
+            SelectionMoved(told | TextInputChanges.Selection);
+        }
+    }
+
+    /// <summary>Shown in the theme's secondary color while the box is empty.</summary>
+    public string Placeholder
+    {
+        get => _placeholder;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (_placeholder == value) return;
+            _placeholder = value;
+            InvalidateVisual();
+        }
+    }
+
+    public FontDescription? Font
+    {
+        get => _font;
+        set
+        {
+            if (Equals(_font, value)) return;
+            _font = value;
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>The size of the text in logical units, or NaN (the default) for the theme's.</summary>
+    public float FontSize
+    {
+        get => _fontSize;
+        set
+        {
+            if (!float.IsNaN(value) && !(value > 0 && float.IsFinite(value)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A font size is positive and finite, or NaN for the theme's.");
+            }
+            if (_fontSize.Equals(value)) return;
+            _fontSize = value;
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// Whether the text may have several lines: Enter starts a line, and lines wrap at the box's width. Otherwise line
+    /// breaks typed, composed or pasted become spaces.
+    /// </summary>
+    public bool IsMultiline
+    {
+        get => _isMultiline;
+        set
+        {
+            if (_isMultiline == value) return;
+            _isMultiline = value;
+            _scrollX = 0;
+            InvalidateTextInput();
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Whether the text is a secret: shown as bullets, never copied, typed without input methods.</summary>
+    public bool IsPassword
+    {
+        get => _isPassword;
+        set
+        {
+            if (_isPassword == value) return;
+            _isPassword = value;
+            InvalidateTextInput();
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Whether the text can't be edited (it can still be selected and copied).</summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value) return;
+            var told = value ? EndComposition() : TextInputChanges.None;
+            _isReadOnly = value;
+            NotifyTextInputChanged(told);
+            InvalidateTextInput();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Whether there is an edit to undo.</summary>
+    public bool CanUndo => !_isReadOnly && _buffer.CanUndo;
+
+    /// <summary>Whether there is an undone edit to redo.</summary>
+    public bool CanRedo => !_isReadOnly && _buffer.CanRedo;
+
+    /// <summary>Selects the whole text.</summary>
+    public void SelectAll() => Selection = new TextRange(0, _buffer.Length);
+
+    protected override Thickness DefaultPadding => Theme.ControlPadding;
+
+    protected internal override ITextInputClient? TextInputClient => _client;
+
+    protected internal override TextInputOptions TextInputOptions =>
+        new(_isPassword ? TextInputKind.Password : TextInputKind.Text, _isMultiline, _isReadOnly);
+
+    protected internal override bool HitTestCore(Point point) => true;
+
+    // ---- Layout and drawing --------------------------------------------------------------------------------------
+
+    protected override Size MeasureOverride(Size available)
+    {
+        if (Prepare() is not { } layout) return Size.Zero;
+        // As wide as offered (a box fills the space it is put in), or about twenty characters where nothing limits it.
+        var width = float.IsFinite(available.Width) ? available.Width : MathF.Ceiling(_style!.Size * 10);
+        // Multi-line text wraps at that width; the drawing lays it out again at the width it gets.
+        layout.MaxWidth = _isMultiline ? width : float.PositiveInfinity;
+        return new Size(width, layout.Height);
+    }
+
+    protected override void OnRender(DrawingContext context)
+    {
+        var theme = Theme;
+        var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
+        var radius = new CornerRadius(theme.ControlCornerRadius);
+        var enabled = IsEffectivelyEnabled;
+        var focused = IsFocused;
+        context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
+        context.DrawBorder(bounds, 1, theme.Border, radius);
+        if (focused)
+        {
+            // Where typing goes, whatever moved the focus: just outside the box.
+            var width = theme.FocusRingWidth;
+            context.DrawBorder(bounds.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
+        }
+        if (ViewLayout() is not { } layout) return;
+        KeepCaretInView(layout);
+        var origin = Origin(layout);
+        // Text scrolled past the edges is cut off inside the border.
+        using (context.PushClip(bounds.Deflate(new Thickness(1)), new CornerRadius(MathF.Max(0, radius.TopLeft - 1))))
+        {
+            var selection = _buffer.Selection;
+            var composition = _buffer.Composition;
+            // In a composition the input method's selection is the clause it converts, which is underlined instead.
+            if (!selection.IsEmpty && composition is null)
+            {
+                FillRanges(context, layout, origin, selection, focused ? theme.Selection : theme.InactiveSelection);
+            }
+            var foreground = enabled ? InheritedForeground : theme.DisabledForeground;
+            if (_buffer.Length == 0 && _placeholder.Length > 0 && PlaceholderLayout() is { } placeholder)
+            {
+                placeholder.Draw(context, Origin(placeholder), theme.SecondaryForeground);
+            }
+            else
+            {
+                layout.Draw(context, origin, foreground);
+            }
+            if (composition is { } composed) Underline(context, layout, origin, composed, selection, foreground);
+            if (focused && enabled && _caretOn && selection.IsEmpty && !_isReadOnly)
+            {
+                var caret = layout.GetCaretBounds(ToShown(_buffer.Active));
+                var scale = Window!.LayoutScale;
+                // One logical unit wide, on whole device pixels so that it stays sharp.
+                var width = MathF.Max(1, MathF.Round(scale)) / scale;
+                var x = MathF.Round((origin.X + caret.X) * scale - width * scale / 2) / scale;
+                context.FillRectangle(new Rect(x, origin.Y + caret.Y, width, caret.Height), foreground);
+            }
+        }
+        TellGeometry(layout);
+    }
+
+    private void FillRanges(DrawingContext context, TextLayout layout, Point origin, TextRange range, Brush brush)
+    {
+        _rects.Clear();
+        layout.GetSelectionBounds(ToShown(range.Start), ToShown(range.End), _rects);
+        foreach (var rect in _rects) context.FillRectangle(rect.Offset(origin), brush);
+    }
+
+    /// <summary>Underlines a composition: thinly, and thickly under the clause the input method selects in it.</summary>
+    private void Underline(DrawingContext context, TextLayout layout, Point origin, TextRange composition, TextRange selection, Brush brush)
+    {
+        var scale = Window!.LayoutScale;
+        var thin = MathF.Max(1, MathF.Round(scale)) / scale;
+        DrawUnderlines(context, layout, origin, composition, brush, thin);
+        var start = Math.Max(selection.Start, composition.Start);
+        var end = Math.Min(selection.End, composition.End);
+        if (end > start) DrawUnderlines(context, layout, origin, new TextRange(start, end), brush, thin * 2);
+    }
+
+    private void DrawUnderlines(DrawingContext context, TextLayout layout, Point origin, TextRange range, Brush brush, float thickness)
+    {
+        _rects.Clear();
+        layout.GetSelectionBounds(ToShown(range.Start), ToShown(range.End), _rects);
+        foreach (var rect in _rects)
+        {
+            // A little inside each run's ends, so that the clauses side by side stay apart.
+            var inset = MathF.Min(1, rect.Width / 4);
+            context.FillRectangle(new Rect(origin.X + rect.X + inset, origin.Y + rect.Bottom - thickness, rect.Width - inset * 2, thickness), brush);
+        }
+    }
+
+    /// <summary>The layout of what is shown, made again only when the text, the style or what is shown changed.</summary>
+    private TextLayout? Prepare()
+    {
+        if (Window is not { IsOpen: true } window) return null;
+        if (_layout is null || _layout.Fonts != window.Fonts)
+        {
+            _layout = new TextLayout(window.Fonts);
+            _placeholderLayout = null;
+            _layoutVersion = -1;
+        }
+        var style = Style();
+        if (_layoutVersion != _buffer.Version || _layoutPassword != _isPassword || !ReferenceEquals(style, _style))
+        {
+            _style = style;
+            _layoutVersion = _buffer.Version;
+            _layoutPassword = _isPassword;
+            _layout.SetText(_isPassword ? Bullets() : _buffer.Text, style);
+        }
+        return _layout;
+    }
+
+    /// <summary>The layout as it is drawn: wrapped at the content's width (multi-line), or on one line.</summary>
+    private TextLayout? ViewLayout()
+    {
+        if (Prepare() is not { } layout) return null;
+        layout.MaxWidth = _isMultiline ? ContentBounds.Width : float.PositiveInfinity;
+        return layout;
+    }
+
+    private TextLayout? PlaceholderLayout()
+    {
+        if (_layout is null || _style is null) return null;
+        _placeholderLayout ??= new TextLayout(_layout.Fonts);
+        if (!ReferenceEquals(_placeholderShown, _placeholder) || !ReferenceEquals(_placeholderStyle, _style))
+        {
+            _placeholderShown = _placeholder;
+            _placeholderStyle = _style;
+            _placeholderLayout.SetText(_placeholder, _style);
+        }
+        _placeholderLayout.MaxWidth = _isMultiline ? ContentBounds.Width : float.PositiveInfinity;
+        return _placeholderLayout;
+    }
+
+    private TextStyle Style()
+    {
+        var theme = Theme;
+        var font = _font ?? theme.Font;
+        var size = float.IsNaN(_fontSize) ? theme.FontSize : _fontSize;
+        if (_style is { } style && ReferenceEquals(_styleFont, font) && style.Size == size) return style;
+        _styleFont = font;
+        return new TextStyle(font, size, "");
+    }
+
+    /// <summary>
+    /// Where the layout's origin is in the box: at the content's top left for multi-line text; for a single line,
+    /// centered in the content's height, scrolled, and at the right edge for right-to-left text that fits.
+    /// </summary>
+    private Point Origin(TextLayout layout)
+    {
+        var content = ContentBounds;
+        if (_isMultiline) return content.Position;
+        var x = layout.Width <= content.Width && layout.Lines[0].IsRightToLeft ? content.Right - layout.Width : content.X - _scrollX;
+        var scale = Window?.LayoutScale ?? 1;
+        var y = MathF.Round((content.Y + (content.Height - layout.Height) / 2) * scale) / scale;
+        return new Point(x, y);
+    }
+
+    /// <summary>Scrolls a single line as little as needed to show the caret, and no further than its text goes.</summary>
+    private void KeepCaretInView(TextLayout layout)
+    {
+        var view = ContentBounds.Width;
+        if (_isMultiline || layout.Width <= view)
+        {
+            _scrollX = 0;
+            return;
+        }
+        // Room for the caret past the text's end.
+        const float Room = 1;
+        var caret = layout.GetCaretBounds(ToShown(_buffer.Active)).X;
+        var scroll = _scrollX;
+        if (caret - scroll > view - Room) scroll = caret - view + Room;
+        if (caret - scroll < 0) scroll = caret;
+        _scrollX = Math.Clamp(scroll, 0, layout.Width + Room - view);
+    }
+
+    /// <summary>The caret's rectangle in the view, where the platform's input method places its candidates.</summary>
+    private Rect CaretInView(TextLayout layout) =>
+        layout.GetCaretBounds(ToShown(_buffer.Active)).Offset(Origin(layout)).Offset(BoundsInWindow.Position);
+
+    /// <summary>Tells the platform when the caret moved on the screen without an edit (layout, scrolling).</summary>
+    private void TellGeometry(TextLayout layout)
+    {
+        var caret = CaretInView(layout);
+        if (caret == _toldCaret) return;
+        _toldCaret = caret;
+        NotifyTextInputChanged(TextInputChanges.Geometry);
+    }
+
+    // ---- What is shown in a password box -------------------------------------------------------------------------
+
+    private string Bullets()
+    {
+        var text = _buffer.Text;
+        _graphemeCount = 0;
+        for (var i = 0; i < text.Length; i = Graphemes.NextBoundary(text, i))
+        {
+            if (_graphemeCount + 1 >= _graphemeStarts.Length) Array.Resize(ref _graphemeStarts, _graphemeStarts.Length * 2 + 8);
+            _graphemeStarts[_graphemeCount++] = i;
+        }
+        if (_graphemeCount + 1 > _graphemeStarts.Length) Array.Resize(ref _graphemeStarts, _graphemeCount + 1);
+        _graphemeStarts[_graphemeCount] = text.Length;
+        return new string(Bullet, _graphemeCount);
+    }
+
+    /// <summary>An offset in the text as an offset in what is shown: in a password box, the bullet of its grapheme.</summary>
+    private int ToShown(int offset)
+    {
+        if (!_isPassword) return offset;
+        var index = Array.BinarySearch(_graphemeStarts, 0, _graphemeCount + 1, offset);
+        return index >= 0 ? index : ~index - 1;
+    }
+
+    private TextPosition ToShown(TextPosition position) => position with { Offset = ToShown(position.Offset) };
+
+    /// <summary>An offset in what is shown as an offset in the text.</summary>
+    private int FromShown(int offset) => _isPassword ? _graphemeStarts[Math.Clamp(offset, 0, _graphemeCount)] : offset;
+
+    private TextPosition FromShown(TextPosition position) => position with { Offset = FromShown(position.Offset) };
+
+    // ---- Focus and the caret's blink -----------------------------------------------------------------------------
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        if (_renderingWindow is null && Window is { } window)
+        {
+            _renderingWindow = window;
+            window.Rendering += _onRendering;
+            window.LayoutUpdated += _onLayoutUpdated;
+        }
+        RestartBlink();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        // A composition left behind is kept as it stands.
+        var told = EndComposition();
+        NotifyTextInputChanged(told);
+        if (_renderingWindow is { } window)
+        {
+            window.Rendering -= _onRendering;
+            window.LayoutUpdated -= _onLayoutUpdated;
+            _renderingWindow = null;
+        }
+        _selecting = false;
+        InvalidateVisual();
+    }
+
+    private void RestartBlink()
+    {
+        _caretOn = true;
+        _blinkRestart = true;
+        InvalidateVisual();
+    }
+
+    /// <summary>At the start of each frame while focused: blinks the caret, asking for the frame of its next change.</summary>
+    private void OnWindowRendering(FrameTiming timing)
+    {
+        if (_blinkRestart)
+        {
+            _blinkStart = timing.TargetTime;
+            _blinkRestart = false;
+        }
+        var phase = Math.Max(0, (timing.TargetTime - _blinkStart).Ticks / CaretBlinkInterval.Ticks);
+        var on = phase % 2 == 0;
+        if (on != _caretOn)
+        {
+            _caretOn = on;
+            InvalidateVisual();
+        }
+        // Only a caret blinks: a selection, or a read-only box, has none.
+        if (_buffer.Selection.IsEmpty && !_isReadOnly)
+        {
+            _renderingWindow?.RequestFrameAt(TimeSpan.FromTicks(_blinkStart.Ticks + CaretBlinkInterval.Ticks * (phase + 1)));
+        }
+    }
+
+    /// <summary>
+    /// After each frame's layout while focused, when where the caret is drawn is known: scrolls the scrollers around
+    /// the box to a caret that moved, and tells the platform of a caret that moved on the screen.
+    /// </summary>
+    private void OnWindowLayoutUpdated()
+    {
+        if (ViewLayout() is not { } layout) return;
+        if (_revealCaret)
+        {
+            _revealCaret = false;
+            // The caret's line, with the box's padding above and below it, so that the box's edge shows at its ends.
+            var caret = layout.GetCaretBounds(ToShown(_buffer.Active)).Offset(Origin(layout));
+            var content = ContentBounds;
+            Window.ShowInScrollers(this, Rect.FromLTRB(
+                caret.X - 1, MathF.Max(0, caret.Y - content.Y), caret.X + 1, MathF.Min(Bounds.Height, caret.Bottom + Bounds.Height - content.Bottom)));
+        }
+        TellGeometry(layout);
+    }
+}
