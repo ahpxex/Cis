@@ -29,6 +29,15 @@ internal readonly record struct MatchData(MatchKind Kind, ushort[]? Values, int 
     public static MatchData ClassesOf(ClassDefinition classes, ushort[] values, int start) => new(MatchKind.Class, values, start, classes, null);
 
     public static MatchData CoveragesOf(Coverage[] coverages, int start) => new(MatchKind.Coverage, null, start, null, coverages);
+
+    /// <summary>Whether <paramref name="glyph"/> matches value <paramref name="index"/> (counted from the start of the arrays, not from <see cref="Start"/>).</summary>
+    public bool Matches(int glyph, int index) => Kind switch
+    {
+        MatchKind.Glyph => glyph == Values![index],
+        MatchKind.Class => Classes!.ClassOf(glyph) == Values![index],
+        MatchKind.Coverage => Coverages![index].Covers(glyph),
+        _ => false,
+    };
 }
 
 /// <summary>A nested lookup of a contextual rule: the lookup to apply at the matched glyph <see cref="SequenceIndex"/>.</summary>
@@ -171,17 +180,8 @@ internal sealed class SkippingIterator(ApplyContext context)
     private int MayMatch(in GlyphInfo info)
     {
         if ((info.Mask & _mask) == 0 || (_perSyllable && _syllable != 0 && _syllable != info.Syllable)) return MatchNo;
-        switch (_data.Kind)
-        {
-            case MatchKind.Glyph:
-                return info.Codepoint == _data.Values![_dataIndex] ? MatchYes : MatchNo;
-            case MatchKind.Class:
-                return _data.Classes!.ClassOf(info.Codepoint) == _data.Values![_dataIndex] ? MatchYes : MatchNo;
-            case MatchKind.Coverage:
-                return _data.Coverages![_dataIndex].Covers(info.Codepoint) ? MatchYes : MatchNo;
-            default:
-                return MatchMaybe;
-        }
+        if (_data.Kind == MatchKind.None) return MatchMaybe;
+        return _data.Matches(info.Codepoint, _dataIndex) ? MatchYes : MatchNo;
     }
 
     private int MaySkip(in GlyphInfo info)

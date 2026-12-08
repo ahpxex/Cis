@@ -47,6 +47,8 @@ internal sealed class SingleSubstitution : LookupSubtable
 
     public override void AddCoverage(ref GlyphDigest digest) => _coverage.AddTo(ref digest);
 
+    public override bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext) => glyphs.Length == 1 && _coverage.Covers(glyphs[0]);
+
     public override bool Apply(ApplyContext c)
     {
         var glyph = c.Buffer.Current.Codepoint;
@@ -88,6 +90,8 @@ internal sealed class MultipleSubstitution : LookupSubtable
     }
 
     public override void AddCoverage(ref GlyphDigest digest) => _coverage.AddTo(ref digest);
+
+    public override bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext) => glyphs.Length == 1 && _coverage.Covers(glyphs[0]);
 
     public override bool Apply(ApplyContext c)
     {
@@ -147,6 +151,8 @@ internal sealed class AlternateSubstitution : LookupSubtable
     }
 
     public override void AddCoverage(ref GlyphDigest digest) => _coverage.AddTo(ref digest);
+
+    public override bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext) => glyphs.Length == 1 && _coverage.Covers(glyphs[0]);
 
     public override bool Apply(ApplyContext c)
     {
@@ -214,6 +220,21 @@ internal sealed class LigatureSubstitution : LookupSubtable
 
     public override void AddCoverage(ref GlyphDigest digest) => _coverage.AddTo(ref digest);
 
+    public override bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext)
+    {
+        var index = _coverage.IndexOf(glyphs[0]);
+        if (index < 0 || index >= _setStarts.Length - 1) return false;
+        for (var i = _setStarts[index]; i < _setStarts[index + 1]; i++)
+        {
+            var ligature = _ligatures[i];
+            if (ligature.ComponentCount != glyphs.Length) continue;
+            var matches = true;
+            for (var k = 1; k < glyphs.Length && matches; k++) matches = _components[ligature.Components + k - 1] == glyphs[k];
+            if (matches) return true;
+        }
+        return false;
+    }
+
     public override bool Apply(ApplyContext c)
     {
         var index = _coverage.IndexOf(c.Buffer.Current.Codepoint);
@@ -268,6 +289,8 @@ internal sealed class ReverseChainSubstitution : LookupSubtable
     }
 
     public override void AddCoverage(ref GlyphDigest digest) => _coverage.AddTo(ref digest);
+
+    public override bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext) => glyphs.Length == 1 && _coverage.Covers(glyphs[0]);
 
     public override bool Apply(ApplyContext c)
     {

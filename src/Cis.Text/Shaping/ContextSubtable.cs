@@ -123,6 +123,44 @@ internal sealed class ContextSubtable : LookupSubtable
         return false;
     }
 
+    public override bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext)
+    {
+        // Unlike applying, only format 1 looks the first glyph up in the coverage; the others go by its class, or by
+        // nothing (the lookup's digest has let it through).
+        int set;
+        switch (_format)
+        {
+            case 1:
+                set = _coverage.IndexOf(glyphs[0]);
+                if (set < 0) return false;
+                break;
+            case 2:
+                set = _inputClasses.ClassOf(glyphs[0]);
+                break;
+            default:
+                set = 0;
+                break;
+        }
+        if (set >= _setStarts.Length - 1) return false;
+        for (var i = _setStarts[set]; i < _setStarts[set + 1]; i++)
+        {
+            if (WouldApply(glyphs, zeroContext, _rules[i])) return true;
+        }
+        return false;
+    }
+
+    private bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext, in Rule rule)
+    {
+        if (zeroContext && _chain && (rule.BacktrackCount != 0 || rule.LookaheadCount != 0)) return false;
+        if (rule.InputCount != glyphs.Length) return false;
+        var data = Data(_inputClasses, rule.Input);
+        for (var i = 1; i < glyphs.Length; i++)
+        {
+            if (!data.Matches(glyphs[i], rule.Input + i - 1)) return false;
+        }
+        return true;
+    }
+
     private bool Apply(ApplyContext c, in Rule rule)
     {
         if (rule.InputCount > ApplyContext.MaxContextLength) return false;

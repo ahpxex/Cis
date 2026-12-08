@@ -169,49 +169,59 @@ internal readonly record struct GlyphRange(ushort Start, ushort End, ushort Valu
 
 /// <summary>
 /// A small, conservative summary of a set of glyphs: <see cref="MayHave"/> is never false for a glyph in the set. It
-/// lets shaping skip lookups and glyphs that cannot match without searching coverage tables.
+/// lets shaping skip lookups and glyphs that cannot match without searching coverage tables. It is HarfBuzz's
+/// <c>hb_set_digest_t</c> bit for bit: three 64-bit masks of the glyph ids shifted right by 4, 0 and 6. That matters
+/// beyond speed where HarfBuzz lets the digest decide: whether a lookup would substitute a sequence
+/// (<see cref="Lookup.WouldApply"/>) asks the subtables of contextual formats 2 and 3 only after the lookup's digest
+/// lets the first glyph through, and they don't check its coverage themselves.
 /// </summary>
 internal struct GlyphDigest
 {
-    private ulong _a; // bit (glyph >> 0) & 63
-    private ulong _b; // bit (glyph >> 4) & 63
-    private ulong _c; // bit (glyph >> 9) & 63
+    private const int Shift0 = 4, Shift1 = 0, Shift2 = 6;
 
-    public static GlyphDigest Full => new() { _a = ulong.MaxValue, _b = ulong.MaxValue, _c = ulong.MaxValue };
+    private ulong _mask0;
+    private ulong _mask1;
+    private ulong _mask2;
+
+    public static GlyphDigest Full => new() { _mask0 = ulong.MaxValue, _mask1 = ulong.MaxValue, _mask2 = ulong.MaxValue };
 
     public void Add(int glyph)
     {
-        _a |= 1UL << (glyph & 63);
-        _b |= 1UL << ((glyph >> 4) & 63);
-        _c |= 1UL << ((glyph >> 9) & 63);
+        _mask0 |= Bit(glyph, Shift0);
+        _mask1 |= Bit(glyph, Shift1);
+        _mask2 |= Bit(glyph, Shift2);
     }
 
+    /// <summary>Adds the glyphs from <paramref name="first"/> to <paramref name="last"/>; a range that ends before it starts floods the masks.</summary>
     public void AddRange(int first, int last)
     {
-        _a |= RangeBits(first, last, 0);
-        _b |= RangeBits(first, last, 4);
-        _c |= RangeBits(first, last, 9);
+        _mask0 |= RangeBits(first, last, Shift0);
+        _mask1 |= RangeBits(first, last, Shift1);
+        _mask2 |= RangeBits(first, last, Shift2);
     }
 
     public void Union(GlyphDigest other)
     {
-        _a |= other._a;
-        _b |= other._b;
-        _c |= other._c;
+        _mask0 |= other._mask0;
+        _mask1 |= other._mask1;
+        _mask2 |= other._mask2;
     }
 
     public readonly bool MayHave(int glyph) =>
-        (_a & (1UL << (glyph & 63))) != 0 && (_b & (1UL << ((glyph >> 4) & 63))) != 0 && (_c & (1UL << ((glyph >> 9) & 63))) != 0;
+        (_mask0 & Bit(glyph, Shift0)) != 0 && (_mask1 & Bit(glyph, Shift1)) != 0 && (_mask2 & Bit(glyph, Shift2)) != 0;
 
-    public readonly bool MayIntersect(GlyphDigest other) => (_a & other._a) != 0 && (_b & other._b) != 0 && (_c & other._c) != 0;
+    public readonly bool MayIntersect(GlyphDigest other) => (_mask0 & other._mask0) != 0 && (_mask1 & other._mask1) != 0 && (_mask2 & other._mask2) != 0;
 
+    private static ulong Bit(int glyph, int shift) => 1UL << (int)(((uint)glyph >> shift) & 63);
+
+    /// <summary>The bits of a range: those from its first glyph's around to its last's, or all when it spans the mask.</summary>
     private static ulong RangeBits(int first, int last, int shift)
     {
-        int a = first >> shift, b = last >> shift;
-        if (b - a >= 63) return ulong.MaxValue;
-        ulong bits = 0;
-        for (var i = a; i <= b; i++) bits |= 1UL << (i & 63);
-        return bits;
+        // Unsigned, so that a range ending before it starts spans everything.
+        if (((uint)last >> shift) - ((uint)first >> shift) >= 63) return ulong.MaxValue;
+        var a = Bit(first, shift);
+        var b = Bit(last, shift);
+        return b + (b - a) - (b < a ? 1UL : 0UL);
     }
 }
 

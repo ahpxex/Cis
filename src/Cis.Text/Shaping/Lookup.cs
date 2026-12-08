@@ -48,6 +48,23 @@ internal sealed class Lookup
         return false;
     }
 
+    /// <summary>
+    /// Whether a GSUB lookup would substitute <paramref name="glyphs"/> if they were all the input (HarfBuzz's
+    /// <c>hb_ot_layout_lookup_would_substitute</c>): lookup flags, masks and glyph classes aside, some subtable takes
+    /// exactly that sequence. A contextual rule counts on its input alone, ignoring what it would do; with
+    /// <paramref name="zeroContext"/>, a chained rule that needs glyphs before or after it doesn't count. Asked only
+    /// when the lookup's digest may have the first glyph, as HarfBuzz asks.
+    /// </summary>
+    public bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext)
+    {
+        if (glyphs.IsEmpty || !Digest.MayHave(glyphs[0])) return false;
+        foreach (var subtable in _subtables)
+        {
+            if (subtable.WouldApply(glyphs, zeroContext)) return true;
+        }
+        return false;
+    }
+
     public static Lookup? Read(LayoutReader reader, int offset, bool isPositioning)
     {
         var data = reader.Data;
@@ -98,6 +115,9 @@ internal abstract class LookupSubtable
 
     /// <summary>Adds the glyphs the subtable can apply at to a digest.</summary>
     public abstract void AddCoverage(ref GlyphDigest digest);
+
+    /// <summary>Whether the subtable would substitute exactly <paramref name="glyphs"/> (see <see cref="Lookup.WouldApply"/>); only GSUB's do.</summary>
+    public virtual bool WouldApply(ReadOnlySpan<int> glyphs, bool zeroContext) => false;
 
     /// <summary>Reads <paramref name="count"/> 16-bit values at <paramref name="at"/>.</summary>
     protected static ushort[] ReadArray(LayoutReader reader, int at, int count)

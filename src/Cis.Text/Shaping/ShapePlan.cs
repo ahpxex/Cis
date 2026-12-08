@@ -276,6 +276,40 @@ internal sealed class ShapePlan
         return i >= 0 && _features[i].NeedsFallback;
     }
 
+    /// <summary>
+    /// The lookups of the GSUB (0) or GPOS (1) stage the feature <paramref name="tag"/> applies in, all of them and not
+    /// only the feature's (HarfBuzz's <c>get_stage_lookups</c> of <c>get_feature_stage</c>); empty if the plan doesn't
+    /// have the feature.
+    /// </summary>
+    public ReadOnlySpan<LookupMap> StageLookups(int table, uint tag)
+    {
+        var i = Find(tag);
+        if (i < 0) return default;
+        var stage = table == 0 ? _features[i].SubstitutionStage : _features[i].PositioningStage;
+        var stages = Stages[table];
+        var lookups = Lookups[table];
+        if (stage > stages.Length) return default;
+        var start = stage > 0 ? stages[stage - 1].LastLookup : 0;
+        var end = stage < stages.Length ? stages[stage].LastLookup : lookups.Length;
+        return lookups.AsSpan(start, end - start);
+    }
+
+    /// <summary>
+    /// Whether a lookup of the stage of the GSUB feature <paramref name="tag"/> would substitute
+    /// <paramref name="glyphs"/> (HarfBuzz's <c>would_substitute_feature_t</c>; see <see cref="Lookup.WouldApply"/>).
+    /// Shapers ask it to learn how a font treats a pair of glyphs, such as a consonant with a virama, whatever the text.
+    /// </summary>
+    public bool WouldSubstitute(uint tag, ReadOnlySpan<int> glyphs, bool zeroContext)
+    {
+        var table = Layout.Substitution;
+        if (table is null) return false;
+        foreach (var lookup in StageLookups(0, tag))
+        {
+            if (table.GetLookup(lookup.Index)?.WouldApply(glyphs, zeroContext) == true) return true;
+        }
+        return false;
+    }
+
     private int Find(uint tag)
     {
         int lo = 0, hi = _features.Length - 1;
