@@ -102,6 +102,32 @@ public class RenderingTests
         Assert.Equal(0, ui.Frames());
     }
 
+    private static readonly float[] s_snappingFontSizes = [9, 11, 14, 17];
+
+    [Fact]
+    public void Text_just_past_the_bottom_of_the_view_repaints_the_last_row_its_glyphs_snap_into_as_it_moves()
+    {
+        // Glyphs snap to whole device pixels, so text whose glyphs' bounds begin at or just past the view's bottom edge
+        // can still put ink in its last row, which moving the text away must repaint (the harness compares every frame
+        // with a full redraw). Swept over positions and sizes so some glyph lands that way whatever the font's metrics;
+        // the first fuzz run that found it had " 274" at 14 points, 73.33 down a view 77.75 high at scale 1.5.
+        var spacer = new TestBox(10, 0);
+        var label = new Label(" 274");
+        using var ui = new UIHarness(new StackPanel { spacer, label }, new Size(155.79291f, 77.7497f));
+        ui.View.SetMetrics(ui.Window.Metrics with { Scale = 1.5f });
+        foreach (var size in s_snappingFontSizes)
+        {
+            label.FontSize = size;
+            for (var y = 56f; y < 78; y += 1 / 1.5f)
+            {
+                spacer.ContentSize = new Size(10, y);
+                ui.Frames();
+                spacer.ContentSize = new Size(10, 0);
+                ui.Frames();
+            }
+        }
+    }
+
     [Fact]
     public void Opacity_clipping_and_rounded_clips_damage_the_subtree_they_change()
     {

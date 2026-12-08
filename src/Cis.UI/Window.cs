@@ -402,14 +402,21 @@ public partial class Window : IViewHandler
     }
 
     /// <summary>
-    /// The device pixels <paramref name="rect"/> may touch inside <paramref name="clip"/>, in logical units. Edges are
-    /// antialiased, so content and a clip that only meet inside a pixel both still reach it: snapping each out to whole
-    /// pixels before intersecting keeps that pixel.
+    /// What content with bounds <paramref name="rect"/> inside <paramref name="clip"/> damages, in logical units. Like
+    /// all damage it is geometric: renderers pad it by a device pixel, since ink lands up to a pixel outside geometric
+    /// bounds (see <see cref="IRenderer"/>: edges are antialiased, glyphs snap to the pixel grid). Both are snapped out
+    /// to whole pixels first, so content and a clip that only meet inside a pixel keep that pixel.
     /// </summary>
     private Rect Covered(Rect rect, Rect clip)
     {
         var scale = _metrics.Scale;
-        return rect.SnapOut(scale).Intersect(clip.SnapOut(scale));
+        var content = rect.SnapOut(scale);
+        var limit = clip.SnapOut(scale);
+        var covered = content.Intersect(limit);
+        if (!covered.IsEmpty || content.IsEmpty) return covered;
+        // Content wholly outside the clip draws nothing inside it, except that its ink, up to a pixel out, may reach
+        // the pixels along the clip's edge (a glyph just past the bottom of the view, snapped up into its last row).
+        return content.Inflate(1 / scale).Intersect(limit);
     }
 
     /// <returns>What the element and its subtree painted, in the window.</returns>
