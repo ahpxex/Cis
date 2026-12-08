@@ -530,7 +530,8 @@ public sealed partial class TextLayout
         ShapedUnits += end - start;
         shaper.Shape(item.Typeface!, text, start - paragraph.Start, end - start, item.Script,
             rightToLeft ? TextDirection.RightToLeft : TextDirection.LeftToRight, item.Style.OpenTypeLanguage, default,
-            beginningOfText: start == paragraph.Start, endOfText: end == paragraph.ContentEnd, pointSize: item.Style.Size);
+            beginningOfText: start == paragraph.Start, endOfText: end == paragraph.ContentEnd, pointSize: item.Style.Size,
+            languageTag: item.Style.LanguageTag);
         return shaper;
     }
 

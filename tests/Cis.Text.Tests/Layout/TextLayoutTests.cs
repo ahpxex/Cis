@@ -302,6 +302,15 @@ public class TextLayoutTests
         Assert.Equal(shaper.Glyphs.ToArray().Select(g => (ushort)g.Codepoint), Glyphs("ro"));
         Assert.NotEqual(Glyphs(""), Glyphs("ro"));
         Assert.Equal(Glyphs("ro"), Glyphs("mo"));
+
+        // Apple's morx turns on records for the languages ltag names, here pl: so in pl-PL too, as the layout shapes it.
+        ushort[] AppleGlyphs(string language) =>
+            [.. Layout("abc", style: LayoutFonts.Style(16, language, "AatTest Ltag")).Glyphs.ToArray().Select(g => g.GlyphId)];
+        var ltag = LayoutFonts.Library.GetTypeface(new FontDescription(["AatTest Ltag"]), 16)!;
+        shaper.Shape(ltag, "abc", 0, 3, Script.Latin, TextDirection.LeftToRight, OpenTypeLanguage.FromBcp47("pl-PL"), languageTag: "pl-pl");
+        Assert.Equal(shaper.Glyphs.ToArray().Select(g => (ushort)g.Codepoint), AppleGlyphs("pl-PL"));
+        Assert.NotEqual(AppleGlyphs(""), AppleGlyphs("pl-PL"));
+        Assert.Equal(AppleGlyphs(""), AppleGlyphs("plx"));
     }
 
     /// <summary>Text from pieces of every kind the layout treats apart, for the invariant and oracle tests.</summary>

@@ -55,6 +55,30 @@ internal static partial class LanguageTags
         return FromLanguage(s, limit, tags);
     }
 
+    /// <summary>
+    /// The language HarfBuzz makes of a tag (<c>hb_language_from_string</c>): its canonical form, which may be empty;
+    /// null, HarfBuzz's invalid language, for a tag that is empty or starts with NUL.
+    /// </summary>
+    public static string? Canonical(ReadOnlySpan<char> language)
+    {
+        if (language.IsEmpty || language[0] == '\0') return null;
+        var buffer = language.Length <= 64 ? stackalloc char[language.Length] : new char[language.Length];
+        return new string(buffer[..Canonicalize(language, buffer)]);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="specific"/> is <paramref name="language"/> or a more specific form of it (<c>pl-pl</c>
+    /// of <c>pl</c>, not <c>plx</c>): HarfBuzz's <c>hb_language_matches</c>, on canonical languages, where an invalid
+    /// one matches only another.
+    /// </summary>
+    public static bool Matches(string? language, string? specific)
+    {
+        if (language == specific) return true;
+        if (language is null || specific is null) return false;
+        return specific.StartsWith(language, StringComparison.Ordinal)
+            && (specific.Length == language.Length || specific[language.Length] == '-');
+    }
+
     /// <summary>HarfBuzz's canonical form (its <c>canon_map</c>): the length written to <paramref name="buffer"/>.</summary>
     private static int Canonicalize(ReadOnlySpan<char> language, Span<char> buffer)
     {

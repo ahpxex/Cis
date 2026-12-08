@@ -2,7 +2,7 @@ namespace Cis.Text;
 
 /// <summary>
 /// A face's layout tables (GSUB, GPOS, GDEF, the legacy <c>kern</c>, and Apple's <c>morx</c> or <c>mort</c>,
-/// <c>feat</c>, <c>kerx</c> and <c>ankr</c>), read when shaping first uses the face, and the shape plans made for it.
+/// <c>feat</c>, <c>ltag</c>, <c>kerx</c> and <c>ankr</c>), read when shaping first uses the face, and the shape plans made for it.
 /// Safe to use from any thread.
 /// </summary>
 /// <remarks>
@@ -33,6 +33,7 @@ internal sealed class FontLayout
         Anchors = AnchorTable.Read(face.Table("ankr"), face.GlyphCount);
         Metamorphosis = ReadMetamorphosis(face);
         FeatureNames = FeatureNameTable.Read(face.Table("feat"));
+        Languages = AatLanguageTable.Read(face.Table("ltag"));
         Tracking = StyleAttributesTable.HasData(face.Table("STAT")) ? TrackingTable.Read(face.Table("trak")) : null;
     }
 
@@ -58,6 +59,9 @@ internal sealed class FontLayout
 
     /// <summary>Apple's <c>feat</c> table, the features <c>morx</c> offers: without it, requested features don't change <c>morx</c>.</summary>
     public FeatureNameTable? FeatureNames { get; }
+
+    /// <summary>Apple's <c>ltag</c> table, the languages <c>morx</c> feature records of the language tag type name.</summary>
+    public AatLanguageTable? Languages { get; }
 
     /// <summary>
     /// Apple's <c>trak</c> table, when the face also has a <c>STAT</c> table: HarfBuzz tracks only such modern fonts,

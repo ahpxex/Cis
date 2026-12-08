@@ -36,6 +36,7 @@ internal sealed class TextShaper
     private int _featureCount;
     private TextDirection _targetDirection;
     private float _pointSize;
+    private string? _languageTag;
 
     /// <summary>The result of the last run: glyph ids (in <see cref="GlyphInfo.Codepoint"/>), clusters and flags.</summary>
     public ReadOnlySpan<GlyphInfo> Glyphs => _buffer.Info.AsSpan(0, _buffer.Length);
@@ -51,11 +52,14 @@ internal sealed class TextShaper
     /// <paramref name="endOfText"/> say whether the run starts or ends the paragraph. <paramref name="pointSize"/> is
     /// the size the text is set at, which only Apple's tracking depends on (<see cref="TrackingTable"/>); when it isn't
     /// positive, the text is tracked as at <see cref="TrackingTable.DefaultPointSize"/>, as HarfBuzz tracks a font
-    /// whose size in points isn't set.
+    /// whose size in points isn't set. <paramref name="language"/> picks the font's language systems;
+    /// <paramref name="languageTag"/> is the same language as a BCP 47 tag in HarfBuzz's canonical form
+    /// (<see cref="LanguageTags.Canonical"/>), or null for none, which Apple's <c>morx</c> table matches the languages
+    /// of its <c>ltag</c> table against.
     /// </summary>
     public void Shape(Typeface typeface, ReadOnlySpan<char> text, int start, int length, Script script, TextDirection direction,
         OpenTypeLanguage language = default, ReadOnlySpan<FeatureSetting> features = default, bool beginningOfText = false, bool endOfText = false,
-        float pointSize = 0f)
+        float pointSize = 0f, string? languageTag = null)
     {
         ArgumentNullException.ThrowIfNull(typeface);
         ArgumentOutOfRangeException.ThrowIfNegative(start);
@@ -94,6 +98,7 @@ internal sealed class TextShaper
         _featureCount = features.Length;
         _typeface = typeface;
         _pointSize = pointSize;
+        _languageTag = languageTag;
         var instance = typeface.Layout;
         _plan = typeface.Face.Layout.GetPlan(script, direction, language, features, instance);
         buffer.Enter();
@@ -380,13 +385,13 @@ internal sealed class TextShaper
 
     /// <summary>
     /// Applies <c>morx</c> (or <c>mort</c>) under the chains' default flags, or under those the requested features set
-    /// over their ranges when the font's <c>feat</c> table offers any of them.
+    /// over their ranges when the font's <c>feat</c> table offers any of them, and the run's language sets.
     /// </summary>
     private void ApplyMorx()
     {
         var layout = _plan.Layout;
         var table = layout.Metamorphosis!;
-        var map = Features.Length > 0 && layout.FeatureNames is { } names && _aatMap.Compile(table, names, Features) ? _aatMap : null;
+        var map = _aatMap.Compile(table, layout.FeatureNames, Features, layout.Languages, _languageTag) ? _aatMap : null;
         _aatContext.Start(_plan, _typeface, _buffer, _context);
         table.Apply(_aatContext, map);
     }

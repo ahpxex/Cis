@@ -35,13 +35,14 @@ public sealed class FuzzTests
     /// <summary>
     /// The fonts with the most layout: every lookup type (the synthetic font), the script fonts, the legacy kern
     /// table's subtable formats in its OpenType and Apple forms, kerx's formats with ankr, and every subtable type of
-    /// morx and of mort, with feat.
+    /// morx and of mort, with feat, and records of morx turned on by the languages of ltag.
     /// </summary>
     private static readonly string[] s_layoutFonts =
     [
         "NotoSans-Synthetic.ttf", "NotoSans-Subset.ttf", "NotoSansArabic-Subset.ttf", "NotoSansArabic-Synthetic.ttf", "NotoSansHebrew-Subset.ttf",
         "NotoSansSyriac-Subset.ttf", "NotoSansKR-Subset.ttf", "AatTest-Kern.ttf", "AatTest-KernCross.ttf", "AatTest-KernApple.ttf",
-        "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf", "AatTest-Trak.ttf", "VariationTest-Lookups.ttf",
+        "AatTest-Kerx.ttf", "AatTest-Morx.ttf", "AatTest-Mort.ttf", "AatTest-MorxLtag.ttf", "AatTest-Trak.ttf",
+        "VariationTest-Lookups.ttf",
     ];
 
     /// <summary>
@@ -330,7 +331,8 @@ public sealed class FuzzTests
                 // Shape the middle of the text, so contexts on both sides are read too.
                 var start = Math.Min(2, text.Length);
                 var length = text.Length - (2 * start);
-                shaper.Shape(typeface, text, start, length, script, direction, default, features);
+                // In a language, so that ltag's languages are read and matched (mutated, against one that is valid).
+                shaper.Shape(typeface, text, start, length, script, direction, default, features, languageTag: "pl-pl");
                 var glyphs = shaper.Glyphs;
                 if (glyphs.Length > GlyphBuffer.MaxLengthFor(length)) throw new InvalidOperationException($"Shaping {length} characters made {glyphs.Length} glyphs.");
                 if (shaper.Positions.Length != glyphs.Length) throw new InvalidOperationException("Shaping made a different number of positions than glyphs.");

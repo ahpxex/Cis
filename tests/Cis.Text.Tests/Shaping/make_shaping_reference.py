@@ -432,6 +432,15 @@ def _morx_cases():
     # morx takes GSUB's place, unless it is AALMAGHRIBI.ttf's.
     add("AatTest-MorxGsub.ttf", {"morx": True, "GSUB": False, "kerx": True})
     add("AatTest-MorxBlocked.ttf", {"morx": False, "GSUB": True})
+    # Records of the language tag type turn on for a run in the language ltag names for them, or a more specific one.
+    # hb-shape gives no language as x-hbotdflt and an OpenType tag as x-hbot and the tag, which the tag x is a prefix of.
+    for font in ("AatTest-MorxLtag.ttf", "AatTest-MortLtag.ttf"):
+        for language, matches in (("pl", True), ("pl-PL", True), ("PL_pl", True), ("plx", False), ("sr-Latn-RS", True),
+                                  ("sr", False), ("de-DE", True), ("de", True), ("en", False), ("x-foo", True)):
+            cases.append(dict(font=font, bcp47=language, texts=["abcdefg ga"], changes={"ltag": matches}))
+        cases.append(dict(font=font, texts=["abcdefg ga"], changes={"ltag": True}))
+        cases.append(dict(font=font, language="PLK", texts=["abcdefg ga"], changes={"ltag": True}))
+        cases.append(dict(font=font, bcp47="pl", features="-liga,smcp", texts=["abcdefg ga"], changes={"ltag": True}))
     return cases
 
 

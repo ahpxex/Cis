@@ -18,6 +18,7 @@ public sealed class TextStyle : IEquatable<TextStyle>
         Size = size;
         Language = language;
         OpenTypeLanguage = OpenTypeLanguage.FromBcp47(language);
+        LanguageTag = LanguageTags.Canonical(language);
     }
 
     public FontDescription Font { get; }
@@ -28,6 +29,9 @@ public sealed class TextStyle : IEquatable<TextStyle>
 
     /// <summary>The language systems <see cref="Language"/> picks in fonts.</summary>
     internal OpenTypeLanguage OpenTypeLanguage { get; }
+
+    /// <summary><see cref="Language"/> in HarfBuzz's canonical form, which Apple's <c>morx</c> tables match their languages against; null for none.</summary>
+    internal string? LanguageTag { get; }
 
     public bool Equals(TextStyle? other) =>
         other is not null && (ReferenceEquals(this, other) || (Size == other.Size && Language == other.Language && Font.Equals(other.Font)));

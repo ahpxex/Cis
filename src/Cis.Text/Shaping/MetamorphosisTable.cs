@@ -42,6 +42,9 @@ internal sealed class MetamorphosisTable
 
     public MorphChain[] Chains { get; }
 
+    /// <summary>Whether a chain has a feature record that turns on for runs in a language of the <c>ltag</c> table.</summary>
+    public bool HasLanguageRecords => Array.Exists(Chains, static chain => chain.HasLanguageRecords);
+
     /// <summary>
     /// Reads a <c>morx</c> table (<paramref name="extended"/>) or a <c>mort</c> one; null when the face has none, its
     /// version is 0 (HarfBuzz's <c>has_data</c> is false), or it is malformed.
@@ -116,7 +119,15 @@ internal sealed class MorphChain
         _featureCount = featureCount;
         Subtables = subtables;
         DefaultRange = [new AatRangeFlags(defaultFlags, 0, uint.MaxValue)];
+        for (var i = 0; i < featureCount; i++)
+        {
+            var at = features + (i * FeatureSize);
+            if (data.U16(at) == AatFeatureTypes.LanguageTag && data.U16(at + 2) != 0) HasLanguageRecords = true;
+        }
     }
+
+    /// <summary>Whether a feature record of the chain turns on for runs in a language of the <c>ltag</c> table.</summary>
+    public bool HasLanguageRecords { get; }
 
     /// <summary>The flags the chain's subtables run under when a run asks for no feature the font offers.</summary>
     public uint DefaultFlags { get; }
@@ -172,9 +183,11 @@ internal sealed class MorphChain
     /// <summary>
     /// The flags for <paramref name="current"/>, the features on (sorted by type and setting): the default ones, changed
     /// by each feature record they name. A request for small capitals of the lower case type also turns on a record
-    /// for the deprecated small capitals of the letter case type.
+    /// for the deprecated small capitals of the letter case type. A record of the language tag type with setting n
+    /// turns on when the run's <paramref name="language"/> (canonical, see <see cref="LanguageTags.Canonical"/>) is
+    /// the language of the <paramref name="languages"/> tag at n - 1 or a more specific form of it.
     /// </summary>
-    public uint CompileFlags(ReadOnlySpan<AatFeatureInfo> current)
+    public uint CompileFlags(ReadOnlySpan<AatFeatureInfo> current, AatLanguageTable? languages, string? language)
     {
         var flags = DefaultFlags;
         for (var i = 0; i < _featureCount; i++)
@@ -184,7 +197,9 @@ internal sealed class MorphChain
             uint setting = _data.U16(at + 2);
             var requested = IsOn(current, type, setting)
                 || (type == AatFeatureTypes.LetterCase && setting == AatFeatureTypes.SmallCaps
-                    && IsOn(current, AatFeatureTypes.LowerCase, AatFeatureTypes.LowerCaseSmallCaps));
+                    && IsOn(current, AatFeatureTypes.LowerCase, AatFeatureTypes.LowerCaseSmallCaps))
+                || (type == AatFeatureTypes.LanguageTag && setting != 0
+                    && LanguageTags.Matches(languages?.LanguageAt((int)setting - 1), language));
             if (!requested) continue;
             flags &= _data.U32(at + 8);
             flags |= _data.U32(at + 4);

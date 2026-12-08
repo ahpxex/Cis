@@ -7,6 +7,9 @@ internal static class AatFeatureTypes
     public const int CharacterAlternatives = 17;
     public const int LowerCase = 37;
 
+    /// <summary>The type whose settings name languages of the <c>ltag</c> table, a setting of n the tag at n - 1.</summary>
+    public const int LanguageTag = 39;
+
     /// <summary>The selector of <see cref="LetterCase"/> for small capitals, deprecated for <see cref="LowerCaseSmallCaps"/>.</summary>
     public const uint SmallCaps = 3;
 
@@ -118,9 +121,9 @@ internal readonly record struct AatFeatureInfo(int Type, uint Setting, bool Excl
 /// its feature records the features name. One per shaper, reused from run to run.
 /// </summary>
 /// <remarks>
-/// A chain's records for the language tag feature type turn on for runs in the language that the <c>ltag</c> table
-/// names. Runs carry OpenType language system tags rather than BCP 47 languages, so those never turn on, as in
-/// HarfBuzz for a language given as an OpenType tag (<c>x-hbot</c>), which no language of <c>ltag</c> is a prefix of.
+/// A chain's records of the language tag feature type turn on throughout a run in the language the <c>ltag</c> table
+/// names for them, or a more specific form of it, whatever features the run asks for and whether or not the font has
+/// a <c>feat</c> table, as in HarfBuzz.
 /// </remarks>
 internal sealed class AatFeatureMap
 {
@@ -142,14 +145,24 @@ internal sealed class AatFeatureMap
     public int RangesPerChain { get; private set; }
 
     /// <summary>
-    /// Works out the flags for <paramref name="features"/>; false when none of them has an Apple equivalent the font
-    /// offers, so that the chains' default flags apply throughout.
+    /// Works out the flags for <paramref name="features"/>, which count only with the font's feature names
+    /// (<paramref name="names"/>), in <paramref name="language"/> (canonical, see <see cref="LanguageTags.Canonical"/>;
+    /// null for none, HarfBuzz's invalid language) against the <c>ltag</c> table's <paramref name="languages"/>; false
+    /// when no feature counts and no chain has language records, so that the chains' default flags apply throughout.
     /// </summary>
-    public bool Compile(MetamorphosisTable table, FeatureNameTable names, ReadOnlySpan<FeatureSetting> features)
+    /// <remarks>
+    /// As in HarfBuzz, a record whose tag isn't there (past the tags, or without an <c>ltag</c> table) names the invalid
+    /// language, which matches a run without a language.
+    /// </remarks>
+    public bool Compile(MetamorphosisTable table, FeatureNameTable? names, ReadOnlySpan<FeatureSetting> features,
+        AatLanguageTable? languages, string? language)
     {
         _features.Clear();
-        foreach (var feature in features) Add(names, feature);
-        if (_features.Count == 0) return false;
+        if (names is not null)
+        {
+            foreach (var feature in features) Add(names, feature);
+        }
+        if (_features.Count == 0 && !table.HasLanguageRecords) return false;
 
         // Where each feature starts and ends, in order, then one past every cluster.
         _events.Clear();
@@ -175,7 +188,7 @@ internal sealed class AatFeatureMap
                 SortAndMergeActive();
                 var current = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_current);
                 _stretches.Add((last, e.Index - 1));
-                foreach (var chain in chains) _flags.Add(chain.CompileFlags(current));
+                foreach (var chain in chains) _flags.Add(chain.CompileFlags(current, languages, language));
                 last = e.Index;
             }
             if (e.Start)

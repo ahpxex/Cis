@@ -32,6 +32,7 @@ internal static class LayoutFonts
         source.Add("Noto Sans CJK SC", [cjk]);
         source.Add("Noto Color Emoji", [emoji]);
         source.Add("AatTest Trak", [Location("AatTest-Trak.ttf", "AatTest Trak")]);
+        source.Add("AatTest Ltag", [Location("AatTest-MorxLtag.ttf", "AatTest Ltag")]);
         source.Add("Cis Match Variable", [Synthetic("match-variable.ttf", "Cis Match Variable")]);
         source.Fallback.AddRange([arabic, hebrew, cjk, emoji]);
         return source;

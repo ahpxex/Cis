@@ -86,7 +86,7 @@ public class ShapingReferenceTests
             var offset = group.Before.Length;
             var features = group.Features.Select(f => f.IsGlobal ? f : f with { Start = f.Start + offset, End = f.End == int.MaxValue ? int.MaxValue : f.End + offset }).ToArray();
             shaper.Shape(typeface, full, offset, text.Length, group.Script, group.Direction, group.Language, features,
-                group.BeginningOfText, group.EndOfText, group.PointSize);
+                group.BeginningOfText, group.EndOfText, group.PointSize, group.LanguageTag);
             var actual = Format(shaper, group.Before.Length);
             checkedCount++;
             if (actual != expected)
@@ -221,6 +221,11 @@ public class ShapingReferenceTests
         public required Script Script { get; init; }
         public required TextDirection Direction { get; init; }
         public required OpenTypeLanguage Language { get; init; }
+        /// <summary>
+        /// The language as hb-shape's <c>--language</c> gives it to HarfBuzz, canonical: the BCP 47 tag, or for an
+        /// OpenType tag (and for none, <c>dflt</c>) the private-use tag that names it.
+        /// </summary>
+        public required string? LanguageTag { get; init; }
         public required FeatureSetting[] Features { get; init; }
         public required string Variations { get; init; }
         public required bool BeginningOfText { get; init; }
@@ -250,6 +255,11 @@ public class ShapingReferenceTests
                     ['b', 'c', 'p', '4', '7', ':', .. var tag] => OpenTypeLanguage.FromBcp47(tag),
                     var tag => OpenTypeLanguage.FromTag(Tags.Make(tag.PadRight(4))),
                 },
+                LanguageTag = LanguageTags.Canonical(values["language"] switch
+                {
+                    ['b', 'c', 'p', '4', '7', ':', .. var tag] => tag,
+                    var tag => "x-hbot" + (tag == "-" ? "dflt" : tag).PadRight(4),
+                }),
                 Features = ParseFeatures(values["features"]),
                 Variations = values["variations"],
                 BeginningOfText = values["bot"] == "1",

@@ -1,4 +1,4 @@
-"""Builds the test fonts with Apple layout tables (kerx, ankr, morx, mort, feat, trak) and the legacy kern table (AatTest-*.ttf), for make_shaping_reference.py.
+"""Builds the test fonts with Apple layout tables (kerx, ankr, morx, mort, feat, ltag, trak) and the legacy kern table (AatTest-*.ttf), for make_shaping_reference.py.
 
 Two more are built on the same glyphs: one whose GDEF HarfBuzz ignores by its tables' lengths, and its twin.
 
@@ -958,6 +958,36 @@ def direction_chain(extended, coverage=None):
     return morph_chain(extended, 1, [], subtables, coverage)
 
 
+LANGUAGE_TAG = 39
+
+# The ltag table's tags, by index: canonical, needing canonicalizing, a prefix of every private-use language, one that
+# starts with NUL (the invalid language), and one with characters after the language that end it.
+LTAG = [b"pl", b"SR_Latn", b"x", b"\0ab", b"de.utf8"]
+
+
+def ltag_table(tags):
+    """An ltag table of `tags`, the strings after the ranges."""
+    head = struct.pack(">III", 1, 0, len(tags))
+    at = 12 + 4 * len(tags)
+    ranges, strings = b"", b""
+    for tag in tags:
+        ranges += struct.pack(">HH", at + len(strings), len(tag))
+        strings += tag
+    return head + ranges + strings
+
+
+def language_chain(extended):
+    """
+    Records of the language tag type, each turning on a substitution of its own (a to g uppercased): settings 1 to 5
+    name LTAG's tags, setting 0 names none, and setting 9 one past them (the invalid language, as the NUL tag is).
+    """
+    settings = [(1, "a"), (2, "b"), (3, "c"), (0, "d"), (9, "e"), (4, "f"), (5, "g")]
+    features = [(LANGUAGE_TAG, setting, 1 << i, ALL) for i, (setting, _) in enumerate(settings)]
+    subtables = [(NONCONTEXTUAL, 0, 1 << i, noncontextual_subtable(6, {letter: letter.upper()}))
+                 for i, (_, letter) in enumerate(settings)]
+    return morph_chain(extended, 0, features, subtables)
+
+
 def feat_table(features):
     """`features` are (type, exclusive, settings), sorted by type."""
     head = struct.pack(">HHHHI", 1, 0, len(features), 0, 0)
@@ -1007,6 +1037,9 @@ def morx_fonts():
         ("AatTest-MorxGsub.ttf", True, True, {"morx": small, "kerx": kerx}, None),
         # The lengths HarfBuzz recognizes AALMAGHRIBI.ttf by: its morx table is ignored, so GSUB applies.
         ("AatTest-MorxBlocked.ttf", True, True, {"morx": small}, {"morx": 19892, "GSUB": 2794, "GDEF": 340}),
+        # Records turned on by the run's language, without a feat table.
+        ("AatTest-MorxLtag.ttf", True, False, {"morx": morph_table(True, [language_chain(True)]), "ltag": ltag_table(LTAG)}, None),
+        ("AatTest-MortLtag.ttf", True, False, {"mort": morph_table(False, [language_chain(False)]), "ltag": ltag_table(LTAG)}, None),
     ]
 
 
