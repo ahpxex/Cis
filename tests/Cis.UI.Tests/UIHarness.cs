@@ -56,23 +56,29 @@ internal sealed class UIHarness : IDisposable
         return count;
     }
 
+    /// <param name="clicks">For a press or release, which press in a row it is (see <see cref="PointerEvent.ClickCount"/>).</param>
     public void Pointer(PointerEventKind kind, float x, float y, PointerButtons buttons = PointerButtons.None,
-        PointerButtons changed = PointerButtons.None, long id = 1, PointerType type = PointerType.Mouse) =>
-        View.SendPointer(new PointerEvent(kind, type, id, new Point(x, y), buttons, changed, KeyModifiers.None, 0.5f, Platform.Time));
+        PointerButtons changed = PointerButtons.None, long id = 1, PointerType type = PointerType.Mouse,
+        KeyModifiers modifiers = KeyModifiers.None, int clicks = 1) =>
+        View.SendPointer(new PointerEvent(kind, type, id, new Point(x, y), buttons, changed, modifiers, 0.5f, Platform.Time,
+            kind is PointerEventKind.Down or PointerEventKind.Up ? clicks : 0));
 
     public void Move(float x, float y, long id = 1, PointerType type = PointerType.Mouse, PointerButtons buttons = PointerButtons.None) =>
         Pointer(PointerEventKind.Move, x, y, buttons, PointerButtons.None, id, type);
 
-    public void Down(float x, float y, long id = 1, PointerType type = PointerType.Mouse) =>
-        Pointer(PointerEventKind.Down, x, y, PointerButtons.Primary, PointerButtons.Primary, id, type);
+    public void Down(float x, float y, long id = 1, PointerType type = PointerType.Mouse, KeyModifiers modifiers = KeyModifiers.None,
+        int clicks = 1) =>
+        Pointer(PointerEventKind.Down, x, y, PointerButtons.Primary, PointerButtons.Primary, id, type, modifiers, clicks);
 
-    public void Up(float x, float y, long id = 1, PointerType type = PointerType.Mouse) =>
-        Pointer(PointerEventKind.Up, x, y, PointerButtons.None, PointerButtons.Primary, id, type);
+    public void Up(float x, float y, long id = 1, PointerType type = PointerType.Mouse, KeyModifiers modifiers = KeyModifiers.None,
+        int clicks = 1) =>
+        Pointer(PointerEventKind.Up, x, y, PointerButtons.None, PointerButtons.Primary, id, type, modifiers, clicks);
 
-    public void Click(float x, float y)
+    /// <summary>Presses and releases the primary button; <paramref name="clicks"/> 2 makes it the second click of a double click.</summary>
+    public void Click(float x, float y, KeyModifiers modifiers = KeyModifiers.None, int clicks = 1)
     {
-        Down(x, y);
-        Up(x, y);
+        Down(x, y, modifiers: modifiers, clicks: clicks);
+        Up(x, y, modifiers: modifiers, clicks: clicks);
     }
 
     /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>

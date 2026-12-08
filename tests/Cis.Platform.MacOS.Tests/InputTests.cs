@@ -161,14 +161,14 @@ public unsafe partial class InputTests
         var handler = new RecordingHandler();
         var pointer = new PointerTracker(handler);
         var t = TimeSpan.Zero;
-        pointer.Pressed(PointerButtons.Primary, new Point(1, 1), PointerType.Mouse, KeyModifiers.None, 1, t);
+        pointer.Pressed(PointerButtons.Primary, new Point(1, 1), PointerType.Mouse, KeyModifiers.None, 1, t, 1);
         pointer.Moved(new Point(2, 2), PointerType.Mouse, KeyModifiers.None, 1, t);
         pointer.Exited(new Point(-5, 2), KeyModifiers.None, t); // dragged out of the view
         pointer.Moved(new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, 1, t);
-        pointer.Pressed(PointerButtons.Secondary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, 1, t);
-        pointer.Released(PointerButtons.Primary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, t);
-        pointer.Released(PointerButtons.Secondary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, t);
-        pointer.Released(PointerButtons.Secondary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, t); // not held: ignored
+        pointer.Pressed(PointerButtons.Secondary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, 1, t, 1);
+        pointer.Released(PointerButtons.Primary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, t, 1);
+        pointer.Released(PointerButtons.Secondary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, t, 1);
+        pointer.Released(PointerButtons.Secondary, new Point(-9, 2), PointerType.Mouse, KeyModifiers.None, t, 1); // not held: ignored
 
         Assert.Equal(
             ["Enter None", "Down Primary", "Move Primary", "Move Primary", "Down Primary, Secondary", "Up Secondary", "Up None", "Leave None"],
@@ -185,18 +185,20 @@ public unsafe partial class InputTests
         var pointer = new PointerTracker(handler);
         var t = TimeSpan.Zero;
         pointer.Entered(new Point(1, 1), KeyModifiers.None, t);
-        pointer.Pressed(PointerButtons.Primary, new Point(1, 1), PointerType.Pen, KeyModifiers.None, 0.8f, t);
+        pointer.Pressed(PointerButtons.Primary, new Point(1, 1), PointerType.Pen, KeyModifiers.None, 0.8f, t, 1);
         pointer.Exited(new Point(-1, 1), KeyModifiers.None, t);
         pointer.Entered(new Point(1, 1), KeyModifiers.None, t);
-        pointer.Released(PointerButtons.Primary, new Point(1, 1), PointerType.Pen, KeyModifiers.None, t);
+        pointer.Released(PointerButtons.Primary, new Point(1, 1), PointerType.Pen, KeyModifiers.None, t, 1);
         Assert.True(pointer.IsHovering);
-        pointer.Pressed(PointerButtons.Middle, new Point(3, 3), PointerType.Mouse, KeyModifiers.Alt, 1, t);
+        pointer.Pressed(PointerButtons.Middle, new Point(3, 3), PointerType.Mouse, KeyModifiers.Alt, 1, t, 2);
         pointer.Exited(new Point(-1, 1), KeyModifiers.None, t);
         pointer.Cancel(t);
 
         Assert.Equal(["Enter", "Down", "Up", "Down", "Cancel", "Leave"], handler.Pointers.Select(p => p.Kind.ToString()));
         Assert.Equal((PointerType.Pen, EventTranslation.PenPointerId, 0.8f), (handler.Pointers[1].Type, handler.Pointers[1].PointerId, handler.Pointers[1].Pressure));
         Assert.Equal(new Point(3, 3), handler.Pointers[^1].Position);
+        // Presses carry AppKit's count of presses in a row; other events none.
+        Assert.Equal([0, 1, 1, 2, 0, 0], handler.Pointers.Select(p => p.ClickCount));
         Assert.Equal(PointerButtons.None, pointer.Buttons);
     }
 

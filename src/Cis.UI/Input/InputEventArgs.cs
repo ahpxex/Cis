@@ -42,6 +42,9 @@ public sealed class PointerEventArgs : RoutedEventArgs
 
     public TimeSpan Timestamp => Event.Timestamp;
 
+    /// <summary>For a press or release, which press in a row it is: 2 for a double click, 3 for a triple click (see <see cref="PointerEvent.ClickCount"/>).</summary>
+    public int ClickCount => Event.ClickCount;
+
     /// <summary>Where the pointer is in <paramref name="element"/>'s coordinates, as it was last arranged.</summary>
     public Point GetPosition(Element element)
     {

@@ -193,9 +193,18 @@ public sealed class HeadlessView : IPlatformView
     }
 
     /// <summary>Delivers a pointer event, as if the user moved, pressed or released a pointer over the view.</summary>
+    /// <summary>
+    /// Delivers a pointer event. Its <see cref="PointerEvent.ClickCount"/> is the caller's to give, as a platform counts
+    /// presses: at least 1 for a press or release, 0 for anything else.
+    /// </summary>
     public void SendPointer(in PointerEvent e)
     {
         ThrowIfClosed();
+        var press = e.Kind is PointerEventKind.Down or PointerEventKind.Up;
+        if (press ? e.ClickCount < 1 : e.ClickCount != 0)
+        {
+            throw new ArgumentException($"A {e.Kind} event has a click count of {(press ? "at least 1" : "0")}, not {e.ClickCount}.", nameof(e));
+        }
         _handler.OnPointer(e);
     }
 

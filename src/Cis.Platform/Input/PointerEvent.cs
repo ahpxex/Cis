@@ -72,6 +72,11 @@ public enum KeyModifiers : byte
 /// <param name="ChangedButton">The button pressed or released by a Down or Up event; <see cref="PointerButtons.None"/> otherwise.</param>
 /// <param name="Pressure">Normalized pressure in [0, 1]; devices without pressure report 0.5 while pressed and 0 otherwise.</param>
 /// <param name="Timestamp">Time of the event on a monotonic clock shared by all events of a view.</param>
+/// <param name="ClickCount">
+/// For <see cref="PointerEventKind.Down"/> and <see cref="PointerEventKind.Up"/>, which press in a row this is, by the
+/// platform's double-click time and distance: 1 for a single press, 2 for the second press of a double click, 3 for a
+/// triple click, and on (the count keeps rising while presses keep coming). 0 for other events.
+/// </param>
 public readonly record struct PointerEvent(
     PointerEventKind Kind,
     PointerType Type,
@@ -81,4 +86,5 @@ public readonly record struct PointerEvent(
     PointerButtons ChangedButton,
     KeyModifiers Modifiers,
     float Pressure,
-    TimeSpan Timestamp);
+    TimeSpan Timestamp,
+    int ClickCount);

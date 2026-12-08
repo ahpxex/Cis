@@ -362,8 +362,10 @@ internal sealed class MacView : IPlatformView
         var modifiers = EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags")));
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
         var timestamp = EventTranslation.Timestamp(e);
-        if (down) _pointer.Pressed(button, position, type, modifiers, Msg.SendFloat(e, Sel.Get("pressure")), timestamp);
-        else _pointer.Released(button, position, type, modifiers, timestamp);
+        // AppKit counts presses in a row by the user's double-click settings.
+        var clickCount = (int)Msg.Send(e, Sel.Get("clickCount"));
+        if (down) _pointer.Pressed(button, position, type, modifiers, Msg.SendFloat(e, Sel.Get("pressure")), timestamp, clickCount);
+        else _pointer.Released(button, position, type, modifiers, timestamp, clickCount);
     }
 
     internal void OnMouseMoved(nint e)

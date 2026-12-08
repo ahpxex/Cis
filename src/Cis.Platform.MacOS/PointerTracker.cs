@@ -42,19 +42,20 @@ internal sealed class PointerTracker(IViewHandler handler)
         Send(PointerEventKind.Move, type, position, PointerButtons.None, modifiers, Pressure(type, pressure), timestamp);
     }
 
-    public void Pressed(PointerButtons button, Point position, PointerType type, KeyModifiers modifiers, float pressure, TimeSpan timestamp)
+    public void Pressed(PointerButtons button, Point position, PointerType type, KeyModifiers modifiers, float pressure, TimeSpan timestamp,
+        int clickCount)
     {
         if (button == PointerButtons.None || (_buttons & button) != 0) return;
         if (!_hovering) Send(PointerEventKind.Enter, type, position, PointerButtons.None, modifiers, 0, timestamp);
         _buttons |= button;
-        Send(PointerEventKind.Down, type, position, button, modifiers, Pressure(type, pressure), timestamp);
+        Send(PointerEventKind.Down, type, position, button, modifiers, Pressure(type, pressure), timestamp, Math.Max(clickCount, 1));
     }
 
-    public void Released(PointerButtons button, Point position, PointerType type, KeyModifiers modifiers, TimeSpan timestamp)
+    public void Released(PointerButtons button, Point position, PointerType type, KeyModifiers modifiers, TimeSpan timestamp, int clickCount)
     {
         if ((_buttons & button) == 0) return;
         _buttons &= ~button;
-        Send(PointerEventKind.Up, type, position, button, modifiers, 0, timestamp);
+        Send(PointerEventKind.Up, type, position, button, modifiers, 0, timestamp, Math.Max(clickCount, 1));
         if (_buttons == PointerButtons.None && _leavePending)
         {
             _leavePending = false;
@@ -83,14 +84,14 @@ internal sealed class PointerTracker(IViewHandler handler)
         type == PointerType.Pen ? Math.Clamp(pressure, 0, 1) : _buttons != PointerButtons.None ? 0.5f : 0;
 
     private void Send(PointerEventKind kind, PointerType type, Point position, PointerButtons changed, KeyModifiers modifiers,
-        float pressure, TimeSpan timestamp)
+        float pressure, TimeSpan timestamp, int clickCount = 0)
     {
         if (kind == PointerEventKind.Enter) _hovering = true;
         else if (kind == PointerEventKind.Leave) _hovering = false;
         _type = type;
         _position = position;
         var id = type == PointerType.Pen ? EventTranslation.PenPointerId : EventTranslation.MousePointerId;
-        var e = new PointerEvent(kind, type, id, position, _buttons, changed, modifiers, pressure, timestamp);
+        var e = new PointerEvent(kind, type, id, position, _buttons, changed, modifiers, pressure, timestamp, clickCount);
         handler.OnPointer(e);
     }
 }

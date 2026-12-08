@@ -174,7 +174,7 @@ public partial class Window
     {
         var args = _dispatchDepth == 0 ? _pointerArgs : new PointerEventArgs();
         args.Window = this;
-        args.Event = last with { Kind = PointerEventKind.Cancel, Buttons = PointerButtons.None, ChangedButton = PointerButtons.None };
+        args.Event = last with { Kind = PointerEventKind.Cancel, Buttons = PointerButtons.None, ChangedButton = PointerButtons.None, ClickCount = 0 };
         args.Source = element;
         args.Handled = false;
         _dispatchDepth++;

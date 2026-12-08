@@ -236,12 +236,15 @@ public class HeadlessTests
         var (_, view, handler) = Open();
         PointerEvent Event(PointerEventKind kind, float x) =>
             new(kind, PointerType.Mouse, 1, new Point(x, 5), kind == PointerEventKind.Down ? PointerButtons.Primary : PointerButtons.None,
-                PointerButtons.Primary, KeyModifiers.None, 0.5f, TimeSpan.Zero);
+                PointerButtons.Primary, KeyModifiers.None, 0.5f, TimeSpan.Zero, kind == PointerEventKind.Move ? 0 : 1);
         view.SendPointer(Event(PointerEventKind.Down, 1));
         view.SendPointer(Event(PointerEventKind.Move, 4));
         view.SendPointer(Event(PointerEventKind.Up, 4));
         Assert.Equal([PointerEventKind.Down, PointerEventKind.Move, PointerEventKind.Up], handler.Pointers.Select(p => p.Kind));
         Assert.Equal(new Point(4, 5), handler.Pointers[^1].Position);
+        // A press needs a click count, and a move has none.
+        Assert.Throws<ArgumentException>(() => view.SendPointer(Event(PointerEventKind.Down, 1) with { ClickCount = 0 }));
+        Assert.Throws<ArgumentException>(() => view.SendPointer(Event(PointerEventKind.Move, 1) with { ClickCount = 2 }));
     }
 
     [Fact]
