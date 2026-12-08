@@ -1,6 +1,6 @@
 namespace Cis.UI.Tests;
 
-/// <summary>A window's life: shown and hidden, asked to close, closed.</summary>
+/// <summary>A window's life: shown and hidden, asked to close, closed; and the frames it asks for.</summary>
 public class WindowTests
 {
     [Fact]
@@ -43,5 +43,50 @@ public class WindowTests
         Assert.True(box.IsDisposed);
         Assert.Null(ui.Window.Content);
         Assert.Equal(1, closed);
+    }
+
+    [Fact]
+    public void What_changes_from_Rendering_is_drawn_in_that_frame_and_only_asking_brings_another()
+    {
+        var box = new TestBox(10, 10, Colors.Red);
+        using var ui = new UIHarness(box);
+        ui.Frames();
+        var keepGoing = false;
+        ui.Window.Rendering += _ =>
+        {
+            box.Fill = box.Fill == Colors.Red ? Colors.Blue : Colors.Red;
+            box.ContentSize = new Size(box.ContentSize.Width + 1, 10);
+            if (keepGoing) ui.Window.RequestFrame();
+        };
+        ui.Window.RequestFrame();
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal((11f, Colors.Blue), (box.DesiredSize.Width, box.Fill));
+
+        keepGoing = true;
+        ui.Window.RequestFrame();
+        Assert.Equal(1, ui.Platform.RenderFrames());
+        Assert.Equal(1, ui.Platform.RenderFrames());
+        Assert.Equal(13f, box.DesiredSize.Width);
+    }
+
+    [Fact]
+    public void After_layout_handlers_see_where_elements_ended_up_and_what_they_change_is_laid_out_in_the_same_frame()
+    {
+        var box = new TestBox(10, 10, Colors.Red);
+        var scroll = new ScrollView { Content = box };
+        using var ui = new UIHarness(scroll, new Size(100, 100));
+        ui.Frames();
+        var seen = new List<float>();
+        ui.Window.LayoutUpdated += () =>
+        {
+            seen.Add(box.Bounds.Height);
+            // Scroll to the bottom of the box once it is tall enough, which lays out again.
+            if (box.Bounds.Height > 100) scroll.ScrollIntoView(new Rect(0, box.Bounds.Height - 1, 1, 1));
+        };
+        box.ContentSize = new Size(10, 300);
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal(200, scroll.Offset.Y);
+        // Raised again after its own change, which it left alone then.
+        Assert.Equal([300f, 300f], seen);
     }
 }

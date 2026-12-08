@@ -150,6 +150,13 @@ public partial class Window : IViewHandler
     /// </summary>
     public event Action<FrameTiming>? Rendering;
 
+    /// <summary>
+    /// Raised in every frame once layout is done, before drawing: for what needs to know where elements ended up (a
+    /// text box scrolling its caret into view). What a handler changes is laid out in the same frame, and the event
+    /// is raised again after it, so handlers must leave alone what is already as they want it.
+    /// </summary>
+    public event Action? LayoutUpdated;
+
     /// <summary>Raised when the view is gone: the window closed (its content was disposed).</summary>
     public event Action? Closed;
 
@@ -187,23 +194,35 @@ public partial class Window : IViewHandler
     public void Close() => _view?.Dispose();
 
     /// <summary>
-    /// Asks for a frame. Invalidating an element does this; call it directly to keep an animation going from
-    /// <see cref="Rendering"/>. Requests coalesce.
+    /// Asks for a frame: the next one, or while one is being produced, another after it (call it from
+    /// <see cref="Rendering"/> to keep an animation going). Invalidating an element asks for what it needs on its own.
+    /// Requests coalesce.
     /// </summary>
     public void RequestFrame()
     {
+        if (_phase != FramePhase.None)
+        {
+            _nextFrameRequested = true;
+            return;
+        }
+        if (_frameRequested || _view is null) return;
+        _frameRequested = true;
+        _view.RequestFrame();
+    }
+
+    /// <summary>
+    /// An element must be laid out or drawn again: in the frame being produced if it hasn't got that far (an element
+    /// changed from <see cref="Rendering"/>, or by layout), else in the next one.
+    /// </summary>
+    internal void OnElementInvalidated()
+    {
         switch (_phase)
         {
-            case FramePhase.None:
-                if (_frameRequested || _view is null) return;
-                _frameRequested = true;
-                _view.RequestFrame();
-                return;
+            case FramePhase.Rendering:
             case FramePhase.Layout:
-                // The frame lays out until nothing is left to do.
                 return;
             default:
-                _nextFrameRequested = true;
+                RequestFrame();
                 return;
         }
     }
@@ -278,6 +297,13 @@ public partial class Window : IViewHandler
             }
             _phase = FramePhase.Layout;
             UpdateLayout();
+            // What needs the new layout may scroll (to show a caret), which lays out again; it sees that layout too.
+            for (var pass = 0; LayoutUpdated is not null && pass < MaxLayoutPasses; pass++)
+            {
+                Reactive.Reactive.Batch(this, static window => window.LayoutUpdated?.Invoke());
+                if (_content is not { IsLayoutDirty: true }) break;
+                UpdateLayout();
+            }
             if (_elementsMoved)
             {
                 // Layout or scrolling moved elements under pointers that stayed still: they hover over what is there
