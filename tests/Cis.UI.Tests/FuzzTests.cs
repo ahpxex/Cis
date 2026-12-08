@@ -337,12 +337,34 @@ internal sealed class UIFuzzer : IDisposable
         Log($"{_step}: click handler on {Name(button)}");
         switch (_random.Next(10))
         {
-            case 0: Dispose(button); break;
-            case 1: if (button.Parent is { } parent && Owns(parent)) Dispose(parent); break;
-            case 2: SwapContent(); break;
-            case 3: if (_random.Next(4) == 0) Window.Close(); break;
-            case 4: Add(); break;
-            default: _count.Value++; break;
+            case 0:
+                Note("dispose the button");
+                Dispose(button);
+                break;
+            case 1:
+                if (button.Parent is { } parent && Owns(parent))
+                {
+                    Note($"dispose its parent {Name(parent)}");
+                    Dispose(parent);
+                }
+                break;
+            case 2:
+                SwapContent();
+                break;
+            case 3:
+                if (_random.Next(4) == 0)
+                {
+                    Note("close the window");
+                    Window.Close();
+                }
+                break;
+            case 4:
+                Add();
+                break;
+            default:
+                _count.Value++;
+                Note($"count = {_count.Value}");
+                break;
         }
     }
 
