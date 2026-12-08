@@ -29,9 +29,10 @@ namespace Cis.Generators;
 /// with something Cis doesn't have (other shapers, cluster levels, synthetic bold and slant, faces of collections past
 /// the first, vertical text, and the Zawgyi encoding, which HarfBuzz shapes as a script of its own, Qaag, that Cis's
 /// scripts, taken from the text, never are) are left out, and so are texts hb-shape can't take from a text file (line
-/// and paragraph separators). Tests of system fonts are left out, as run-tests.py skips them, when the font isn't
-/// installed or is another version than the SHA-1 after the path's @ names (most of macos.tests is for fonts of older
-/// macOS releases). The summary says how many were left out and why.
+/// and paragraph separators), and tests of fonts without a table Cis requires (see <c>MissingTable</c>). Tests of
+/// system fonts are left out, as run-tests.py skips them, when the font isn't installed or is another version than
+/// the SHA-1 after the path's @ names (most of macos.tests is for fonts of older macOS releases). The summary says how
+/// many were left out and why.
 /// </para>
 /// </remarks>
 internal static class InhouseCases
@@ -115,6 +116,11 @@ internal static class InhouseCases
                 if (font is null)
                 {
                     LeaveOut(missing!);
+                    continue;
+                }
+                if (MissingTable(font) is { } table)
+                {
+                    LeaveOut($"font without {table}, which Cis rejects");
                     continue;
                 }
                 var values = OptionsOf(parts[1].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -251,6 +257,25 @@ internal static class InhouseCases
         if (at >= 0 && Convert.ToHexStringLower(SHA1.HashData(File.ReadAllBytes(system))) != font[(at + 1)..])
             return (null, "other version of a system font");
         return (system, null);
+    }
+
+    /// <summary>The tables Cis.Text's <c>FontFace</c> requires of every face (loca too when the face has glyf).</summary>
+    private static readonly string[] s_requiredTables = ["head", "maxp", "hhea", "hmtx", "cmap"];
+
+    /// <summary>
+    /// The first table the font's first face lacks of those Cis requires, which the OpenType specification requires
+    /// too, or null. HarfBuzz shapes such a face anyway, making up what is missing (half an em for each advance without
+    /// hmtx); Cis rejects it, so that every face it loads can also be measured and drawn.
+    /// </summary>
+    private static string? MissingTable(string path)
+    {
+        var data = File.ReadAllBytes(path);
+        static uint U32(byte[] d, int at) => (uint)((d[at] << 24) | (d[at + 1] << 16) | (d[at + 2] << 8) | d[at + 3]);
+        static int U16(byte[] d, int at) => (d[at] << 8) | d[at + 1];
+        var offset = U32(data, 0) == 0x74746366 ? (int)U32(data, 12) : 0; // 'ttcf': the first face's directory
+        var tags = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < U16(data, offset + 4); i++) tags.Add(Encoding.ASCII.GetString(data, offset + 12 + (16 * i), 4));
+        return s_requiredTables.FirstOrDefault(t => !tags.Contains(t)) ?? (tags.Contains("glyf") && !tags.Contains("loca") ? "loca" : null);
     }
 
     /// <summary>The code points of a comma-separated list such as <c>U+0915,U+094D</c>.</summary>
