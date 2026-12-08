@@ -23,9 +23,9 @@ test alike, to reach the fallbacks for fonts without them (positioning marks and
 without GDEF). `ptem` is the size in points the text is set at (hb-shape's `--font-ptem`), which Apple's trak table
 depends on. The file is gzipped deterministically.
 
-Before writing, it builds the synthetic fonts and those of aat_fonts.py and variation_fonts.py, and checks that each Apple table test group
-shapes differently without each table its `changes` names exactly when it says the table changes the result (so a
-table HarfBuzz rejects or ignores can't pass for one it applies).
+Before writing, it builds the synthetic fonts and those of aat_fonts.py, variation_fonts.py and indic_fonts.py, and
+checks that each Apple table test group shapes differently without each table its `changes` names exactly when it
+says the table changes the result (so a table HarfBuzz rejects or ignores can't pass for one it applies).
 
 A second argument writes the data for other fonts instead: a JSON file listing case groups in the form of
 LOCAL_EXAMPLE below. That is how fonts that can't be committed (the system's) are checked locally; see
@@ -485,6 +485,11 @@ def _cases():
     cases.append(dict(font=DEVANAGARI_OLD, script="Deva", texts=DEVANAGARI_TEXT))
     cases.append(dict(font=MALAYALAM_OLD, script="Mlym", texts=MALAYALAM_TEXT))
     cases.append(dict(font=KANNADA_OLD, script="Knda", texts=KANNADA_TEXT))
+    # The steps of the Indic shaper that real fonts leave alone (indic_fonts.py), in each script with each set of tags.
+    import indic_fonts
+    for font in (indic_fonts.NEW, indic_fonts.OLD):
+        for script in indic_fonts.SCRIPTS:
+            cases.append(dict(font=font, script=script, texts=indic_fonts.texts(script)))
     # The Khmer shaper's normalization doesn't compose marks: Bengali's split matra stays split.
     cases.append(dict(font=BENGALI, script="Khmr", texts=["\u0995\u09C7\u09BE \u0995\u09CB \u09C7\u09BE"]))
     cases.extend(_kern_cases())
@@ -961,16 +966,18 @@ def build_synthetic_fonts():
     """Compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into SYNTHETIC; and
     synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into SYNTHETIC_ARABIC, and
     synthetic-myanmar.fea likewise onto MYANMAR into SYNTHETIC_MYANMAR; and makes THAI_PUA and the fonts of OLD_INDIC.
-    Then builds the fonts of aat_fonts.py and variation_fonts.py."""
+    Then builds the fonts of aat_fonts.py, variation_fonts.py and indic_fonts.py."""
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
 
     sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     import aat_fonts
+    import indic_fonts
     import variation_fonts
     aat_fonts.build(FONTS)
     variation_fonts.build(FONTS)
+    indic_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
                                         ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC),
