@@ -126,14 +126,14 @@ public class LoadingTests
                 AssertSameTables(expected, read);
 
                 // At least the face's own tables and directory; at most those and, for finding it, every face's directory,
-                // names and instances (with the headers read before the records): never another face's other tables.
+                // names and instances: never another face's other tables.
                 var header = 12 + (4 * 3);
-                long own = header, most = header + 12;
+                long own = header, most = header;
                 for (var face = 0; face < 3; face++)
                 {
                     var directory = FontFace.ReadTableDirectory(new MemoryFontData(whole), FaceOffset(whole, face));
                     var records = 12 + (16L * directory.Count);
-                    most += 12 + records;
+                    most += records;
                     if (face == read.Index) own += records;
                     foreach (var (tag, (_, length)) in directory)
                     {
@@ -163,9 +163,10 @@ public class LoadingTests
             var once = file.BytesRead;
             var second = FontFile.LoadFace(file, 1);
             Assert.Equal(1, second.Index);
-            // The second face reads only its own directory: the header, then the records.
+            // The second face reads only its own directory, and everything read adds up to no more than the file.
             var directoryLength = 12 + (16 * BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4)));
-            Assert.Equal(once + 12 + directoryLength, file.BytesRead);
+            Assert.Equal(once + directoryLength, file.BytesRead);
+            Assert.True(file.BytesRead <= file.Length);
             foreach (var tag in first.TableTags)
             {
                 Assert.True(first.Table(Tags.ToString(tag)).Span == second.Table(Tags.ToString(tag)).Span, $"The {Tags.ToString(tag)} table was read twice.");
@@ -199,6 +200,37 @@ public class LoadingTests
         }
         var missing = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-missing-{Guid.NewGuid():N}.ttf");
         Assert.Throws<FileNotFoundException>(() => FontFile.LoadFace(missing, "Any"));
+    }
+
+    [Fact]
+    public void Overlapping_tables_read_no_more_than_twice_the_file()
+    {
+        // A directory of many tables, each running from just past it to the end of the file: read range by range,
+        // they would come to hundreds of times the file.
+        const int Count = 400;
+        const int Directory = 12 + (16 * Count);
+        var data = new byte[Directory + 20_000];
+        BinaryPrimitives.WriteUInt32BigEndian(data, 0x00010000);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(4), Count);
+        for (var i = 0; i < Count; i++)
+        {
+            var record = data.AsSpan(12 + (16 * i));
+            BinaryPrimitives.WriteUInt32BigEndian(record, 0x54000000 + (uint)i);
+            BinaryPrimitives.WriteUInt32BigEndian(record[8..], (uint)(Directory + i));
+            BinaryPrimitives.WriteUInt32BigEndian(record[12..], (uint)(data.Length - Directory - i));
+        }
+        var path = TempCopy(data);
+        try
+        {
+            AssertSameOutcome(data, path, "Any", null);
+            var file = new FileFontData(path);
+            Assert.Throws<InvalidFontException>(() => FontFile.LoadFace(file, 0));
+            Assert.InRange(file.BytesRead, data.Length, 2L * data.Length);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>

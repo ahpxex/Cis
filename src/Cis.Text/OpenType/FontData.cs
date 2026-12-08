@@ -47,6 +47,13 @@ internal sealed class MemoryFontData(ReadOnlyMemory<byte> memory) : FontData
 /// changes on disk between reads may give data that fails to load as malformed, as a file that changed between two
 /// whole reads would; every read is still bounds-checked, so a face never reads outside what was read for it.
 /// </para>
+/// <para>
+/// Ranges are read as the file's directories declare them. A valid file's never overlap (headers, directories and
+/// tables each have their own bytes, and tables faces share are read once), so they add up to no more than the file;
+/// a malformed or hostile file can declare many large ones that overlap, which read separately would come to many
+/// times the file. So once the ranges read would come to more than the file, it is read whole, once, and every later
+/// range is a slice of it: what is read from a file never exceeds twice its length.
+/// </para>
 /// <para>Safe to use from several threads.</para>
 /// </remarks>
 internal sealed class FileFontData : FontData
@@ -56,6 +63,7 @@ internal sealed class FileFontData : FontData
     private readonly Lock _lock = new();
     private readonly Dictionary<(long Offset, long Length), ReadOnlyMemory<byte>> _ranges = new();
     private long _bytesRead;
+    private ReadOnlyMemory<byte>? _whole;
 
     /// <exception cref="IOException">The file can't be read, or is too long to hold a font this library reads.</exception>
     /// <exception cref="UnauthorizedAccessException">The file may not be read.</exception>
@@ -71,7 +79,7 @@ internal sealed class FileFontData : FontData
 
     public override long Length => _length;
 
-    /// <summary>The bytes read from the file so far, each range counted once.</summary>
+    /// <summary>The bytes read from the file so far, each range counted once, and the whole file once if it was read.</summary>
     public long BytesRead
     {
         get
@@ -86,12 +94,21 @@ internal sealed class FileFontData : FontData
         if (length == 0) return default;
         lock (_lock)
         {
-            if (!_ranges.TryGetValue((offset, length), out var bytes))
+            if (_ranges.TryGetValue((offset, length), out var bytes)) return new FontBytes(bytes);
+            if (_whole is null && _bytesRead + length > _length)
             {
-                bytes = ReadFile(offset, (int)length);
-                _ranges.Add((offset, length), bytes);
-                _bytesRead += length;
+                _whole = ReadFile(0, (int)_length);
+                _bytesRead += _length;
             }
+            if (_whole is { } whole)
+            {
+                // Cut short if the file shrank before it was read whole.
+                var start = (int)Math.Min(offset, whole.Length);
+                return new FontBytes(whole.Slice(start, (int)Math.Min(length, whole.Length - start)));
+            }
+            bytes = ReadFile(offset, (int)length);
+            _ranges.Add((offset, length), bytes);
+            _bytesRead += length;
             return new FontBytes(bytes);
         }
     }

@@ -292,12 +292,13 @@ public sealed class FontFace
             InvalidFontException.Throw($"The data is not an OpenType font (version 0x{version:X8}).");
         }
         var count = header.U16(4);
-        var records = file.Read(offset, 12 + (16L * count));
-        records.CheckArray(12, count, 16, "table directory");
+        // Read after the header, not with it: a valid file's ranges never overlap, which FileFontData counts on.
+        var records = file.Read(offset + 12, 16L * count);
+        records.CheckArray(0, count, 16, "table directory");
         var tables = new Dictionary<uint, (long, long)>(count);
         for (var i = 0; i < count; i++)
         {
-            var record = 12 + (16L * i);
+            var record = 16L * i;
             var tag = records.U32(record);
             var start = records.U32(record + 8);
             var length = records.U32(record + 12);

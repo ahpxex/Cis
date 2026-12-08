@@ -153,10 +153,11 @@ public sealed class FontFile
         if (header.U32(0) != CollectionTag) return [0];
         var count = header.U32(8);
         if (count == 0 || count > MaxFaces) InvalidFontException.Throw($"The collection declares {count} faces.");
-        var bytes = file.Read(0, 12 + (4L * count));
-        bytes.CheckArray(12, count, 4, "collection's face list");
+        // Read after the header, not with it: a valid file's ranges never overlap, which FileFontData counts on.
+        var list = file.Read(12, 4L * count);
+        list.CheckArray(0, count, 4, "collection's face list");
         var offsets = new long[count];
-        for (var i = 0; i < offsets.Length; i++) offsets[i] = bytes.U32(12 + (4L * i));
+        for (var i = 0; i < offsets.Length; i++) offsets[i] = list.U32(4L * i);
         return offsets;
     }
 }
