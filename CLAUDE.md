@@ -24,7 +24,7 @@ dotnet test tests/Cis.Core.Tests
 dotnet format Cis.slnx --severity warn                      # 自动修复代码风格
 dotnet format Cis.slnx --verify-no-changes --severity warn  # 只检查不修改，CI 跑的就是这条
 CIS_UPDATE_SNAPSHOTS=1 dotnet test tests/Cis.Rendering.Software.Tests  # 接受新的快照基准图
-dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke  # 开窗渲染 120 帧（中途改两次窗口大小）后退出，0 为通过
+dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke  # 开窗渲染 120 帧（每帧滚动一万项列表，中途改两次窗口大小）后退出，0 为通过
 CIS_RENDERER=software dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll  # 强制用 CPU 渲染器画窗口
 dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.WindowTests.dll  # 单独跑 macOS 窗口端到端测试，0 为通过
 ```
@@ -34,6 +34,8 @@ dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.Win
 测试进程的主线程不跑事件循环，需要主线程的 AppKit 调用（建窗口、按键盘布局取字符）直接写进单元测试会死锁。这类检查写在 `tests/Cis.Platform.MacOS.WindowTests`：它是独立的程序，在自己的主线程上运行 `MacPlatform`，通过 `-[NSWindow sendEvent:]` 送入合成的 AppKit 事件，全部通过时以 0 退出。`Cis.Platform.MacOS.Tests` 里的 `WindowTests` 会启动它，所以 `dotnet test` 会开一个真实窗口，CI 的测试步骤也是。
 
 各渲染器共用的参考场景和基准图在 `tests/Cis.Testing`（`ReferenceScenes`、`Snapshots/`），基准图由 CPU 参考渲染器写出；Metal 测试按每个场景测得的误差（平坦区域和边缘分开）与同一批基准图比较，永远不改写它们。其余测试自己的快照放在测试源文件旁的 `Snapshots/` 目录。不匹配时会写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张打开查看，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。
+
+控件测试用 `tests/Cis.UI.Tests` 的 `UIHarness`：它在 Headless 后端上开窗，默认每帧都把只重绘 damage 的结果与整帧重绘比较，并检查渲染线程可能还在读的 Scene 没被改动。计时的测试放进 `Timed` 测试集合，它不和其他测试并行。
 
 检查稳定状态下不分配的测试用 `Cis.Testing` 的 `Allocations.Measure`，不要直接读 `GC.GetAllocatedBytesForCurrentThread`：其他线程在分配时，运行时偶尔会给当前线程多记几 KB，它取几次测量中最少的一次（原因写在它的文档注释里）。
 
@@ -145,18 +147,18 @@ tests/*             各库对应的测试项目
 已完成并有测试覆盖：
 
 - **Cis.Core**：几何类型、Color、reactive 系统、Dispatcher。
-- **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、Outlines、CoverageRasterizer 与流式的 RasterizerSink、MaskAtlas（单字节遮罩或 RGBA）/MaskCache、LruCache；彩色字形的绘制接口（`IColorGlyphSink`）与 CPU 合成器 `ColorGlyphRasterizer`（COLR 在线性光下混合），渲染器共用的彩色字形缓存 `ColorGlyphCache`；PNG 解码（有尺寸和内存上限）。
+- **Cis.Graphics**：DrawingContext、保留的 DisplayList 与每帧复用的 Scene、组透明度、`IRenderer` 契约、Path、Flattener、Stroker、Outlines、CoverageRasterizer 与流式的 RasterizerSink、MaskAtlas（单字节遮罩或 RGBA）/MaskCache、LruCache、`Recycler`（Scene 被渲染线程用完后复用显示列表和 `GlyphRun`）；彩色字形的绘制接口（`IColorGlyphSink`）与 CPU 合成器 `ColorGlyphRasterizer`（COLR 在线性光下混合），渲染器共用的彩色字形缓存 `ColorGlyphCache`；PNG 解码（有尺寸和内存上限）。
 - **Cis.Platform**：平台接口（`IApplication`、`IPlatform`、`IPlatformView`、`IViewHandler`、`IClipboard`、`ISystemFonts`，指针、滚动、手势、键盘事件，焦点与可见性，帧统计），契约由 Headless 后端的测试验证。系统字体只报告文件路径、PostScript 名、家族名、命名实例的轴值，以及文件能否映射；字形、度量和样式都由 Text 从文件里读。
 - **Cis.Interop.ObjC**：msgSend 各类原型、运行时建类、NSString、CFRunLoop source、block，CoreFoundation 的字符串、数字、容器和 URL，CoreText 的字体描述符。
 - **Cis.Text**：纯 C# 读 OpenType 与字体集合：cmap（含变体序列）、名称、度量（缺的由轮廓推出）、glyf/gvar、CFF/CFF2、fvar/avar/HVAR/MVAR 与命名实例、COLR v0/v1 与 CPAL、sbix；`Typeface` 实现 `IGlyphTypeface`，可跨线程共用。按系统给的名字只加载文件里的一个面（集合里坏掉的面不连累其他面），只读系统卷上的文件用内存映射。轮廓和度量与 fontTools 生成的参考数据比对，COLR 与浏览器、sbix 与 CoreText 的画面比对；合成字体覆盖测试字体用不到的表；变异和截断的字体做模糊测试，只会抛 `InvalidFontException`，且有时间和分配上限；本机安装的全部字体都能读（只有嵌入位图的字体按设计拒绝）。Unicode 18 的字素切分、断行和双向算法通过官方一致性数据。整形从 HarfBuzz 移植（GSUB/GPOS/GDEF、`kern`、`kerx`、`morx`、`trak`，默认、阿拉伯文/叙利亚文、希伯来文、韩文整形器；其余复杂文字暂由占位整形器处理），与 hb-shape 生成的参考数据逐字形一致，`CIS_SHAPING_REFERENCE` 指向本机生成的参考文件可对照系统字体。`FontLibrary` 按 CSS 规则匹配字体面（`opsz` 随字号），字体来自可注入的 `IFontSource`（应用用 `SystemFontSource`），按字素簇沿回退链选面。`TextLayout` 做段落排版：分段、整形、断行、逐行双向排序、对齐、制表符，保留 cluster 映射和双向层级，断行时间与长度成正比，稳定状态下重新排版和绘制零分配。
 - **Cis.Rendering.Software**：实现全部 `SceneOp`，每类操作都有快照测试；只重绘 damage 与整帧重绘逐字节一致；稳定状态下每帧零分配。彩色字形（COLR、sbix）经 `ColorGlyphCache` 绘制，取画刷在原点处的颜色；旋转、斜切或超出 atlas 页面的字形分块直接光栅化。
 - **Cis.Rendering.Metal**：实现全部 `SceneOp`（实例化的统一着色器，图层按嵌套层级打包进共享页面），离屏渲染与读回，呈现到 `CAMetalLayer`（录制完才取 drawable；拿不到时这一帧照常画进帧纹理，由下一帧呈现；改变窗口大小时与 UI 线程的事务同步呈现），设备丢失后可重建，多个渲染线程共用设备；彩色字形用 RGBA atlas，与 CPU 渲染器共用同一缓存逻辑；参考快照在误差范围内通过，只重绘 damage 与整帧重绘逐字节一致，稳定状态下零托管分配、显存不增长，帧时间基线记录在 `FrameTests`。
-- **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程；已安装字体由选项给定。
+- **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程；已安装字体由选项给定；可选地逐帧检查 damage（与整帧重绘比较）和 Scene 寿命（渲染线程可能还在读的 Scene 没被改动）。
 - **Cis.Platform.MacOS**：NSApplication 事件循环兼作 UI 线程的 Dispatcher 循环（CFRunLoop source，common modes）；NSWindow + 宿主的 `CAMetalLayer`，由视图的 `CADisplayLink` 按显示器刷新出帧，空闲和被遮挡时暂停；每个窗口一个渲染线程（两个 Scene 交替，UI 线程最多领先一帧，设备丢失时重建，没有 Metal 时用 CPU 渲染器）；改变大小时同步出帧；鼠标、触控板滚动与手势、数位笔、键盘（物理键与逻辑键）、焦点、剪贴板、内存压力；通过 CoreText 列出系统字体（可在任意线程调用，按本地化家族名也能找到，用 `statvfs` 判断文件是否在只读的系统卷上，只有这些文件才内存映射）；异常不跨越原生边界，由 `Run` 重新抛出。纯逻辑（渲染线程交接、指针状态、键码表、事件转换）有单元测试；真实窗口里的键盘、鼠标、滚轮、live resize 和在事件处理中关闭窗口由 WindowTests 端到端覆盖，整个出帧流程由 Gallery 冒烟运行覆盖。
-- **Cis.Desktop / Gallery**：`DesktopApp.Run` 按操作系统选后端；Gallery 用 DrawingContext 直接画演示内容（含用系统字体排版的多文字段落），`--smoke` 用于本机验收和 CI。
+- **Cis.Desktop / Gallery**：`DesktopApp.Run` 按操作系统选后端；Gallery 用 Cis.UI 的控件搭建，演示每个控件、自绘元素和深浅主题，旁边是一万项的虚拟列表；`--smoke` 用于本机验收和 CI，期间滚动列表并检查只创建了可见的行。
 
-- **Cis.UI**：目前只有 `SystemFontSource`，把平台列出的已安装字体和回退列表接到 Text 的 `IFontSource`。
+- **Cis.UI**：`Application` 与 `Window`（承载控件树：布局、保留的绘制、damage、输入路由，可见性与关闭）；`Element` 由 signal 驱动失效，落在设备像素上，测量在大小不依赖子元素的元素处停止；`Box`、`StackPanel`、`Grid`；`Label`、`Button`、`ScrollView`、`VirtualList`；命中测试、指针捕获、焦点与 Tab 导航；主题（窗口或元素级）；流式修饰方法；每个窗口一个 `Recycler`，稳定状态下整帧零分配；`SystemFontSource` 把平台列出的已安装字体和回退列表接到 Text 的 `IFontSource`。
 
-尚未开始：UI 的控件树、布局、输入路由和控件（1.7）。
+尚未开始：文本编辑、IME 与无障碍（1.8）。
 
-路线图进度：1.1、1.2、1.3、1.5、1.6 已完成；1.4 已实现，本机验收通过，CI 上的冒烟运行和手动检查（拖动改变窗口大小不闪烁）待验证；下一步是 1.7。
+路线图进度：1.1、1.2、1.3、1.5、1.6、1.7 已完成；1.4 已实现，本机验收通过，CI 上的冒烟运行和手动检查（拖动改变窗口大小不闪烁）待验证；下一步是 1.8。
