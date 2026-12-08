@@ -899,10 +899,15 @@ public sealed partial class TextLayout
         if (!ReshapeEveryRun && rightToLeft == ((item.Level & 1) == 1) &&
             (run.Start == item.Start || IsSafe(run.Start)) && (run.End == item.End || IsSafe(run.End)))
         {
-            for (var g = item.GlyphStart; g < item.GlyphStart + item.GlyphCount; g++)
+            // The shaper's clusters are monotone, rising left to right and falling right to left, so the run's glyphs
+            // are one block of the item's: found by binary search, not by scanning the item, which a paragraph of one
+            // item and many lines would otherwise do once a line.
+            int lo = item.GlyphStart, hi = item.GlyphStart + item.GlyphCount;
+            var from = rightToLeft ? FirstShaped(lo, hi, run.End, true) : FirstShaped(lo, hi, run.Start, false);
+            var to = rightToLeft ? FirstShaped(from, hi, run.Start, true) : FirstShaped(from, hi, run.End, false);
+            for (var g = from; g < to; g++)
             {
                 ref readonly var glyph = ref _shapedGlyphs[g];
-                if (glyph.Cluster < run.Start || glyph.Cluster >= run.End) continue;
                 AddGlyph(glyph.Id, pen + glyph.X, glyph.Y, glyph.Advance, glyph.Cluster);
                 pen += glyph.Advance;
             }
@@ -921,6 +926,22 @@ public sealed partial class TextLayout
             pen += advance;
         }
         return pen;
+    }
+
+    /// <summary>
+    /// The first of the shaped glyphs <paramref name="lo"/> to <paramref name="hi"/> (in the shaper's order) whose
+    /// cluster has reached <paramref name="cluster"/>: is at or after it when clusters rise, before it when they fall.
+    /// </summary>
+    private int FirstShaped(int lo, int hi, int cluster, bool falling)
+    {
+        while (lo < hi)
+        {
+            var mid = (lo + hi) >>> 1;
+            var reached = falling ? _shapedGlyphs[mid].Cluster < cluster : _shapedGlyphs[mid].Cluster >= cluster;
+            if (reached) hi = mid;
+            else lo = mid + 1;
+        }
+        return lo;
     }
 
     private void AddGlyph(ushort id, float x, float y, float advance, int cluster)
