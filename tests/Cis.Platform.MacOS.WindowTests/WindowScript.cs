@@ -202,6 +202,24 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             Check(index == 1 && editable.LastPoint is { } p && Math.Abs(p.X - 10) < 0.01 && Math.Abs(p.Y - 20) < 0.01,
                 $"a point on the screen reaches the editable in the view's coordinates: {editable.LastPoint}");
 
+            // The app tells AppKit what it changed itself, each kind on its own and all at once: AppKit then reads the
+            // view again (since macOS 15.4, a moved selection makes it ask where the selected text is on the screen).
+            editable.Selection = new TextRange(1, 3);
+            foreach (var changes in (ReadOnlySpan<TextInputChanges>)[TextInputChanges.Selection, TextInputChanges.Text, TextInputChanges.Geometry,
+                TextInputChanges.CompositionEnded, TextInputChanges.Text | TextInputChanges.Selection | TextInputChanges.Geometry | TextInputChanges.CompositionEnded])
+            {
+                view.NotifyTextInputChanged(changes);
+            }
+            Check(true, "the app's own changes reach AppKit");
+            // What AppKit then reads: all of the selection, from where its first line starts (on the screen, y up, the
+            // top edges meet), and where the text can show.
+            var union = Msg.SendRect(content, Sel.Get("unionRectInVisibleSelectedRange"));
+            Check(union.Width == 60 && union.Height == 32 && union.X == rect.X && union.Y + union.Height == rect.Y + rect.Height,
+                $"the union of the selection on the screen: {union.X},{union.Y} {union.Width}x{union.Height}, first line at {rect.X},{rect.Y}");
+            var document = Msg.SendRect(content, Sel.Get("documentVisibleRect"));
+            Check(document.Width == 100 && document.Height == 50 && document.X == rect.X - 5 && document.Y + document.Height == rect.Y + rect.Height + 5,
+                $"where the text can show on the screen: {document.X},{document.Y} {document.Width}x{document.Height}");
+
             // A command outside a key applies at once.
             Msg.SendVoid(content, Sel.Get("doCommandBySelector:"), Sel.Get("moveWordLeft:"));
             Check(editable.Commands is [{ Kind: TextCommandKind.MoveWordLeft, Extend: false }], $"the command arrived: {string.Join(", ", editable.Commands)}");
@@ -268,6 +286,18 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         view.SetTextInput(null);
         Check(Msg.Send(content, Sel.Get("inputContext")) == 0, "ending text input takes the input context away");
+        using (AutoreleasePool.Push())
+        {
+            // Without an editable there is no selection, and the document is the view's visible part, as AppKit takes it
+            // from a view that doesn't answer.
+            var union = Msg.SendRect(content, Sel.Get("unionRectInVisibleSelectedRange"));
+            Check(union.Width == 0 && union.Height == 0, $"no selection without an editable: {union.Width}x{union.Height}");
+            var document = Msg.SendRect(content, Sel.Get("documentVisibleRect"));
+            var visible = Msg.SendRect(view.Window, Sel.Get("convertRectToScreen:"),
+                Msg.SendRect(content, Sel.Get("convertRect:toView:"), Msg.SendRect(content, Sel.Get("visibleRect")), 0));
+            Check(document.X == visible.X && document.Y == visible.Y && document.Width == visible.Width && document.Height == visible.Height,
+                $"without an editable the document is the view's visible part: {document.X},{document.Y} {document.Width}x{document.Height}");
+        }
         await Frames(1);
     }
 

@@ -349,6 +349,49 @@ public class TextBoxTests
     }
 
     [Fact]
+    public void The_union_of_a_selection_covers_every_line_and_the_bounds_only_the_first()
+    {
+        var (ui, box) = Open(new TextBox("alpha beta\ngamma") { IsMultiline = true });
+        using var opened = ui;
+        var input = ui.View.TextInput!;
+        var caret = TextRange.Caret(3);
+        Assert.Equal(input.GetBounds(caret), input.GetUnionBounds(caret));
+
+        ui.Press(Key.A, KeyModifiers.Control);
+        Assert.Equal(new TextRange(0, 16), box.Selection);
+        var first = input.GetBounds(box.Selection);
+        var union = input.GetUnionBounds(box.Selection);
+        Assert.True(union.Contains(first), $"{union} holds the first line's {first}");
+        Assert.Equal(first.Top, union.Top);
+        Assert.True(union.Height >= 2 * first.Height - 0.01f, $"{union} spans both lines of {first}");
+        // The second line's part is where the caret goes on it.
+        Assert.True(union.Contains(input.GetBounds(TextRange.Caret(13)).Center));
+    }
+
+    [Fact]
+    public void Text_shows_inside_the_border_and_within_a_scroll_view_that_clips_it()
+    {
+        var (ui, box) = Open(new TextBox("text"));
+        using (ui) Assert.Equal(box.BoundsInWindow.Deflate(new Thickness(1)), ui.View.TextInput!.VisibleBounds);
+
+        // A box taller than the scroll view around it shows only what the scroll view does, while a selection
+        // reaches past it.
+        var tall = new TextBox(string.Join('\n', Enumerable.Range(0, 20).Select(i => $"line {i}"))) { IsMultiline = true };
+        var scroll = new ScrollView { Content = tall };
+        using var scrolled = new UIHarness(scroll, new Size(200, 100));
+        scrolled.Frames();
+        Assert.True(tall.Focus());
+        scrolled.Frames();
+        var input = scrolled.View.TextInput!;
+        var visible = input.VisibleBounds;
+        Assert.True(tall.BoundsInWindow.Height > 100, $"the box is taller than the view: {tall.BoundsInWindow}");
+        Assert.False(visible.IsEmpty);
+        Assert.True(scroll.BoundsInWindow.Contains(visible), $"{visible} is within the scroll view's {scroll.BoundsInWindow}");
+        Assert.True(tall.BoundsInWindow.Deflate(new Thickness(1)).Contains(visible));
+        Assert.True(input.GetUnionBounds(new TextRange(0, tall.Text.Length)).Bottom > visible.Bottom);
+    }
+
+    [Fact]
     public void The_caret_blinks_with_a_frame_only_when_it_changes_and_activity_shows_it_again()
     {
         var (ui, box) = Open(new TextBox("text"));

@@ -48,6 +48,10 @@ public class TextInputTests
 
         public Rect GetBounds(TextRange range) => new(range.Start * 10, 0, range.Length * 10, 20);
 
+        public Rect GetUnionBounds(TextRange range) => GetBounds(range);
+
+        public Rect VisibleBounds => new(0, 0, 1000, 20);
+
         public int? GetOffsetAt(Point point) => Math.Clamp((int)MathF.Round(point.X / 10), 0, Length);
 
         private TextRange Replace(string text, TextRange? replace)

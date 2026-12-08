@@ -272,7 +272,7 @@ public partial class TextBox : Element
         KeepCaretInView(layout);
         var origin = Origin(layout);
         // Text scrolled past the edges is cut off inside the border.
-        using (context.PushClip(bounds.Deflate(new Thickness(1)), new CornerRadius(MathF.Max(0, radius.TopLeft - 1))))
+        using (context.PushClip(TextClip, new CornerRadius(MathF.Max(0, radius.TopLeft - 1))))
         {
             var selection = _buffer.Selection;
             var composition = _buffer.Composition;
@@ -386,6 +386,9 @@ public partial class TextBox : Element
         _styleFont = font;
         return new TextStyle(font, size, "");
     }
+
+    /// <summary>Where the text can show, in the box's coordinates: inside the border, which cuts off text scrolled past it.</summary>
+    private Rect TextClip => new Rect(0, 0, Bounds.Width, Bounds.Height).Deflate(new Thickness(1));
 
     /// <summary>
     /// Where the layout's origin is in the box: at the content's top left for multi-line text; for a single line,

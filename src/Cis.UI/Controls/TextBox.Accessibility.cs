@@ -33,7 +33,7 @@ public partial class TextBox
             return box._client.GetText(range);
         }
 
-        public Rect GetBounds(TextRange range) => box.BoundsInView(range);
+        public Rect GetBounds(TextRange range) => box.BoundsInView(range, whole: false);
 
         public int GetLineAt(int offset)
         {

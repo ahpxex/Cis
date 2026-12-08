@@ -503,6 +503,20 @@ public abstract partial class Element : Owner
         }
     }
 
+    /// <summary>
+    /// What of <paramref name="area"/> (in the window's coordinates) the element's ancestors leave visible: cut by
+    /// every ancestor that clips its children (<see cref="ClipToBounds"/>), as drawing does. The window's own edges
+    /// are left to the platform.
+    /// </summary>
+    internal Rect VisibleInWindow(Rect area)
+    {
+        for (var ancestor = Parent; ancestor is not null && !area.IsEmpty; ancestor = ancestor.Parent)
+        {
+            if (ancestor.ClipToBounds) area = area.Intersect(ancestor.BoundsInWindow);
+        }
+        return area;
+    }
+
     /// <summary>The area inside the border and padding, in the element's own coordinates: where content goes.</summary>
     public Rect ContentBounds
     {

@@ -49,6 +49,10 @@ public class TextInputRouterTests
 
         public Rect GetBounds(TextRange range) => default;
 
+        public Rect GetUnionBounds(TextRange range) => default;
+
+        public Rect VisibleBounds => default;
+
         public int? GetOffsetAt(Point point) => null;
     }
 

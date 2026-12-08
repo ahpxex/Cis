@@ -69,6 +69,10 @@ public class TextInputTests
 
         Rect ITextInputClient.GetBounds(TextRange range) => default;
 
+        Rect ITextInputClient.GetUnionBounds(TextRange range) => default;
+
+        Rect ITextInputClient.VisibleBounds => default;
+
         int? ITextInputClient.GetOffsetAt(Point point) => null;
 
         protected override Size MeasureOverride(Size available) => new(40, 20);

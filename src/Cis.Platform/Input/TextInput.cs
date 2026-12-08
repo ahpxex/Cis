@@ -177,6 +177,19 @@ public interface ITextInputClient
     /// </summary>
     Rect GetBounds(TextRange range);
 
+    /// <summary>
+    /// Where all of <paramref name="range"/> is drawn, in the view's logical units: the union of every line's part of
+    /// it, or the caret for an empty range, including parts scrolled out of <see cref="VisibleBounds"/>. The system
+    /// places what it offers for the selection (writing tools, the dictation indicator) beside it.
+    /// </summary>
+    Rect GetUnionBounds(TextRange range);
+
+    /// <summary>
+    /// The part of the view where the editable's text can show, in the view's logical units: inside its frame, cut by
+    /// whatever clips the editable (a scroll view it sits in). Empty when none of it is visible.
+    /// </summary>
+    Rect VisibleBounds { get; }
+
     /// <summary>The offset of the character boundary nearest <paramref name="point"/> (in the view), or null if the text isn't there.</summary>
     int? GetOffsetAt(Point point);
 }

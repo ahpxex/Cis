@@ -83,6 +83,10 @@ internal static unsafe class CocoaClasses
             .AddMethod("firstRectForCharacterRange:actualRange:",
                 (nint)(delegate* unmanaged<nint, nint, NSRange, NSRange*, CGRect>)&FirstRect, TypeEncodings.CGRect + "@:" + TypeEncodings.NSRange + "^" + TypeEncodings.NSRange)
             .AddMethod("characterIndexForPoint:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nuint>)&CharacterIndex, "Q@:" + TypeEncodings.CGPoint)
+            // Optional in the protocol, but asked for unconditionally once the view tells of a moved selection.
+            .AddMethod("unionRectInVisibleSelectedRange", (nint)(delegate* unmanaged<nint, nint, CGRect>)&UnionRectInVisibleSelectedRange,
+                TypeEncodings.CGRect + "@:")
+            .AddMethod("documentVisibleRect", (nint)(delegate* unmanaged<nint, nint, CGRect>)&DocumentVisibleRect, TypeEncodings.CGRect + "@:")
             .AddMethod("doCommandBySelector:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DoCommand, "v@::")
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateMenuItem, BoolObject)
             // Accessibility: the handler's nodes are the view's children (the view itself is ignored, as an NSView is).
@@ -392,6 +396,34 @@ internal static unsafe class CocoaClasses
             MacPlatform.ReportFailure(ex);
         }
         if (actual != null) *actual = NSRange.Empty;
+        return default;
+    }
+
+    [UnmanagedCallersOnly]
+    private static CGRect UnionRectInVisibleSelectedRange(nint self, nint cmd)
+    {
+        try
+        {
+            if (ViewPeer(self) is { } peer) return peer.UnionRectInVisibleSelectedRange();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        return default;
+    }
+
+    [UnmanagedCallersOnly]
+    private static CGRect DocumentVisibleRect(nint self, nint cmd)
+    {
+        try
+        {
+            if (ViewPeer(self) is { } peer) return peer.DocumentVisibleRect();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
         return default;
     }
 

@@ -164,13 +164,18 @@ internal sealed partial class MacView : ITextInputHost
         if (changes == TextInputChanges.None || !WantsInputContext || InputContext() is not (var context and not 0)) return;
         using var pool = AutoreleasePool.Push();
         if ((changes & TextInputChanges.CompositionEnded) != 0) Msg.SendVoid(context, Sel.Get("discardMarkedText"));
-        if ((changes & (TextInputChanges.Text | TextInputChanges.Selection)) != 0)
-        {
-            // Newer systems take word of a selection the app moved; older ones only re-read coordinates.
-            var updated = Sel.Get("textInputClientDidUpdateSelection");
-            if (Msg.SendBool(context, Sel.Get("respondsToSelector:"), updated)) Msg.SendVoid(context, updated);
-        }
+        // Since macOS 15.4 the system also hears of a moved selection, and of text that scrolled: it asks the view
+        // where the selected text is (unionRectInVisibleSelectedRange) to place its writing tools beside it. Older
+        // systems only read coordinates again.
+        if ((changes & (TextInputChanges.Text | TextInputChanges.Selection)) != 0) SendIfImplemented(context, "textInputClientDidUpdateSelection");
+        if ((changes & TextInputChanges.Geometry) != 0) SendIfImplemented(context, "textInputClientDidScroll");
         Msg.SendVoid(context, Sel.Get("invalidateCharacterCoordinates"));
+
+        static void SendIfImplemented(nint context, string name)
+        {
+            var selector = Sel.Get(name);
+            if (Msg.SendBool(context, Sel.Get("respondsToSelector:"), selector)) Msg.SendVoid(context, selector);
+        }
     }
 
     // ---- NSTextInputClient -------------------------------------------------------------------------------------
@@ -230,7 +235,31 @@ internal sealed partial class MacView : ITextInputHost
         }
         var range = TextInputRouter.ToTextRange(proposed, client.Length) ?? client.Selection;
         if (actual != null) *actual = TextInputRouter.ToNSRange(range);
-        var bounds = client.GetBounds(range);
+        return ToScreen(client.GetBounds(range));
+    }
+
+    /// <summary>
+    /// <c>unionRectInVisibleSelectedRange</c>: where all of the selection is drawn (the caret when there is none), on
+    /// the screen; it may reach past <see cref="DocumentVisibleRect"/>. Nothing without an editable.
+    /// </summary>
+    internal CGRect UnionRectInVisibleSelectedRange() =>
+        _closed || TextInput is not { } client ? default : ToScreen(client.GetUnionBounds(client.Selection));
+
+    /// <summary>
+    /// <c>documentVisibleRect</c>: where the editable's text can show, on the screen and within the view's visible
+    /// part. Without an editable, the view's visible part, which is what AppKit takes when a view doesn't answer.
+    /// </summary>
+    internal CGRect DocumentVisibleRect()
+    {
+        if (_closed) return default;
+        var visible = Msg.SendRect(_view, Sel.Get("visibleRect"));
+        var area = new Rect((float)visible.X, (float)visible.Y, (float)visible.Width, (float)visible.Height);
+        return ToScreen(TextInput is { } client ? area.Intersect(client.VisibleBounds) : area);
+    }
+
+    /// <summary>A rectangle in the view (logical units, y down) on the screen (AppKit's, y up).</summary>
+    private CGRect ToScreen(Rect bounds)
+    {
         // The view is flipped: through the window's coordinates to the screen's.
         var inWindow = Msg.SendRect(_view, Sel.Get("convertRect:toView:"), new CGRect(bounds.X, bounds.Y, bounds.Width, bounds.Height), 0);
         return Msg.SendRect(_window, Sel.Get("convertRectToScreen:"), inWindow);

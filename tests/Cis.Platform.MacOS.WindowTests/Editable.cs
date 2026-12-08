@@ -11,8 +11,14 @@ internal sealed class Editable : ITextInputClient
     public List<TextInputCommand> Commands { get; } = [];
     public Point? LastPoint { get; private set; }
 
-    /// <summary>Where every range is drawn, in the view's coordinates.</summary>
+    /// <summary>Where every range's first line is drawn, in the view's coordinates.</summary>
     public Rect Bounds { get; set; } = new(10, 20, 30, 16);
+
+    /// <summary>Where every range is drawn whole: two lines, starting where <see cref="Bounds"/> does.</summary>
+    public Rect UnionBounds { get; set; } = new(10, 20, 60, 32);
+
+    /// <summary>Where the text can show, in the view's coordinates.</summary>
+    public Rect VisibleBounds { get; set; } = new(5, 15, 100, 50);
 
     public int Length => Text.Length;
 
@@ -45,6 +51,8 @@ internal sealed class Editable : ITextInputClient
     }
 
     public Rect GetBounds(TextRange range) => Bounds;
+
+    public Rect GetUnionBounds(TextRange range) => UnionBounds;
 
     public int? GetOffsetAt(Point point)
     {

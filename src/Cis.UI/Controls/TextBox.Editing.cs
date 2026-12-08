@@ -468,7 +468,11 @@ public partial class TextBox
             return box._commandUsed;
         }
 
-        public Rect GetBounds(TextRange range) => box.BoundsInView(range);
+        public Rect GetBounds(TextRange range) => box.BoundsInView(range, whole: false);
+
+        public Rect GetUnionBounds(TextRange range) => box.BoundsInView(range, whole: true);
+
+        public Rect VisibleBounds => box.VisibleInWindow(box.TextClip.Offset(box.BoundsInWindow.Position));
 
         public int? GetOffsetAt(Point point) => box.OffsetInView(point);
     }
@@ -514,8 +518,11 @@ public partial class TextBox
         SelectionMoved(TextInputChanges.None);
     }
 
-    /// <summary>Where <paramref name="range"/> is drawn in the view: its first line's part, or the caret.</summary>
-    private Rect BoundsInView(TextRange range)
+    /// <summary>
+    /// Where <paramref name="range"/> is drawn in the view: its first line's part, or all of it when
+    /// <paramref name="whole"/>; the caret for an empty range.
+    /// </summary>
+    private Rect BoundsInView(TextRange range, bool whole)
     {
         var bounds = BoundsInWindow;
         if (ViewLayout() is not { } layout) return new Rect(bounds.X, bounds.Y, 0, bounds.Height);
@@ -533,11 +540,12 @@ public partial class TextBox
         layout.GetSelectionBounds(ToShown(start), ToShown(end), _rects);
         if (_rects.Count == 0) return layout.GetCaretBounds(new TextPosition(ToShown(start))).Offset(at);
         var first = _rects[0];
+        var union = first;
         foreach (var rect in _rects)
         {
-            if (rect.Y == _rects[0].Y) first = first.Union(rect);
+            if (whole || rect.Y == first.Y) union = union.Union(rect);
         }
-        return first.Offset(at);
+        return union.Offset(at);
     }
 
     private int? OffsetInView(Point point)
