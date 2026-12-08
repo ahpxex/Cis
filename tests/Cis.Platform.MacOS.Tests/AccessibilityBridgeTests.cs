@@ -197,6 +197,11 @@ public class AccessibilityBridgeTests
             Assert.False(Msg.SendBool(element, Sel.Get("accessibilityPerformPress")));
             Assert.Equal(0, Msg.Send(element, Sel.Get("accessibilityChildren")));
             Assert.True(Msg.SendRange(element, Sel.Get("accessibilitySelectedTextRange")).IsNotFound);
+            // NSAccessibilityElement has no action methods: the element answers them alone, never calling up into an
+            // Objective-C exception that would end the process.
+            Assert.Equal(0, Msg.Send(Msg.Send(element, Sel.Get("accessibilityActionNames")), Sel.Get("count")));
+            Msg.SendVoid(element, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXPress"));
+            Assert.False(string.IsNullOrEmpty(NSString.ToManaged(Msg.Send(element, Sel.Get("accessibilityActionDescription:"), NSString.Create("AXPress")))));
             var frame = ((delegate* unmanaged<nint, nint, CGRect>)Msg.Handle)(element, Sel.Get("accessibilityFrame"));
             Assert.Equal(0, frame.Width);
             AccessibilityElements.Class.ClearPeer(element);

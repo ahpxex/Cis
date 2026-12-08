@@ -131,6 +131,10 @@ internal static partial class Native
     [LibraryImport(Frameworks.AppKit)]
     public static partial void NSAccessibilityPostNotification(nint element, nint notification);
 
+    /// <summary>The localized description of a standard action name (an <c>NSString</c>), or 0 for one AppKit doesn't know.</summary>
+    [LibraryImport(Frameworks.AppKit)]
+    public static partial nint NSAccessibilityActionDescription(nint action);
+
     /// <summary>Non-zero on the process's main thread, the only thread AppKit allows windows and events on.</summary>
     [LibraryImport(LibSystem)]
     public static partial int pthread_main_np();

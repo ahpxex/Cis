@@ -181,9 +181,15 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// <summary>What AppKit reads as the node's value (<c>accessibilityValue</c>): its value, or static text's words.</summary>
     public static string? ValueOf(IAccessibilityNode node) => node.Role == AccessibilityRole.Text ? node.Label : node.Value;
 
-    /// <summary>The legacy action names for what the protocol has no method for: scrolling into view and by pages.</summary>
-    public static readonly (string Name, AccessibilityActions Action)[] ScrollActions =
+    /// <summary>
+    /// The action names an element lists (<c>accessibilityActionNames</c>) and performs (<c>accessibilityPerformAction:</c>)
+    /// for the node's actions. <c>NSAccessibilityElement</c> implements neither method, so the element answers them all
+    /// itself, pressing included, as AppKit's own elements do: scrolling into view and by pages have no method in the
+    /// protocol. Focusing is the focused attribute's setter, not an action.
+    /// </summary>
+    public static readonly (string Name, AccessibilityActions Action)[] ActionNames =
     [
+        ("AXPress", AccessibilityActions.Press),
         ("AXScrollToVisible", AccessibilityActions.ScrollIntoView),
         ("AXScrollDownByPage", AccessibilityActions.ScrollForward),
         ("AXScrollUpByPage", AccessibilityActions.ScrollBackward),

@@ -11,7 +11,10 @@ namespace Cis.Platform.MacOS;
 /// </summary>
 /// <remarks>
 /// Everything the node offers goes through the <c>NSAccessibility</c> protocol's methods, except scrolling into view
-/// and by pages, which only the older action names (<c>AXScrollToVisible</c>, <c>AXScrollDownByPage</c>) express.
+/// and by pages, which only the older action names (<c>AXScrollToVisible</c>, <c>AXScrollDownByPage</c>) express. The
+/// element answers those methods without its superclass, which has none of them (see
+/// <see cref="AccessibilityBridge.ActionNames"/>): calling up would raise an Objective-C exception, which ends the
+/// process.
 /// </remarks>
 internal static unsafe class AccessibilityElements
 {
@@ -60,6 +63,7 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityFrameForRange:", (nint)(delegate* unmanaged<nint, nint, NSRange, CGRect>)&FrameForRange, TypeEncodings.CGRect + "@:" + range)
             .AddMethod("accessibilityRangeForPosition:", (nint)(delegate* unmanaged<nint, nint, CGPoint, NSRange>)&RangeForPosition, range + "@:" + TypeEncodings.CGPoint)
             .AddMethod("accessibilityActionNames", (nint)(delegate* unmanaged<nint, nint, nint>)&ActionNames, Object)
+            .AddMethod("accessibilityActionDescription:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&ActionDescription, "@@:@")
             .AddMethod("accessibilityPerformAction:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&PerformAction, "v@:@")
             .AddMethod("isAccessibilitySelectorAllowed:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&SelectorAllowed, "c@::")
             .Register();
@@ -499,10 +503,10 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            var names = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("arrayWithArray:"), Msg.SendSuper(self, Class.SuperClass, cmd));
+            var names = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
             if (Resolve(self, out var node, out _))
             {
-                foreach (var (name, action) in AccessibilityBridge.ScrollActions)
+                foreach (var (name, action) in AccessibilityBridge.ActionNames)
                 {
                     if ((node.Actions & action) != 0) Msg.SendVoid(names, Sel.Get("addObject:"), NSString.Create(name));
                 }
@@ -517,18 +521,29 @@ internal static unsafe class AccessibilityElements
     }
 
     [UnmanagedCallersOnly]
+    private static nint ActionDescription(nint self, nint cmd, nint name)
+    {
+        try
+        {
+            return name == 0 ? 0 : Native.NSAccessibilityActionDescription(name);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
     private static void PerformAction(nint self, nint cmd, nint name)
     {
         try
         {
-            var action = NSString.ToManaged(name);
-            foreach (var (each, scroll) in AccessibilityBridge.ScrollActions)
+            var requested = NSString.ToManaged(name);
+            foreach (var (each, action) in AccessibilityBridge.ActionNames)
             {
-                if (each != action) continue;
-                if (Resolve(self, out var node, out _)) node.Perform(scroll);
-                return;
+                if (each == requested && Resolve(self, out var node, out _)) node.Perform(action);
             }
-            Msg.SendSuperVoid(self, Class.SuperClass, cmd, name);
         }
         catch (Exception ex)
         {
