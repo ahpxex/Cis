@@ -112,7 +112,9 @@ public sealed partial class TextLayout
         get => _direction;
         set
         {
-            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value), value, null);
+            // A range check, not Enum.IsDefined: that reads the enum's metadata through a cache the runtime may drop at
+            // any collection, so a setter called every frame would allocate after one.
+            if (value is < ParagraphDirection.Auto or > ParagraphDirection.RightToLeft) throw new ArgumentOutOfRangeException(nameof(value), value, null);
             if (value == _direction) return;
             _direction = value;
             _shaped = false;
@@ -140,7 +142,8 @@ public sealed partial class TextLayout
         get => _alignment;
         set
         {
-            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value), value, null);
+            // A range check, not Enum.IsDefined (see Direction).
+            if (value is < TextAlignment.Start or > TextAlignment.Center) throw new ArgumentOutOfRangeException(nameof(value), value, null);
             if (value == _alignment) return;
             _alignment = value;
             _broken = false;

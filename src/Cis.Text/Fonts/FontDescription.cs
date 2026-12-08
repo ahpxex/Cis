@@ -36,7 +36,7 @@ public sealed class FontDescription : IEquatable<FontDescription>
     {
         if (!(weight is >= 1 and <= 1000)) throw new ArgumentOutOfRangeException(nameof(weight), weight, "A weight runs from 1 to 1000.");
         if (!(width > 0) || !float.IsFinite(width)) throw new ArgumentOutOfRangeException(nameof(width), width, "A width is a positive percentage.");
-        if (!Enum.IsDefined(style)) throw new ArgumentOutOfRangeException(nameof(style), style, null);
+        if (style is < FontStyle.Normal or > FontStyle.Oblique) throw new ArgumentOutOfRangeException(nameof(style), style, null);
         var angle = obliqueAngle ?? DefaultObliqueAngle;
         if (!(angle is >= -90 and <= 90)) throw new ArgumentOutOfRangeException(nameof(obliqueAngle), angle, "An oblique angle runs from -90 to 90 degrees.");
         _families = families is null ? [] : [.. families];

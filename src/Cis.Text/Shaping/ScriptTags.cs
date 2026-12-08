@@ -47,7 +47,8 @@ internal static class ScriptTags
 
     private static uint[] BuildOld()
     {
-        var count = Enum.GetValues<Script>().Length;
+        // Unknown (Zzzz) sorts last among the generated scripts.
+        var count = (int)Script.Unknown + 1;
         var tags = new uint[count];
         for (var i = 0; i < count; i++)
         {
