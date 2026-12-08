@@ -5,7 +5,9 @@ namespace Cis.Platform.MacOS.Tests;
 /// <summary>
 /// The backend end to end, in a real window: <c>Cis.Platform.MacOS.WindowTests</c> runs <see cref="MacPlatform"/> on its
 /// own main thread (a test host cannot give it one), checks input, live resizing and closing from inside a handler, and
-/// exits with 0 when everything held. Its output says what failed otherwise.
+/// exits with 0 when everything it checked held. Its output says what failed otherwise. A check it could not make here
+/// (one that needs the application active, which macOS refuses while the user works in another) skips the test rather
+/// than passing it.
 /// </summary>
 public class WindowTests
 {
@@ -41,6 +43,8 @@ public class WindowTests
             Assert.Fail($"The window test host did not exit within {s_patience.TotalSeconds} s.\n{await output}\n{await errors}");
         }
         Assert.True(process.ExitCode == 0, $"The window test host exited with {process.ExitCode}.\n{await output}\n{await errors}");
+        var notChecked = (await output).Split('\n').Where(line => line.StartsWith("NOT CHECKED: ", StringComparison.Ordinal)).ToList();
+        if (notChecked.Count > 0) Assert.Skip($"Every other check passed, but some could not be made here:\n{string.Join('\n', notChecked)}");
     }
 
     /// <summary>

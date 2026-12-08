@@ -34,6 +34,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private const nint FlagsChanged = 12;
 
     private readonly List<string> _failures = [];
+    private readonly List<string> _notChecked = [];
     private readonly List<PointerEvent> _pointers = [];
     private readonly List<KeyEvent> _keys = [];
     private readonly List<ScrollEvent> _scrolls = [];
@@ -228,16 +229,39 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Send(KeyEvent(KeyDown, 0x7B, NS.ModifierFunction, "\uF702"));
         Check(editable.Commands.Count == 0, $"a key the handler used is not a command too: {string.Join(", ", editable.Commands)}");
 
-        // Command+C goes through the application: the handler has it first as a key equivalent, then the Edit menu.
+        // Command+C: the window offers it to the view as a key equivalent, which gives it to the handler first and,
+        // left unused, declines it, so it goes on to the menus; the Edit menu's Copy has it, and sends copy: to the first
+        // responder, the view (whose copy: is checked above).
         _useKeys = false;
         _keys.Clear();
+        editable.Commands.Clear();
         using (AutoreleasePool.Push())
         {
-            var app = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
-            Msg.SendVoid(app, Sel.Get("sendEvent:"), KeyEvent(KeyDown, 0x08, NS.ModifierCommand | NS.DeviceLeftCommand, "c"));
+            var used = Msg.SendBool(view.Window, Sel.Get("performKeyEquivalent:"), CommandC());
+            Check(!used && _keys is [{ Key: Key.C, Modifiers: KeyModifiers.Meta }], $"the handler had Command+C once as a key equivalent and left it: {string.Join(", ", _keys)}");
+            Check(editable.Commands.Count == 0, $"a key equivalent is not a command by itself: {string.Join(", ", editable.Commands)}");
+            var copy = MenuItems(Msg.Send(App, Sel.Get("mainMenu")))
+                .Where(item => NSString.ToManaged(Msg.Send(item, Sel.Get("keyEquivalent"))) == "c" &&
+                    Msg.Send(item, Sel.Get("keyEquivalentModifierMask")) == NS.ModifierCommand)
+                .ToList();
+            Check(copy is [var item] && Msg.Send(item, Sel.Get("action")) == Sel.Get("copy:") && Msg.Send(item, Sel.Get("target")) == 0,
+                "one menu item has Command+C, and it sends copy: to the first responder");
         }
-        Check(_keys.Count == 1 && _keys[0].Modifiers == KeyModifiers.Meta, $"the handler had Command+C once: {string.Join(", ", _keys)}");
-        Check(editable.Commands is [{ Kind: TextCommandKind.Copy }], $"the Edit menu's Copy reached the editable: {string.Join(", ", editable.Commands)}");
+
+        // The same through the application, end to end. AppKit sends keys only to the active application, and since
+        // macOS 14 an application asking to be activated is refused while the user works in another, as when the tests
+        // were started from a terminal.
+        _keys.Clear();
+        if (Msg.SendBool(App, Sel.Get("isActive")))
+        {
+            using (AutoreleasePool.Push()) Msg.SendVoid(App, Sel.Get("sendEvent:"), CommandC());
+            Check(_keys is [{ Key: Key.C, Modifiers: KeyModifiers.Meta }], $"through the application, the handler had Command+C once: {string.Join(", ", _keys)}");
+            Check(editable.Commands is [{ Kind: TextCommandKind.Copy }], $"through the application, the Edit menu's Copy reached the editable: {string.Join(", ", editable.Commands)}");
+        }
+        else
+        {
+            NotChecked("Command+C through the application: the application was not active (another was frontmost), so AppKit sent it no keys");
+        }
         _useKeys = true;
 
         view.SetTextInput(null);
@@ -444,6 +468,24 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     private nint MouseEvent(nint type, double x, double y) => SyntheticEvents.Mouse(type, x, y, WindowNumber);
 
+    private nint CommandC() => KeyEvent(KeyDown, 0x08, NS.ModifierCommand | NS.DeviceLeftCommand, "c");
+
+    private static nint App => Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
+
+    /// <summary>The items of <paramref name="menu"/> and of its submenus, all the way down.</summary>
+    private static IEnumerable<nint> MenuItems(nint menu)
+    {
+        var count = Msg.Send(menu, Sel.Get("numberOfItems"));
+        for (nint i = 0; i < count; i++)
+        {
+            var item = Msg.Send(menu, Sel.Get("itemAtIndex:"), i);
+            yield return item;
+            var submenu = Msg.Send(item, Sel.Get("submenu"));
+            if (submenu == 0) continue;
+            foreach (var inner in MenuItems(submenu)) yield return inner;
+        }
+    }
+
     private nint WindowNumber => Msg.Send(_view!.Window, Sel.Get("windowNumber"));
 
     private static string Describe(List<PointerEvent> pointers) =>
@@ -452,6 +494,12 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private void Check(bool condition, string what)
     {
         if (!condition) Fail(what);
+    }
+
+    /// <summary>A check that could not be made here; reported, and the run counts as passed only for what it checked.</summary>
+    private void NotChecked(string what)
+    {
+        lock (_failures) _notChecked.Add(what);
     }
 
     private void Fail(string what)
@@ -464,6 +512,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         lock (_failures)
         {
             foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
+            foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: {what}");
             if (!_closed) Console.Error.WriteLine("FAILED: the view did not close");
             return _failures.Count == 0 && _closed ? 0 : 1;
         }
