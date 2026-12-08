@@ -6,7 +6,7 @@ Run from the repository root with the path of an unpacked UCD.zip of the version
 
 Every code point gets one packed 64-bit record of its enumerated and binary properties (general category, bidi
 class, grapheme and line break classes, East Asian width, script, joining type, combining class, emoji properties
-and a few flags). Records are deduplicated and found through a two-stage index. Mappings that only a few code points
+and a few flags), plus the word break class. Records are deduplicated and found through a two-stage index. Mappings that only a few code points
 have (paired brackets, mirrored glyphs, canonical decompositions and compositions, script extensions) are sorted
 tables searched by binary search.
 
@@ -35,6 +35,7 @@ FIELDS = [
     ("JoiningType", 33, 3),
     ("BidiPairedBracketType", 36, 2),
     ("CombiningClass", 38, 8),
+    ("WordBreak", 55, 5),
 ]
 FLAGS = [
     ("IsExtendedPictographic", 46),
@@ -143,6 +144,7 @@ def main():
     gc_values = [v for v in pairs["gc"] if "#" not in v[1] and v[0] not in ("C", "L", "LC", "M", "N", "P", "S", "Z")]
     bc_values = pairs["bc"]
     gcb_values = [v for v in pairs["GCB"] if v[0] not in ("EB", "EBG", "EM", "GAZ")]  # obsolete since Unicode 11
+    wb_values = [v for v in pairs["WB"] if v[0] not in ("EB", "EBG", "EM", "GAZ")]  # obsolete since Unicode 11
     incb_values = pairs["InCB"]
     lb_values = pairs["lb"]
     ea_values = pairs["ea"]
@@ -153,6 +155,7 @@ def main():
     gc = assign(ucd, "extracted/DerivedGeneralCategory.txt", None, "Cn", resolver(gc_values))
     bc = assign(ucd, "extracted/DerivedBidiClass.txt", None, "L", resolver(bc_values))
     gcb = assign(ucd, "auxiliary/GraphemeBreakProperty.txt", None, "XX", resolver(gcb_values))
+    wb = assign(ucd, "auxiliary/WordBreakProperty.txt", None, "XX", resolver(wb_values))
     incb = assign(ucd, "DerivedCoreProperties.txt", "InCB", "None", resolver(incb_values), column=2)
     lb = assign(ucd, "LineBreak.txt", None, "XX", resolver(lb_values))
     ea = assign(ucd, "EastAsianWidth.txt", None, "N", resolver(ea_values))
@@ -235,6 +238,7 @@ def main():
         "Script": script_index,
         "JoiningType": {s: i for i, (s, _) in enumerate(jt_values)},
         "BidiPairedBracketType": {s: i for i, (s, _) in enumerate(bpt_values)},
+        "WordBreak": {s: i for i, (s, _) in enumerate(wb_values)},
     }
     for name, offset, bits in FIELDS:
         if name in index:
@@ -243,6 +247,7 @@ def main():
     columns = {
         "GeneralCategory": gc, "BidiClass": bc, "GraphemeClusterBreak": gcb, "IndicConjunctBreak": incb,
         "LineBreakClass": lb, "EastAsianWidth": ea, "Script": sc, "JoiningType": jt, "BidiPairedBracketType": bpt,
+        "WordBreak": wb,
     }
     flags = {
         "IsExtendedPictographic": ext_pict, "IsDefaultIgnorable": default_ignorable, "IsEmoji": emoji,
@@ -287,7 +292,7 @@ def main():
     assert max(stage1) < 65536
 
     write(shift, stage1, stage2, records, gc_values, bc_values, gcb_values, incb_values, lb_values, ea_values,
-          sc_values, jt_values, bpt_values, sorted(brackets), sorted(mirrors), sorted(decompositions), compositions,
+          sc_values, jt_values, bpt_values, wb_values, sorted(brackets), sorted(mirrors), sorted(decompositions), compositions,
           extensions, extension_sets)
     print(f"{len(records)} records, block size {1 << shift}, {len(stage1)} + {len(stage2)} index entries, "
           f"{os.path.getsize(OUTPUT)} bytes of source")
@@ -310,7 +315,7 @@ def enum(name, summary, values, member=lambda s, l: s):
     return "\n".join(out)
 
 
-def write(shift, stage1, stage2, records, gc, bc, gcb, incb, lb, ea, sc, jt, bpt, brackets, mirrors, decompositions,
+def write(shift, stage1, stage2, records, gc, bc, gcb, incb, lb, ea, sc, jt, bpt, wb, brackets, mirrors, decompositions,
           compositions, extensions, extension_sets):
     accessors = []
     for name, offset, bits in FIELDS:
@@ -341,6 +346,8 @@ namespace Cis.Text;
 {enum("GraphemeClusterBreak", "The Unicode Grapheme_Cluster_Break of a code point (UAX #29).", gcb, lambda s, l: pascal(l))}
 
 {enum("IndicConjunctBreak", "The Unicode Indic_Conjunct_Break of a code point (UAX #29).", incb, lambda s, l: pascal(l))}
+
+{enum("WordBreak", "The Unicode Word_Break of a code point (UAX #29).", wb, lambda s, l: pascal(l))}
 
 {enum("LineBreakClass", "The Unicode Line_Break class of a code point, by the short names UAX #14 uses.", lb)}
 
