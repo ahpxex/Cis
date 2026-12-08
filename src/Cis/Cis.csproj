@@ -5,12 +5,13 @@
     package's lib/ folder), but ship together under one package ID: per-library IDs such as Cis.Core are
     held by other (deleted) packages on nuget.org.
 
-    This project compiles no code of its own. It references the libraries privately and copies their
-    assemblies and XML docs into lib/<tfm>/ at pack time.
+    This project compiles no code of its own. It references every library privately and copies their
+    assemblies and XML docs into lib/<tfm>/ at pack time. PackBundledLibraries walks only the direct
+    references, so each library is listed here, not just the ones at the top of the dependency graph.
   -->
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Description>Cis: a native GUI framework written in pure C#. Contains Cis.Core (geometry, color, reactive state, dispatcher) and Cis.Graphics (scene display list, paths, pure C# rasterizer).</Description>
+    <Description>Cis: a native GUI framework written in pure C#. It draws its own UI on the GPU (Metal on macOS), with its own layout, path rasterization, OpenType parsing, shaping and text layout, and no native third-party libraries. Applications build a retained element tree declaratively in C#, driven by fine-grained signals. Preview: macOS only.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackBundledLibraries</TargetsForTfmSpecificContentInPackage>
     <!-- NU5128: the lib/ assemblies come from PackBundledLibraries, not from this project's build output. -->
@@ -21,6 +22,23 @@
     <!-- PrivateAssets=all: bundle the assemblies instead of emitting NuGet dependencies on them. -->
     <ProjectReference Include="../Cis.Core/Cis.Core.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Text/Cis.Text.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.UI/Cis.UI.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Rendering.Software/Cis.Rendering.Software.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Platform.Headless/Cis.Platform.Headless.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Desktop/Cis.Desktop.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The licenses of the third-party data and code that Cis.Text is generated from or ported from; Cis itself is
+         under the MIT license of PackageLicenseExpression. -->
+    <None Include="../Cis.Text/Shaping/HARFBUZZ-LICENSE" Pack="true" PackagePath="licenses/" Visible="false" />
+    <None Include="../Cis.Text/Shaping/MS-USE-LICENSE" Pack="true" PackagePath="licenses/" Visible="false" />
+    <None Include="../Cis.Text/Unicode/UNICODE-LICENSE" Pack="true" PackagePath="licenses/" Visible="false" />
   </ItemGroup>
 
   <!-- GetTargetPath only reports the referenced assembly's path; unlike ResolveReferences it never builds,

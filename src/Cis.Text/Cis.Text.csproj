@@ -15,15 +15,13 @@
     <InternalsVisibleTo Include="Cis.Text.Tests" />
   </ItemGroup>
 
-  <!-- The character tables derive from the Unicode Character Database, whose licence must travel with copies of the
-       data: when this library joins the Cis package, pack Unicode/UNICODE-LICENSE with it. -->
+  <!-- Licences that must travel with copies of this library, which src/Cis packs under licenses/: the character tables
+       derive from the Unicode Character Database; shaping ports HarfBuzz's OpenType layout and shaping logic; the
+       Universal Shaping Engine's categories and vowel constraints include Microsoft's data. -->
   <ItemGroup>
     <None Include="Unicode/UNICODE-LICENSE" />
-  </ItemGroup>
-
-  <!-- Shaping ports HarfBuzz's OpenType layout and shaping logic; HarfBuzz's licence travels with it the same way. -->
-  <ItemGroup>
     <None Include="Shaping/HARFBUZZ-LICENSE" />
+    <None Include="Shaping/MS-USE-LICENSE" />
   </ItemGroup>
 
 </Project>
