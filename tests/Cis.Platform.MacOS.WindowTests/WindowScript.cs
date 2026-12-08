@@ -108,11 +108,17 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         Step("mouse");
         var height = view.Metrics.Size.Height;
+        // The real pointer may rest where the window opened: then it entered the view already, and the press doesn't
+        // enter it again.
+        var hovering = _pointers.Count > 0 && _pointers[^1].Kind != PointerEventKind.Leave;
+        var real = Describe(_pointers);
+        _pointers.Clear();
         // Window coordinates have their origin at the bottom left; the view's are y-down.
         Send(MouseEvent(LeftMouseDown, 100, height - 50));
         Send(MouseEvent(LeftMouseDragged, 120, height - 60));
-        Check(Describe(_pointers) == "Enter@100,50 Down@100,50 Move@120,60", $"pointer events: {Describe(_pointers)}");
-        Check(_pointers.Count == 3 && _pointers[1].Buttons == PointerButtons.Primary && _pointers[1].Pressure == 0.5f, "the press holds the primary button");
+        var expected = (hovering ? "" : "Enter@100,50 ") + "Down@100,50 Move@120,60";
+        Check(Describe(_pointers) == expected, $"pointer events: {Describe(_pointers)} (the real pointer's before: {(real.Length > 0 ? real : "none")})");
+        Check(_pointers.Find(p => p.Kind == PointerEventKind.Down) is { Buttons: PointerButtons.Primary, Pressure: 0.5f }, "the press holds the primary button");
 
         Step("scroll");
         var wheel = CGEventCreateScrollWheelEvent2(0, 1, 1, -3, 0, 0);
