@@ -51,6 +51,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private bool _useKeys = true;
     // Whether every frame asks for the next one (until the step that asks for a frame at a time).
     private bool _continuous = true;
+    // The accessibility tree, during the step that reads it.
+    private ScriptTree? _tree;
     private bool _closed;
     private volatile string _step = "starting";
     private volatile bool _hidden;
@@ -119,6 +121,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         await TextInput(view);
         await FrameAtATime(view);
+        ReadAccessibility(view);
 
         Step("live resize");
         // As during a drag of the window's edge: every frame renders synchronously with the resize.
@@ -264,6 +267,47 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await Frames(2);
     }
 
+    /// <summary>
+    /// The view as AppKit's accessibility sees it: the handler's nodes as its children, each an element that reads and
+    /// acts on its node, found at its place on the screen, and answering with nothing once its node is removed.
+    /// </summary>
+    private void ReadAccessibility(MacView view)
+    {
+        Step("accessibility");
+        var tree = _tree = new ScriptTree();
+        using var pool = AutoreleasePool.Push();
+        var content = view.ContentView;
+        var children = Msg.Send(content, Sel.Get("accessibilityChildren"));
+        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 2, "the view's accessibility children are the tree's two nodes");
+        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 2) return;
+        var button = Msg.Send(children, Sel.Get("objectAtIndex:"), 0);
+        var field = Msg.Send(children, Sel.Get("objectAtIndex:"), 1);
+        Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityRole"))) == "AXButton", "the button reads as one");
+        Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityLabel"))) == "Press me", "the button reads its label");
+        Check(NSString.ToManaged(Msg.Send(field, Sel.Get("accessibilityValue"))) == "abc", "the field reads its value");
+        Check(Msg.Send(button, Sel.Get("accessibilityParent")) == Native.NSAccessibilityUnignoredAncestor(content), "a top-level node's parent is the view's");
+
+        var frame = Msg.SendRect(button, Sel.Get("accessibilityFrame"));
+        var window = Msg.SendRect(view.Window, Sel.Get("frame"));
+        Check(frame.Width == 80 && frame.Height == 24 && frame.X >= window.X && frame.Y >= window.Y &&
+            frame.X + frame.Width <= window.X + window.Width && frame.Y + frame.Height <= window.Y + window.Height, "the button's frame is on the window");
+        var hit = Msg.Send(content, Sel.Get("accessibilityHitTest:"), new CGPoint(frame.X + 40, frame.Y + 12));
+        Check(hit == button, "the button is found at its place on the screen");
+        Check(Msg.Send(content, Sel.Get("accessibilityFocusedUIElement")) == field, "the focused node's element is the view's focus");
+
+        Check(Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1, "pressing the element presses the node");
+        Check(Msg.SendBool(button, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "pressing is allowed for a button");
+        Check(!Msg.SendBool(field, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "but not for a field");
+
+        // Removed, the field's element stays valid but answers with nothing.
+        tree.Field.IsAlive = false;
+        view.NotifyAccessibilityChanged(tree.Field, AccessibilityChanges.Removed);
+        view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
+        Check(!Msg.SendBool(field, Sel.Get("isAccessibilityElement")) && Msg.Send(field, Sel.Get("accessibilityValue")) == 0, "a removed node's element answers with nothing");
+        Check(Msg.Send(Msg.Send(content, Sel.Get("accessibilityChildren")), Sel.Get("count")) == 1, "the view has one child left");
+        _tree = null;
+    }
+
     private static unsafe void SetMarkedText(nint view, string text, NSRange selection, NSRange replacement) =>
         ((delegate* unmanaged<nint, nint, nint, NSRange, NSRange, void>)Msg.Handle)(
             view, Sel.Get("setMarkedText:selectedRange:replacementRange:"), NSString.Create(text), selection, replacement);
@@ -349,7 +393,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnClosed() => _closed = true;
 
-    public IAccessibilityTree? Accessibility => null;
+    public IAccessibilityTree? Accessibility => _tree;
 
     public void OnSuspended()
     {
