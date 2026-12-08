@@ -15,14 +15,21 @@ namespace Cis.Graphics;
 /// Everything a list references (paths, glyph runs, bitmaps, other lists) is immutable, so lists can be shared
 /// between frames and rendered on another thread.
 /// </para>
+/// <para>
+/// A list recorded by a context with a <see cref="Recycler"/> stays unchanged until it is released to it
+/// (<see cref="DrawingContext.Release(DisplayList)"/>); the recycler then fills it again with another recording once
+/// no renderer can still be reading it.
+/// </para>
 /// </remarks>
 public sealed class DisplayList
 {
-    private readonly SceneOp[] _ops;
+    private SceneOp[] _ops;
+    private int _count;
 
     internal DisplayList(SceneOp[] ops, Rect bounds, int primitiveCount, bool selfOverlapping)
     {
         _ops = ops;
+        _count = ops.Length;
         Bounds = bounds;
         PrimitiveCount = primitiveCount;
         SelfOverlapping = selfOverlapping;
@@ -30,19 +37,46 @@ public sealed class DisplayList
 
     public static DisplayList Empty { get; } = new([], Rect.Empty, 0, selfOverlapping: false);
 
-    public ReadOnlySpan<SceneOp> Ops => _ops;
+    public ReadOnlySpan<SceneOp> Ops => _ops.AsSpan(0, _count);
 
-    public int Count => _ops.Length;
+    public int Count => _count;
 
     /// <summary>
     /// Conservative bounds of everything the list draws, in its own coordinates, after its clips.
     /// <see cref="Rect.Empty"/> when it draws nothing.
     /// </summary>
-    public Rect Bounds { get; }
+    public Rect Bounds { get; private set; }
 
     /// <summary>Number of primitives the list draws, counting those inside nested lists.</summary>
-    public int PrimitiveCount { get; }
+    public int PrimitiveCount { get; private set; }
 
     /// <summary>Whether some primitive in the list overlaps itself (see <see cref="GlyphRun.HasOverlappingGlyphs"/>).</summary>
-    internal bool SelfOverlapping { get; }
+    internal bool SelfOverlapping { get; private set; }
+
+    /// <summary>How many operations the list can hold without growing.</summary>
+    internal int Capacity => _ops.Length;
+
+    /// <summary>Whether the list is waiting in a <see cref="Recycler"/> (released, and not yet taken again).</summary>
+    internal bool IsReleased { get; set; }
+
+    /// <summary>Makes a recycled list hold another recording.</summary>
+    internal void Refill(ReadOnlySpan<SceneOp> ops, Rect bounds, int primitiveCount, bool selfOverlapping)
+    {
+        if (_ops.Length < ops.Length) _ops = new SceneOp[Math.Max(ops.Length, _ops.Length * 2)];
+        ops.CopyTo(_ops);
+        _count = ops.Length;
+        Bounds = bounds;
+        PrimitiveCount = primitiveCount;
+        SelfOverlapping = selfOverlapping;
+    }
+
+    /// <summary>Empties a list no renderer reads any more, dropping the references it held.</summary>
+    internal void Clear()
+    {
+        Array.Clear(_ops, 0, _count);
+        _count = 0;
+        Bounds = Rect.Empty;
+        PrimitiveCount = 0;
+        SelfOverlapping = false;
+    }
 }

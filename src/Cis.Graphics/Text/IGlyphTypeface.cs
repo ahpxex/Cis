@@ -57,33 +57,37 @@ public readonly record struct GlyphPlacement(ushort GlyphId, float X, float Y);
 /// An immutable sequence of positioned glyphs sharing one typeface and size. Immutable so scenes that reference it
 /// can be rendered on another thread.
 /// </summary>
+/// <remarks>
+/// A run made by <see cref="DrawingContext.CreateGlyphRun"/> may be a recycled one; it stays unchanged until it is
+/// released (<see cref="DrawingContext.Release(GlyphRun)"/>), and is filled again only once no renderer can still be
+/// reading it.
+/// </remarks>
 public sealed class GlyphRun
 {
-    private readonly GlyphPlacement[] _glyphs;
+    private GlyphPlacement[] _glyphs;
+    private int _count;
 
     /// <param name="glyphs">The glyphs; copied, so the caller may reuse its buffer.</param>
     public GlyphRun(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs)
     {
         ArgumentNullException.ThrowIfNull(typeface);
+        _glyphs = [];
         Typeface = typeface;
-        FontSize = fontSize;
-        _glyphs = glyphs.ToArray();
-        Bounds = Measure(typeface, fontSize, _glyphs, out var overlapping);
-        HasOverlappingGlyphs = overlapping;
+        Fill(typeface, fontSize, glyphs);
     }
 
-    public IGlyphTypeface Typeface { get; }
+    public IGlyphTypeface Typeface { get; private set; }
 
     /// <summary>Em size in logical units.</summary>
-    public float FontSize { get; }
+    public float FontSize { get; private set; }
 
-    public ReadOnlySpan<GlyphPlacement> Glyphs => _glyphs;
+    public ReadOnlySpan<GlyphPlacement> Glyphs => _glyphs.AsSpan(0, _count);
 
     /// <summary>
     /// Conservative bounds of the inked glyphs in logical units relative to the run's origin (y down, baseline at 0);
     /// <see cref="Rect.Empty"/> when no glyph has an outline. Used for culling, damage and layer sizing.
     /// </summary>
-    public Rect Bounds { get; }
+    public Rect Bounds { get; private set; }
 
     /// <summary>
     /// Whether the ink boxes of two glyphs overlap horizontally (combining marks, joined scripts, kerned or italic
@@ -91,9 +95,36 @@ public sealed class GlyphRun
     /// darken the overlaps; an opacity group around it needs an offscreen layer. Conservative: boxes may overlap
     /// where ink does not.
     /// </summary>
-    public bool HasOverlappingGlyphs { get; }
+    public bool HasOverlappingGlyphs { get; private set; }
 
-    private static Rect Measure(IGlyphTypeface typeface, float fontSize, GlyphPlacement[] glyphs, out bool overlapping)
+    /// <summary>How many glyphs the run can hold without growing.</summary>
+    internal int Capacity => _glyphs.Length;
+
+    /// <summary>Whether the run is waiting in a <see cref="Recycler"/> (released, and not yet taken again).</summary>
+    internal bool IsReleased { get; set; }
+
+    /// <summary>Makes the run (a new or a recycled one) hold <paramref name="glyphs"/>.</summary>
+    internal void Fill(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs)
+    {
+        ArgumentNullException.ThrowIfNull(typeface);
+        if (_glyphs.Length < glyphs.Length) _glyphs = new GlyphPlacement[Math.Max(glyphs.Length, _glyphs.Length * 2)];
+        glyphs.CopyTo(_glyphs);
+        _count = glyphs.Length;
+        Typeface = typeface;
+        FontSize = fontSize;
+        Bounds = Measure(typeface, fontSize, glyphs, out var overlapping);
+        HasOverlappingGlyphs = overlapping;
+    }
+
+    /// <summary>Empties a run no renderer reads any more.</summary>
+    internal void Clear()
+    {
+        _count = 0;
+        Bounds = Rect.Empty;
+        HasOverlappingGlyphs = false;
+    }
+
+    private static Rect Measure(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs, out bool overlapping)
     {
         // The ink boxes' edges, on the stack for short runs.
         const int StackEdges = 256;
@@ -109,7 +140,7 @@ public sealed class GlyphRun
         }
     }
 
-    private static Rect Measure(IGlyphTypeface typeface, float fontSize, GlyphPlacement[] glyphs, Span<float> lefts, Span<float> rights,
+    private static Rect Measure(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs, Span<float> lefts, Span<float> rights,
         out bool overlapping)
     {
         var scale = fontSize / typeface.UnitsPerEm;

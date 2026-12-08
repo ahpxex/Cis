@@ -26,10 +26,18 @@ public sealed class DrawingContext
     private int _primitiveCount;
     private bool _selfOverlapping;
 
-    public DrawingContext()
+    /// <param name="recycler">
+    /// Where display lists and glyph runs the producer no longer draws go to be reused (see <see cref="Recycler"/>);
+    /// null to make new ones every time.
+    /// </param>
+    public DrawingContext(Recycler? recycler = null)
     {
+        Recycler = recycler;
         ResetState();
     }
+
+    /// <summary>Where released display lists and glyph runs go to be reused; null when the context makes new ones.</summary>
+    public Recycler? Recycler { get; }
 
     /// <summary>The accumulated transform from the current local space to the recording's root space.</summary>
     public Matrix3x2 CurrentTransform => _transforms.Peek();
@@ -236,13 +244,61 @@ public sealed class DrawingContext
 
     // ---- lifecycle ---------------------------------------------------------------------------------------
 
-    /// <summary>Returns what was recorded as an immutable list and resets the context.</summary>
+    /// <summary>
+    /// Returns what was recorded as an immutable list (a recycled one when the <see cref="Recycler"/> has one free)
+    /// and resets the context.
+    /// </summary>
     public DisplayList FinishDisplayList()
     {
         VerifyBalanced();
-        var list = _primitiveCount == 0 ? DisplayList.Empty : new DisplayList(_ops.AsSpan(0, _count).ToArray(), _bounds, _primitiveCount, _selfOverlapping);
+        DisplayList list;
+        if (_primitiveCount == 0)
+        {
+            list = DisplayList.Empty;
+        }
+        else if (Recycler?.TakeDisplayList(_count) is { } reused)
+        {
+            reused.Refill(_ops.AsSpan(0, _count), _bounds, _primitiveCount, _selfOverlapping);
+            list = reused;
+        }
+        else
+        {
+            list = new DisplayList(_ops.AsSpan(0, _count).ToArray(), _bounds, _primitiveCount, _selfOverlapping);
+        }
         ResetState();
         return list;
+    }
+
+    /// <summary>
+    /// Hands a list this context recorded, which the producer no longer draws, to the <see cref="Recycler"/> (see
+    /// there for when it may). Does nothing without one, or for <see cref="DisplayList.Empty"/>.
+    /// </summary>
+    public void Release(DisplayList list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        Recycler?.Release(list);
+    }
+
+    /// <summary>
+    /// Makes a glyph run: a recycled one when the <see cref="Recycler"/> has one free.
+    /// </summary>
+    /// <param name="glyphs">The glyphs; copied, so the caller may reuse its buffer.</param>
+    public GlyphRun CreateGlyphRun(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs)
+    {
+        ArgumentNullException.ThrowIfNull(typeface);
+        if (Recycler?.TakeGlyphRun(glyphs.Length) is not { } run) return new GlyphRun(typeface, fontSize, glyphs);
+        run.Fill(typeface, fontSize, glyphs);
+        return run;
+    }
+
+    /// <summary>
+    /// Hands a glyph run drawn with this context, which the producer no longer draws, to the <see cref="Recycler"/>
+    /// (see there for when it may). Does nothing without one.
+    /// </summary>
+    public void Release(GlyphRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        Recycler?.Release(run);
     }
 
     /// <summary>Copies what was recorded into <paramref name="scene"/> (reusing its buffer) and resets the context.</summary>

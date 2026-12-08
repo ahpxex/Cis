@@ -30,7 +30,10 @@ public enum RenderResult
 /// </para>
 /// <para>
 /// Resources: renderers cache what they upload (glyph and path masks, bitmaps) keyed by the identity of immutable
-/// objects, and keep those caches within a memory budget, evicting least recently used entries.
+/// objects, and keep those caches within a memory budget, evicting least recently used entries. They never key a
+/// cache by a <see cref="DisplayList"/> or a <see cref="GlyphRun"/>, and keep nothing a scene references after
+/// rendering it: producers reuse those objects with other contents once the scenes holding them are rendered (see
+/// <see cref="Recycler"/>).
 /// </para>
 /// <para>
 /// Bounds: the bounds recorded in display lists, opacity groups and damage are geometric. Anti-aliasing puts ink up
