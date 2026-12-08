@@ -110,7 +110,7 @@ public sealed class SmokeTest(bool requireMetal)
         {
             var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
             if (hidden < HiddenLimit || Interlocked.Exchange(ref _done, 1) != 0) return;
-            Console.Error.WriteLine($"smoke: the window stayed hidden for {hidden.TotalSeconds:F0} s (is the screen locked or asleep?).");
+            Console.Error.WriteLine($"smoke: the window stayed hidden for {hidden.TotalSeconds:F0} s (covered by other windows, or the screen locked or asleep?).");
             Environment.Exit(4);
         }
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));

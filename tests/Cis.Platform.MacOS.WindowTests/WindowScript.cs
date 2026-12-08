@@ -527,7 +527,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         {
             var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
             if (hidden < HiddenLimit) return;
-            Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}' (is the screen locked or asleep?)");
+            Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}' (covered by other windows, or the screen locked or asleep?)");
             Environment.Exit(4);
         }
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
