@@ -22,6 +22,9 @@ internal enum AccessibilityNotification
 
     /// <summary><c>NSAccessibilityFocusedUIElementChangedNotification</c>.</summary>
     FocusChanged,
+
+    /// <summary><c>NSAccessibilityRowCountChangedNotification</c>.</summary>
+    RowCountChanged,
 }
 
 /// <summary>What the <see cref="AccessibilityBridge"/> needs of AppKit: making, releasing and announcing elements.</summary>
@@ -99,10 +102,13 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         }
         if (!_peers.TryGetValue(node, out var peer)) return;
         var element = peer.Element;
-        if ((changes & AccessibilityChanges.Label) != 0) host.Post(element, AccessibilityNotification.TitleChanged);
-        if ((changes & AccessibilityChanges.Value) != 0) host.Post(element, AccessibilityNotification.ValueChanged);
+        // Static text reads its words as its value.
+        var text = node.Role == AccessibilityRole.Text;
+        if ((changes & AccessibilityChanges.Label) != 0) host.Post(element, text ? AccessibilityNotification.ValueChanged : AccessibilityNotification.TitleChanged);
+        if ((changes & AccessibilityChanges.Value) != 0 && !text) host.Post(element, AccessibilityNotification.ValueChanged);
         if ((changes & AccessibilityChanges.Selection) != 0) host.Post(element, AccessibilityNotification.SelectedTextChanged);
         if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(element, AccessibilityNotification.LayoutChanged);
+        if ((changes & AccessibilityChanges.Children) != 0 && node.Role == AccessibilityRole.List) host.Post(element, AccessibilityNotification.RowCountChanged);
     }
 
     /// <summary>Releases every element whose node died, telling AppKit each is gone.</summary>
@@ -162,8 +168,18 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityNotification.TitleChanged => "NSAccessibilityTitleChangedNotification",
         AccessibilityNotification.SelectedTextChanged => "NSAccessibilitySelectedTextChangedNotification",
         AccessibilityNotification.LayoutChanged => "NSAccessibilityLayoutChangedNotification",
+        AccessibilityNotification.RowCountChanged => "NSAccessibilityRowCountChangedNotification",
         _ => "NSAccessibilityFocusedUIElementChangedNotification",
     };
+
+    /// <summary>
+    /// What AppKit reads as the node's label (<c>accessibilityLabel</c>): its label, except for static text, which
+    /// AppKit reads by its value.
+    /// </summary>
+    public static string? LabelOf(IAccessibilityNode node) => node.Role == AccessibilityRole.Text ? null : node.Label;
+
+    /// <summary>What AppKit reads as the node's value (<c>accessibilityValue</c>): its value, or static text's words.</summary>
+    public static string? ValueOf(IAccessibilityNode node) => node.Role == AccessibilityRole.Text ? node.Label : node.Value;
 
     /// <summary>The legacy action names for what the protocol has no method for: scrolling into view and by pages.</summary>
     public static readonly (string Name, AccessibilityActions Action)[] ScrollActions =
@@ -185,8 +201,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         return selector switch
         {
             "accessibilityPerformPress" => (node.Actions & AccessibilityActions.Press) != 0,
-            "accessibilityValue" => node.Value is not null,
-            "accessibilityRows" or "accessibilityVisibleRows" => role == AccessibilityRole.List,
+            "accessibilityValue" => ValueOf(node) is not null,
+            "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" => role == AccessibilityRole.List,
             "accessibilityIndex" => role == AccessibilityRole.ListItem,
             "accessibilityNumberOfCharacters" or "accessibilitySelectedText" or "accessibilitySelectedTextRange" or
                 "setAccessibilitySelectedTextRange:" or "accessibilityVisibleCharacterRange" or "accessibilityInsertionPointLineNumber" or

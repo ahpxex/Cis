@@ -111,6 +111,20 @@ public class AccessibilityBridgeTests
         bridge.Notify(null, AccessibilityChanges.Layout);
         bridge.Notify(null, AccessibilityChanges.Focus);
         Assert.Equal([(0, AccessibilityNotification.LayoutChanged), (0, AccessibilityNotification.FocusChanged)], host.Posted);
+        host.Posted.Clear();
+
+        // Static text reads its words as its value, so a new label is a new value; a list's children are its rows.
+        var text = new Node(AccessibilityRole.Text);
+        var textElement = bridge.ElementOf(text);
+        bridge.Notify(text, AccessibilityChanges.Label | AccessibilityChanges.Value);
+        var list = new Node(AccessibilityRole.List);
+        var listElement = bridge.ElementOf(list);
+        bridge.Notify(list, AccessibilityChanges.Children);
+        Assert.Equal([
+            (textElement, AccessibilityNotification.ValueChanged),
+            (listElement, AccessibilityNotification.LayoutChanged),
+            (listElement, AccessibilityNotification.RowCountChanged),
+        ], host.Posted);
     }
 
     [Fact]
@@ -147,6 +161,25 @@ public class AccessibilityBridgeTests
         Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.Group), "accessibilityRows"));
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.List), "accessibilityRows"));
         Assert.True(AccessibilityBridge.Allows(text, "accessibilityLabel"));
+        // Static text's words are its value.
+        Assert.True(AccessibilityBridge.Allows(text, "accessibilityValue"));
+        Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.Text), "accessibilityValue"));
+        Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.List), "accessibilityRowCount"));
+        Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.ListItem), "accessibilityRowCount"));
+        Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.ListItem), "accessibilityIndex"));
+        Assert.False(AccessibilityBridge.Allows(button, "isAccessibilityProtectedContent"));
+        Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.TextField) { States = AccessibilityStates.Protected }, "isAccessibilityProtectedContent"));
+    }
+
+    [Fact]
+    public void Static_text_reads_its_words_as_its_value_and_has_no_label_to_read_twice()
+    {
+        var text = new Node(AccessibilityRole.Text) { Label = "Hello" };
+        Assert.Null(AccessibilityBridge.LabelOf(text));
+        Assert.Equal("Hello", AccessibilityBridge.ValueOf(text));
+        var field = new Node(AccessibilityRole.TextField) { Label = "Name", Value = "Ada" };
+        Assert.Equal("Name", AccessibilityBridge.LabelOf(field));
+        Assert.Equal("Ada", AccessibilityBridge.ValueOf(field));
     }
 
     [Fact]

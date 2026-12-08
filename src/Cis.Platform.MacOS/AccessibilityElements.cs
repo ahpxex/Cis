@@ -46,6 +46,7 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
             .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
             .AddMethod("accessibilityIndex", (nint)(delegate* unmanaged<nint, nint, nint>)&Index, Integer)
+            .AddMethod("accessibilityRowCount", (nint)(delegate* unmanaged<nint, nint, nint>)&RowCount, Integer)
             .AddMethod("isAccessibilityProtectedContent", (nint)(delegate* unmanaged<nint, nint, byte>)&IsProtected, Bool)
             .AddMethod("accessibilityNumberOfCharacters", (nint)(delegate* unmanaged<nint, nint, nint>)&CharacterCount, Integer)
             .AddMethod("accessibilitySelectedText", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedText, Object)
@@ -117,7 +118,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return Resolve(self, out var node, out _) ? String(node.Label) : 0;
+            return Resolve(self, out var node, out _) ? String(AccessibilityBridge.LabelOf(node)) : 0;
         }
         catch (Exception ex)
         {
@@ -131,7 +132,7 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return Resolve(self, out var node, out _) ? String(node.Value) : 0;
+            return Resolve(self, out var node, out _) ? String(AccessibilityBridge.ValueOf(node)) : 0;
         }
         catch (Exception ex)
         {
@@ -291,6 +292,20 @@ internal static unsafe class AccessibilityElements
         {
             MacPlatform.ReportFailure(ex);
             return -1;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint RowCount(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? Math.Max(0, node.ItemCount) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
         }
     }
 
