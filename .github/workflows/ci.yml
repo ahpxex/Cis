@@ -34,3 +34,18 @@ jobs:
       - name: Smoke run
         timeout-minutes: 3
         run: dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke
+
+      # The same smoke run from the Gallery compiled ahead of time to a native executable, which must load only the
+      # system's libraries.
+      - name: Publish native
+        run: dotnet publish samples/Cis.Gallery -c Release -r osx-arm64
+
+      - name: Native smoke run
+        timeout-minutes: 3
+        run: |
+          native=artifacts/publish/Cis.Gallery/release_osx-arm64/Cis.Gallery
+          if otool -L "$native" | tail -n +2 | grep -vE '^\s+(/usr/lib/|/System/Library/)'; then
+            echo "The native Gallery links libraries outside the system." >&2
+            exit 1
+          fi
+          "$native" --smoke

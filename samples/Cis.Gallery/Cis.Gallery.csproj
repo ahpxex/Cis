@@ -3,6 +3,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <!-- Published as a native executable (dotnet publish -r osx-arm64): no JIT, no reflection, trimmed. The runtime
+         identifier stays on the command line, so builds keep their usual output path. -->
+    <PublishAot>true</PublishAot>
   </PropertyGroup>
 
   <ItemGroup>
