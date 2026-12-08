@@ -29,7 +29,7 @@ CIS_RENDERER=software dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll  
 dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.WindowTests.dll  # 单独跑 macOS 窗口端到端测试，0 为通过
 ```
 
-冒烟运行会开一个真实窗口，自带看门狗：窗口可见时 10 秒没有新帧就算卡住，以非零退出；窗口被遮住、最小化时按设计不出帧，不算卡住；锁屏或显示器休眠时窗口一直不可见，30 秒后以 4 退出，表示没法检查。窗口端到端测试同样如此，所以这两项都要在解锁、亮屏时跑。看门狗只查卡死不查快慢，总时长由外面限制，本机跑时套一层 `timeout`。不要在前台直接运行会阻塞的 Gallery（不带 `--smoke`）：要看窗口就放到后台启动，用 `screencapture -l <窗口号>` 只截这个窗口，看完结束进程。
+冒烟运行会开一个真实窗口，自带看门狗：窗口可见时 10 秒没有新帧就算卡住，以非零退出；窗口被遮住、最小化时按设计不出帧，不算卡住；锁屏或显示器休眠时窗口一直不可见，30 秒后以 4 退出，表示没法检查。列表没有滚动、或创建的行多于窗口能放下的，以 5 退出。窗口端到端测试同样如此，所以这两项都要在解锁、亮屏时跑。看门狗只查卡死不查快慢，总时长由外面限制，本机跑时套一层 `timeout`。不要在前台直接运行会阻塞的 Gallery（不带 `--smoke`）：要看窗口就放到后台启动，用 `screencapture -l <窗口号>` 只截这个窗口，看完结束进程。
 
 测试进程的主线程不跑事件循环，需要主线程的 AppKit 调用（建窗口、按键盘布局取字符）直接写进单元测试会死锁。这类检查写在 `tests/Cis.Platform.MacOS.WindowTests`：它是独立的程序，在自己的主线程上运行 `MacPlatform`，通过 `-[NSWindow sendEvent:]` 送入合成的 AppKit 事件，全部通过时以 0 退出。`Cis.Platform.MacOS.Tests` 里的 `WindowTests` 会启动它，所以 `dotnet test` 会开一个真实窗口，CI 的测试步骤也是。
 
@@ -155,7 +155,7 @@ tests/*             各库对应的测试项目
 - **Cis.Rendering.Metal**：实现全部 `SceneOp`（实例化的统一着色器，图层按嵌套层级打包进共享页面），离屏渲染与读回，呈现到 `CAMetalLayer`（录制完才取 drawable；拿不到时这一帧照常画进帧纹理，由下一帧呈现；改变窗口大小时与 UI 线程的事务同步呈现），设备丢失后可重建，多个渲染线程共用设备；彩色字形用 RGBA atlas，与 CPU 渲染器共用同一缓存逻辑；参考快照在误差范围内通过，只重绘 damage 与整帧重绘逐字节一致，稳定状态下零托管分配、显存不增长，帧时间基线记录在 `FrameTests`。
 - **Cis.Platform.Headless**：实现平台接口，能驱动完整的出帧流程；已安装字体由选项给定；可选地逐帧检查 damage（与整帧重绘比较）和 Scene 寿命（渲染线程可能还在读的 Scene 没被改动）。
 - **Cis.Platform.MacOS**：NSApplication 事件循环兼作 UI 线程的 Dispatcher 循环（CFRunLoop source，common modes）；NSWindow + 宿主的 `CAMetalLayer`，由视图的 `CADisplayLink` 按显示器刷新出帧，空闲和被遮挡时暂停；每个窗口一个渲染线程（两个 Scene 交替，UI 线程最多领先一帧，设备丢失时重建，没有 Metal 时用 CPU 渲染器）；改变大小时同步出帧；鼠标、触控板滚动与手势、数位笔、键盘（物理键与逻辑键）、焦点、剪贴板、内存压力；通过 CoreText 列出系统字体（可在任意线程调用，按本地化家族名也能找到，用 `statvfs` 判断文件是否在只读的系统卷上，只有这些文件才内存映射）；异常不跨越原生边界，由 `Run` 重新抛出。纯逻辑（渲染线程交接、指针状态、键码表、事件转换）有单元测试；真实窗口里的键盘、鼠标、滚轮、live resize 和在事件处理中关闭窗口由 WindowTests 端到端覆盖，整个出帧流程由 Gallery 冒烟运行覆盖。
-- **Cis.Desktop / Gallery**：`DesktopApp.Run` 按操作系统选后端；Gallery 用 Cis.UI 的控件搭建，演示每个控件、自绘元素和深浅主题，旁边是一万项的虚拟列表；`--smoke` 用于本机验收和 CI，期间滚动列表并检查只创建了可见的行。
+- **Cis.Desktop / Gallery**：`DesktopApp.Run` 按操作系统选后端；Gallery 用 Cis.UI 的控件搭建，演示每个控件、自绘元素和深浅主题，旁边是一万项的虚拟列表；`--smoke` 用于本机验收和 CI，期间滚动列表并检查只创建了可见的行；`Cis.Gallery.Tests` 在 Headless 后端上跑同一个冒烟流程，并检查页面稳定状态下零分配。
 
 - **Cis.UI**：`Application` 与 `Window`（承载控件树：布局、保留的绘制、damage、输入路由，可见性与关闭）；`Element` 由 signal 驱动失效，落在设备像素上，测量在大小不依赖子元素的元素处停止；`Box`、`StackPanel`、`Grid`；`Label`、`Button`、`ScrollView`、`VirtualList`；命中测试、指针捕获、焦点与 Tab 导航；主题（窗口或元素级）；流式修饰方法；每个窗口一个 `Recycler`，稳定状态下整帧零分配；`SystemFontSource` 把平台列出的已安装字体和回退列表接到 Text 的 `IFontSource`。
 
