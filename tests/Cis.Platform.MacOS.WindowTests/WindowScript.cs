@@ -242,6 +242,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             Check(!Msg.SendBool(content, Sel.Get("validateMenuItem:"), copyItem), "a password is never copied");
             view.SetTextInput(editable);
         }
+        // What AppKit scheduled on hearing of the moved selection (it places the writing tools' affordance later) runs
+        // while the editable is still active, as it does after a click into a text box.
+        await Frames(120);
 
         // A key the handler leaves goes through the key bindings to the editable as its command, once.
         _useKeys = false;
