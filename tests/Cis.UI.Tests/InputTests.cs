@@ -222,6 +222,31 @@ public class InputTests
     }
 
     [Fact]
+    public void A_release_whose_handler_removes_what_is_under_the_pointer_hovers_what_is_there_now()
+    {
+        var button = new Button("Remove") { Margin = new Thickness(10, 10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var root = new TestBox();
+        root.AddChild(button);
+        button.Click += () => root.RemoveChild(button);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        var center = button.BoundsInWindow.Center;
+
+        ui.Click(center.X, center.Y);
+        Assert.Null(button.Parent);
+        Assert.False(button.IsPointerOver);
+
+        // Put back, it is hovered once by the pointer over it, and no longer once the pointer leaves.
+        root.AddChild(button);
+        ui.Frames();
+        ui.Move(center.X, center.Y);
+        Assert.True(button.IsPointerOver);
+        ui.Pointer(PointerEventKind.Leave, center.X, center.Y);
+        Assert.False(button.IsPointerOver);
+        Assert.False(root.IsPointerOver);
+    }
+
+    [Fact]
     public void Hover_covers_the_element_under_the_pointer_and_its_ancestors_and_follows_it()
     {
         var a = At(0, 0, 50, 50);

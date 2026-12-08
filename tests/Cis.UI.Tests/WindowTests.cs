@@ -63,6 +63,32 @@ public class WindowTests
         GC.KeepAlive(ui.Window);
     }
 
+    [Fact]
+    public void A_window_a_click_closes_keeps_nothing_alive_that_was_under_the_pointer()
+    {
+        using var ui = new UIHarness();
+        var clicked = ClickToClose(ui);
+        Assert.True(ui.View.IsClosed);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(clicked.TryGetTarget(out _), "The window a click closed keeps the button clicked alive");
+        GC.KeepAlive(ui.Window);
+    }
+
+    /// <summary>Clicks a button that closes the window; returns the button.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> ClickToClose(UIHarness ui)
+    {
+        var button = new Button("Close") { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        button.Click += ui.Window.Close;
+        ui.Window.Content = new Box(button);
+        ui.Frames();
+        var center = button.BoundsInWindow.Center;
+        ui.Click(center.X, center.Y);
+        return new WeakReference<Element>(button);
+    }
+
     /// <summary>
     /// Elements that leave the tree are let go of at the next frame; a hidden view has none until it shows, so those
     /// that left before it hid are let go of as it hides, and those that leave while it is hidden as they leave.

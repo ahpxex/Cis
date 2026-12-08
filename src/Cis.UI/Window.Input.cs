@@ -99,11 +99,11 @@ public partial class Window
                 }
             case PointerEventKind.Up:
                 {
-                    var hit = HitTest(e.Position);
-                    Route(captured ?? hit, e);
+                    Route(captured ?? HitTest(e.Position), e);
                     if (e.Buttons == PointerButtons.None) _captures.Remove(id);
-                    // A finger that lifts hovers nowhere; a mouse or pen still hovers where it is.
-                    SetHovered(id, e.Type == PointerType.Touch ? null : hit);
+                    // A finger that lifts hovers nowhere; a mouse or pen still hovers where it is, over the tree as
+                    // the handlers left it: a click may have removed what was under the pointer, or closed the window.
+                    SetHovered(id, e.Type == PointerType.Touch ? null : HitTest(e.Position));
                     break;
                 }
             case PointerEventKind.Cancel:
