@@ -4,7 +4,7 @@ namespace Cis.Text;
 /// Extended grapheme cluster boundaries (UAX #29, revision 49 for Unicode 18): the user-perceived characters that
 /// carets move over, selections snap to and font fallback keeps together.
 /// </summary>
-internal static class Graphemes
+public static class Graphemes
 {
     /// <summary>
     /// The end of the grapheme cluster that starts at <paramref name="start"/> (in UTF-16 code units), which must be
