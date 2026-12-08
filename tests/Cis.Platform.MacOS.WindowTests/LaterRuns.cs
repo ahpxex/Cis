@@ -36,21 +36,42 @@ internal sealed class LaterRuns
             Check(app.Told is null, "the application wasn't told of a failure");
         });
 
-        // The gate itself: a failure reported, then events and posted work that would reach the app if it were open.
+        // The gates themselves: a failure reported, then everything that would reach the app if it were open.
         var reported = new InvalidOperationException("reported");
-        Run("a failure, then events and posted work", app => Dispatcher.UIThread.Post(() =>
+        var tree = new ScriptTree();
+        Run("a failure, then events, posted work, the system and accessibility", app =>
         {
-            app.Calls.Add("failure");
-            MacPlatform.ReportFailure(reported);
-            Dispatcher.UIThread.Post(() => app.Calls.Add("posted after the failure"));
-            app.View!.RequestFrame();
-            var view = (MacView)app.View;
-            var window = Msg.Send(view.Window, Sel.Get("windowNumber"));
-            Send(view, SyntheticEvents.Mouse(LeftMouseDown, 60, 60, window));
-            Send(view, SyntheticEvents.Mouse(LeftMouseUp, 60, 60, window));
-            Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, NS.ModifierShift | NS.DeviceLeftShift, "", window));
-            Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, 0, "", window));
-        }), (app, thrown) => CheckFailure(app, thrown, reported, "failure", ["told", "closed"]));
+            app.Tree = tree;
+            Dispatcher.UIThread.Post(() =>
+            {
+                using var pool = AutoreleasePool.Push();
+                var view = (MacView)app.View!;
+                // An element made while the app was open, which pressed, presses its node.
+                var children = Msg.Send(view.ContentView, Sel.Get("accessibilityChildren"));
+                var button = children == 0 ? 0 : Msg.Send(children, Sel.Get("objectAtIndex:"), 0);
+                Check(button != 0 && Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1,
+                    "before the failure, pressing an element presses its node");
+
+                app.Calls.Add("failure");
+                MacPlatform.ReportFailure(reported);
+                Dispatcher.UIThread.Post(() => app.Calls.Add("posted after the failure"));
+                view.RequestFrame();
+                var window = Msg.Send(view.Window, Sel.Get("windowNumber"));
+                Send(view, SyntheticEvents.Mouse(LeftMouseDown, 60, 60, window));
+                Send(view, SyntheticEvents.Mouse(LeftMouseUp, 60, 60, window));
+                Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, NS.ModifierShift | NS.DeviceLeftShift, "", window));
+                Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, 0, "", window));
+                // The displays sleeping (which would hide the view) and macOS asking to end the app, as at log out.
+                var application = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
+                var appDelegate = Msg.Send(application, Sel.Get("delegate"));
+                Msg.SendVoid(appDelegate, Sel.Get("cisScreensSlept:"), 0);
+                var reply = Msg.Send(appDelegate, Sel.Get("applicationShouldTerminate:"), application);
+                Check(reply == NS.TerminateCancel, $"the app doesn't end at once, without being told (reply {reply})");
+                Msg.SendVoid(appDelegate, Sel.Get("cisScreensWoke:"), 0);
+                Check(!Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1,
+                    "after the failure, pressing the element does nothing");
+            });
+        }, (app, thrown) => CheckFailure(app, thrown, reported, "failure", ["told", "closed"]));
 
         // As when a render thread fails: from another thread, while the UI thread is draining posted work.
         var elsewhere = new InvalidOperationException("elsewhere");
@@ -258,7 +279,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
         if (ThrowWhenTold) throw new InvalidOperationException("thrown when told");
     }
 
-    public IAccessibilityTree? Accessibility => null;
+    /// <summary>The view's accessibility tree, if it has one.</summary>
+    public ScriptTree? Tree { get; set; }
+
+    public IAccessibilityTree? Accessibility => Tree;
 
     public void OnMetricsChanged(in ViewMetrics metrics)
     {
