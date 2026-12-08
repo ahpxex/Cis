@@ -5,7 +5,7 @@ namespace Cis.Text.Tests;
 /// <summary>
 /// BCP 47 language tags to OpenType language systems, against what HarfBuzz's own tests expect and what HarfBuzz
 /// gives for every subtag of its tables, its rules matched and just missed, and tags that probe how a tag is read
-/// (<c>language-tags.txt</c>, by <c>make_language_tag_reference.py</c>).
+/// (<c>language-tags.txt</c>, by <c>Cis.Generators language-tag-reference</c>).
 /// </summary>
 public class LanguageTagTests
 {

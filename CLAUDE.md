@@ -137,7 +137,7 @@ tests/*             各库对应的测试项目
 - 坐标单位是逻辑点（logical units），y 轴向下，乘以 scale 得到设备像素。
 - ObjC 互操作的要点：`objc_msgSend` 必须按确切原型转成函数指针调用（arm64 上它不是 variadic）；`BOOL` 用 `byte` 传递；`[UnmanagedCallersOnly]` 回调里要 try/catch，异常不能跨越原生边界。
 - 提交按逻辑拆分，一个提交只做一件事。
-- 开发工具也用 C#：生成代码的工具放进 `tools/Cis.Generators`，它在解决方案里，按同样的规则构建。Python 只留在测试里拿 Python 库（fontTools、PIL）当独立参照的脚本，那里 Python 库本身就是被比对的标准。
+- 开发工具也用 C#：生成代码的工具放进 `tools/Cis.Generators`，它在解决方案里，按同样的规则构建。测试数据的生成也一样（如 `inhouse-cases`、`language-tag-reference`）。Python 只留在测试里拿 Python 库（fontTools、PIL）当独立参照的脚本，那里 Python 库本身就是被比对的标准。
 
 ## 发布
 

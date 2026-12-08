@@ -12,7 +12,9 @@ namespace Cis.Generators;
 /// <remarks>
 /// Run from anywhere in the repository (the output goes to its fixed place in it):
 /// <code>dotnet run -c Release --project tools/Cis.Generators -- &lt;generator&gt; &lt;arguments&gt;</code>
-/// HarfBuzz's sources are its release tarball (the <c>src</c> directory); the UCD is UCD.zip, unpacked.
+/// HarfBuzz's sources are its release tarball, unpacked (<c>&lt;harfbuzz&gt;</c>), or the <c>src</c> directory in it; the UCD is
+/// UCD.zip, unpacked. Two commands make test data rather than tables: <c>language-tag-reference</c> asks the HarfBuzz
+/// library, and <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for make_shaping_reference.py.
 /// </remarks>
 internal static class Program
 {
@@ -25,6 +27,8 @@ internal static class Program
         new("language-tags", "<harfbuzz/src>", LanguageTags.Run),
         new("aat-feature-mappings", "<harfbuzz/src>", AatFeatureMappings.Run),
         new("cmap-tables", "<harfbuzz/src>", CmapTables.Run),
+        new("language-tag-reference", "<harfbuzz>", LanguageTagReference.Run),
+        new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
     ];
 
     public static int Main(string[] args)
