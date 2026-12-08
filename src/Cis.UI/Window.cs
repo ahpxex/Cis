@@ -262,8 +262,12 @@ public partial class Window : IViewHandler
     {
         if (IsShown == visible) return;
         IsShown = visible;
-        // Moves waiting for the next frame are told now: none comes until the view shows again.
-        if (!visible) FlushAccessibilityLayout();
+        if (!visible)
+        {
+            // What waits for the next frame is done now: none comes until the view shows again.
+            FlushAccessibilityLayout();
+            ForgetDrawnThatLeft();
+        }
         ShownChanged?.Invoke(visible);
     }
 
@@ -489,7 +493,24 @@ public partial class Window : IViewHandler
         ReleaseInput(element);
         RetireAccessibility(element);
         ForgetComposition(element);
+        if (!IsShown) ForgetDrawnThatLeft();
         if (element == _content) _content = null;
+    }
+
+    /// <summary>
+    /// Drops the elements that left the tree from those the last frame drew, which the next frame would let go of: a
+    /// hidden view has no frames until it shows, and would keep them alive meanwhile.
+    /// </summary>
+    private void ForgetDrawnThatLeft()
+    {
+        // What left had its composition forgotten; what stayed was drawn in the last frame.
+        var kept = 0;
+        for (var i = 0; i < _drawnCount; i++)
+        {
+            if (_drawn[i].Composition.Frame == _frame) _drawn[kept++] = _drawn[i];
+        }
+        Array.Clear(_drawn, kept, _drawnCount - kept);
+        _drawnCount = kept;
     }
 
     /// <summary>

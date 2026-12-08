@@ -63,6 +63,56 @@ public class WindowTests
         GC.KeepAlive(ui.Window);
     }
 
+    /// <summary>
+    /// Elements that leave the tree are let go of at the next frame; a hidden view has none until it shows, so those
+    /// that left before it hid are let go of as it hides, and those that leave while it is hidden as they leave.
+    /// </summary>
+    [Fact]
+    public void A_hidden_window_keeps_nothing_that_left_its_tree_alive()
+    {
+        using var ui = new UIHarness();
+        var beforeHiding = DrawRemoveAndHide(ui);
+        Collect();
+        Assert.False(beforeHiding.TryGetTarget(out _), "What left the tree just before the view hid is still alive");
+
+        var whileHidden = ReplaceContent(ui);
+        Collect();
+        Assert.False(whileHidden.TryGetTarget(out _), "What left the tree while the view was hidden is still alive");
+
+        // Shown again, the window draws what it holds now, and repaints where the old content was.
+        ui.View.SetVisible(true);
+        Assert.Equal(1, ui.Frames());
+
+        static void Collect()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+    }
+
+    /// <summary>Draws two boxes, removes the first and hides the view; returns the first.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> DrawRemoveAndHide(UIHarness ui)
+    {
+        var first = new TestBox(10, 10, Colors.Red);
+        var panel = new StackPanel { first, new TestBox(20, 20, Colors.Blue) };
+        ui.Window.Content = panel;
+        ui.Frames();
+        panel.Remove(first);
+        ui.View.SetVisible(false);
+        return new WeakReference<Element>(first);
+    }
+
+    /// <summary>Replaces the content, whose box the last frame drew; returns that box.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> ReplaceContent(UIHarness ui)
+    {
+        var drawn = ui.Window.Content!.GetChild(0);
+        ui.Window.Content = new Box(new TestBox(30, 30, Colors.Green));
+        return new WeakReference<Element>(drawn);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<Element> DrawAndClose(UIHarness ui)
     {
