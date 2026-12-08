@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
 using Path = Cis.Graphics.Path;
@@ -88,12 +89,15 @@ public sealed partial class SoftwareRenderer
         var solid = paint.IsSolid;
         var color = solid ? paint.Sample(0, 0) : default;
         var scale = alpha * (1f / 255f);
+        // The term of the last k, reused while it repeats: across the rectangle's interior.
+        var term = default(BlendTerm);
+        var termK = float.NaN;
         for (var y = region.Y; y < region.Bottom; y++)
         {
             var rowCoverage = Overlap(y, device.Top, device.Bottom);
-            var dst = surface.Offset(region.X, y);
+            ref var row = ref Row(surface, region.X, y, region.Width);
             var maskIndex = mask is null ? 0 : clip.MaskIndex(region.X, y);
-            for (var x = region.X; x < region.Right; x++, dst += 4, maskIndex++)
+            for (var x = region.X; x < region.Right; x++, maskIndex++)
             {
                 // The exact area, quantized like the rasterizer's coverage so both routes give the same pixels.
                 var c = (int)((rowCoverage * Overlap(x, device.Left, device.Right) * 255) + 0.5f);
@@ -105,7 +109,18 @@ public sealed partial class SoftwareRenderer
                     if (m == 0) continue;
                     k *= m * (1f / 255f);
                 }
-                Blend(surface.Pixels, dst, solid ? color : paint.Sample(x, y), k);
+                ref var pixel = ref Unsafe.Add(ref row, (x - region.X) * 4);
+                if (!solid)
+                {
+                    BlendTerm.Blend(ref pixel, paint.Sample(x, y), k);
+                    continue;
+                }
+                if (k != termK)
+                {
+                    term = new BlendTerm(color, k);
+                    termK = k;
+                }
+                term.Apply(ref pixel);
             }
         }
 

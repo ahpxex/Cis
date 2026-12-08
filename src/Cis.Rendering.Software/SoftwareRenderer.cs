@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
 
@@ -309,8 +311,8 @@ public sealed partial class SoftwareRenderer : IRenderer
         for (var y = r.Y; y < r.Bottom; y++)
         {
             var src = (y - r.Y) * layer.Stride;
-            var dst = target.Offset(r.X, y);
-            for (var x = 0; x < r.Width; x++, src += 4, dst += 4)
+            ref var row = ref Row(target, r.X, y, r.Width);
+            for (var x = 0; x < r.Width; x++, src += 4)
             {
                 var a = layer.Pixels[src + 3];
                 if (a == 0 && layer.Pixels[src] == 0 && layer.Pixels[src + 1] == 0 && layer.Pixels[src + 2] == 0) continue;
@@ -322,7 +324,7 @@ public sealed partial class SoftwareRenderer : IRenderer
                     k *= m * (1f / 255f);
                 }
                 var color = new Vector4(layer.Pixels[src], layer.Pixels[src + 1], layer.Pixels[src + 2], a) * (1f / 255f);
-                Blend(target.Pixels, dst, color, k);
+                BlendTerm.Blend(ref Unsafe.Add(ref row, x * 4), color, k);
             }
         }
     }
@@ -345,12 +347,15 @@ public sealed partial class SoftwareRenderer : IRenderer
         var solid = paint.IsSolid;
         var color = solid ? paint.Sample(0, 0) : default;
         var scale = alpha * (1f / 255f);
+        // The term of the last k, reused while it repeats: across a solid shape's interior.
+        var term = default(BlendTerm);
+        var termK = float.NaN;
         for (var y = region.Y; y < region.Bottom; y++)
         {
             var src = ((y - rect.Y) * stride) + region.X - rect.X;
-            var dst = surface.Offset(region.X, y);
+            ref var row = ref Row(surface, region.X, y, region.Width);
             var maskIndex = mask is null ? 0 : clip.MaskIndex(region.X, y);
-            for (var x = region.X; x < region.Right; x++, src++, dst += 4, maskIndex++)
+            for (var x = 0; x < region.Width; x++, src++, maskIndex++)
             {
                 int c = coverage[src];
                 if (c == 0) continue;
@@ -361,7 +366,18 @@ public sealed partial class SoftwareRenderer : IRenderer
                     if (m == 0) continue;
                     k *= m * (1f / 255f);
                 }
-                Blend(surface.Pixels, dst, solid ? color : paint.Sample(x, y), k);
+                ref var pixel = ref Unsafe.Add(ref row, x * 4);
+                if (!solid)
+                {
+                    BlendTerm.Blend(ref pixel, paint.Sample(region.X + x, y), k);
+                    continue;
+                }
+                if (k != termK)
+                {
+                    term = new BlendTerm(color, k);
+                    termK = k;
+                }
+                term.Apply(ref pixel);
             }
         }
     }
@@ -383,9 +399,9 @@ public sealed partial class SoftwareRenderer : IRenderer
         for (var y = region.Y; y < region.Bottom; y++)
         {
             var src = ((y - rect.Y) * stride) + ((region.X - rect.X) * 4);
-            var dst = surface.Offset(region.X, y);
+            ref var row = ref Row(surface, region.X, y, region.Width);
             var maskIndex = mask is null ? 0 : clip.MaskIndex(region.X, y);
-            for (var x = region.X; x < region.Right; x++, src += 4, dst += 4, maskIndex++)
+            for (var x = 0; x < region.Width; x++, src += 4, maskIndex++)
             {
                 if (rgba[src + 3] == 0) continue;
                 var k = alpha;
@@ -397,21 +413,17 @@ public sealed partial class SoftwareRenderer : IRenderer
                 }
                 // The target's bytes are B, G, R, A.
                 var source = new Vector4(rgba[src + 2], rgba[src + 1], rgba[src], rgba[src + 3]) * (1f / 255f);
-                Blend(surface.Pixels, dst, source, k);
+                BlendTerm.Blend(ref Unsafe.Add(ref row, x * 4), source, k);
             }
         }
     }
 
-    /// <summary>Source-over: <c>dst = src * k + dst * (1 - src.a * k)</c>, on premultiplied B, G, R, A.</summary>
-    private static void Blend(byte[] pixels, int i, Vector4 source, float k)
-    {
-        var s = source * k;
-        var keep = 1 - s.W;
-        pixels[i] = ToByte((s.X * 255) + (pixels[i] * keep));
-        pixels[i + 1] = ToByte((s.Y * 255) + (pixels[i + 1] * keep));
-        pixels[i + 2] = ToByte((s.Z * 255) + (pixels[i + 2] * keep));
-        pixels[i + 3] = ToByte((s.W * 255) + (pixels[i + 3] * keep));
-    }
+    /// <summary>
+    /// The first byte of <paramref name="width"/> pixels of a row of <paramref name="surface"/> from (<paramref name="x"/>,
+    /// <paramref name="y"/>), after checking they lie in its buffer: the row's pixels are then reached from it unchecked.
+    /// </summary>
+    private static ref byte Row(in Surface surface, int x, int y, int width) =>
+        ref MemoryMarshal.GetReference(surface.Pixels.AsSpan(surface.Offset(x, y), width * 4));
 
     private static byte ToByte(float v) => (byte)Math.Clamp(v + 0.5f, 0, 255);
 
