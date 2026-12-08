@@ -9,9 +9,7 @@ public sealed partial class SoftwareRenderer
 {
     private const float Sqrt2 = 1.41421356f;
 
-    private float[] _kernelX = [];
-    private float[] _kernelY = [];
-    private float[] _blurred = [];
+    private readonly MaskBlur _blur = new();
 
     // ---- shapes ------------------------------------------------------------------------------------------
 
@@ -304,7 +302,7 @@ public sealed partial class SoftwareRenderer
         _sink.End();
         var coverage = CoverageBuffer(window.Width * window.Height);
         _rasterizer.Resolve(coverage, window.Width, FillRule.NonZero);
-        if (reachX > 0 || reachY > 0) Blur(coverage, window.Width, window.Height, sigmaX, reachX, sigmaY, reachY);
+        if (reachX > 0 || reachY > 0) _blur.Apply(coverage, window.Width, window.Height, sigmaX, reachX, sigmaY, reachY);
         Composite(coverage, window.Width, window, paint, 1);
 
         static float Spread(float corner, float spread) => corner > 0 ? MathF.Max(0, corner + spread) : 0;
@@ -314,58 +312,5 @@ public sealed partial class SoftwareRenderer
 
         static PixelRect Grow(PixelRect r, int dx, int dy) =>
             r.IsEmpty ? r : new PixelRect(r.X - dx, r.Y - dy, r.Width + (2 * dx), r.Height + (2 * dy));
-    }
-
-    /// <summary>A separable Gaussian blur of a coverage mask, treating pixels outside it as empty.</summary>
-    private void Blur(byte[] coverage, int width, int height, float sigmaX, int reachX, float sigmaY, int reachY)
-    {
-        var size = width * height;
-        if (_blurred.Length < size) _blurred = new float[Math.Max(size, _blurred.Length * 2)];
-
-        var kernel = Kernel(ref _kernelX, sigmaX, reachX);
-        for (var y = 0; y < height; y++)
-        {
-            var row = y * width;
-            for (var x = 0; x < width; x++)
-            {
-                int from = Math.Max(0, x - reachX), to = Math.Min(width - 1, x + reachX);
-                var acc = 0f;
-                for (var i = from; i <= to; i++) acc += coverage[row + i] * kernel[i - x + reachX];
-                _blurred[row + x] = acc;
-            }
-        }
-
-        kernel = Kernel(ref _kernelY, sigmaY, reachY);
-        for (var x = 0; x < width; x++)
-        {
-            for (var y = 0; y < height; y++)
-            {
-                int from = Math.Max(0, y - reachY), to = Math.Min(height - 1, y + reachY);
-                var acc = 0f;
-                for (var j = from; j <= to; j++) acc += _blurred[(j * width) + x] * kernel[j - y + reachY];
-                coverage[(y * width) + x] = ToByte(acc);
-            }
-        }
-    }
-
-    /// <summary>Normalized Gaussian weights for offsets -reach..reach (a single tap of 1 when there is no blur).</summary>
-    private static float[] Kernel(ref float[] buffer, float sigma, int reach)
-    {
-        var taps = (2 * reach) + 1;
-        if (buffer.Length < taps) buffer = new float[taps];
-        if (reach == 0)
-        {
-            buffer[0] = 1;
-            return buffer;
-        }
-        var sum = 0f;
-        for (var i = 0; i < taps; i++)
-        {
-            var d = i - reach;
-            buffer[i] = MathF.Exp(-(d * d) / (2 * sigma * sigma));
-            sum += buffer[i];
-        }
-        for (var i = 0; i < taps; i++) buffer[i] /= sum;
-        return buffer;
     }
 }

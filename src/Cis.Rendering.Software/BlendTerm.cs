@@ -40,7 +40,7 @@ internal readonly struct BlendTerm
         _keep = Vector128.Create(keep);
         // keep = 1 - 1 is +0, and every destination channel times +0 is +0.
         _isOpaque = keep == 0;
-        _opaque = _isOpaque ? Pack(_source) : 0;
+        _opaque = _isOpaque ? Lanes.Pack(_source) : 0;
     }
 
     /// <summary>Blends the term onto the pixel whose blue byte is <paramref name="pixel"/>.</summary>
@@ -52,7 +52,7 @@ internal readonly struct BlendTerm
             Unsafe.WriteUnaligned(ref pixel, _opaque);
             return;
         }
-        Unsafe.WriteUnaligned(ref pixel, Pack(_source + (Load(ref pixel) * _keep)));
+        Unsafe.WriteUnaligned(ref pixel, Lanes.Pack(_source + (Lanes.Load(ref pixel) * _keep)));
     }
 
     /// <summary>Blends the term onto every pixel of <paramref name="pixels"/>: one fill where it is opaque.</summary>
@@ -70,21 +70,4 @@ internal readonly struct BlendTerm
     /// <summary>Blends <paramref name="source"/> scaled by <paramref name="k"/> onto one pixel.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Blend(ref byte pixel, Vector4 source, float k) => new BlendTerm(source, k).Apply(ref pixel);
-
-    /// <summary>A pixel's four bytes as floats, in byte order.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector128<float> Load(ref byte pixel)
-    {
-        var bytes = Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<uint>(ref pixel)).AsByte();
-        return Vector128.ConvertToSingle(Vector128.WidenLower(Vector128.WidenLower(bytes)));
-    }
-
-    /// <summary>Each lane plus a half, clamped to [0, 255] and truncated to a byte, packed in lane order.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint Pack(Vector128<float> value)
-    {
-        var clamped = Vector128.Min(Vector128.Max(value + Vector128.Create(0.5f), Vector128<float>.Zero), Vector128.Create(255f));
-        var words = Vector128.Narrow(Vector128.ConvertToUInt32(clamped), Vector128<uint>.Zero);
-        return Vector128.Narrow(words, Vector128<ushort>.Zero).AsUInt32().ToScalar();
-    }
 }
