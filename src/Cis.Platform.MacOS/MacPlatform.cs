@@ -289,6 +289,18 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(quit, Sel.Get("setTarget:"), _delegate);
         AddSubmenu(mainMenu, appMenu);
 
+        // The editing commands of the editable with focus (the view validates and carries them out); AppKit adds
+        // dictation and the character viewer to a menu titled Edit.
+        var editMenu = NewMenu("Edit");
+        AddItem(editMenu, "Undo", "undo:", "z");
+        AddItem(editMenu, "Redo", "redo:", "Z");
+        Msg.SendVoid(editMenu, Sel.Get("addItem:"), Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("separatorItem")));
+        AddItem(editMenu, "Cut", "cut:", "x");
+        AddItem(editMenu, "Copy", "copy:", "c");
+        AddItem(editMenu, "Paste", "paste:", "v");
+        AddItem(editMenu, "Select All", "selectAll:", "a");
+        AddSubmenu(mainMenu, editMenu);
+
         var windowMenu = NewMenu("Window");
         AddItem(windowMenu, "Minimize", "performMiniaturize:", "m");
         AddItem(windowMenu, "Zoom", "performZoom:", "");
@@ -296,7 +308,7 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(_app, Sel.Get("setWindowsMenu:"), windowMenu);
 
         Msg.SendVoid(_app, Sel.Get("setMainMenu:"), mainMenu);
-        foreach (var menu in (ReadOnlySpan<nint>)[mainMenu, appMenu, windowMenu]) ObjCRuntime.objc_release(menu);
+        foreach (var menu in (ReadOnlySpan<nint>)[mainMenu, appMenu, editMenu, windowMenu]) ObjCRuntime.objc_release(menu);
     }
 
     private static nint NewMenu(string title) =>
