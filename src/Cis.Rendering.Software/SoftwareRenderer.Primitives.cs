@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Graphics.Rasterization;
 using Path = Cis.Graphics.Path;
@@ -84,43 +83,27 @@ public sealed partial class SoftwareRenderer
         var region = PixelRect.Enclosing(device).Intersect(WriteRegion);
         if (region.IsEmpty) return;
         ref readonly var clip = ref Clip;
-        var mask = clip.Mask;
-        var surface = _surface;
-        var solid = paint.IsSolid;
-        var color = solid ? paint.Sample(0, 0) : default;
-        var scale = alpha * (1f / 255f);
-        // The term of the last k, reused while it repeats: across the rectangle's interior.
-        var term = default(BlendTerm);
-        var termK = float.NaN;
+        var blender = new RunBlender(paint, alpha);
+        // Columns wholly inside the rectangle overlap it by exactly 1 ((x + 1) - x), so across them a row's coverage
+        // is one byte: those columns are one run.
+        var inner = (int)Math.Clamp(MathF.Ceiling(device.Left), region.X, region.Right);
+        var innerEnd = (int)Math.Clamp(MathF.Floor(device.Right), inner, region.Right);
         for (var y = region.Y; y < region.Bottom; y++)
         {
             var rowCoverage = Overlap(y, device.Top, device.Bottom);
-            ref var row = ref Row(surface, region.X, y, region.Width);
-            var maskIndex = mask is null ? 0 : clip.MaskIndex(region.X, y);
-            for (var x = region.X; x < region.Right; x++, maskIndex++)
+            var pixels = PixelRow(_surface, region.X, y, region.Width);
+            var mask = MaskRow(clip, region.X, y, region.Width);
+            for (var x = region.X; x < region.Right;)
             {
+                var length = x >= inner && x < innerEnd ? innerEnd - x : 1;
                 // The exact area, quantized like the rasterizer's coverage so both routes give the same pixels.
                 var c = (int)((rowCoverage * Overlap(x, device.Left, device.Right) * 255) + 0.5f);
-                if (c == 0) continue;
-                var k = c * scale;
-                if (mask is not null)
+                if (c != 0)
                 {
-                    var m = mask[maskIndex];
-                    if (m == 0) continue;
-                    k *= m * (1f / 255f);
+                    var i = x - region.X;
+                    blender.Blend(pixels.Slice(i * 4, length * 4), mask.IsEmpty ? default : mask.Slice(i, length), c, x, y);
                 }
-                ref var pixel = ref Unsafe.Add(ref row, (x - region.X) * 4);
-                if (!solid)
-                {
-                    BlendTerm.Blend(ref pixel, paint.Sample(x, y), k);
-                    continue;
-                }
-                if (k != termK)
-                {
-                    term = new BlendTerm(color, k);
-                    termK = k;
-                }
-                term.Apply(ref pixel);
+                x += length;
             }
         }
 

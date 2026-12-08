@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Cis.Rendering.Software;
@@ -52,6 +53,18 @@ internal readonly struct BlendTerm
             return;
         }
         Unsafe.WriteUnaligned(ref pixel, Pack(_source + (Load(ref pixel) * _keep)));
+    }
+
+    /// <summary>Blends the term onto every pixel of <paramref name="pixels"/>: one fill where it is opaque.</summary>
+    public void Apply(Span<byte> pixels)
+    {
+        if (_isOpaque)
+        {
+            MemoryMarshal.Cast<byte, uint>(pixels).Fill(_opaque);
+            return;
+        }
+        ref var pixel = ref MemoryMarshal.GetReference(pixels);
+        for (var i = 0; i < pixels.Length; i += 4) Apply(ref Unsafe.Add(ref pixel, i));
     }
 
     /// <summary>Blends <paramref name="source"/> scaled by <paramref name="k"/> onto one pixel.</summary>

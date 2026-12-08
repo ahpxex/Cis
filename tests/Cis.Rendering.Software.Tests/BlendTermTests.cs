@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cis.Graphics;
 
 namespace Cis.Rendering.Software.Tests;
 
@@ -43,14 +44,72 @@ public class BlendTermTests
         }
     }
 
-    [Fact]
-    public void A_full_mask_leaves_the_factor_unchanged()
+    /// <summary>
+    /// RunBlender keeps a run's term across full mask bytes only because this holds. The byte is a parameter, as in the
+    /// renderer, so the product is formed at run time rather than folded by the compiler.
+    /// </summary>
+    [Theory]
+    [InlineData(255)]
+    public void A_full_mask_byte_leaves_the_factor_unchanged(byte full) => Assert.Equal(1f, full * (1f / 255f));
+
+    /// <summary>
+    /// Rows of coverage and mask bytes with long runs (of 255, 0 and other values) and single pixels, blended a run at a
+    /// time, against blending each pixel alone with the factor the renderer forms for it.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 1f)]
+    [InlineData(false, 0.6f)]
+    [InlineData(true, 1f)]
+    public void Blending_runs_gives_the_bytes_of_blending_each_pixel(bool gradient, float alpha)
     {
-        // The renderer may treat a mask byte of 255 as no mask only because this holds for every factor.
-        for (var c = 1; c <= 255; c++)
+        var brush = gradient
+            ? Brush.LinearGradient(new Point(0, 0), new Point(200, 30), Color.FromRgba(255, 0, 0, 255), Color.FromRgba(0, 0, 255, 128))
+            : Brush.Solid(Color.FromRgba(30, 140, 220, 255));
+        Assert.True(Paint.TryCreate(brush, Matrix3x2.Identity, out var paint));
+        var random = new Random(7);
+        const int Width = 200;
+        for (var row = 0; row < 300; row++)
         {
-            var k = c * (1f / 255f);
-            Assert.Equal(k, k * (255 * (1f / 255f)));
+            var coverage = Runs(random, Width);
+            var mask = row % 3 == 0 ? null : Runs(random, Width);
+            var destination = new byte[Width * 4];
+            random.NextBytes(destination);
+            var expected = (byte[])destination.Clone();
+            for (var x = 0; x < Width; x++)
+            {
+                if (coverage[x] == 0) continue;
+                var k = coverage[x] * (alpha * (1f / 255f));
+                if (mask is not null)
+                {
+                    if (mask[x] == 0) continue;
+                    k *= mask[x] * (1f / 255f);
+                }
+                BlendTerm.Blend(ref expected[x * 4], paint.Sample(x, row), k);
+            }
+            var blender = new RunBlender(paint, alpha);
+            for (var x = 0; x < Width;)
+            {
+                var length = RunBlender.Run(coverage.AsSpan(x), coverage[x]);
+                if (coverage[x] != 0)
+                {
+                    blender.Blend(destination.AsSpan(x * 4, length * 4), mask is null ? default : mask.AsSpan(x, length), coverage[x], x, row);
+                }
+                x += length;
+            }
+            Assert.Equal(expected, destination);
+        }
+
+        static byte[] Runs(Random random, int width)
+        {
+            var bytes = new byte[width];
+            for (var x = 0; x < width;)
+            {
+                var length = Math.Min(width - x, random.Next(4) == 0 ? 1 : random.Next(1, 40));
+                var value = random.Next(4) switch { 0 => 0, 1 => 255, _ => random.Next(1, 255) };
+                bytes.AsSpan(x, length).Fill((byte)value);
+                x += length;
+            }
+            return bytes;
         }
     }
 

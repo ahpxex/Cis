@@ -342,42 +342,26 @@ public sealed partial class SoftwareRenderer : IRenderer
         var region = rect.Intersect(WriteRegion);
         if (region.IsEmpty) return;
         ref readonly var clip = ref Clip;
-        var mask = clip.Mask;
-        var surface = _surface;
-        var solid = paint.IsSolid;
-        var color = solid ? paint.Sample(0, 0) : default;
-        var scale = alpha * (1f / 255f);
-        // The term of the last k, reused while it repeats: across a solid shape's interior.
-        var term = default(BlendTerm);
-        var termK = float.NaN;
+        var blender = new RunBlender(paint, alpha);
         for (var y = region.Y; y < region.Bottom; y++)
         {
-            var src = ((y - rect.Y) * stride) + region.X - rect.X;
-            ref var row = ref Row(surface, region.X, y, region.Width);
-            var maskIndex = mask is null ? 0 : clip.MaskIndex(region.X, y);
-            for (var x = 0; x < region.Width; x++, src++, maskIndex++)
+            var cover = coverage.Slice(((y - rect.Y) * stride) + region.X - rect.X, region.Width);
+            var pixels = PixelRow(_surface, region.X, y, region.Width);
+            var mask = MaskRow(clip, region.X, y, region.Width);
+            for (var x = 0; x < cover.Length;)
             {
-                int c = coverage[src];
-                if (c == 0) continue;
-                var k = c * scale;
-                if (mask is not null)
+                var c = cover[x];
+                if (c == 0)
                 {
-                    var m = mask[maskIndex];
-                    if (m == 0) continue;
-                    k *= m * (1f / 255f);
-                }
-                ref var pixel = ref Unsafe.Add(ref row, x * 4);
-                if (!solid)
-                {
-                    BlendTerm.Blend(ref pixel, paint.Sample(region.X + x, y), k);
+                    // Uncovered pixels are most of an outline's box: a border's whole inside.
+                    var skip = cover[x..].IndexOfAnyExcept((byte)0);
+                    if (skip < 0) break;
+                    x += skip;
                     continue;
                 }
-                if (k != termK)
-                {
-                    term = new BlendTerm(color, k);
-                    termK = k;
-                }
-                term.Apply(ref pixel);
+                var length = RunBlender.Run(cover[x..], c);
+                blender.Blend(pixels.Slice(x * 4, length * 4), mask.IsEmpty ? default : mask.Slice(x, length), c, region.X + x, y);
+                x += length;
             }
         }
     }
@@ -423,7 +407,15 @@ public sealed partial class SoftwareRenderer : IRenderer
     /// <paramref name="y"/>), after checking they lie in its buffer: the row's pixels are then reached from it unchecked.
     /// </summary>
     private static ref byte Row(in Surface surface, int x, int y, int width) =>
-        ref MemoryMarshal.GetReference(surface.Pixels.AsSpan(surface.Offset(x, y), width * 4));
+        ref MemoryMarshal.GetReference(PixelRow(surface, x, y, width));
+
+    /// <summary>The bytes of <paramref name="width"/> pixels of a row of <paramref name="surface"/> from (<paramref name="x"/>, <paramref name="y"/>).</summary>
+    private static Span<byte> PixelRow(in Surface surface, int x, int y, int width) =>
+        surface.Pixels.AsSpan(surface.Offset(x, y), width * 4);
+
+    /// <summary>The clip mask bytes of <paramref name="width"/> pixels from (<paramref name="x"/>, <paramref name="y"/>); empty when there is no mask.</summary>
+    private static ReadOnlySpan<byte> MaskRow(in ClipState clip, int x, int y, int width) =>
+        clip.Mask is { } mask ? mask.AsSpan(clip.MaskIndex(x, y), width) : default;
 
     private static byte ToByte(float v) => (byte)Math.Clamp(v + 0.5f, 0, 255);
 
