@@ -1,0 +1,56 @@
+using System.Globalization;
+
+namespace Cis.Generators;
+
+/// <summary>
+/// Generates the tables the libraries compile in (the <c>*.g.cs</c> files) from the data they derive from: the Unicode
+/// Character Database and HarfBuzz's sources, of the versions each generator names. The output is checked in, so
+/// building needs none of that data; a generator runs again only when its source moves to a new version. Each one
+/// checks the version of what it reads and stops at anything it doesn't expect, rather than writing a table that
+/// may be wrong.
+/// </summary>
+/// <remarks>
+/// Run from anywhere in the repository (the output goes to its fixed place in it):
+/// <code>dotnet run -c Release --project tools/Cis.Generators -- &lt;generator&gt; &lt;arguments&gt;</code>
+/// HarfBuzz's sources are its release tarball (the <c>src</c> directory); the UCD is UCD.zip, unpacked.
+/// </remarks>
+internal static class Program
+{
+    private static readonly Generator[] s_generators =
+    [
+        new("character-data", "<ucd>", CharacterData.Run),
+        new("arabic-tables", "<ucd>", ArabicTables.Run),
+        new("indic-tables", "<harfbuzz/src> <ucd> [<harfbuzz dump>]", IndicTables.Run),
+        new("syllable-machines", "<harfbuzz/src>", SyllableMachines.Run),
+        new("language-tags", "<harfbuzz/src>", LanguageTags.Run),
+        new("aat-feature-mappings", "<harfbuzz/src>", AatFeatureMappings.Run),
+        new("cmap-tables", "<harfbuzz/src>", CmapTables.Run),
+    ];
+
+    public static int Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        var generator = args.Length > 0 ? Array.Find(s_generators, g => g.Name == args[0]) : null;
+        if (generator is null)
+        {
+            Console.Error.WriteLine("usage: dotnet run -c Release --project tools/Cis.Generators -- <generator> <arguments>");
+            Console.Error.WriteLine();
+            foreach (var g in s_generators) Console.Error.WriteLine($"  {g.Name} {g.Arguments}");
+            return 2;
+        }
+        try
+        {
+            Console.WriteLine(generator.Run(args[1..]));
+            return 0;
+        }
+        catch (GeneratorException e)
+        {
+            Console.Error.WriteLine($"{generator.Name}: {e.Message}");
+            if (e.IsUsage) Console.Error.WriteLine($"usage: {generator.Name} {generator.Arguments}");
+            return 1;
+        }
+    }
+
+    /// <summary>A generator: its command name, the arguments it takes, and what runs it (returning a summary).</summary>
+    private sealed record Generator(string Name, string Arguments, Func<string[], string> Run);
+}

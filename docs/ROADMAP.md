@@ -168,7 +168,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 把性能基准加进 CI；做压力测试和长时间运行测试；完善崩溃处理。
 - CPU 渲染器提速（已完成）。原先逐像素做标量浮点运算，没有 GPU 时作为兜底太慢。约束：它的输出就是快照基准，Metal 的误差也按它测得，所以走输出不变的路线，每项优化都与原来的标量定义逐字节比较。
 - 用 NativeAOT 发布 Gallery。
-- 移植其余复杂文字的整形器（1.6 里由占位整形器处理）：印度系文字（Indic）、USE、高棉文、缅甸文、泰文和老挝文，与 HarfBuzz in-house 测试数据中这些文字的用例一致。进度：泰文和老挝文已完成（SARA AM 分解与重排、没有泰文 GSUB 时退到旧字体的私用区字形），in-house 用例全部一致，提交的参考数据有 Noto Sans Thai/Lao 子集和私用区字形的变体。音节类整形器的共用部分已完成：HarfBuzz 用 Ragel 写的音节状态机直接取它编译出的表（`make_syllable_machines.py` 逐条核对动作，C# 照 Ragel 的表驱动代码执行），印度系字符的类别和位置由 `make_indic_tables.py` 照 HarfBuzz 的 gen-indic-table.py 从 UCD 生成，与 HarfBuzz 自带的表逐码点一致。高棉文已完成（音节切分、残缺音节补虚线圈、COENG RO 和前置元音前移、分体元音分解），in-house 用例全部一致，提交的参考数据有 Noto Sans Khmer 子集。缅甸文已完成（kinzi 后移、medial RA 和前置元音前移、按位置排序音节，基本特性逐个分阶段应用），in-house 用例全部一致，提交的参考数据有 Noto Sans Myanmar 子集和检查阶段顺序的合成字体。Zawgyi 编码的文本按缅甸文处理：HarfBuzz 只在调用方指定它的私有文字代码时才对 Zawgyi 不做处理，Cis 的文字取自文本本身，分辨不出 Zawgyi。
+- 移植其余复杂文字的整形器（1.6 里由占位整形器处理）：印度系文字（Indic）、USE、高棉文、缅甸文、泰文和老挝文，与 HarfBuzz in-house 测试数据中这些文字的用例一致。进度：泰文和老挝文已完成（SARA AM 分解与重排、没有泰文 GSUB 时退到旧字体的私用区字形），in-house 用例全部一致，提交的参考数据有 Noto Sans Thai/Lao 子集和私用区字形的变体。音节类整形器的共用部分已完成：HarfBuzz 用 Ragel 写的音节状态机直接取它编译出的表（`Cis.Generators syllable-machines` 逐条核对动作，C# 照 Ragel 的表驱动代码执行），印度系字符的类别和位置由 `Cis.Generators indic-tables` 照 HarfBuzz 的 gen-indic-table.py 从 UCD 生成，与 HarfBuzz 自带的表逐码点一致。高棉文已完成（音节切分、残缺音节补虚线圈、COENG RO 和前置元音前移、分体元音分解），in-house 用例全部一致，提交的参考数据有 Noto Sans Khmer 子集。缅甸文已完成（kinzi 后移、medial RA 和前置元音前移、按位置排序音节，基本特性逐个分阶段应用），in-house 用例全部一致，提交的参考数据有 Noto Sans Myanmar 子集和检查阶段顺序的合成字体。Zawgyi 编码的文本按缅甸文处理：HarfBuzz 只在调用方指定它的私有文字代码时才对 Zawgyi 不做处理，Cis 的文字取自文本本身，分辨不出 Zawgyi。
 
 **退出条件**：NativeAOT 发布的 Gallery 正常运行；各项基准都在预算内；本机对照 HarfBuzz in-house 测试字体的整形结果全部一致；发布 macOS 预览版。
 

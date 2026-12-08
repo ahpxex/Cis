@@ -31,6 +31,7 @@ CIS_RENDERER=software dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll  
 dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.WindowTests.dll  # 单独跑 macOS 窗口端到端测试，0 为通过
 dotnet test Cis.slnx -c Release                             # 渲染和帧时间预算只在优化构建里计时，Debug 下跳过
 dotnet publish samples/Cis.Gallery -c Release -r osx-arm64  # NativeAOT 发布 Gallery，可执行文件在 artifacts/publish/Cis.Gallery/release_osx-arm64/
+dotnet run -c Release --project tools/Cis.Generators -- <生成器> <参数>  # 从 UCD 和 HarfBuzz 源码重新生成 *.g.cs 表，不带参数列出各生成器；只在升级 UCD 或 HarfBuzz 时跑
 ```
 
 冒烟运行会开一个真实窗口，自带看门狗：窗口可见时 10 秒没有新帧就算卡住，以非零退出；窗口被遮住、最小化时按设计不出帧，不算卡住；窗口一直不可见 30 秒就以 4 退出，表示没法检查。冒烟和 soak 的窗口置顶（`Window.IsTopmost`），所以一边用电脑一边跑也不会被别的应用盖住；还会让它不可见的是锁屏、显示器休眠（本机 10 分钟无操作就熄屏，长时间运行时套一层 `caffeinate -d`）、切到别的桌面或全屏应用。用电脑时别把鼠标停在它上面、别点它：悬停和点击会改变它的状态，这时 soak 以 6 退出不能算数。列表没有滚动、或创建的行多于窗口能放下的，以 5 退出。soak 运行与冒烟运行共用看门狗和这些退出码，按帧而不是按时间计周期；每个周期末尾（状态与上个周期末尾相同）回收垃圾后记录托管堆、常驻内存、线程数和窗口所用 GPU 设备的显存，前四分之一周期用于热身不检查，其余分成前后两半，任何一项的中位数增长超过容差就以 6 退出，每项的容差和依据写在 `SoakTest` 里。窗口端到端测试同样如此，但它的窗口不置顶，所以要在解锁、亮屏、窗口不被别的窗口整个盖住时跑：从终端启动的进程不能把自己调到前台，最大化的浏览器之类就会把它盖住，按设计以 4 退出。AppKit 只把按键送给活跃的应用，而 macOS 14 起用户在别的应用里（比如从终端启动测试）时应用请求激活会被拒绝，所以窗口测试里经 `NSApplication` 端到端送 Command+C 的那一项只在应用活跃时检查，否则输出 `NOT CHECKED:` 行，`dotnet test` 里这个测试报告为跳过而不是通过；它的各个环节（视图把按键当作快捷键先交给处理器、Edit 菜单的 Copy 发给第一响应者）不需要激活，每次都检查。看门狗只查卡死不查快慢，总时长由外面限制，本机跑时套一层 `timeout`。不要在前台直接运行会阻塞的 Gallery（不带 `--smoke`）：要看窗口就放到后台启动，用 `screencapture -l <窗口号>` 只截这个窗口，看完结束进程。
@@ -65,6 +66,7 @@ Cis.UI              控件树、布局、输入路由、控件
 Cis.Desktop         入口，按操作系统选择后端
 src/Cis             打包项目，不含代码，把各库装进 nuget 包 Cis
 samples/Cis.Gallery 示例
+tools/Cis.Generators 开发工具：从 UCD 和 HarfBuzz 源码生成各库的 *.g.cs 表
 tests/Cis.Testing   测试支持库（不含测试）：快照比较、PNG 编解码、测试字体
 tests/*             各库对应的测试项目
 ```
@@ -135,6 +137,7 @@ tests/*             各库对应的测试项目
 - 坐标单位是逻辑点（logical units），y 轴向下，乘以 scale 得到设备像素。
 - ObjC 互操作的要点：`objc_msgSend` 必须按确切原型转成函数指针调用（arm64 上它不是 variadic）；`BOOL` 用 `byte` 传递；`[UnmanagedCallersOnly]` 回调里要 try/catch，异常不能跨越原生边界。
 - 提交按逻辑拆分，一个提交只做一件事。
+- 开发工具也用 C#：生成代码的工具放进 `tools/Cis.Generators`，它在解决方案里，按同样的规则构建。Python 只留在测试里拿 Python 库（fontTools、PIL）当独立参照的脚本，那里 Python 库本身就是被比对的标准。
 
 ## 发布
 

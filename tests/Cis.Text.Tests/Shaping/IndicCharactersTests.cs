@@ -1,8 +1,8 @@
 namespace Cis.Text.Tests;
 
 /// <summary>
-/// Spot checks of the table make_indic_tables.py generates, against the values HarfBuzz 14.6.0's
-/// <c>hb_indic_get_categories</c> returns (the script compares every code point when it is run with HarfBuzz's table).
+/// Spot checks of the table <c>Cis.Generators indic-tables</c> generates, against the values HarfBuzz 14.6.0's
+/// <c>hb_indic_get_categories</c> returns (the generator compares every code point when given a dump of HarfBuzz's table).
 /// </summary>
 public class IndicCharactersTests
 {

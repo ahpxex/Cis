@@ -11,7 +11,7 @@ namespace Cis.Text;
 /// A scanner keeps the longest match: from the token start <c>ts</c> it reads on while a longer syllable may match,
 /// remembering in <c>te</c> where the last complete one ended (and in <c>act</c> which it was), and when it can't go on
 /// it records that one and starts again after it. Its actions are of the few kinds <see cref="ActionKind"/> lists,
-/// which make_syllable_machines.py checks.
+/// which <c>Cis.Generators syllable-machines</c> checks.
 /// </remarks>
 internal readonly ref struct SyllableMachine(
     ReadOnlySpan<byte> transKeys, ReadOnlySpan<byte> keySpans, ReadOnlySpan<short> indexOffsets, ReadOnlySpan<byte> indices,

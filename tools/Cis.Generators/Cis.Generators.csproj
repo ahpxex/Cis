@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Generates the *.g.cs tables of the libraries from the Unicode Character Database and HarfBuzz's sources (how to
+       run it: Program.cs). A development tool, not shipped; it is in the solution so that it builds under the same
+       rules as the code it writes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>
