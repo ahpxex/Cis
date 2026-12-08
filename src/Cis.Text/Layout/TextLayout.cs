@@ -35,7 +35,7 @@ namespace Cis.Text;
 /// their lines and draw nothing; text that ends with one has an empty line after it, for a caret.
 /// </para>
 /// </remarks>
-public sealed class TextLayout
+public sealed partial class TextLayout
 {
     /// <summary>How far past the width a line may run and still fit, for rounding in sums of advances.</summary>
     private const float Tolerance = 1e-3f;
