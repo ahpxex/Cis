@@ -65,8 +65,13 @@ internal struct GlyphInfo
     public byte LigatureProps;
     /// <summary>The syllable a shaper put the glyph in; lookups don't match across syllables.</summary>
     public byte Syllable;
-    /// <summary>Data the script's shaper keeps per glyph (the Arabic joining form, the Hangul jamo feature).</summary>
+    /// <summary>
+    /// Data the script's shaper keeps per glyph (the Arabic joining form, the Hangul jamo feature, the position of a
+    /// character in an Indic syllable).
+    /// </summary>
     public byte ShaperData;
+    /// <summary>The category of the character in the script shaper's syllable machine (<see cref="SyllableMachine"/>).</summary>
+    public byte ShaperCategory;
     /// <summary>The glyph for the character, while the text is normalized.</summary>
     public int NormalizedGlyph;
 
@@ -306,6 +311,9 @@ internal sealed class GlyphBuffer
 
     /// <summary>How many characters of context the buffer keeps on each side.</summary>
     public const int ContextLength = 5;
+
+    /// <summary>The most glyphs <see cref="SyllableEnd"/> takes as one syllable (HarfBuzz's <c>HB_MAX_SYLLABLE_LENGTH</c>).</summary>
+    public const int MaxSyllableLength = 64;
 
     /// <summary>The character <paramref name="i"/> places before the text (0 is the nearest).</summary>
     public int PreContext(int i) => _preContext[i];
@@ -847,11 +855,16 @@ internal sealed class GlyphBuffer
         return start;
     }
 
-    /// <summary>The end of the syllable that starts at <paramref name="start"/>.</summary>
+    /// <summary>
+    /// The end of the syllable that starts at <paramref name="start"/>: where the next glyph is in another, or at most
+    /// <see cref="MaxSyllableLength"/> glyphs on, as HarfBuzz's <c>foreach_syllable</c> takes a longer one (a run of
+    /// glyphs whose syllable is the same, say 0) as several.
+    /// </summary>
     public int SyllableEnd(int start)
     {
         var syllable = _info[start].Syllable;
-        while (++start < Length && syllable == _info[start].Syllable)
+        var end = start + Math.Min(Length - start, MaxSyllableLength);
+        while (++start < end && syllable == _info[start].Syllable)
         {
         }
         return start;
