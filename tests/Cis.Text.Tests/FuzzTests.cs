@@ -34,9 +34,9 @@ public sealed class FuzzTests
 
     /// <summary>
     /// The fonts with the most layout: every lookup type (the synthetic font), the script fonts (Thai's also with the
-    /// private-use glyphs it falls back to, three Indic ones also with only their old tags), the legacy kern
-    /// table's subtable formats in its OpenType and Apple forms, kerx's formats with ankr, and every subtable type of
-    /// morx and of mort, with feat, and records of morx turned on by the languages of ltag.
+    /// private-use glyphs it falls back to, three Indic ones also with only their old tags, and the synthetic Indic
+    /// ones), the legacy kern table's subtable formats in its OpenType and Apple forms, kerx's formats with ankr, and
+    /// every subtable type of morx and of mort, with feat, and records of morx turned on by the languages of ltag.
     /// </summary>
     private static readonly string[] s_layoutFonts =
     [
@@ -47,7 +47,7 @@ public sealed class FuzzTests
         "NotoSansMyanmar-Subset.ttf", "NotoSansMyanmar-Synthetic.ttf", "NotoSansDevanagari-Subset.ttf", "NotoSansDevanagari-Old.ttf",
         "NotoSansBengali-Subset.ttf", "NotoSansGurmukhi-Subset.ttf", "NotoSansOriya-Subset.ttf", "NotoSansTamil-Subset.ttf",
         "NotoSansTelugu-Subset.ttf", "NotoSansKannada-Subset.ttf", "NotoSansKannada-Old.ttf", "NotoSansMalayalam-Subset.ttf",
-        "NotoSansMalayalam-Old.ttf", "VariationTest-Lookups.ttf",
+        "NotoSansMalayalam-Old.ttf", "IndicTest-New.ttf", "IndicTest-Old.ttf", "VariationTest-Lookups.ttf",
     ];
 
     /// <summary>
