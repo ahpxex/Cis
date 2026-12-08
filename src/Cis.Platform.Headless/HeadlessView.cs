@@ -198,13 +198,132 @@ public sealed class HeadlessView : IPlatformView
         _handler.OnGesture(e);
     }
 
-    /// <summary>Delivers a key event, as if the user pressed or released a key while the view has focus.</summary>
-    /// <returns>Whether the handler used the key.</returns>
+    /// <summary>
+    /// Delivers a key event, as if the user pressed or released a key while the view has focus. Keys don't type text
+    /// here (there is no keyboard layout): text arrives with <see cref="SendText"/> and <see cref="SendComposition"/>,
+    /// as from an input method. While text input is active, a key the handler leaves goes to the client as the editing
+    /// command it is bound to (<see cref="HeadlessOptions.KeyBindings"/>), as on a real backend.
+    /// </summary>
+    /// <returns>Whether the handler used the key, or else the client its command.</returns>
     public bool SendKey(in KeyEvent e)
     {
         ThrowIfClosed();
         if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
-        return _handler.OnKey(e);
+        if (_handler.OnKey(e)) return true;
+        if (TextInput is not { } client || TextKeyBindings.Lookup(e, _platform.Options.KeyBindings) is not { } command) return false;
+        return client.OnCommand(command);
+    }
+
+    /// <summary>The client text input goes to, while it is active (<see cref="IPlatformView.SetTextInput"/>).</summary>
+    public ITextInputClient? TextInput { get; private set; }
+
+    /// <summary>The options text input was started with.</summary>
+    public TextInputOptions TextInputOptions { get; private set; }
+
+    /// <inheritdoc/>
+    public void SetTextInput(ITextInputClient? client, TextInputOptions options = default)
+    {
+        ThrowIfClosed();
+        TextInput = client;
+        TextInputOptions = client is null ? default : options;
+        _textInputChanges = TextInputChanges.None;
+    }
+
+    private TextInputChanges _textInputChanges;
+
+    /// <inheritdoc/>
+    public void NotifyTextInputChanged(TextInputChanges changes)
+    {
+        ThrowIfClosed();
+        if (TextInput is null) throw new InvalidOperationException("Text input changes are only told while text input is active.");
+        _textInputChanges |= changes;
+    }
+
+    /// <summary>The changes told with <see cref="NotifyTextInputChanged"/> since the last call, which clears them.</summary>
+    public TextInputChanges TakeTextInputChanges()
+    {
+        var changes = _textInputChanges;
+        _textInputChanges = TextInputChanges.None;
+        return changes;
+    }
+
+    /// <summary>
+    /// Commits <paramref name="text"/> to the active client, as an input method does for a typed character or a
+    /// finished composition (see <see cref="ITextInputClient.CommitText"/>). Checks the client applied it: the text in
+    /// place, no composition, and the caret after the text.
+    /// </summary>
+    public void SendText(string text, TextRange? replace = null)
+    {
+        var client = ActiveTextInput();
+        ArgumentNullException.ThrowIfNull(text);
+        var target = CheckRange(client, replace ?? client.Composition ?? client.Selection);
+        var length = client.Length;
+        client.CommitText(text, replace);
+        Check(client.Composition is null, "still has a composition after text was committed");
+        Check(client.Length == length - target.Length + text.Length, "doesn't have the length the commit gives");
+        Check(client.GetText(new TextRange(target.Start, target.Start + text.Length)) == text, "doesn't hold the committed text where it went");
+        Check(client.Selection == TextRange.Caret(target.Start + text.Length), "doesn't have the caret after the committed text");
+    }
+
+    /// <summary>
+    /// Composes <paramref name="text"/> in the active client, as an input method does while the user types a word
+    /// it will convert (see <see cref="ITextInputClient.SetComposition"/>); empty text removes the composition. Checks
+    /// the client applied it: the composition and selection where they were put.
+    /// </summary>
+    public void SendComposition(string text, TextRange selection, TextRange? replace = null)
+    {
+        var client = ActiveTextInput();
+        ArgumentNullException.ThrowIfNull(text);
+        if (selection.End > text.Length) throw new ArgumentOutOfRangeException(nameof(selection), "The selection lies outside the composed text.");
+        var target = CheckRange(client, replace ?? client.Composition ?? client.Selection);
+        var length = client.Length;
+        client.SetComposition(text, selection, replace);
+        Check(client.Length == length - target.Length + text.Length, "doesn't have the length the composition gives");
+        if (text.Length == 0)
+        {
+            Check(client.Composition is null, "still has a composition after it was removed");
+            return;
+        }
+        var composition = new TextRange(target.Start, target.Start + text.Length);
+        Check(client.Composition == composition, "doesn't have the composition where it was put");
+        Check(client.GetText(composition) == text, "doesn't hold the composed text");
+        Check(client.Selection == new TextRange(target.Start + selection.Start, target.Start + selection.End), "doesn't select what the composition selects");
+    }
+
+    /// <summary>Ends the active client's composition as it stands, as an input method does when it is switched off.</summary>
+    public void FinishComposition()
+    {
+        var client = ActiveTextInput();
+        var length = client.Length;
+        client.FinishComposition();
+        Check(client.Composition is null, "still has a composition after it was finished");
+        Check(client.Length == length, "changed its text when the composition was finished");
+    }
+
+    /// <summary>Selects <paramref name="selection"/> in the active client, as an input method may before converting text again.</summary>
+    public void SendSelection(TextRange selection)
+    {
+        var client = ActiveTextInput();
+        CheckRange(client, selection);
+        client.SetSelection(selection);
+        Check(client.Selection == selection, "doesn't have the selection it was given");
+    }
+
+    private ITextInputClient ActiveTextInput()
+    {
+        ThrowIfClosed();
+        return TextInput ?? throw new InvalidOperationException("Text input isn't active: no editable has focus.");
+    }
+
+    private static TextRange CheckRange(ITextInputClient client, TextRange range)
+    {
+        if (range.End > client.Length) throw new ArgumentOutOfRangeException(nameof(range), $"{range} lies outside the client's text of {client.Length}.");
+        return range;
+    }
+
+    private static void Check(bool condition, string failure)
+    {
+        if (!condition) throw new InvalidOperationException($"The text input client {failure}.");
     }
 
     /// <summary>Gives the view keyboard focus or takes it away, as activating another window would.</summary>
@@ -249,6 +368,7 @@ public sealed class HeadlessView : IPlatformView
         if (IsClosed) return;
         IsClosed = true;
         IsFrameRequested = false;
+        TextInput = null;
         _platform.Remove(this);
         _renderer.Dispose();
         _handler.OnClosed();

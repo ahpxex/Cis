@@ -48,6 +48,12 @@ public sealed record HeadlessOptions
 
     /// <summary>What <see cref="ISystemFonts.GetFallbackFonts"/> returns, for every font and language: none unless given.</summary>
     public IReadOnlyList<SystemFont> FallbackFonts { get; init; } = [];
+
+    /// <summary>
+    /// The key bindings that turn keys the handler leaves into editing commands while text input is active (see
+    /// <see cref="HeadlessView.SendKey"/>).
+    /// </summary>
+    public KeyBindingStyle KeyBindings { get; init; } = KeyBindingStyle.Pc;
 }
 
 /// <summary>

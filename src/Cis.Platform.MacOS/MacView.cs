@@ -127,6 +127,24 @@ internal sealed class MacView : IPlatformView
         return true;
     }
 
+    /// <summary>The editable text input goes to, while it is active.</summary>
+    internal ITextInputClient? TextInput { get; private set; }
+
+    internal TextInputOptions TextInputOptions { get; private set; }
+
+    public void SetTextInput(ITextInputClient? client, TextInputOptions options = default)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        TextInput = client;
+        TextInputOptions = client is null ? default : options;
+    }
+
+    public void NotifyTextInputChanged(TextInputChanges changes)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (TextInput is null) throw new InvalidOperationException("Text input changes are only told while text input is active.");
+    }
+
     /// <summary>Closes the window without asking the handler.</summary>
     public void Dispose()
     {

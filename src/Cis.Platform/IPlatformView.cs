@@ -48,6 +48,20 @@ public interface IPlatformView : IDisposable
 
     /// <summary>The view's frame counters. Rendering happens on another thread, so they may lag the latest frame.</summary>
     ViewStatistics Statistics { get; }
+
+    /// <summary>
+    /// Starts text input into <paramref name="client"/>, the editable that has focus, or ends it (null): the platform's
+    /// input methods compose and commit text into the client, and on mobile the on-screen keyboard shows. Starting it
+    /// for another client ends it for the one before, and ends any composition there.
+    /// </summary>
+    void SetTextInput(ITextInputClient? client, TextInputOptions options = default);
+
+    /// <summary>
+    /// Tells the platform's text input what the app changed in the active client without it (edits, caret moves,
+    /// scrolling), so the input method doesn't act on stale text or place its candidates in the wrong place. Changes
+    /// made by the input method itself (through the client) need no notice.
+    /// </summary>
+    void NotifyTextInputChanged(TextInputChanges changes);
 }
 
 /// <summary>Receives a view's events. Implemented by the UI layer; every call arrives on the UI thread.</summary>
@@ -63,6 +77,11 @@ public interface IViewHandler
     void OnGesture(in GestureEvent e);
 
     /// <summary>A key went down or up while the view has keyboard focus.</summary>
+    /// <remarks>
+    /// While text input is active (<see cref="IPlatformView.SetTextInput"/>), the input method sees keys first: a key
+    /// it turns into text or composition doesn't arrive here. A key it leaves arrives here, and if unused goes to the
+    /// client as an editing command (<see cref="ITextInputClient.OnCommand"/>) before the system.
+    /// </remarks>
     /// <returns>
     /// Whether the key was used. An unused key goes on to the system (menus, the platform's default behavior, such as
     /// the alert sound on macOS).
