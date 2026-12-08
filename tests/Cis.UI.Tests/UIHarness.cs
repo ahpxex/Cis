@@ -78,18 +78,24 @@ internal sealed class UIHarness : IDisposable
         int clicks = 1) =>
         Pointer(PointerEventKind.Up, x, y, PointerButtons.None, PointerButtons.Primary, id, type, modifiers, clicks);
 
-    /// <summary>Presses and releases the primary button; <paramref name="clicks"/> 2 makes it the second click of a double click.</summary>
+    /// <summary>
+    /// Presses and releases the primary button; <paramref name="clicks"/> 2 makes it the second click of a double click.
+    /// A window the press closes gets no release, as a closed view gets no events.
+    /// </summary>
     public void Click(float x, float y, KeyModifiers modifiers = KeyModifiers.None, int clicks = 1)
     {
         Down(x, y, modifiers: modifiers, clicks: clicks);
-        Up(x, y, modifiers: modifiers, clicks: clicks);
+        if (!View.IsClosed) Up(x, y, modifiers: modifiers, clicks: clicks);
     }
 
-    /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>
+    /// <summary>
+    /// Presses and releases <paramref name="key"/>; returns whether the window used the key down. A window the press
+    /// closes or leaves without focus gets no release, as a real view gets no key events then.
+    /// </summary>
     public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
     {
         var used = View.SendKey(new KeyEvent(KeyEventKind.Down, key, key, modifiers, false, Platform.Time));
-        View.SendKey(new KeyEvent(KeyEventKind.Up, key, key, modifiers, false, Platform.Time));
+        if (!View.IsClosed && View.IsFocused) View.SendKey(new KeyEvent(KeyEventKind.Up, key, key, modifiers, false, Platform.Time));
         return used;
     }
 
