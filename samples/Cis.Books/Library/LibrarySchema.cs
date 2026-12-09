@@ -82,6 +82,15 @@ public static class LibrarySchema
             value TEXT NOT NULL
         ) WITHOUT ROWID;
         """,
+        // The text of each part of the books searched, as the reader lays it out, for search in a book: a row a part,
+        // its rowid the book's id times BookLibrary.MaxParts plus the part. Trigrams find any run of three characters
+        // or more, in any script, whatever the case or accents.
+        """
+        CREATE VIRTUAL TABLE book_text USING fts5 (text, tokenize = 'trigram remove_diacritics 1');
+        CREATE TABLE indexed_books (
+            book_id INTEGER PRIMARY KEY REFERENCES books ON DELETE CASCADE
+        );
+        """,
     ];
 
     /// <summary>How many steps this build knows: the version a database has once brought up to date.</summary>

@@ -32,6 +32,7 @@ public static class ReaderView
         var page = Bind(() => Palette.Page(windowTheme.Value, preferences.Look.Value));
         var contentsOpen = new Signal<bool>(false);
         var settingsOpen = new Signal<bool>(false);
+        var searchOpen = new Signal<bool>(false);
         // The page shown, as a stretch of the part's text, once the page is made (after the toolbar that marks it).
         var shownReader = new Signal<FlowDocumentReader?>(null);
         var pageShown = Bind(() => shownReader.Value is { } shown ? PageShown(session, shown) : null);
@@ -48,9 +49,18 @@ public static class ReaderView
             // Command+D (Control+D elsewhere) marks the page shown, as in Apple Books.
             onKeyDown: e =>
             {
-                if (!e.IsShortcut(Key.D) || pageShown.Peek() is not { } shown) return;
-                _ = session.ToggleBookmark(shown.Start, shown.End);
-                e.Handled = true;
+                if (e.IsShortcut(Key.F))
+                {
+                    // Command+F (Control+F elsewhere) searches the book.
+                    settingsOpen.Value = false;
+                    searchOpen.Value = true;
+                    e.Handled = true;
+                }
+                else if (e.IsShortcut(Key.D) && pageShown.Peek() is { } shown)
+                {
+                    _ = session.ToggleBookmark(shown.Start, shown.End);
+                    e.Handled = true;
+                }
             }, content: () =>
             {
                 // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70 points
@@ -58,7 +68,7 @@ public static class ReaderView
                 Label(session.Book.Title, row: 0, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
                     horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
                     height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
-                Toolbar(state, session, page, contentsOpen, settingsOpen, pageShown);
+                Toolbar(state, session, page, contentsOpen, settingsOpen, searchOpen, pageShown);
                 FlowDocumentReader? reader = null;
                 // The contents down the side, the whole height; the page, and below it the footer, centered under it.
                 Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
@@ -69,6 +79,7 @@ public static class ReaderView
                     Footer(session, reader, page);
                 });
                 Show(() => settingsOpen.Value, () => Settings(preferences, windowTheme, page, settingsOpen));
+                Show(() => searchOpen.Value, () => SearchPanel(session, page, searchOpen));
             });
     }
 
@@ -85,11 +96,11 @@ public static class ReaderView
     }
 
     private static void Toolbar(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
-        Signal<bool> settingsOpen, Computed<(int Start, int End)?> pageShown)
+        Signal<bool> settingsOpen, Signal<bool> searchOpen, Computed<(int Start, int End)?> pageShown)
     {
         var chrome = Bind(() => page.Value.Chrome);
         var marked = Bind(() => pageShown.Value is { } shown && session.HasBookmarkIn(shown.Start, shown.End));
-        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
+        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
             Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onClick: state.CloseBook);
             Button("Contents", column: 1, style: Bind(() => contentsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless),
@@ -100,8 +111,16 @@ public static class ReaderView
                 fontSize: 13, foreground: chrome, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
             ModeButton(state, "Pages", ReadingMode.Paged, column: 3, chrome);
             ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4, chrome);
+            Button(column: 5, style: Bind(() => searchOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
+                focusOnPress: false, padding: new Thickness(8, 4), accessibilityLabel: "Search Book",
+                onClick: () =>
+                {
+                    settingsOpen.Value = false;
+                    searchOpen.Value = !searchOpen.Peek();
+                },
+                content: () => Icons.Draw(Icon.Search, 15));
             // Marks the page shown, or unmarks it: the ribbon filled while it is marked.
-            Button(column: 5, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, padding: new Thickness(8, 4),
+            Button(column: 6, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, padding: new Thickness(8, 4),
                 enabled: Bind(() => pageShown.Value is not null),
                 accessibilityLabel: Bind(() => marked.Value ? "Remove Bookmark" : "Add Bookmark"),
                 onClick: () =>
@@ -110,8 +129,12 @@ public static class ReaderView
                 },
                 content: () => Switch(() => marked.Value, isMarked => Icons.Draw(isMarked ? Icon.Bookmarked : Icon.Bookmark, 15,
                     color: isMarked ? Palette.Bookmark : null)));
-            Button("Aa", column: 6, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
-                focusOnPress: false, accessibilityLabel: "Reading Settings", onClick: () => settingsOpen.Value = !settingsOpen.Peek());
+            Button("Aa", column: 7, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
+                focusOnPress: false, accessibilityLabel: "Reading Settings", onClick: () =>
+                {
+                    searchOpen.Value = false;
+                    settingsOpen.Value = !settingsOpen.Peek();
+                });
         });
     }
 
@@ -164,6 +187,77 @@ public static class ReaderView
                 });
                 CheckBox(preferences.Justify, text: "Justify Lines");
             });
+    }
+
+    private const float SearchWidth = 340;
+
+    /// <summary>
+    /// Searching the book: a box for the words, what the search found (or why not), and the places, each going there
+    /// with a click while the panel stays for the next. Escape, or a click beside it, puts it away.
+    /// </summary>
+    private static void SearchPanel(ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> open)
+    {
+        var search = session.Search;
+        Box(rowSpan: 3, background: Colors.Transparent, accessibilityHidden: true, onPointerDown: e =>
+        {
+            open.Value = false;
+            e.Handled = true;
+        });
+        Grid(row: 2, rows: [Auto, Auto, Fill()], rowSpacing: 8, width: SearchWidth, padding: new Thickness(12, 12, 4, 8),
+            margin: new Thickness(0, 0, 12, 12), cornerRadius: 12, horizontalAlignment: Alignment.End,
+            background: Bind(() => page.Value.Panel), borderBrush: Bind(() => page.Value.Border), borderWidth: 1,
+            shadow: new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 8, 24), modal: true, accessibilityLabel: "Search Book",
+            onPointerDown: e => e.Handled = true,
+            onKeyDown: e =>
+            {
+                if (e.Key != Key.Escape) return;
+                open.Value = false;
+                e.Handled = true;
+            }, content: () =>
+            {
+                Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), margin: new Thickness(0, 0, 8, 0), cornerRadius: 7,
+                    background: Bind(() => page.Value.Fill), content: () =>
+                    {
+                        Icons.Draw(Icon.Search, 13, color: Bind(() => page.Value.Chrome));
+                        TextBox(search.Query, placeholder: "Search Book", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true, autoFocus: true,
+                            accessibilityLabel: "Search for", onSubmit: () => _ = search.Run());
+                    });
+                Label(() => Status(search), row: 1, fontSize: 12, wrapping: TextWrapping.Wrap, margin: new Thickness(4, 0, 8, 0),
+                    foreground: Bind(() => search.Problem.Value is null ? page.Value.Chrome : Palette.Problem),
+                    visible: Bind(() => Status(search).Length > 0));
+                VirtualList(Bind(() => search.Hits.Value.Length), 58, row: 2, accessibilityLabel: "Matches", template: index =>
+                {
+                    var hit = Bind(() => index.Value < search.Hits.Value.Length ? search.Hits.Value[index.Value] : null);
+                    Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, margin: new Thickness(0, 0, 8, 0),
+                        accessibilityLabel: Bind(() => hit.Value is { } h ? $"{h.Where}: {h.Before}{h.Match}{h.After}" : ""),
+                        onClick: () =>
+                        {
+                            if (hit.Peek() is { } chosen) session.GoTo(chosen.Position);
+                        },
+                        content: () => StackPanel(spacing: 2, horizontalAlignment: Alignment.Stretch, content: () =>
+                        {
+                            Label(() => hit.Value?.Where ?? "", fontSize: 11, maxLines: 1, foreground: Bind(() => page.Value.Chrome));
+                            Label(() => hit.Value is { } h ? $"{h.Before}{h.Match}{h.After}" : "", fontSize: 12, maxLines: 2, wrapping: TextWrapping.Wrap);
+                        }));
+                });
+            });
+    }
+
+    /// <summary>What the search is doing or found, in words; nothing before a search.</summary>
+    private static string Status(BookSearch search)
+    {
+        if (search.Problem.Value is { } problem) return problem;
+        if (search.Indexing.Value) return "Preparing the book for searching…";
+        if (search.Searching.Value) return "Searching…";
+        var searched = search.Searched.Value;
+        if (searched.Length == 0) return "";
+        return search.Hits.Value.Length switch
+        {
+            0 => $"No matches for “{searched}”",
+            1 => "1 match",
+            var n when search.HasMore.Value => $"The first {n} matches",
+            var n => $"{n} matches",
+        };
     }
 
     /// <summary>A page's look to pick: a swatch of its paper with "Aa" in its ink, ringed when it is the one.</summary>

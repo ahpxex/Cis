@@ -191,7 +191,11 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(book);
         ThrowIfClosing();
         var file = PathOf(book);
-        var deleted = _db.Run(connection => connection.Execute("DELETE FROM books WHERE id = ?", book.Id));
+        var deleted = _db.Run(connection => connection.InTransaction(() =>
+        {
+            connection.Execute("DELETE FROM books WHERE id = ?", book.Id);
+            connection.Execute("DELETE FROM book_text WHERE rowid BETWEEN ? AND ?", book.Id * MaxParts, (book.Id * MaxParts) + MaxParts - 1);
+        }));
         return OffThread.Complete(_dispatcher, Track(Task.Run(async () =>
         {
             await deleted.ConfigureAwait(false);
@@ -271,6 +275,57 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(bookmark);
         ThrowIfClosing();
         return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("DELETE FROM bookmarks WHERE id = ?", bookmark.Id)));
+    }
+
+    /// <summary>The most parts a book's text is kept for: a book with more can't be searched past them.</summary>
+    public const int MaxParts = 100_000;
+
+    /// <summary>Whether <paramref name="book"/>'s text is kept for searching it.</summary>
+    public Task<bool> HasText(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection =>
+            connection.QueryFirst("SELECT 1 FROM indexed_books WHERE book_id = ?", row => true, book.Id)));
+    }
+
+    /// <summary>Keeps the text of <paramref name="book"/>'s parts, in reading order, for searching it (in place of any kept before).</summary>
+    public Task StoreText(Book book, IReadOnlyList<string> parts)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentNullException.ThrowIfNull(parts);
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.InTransaction(() =>
+        {
+            var first = book.Id * MaxParts;
+            connection.Execute("DELETE FROM book_text WHERE rowid BETWEEN ? AND ?", first, first + MaxParts - 1);
+            for (var part = 0; part < Math.Min(parts.Count, MaxParts); part++)
+            {
+                if (parts[part].Length > 0) connection.Execute("INSERT INTO book_text (rowid, text) VALUES (?, ?)", first + part, parts[part]);
+            }
+            connection.Execute("INSERT INTO indexed_books (book_id) VALUES (?) ON CONFLICT DO NOTHING", book.Id);
+        })));
+    }
+
+    /// <summary>
+    /// The parts of <paramref name="book"/> whose kept text may hold <paramref name="query"/>, in reading order, with
+    /// their text: those holding it as a run of characters, whatever the case or accents, for a query of three
+    /// characters or more; every part, for a shorter one (too short for the index to narrow).
+    /// </summary>
+    public Task<ImmutableArray<(int Part, string Text)>> TextHolding(Book book, string query)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentNullException.ThrowIfNull(query);
+        ThrowIfClosing();
+        var first = book.Id * MaxParts;
+        // A phrase: the query's characters in a row, its quotes doubled.
+        var phrase = $"\"{query.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+        return OffThread.Complete(_dispatcher, _db.Run(connection => query.Length >= 3
+            ? connection.Query("SELECT rowid, text FROM book_text WHERE book_text MATCH ? AND rowid BETWEEN ? AND ? ORDER BY rowid",
+                row => ((int)(row.GetInt64(0) - first), row.GetString(1)), phrase, first, first + MaxParts - 1)
+            : connection.Query("SELECT rowid, text FROM book_text WHERE rowid BETWEEN ? AND ? ORDER BY rowid",
+                row => ((int)(row.GetInt64(0) - first), row.GetString(1)), first, first + MaxParts - 1)),
+            rows => rows.ToImmutableArray());
     }
 
     /// <summary>

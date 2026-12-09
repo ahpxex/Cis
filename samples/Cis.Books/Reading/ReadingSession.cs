@@ -107,6 +107,7 @@ public sealed class ReadingSession : IAsyncDisposable
             sum += contents.Lengths[i];
         }
         _saveWhenSettled = SaveWhenSettled;
+        Search = new BookSearch(this, dispatcher);
         _watch = new Effect(() =>
         {
             if (Shown.Value is not { } shown) return;
@@ -187,6 +188,9 @@ public sealed class ReadingSession : IAsyncDisposable
     /// <summary>Whether a part is being made ready to show.</summary>
     public Signal<bool> Loading { get; } = new(true);
 
+    /// <summary>Searching the book's text.</summary>
+    public BookSearch Search { get; }
+
     /// <summary>The reader's bookmarks in the book, in reading order: none until they are read from the library.</summary>
     public Signal<ImmutableArray<Bookmark>> Bookmarks { get; } = new([]);
 
@@ -230,6 +234,37 @@ public sealed class ReadingSession : IAsyncDisposable
         }
         return title;
     }
+
+    /// <summary>
+    /// The text of every part, in reading order, as the reader lays it out (so an offset in it is a place to go to); a
+    /// part that can't be read is empty. Made on the book's worker a part at a time, between the reader's own work.
+    /// </summary>
+    internal async Task<string[]> PartTexts()
+    {
+        var texts = new string[Spine.Length];
+        for (var part = 0; part < texts.Length; part++)
+        {
+            var path = Spine[part].Item.Path;
+            texts[part] = await _worker.Run(open =>
+            {
+                try
+                {
+                    return open.Converter.Convert(path).Document.Text;
+                }
+                catch (InvalidBookException)
+                {
+                    return "";
+                }
+            }).ConfigureAwait(false);
+        }
+        return texts;
+    }
+
+    /// <summary>The library the book is in.</summary>
+    internal BookLibrary Library => _library;
+
+    /// <summary>Whether the session is closing or closed.</summary>
+    internal bool IsClosed => _closed is not null;
 
     /// <summary>The title of the contents' entry <paramref name="part"/> is in: its first own, or else the last one before it.</summary>
     public string? TitleOfPart(int part)
@@ -366,20 +401,22 @@ public sealed class ReadingSession : IAsyncDisposable
 
     /// <summary>
     /// The words of <paramref name="text"/> from <paramref name="offset"/> on, as a line: its pictures, breaks and runs
-    /// of spaces as one space, cut at a word near <see cref="ExcerptLength"/> characters.
+    /// of spaces as one space, cut at a word near <paramref name="length"/> characters, with "…" when more follows.
     /// </summary>
-    public static string Excerpt(string text, int offset)
+    /// <param name="keepLeadingSpace">Whether space at the start is kept, as one space: for words that follow others.</param>
+    public static string Excerpt(string text, int offset, int length = ExcerptLength, bool keepLeadingSpace = false)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var excerpt = new System.Text.StringBuilder(ExcerptLength + 1);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        var excerpt = new System.Text.StringBuilder(length + 1);
         var space = false;
         var i = Math.Clamp(offset, 0, text.Length);
-        for (; i < text.Length && excerpt.Length < ExcerptLength; i++)
+        for (; i < text.Length && excerpt.Length < length; i++)
         {
             var c = text[i];
             if (char.IsWhiteSpace(c) || c == (char)0xFFFC || char.IsControl(c))
             {
-                space = excerpt.Length > 0;
+                space = excerpt.Length > 0 || keepLeadingSpace;
                 continue;
             }
             if (space) excerpt.Append(' ');
@@ -389,7 +426,7 @@ public sealed class ReadingSession : IAsyncDisposable
         // More follows: cut at the last word's end, unless that loses much of it.
         if (!text.AsSpan(i).IsWhiteSpace())
         {
-            if (excerpt.ToString().LastIndexOf(' ') is var cut and > ExcerptLength / 2) excerpt.Length = cut;
+            if (excerpt.ToString().LastIndexOf(' ') is var cut and > 0 && cut > length / 2) excerpt.Length = cut;
             excerpt.Append('…');
         }
         return excerpt.ToString();
@@ -424,6 +461,7 @@ public sealed class ReadingSession : IAsyncDisposable
     {
         if (_closed is not null) return _closed;
         _watch.Dispose();
+        Search.Dispose();
         Images.Close();
         Interlocked.Increment(ref _generation);
         Flush();
