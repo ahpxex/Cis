@@ -4,12 +4,17 @@ using Cis.Platform;
 
 namespace Cis.UI.Tests;
 
-/// <summary>Tests that time frames, and so must not run alongside others.</summary>
+/// <summary>
+/// Tests that time frames, and so must not run alongside others: the collection keeps this assembly's other tests off,
+/// and the <c>Category=Timed</c> trait lets a run keep other test assemblies off too (CI times them in a step of
+/// their own, one assembly at a time).
+/// </summary>
 [CollectionDefinition(nameof(Timed), DisableParallelization = true)]
 public sealed class Timed;
 
 /// <summary>The frame-time budget of a long virtualized list (the window's own work, timed alone).</summary>
 [Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
 public class VirtualListBudgetTests(ITestOutputHelper output)
 {
     /// <summary>

@@ -26,8 +26,15 @@ jobs:
       - name: Check code style
         run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
 
+      # Everything but the timing budgets, test assemblies side by side.
       - name: Test
-        run: dotnet test Cis.slnx -c Release --no-build
+        run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
+
+      # The timing budgets (frame and render times), one assembly at a time with nothing else running: on the runner's
+      # few cores, another test assembly running beside them made them time the wait for a core rather than the work.
+      # Assemblies without timed tests run none, which isn't a failure (exit code 8).
+      - name: Timed tests
+        run: dotnet test Cis.slnx -c Release --no-build --max-parallel-test-modules 1 -- --filter-trait "Category=Timed" --ignore-exit-code 8
 
       # Opens a real window, renders frames while resizing it, and exits; non-zero on any failure or if it hangs (the
       # app's own watchdog, then this step's timeout). Without a Metal device the CPU renderer draws; the log says which.

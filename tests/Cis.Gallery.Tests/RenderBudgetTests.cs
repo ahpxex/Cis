@@ -9,7 +9,11 @@ using Cis.UI;
 
 namespace Cis.Gallery.Tests;
 
-/// <summary>Tests that time work, and so must not run alongside others.</summary>
+/// <summary>
+/// Tests that time work, and so must not run alongside others: the collection keeps this assembly's other tests off,
+/// and the <c>Category=Timed</c> trait lets a run keep other test assemblies off too (CI times them in a step of
+/// their own, one assembly at a time).
+/// </summary>
 [CollectionDefinition(nameof(Timed), DisableParallelization = true)]
 public sealed class Timed;
 
@@ -18,6 +22,7 @@ public sealed class Timed;
 /// the window is first shown, resized, scrolled a long way, or switched to another page.
 /// </summary>
 [Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
 public class RenderBudgetTests(ITestOutputHelper output)
 {
     private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");

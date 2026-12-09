@@ -4,7 +4,11 @@ using Cis.Testing;
 
 namespace Cis.Rendering.Software.Tests;
 
-/// <summary>Tests that time work, and so must not run alongside others.</summary>
+/// <summary>
+/// Tests that time work, and so must not run alongside others: the collection keeps this assembly's other tests off,
+/// and the <c>Category=Timed</c> trait lets a run keep other test assemblies off too (CI times them in a step of
+/// their own, one assembly at a time).
+/// </summary>
 [CollectionDefinition(nameof(Timed), DisableParallelization = true)]
 public sealed class Timed;
 
@@ -18,6 +22,7 @@ public sealed class Timed;
 /// leave room for slower CI runners. Unoptimized builds take several times as long, so only optimized ones are timed.
 /// </remarks>
 [Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
 public class RenderBudgetTests(ITestOutputHelper output)
 {
     private static readonly Size s_window = new(900, 620);

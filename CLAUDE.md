@@ -30,6 +30,7 @@ CIS_FUZZ_SEEDS=3000 dotnet test tests/Cis.UI.Tests -c Release -- --filter-method
 CIS_RENDERER=software dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll  # 强制用 CPU 渲染器画窗口
 dotnet artifacts/bin/Cis.Platform.MacOS.WindowTests/debug/Cis.Platform.MacOS.WindowTests.dll  # 单独跑 macOS 窗口端到端测试，0 为通过
 dotnet test Cis.slnx -c Release                             # 渲染和帧时间预算只在优化构建里计时，Debug 下跳过
+dotnet test Cis.slnx -c Release --max-parallel-test-modules 1 -- --filter-trait "Category=Timed" --ignore-exit-code 8  # 只跑计时测试，一次一个程序集（CI 这样跑）
 dotnet publish samples/Cis.Gallery -c Release -r osx-arm64  # NativeAOT 发布 Gallery，可执行文件在 artifacts/publish/Cis.Gallery/release_osx-arm64/
 dotnet publish samples/Cis.Todo -c Release -r osx-arm64     # 同样发布待办列表示例，在 artifacts/publish/Cis.Todo/release_osx-arm64/
 dotnet run -c Release --project tools/Cis.Generators -- <生成器> <参数>  # 从 UCD 和 HarfBuzz 源码重新生成 *.g.cs 表，不带参数列出各生成器；只在升级 UCD 或 HarfBuzz 时跑
@@ -41,7 +42,7 @@ dotnet run -c Release --project tools/Cis.Generators -- <生成器> <参数>  # 
 
 各渲染器共用的参考场景和基准图在 `tests/Cis.Testing`（`ReferenceScenes`、`Snapshots/`），基准图由 CPU 参考渲染器写出；Metal 测试按每个场景测得的误差（平坦区域和边缘分开）与同一批基准图比较，永远不改写它们。其余测试自己的快照放在测试源文件旁的 `Snapshots/` 目录。不匹配时会写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张打开查看，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。
 
-控件测试用 `tests/Cis.UI.Tests` 的 `UIHarness`：它在 Headless 后端上开窗，默认每帧都把只重绘 damage 的结果与整帧重绘比较，检查渲染线程可能还在读的 Scene 没被改动，并检查无障碍树的每个变化都通知了平台（第一帧后读一次树，之后只靠通知更新的镜像每帧与重新读取的树比较，`Frames()` 在窗口空闲后再比较一次，不请求帧的变化也要通知）。读树会让窗口建出无障碍节点，所以测分配的测试要关掉这些检查（`checkFrames: false`）。计时的测试放进 `Timed` 测试集合，它不和其他测试并行；计时前先预热到 JIT 把要跑的方法都优化过（每帧只调一次的方法要调约 30 次才会优化），未优化的构建里跳过。
+控件测试用 `tests/Cis.UI.Tests` 的 `UIHarness`：它在 Headless 后端上开窗，默认每帧都把只重绘 damage 的结果与整帧重绘比较，检查渲染线程可能还在读的 Scene 没被改动，并检查无障碍树的每个变化都通知了平台（第一帧后读一次树，之后只靠通知更新的镜像每帧与重新读取的树比较，`Frames()` 在窗口空闲后再比较一次，不请求帧的变化也要通知）。读树会让窗口建出无障碍节点，所以测分配的测试要关掉这些检查（`checkFrames: false`）。计时的测试放进 `Timed` 测试集合，它不和同一程序集里的其他测试并行；再标上 `[Trait("Category", "Timed")]`，CI 把它们从其余测试里排除，在单独一步里一次一个程序集地跑（各程序集默认并行，CI 机器核少，旁边的程序集会让计时量到的是等 CPU 的时间）；计时前先预热到 JIT 把要跑的方法都优化过（每帧只调一次的方法要调约 30 次才会优化），未优化的构建里跳过。
 
 检查稳定状态下不分配的测试用 `Cis.Testing` 的 `Allocations.Measure`，不要直接读 `GC.GetAllocatedBytesForCurrentThread`：其他线程在分配时，运行时偶尔会给当前线程多记几 KB，它取几次测量中最少的一次（原因写在它的文档注释里）。
 

@@ -181,6 +181,7 @@ public class FrameTests
     /// is generous so that only a real regression fails it.
     /// </summary>
     [Fact]
+    [Trait("Category", "Timed")]
     public void A_full_frame_of_ui_content_stays_within_budget()
     {
         const double BudgetMilliseconds = 12;

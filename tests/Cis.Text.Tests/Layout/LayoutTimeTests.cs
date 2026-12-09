@@ -2,12 +2,17 @@ using System.Diagnostics;
 
 namespace Cis.Text.Tests;
 
-/// <summary>Tests that time work, and so must not run alongside others.</summary>
+/// <summary>
+/// Tests that time work, and so must not run alongside others: the collection keeps this assembly's other tests off,
+/// and the <c>Category=Timed</c> trait lets a run keep other test assemblies off too (CI times them in a step of
+/// their own, one assembly at a time).
+/// </summary>
 [CollectionDefinition(nameof(Timed), DisableParallelization = true)]
 public sealed class Timed;
 
 /// <summary>How layout time grows with the text, timed in optimized builds (unoptimized ones take several times as long).</summary>
 [Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
 public class LayoutTimeTests
 {
     /// <summary>
