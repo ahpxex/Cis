@@ -584,8 +584,8 @@ public partial class Window : IViewHandler
         var y = parentY + bounds.Y;
         var area = new Rect(x, y, bounds.Width, bounds.Height);
         var clips = element.ClipToBounds;
-        // A clipped element out of view draws nothing, and nor do its children.
-        if (clips && !area.Intersects(clip)) return Rect.Empty;
+        // A clipped element out of view draws nothing, and nor do its children; its shadow may still reach into view.
+        if (clips && !element.DrawingReach(area).Intersects(clip)) return Rect.Empty;
 
         var list = element.Render(_recorder);
         var painted = list.PrimitiveCount == 0 ? Rect.Empty : Covered(list.Bounds.Offset(x, y), clip);

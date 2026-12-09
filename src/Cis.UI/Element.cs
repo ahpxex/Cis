@@ -47,6 +47,7 @@ public abstract partial class Element : Owner
     private Brush? _borderBrush;
     private float _borderWidth;
     private CornerRadius _cornerRadius;
+    private BoxShadow? _shadow;
     private float _opacity = 1;
     private bool _clipToBounds;
     private Point _childOffset;
@@ -408,7 +409,7 @@ public abstract partial class Element : Owner
         set => SetMeasured(ref _borderWidth, CheckLength(value, allowNaN: false), redraw: true);
     }
 
-    /// <summary>The radii of the background's and border's corners, and of the clip when <see cref="ClipToBounds"/>.</summary>
+    /// <summary>The radii of the background's, border's and shadow's corners, and of the clip when <see cref="ClipToBounds"/>.</summary>
     public CornerRadius CornerRadius
     {
         get => _cornerRadius;
@@ -420,6 +421,29 @@ public abstract partial class Element : Owner
             InvalidateComposition();
         }
     }
+
+    /// <summary>
+    /// The shadow the element's bounds (within <see cref="CornerRadius"/>) cast, drawn under its background; null for
+    /// none. As in CSS it is left out inside the bounds, so a translucent background, or none, shows what is behind
+    /// the element rather than the shadow. It is the element's own drawing: <see cref="ClipToBounds"/> does not clip it
+    /// (that clips the children), while an ancestor's clip does, and <see cref="Opacity"/> fades it with the rest.
+    /// </summary>
+    public BoxShadow? Shadow
+    {
+        get => _shadow;
+        set
+        {
+            if (_shadow == value) return;
+            _shadow = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// Where the element's own drawing can reach when its bounds are <paramref name="area"/>: the bounds, and the
+    /// shadow's extent.
+    /// </summary>
+    internal Rect DrawingReach(Rect area) => _shadow is { IsVisible: true } shadow ? area.Union(shadow.Extent(area)) : area;
 
     /// <summary>How opaque the element and its subtree are, as one group: 0 hides them, 1 (the default) doesn't fade.</summary>
     public float Opacity
@@ -859,6 +883,7 @@ public abstract partial class Element : Owner
         _dirty &= ~Dirty.Render;
         recorder.Reset();
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
+        if (_shadow is { } shadow) recorder.DrawBoxShadow(bounds, _cornerRadius, shadow, outsideOnly: true);
         if (_background is { } background) recorder.FillRectangle(bounds, background, _cornerRadius);
         if (_renderReaction is null)
         {

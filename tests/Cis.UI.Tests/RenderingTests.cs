@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Cis.Graphics;
 using Cis.Platform.Headless;
 
 namespace Cis.UI.Tests;
@@ -192,6 +193,111 @@ public class RenderingTests
         Assert.Equal(Bgra(Theme.Light.Background), At(ui, 10, 10));
     }
 
+    [Fact]
+    public void A_shadow_is_drawn_outside_the_bounds_only_with_their_corners_grown_by_the_spread()
+    {
+        var box = new TestBox(20, 20) { CornerRadius = 8, Shadow = new BoxShadow(Colors.Black, 0, 0, 0, 4), Margin = new Thickness(20), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(box, new Size(60, 60));
+        ui.Frames();
+        Assert.Equal(Bgra(Colors.Black), At(ui, 30, 17));
+        Assert.Equal(Bgra(Colors.Black), At(ui, 41, 30));
+        // Inside the bounds there is no shadow, as in CSS: with no background the window's shows.
+        Assert.Equal(Bgra(Theme.Light.Background), At(ui, 30, 30));
+        // The corners are rounded by the element's radius grown by the spread (12, centered at 28, 28).
+        Assert.Equal(Bgra(Theme.Light.Background), At(ui, 16, 16));
+
+        // Under a translucent background, what shows inside is that background over the window's, not the shadow.
+        box.Background = Color.FromRgba(255, 0, 0, 128);
+        ui.Frames();
+        // Half red over the window's near-white; over the shadow's black it would be half as red.
+        var tinted = At(ui, 30, 30);
+        Assert.InRange(tinted.R, 245, 255);
+        Assert.InRange(tinted.G, 115, 130);
+    }
+
+    [Fact]
+    public void Setting_changing_and_removing_a_shadow_damages_its_extent_and_moving_damages_both()
+    {
+        var box = new TestBox(20, 10, Colors.Red) { Margin = new Thickness(30, 40, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var root = new TestBox();
+        root.AddChild(box);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        // Moved by (2, 3), grown by the spread and three standard deviations: 1 + 6.
+        var shadow = new BoxShadow(Color.FromRgba(0, 0, 0, 120), 2, 3, 4, 1);
+        box.Shadow = shadow;
+        Assert.Equal(new Rect(25, 36, 34, 24), Damage(ui));
+        box.Shadow = shadow with { OffsetX = -2 };
+        Assert.Equal(new Rect(21, 36, 38, 24), Damage(ui));
+        box.Margin = new Thickness(35, 40, 0, 0);
+        Assert.Equal(new Rect(21, 36, 39, 24), Damage(ui));
+        box.Shadow = null;
+        Assert.Equal(new Rect(26, 36, 34, 24), Damage(ui));
+        // An invisible shadow draws nothing: only the element itself is drawn again.
+        box.Shadow = shadow with { Color = Colors.Transparent };
+        Assert.Equal(new Rect(35, 40, 20, 10), Damage(ui));
+    }
+
+    [Fact]
+    public void What_changes_under_a_shadow_alone_damages_only_itself_and_is_redrawn_with_the_shadow_over_it()
+    {
+        var under = new TestBox(10, 10, Colors.Blue) { Margin = new Thickness(52, 52, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var box = new TestBox(20, 20, Colors.Red) { Shadow = new BoxShadow(Color.FromRgba(0, 0, 0, 120), 4, 4, 10), Margin = new Thickness(30, 30, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var root = new TestBox();
+        root.AddChild(under);
+        root.AddChild(box);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        under.Fill = Colors.Green;
+        // The harness redraws the whole frame too and fails if the damaged redraw differs.
+        Assert.Equal(new Rect(52, 52, 10, 10), Damage(ui));
+        Assert.Equal(1, box.Renders);
+    }
+
+    [Fact]
+    public void A_faded_element_draws_its_shadow_in_its_group_and_redraws_whole_as_the_shadow_comes_and_goes()
+    {
+        var box = new TestBox(20, 20) { Background = Colors.White, Opacity = 0.5f, Margin = new Thickness(20), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(box, new Size(60, 60));
+        ui.Frames();
+        // The background alone fades in place; with the shadow there are two primitives, faded through a layer.
+        box.Shadow = new BoxShadow(Colors.Black, 0, 0, 0, 4);
+        Assert.Equal(new Rect(16, 16, 28, 28), Damage(ui));
+        var faded = At(ui, 30, 17);
+        Assert.InRange(faded.R, 120, 135);
+        box.Shadow = null;
+        Assert.Equal(new Rect(16, 16, 28, 28), Damage(ui));
+    }
+
+    [Fact]
+    public void Clipping_to_bounds_leaves_the_element_s_own_shadow_alone_while_an_ancestor_s_clip_cuts_it()
+    {
+        var box = new TestBox(20, 20) { ClipToBounds = true, Shadow = new BoxShadow(Colors.Black, 6, 0, 0), Margin = new Thickness(10, 10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var parent = new TestBox(33, 40) { ClipToBounds = true, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        parent.AddChild(box);
+        using var ui = new UIHarness(parent, new Size(60, 60));
+        ui.Frames();
+        Assert.Equal(Bgra(Colors.Black), At(ui, 32, 15));
+        Assert.Equal(Bgra(Theme.Light.Background), At(ui, 34, 15));
+    }
+
+    [Fact]
+    public void A_clipped_element_out_of_view_still_draws_the_shadow_it_casts_into_view()
+    {
+        // The box lies left of its parent's clip, and its shadow reaches 5 into it.
+        var box = new TestBox(20, 20) { ClipToBounds = true, Shadow = new BoxShadow(Colors.Black, 10, 0, 0), Margin = new Thickness(-25, 10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var parent = new TestBox { Width = 100, Height = 100, ClipToBounds = true, Margin = new Thickness(20, 0, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        parent.AddChild(box);
+        using var ui = new UIHarness(parent, new Size(140, 120));
+        ui.Frames();
+        Assert.Equal(Bgra(Colors.Black), At(ui, 22, 15));
+        Assert.Equal(Bgra(Theme.Light.Background), At(ui, 18, 15));
+        box.Shadow = null;
+        Assert.Equal(new Rect(20, 10, 5, 20), Damage(ui));
+        Assert.Equal(Bgra(Theme.Light.Background), At(ui, 22, 15));
+    }
+
     private static (byte B, byte G, byte R, byte A) At(UIHarness ui, int x, int y)
     {
         var i = (y * ui.View.PixelWidth + x) * 4;
@@ -280,7 +386,7 @@ public class RenderingTests
             for (var c = 0; c < changes; c++)
             {
                 var box = Pick();
-                var change = random.Next(15);
+                var change = random.Next(16);
                 switch (change)
                 {
                     case 0 when all.Count < 40:
@@ -329,6 +435,10 @@ public class RenderingTests
                     case 13 when box != root:
                         box.HorizontalAlignment = (Alignment)random.Next(4);
                         box.VerticalAlignment = (Alignment)random.Next(4);
+                        break;
+                    case 15:
+                        box.Shadow = random.Next(3) == 0 ? null : new BoxShadow(
+                            colors[random.Next(colors.Length)], random.Next(-4, 5), random.Next(-4, 5), random.Next(0, 12), random.Next(-3, 4));
                         break;
                     case 14 when box.Parent is TestBox from && Pick() is var to && !IsWithin(to, box):
                         // Move it to another parent.

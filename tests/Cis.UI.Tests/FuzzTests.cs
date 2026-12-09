@@ -297,6 +297,11 @@ internal sealed class UIFuzzer : IDisposable
             _ => NewList(),
         };
         if (_random.Next(8) == 0) element.With(() => !_flag.Value, static (e, v) => e.IsVisible = v);
+        if (_random.Next(8) == 0)
+        {
+            var shadow = new BoxShadow(Color.FromRgba(0, 0, 0, 90), Next(-4, 4), Next(0, 8), Next(0, 16), Next(-2, 4));
+            element.With(() => _count.Value % 2 == 0 ? shadow : (BoxShadow?)null, static (e, v) => e.Shadow = v);
+        }
         if (_random.Next(10) == 0) element.With(() => _count.Value % 3 != 0, static (e, v) => e.IsEnabled = v);
         // Focus handlers that change the tree or move focus again, as an editor committing when focus leaves it.
         if (element.Focusable && _random.Next(3) == 0) element.LostFocus += () => React(element, "lost focus");
