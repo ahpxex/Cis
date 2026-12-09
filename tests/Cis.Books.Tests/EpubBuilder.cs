@@ -30,6 +30,9 @@ internal sealed class EpubBuilder
     /// <summary>Changes the package document's text before it is written.</summary>
     public Func<string, string>? EditPackage { get; set; }
 
+    /// <summary>Changes the text of every XML file (given its path in the archive) before it is written.</summary>
+    public Func<string, string, string>? EditText { get; set; }
+
     /// <summary>More files, by their path in the archive (written as they are).</summary>
     public Dictionary<string, byte[]> Extra { get; } = new(StringComparer.Ordinal);
 
@@ -163,8 +166,8 @@ internal sealed class EpubBuilder
 
     private static string Escape(string text) => SecurityElement.Escape(text);
 
-    private static void Write(ZipArchive zip, string path, string text, CompressionLevel level = CompressionLevel.Optimal) =>
-        Write(zip, path, Encoding.UTF8.GetBytes(text), level);
+    private void Write(ZipArchive zip, string path, string text, CompressionLevel level = CompressionLevel.Optimal) =>
+        Write(zip, path, Encoding.UTF8.GetBytes(path == "mimetype" || EditText is not { } edit ? text : edit(path, text)), level);
 
     private static void Write(ZipArchive zip, string path, byte[] data, CompressionLevel level = CompressionLevel.Optimal)
     {
