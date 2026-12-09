@@ -380,6 +380,9 @@ public sealed partial class TextLayout
     /// held before. So nothing is released here: once a frame's ranges are all drawn, call
     /// <see cref="FinishDrawing"/>, which releases the runs none of them took. Lists recorded before the lines were
     /// broken again may hold those: record again every list the layout is in before drawing it in a later frame.
+    /// Finishing after each list's ranges instead (where nothing runs once a frame's lists are all recorded) is as
+    /// safe, since only those earlier lists hold what it releases; the lists recorded after it in the frame just make
+    /// new runs where they could have taken over released ones.
     /// </remarks>
     public void Draw(DrawingContext context, Point origin, ReadOnlySpan<Brush> palette, int first, int count)
     {

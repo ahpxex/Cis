@@ -38,6 +38,9 @@ public sealed class FlowDocumentLayout
     private readonly float _em;
     private readonly List<TextLayout> _drawn = new();
     private readonly List<Rect> _scratch = new();
+    private readonly List<Rect> _flowScratch = new();
+    // The index of each block's first line among the flow's, and the flow's line count after the last block.
+    private readonly int[] _firstLine;
     private float _width;
     private float _pageHeight;
     private bool _arranged;
@@ -58,6 +61,7 @@ public sealed class FlowDocumentLayout
         PageHeight = pageHeight;
         var styles = new StyleCache(fonts, settings, document.Language);
         _boxes = new Box[document.Blocks.Length];
+        _firstLine = new int[_boxes.Length + 1];
         for (var i = 0; i < _boxes.Length; i++)
         {
             _boxes[i] = document.Blocks[i] switch
@@ -168,6 +172,7 @@ public sealed class FlowDocumentLayout
             box.Top = top;
             top += box.Height;
             below = spacing.Below * _em;
+            _firstLine[i + 1] = _firstLine[i] + box.PieceCount;
         }
         _height = top;
         _pages = default;
@@ -301,7 +306,9 @@ public sealed class FlowDocumentLayout
 
     /// <summary>
     /// Ends a frame's drawing: releases, to the context's recycler, the glyph runs of text broken again that the frame
-    /// didn't draw (see <see cref="TextLayout.FinishDrawing"/>).
+    /// didn't draw (see <see cref="TextLayout.FinishDrawing"/>). A layout drawn into several display lists may instead
+    /// be finished after each, as long as every list it is in is recorded again (before it is drawn) once its lines
+    /// are broken again: when <see cref="Width"/> or <see cref="PageHeight"/> changes.
     /// </summary>
     public void FinishDrawing(DrawingContext context)
     {
@@ -407,14 +414,19 @@ public sealed class FlowDocumentLayout
     }
 
     /// <summary>As <see cref="GetSelectionBounds(int, int, List{Rect})"/>, the parts on <paramref name="page"/>, from its top left.</summary>
+    /// <remarks>Only the text on the page is looked at, so a page costs the same however long the selection.</remarks>
     public void GetSelectionBounds(FlowPage page, int start, int end, List<Rect> bounds)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(bounds);
-        if (end <= page.Start && page.Index > 0) return;
-        var flow = new List<Rect>();
-        GetSelectionBounds(start, end, flow);
-        foreach (var rect in flow)
+        var pages = Pages;
+        var pageEnd = page.Index + 1 < pages.Length ? pages[page.Index + 1].Start : Document.Text.Length;
+        start = Math.Max(start, page.Start);
+        end = Math.Min(end, pageEnd);
+        if (end <= start) return;
+        _flowScratch.Clear();
+        GetSelectionBounds(start, end, _flowScratch);
+        foreach (var rect in _flowScratch)
         {
             foreach (var slice in page.Slices)
             {
@@ -424,6 +436,108 @@ public sealed class FlowDocumentLayout
                 bounds.Add(new Rect(rect.X, top - slice.FlowTop + slice.PageTop, rect.Width, bottom - top));
             }
         }
+    }
+
+    // ---- Lines ----
+    //
+    // The flow's lines are its pieces: lines of text, images, rules and tables' rows, each a line, in order. Their
+    // ranges cover the text end to end: the line feed after a block is in its last line.
+
+    /// <summary>How many lines the flow has: lines of text, and images, rules and tables' rows, each a line. At least one.</summary>
+    public int LineCount
+    {
+        get
+        {
+            Arrange();
+            return Math.Max(1, _firstLine[_boxes.Length]);
+        }
+    }
+
+    /// <summary>The line the text at <paramref name="offset"/> is on; the last line for the end of the text.</summary>
+    public int GetLineIndex(int offset)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return 0;
+        offset = Math.Clamp(offset, 0, Document.Text.Length);
+        var b = Document.BlockAt(offset);
+        var box = _boxes[b];
+        var local = offset - Document.BlockStart(b);
+        var low = 0;
+        var high = box.PieceCount - 1;
+        while (low < high)
+        {
+            var middle = (low + high + 1) >>> 1;
+            if (box.PieceStart(middle) <= local) low = middle;
+            else high = middle - 1;
+        }
+        return _firstLine[b] + low;
+    }
+
+    /// <summary>
+    /// The text of line <paramref name="line"/>: from its start to the next line's (the line feed after a block in
+    /// the block's last line), or to the end of the text for the last.
+    /// </summary>
+    public (int Start, int End) GetLineRange(int line)
+    {
+        var (b, piece) = Line(line);
+        if (b < 0) return (0, 0);
+        var start = Document.BlockStart(b) + _boxes[b].PieceStart(piece);
+        var end = piece + 1 < _boxes[b].PieceCount ? Document.BlockStart(b) + _boxes[b].PieceStart(piece + 1) : Document.BlockStart(b + 1);
+        return (start, end);
+    }
+
+    /// <summary>Where line <paramref name="line"/> is in the flow: across its block's box, from its top to its bottom.</summary>
+    public Rect GetLineBounds(int line)
+    {
+        var (b, piece) = Line(line);
+        if (b < 0) return new Rect(0, 0, _width, _em);
+        var box = _boxes[b];
+        var top = box.PieceTop(piece);
+        return new Rect(box.Left, box.Top + top, box.ContentWidth, box.PieceBottom(piece) - top);
+    }
+
+    /// <summary>
+    /// The line at <paramref name="y"/> in the flow: the first whose bottom is below it (the next line, in the space
+    /// between two), the last past the end.
+    /// </summary>
+    public int GetLineAt(float y)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return 0;
+        var b = FirstBlockBelow(y);
+        if (b == _boxes.Length) return _firstLine[_boxes.Length] - 1;
+        var box = _boxes[b];
+        var piece = 0;
+        while (piece < box.PieceCount - 1 && box.Top + box.PieceBottom(piece) <= y) piece++;
+        return _firstLine[b] + piece;
+    }
+
+    /// <summary>
+    /// The word at <paramref name="offset"/> (with the spaces after it, as a double click selects), within its block:
+    /// an image whole, nothing in a rule.
+    /// </summary>
+    public (int Start, int End) GetWordRange(int offset)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return (0, 0);
+        offset = Math.Clamp(offset, 0, Document.Text.Length);
+        var b = Document.BlockAt(offset);
+        var blockStart = Document.BlockStart(b);
+        var (start, end) = _boxes[b].WordRange(Math.Min(offset - blockStart, Document.BlockStart(b + 1) - blockStart - 1));
+        return (blockStart + start, blockStart + end);
+    }
+
+    /// <summary>The block and piece of line <paramref name="line"/>, or (-1, 0) for a flow without blocks.</summary>
+    private (int Block, int Piece) Line(int line)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(line);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(line, LineCount);
+        if (_boxes.Length == 0) return (-1, 0);
+        var b = Array.BinarySearch(_firstLine, 0, _boxes.Length, line);
+        // Several blocks may start at the same line only if some have no pieces, which none have: still, take the last.
+        if (b < 0) b = ~b - 1;
+        while (b + 1 < _boxes.Length && _firstLine[b + 1] <= line) b++;
+        return (b, line - _firstLine[b]);
     }
 
     // ---- Boxes ----
@@ -497,6 +611,9 @@ public sealed class FlowDocumentLayout
         public abstract Rect Caret(int offset);
 
         public abstract void Selection(int start, int end, List<Rect> bounds);
+
+        /// <summary>The word at <paramref name="offset"/> in the block's text, as <see cref="GetWordRange"/>.</summary>
+        public abstract (int Start, int End) WordRange(int offset);
     }
 
     private sealed class TextBox : Box
@@ -602,6 +719,8 @@ public sealed class FlowDocumentLayout
 
         public override void Selection(int start, int end, List<Rect> bounds) =>
             _layout.GetSelectionBounds(start, Math.Min(end, _block.Text.Length), bounds);
+
+        public override (int Start, int End) WordRange(int offset) => _layout.GetWordRange(new TextPosition(Math.Min(offset, _block.Text.Length)));
     }
 
     private sealed class ImageBox(ImageSource image) : Box
@@ -635,6 +754,8 @@ public sealed class FlowDocumentLayout
         {
             if (start < 1 && end > 0) bounds.Add(_bounds);
         }
+
+        public override (int Start, int End) WordRange(int offset) => (0, 1);
     }
 
     private sealed class RuleBox(float fraction) : Box
@@ -662,6 +783,8 @@ public sealed class FlowDocumentLayout
         public override void Selection(int start, int end, List<Rect> bounds)
         {
         }
+
+        public override (int Start, int End) WordRange(int offset) => (0, 0);
     }
 
     private sealed class TableBox : Box
@@ -672,6 +795,7 @@ public sealed class FlowDocumentLayout
         private readonly float[] _columns;
         private readonly float[] _rowTops;
         private readonly float _padX, _padY;
+        private readonly List<Rect> _cellScratch = new();
         private bool _measured;
 
         public TableBox(TableBlock table, StyleCache styles, FlowSettings settings, FontLibrary fonts)
@@ -800,7 +924,7 @@ public sealed class FlowDocumentLayout
 
         public override void Selection(int start, int end, List<Rect> bounds)
         {
-            var cell = new List<Rect>();
+            var cell = _cellScratch;
             for (var r = 0; r < _cells.Length; r++)
             {
                 for (var c = 0; c < _cells[r].Length; c++)
@@ -813,6 +937,14 @@ public sealed class FlowDocumentLayout
                     foreach (var rect in cell) bounds.Add(new Rect(rect.X + ColumnLeft(c) + _padX, rect.Y + _rowTops[r] + _padY, rect.Width, rect.Height));
                 }
             }
+        }
+
+        public override (int Start, int End) WordRange(int offset)
+        {
+            var (r, c, local) = CellAt(offset);
+            var start = _table.CellStart(r, c);
+            var (wordStart, wordEnd) = _cells[r][c].GetWordRange(new TextPosition(local));
+            return (start + wordStart, start + wordEnd);
         }
     }
 }

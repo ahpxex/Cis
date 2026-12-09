@@ -233,6 +233,85 @@ public sealed class FlowDocumentTests
     private static string Words(Random random, int min, int max) =>
         string.Join(' ', Enumerable.Range(0, random.Next(min, max)).Select(_ => s_words[random.Next(s_words.Length)]));
 
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Lines_cover_the_text_end_to_end_and_offsets_and_heights_find_theirs(int seed)
+    {
+        var random = new Random(seed);
+        for (var round = 0; round < 25; round++)
+        {
+            var document = RandomDocument(random);
+            var layout = Layout(document, width: 120 + random.Next(300), pageHeight: 300);
+            var text = document.Text;
+            var lines = layout.LineCount;
+            Assert.True(lines >= 1);
+            var expectedLines = 0;
+            for (var b = 0; b < document.Blocks.Length; b++) expectedLines += PieceCount(layout, b);
+            Assert.Equal(Math.Max(1, expectedLines), lines);
+
+            var end = 0;
+            var bottom = 0f;
+            for (var line = 0; line < lines; line++)
+            {
+                var (start, stop) = layout.GetLineRange(line);
+                Assert.Equal(end, start);
+                Assert.True(stop >= start);
+                end = stop;
+                for (var offset = start; offset < stop; offset++) Assert.Equal(line, layout.GetLineIndex(offset));
+                var bounds = layout.GetLineBounds(line);
+                Assert.True(bounds.Top >= bottom - Tolerance, $"Line {line} starts at {bounds.Top}, above the one before, which ends at {bottom}.");
+                bottom = bounds.Bottom;
+                if (bounds.Height > 0) Assert.Equal(line, layout.GetLineAt(bounds.Top + (bounds.Height / 2)));
+            }
+            Assert.Equal(text.Length, end);
+            Assert.Equal(lines - 1, layout.GetLineIndex(text.Length));
+            Assert.Equal(lines - 1, layout.GetLineAt(layout.Height + 100));
+            Assert.Equal(0, layout.GetLineAt(-5));
+
+            // A word holds the offset it was found at, within the block.
+            for (var i = 0; i < 20 && text.Length > 0; i++)
+            {
+                var offset = random.Next(text.Length);
+                var (start, stop) = layout.GetWordRange(offset);
+                var block = document.BlockAt(offset);
+                Assert.InRange(start, document.BlockStart(block), offset);
+                Assert.InRange(stop, start, document.BlockStart(block + 1) - 1);
+                if (text[offset] is not ('\n' or '\t' or ' ' or '\uFFFC') && document.Blocks[block] is not RuleBlock) Assert.True(stop > offset);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_double_click_finds_a_word_and_a_picture_whole()
+    {
+        var document = new FlowDocument([new TextBlock("It is a truth universally acknowledged"), new ImageBlock(s_picture), new RuleBlock()], "en");
+        var layout = Layout(document);
+        string Word(int offset)
+        {
+            var (start, end) = layout.GetWordRange(offset);
+            return document.Text[start..end];
+        }
+        Assert.Equal("a", Word(6));
+        Assert.Equal("truth", Word(10));
+        Assert.Equal("acknowledged", Word(document.BlockStart(1) - 2));
+        var picture = document.BlockStart(1);
+        Assert.Equal((picture, picture + 1), layout.GetWordRange(picture));
+        var rule = document.BlockStart(2);
+        Assert.Equal((rule, rule), layout.GetWordRange(rule));
+    }
+
+    [Fact]
+    public void A_document_without_blocks_has_one_empty_line()
+    {
+        var layout = Layout(new FlowDocument([], "en"));
+        Assert.Equal(1, layout.LineCount);
+        Assert.Equal((0, 0), layout.GetLineRange(0));
+        Assert.Equal(0, layout.GetLineIndex(0));
+        Assert.Equal(0, layout.GetLineAt(10));
+        Assert.Equal((0, 0), layout.GetWordRange(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => layout.GetLineRange(1));
+    }
+
     [Fact]
     public void Positions_in_the_flow_and_on_pages_agree_and_a_hit_on_a_caret_finds_its_offset()
     {
@@ -321,6 +400,7 @@ public sealed class FlowDocumentTests
         var context = new DrawingContext(recycler);
         var scene = new Scene();
         var paint = new FlowPaint([Colors.Black, Colors.Blue], Colors.Gray, new Color(0.9f, 0.9f, 0.9f), _ => null);
+        var selection = new List<Rect>();
         void Frame(float top)
         {
             recycler.NextFrame();
@@ -328,6 +408,9 @@ public sealed class FlowDocumentTests
             layout.DrawPage(context, new Point(300, 0), layout.Pages[0], paint);
             layout.FinishDrawing(context);
             context.FinishScene(scene, Colors.White);
+            // The selection on a page, all the text selected: only the page's part of it is looked at.
+            selection.Clear();
+            layout.GetSelectionBounds(layout.Pages[0], 0, layout.Document.Text.Length, selection);
         }
         for (var i = 0; i < 3; i++) Frame(i * 40);
         Allocations.SkipUnlessOptimized();
