@@ -82,6 +82,13 @@ public abstract partial class Element
         _background is not null || PointerDown is not null || PointerMove is not null || PointerUp is not null ||
         PointerEnter is not null || PointerLeave is not null;
 
+    /// <summary>
+    /// Whether the element uses a press that reaches it: it takes focus, or handles pointer presses or drags. Where
+    /// neither the element hit nor its ancestors do, a press in a window's overlaid title bar moves the window
+    /// (<see cref="Window.TitleBar"/>). Controls that handle presses themselves override it.
+    /// </summary>
+    protected internal virtual bool UsesPresses => Focusable || PointerDown is not null || PointerMove is not null || PointerUp is not null;
+
     /// <summary>A pointer went down on the element or a descendant (bubbling up from the element hit).</summary>
     public event Action<PointerEventArgs>? PointerDown;
 

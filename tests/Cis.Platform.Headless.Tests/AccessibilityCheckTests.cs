@@ -57,6 +57,8 @@ public class AccessibilityCheckTests
         {
         }
 
+        public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
+
         public void OnPointer(in PointerEvent e)
         {
         }

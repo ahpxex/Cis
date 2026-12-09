@@ -248,6 +248,42 @@ public class LayoutTests
     }
 
     [Fact]
+    public void Presses_in_an_overlaid_title_bar_move_the_window_where_nothing_there_uses_them()
+    {
+        var clicks = 0;
+        var button = new Button("Go") { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        button.Click += () => clicks++;
+        var disabled = new Button("Off") { HorizontalAlignment = Alignment.End, VerticalAlignment = Alignment.Start, IsEnabled = false };
+        var pressed = 0;
+        var handled = new TestBox(30, 10) { HorizontalAlignment = Alignment.Center, VerticalAlignment = Alignment.Start };
+        handled.PointerDown += _ => pressed++;
+        // A background takes the pointer, but doesn't use a press: under the title bar, it is title bar.
+        var root = new Grid { button, disabled, handled };
+        root.Background = Colors.Gray;
+        var window = new Window { InitialSize = new Size(300, 100), Content = root, TitleBar = TitleBarStyle.Overlay, ExtendsIntoSafeArea = true };
+        using var ui = new UIHarness(window);
+        ui.Frames();
+        IViewHandler handler = window;
+        Assert.Equal(WindowRegion.TitleBar, handler.HitTestWindow(new Point(100, 20)));
+        Assert.Equal(WindowRegion.Content, handler.HitTestWindow(new Point(100, 40)));
+        Assert.Equal(WindowRegion.Content, handler.HitTestWindow(new Point(button.Bounds.X + 2, 5)));
+        Assert.Equal(WindowRegion.Content, handler.HitTestWindow(new Point(handled.Bounds.X + 2, 5)));
+        Assert.Equal(WindowRegion.TitleBar, handler.HitTestWindow(new Point(disabled.Bounds.X + 2, 5)));
+
+        ui.Click(100, 20);
+        Assert.Equal(1, ui.View.TitleBarPresses);
+        ui.Click(button.Bounds.X + 2, 5);
+        ui.Click(handled.Bounds.X + 2, 5);
+        Assert.Equal((1, 1, 1), (clicks, pressed, ui.View.TitleBarPresses));
+
+        // Content kept inside the safe area leaves the whole strip to the title bar.
+        window.ExtendsIntoSafeArea = false;
+        ui.Frames();
+        Assert.Equal(WindowRegion.TitleBar, handler.HitTestWindow(new Point(button.Bounds.X + 2, 5)));
+        Assert.Equal(WindowRegion.Content, handler.HitTestWindow(new Point(button.Bounds.X + 2, window.SafeArea.Top + 2)));
+    }
+
+    [Fact]
     public void Disposing_an_element_disposes_its_bindings_and_children_and_takes_it_out_of_the_tree()
     {
         var value = new Signal<float>(1);

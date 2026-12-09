@@ -37,6 +37,9 @@ internal sealed partial class MacView : IPlatformView
     private nint _trackingArea;
 
     private ViewMetrics _metrics;
+    // Whether the window's title bar is overlaid, and whether the primary button last went down on it.
+    private readonly bool _overlaidTitleBar;
+    private bool _pressMovesWindow;
     private ColorScheme _colorScheme;
     private bool _ready;
     private bool _closed;
@@ -75,6 +78,7 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setTitle:"), NSString.Create(options.Title));
         if (options.TitleBar == TitleBarStyle.Overlay)
         {
+            _overlaidTitleBar = true;
             // The title still names the window (the Window menu, Mission Control); it just isn't drawn.
             Msg.SendVoid(_window, Sel.Get("setTitlebarAppearsTransparent:"), true);
             Msg.SendVoid(_window, Sel.Get("setTitleVisibility:"), NS.WindowTitleHidden);
@@ -413,8 +417,43 @@ internal sealed partial class MacView : IPlatformView
         var timestamp = EventTranslation.Timestamp(e);
         // AppKit counts presses in a row by the user's double-click settings.
         var clickCount = (int)Msg.Send(e, Sel.Get("clickCount"));
+        if (_overlaidTitleBar && button == PointerButtons.Primary)
+        {
+            // AppKit gives presses in the overlaid title bar to the content view: where the handler leaves them, the
+            // view does what the title bar would have done. A press that moved the window may end in AppKit's own
+            // tracking, its release never arriving here, so each press decides afresh.
+            if (down) _pressMovesWindow = _handler.HitTestWindow(position) == WindowRegion.TitleBar;
+            if (_pressMovesWindow)
+            {
+                if (!down) _pressMovesWindow = false;
+                else if (clickCount == 2) TitleBarDoubleClicked();
+                else Msg.SendVoid(_window, Sel.Get("performWindowDragWithEvent:"), e);
+                return;
+            }
+        }
         if (down) _pointer.Pressed(button, position, type, modifiers, Msg.SendFloat(e, Sel.Get("pressure")), timestamp, clickCount);
         else _pointer.Released(button, position, type, modifiers, timestamp, clickCount);
+    }
+
+    /// <summary>What a double click on the title bar does, as the user chose in Desktop &amp; Dock settings.</summary>
+    private void TitleBarDoubleClicked()
+    {
+        using var pool = AutoreleasePool.Push();
+        var defaults = Msg.Send(ObjCRuntime.GetClass("NSUserDefaults"), Sel.Get("standardUserDefaults"));
+        var action = NSString.ToManaged(Msg.Send(defaults, Sel.Get("stringForKey:"), NSString.Create("AppleActionOnDoubleClick")));
+        switch (action)
+        {
+            case "None":
+                break;
+            case "Minimize":
+                Msg.SendVoid(_window, Sel.Get("miniaturize:"), 0);
+                break;
+            default:
+                // "Maximize" (the default when unset) or a newer choice such as filling the screen: zoom, whose
+                // standard frame for this window is the whole visible screen.
+                Msg.SendVoid(_window, Sel.Get("zoom:"), 0);
+                break;
+        }
     }
 
     internal void OnMouseMoved(nint e)

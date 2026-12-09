@@ -292,6 +292,11 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>
+    public Func<Point, bool> IsTitleBar { get; set; } = _ => false;
+
+    public WindowRegion HitTestWindow(Point position) => IsTitleBar(position) ? WindowRegion.TitleBar : WindowRegion.Content;
+
     public void OnPointer(in PointerEvent e)
     {
         Calls.Add($"pointer {e.Kind}");

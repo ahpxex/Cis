@@ -284,6 +284,8 @@ public partial class TextBox : Element
 
     protected internal override bool HitTestCore(Point point) => true;
 
+    protected internal override bool UsesPresses => true;
+
     // ---- Layout and drawing --------------------------------------------------------------------------------------
 
     protected override Size MeasureOverride(Size available)

@@ -86,7 +86,8 @@ public partial class Window : IViewHandler
 
     /// <summary>
     /// How the window's title bar looks, given to the platform when it opens. With <see cref="TitleBarStyle.Overlay"/>
-    /// the window's buttons sit over the content, in the top of its <see cref="SafeArea"/>.
+    /// the window's buttons sit over the content, in the top of its <see cref="SafeArea"/>; a press there moves the
+    /// window, unless it lands on an element that uses it (<see cref="Element.UsesPresses"/>), such as a button.
     /// </summary>
     public TitleBarStyle TitleBar { get; set; }
 

@@ -217,12 +217,47 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             Check(top is > 10 and < 60, $"the title bar's strip is the top of the safe area: {overlaid.Metrics.SafeArea}");
             Check(overlaid.Metrics.Size == new Size(240, 160), $"the view is the size asked for, the strip included: {overlaid.Metrics.Size}");
             Check(_view!.Metrics.SafeArea.Top == 0, $"a window with the standard title bar has none over its view: {_view.Metrics.SafeArea}");
+
+            // AppKit gives presses in the strip (away from the buttons) to the view under it, as it does below it: the
+            // view has to move the window itself. Asked of the window's frame view, whose coordinates are the window's
+            // (origin at the bottom left).
+            var frame = Msg.Send(Msg.Send(overlaid.Window, Sel.Get("contentView")), Sel.Get("superview"));
+            var height = Msg.SendRect(overlaid.Window, Sel.Get("frame")).Height;
+            var inStrip = Msg.Send(frame, Sel.Get("hitTest:"), new CGPoint(160, height - top / 2));
+            var below = Msg.Send(frame, Sel.Get("hitTest:"), new CGPoint(160, height - top - 20));
+            Check(inStrip == overlaid.ContentView && below == overlaid.ContentView,
+                $"presses in the strip and below it are the view's: they hit {Describe(inStrip)} and {Describe(below)}");
+
+            // So the view asks its handler: a press it puts on the title bar moves the window, and reaches it no more
+            // than its release does (queued first, for whatever tracking the press starts to find); one below arrives.
+            handler.IsTitleBar = p => p.Y < top;
+            var number = Msg.Send(overlaid.Window, Sel.Get("windowNumber"));
+            var origin = Msg.SendRect(overlaid.Window, Sel.Get("frame")).Origin;
+            using (AutoreleasePool.Push())
+            {
+                Msg.SendVoid(App, Sel.Get("postEvent:atStart:"), SyntheticEvents.Mouse(LeftMouseUp, 160, height - top / 2, number), false);
+                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseDown, 160, height - top / 2, number));
+            }
+            await Frames(3);
+            Check(handler.Count("pointer Down") == 0 && handler.Count("pointer Up") == 0,
+                $"a press on the title bar reached the handler neither going down nor up: {handler.Describe()}");
+            var moved = Msg.SendRect(overlaid.Window, Sel.Get("frame")).Origin;
+            Check((moved.X, moved.Y) == (origin.X, origin.Y), $"without the pointer moving, the window stays put: ({origin.X}, {origin.Y}) to ({moved.X}, {moved.Y})");
+            using (AutoreleasePool.Push())
+            {
+                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseDown, 160, height - top - 20, number));
+                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseUp, 160, height - top - 20, number));
+            }
+            Check(handler.Count("pointer Down") == 1 && handler.Count("pointer Up") == 1, $"a press below the strip arrived: {handler.Describe()}");
         }
         finally
         {
             overlaid.Dispose();
         }
     }
+
+    private static string Describe(nint obj) =>
+        obj == 0 ? "nothing" : NSString.ToManaged(Msg.Send(Msg.Send(obj, Sel.Get("className")), Sel.Get("description")));
 
     /// <summary>
     /// The view as AppKit's text input client: the protocol's calls made directly, as an input method makes them, and
@@ -512,6 +547,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     }
 
     public void OnColorSchemeChanged(ColorScheme scheme) => _schemes.Add(scheme);
+
+    public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
 
     public bool OnCloseRequested() => true;
 

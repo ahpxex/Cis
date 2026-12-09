@@ -24,12 +24,16 @@ public sealed class HeadlessView : IPlatformView
     private readonly Scene[] _scenes = [new(), new()];
     private int _nextScene;
     private ViewMetrics _metrics;
+    // Whether the view has an overlaid title bar, and whether the primary button went down on it and is still held.
+    private readonly bool _overlaidTitleBar;
+    private bool _pressOnTitleBar;
 
     internal HeadlessView(HeadlessPlatform platform, ViewOptions options, IViewHandler handler, ViewMetrics metrics)
     {
         _platform = platform;
         Title = options.Title;
         TitleBar = options.TitleBar;
+        _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && platform.SupportsMultipleViews;
         _handler = handler;
         _metrics = metrics;
         ColorScheme = platform.Options.ColorScheme;
@@ -41,6 +45,13 @@ public sealed class HeadlessView : IPlatformView
 
     /// <summary>The title bar the view was opened with (an overlaid one adds to the top of its safe area).</summary>
     public TitleBarStyle TitleBar { get; }
+
+    /// <summary>
+    /// The presses an overlaid title bar took (<see cref="IViewHandler.HitTestWindow"/>), which on a desktop platform
+    /// move the window, or on a double click zoom it: they, the moves while the button is held and the release reach
+    /// the handler no more than on such a platform.
+    /// </summary>
+    public int TitleBarPresses { get; private set; }
 
     public ViewMetrics Metrics => _metrics;
 
@@ -234,6 +245,21 @@ public sealed class HeadlessView : IPlatformView
         if (press ? e.ClickCount < 1 : e.ClickCount != 0)
         {
             throw new ArgumentException($"A {e.Kind} event has a click count of {(press ? "at least 1" : "0")}, not {e.ClickCount}.", nameof(e));
+        }
+        if (_overlaidTitleBar && e.ChangedButton == PointerButtons.Primary && e.Kind == PointerEventKind.Down)
+        {
+            _pressOnTitleBar = _handler.HitTestWindow(e.Position) == WindowRegion.TitleBar;
+            if (_pressOnTitleBar)
+            {
+                TitleBarPresses++;
+                return;
+            }
+        }
+        else if (_pressOnTitleBar)
+        {
+            // The window follows the pointer until the button is released.
+            if (e.Kind is PointerEventKind.Up or PointerEventKind.Cancel && e.ChangedButton == PointerButtons.Primary) _pressOnTitleBar = false;
+            if (e.Kind is PointerEventKind.Move or PointerEventKind.Up or PointerEventKind.Cancel) return;
         }
         _handler.OnPointer(e);
     }

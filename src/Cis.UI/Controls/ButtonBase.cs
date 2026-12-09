@@ -61,6 +61,8 @@ public abstract class ButtonBase : Element
 
     protected internal override bool HitTestCore(Point point) => true;
 
+    protected internal override bool UsesPresses => true;
+
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);

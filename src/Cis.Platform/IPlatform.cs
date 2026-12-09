@@ -97,8 +97,9 @@ public enum TitleBarStyle : byte
 
     /// <summary>
     /// None drawn: the view fills the window, and the window's buttons (on macOS, at the top left) sit over it. The
-    /// strip they are in still moves the window when dragged and is covered by the view's top safe-area inset, so
-    /// content kept inside the safe area stays clear of it.
+    /// strip they are in is covered by the view's top safe-area inset, so content kept inside the safe area stays clear
+    /// of it; a press there moves the window where the handler says nothing of its content uses it
+    /// (<see cref="IViewHandler.HitTestWindow"/>).
     /// </summary>
     Overlay,
 }

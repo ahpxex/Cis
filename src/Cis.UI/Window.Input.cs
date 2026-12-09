@@ -63,6 +63,20 @@ public partial class Window
 
     // ---- Pointers --------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The overlaid title bar is the top of the safe area, where it shows content that doesn't use presses
+    /// (<see cref="Element.UsesPresses"/>): a background, a label, nothing at all.
+    /// </summary>
+    WindowRegion IViewHandler.HitTestWindow(Point position)
+    {
+        if (TitleBar != TitleBarStyle.Overlay || position.Y >= _metrics.SafeArea.Top) return WindowRegion.Content;
+        for (var element = HitTest(position); element is not null; element = element.Parent)
+        {
+            if (element.UsesPresses && element.IsEffectivelyEnabled) return WindowRegion.Content;
+        }
+        return WindowRegion.TitleBar;
+    }
+
     void IViewHandler.OnPointer(in PointerEvent e) =>
         Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
 

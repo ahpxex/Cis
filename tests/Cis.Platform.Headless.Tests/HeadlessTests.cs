@@ -25,6 +25,15 @@ public class HeadlessTests
 
         public void OnColorSchemeChanged(ColorScheme scheme) => Calls.Add($"scheme {scheme}");
 
+        /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>
+        public Func<Point, bool> IsTitleBar { get; set; } = _ => false;
+
+        public WindowRegion HitTestWindow(Point position)
+        {
+            Calls.Add($"hit test {position.X},{position.Y}");
+            return IsTitleBar(position) ? WindowRegion.TitleBar : WindowRegion.Content;
+        }
+
         public void OnPointer(in PointerEvent e)
         {
             Calls.Add($"pointer {e.Kind}");
@@ -284,6 +293,46 @@ public class HeadlessTests
         // A press needs a click count, and a move has none.
         Assert.Throws<ArgumentException>(() => view.SendPointer(Event(PointerEventKind.Down, 1) with { ClickCount = 0 }));
         Assert.Throws<ArgumentException>(() => view.SendPointer(Event(PointerEventKind.Move, 1) with { ClickCount = 2 }));
+    }
+
+    [Fact]
+    public void A_press_the_handler_puts_on_an_overlaid_title_bar_moves_the_window_instead_of_arriving()
+    {
+        var (platform, standard, standardHandler) = Open();
+        var handler = new RecordingHandler { IsTitleBar = p => p.Y < 28 };
+        var view = (HeadlessView)platform.CreateView(new ViewOptions { TitleBar = TitleBarStyle.Overlay, Size = new Size(100, 100) }, handler);
+        PointerEvent Event(PointerEventKind kind, float y, PointerButtons changed = PointerButtons.Primary, int clicks = 1) =>
+            new(kind, PointerType.Mouse, 1, new Point(50, y), kind == PointerEventKind.Down ? changed : PointerButtons.None,
+                kind == PointerEventKind.Move ? PointerButtons.None : changed, KeyModifiers.None, 0.5f, TimeSpan.Zero,
+                kind == PointerEventKind.Move ? 0 : clicks);
+
+        // On the title bar: asked once, and neither the press, the moves while it is held nor the release arrive.
+        view.SendPointer(Event(PointerEventKind.Down, 10));
+        view.SendPointer(Event(PointerEventKind.Move, 60));
+        view.SendPointer(Event(PointerEventKind.Up, 60));
+        Assert.Equal(["hit test 50,10"], handler.Calls);
+        Assert.Equal(1, view.TitleBarPresses);
+        // A double click on it is the title bar's too.
+        view.SendPointer(Event(PointerEventKind.Down, 10, clicks: 2));
+        view.SendPointer(Event(PointerEventKind.Up, 10, clicks: 2));
+        Assert.Equal(2, view.TitleBarPresses);
+
+        // Below it, and with other buttons, presses arrive as ever.
+        handler.Calls.Clear();
+        view.SendPointer(Event(PointerEventKind.Down, 50));
+        view.SendPointer(Event(PointerEventKind.Up, 50));
+        view.SendPointer(Event(PointerEventKind.Down, 10, PointerButtons.Secondary));
+        view.SendPointer(Event(PointerEventKind.Move, 12));
+        view.SendPointer(Event(PointerEventKind.Up, 10, PointerButtons.Secondary));
+        Assert.Equal(["hit test 50,50", "pointer Down", "pointer Up", "pointer Down", "pointer Move", "pointer Up"], handler.Calls);
+        Assert.Equal(2, view.TitleBarPresses);
+
+        // A window with the standard title bar is never asked.
+        standardHandler.IsTitleBar = _ => true;
+        standardHandler.Calls.Clear();
+        standard.SendPointer(Event(PointerEventKind.Down, 10));
+        Assert.Equal(["pointer Down"], standardHandler.Calls);
+        Assert.Equal(0, standard.TitleBarPresses);
     }
 
     [Fact]

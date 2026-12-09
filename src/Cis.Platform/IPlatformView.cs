@@ -105,6 +105,16 @@ public interface IPlatformView : IDisposable
     void NotifyAccessibilityChanged(IAccessibilityNode? node, AccessibilityChanges changes);
 }
 
+/// <summary>What a point of a view is to its window (<see cref="IViewHandler.HitTestWindow"/>).</summary>
+public enum WindowRegion : byte
+{
+    /// <summary>The view's content: presses there are delivered.</summary>
+    Content,
+
+    /// <summary>The window's title bar: a press there moves the window.</summary>
+    TitleBar,
+}
+
 /// <summary>Receives a view's events. Implemented by the UI layer; every call arrives on the UI thread.</summary>
 public interface IViewHandler
 {
@@ -119,6 +129,15 @@ public interface IViewHandler
     void OnColorSchemeChanged(ColorScheme scheme);
 
     void OnPointer(in PointerEvent e);
+
+    /// <summary>
+    /// What a press at <paramref name="position"/> lands on: the handler's content, or the window's title bar, which
+    /// moves the window when dragged and, double clicked, does what the system does then (on macOS, zoom or minimize
+    /// as the user chose). Asked only of a view with an overlaid title bar (<see cref="TitleBarStyle.Overlay"/>),
+    /// before a press of the primary button is delivered; a press on the title bar isn't delivered, nor is its
+    /// release. Return <see cref="WindowRegion.TitleBar"/> only where nothing of the content uses the press.
+    /// </summary>
+    WindowRegion HitTestWindow(Point position);
 
     void OnScroll(in ScrollEvent e);
 
