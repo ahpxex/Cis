@@ -4,6 +4,7 @@ namespace Cis.Reactive;
 /// A lazily evaluated, cached value derived from other reactive values. It recomputes only when read
 /// after one of its dependencies changed, and notifies observers only when its result differs.
 /// </summary>
+/// <remarks>Like <see cref="Signal{T}"/>, it doesn't convert to <typeparamref name="T"/>; read <see cref="Value"/>.</remarks>
 public sealed class Computed<T> : Computation, IReadOnlySignal<T>
 {
     private readonly Func<T> _compute;
@@ -49,8 +50,6 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
             MarkObserversDirty();
         }
     }
-
-    public static implicit operator T(Computed<T> computed) => computed.Value;
 
     public override string ToString() => $"Computed({(_hasValue ? _value : "<unevaluated>")})";
 }

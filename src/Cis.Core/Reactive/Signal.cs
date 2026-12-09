@@ -1,6 +1,11 @@
 namespace Cis.Reactive;
 
 /// <summary>A mutable reactive value. Writing a different value re-runs every computation that read it.</summary>
+/// <remarks>
+/// There is deliberately no conversion to <typeparamref name="T"/>: with one, passing a signal where a value is taken
+/// (<c>Label(title)</c>) would read it once, silently, instead of binding to it, and an API taking either a value or
+/// a signal would have ambiguous overloads. Read <see cref="Value"/> where one read is meant.
+/// </remarks>
 public sealed class Signal<T> : SourceNode, IReadOnlySignal<T>
 {
     private readonly IEqualityComparer<T> _comparer;
@@ -42,8 +47,6 @@ public sealed class Signal<T> : SourceNode, IReadOnlySignal<T>
 
     /// <summary>Replaces the value with <c>update(current)</c>, reading the current value untracked.</summary>
     public void Update(Func<T, T> update) => Set(update(Peek()));
-
-    public static implicit operator T(Signal<T> signal) => signal.Value;
 
     public override string ToString() => $"Signal({_value})";
 }
