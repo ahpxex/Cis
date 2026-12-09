@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Cis.Platform;
 
 namespace Cis.UI.Tests;
 
@@ -209,5 +210,35 @@ public class WindowTests
         Assert.Equal(200, scroll.Offset.Y);
         // Raised again after its own change, which it left alone then.
         Assert.Equal([300f, 300f], seen);
+    }
+
+    [Fact]
+    public void A_file_dialog_takes_the_keyboard_from_the_window_and_gives_it_back_to_the_element_that_had_it()
+    {
+        var box = new TestBox(50, 50) { Focusable = true };
+        using var ui = new UIHarness(box);
+        ui.Frames();
+        Assert.True(box.Focus());
+        var log = new List<string>();
+        box.GotFocus += () => log.Add("got");
+        box.LostFocus += () => log.Add("lost");
+
+        IReadOnlyList<PickedFile>? chosen = null;
+        async Task Choose() => chosen = await ui.Window.OpenFilesAsync(new OpenFileOptions { FileTypes = [new FileType("Text", ["txt"])] });
+        // As app code does, on the UI thread.
+        ui.Window.Dispatcher.Post(() => _ = Choose());
+        ui.Frames();
+        Assert.NotNull(ui.View.OpenFileRequest);
+        Assert.False(ui.Window.HasFocus);
+        Assert.Same(box, ui.Window.FocusedElement);
+
+        ui.View.AnswerOpenFiles(new PickedFile("notes.txt", () => Stream.Null));
+        ui.Frames();
+        Assert.Equal("notes.txt", Assert.Single(chosen!).Name);
+        Assert.True(ui.Window.HasFocus);
+        Assert.Same(box, ui.Window.FocusedElement);
+        Assert.Equal(["lost", "got"], log);
+
+        Assert.Throws<InvalidOperationException>(() => { _ = new Window().OpenFilesAsync(new OpenFileOptions()); });
     }
 }

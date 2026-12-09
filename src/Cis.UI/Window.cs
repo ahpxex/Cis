@@ -310,6 +310,23 @@ public partial class Window : IViewHandler
     public void Close() => _view?.Dispose();
 
     /// <summary>
+    /// Asks the user for files to open, with the system's dialog attached to the window: the files chosen, or none when
+    /// the user cancelled or the window closed meanwhile.
+    /// </summary>
+    /// <remarks>
+    /// The window takes no input while the dialog is up: it loses the keyboard, and gets it back, with the element that
+    /// had focus, when the dialog closes. Code after an <c>await</c> of the task runs on the UI thread. See
+    /// <see cref="IPlatformView.OpenFilesAsync"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
+    public Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
+        return view.OpenFilesAsync(options);
+    }
+
+    /// <summary>
     /// Asks for a frame: the next one, or while one is being produced, another after it (call it from
     /// <see cref="Rendering"/> to keep an animation going). Invalidating an element asks for what it needs on its own.
     /// Requests coalesce.
