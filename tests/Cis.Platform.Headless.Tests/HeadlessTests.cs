@@ -197,6 +197,33 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void An_await_in_app_code_resumes_on_the_platform_thread_when_the_test_next_pumps()
+    {
+        var (platform, view, handler) = Open();
+        var thread = Environment.CurrentManagedThreadId;
+        var outside = SynchronizationContext.Current;
+        var steps = new List<string>();
+        var work = new TaskCompletionSource();
+        handler.DuringFrame = async () =>
+        {
+            steps.Add("before");
+            await work.Task;
+            steps.Add(Environment.CurrentManagedThreadId == thread ? "after, on the platform thread" : "after, elsewhere");
+        };
+        view.RequestFrame();
+        platform.RenderFrames();
+        // The caller's own context is back, and the rest of the handler waits for the test to pump.
+        Assert.Same(outside, SynchronizationContext.Current);
+        Assert.Equal(["before"], steps);
+
+        // Work done elsewhere finishing doesn't run it either: it is posted.
+        work.SetResult();
+        Assert.Equal(["before"], steps);
+        platform.RunPending();
+        Assert.Equal(["before", "after, on the platform thread"], steps);
+    }
+
+    [Fact]
     public void Posted_work_runs_when_the_platform_moves_on_and_each_platform_keeps_its_own()
     {
         var first = new HeadlessPlatform();

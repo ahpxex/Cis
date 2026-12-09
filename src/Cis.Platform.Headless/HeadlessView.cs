@@ -114,6 +114,7 @@ public sealed class HeadlessView : IPlatformView
     /// <returns>Whether a frame was produced.</returns>
     public bool RenderFrame()
     {
+        using var app = _platform.EnterAppCode();
         var due = FrameDueAt is { } at && at <= _platform.Time;
         if (IsClosed || !(IsFrameRequested || due) || !IsVisible || _platform.IsSuspended) return false;
         IsFrameRequested = false;
@@ -189,6 +190,7 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>Changes the view's metrics, as a window resize or a rotation would; the handler is told and a frame requested.</summary>
     public void SetMetrics(ViewMetrics metrics)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!(metrics.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(metrics), "Scale must be positive.");
         if (metrics == _metrics) return;
@@ -204,6 +206,7 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>Switches the system's appearance, as the user does in the system's settings, and tells the handler.</summary>
     public void SetColorScheme(ColorScheme scheme)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (scheme == ColorScheme) return;
         ColorScheme = scheme;
@@ -240,6 +243,7 @@ public sealed class HeadlessView : IPlatformView
     /// </summary>
     public void SendPointer(in PointerEvent e)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         var press = e.Kind is PointerEventKind.Down or PointerEventKind.Up;
         if (press ? e.ClickCount < 1 : e.ClickCount != 0)
@@ -266,12 +270,14 @@ public sealed class HeadlessView : IPlatformView
 
     public void SendScroll(in ScrollEvent e)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         _handler.OnScroll(e);
     }
 
     public void SendGesture(in GestureEvent e)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         _handler.OnGesture(e);
     }
@@ -286,6 +292,7 @@ public sealed class HeadlessView : IPlatformView
     /// <returns>Whether the input method, the handler, or else the client with its command used the key.</returns>
     public bool SendKey(in KeyEvent e)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
         if (TextInput is { Composition: { } composition } composing)
@@ -379,6 +386,7 @@ public sealed class HeadlessView : IPlatformView
     /// </summary>
     public void SendText(string text, TextRange? replace = null)
     {
+        using var app = _platform.EnterAppCode();
         var client = EditableTextInput();
         ArgumentNullException.ThrowIfNull(text);
         if (!TextInputOptions.IsMultiline) text = TextInputOptions.ToSingleLine(text);
@@ -399,6 +407,7 @@ public sealed class HeadlessView : IPlatformView
     /// </summary>
     public void SendComposition(string text, TextRange selection, TextRange? replace = null)
     {
+        using var app = _platform.EnterAppCode();
         var client = EditableTextInput();
         ArgumentNullException.ThrowIfNull(text);
         if (!TextInputOptions.IsMultiline) text = TextInputOptions.ToSingleLine(text);
@@ -424,6 +433,7 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>Ends the active client's composition as it stands, as an input method does when it is switched off.</summary>
     public void FinishComposition()
     {
+        using var app = _platform.EnterAppCode();
         var client = ActiveTextInput();
         var length = client.Length;
         client.FinishComposition();
@@ -434,6 +444,7 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>Selects <paramref name="selection"/> in the active client, as an input method may before converting text again.</summary>
     public void SendSelection(TextRange selection)
     {
+        using var app = _platform.EnterAppCode();
         var client = ActiveTextInput();
         CheckRange(client, selection);
         client.SetSelection(selection);
@@ -467,6 +478,7 @@ public sealed class HeadlessView : IPlatformView
     /// <summary>Gives the view keyboard focus or takes it away, as activating another window would.</summary>
     public void SetFocus(bool focused)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (focused == IsFocused) return;
         IsFocused = focused;
@@ -479,6 +491,7 @@ public sealed class HeadlessView : IPlatformView
     /// </summary>
     public void SetVisible(bool visible)
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (visible == IsVisible) return;
         IsVisible = visible;
@@ -492,6 +505,7 @@ public sealed class HeadlessView : IPlatformView
     /// <returns>Whether the view closed.</returns>
     public bool RequestClose()
     {
+        using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!_handler.OnCloseRequested()) return false;
         Close();
@@ -503,6 +517,7 @@ public sealed class HeadlessView : IPlatformView
 
     private void Close()
     {
+        using var app = _platform.EnterAppCode();
         if (IsClosed) return;
         IsClosed = true;
         IsFrameRequested = false;

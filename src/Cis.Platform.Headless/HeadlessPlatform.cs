@@ -97,6 +97,11 @@ public sealed record HeadlessOptions
 /// thread; rendering happens synchronously after <see cref="IViewHandler.OnFrame"/> returns.
 /// </para>
 /// <para>
+/// While app code runs (posted work, a frame, input, a lifecycle call), the thread's synchronization context is the
+/// platform's <see cref="Dispatcher"/>, as a real backend's UI thread has it: an <c>await</c> in a handler resumes as
+/// posted work, so code after it runs on the UI thread, here when the test next pumps (<see cref="RunPending"/>). Between calls the caller's own context is back.
+/// </para>
+/// <para>
 /// An exception a handler or the application throws comes out of the call that ran it (<see cref="RenderFrames"/>, an
 /// input method of a view, <see cref="Suspend"/>): the caller, being the event loop, is the one to hear of it, so
 /// <see cref="IApplication.OnUnhandledException"/> is never called.
@@ -108,6 +113,7 @@ public sealed class HeadlessPlatform : IPlatform
     private readonly List<HeadlessView> _pumping = [];
     private readonly HeadlessClock _clock;
     private readonly Action _runPending;
+    private readonly DispatcherSynchronizationContext _context;
     private IApplication? _application;
 
     public HeadlessPlatform(HeadlessOptions? options = null)
@@ -119,6 +125,7 @@ public sealed class HeadlessPlatform : IPlatform
         // No event loop to wake: posted work runs when the test moves the platform on (RunPending, AdvanceTime,
         // RenderFrames).
         Dispatcher = new Dispatcher(static () => { }, _clock);
+        _context = new DispatcherSynchronizationContext(Dispatcher);
         _runPending = () => Dispatcher.RunPending();
     }
 
@@ -162,6 +169,7 @@ public sealed class HeadlessPlatform : IPlatform
         ArgumentNullException.ThrowIfNull(application);
         if (_application is not null) throw new InvalidOperationException("The platform has already launched an application.");
         _application = application;
+        using var app = EnterAppCode();
         application.OnLaunched(this);
     }
 
@@ -186,7 +194,14 @@ public sealed class HeadlessPlatform : IPlatform
     /// Runs the work posted to the <see cref="Dispatcher"/> by then, as an event loop does on each pass: once, so work
     /// that posts more leaves it for the next pass. Returns how many callbacks ran.
     /// </summary>
-    public int RunPending() => Dispatcher.RunPending();
+    public int RunPending()
+    {
+        using var app = EnterAppCode();
+        return Dispatcher.RunPending();
+    }
+
+    /// <summary>Makes the platform's dispatcher the thread's synchronization context until disposed (see the remarks).</summary>
+    internal AppCodeScope EnterAppCode() => new(_context);
 
     /// <summary>
     /// Runs the work posted by then (<see cref="RunPending"/>), then produces a frame for every open view that requested
@@ -194,6 +209,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// </summary>
     public int RenderFrames()
     {
+        using var app = EnterAppCode();
         Dispatcher.RunPending();
         // Handlers may open or close views while producing a frame: walk a snapshot (in a reused list, so a pump
         // allocates nothing). Views opened meanwhile get their first frame on the next pump; views closed meanwhile
@@ -218,6 +234,7 @@ public sealed class HeadlessPlatform : IPlatform
     public void AdvanceTime(TimeSpan delta)
     {
         if (delta < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(delta), "The clock only moves forward.");
+        using var app = EnterAppCode();
         _clock.AdvanceTo(_clock.Now + delta, _runPending);
         Dispatcher.RunPending();
     }
@@ -228,6 +245,7 @@ public sealed class HeadlessPlatform : IPlatform
         var application = Application;
         if (IsSuspended) return;
         IsSuspended = true;
+        using var app = EnterAppCode();
         application.OnSuspended();
     }
 
@@ -236,15 +254,43 @@ public sealed class HeadlessPlatform : IPlatform
         var application = Application;
         if (!IsSuspended) return;
         IsSuspended = false;
+        using var app = EnterAppCode();
         application.OnResumed();
     }
 
-    public void SimulateLowMemory() => Application.OnLowMemory();
+    public void SimulateLowMemory()
+    {
+        var application = Application;
+        using var app = EnterAppCode();
+        application.OnLowMemory();
+    }
 
     private IApplication Application =>
         _application ?? throw new InvalidOperationException("Launch an application before driving its lifecycle.");
 
     internal void Remove(HeadlessView view) => _views.Remove(view);
+}
+
+/// <summary>
+/// The platform's dispatcher as the thread's synchronization context while app code runs; the context before is put
+/// back when disposed. A struct, so entering allocates nothing.
+/// </summary>
+internal readonly ref struct AppCodeScope
+{
+    private readonly SynchronizationContext? _previous;
+    private readonly bool _entered;
+
+    public AppCodeScope(SynchronizationContext context)
+    {
+        _previous = SynchronizationContext.Current;
+        _entered = !ReferenceEquals(_previous, context);
+        if (_entered) SynchronizationContext.SetSynchronizationContext(context);
+    }
+
+    public void Dispose()
+    {
+        if (_entered) SynchronizationContext.SetSynchronizationContext(_previous);
+    }
 }
 
 /// <summary>A clipboard held in memory: reads complete synchronously with what was last set.</summary>
