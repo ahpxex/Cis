@@ -224,6 +224,15 @@ public static partial class Markup
         return box;
     }
 
+    private static ProgressBar NewProgressBar(Prop<double>? value, Prop<bool>? indeterminate, Func<double, string>? valueText)
+    {
+        var bar = new ProgressBar();
+        if (valueText is not null) bar.ValueText = valueText;
+        value?.Apply(bar, static (b, v) => b.Value = v);
+        indeterminate?.Apply(bar, static (b, v) => b.IsIndeterminate = v);
+        return bar;
+    }
+
     private static Slider NewSlider(
         Binding<double> value,
         Prop<double>? minimum,

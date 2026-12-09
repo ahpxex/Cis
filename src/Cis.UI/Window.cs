@@ -58,6 +58,10 @@ public partial class Window : IViewHandler
     private Rect _detachedDamage;
     private Color _lastBackground;
     private Element[] _drawn = new Element[64];
+    // The elements that animate and were drawn in the last frame (see Element.IsAnimating): they are moved on at the
+    // start of the next.
+    private Element[] _animated = new Element[4];
+    private int _animatedCount;
     private int _drawnCount;
     private Element[] _drawnBefore = new Element[64];
     private int _drawnBeforeCount;
@@ -433,6 +437,8 @@ public partial class Window : IViewHandler
         Array.Clear(_drawn, 0, _drawnCount);
         Array.Clear(_drawnBefore, 0, _drawnBeforeCount);
         _drawnCount = _drawnBeforeCount = 0;
+        Array.Clear(_animated, 0, _animatedCount);
+        _animatedCount = 0;
         Closed?.Invoke();
     }
 
@@ -447,6 +453,11 @@ public partial class Window : IViewHandler
         _nextFrameRequested = false;
         try
         {
+            if (_animatedCount > 0)
+            {
+                _phase = FramePhase.Rendering;
+                Reactive.Reactive.Batch((this, timing), static state => state.Item1.RunAnimations(state.timing));
+            }
             if (Rendering is not null)
             {
                 _phase = FramePhase.Rendering;
@@ -520,6 +531,19 @@ public partial class Window : IViewHandler
         }
         // Layout keeps invalidating itself: show it as it is, and carry on in the next frame.
         _nextFrameRequested = true;
+    }
+
+    /// <summary>Moves on the animated elements the last frame drew that still animate here; they ask again as they are drawn.</summary>
+    private void RunAnimations(in FrameTiming timing)
+    {
+        var count = _animatedCount;
+        _animatedCount = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var element = _animated[i];
+            _animated[i] = null!;
+            if (element.Window == this && element.IsAnimating) element.RunAnimationFrame(timing);
+        }
     }
 
     private Rect? Compose(Scene target)
@@ -623,6 +647,12 @@ public partial class Window : IViewHandler
         };
         if (_drawnCount == _drawn.Length) Array.Resize(ref _drawn, _drawn.Length * 2);
         _drawn[_drawnCount++] = element;
+        if (element.IsAnimating && area.Intersects(clip))
+        {
+            if (_animatedCount == _animated.Length) Array.Resize(ref _animated, _animated.Length * 2);
+            _animated[_animatedCount++] = element;
+            _nextFrameRequested = true;
+        }
 
         var group = element.Opacity < 1;
         if (group) _composer.PushOpacity(element.Opacity);
@@ -660,6 +690,7 @@ public partial class Window : IViewHandler
         ForgetComposition(element);
         if (HoldsModalState) ForgetModalsWithin(element);
         if (!IsShown) ForgetDrawnThatLeft();
+        if (_animatedCount > 0) ForgetAnimatedThatLeft();
         if (element == _content) _content = null;
     }
 
@@ -677,6 +708,21 @@ public partial class Window : IViewHandler
         }
         Array.Clear(_drawn, kept, _drawnCount - kept);
         _drawnCount = kept;
+    }
+
+    /// <summary>
+    /// Drops the elements that left the tree from the animated ones the last frame drew: the next frame would skip
+    /// them, but a window that shows no frames would keep them alive meanwhile.
+    /// </summary>
+    private void ForgetAnimatedThatLeft()
+    {
+        var kept = 0;
+        for (var i = 0; i < _animatedCount; i++)
+        {
+            if (_animated[i].Composition.Frame == _frame) _animated[kept++] = _animated[i];
+        }
+        Array.Clear(_animated, kept, _animatedCount - kept);
+        _animatedCount = kept;
     }
 
     /// <summary>

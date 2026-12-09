@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Platform;
 using Cis.Reactive;
 
 namespace Cis.UI;
@@ -50,6 +51,7 @@ public abstract partial class Element : Owner
     private BoxShadow? _shadow;
     private float _opacity = 1;
     private bool _clipToBounds;
+    private bool _isAnimating;
     private Point _childOffset;
     private Theme? _theme;
 
@@ -919,6 +921,36 @@ public abstract partial class Element : Owner
     }
 
     private void RunRender() => OnRender(_recorder!);
+
+    /// <summary>
+    /// Whether the element moves on its own, as an indicator of work going on does: while it does and is drawn, its
+    /// window produces frame after frame and calls <see cref="OnAnimationFrame"/> at the start of each, before layout.
+    /// Drawn means drawn in the last frame, at least partly in view: an element hidden, scrolled out of view or cut
+    /// away by a clip asks for no frames, nor does one in a window that shows none (hidden, minimized), and its frames
+    /// go on once it is drawn again.
+    /// </summary>
+    public bool IsAnimating
+    {
+        get => _isAnimating;
+        protected set
+        {
+            if (_isAnimating == value) return;
+            _isAnimating = value;
+            // Drawn in the next frame, it asks for the ones after.
+            if (value) InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// Moves the element on, at the start of each frame while it animates and was drawn in the last one (see
+    /// <see cref="IsAnimating"/>): take the time from <paramref name="timing"/>'s target time, the moment the frame
+    /// reaches the display, and invalidate what changed.
+    /// </summary>
+    protected virtual void OnAnimationFrame(in FrameTiming timing)
+    {
+    }
+
+    internal void RunAnimationFrame(in FrameTiming timing) => OnAnimationFrame(timing);
 
     /// <summary>Whether a change to clipping or opacity awaits the next composition; clears it.</summary>
     internal bool TakeCompositionChange()
