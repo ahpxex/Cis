@@ -54,19 +54,31 @@ public readonly struct Binding<T>
 
     /// <summary>
     /// Shows the value on <paramref name="element"/>, which may hold another in its place (a slider keeps its value on
-    /// its steps, within its bounds), and for a two-way binding returns where its changes go, having sent there at once
-    /// the value the element holds if it isn't the one given: the two agree from the start, as they do after each
-    /// change.
+    /// its steps, within its bounds), and for a two-way binding returns where its changes go, which the caller sends
+    /// the element's own changes to. Whenever the element holds another value than the one given, that value goes
+    /// back there too, through the element's change or, when there was none (it already held it, or the change isn't
+    /// sent there yet when the value is first shown), at once: the two agree from the start and after every value
+    /// given, as they do after each change of the user's.
     /// </summary>
     internal Action<T>? Apply<TElement>(TElement element, Action<TElement, T> set, Func<TElement, T> get)
         where TElement : Element
     {
-        var write = Apply(element, set);
-        if (write is not null && _read is { } read)
+        if (_read is not { } read)
         {
-            var held = get(element);
-            if (!EqualityComparer<T>.Default.Equals(held, Reactive.Reactive.Untracked(read))) write(held);
+            set(element, _initial);
+            return null;
         }
+        var write = _write!;
+        var sent = false;
+        element.Bind(read, value =>
+        {
+            var before = get(element);
+            set(element, value);
+            var held = get(element);
+            var comparer = EqualityComparer<T>.Default;
+            if (!comparer.Equals(held, value) && (!sent || comparer.Equals(held, before))) write(held);
+        });
+        sent = true;
         return write;
     }
 }

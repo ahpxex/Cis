@@ -330,6 +330,44 @@ public class SliderTests
     }
 
     [Fact]
+    public void Every_value_given_off_the_slider_goes_back_once_as_the_one_it_holds()
+    {
+        // A binding of a read and a write, which counts what goes back.
+        var level = new Signal<double>(50);
+        var written = new List<double>();
+        Slider? slider = null;
+        using var ui = new UIHarness(Window("Test", content: () =>
+            slider = Slider(new Binding<double>(() => level.Value, v =>
+            {
+                written.Add(v);
+                level.Value = v;
+            }), maximum: 100, step: 1)));
+        ui.Frames();
+        Assert.Empty(written);
+
+        // Off the slider, and moving it: what it holds goes back with its change.
+        level.Value = 140;
+        Assert.Equal(100, slider!.Value);
+        Assert.Equal(100, level.Value);
+        // Off the slider again, where it already is: nothing changes on it, and still what it holds goes back.
+        level.Value = 99.6;
+        Assert.Equal(100, slider.Value);
+        Assert.Equal(100, level.Value);
+        // Between its steps, from where it is.
+        level.Value = 62.4;
+        Assert.Equal(62, slider.Value);
+        Assert.Equal(62, level.Value);
+        level.Value = 61.8;
+        Assert.Equal(62, level.Value);
+        // On a step: it moves there, and reports it as every change of its own.
+        level.Value = 30;
+        Assert.Equal(30, slider.Value);
+        // Each value given went back once: never twice, through both its change and the binding.
+        Assert.Equal([100.0, 100, 62, 62, 30], written);
+        ui.Frames();
+    }
+
+    [Fact]
     public void A_slider_takes_the_width_it_is_given_or_a_default_without_a_limit()
     {
         var stretched = new Slider { AccessibilityLabel = "A" };
