@@ -190,6 +190,7 @@ public abstract partial class Element : Owner
         // Laid out and drawn afresh in the new place, whose theme may differ.
         _dirty |= Dirty.Measure | Dirty.Arrange | Dirty.Render;
         for (var i = 0; i < _childCount; i++) _children[i].Attach(window);
+        if (_isModal) window.AddModal(this);
         OnAttached();
     }
 
@@ -202,6 +203,7 @@ public abstract partial class Element : Owner
     private void DetachTree()
     {
         for (var i = 0; i < _childCount; i++) _children[i].DetachTree();
+        if (_isModal) Window!.RemoveModal(this);
         Window = null;
         OnDetached();
     }
@@ -373,6 +375,12 @@ public abstract partial class Element : Owner
             // Shown where it was, it may be under a still pointer without moving.
             else Window?.OnElementsMoved();
             Window?.OnAccessibilityExposureChanged(this);
+            // Showing or hiding it, or what it is in, may change which modal is active.
+            if (Window is { HasModals: true } window)
+            {
+                if (value && _isModal) window.OnModalShown(this);
+                else window.OnModalsChanged();
+            }
         }
     }
 

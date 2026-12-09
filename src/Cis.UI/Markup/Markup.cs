@@ -60,6 +60,7 @@ public static partial class Markup
         bool? focusable,
         bool? focusOnPress,
         bool autoFocus,
+        bool modal,
         FocusBinding? focused,
         Action<PointerEventArgs>? onPointerDown,
         Action<PointerEventArgs>? onPointerMove,
@@ -102,6 +103,7 @@ public static partial class Markup
         if (focusable is { } f) element.Focusable = f;
         if (focusOnPress is { } onPress) element.FocusOnPress = onPress;
         if (autoFocus) Builder.FocusWhenBuilt(element);
+        if (modal) element.IsModal = true;
         focused?.Attach(element);
         if (onPointerDown is not null) element.PointerDown += onPointerDown;
         if (onPointerMove is not null) element.PointerMove += onPointerMove;

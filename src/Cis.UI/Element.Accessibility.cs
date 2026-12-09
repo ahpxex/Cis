@@ -112,7 +112,8 @@ public abstract partial class Element
 
     /// <summary>The element's role as a node, or null when it has none (it is left out, or hidden).</summary>
     internal AccessibilityRole? EffectiveAccessibilityRole =>
-        _isAccessibilityHidden ? null : _accessibilityRole ?? (ListItemIndex is not null ? Platform.AccessibilityRole.ListItem : DefaultAccessibilityRole);
+        _isAccessibilityHidden ? null
+        : _accessibilityRole ?? (ListItemIndex is not null ? Platform.AccessibilityRole.ListItem : DefaultAccessibilityRole ?? (_isModal ? Platform.AccessibilityRole.Dialog : null));
 
     /// <summary>Whether a role ends the tree: what is inside is read as the node's label, not visited.</summary>
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or
@@ -233,6 +234,8 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
         get
         {
             if (_element is not { Window: { } window } e) return null;
+            // The active modal is read as the window's own child.
+            if (e == window.ActiveModal) return null;
             for (var ancestor = e.Parent; ancestor is not null; ancestor = ancestor.Parent)
             {
                 if (ancestor.EffectiveAccessibilityRole is not null) return window.AccessibilityNodeOf(ancestor);

@@ -447,6 +447,8 @@ public partial class Window
     private bool CanFocus(Element element)
     {
         if (element.Window != this || !element.Focusable || !element.IsEffectivelyEnabled) return false;
+        // While a modal is shown, nothing outside it takes focus.
+        if (_modals.Count > 0 && ActiveModal is { } modal && !IsWithin(element, modal)) return false;
         for (var e = element; e is not null; e = e.Parent)
         {
             if (!e.IsVisible) return false;
@@ -540,6 +542,8 @@ public partial class Window
     /// </summary>
     private void FocusFromPointer(Element? hit)
     {
+        // Outside the modal shown, a press leaves focus where it is.
+        if (_modals.Count > 0 && ActiveModal is { } modal && (hit is null || !IsWithin(hit, modal))) return;
         for (var element = hit; element is not null; element = element.Parent)
         {
             if (!element.FocusOnPress) return;
@@ -559,8 +563,9 @@ public partial class Window
     /// <returns>Whether an element has focus now.</returns>
     public bool MoveFocus(bool forward)
     {
-        if (_content is not { } root) return false;
-        var start = _focused;
+        // Within the modal shown, if there is one.
+        if (((_modals.Count > 0 ? ActiveModal : null) ?? _content) is not { } root) return false;
+        var start = _focused is { } focused && IsWithin(focused, root) ? focused : null;
         var element = start;
         Element? first = null;
         // Once around the tree: back at the focused element, or at the first one visited when none had focus.

@@ -238,6 +238,10 @@ public class AccessibilityBridgeTests
         var password = new Node(AccessibilityRole.TextField) { States = AccessibilityStates.Protected };
         Assert.True(NativeLibrary.TryGetExport(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(password)!, out _));
         Assert.Null(AccessibilityBridge.SubroleConstant(new Node(AccessibilityRole.TextField)));
+        // A dialog is a group that reads as one.
+        var dialog = new Node(AccessibilityRole.Dialog);
+        Assert.Equal("AXGroup", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Dialog))));
+        Assert.Equal("AXDialog", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(dialog)!)));
         Assert.Equal("AXButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Button))));
     }
 

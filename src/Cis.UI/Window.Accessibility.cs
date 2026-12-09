@@ -39,17 +39,23 @@ public partial class Window
     /// How <paramref name="element"/> shows in the tree: whether it is in it at all (it and every ancestor shown and not
     /// hidden), the outermost leaf it is inside of (or is), and the nearest element with a role at or above it.
     /// </summary>
-    private static (bool Shown, Element? Leaf, Element? Nearest, Element? Self) Exposure(Element? element)
+    private (bool Shown, Element? Leaf, Element? Nearest, Element? Self) Exposure(Element? element)
     {
         if (element is null) return (false, null, null, null);
+        // While a modal is shown, only what is in it is read.
+        var modal = _modals.Count > 0 ? ActiveModal : null;
+        if (modal is not null && !IsWithin(element, modal)) return (false, null, null, null);
         Element? leaf = null;
         Element? nearest = null;
         for (var each = element; each is not null; each = each.Parent)
         {
             if (!each.IsVisible || each.IsAccessibilityHidden) return (false, null, null, null);
-            if (each.EffectiveAccessibilityRole is not { } role) continue;
-            nearest ??= each;
-            if (Element.IsLeaf(role)) leaf = each;
+            if (each.EffectiveAccessibilityRole is { } role)
+            {
+                nearest ??= each;
+                if (Element.IsLeaf(role)) leaf = each;
+            }
+            if (each == modal) break;
         }
         var self = leaf ?? (element.EffectiveAccessibilityRole is not null ? element : null);
         return (true, leaf, nearest, self);
@@ -189,13 +195,15 @@ public partial class Window
         {
             ArgumentNullException.ThrowIfNull(children);
             window._accessibilityActive = true;
-            window._content?.CollectAccessible(children);
+            (window.ActiveModal ?? window._content)?.CollectAccessible(children);
         }
 
         public IAccessibilityNode? NodeAt(Point point)
         {
             window._accessibilityActive = true;
-            return window._content is { } content && AccessibleAt(content, point, Rect.Infinite) is { } element ? window.AccessibilityNodeOf(element) : null;
+            return (window.ActiveModal ?? window._content) is { } content && AccessibleAt(content, point, Rect.Infinite) is { } element
+                ? window.AccessibilityNodeOf(element)
+                : null;
         }
 
         public IAccessibilityNode? Focused

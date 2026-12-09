@@ -300,6 +300,8 @@ public partial class Window : IViewHandler
         Clipboard = platform.Clipboard;
         KeyBindings = platform.KeyBindings;
         _dispatcher = platform.Dispatcher;
+        // A modal in the tree before the window opened is settled now that there is a dispatcher to settle it on.
+        if (HasModals) OnModalsChanged();
         _fullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;

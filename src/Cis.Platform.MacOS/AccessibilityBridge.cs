@@ -206,9 +206,16 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         _ => "NSAccessibilityGroupRole",
     };
 
-    /// <summary>The name of the AppKit constant for the node's subrole, or null: a password field is a secure one.</summary>
-    public static string? SubroleConstant(IAccessibilityNode node) =>
-        node.Role == AccessibilityRole.TextField && (node.States & AccessibilityStates.Protected) != 0 ? "NSAccessibilitySecureTextFieldSubrole" : null;
+    /// <summary>
+    /// The name of the AppKit constant for the node's subrole, or null: a password field is a secure one, and a dialog
+    /// is a group that reads as one.
+    /// </summary>
+    public static string? SubroleConstant(IAccessibilityNode node) => node.Role switch
+    {
+        AccessibilityRole.TextField when (node.States & AccessibilityStates.Protected) != 0 => "NSAccessibilitySecureTextFieldSubrole",
+        AccessibilityRole.Dialog => "NSAccessibilityDialogSubrole",
+        _ => null,
+    };
 
     /// <summary>The names of the AppKit constants for the notifications.</summary>
     public static string NotificationConstant(AccessibilityNotification notification) => notification switch

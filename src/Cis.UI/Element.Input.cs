@@ -9,6 +9,7 @@ public abstract partial class Element
     private Signal<InteractionStates>? _statesSignal;
     private bool _focusable;
     private bool _focusOnPress = true;
+    private bool _isModal;
     private bool _isHitTestVisible = true;
 
     /// <summary>How many pointers hover over the element or one of its descendants.</summary>
@@ -70,6 +71,31 @@ public abstract partial class Element
     {
         get => _focusOnPress;
         set => _focusOnPress = value;
+    }
+
+    /// <summary>
+    /// Whether the element is modal: while it is shown, it is all of its window that takes part. Tab moves among what
+    /// is in it, nothing outside it takes focus (a press outside it leaves focus where it is), and assistive
+    /// technology reads only it, as a dialog unless it has a role of its own. Focus moves into it when it shows (to
+    /// the element it asks to focus, or the first that takes focus) and goes back where it was when it goes.
+    /// </summary>
+    /// <remarks>
+    /// The pointer still reaches what is outside it, to be covered as the app sees fit (a dimmed backdrop that puts it
+    /// away when pressed). With several shown, the last in tree order (or one inside another) is the one; see
+    /// <see cref="Window.ActiveModal"/>.
+    /// </remarks>
+    public bool IsModal
+    {
+        get => _isModal;
+        set
+        {
+            if (_isModal == value) return;
+            _isModal = value;
+            if (Window is not { } window) return;
+            if (value) window.AddModal(this);
+            else window.RemoveModal(this);
+            window.OnAccessibilityExposureChanged(this);
+        }
     }
 
     /// <summary>

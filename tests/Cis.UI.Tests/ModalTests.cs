@@ -1,0 +1,213 @@
+using Cis.Platform;
+using Cis.Reactive;
+using static Cis.UI.Markup;
+
+namespace Cis.UI.Tests;
+
+/// <summary>
+/// Modal elements: while one is shown it is all of the window that takes part. Tab and focus stay in it, a press
+/// outside leaves focus be, assistive technology reads only it, and focus goes back where it was when it goes.
+/// </summary>
+public class ModalTests
+{
+    private static UIHarness Open(Content content) => new(Window("Test", size: new Size(400, 300), content: content));
+
+    private static List<IAccessibilityNode> Children(IAccessibilityTree tree)
+    {
+        var children = new List<IAccessibilityNode>();
+        tree.GetChildren(children);
+        return children;
+    }
+
+    private static List<IAccessibilityNode> Children(IAccessibilityNode node)
+    {
+        var children = new List<IAccessibilityNode>();
+        node.GetChildren(children);
+        return children;
+    }
+
+    private static string? Focused(UIHarness ui) => ui.Window.FocusedElement?.AccessibilityLabel;
+
+    [Fact]
+    public void While_a_modal_shows_tab_and_focus_stay_in_it_and_focus_goes_back_when_it_goes()
+    {
+        var open = new Signal<bool>(false);
+        Button? outside = null;
+        using var ui = Open(() => Grid(content: () =>
+        {
+            StackPanel(content: () =>
+            {
+                outside = Button("Behind", accessibilityLabel: "Behind");
+                Button("Also behind", accessibilityLabel: "Also behind", onClick: () => open.Value = true);
+            });
+            Show(() => open.Value, () => StackPanel(modal: true, width: 200, height: 120, accessibilityLabel: "Sheet", background: Colors.White, content: () =>
+            {
+                Button("First", accessibilityLabel: "First");
+                Button("Second", accessibilityLabel: "Second");
+            }));
+        }));
+        ui.Frames();
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab);
+        Assert.Equal("Also behind", Focused(ui));
+        Assert.Null(ui.Window.ActiveModal);
+
+        open.Value = true;
+        ui.Frames();
+        Assert.NotNull(ui.Window.ActiveModal);
+        // Focus moved in, to the first thing in it that takes focus.
+        Assert.Equal("First", Focused(ui));
+        // Tab goes round what is in it, and only that.
+        ui.Press(Key.Tab);
+        Assert.Equal("Second", Focused(ui));
+        ui.Press(Key.Tab);
+        Assert.Equal("First", Focused(ui));
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        Assert.Equal("Second", Focused(ui));
+        // Nothing outside takes focus: asked to, or pressed.
+        Assert.False(outside!.Focus());
+        ui.Click(outside.BoundsInWindow.X + 4, outside.BoundsInWindow.Y + 4);
+        Assert.Equal("Second", Focused(ui));
+
+        open.Value = false;
+        ui.Frames();
+        Assert.Null(ui.Window.ActiveModal);
+        Assert.Equal("Also behind", Focused(ui));
+        Assert.True(outside.Focus());
+    }
+
+    [Fact]
+    public void A_modal_shown_and_hidden_takes_focus_and_gives_it_back()
+    {
+        var shown = new Signal<bool>(false);
+        using var ui = Open(() => Grid(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind", autoFocus: true);
+            StackPanel(modal: true, visible: shown, content: () =>
+            {
+                Button("Cancel", accessibilityLabel: "Cancel");
+                Button("Done", accessibilityLabel: "Done");
+            });
+        }));
+        ui.Frames();
+        Assert.Equal("Behind", Focused(ui));
+        // Hidden, it is in the tree but not in charge.
+        Assert.Null(ui.Window.ActiveModal);
+
+        shown.Value = true;
+        ui.Frames();
+        Assert.Equal("Cancel", Focused(ui));
+        ui.Press(Key.Tab);
+        Assert.Equal("Done", Focused(ui));
+
+        shown.Value = false;
+        ui.Frames();
+        Assert.Equal("Behind", Focused(ui));
+    }
+
+    [Fact]
+    public void A_modal_built_with_the_element_it_focuses_keeps_that_focus()
+    {
+        var open = new Signal<bool>(false);
+        using var ui = Open(() => Grid(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind", autoFocus: true);
+            Show(() => open.Value, () => StackPanel(modal: true, content: () =>
+            {
+                Button("Cancel", accessibilityLabel: "Cancel");
+                Button("Done", accessibilityLabel: "Done", autoFocus: true);
+            }));
+        }));
+        ui.Frames();
+        open.Value = true;
+        ui.Frames();
+        Assert.Equal("Done", Focused(ui));
+        open.Value = false;
+        ui.Frames();
+        Assert.Equal("Behind", Focused(ui));
+    }
+
+    [Fact]
+    public void A_modal_opened_over_another_hands_focus_back_to_it_and_it_back_to_the_window()
+    {
+        var outer = new Signal<bool>(false);
+        var inner = new Signal<bool>(false);
+        using var ui = Open(() => Grid(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind", autoFocus: true);
+            Show(() => outer.Value, () => StackPanel(modal: true, accessibilityLabel: "Outer", content: () =>
+            {
+                Button("Outer button", accessibilityLabel: "Outer button");
+                Show(() => inner.Value, () => StackPanel(modal: true, accessibilityLabel: "Inner", content: () => Button("Inner button", accessibilityLabel: "Inner button")));
+            }));
+        }));
+        ui.Frames();
+        outer.Value = true;
+        ui.Frames();
+        Assert.Equal("Outer button", Focused(ui));
+        inner.Value = true;
+        ui.Frames();
+        Assert.Equal("Inner", ui.Window.ActiveModal!.AccessibilityLabel);
+        Assert.Equal("Inner button", Focused(ui));
+        ui.Press(Key.Tab);
+        Assert.Equal("Inner button", Focused(ui));
+
+        inner.Value = false;
+        ui.Frames();
+        Assert.Equal("Outer button", Focused(ui));
+        outer.Value = false;
+        ui.Frames();
+        Assert.Equal("Behind", Focused(ui));
+    }
+
+    [Fact]
+    public void A_modal_in_the_window_when_it_opens_has_focus_from_the_start()
+    {
+        using var ui = Open(() => Grid(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind");
+            StackPanel(modal: true, content: () => Button("Inside", accessibilityLabel: "Inside"));
+        }));
+        ui.Frames();
+        Assert.Equal("Inside", Focused(ui));
+        ui.Press(Key.Tab);
+        Assert.Equal("Inside", Focused(ui));
+    }
+
+    [Fact]
+    public void Assistive_technology_reads_only_the_modal_as_a_dialog_and_all_of_the_window_again_once_it_goes()
+    {
+        var open = new Signal<bool>(false);
+        using var ui = Open(() => Grid(content: () =>
+        {
+            StackPanel(content: () =>
+            {
+                Label("Shelf");
+                Button("Behind", accessibilityLabel: "Behind");
+            });
+            Show(() => open.Value, () => StackPanel(modal: true, width: 200, height: 100, accessibilityLabel: "About Emma", content: () =>
+            {
+                Label("Emma");
+                Button("Done", accessibilityLabel: "Done");
+            }));
+        }));
+        ui.Frames();
+        var tree = ui.View.Accessibility!;
+        Assert.Equal(["Shelf", "Behind"], Children(tree).Select(n => n.Label));
+
+        open.Value = true;
+        ui.Frames();
+        var dialog = Assert.Single(Children(tree));
+        Assert.Equal(AccessibilityRole.Dialog, dialog.Role);
+        Assert.Equal("About Emma", dialog.Label);
+        Assert.Null(dialog.Parent);
+        Assert.Equal(["Emma", "Done"], Children(dialog).Select(n => n.Label));
+        Assert.Equal("Done", tree.Focused?.Label);
+        // Outside it, nothing is found.
+        Assert.Null(tree.NodeAt(new Point(2, 2)));
+
+        open.Value = false;
+        ui.Frames();
+        Assert.Equal(["Shelf", "Behind"], Children(tree).Select(n => n.Label));
+    }
+}

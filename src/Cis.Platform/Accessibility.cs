@@ -38,6 +38,12 @@ public enum AccessibilityRole : byte
     /// pressing it switches that. A leaf: what it contains is read as its label.
     /// </summary>
     CheckBox,
+
+    /// <summary>
+    /// A part of the window that takes it over until it is put away, such as a sheet asking something: while it is
+    /// there, it is the only part read.
+    /// </summary>
+    Dialog,
 }
 
 /// <summary>The states of an accessible node.</summary>
