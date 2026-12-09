@@ -117,6 +117,9 @@ public partial class Window
                     var hit = HitTest(e.Position);
                     SetHovered(id, hit);
                     RaiseHoverChanges();
+                    // A hover handler may have taken what was hit out of the tree, or closed the window: then the press
+                    // reaches nothing, and nothing takes the pointer (a closed window would hold it for good).
+                    if (hit is not null && hit.Window != this) hit = null;
                     if (captured is null && hit is not null) _captures[id] = new PointerCapture(hit, e);
                     if (e.ChangedButton == PointerButtons.Primary) FocusFromPointer(hit);
                     Route(captured ?? hit, e);

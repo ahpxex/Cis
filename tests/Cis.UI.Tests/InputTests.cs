@@ -715,6 +715,32 @@ public class InputTests
     }
 
     [Fact]
+    public void A_press_whose_hover_handlers_remove_what_was_pressed_or_close_the_window_takes_no_pointer()
+    {
+        var log = new List<string>();
+        var target = new TestBox(40, 20) { Background = Colors.Blue }.Listen(log, "target");
+        var root = new StackPanel { new TestBox(40, 20), target };
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        // As a row that hides what it shows while hovered, the pointer arriving with the press.
+        target.PointerEnter += () => root.Remove(target);
+        var at = target.BoundsInWindow;
+        ui.Down(at.X + 5, at.Y + 5);
+        Assert.Null(target.Parent);
+        Assert.Null(ui.Window.GetCapture(1));
+        Assert.DoesNotContain("target down", log);
+        ui.Up(at.X + 5, at.Y + 5);
+
+        var other = new TestBox(40, 20) { Background = Colors.Blue };
+        using var closing = new UIHarness(new StackPanel { other });
+        closing.Frames();
+        other.PointerEnter += () => closing.Window.Close();
+        closing.Down(5, 5);
+        Assert.False(closing.Window.IsOpen);
+        Assert.Null(closing.Window.GetCapture(1));
+    }
+
+    [Fact]
     public void A_handler_that_causes_more_input_gets_arguments_of_its_own()
     {
         var log = new List<string>();
