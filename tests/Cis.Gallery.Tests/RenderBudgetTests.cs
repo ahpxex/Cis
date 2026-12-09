@@ -31,14 +31,15 @@ public class RenderBudgetTests(ITestOutputHelper output)
 
     /// <summary>
     /// Each page and its budget: about four times the fastest redraw measured on an M5 Pro (Text 1.5 ms, Buttons 1.1,
-    /// Input 1.6, Layout 1.4, Drawing 4.1, List 3.0), the room the budget of the single page before them had (4.9 ms
-    /// against 20) for slower machines such as CI's. Each page has its own, so a page that gets slower is caught
+    /// Sliders 1.1, Input 1.6, Layout 1.4, Drawing 4.1, List 3.0), the room the budget of the single page before them
+    /// had (4.9 ms against 20) for slower machines such as CI's. Each page has its own, so a page that gets slower is caught
     /// however light it is next to the others.
     /// </summary>
     public static TheoryData<GalleryPage, double> Pages => new()
     {
         { GalleryPage.Text, 6 },
         { GalleryPage.Buttons, 5 },
+        { GalleryPage.Sliders, 5 },
         { GalleryPage.Input, 7 },
         { GalleryPage.Layout, 6 },
         { GalleryPage.Drawing, 17 },
@@ -96,9 +97,10 @@ public class RenderBudgetTests(ITestOutputHelper output)
             FallbackFonts = [s_arabic, s_cjk],
             Scale = scale,
         });
-        // Still: the drawing is at the start of its animation.
+        // Still: the drawing is at the start of its animation, and the busy bar doesn't sweep.
         var state = new GalleryState(page);
         state.Animating.Value = false;
+        state.Busy.Value = false;
         var window = GalleryWindow.Create(state, size: size);
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         Scene? produced = null;

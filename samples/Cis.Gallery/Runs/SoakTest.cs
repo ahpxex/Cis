@@ -7,8 +7,9 @@ namespace Cis.Gallery;
 /// <summary>
 /// The <c>--soak</c> run: the same cycle of <see cref="CycleFrames"/> frames, over and over, through everything the
 /// gallery changes, then a check that memory stayed bounded. Each cycle shows every page in turn for
-/// <see cref="PageFrames"/> frames (setting the name the input page's box is bound to a dozen names in several
-/// scripts while it shows, and checking the drawing page's shapes moved), then the list of ten thousand items, which it
+/// <see cref="PageFrames"/> frames (setting the level the sliders page's slider and progress bar are bound to while
+/// it shows, its busy bar sweeping, setting the name the input page's box is bound to a dozen names in several scripts
+/// while it shows, and checking the drawing page's shapes moved), then the list of ten thousand items, which it
 /// scrolls to its end and back (handing every row other items). All along, it resizes the window through four sizes
 /// twice, switches the theme sixteen times, and four times opens a second gallery window on the animated drawing page
 /// and closes it, which starts and stops a render thread and renderer each time.
@@ -28,8 +29,8 @@ namespace Cis.Gallery;
 /// The cycles are counted in frames, not time: a hidden window produces none, so a run covered for a while still ends
 /// with all its cycles (and fails with 4 if hidden for long, as every run). Exit code 5: the list made no rows, or more
 /// than fit in the window. Exit code 7: a second window closed without having shown a frame, so it exercised nothing
-/// of rendering. Exit code 8: a page didn't do its part (the name box didn't show a name set, or the drawing didn't
-/// move), so the run covered less than it says. The run's windows stay above other apps'
+/// of rendering. Exit code 8: a page didn't do its part (the slider or the progress bar didn't show a level set, the
+/// name box didn't show a name set, or the drawing didn't move), so the run covered less than it says. The run's windows stay above other apps'
 /// (<see cref="Window.IsTopmost"/>), so a machine in use doesn't hide them.
 /// </para>
 /// </remarks>
@@ -52,6 +53,9 @@ public sealed class SoakTest : GalleryRun
 
     /// <summary>The frames between names set while the input page shows.</summary>
     private const int NameEvery = 8;
+
+    /// <summary>The frames between levels set while the sliders page shows.</summary>
+    private const int LevelEvery = 10;
 
     /// <summary>The first frame of the list's page in the cycle; the list scrolls down from the frame after it.</summary>
     private const int ListStarts = PageFrames * (int)GalleryPage.List + 1;
@@ -76,6 +80,12 @@ public sealed class SoakTest : GalleryRun
         "a name long enough that the greeting under it breaks onto a second line in the narrower window sizes",
         "Ωμέγα", "日本語の名前", "עברית 123", "x",
     ];
+
+    /// <summary>
+    /// Levels for the sliders page, in and out of the slider's range and between its steps of 1: the slider takes the
+    /// nearest level it can and sets the state to it, which the progress bar then follows.
+    /// </summary>
+    private static readonly double[] s_levels = [0, 100, 37, 62.4, -5, 140, 99.6, 50];
 
     private static readonly Measure[] s_measures =
     [
@@ -102,6 +112,8 @@ public sealed class SoakTest : GalleryRun
     private int _maxRows;
     private int _namesSet;
     private int _namesShown;
+    private int _levelsSet;
+    private int _levelsShown;
     private int _drawingsMoved;
 
     /// <param name="cycles">The cycles to run, at least <see cref="MinCycles"/>.</param>
@@ -131,12 +143,30 @@ public sealed class SoakTest : GalleryRun
 
         // The pages in turn, then the list's to the cycle's end.
         var page = phase is > 0 and < ListStarts ? (GalleryPage)((phase - 1) / PageFrames) : GalleryPage.List;
-        if (page == GalleryPage.Input && phase % NameEvery == 1 && phase > (PageFrames * (int)GalleryPage.Input) + 1)
+        // A page's frames counted from 0, the frame it first shows in: a value set in one of them is checked in the
+        // next, so that a value set late in the page is still checked on it.
+        var pageFrame = (phase - 1) % PageFrames;
+        if (page == GalleryPage.Sliders && Checks(pageFrame, LevelEvery))
         {
-            // The name set NameEvery frames ago was laid out and drawn since: the box shows it.
+            // The level set in the frame before went through the slider, which set the state to a level it can take,
+            // and was laid out and drawn since: the slider and the bar show it.
+            if (ElementSearch.TryFind<Slider>(window) is { } slider && ElementSearch.TryFind<ProgressBar>(window) is { } bar &&
+                slider.Value == state.Level.Value && double.IsInteger(slider.Value) && slider.Value is >= 0 and <= 100 &&
+                bar.Value == state.Level.Value / 100)
+            {
+                _levelsShown++;
+            }
+        }
+        if (page == GalleryPage.Sliders && Sets(pageFrame, LevelEvery))
+        {
+            state.Level.Value = s_levels[_levelsSet++ % s_levels.Length];
+        }
+        if (page == GalleryPage.Input && Checks(pageFrame, NameEvery))
+        {
+            // The name set in the frame before was laid out and drawn since: the box shows it.
             if (ElementSearch.TryFind<TextBox>(window)?.Text == state.Name.Value) _namesShown++;
         }
-        if (page == GalleryPage.Input && phase % NameEvery == 0)
+        if (page == GalleryPage.Input && Sets(pageFrame, NameEvery))
         {
             state.Name.Value = s_names[_namesSet++ % s_names.Length];
         }
@@ -167,6 +197,12 @@ public sealed class SoakTest : GalleryRun
 
         if (phase == 0) TakeSample(window);
     }
+
+    /// <summary>Whether a page sets a value in its frame <paramref name="pageFrame"/>, one every <paramref name="every"/> frames but in its last.</summary>
+    private static bool Sets(int pageFrame, int every) => pageFrame % every == every - 1 && pageFrame < PageFrames - 1;
+
+    /// <summary>Whether a page checks, in its frame <paramref name="pageFrame"/>, the value it set in the frame before.</summary>
+    private static bool Checks(int pageFrame, int every) => pageFrame % every == 0 && pageFrame > 0;
 
     /// <summary>
     /// A second gallery window, animating, as an app opening a window for a while and closing it: with its own state,
@@ -221,8 +257,9 @@ public sealed class SoakTest : GalleryRun
             PrintError($"{_unseenSecondWindows} second windows closed without showing a frame.");
             exitCode = 7;
         }
-        Print($"{_namesShown} of {_namesSet} names shown; the drawing moved in {_drawingsMoved} of {Cycles} cycles");
-        if (_namesSet == 0 || _namesShown < _namesSet || _drawingsMoved < Cycles)
+        Print($"{_levelsShown} of {_levelsSet} levels shown; {_namesShown} of {_namesSet} names shown; " +
+            $"the drawing moved in {_drawingsMoved} of {Cycles} cycles");
+        if (_levelsSet == 0 || _levelsShown < _levelsSet || _namesSet == 0 || _namesShown < _namesSet || _drawingsMoved < Cycles)
         {
             PrintError("a page didn't do its part.");
             exitCode = 8;

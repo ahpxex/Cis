@@ -113,6 +113,36 @@ public class GalleryTests
         Assert.InRange(list.RowCount, 1, 20);
     }
 
+    /// <summary>
+    /// The sliders page with its busy bar sweeping: once warm, a frame allocates nothing, and the bar asks for every
+    /// frame by itself. (Setting the level formats the labels beside it anew, which allocates their text, as an app's
+    /// own string formatting does.)
+    /// </summary>
+    [Fact]
+    public void Sweeping_the_busy_bar_allocates_nothing_once_warm()
+    {
+        var platform = Platform(checkFrames: false, scale: 1);
+        var state = new GalleryState(GalleryPage.Sliders);
+        var window = GalleryWindow.Create(state);
+        window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
+        var view = platform.Views[^1];
+        for (var i = 0; i < 200; i++)
+        {
+            if (i % 4 == 0) state.Level.Value = i % 101;
+            Frame(platform);
+        }
+        Assert.Equal(state.Level.Value, ElementSearch.Find<Slider>(window).Value);
+        Assert.True(ElementSearch.Find<ProgressBar>(window).Value == state.Level.Value / 100);
+
+        Allocations.SkipUnlessOptimized();
+        var frameCount = view.FrameCount;
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 120; i++) Frame(platform);
+        }));
+        Assert.True(view.FrameCount >= frameCount + 120);
+    }
+
     /// <summary>The drawing page animating: once warm, a frame allocates nothing.</summary>
     /// <remarks>
     /// Skipped until the renderers stop allocating for its turning star: a path under a transform that changes every
@@ -164,12 +194,22 @@ public class GalleryTests
             }
             Assert.Contains(nodes, n => n.Role == AccessibilityRole.Text && n.Label == GalleryState.TitleOf(page));
             Assert.All(nodes.Where(n => n.Role is AccessibilityRole.Button or AccessibilityRole.CheckBox or AccessibilityRole.TextField or
-                    AccessibilityRole.TextArea or AccessibilityRole.List or AccessibilityRole.Image),
+                    AccessibilityRole.TextArea or AccessibilityRole.List or AccessibilityRole.Image or AccessibilityRole.Slider or
+                    AccessibilityRole.ProgressIndicator or AccessibilityRole.BusyIndicator),
                 n => Assert.False(string.IsNullOrEmpty(n.Label), $"a {n.Role} without a label on the {page} page"));
             switch (page)
             {
                 case GalleryPage.Buttons:
                     Assert.Equal(4, nodes.Count(n => n.Role == AccessibilityRole.CheckBox));
+                    break;
+                case GalleryPage.Sliders:
+                    // The level's slider and bar read the state's level; the busy bar reads as busy, without a value.
+                    var sliders = nodes.Where(n => n.Role == AccessibilityRole.Slider).ToList();
+                    Assert.Equal(3, sliders.Count);
+                    Assert.Equal(new AccessibilityRange(state.Level.Value, 0, 100), sliders[0].Range);
+                    var level = Assert.Single(nodes, n => n.Role == AccessibilityRole.ProgressIndicator);
+                    Assert.Equal(new AccessibilityRange(state.Level.Value / 100, 0, 1), level.Range);
+                    Assert.Null(Assert.Single(nodes, n => n.Role == AccessibilityRole.BusyIndicator).Range);
                     break;
                 case GalleryPage.Drawing:
                     Assert.Contains(nodes, n => n is { Role: AccessibilityRole.Image, Label: not null });
@@ -233,6 +273,8 @@ public class GalleryTests
                 // Each page's state changes while it shows, through what the pages share.
                 state.Name.Value = $"Name {round}";
                 state.Animating.Value = round == 0;
+                state.Busy.Value = round == 0;
+                state.Level.Value = 30 + round;
                 Frame(platform);
                 platform.AdvanceTime(platform.Options.RefreshInterval);
                 platform.RenderFrames();

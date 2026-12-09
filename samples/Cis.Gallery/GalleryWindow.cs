@@ -40,6 +40,9 @@ public static class GalleryWindow
                         case GalleryPage.Buttons:
                             ButtonsPage.Build();
                             break;
+                        case GalleryPage.Sliders:
+                            SlidersPage.Build(state.Level, state.Busy);
+                            break;
                         case GalleryPage.Input:
                             InputPage.Build(state.Name);
                             break;

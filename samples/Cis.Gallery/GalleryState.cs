@@ -7,6 +7,7 @@ public enum GalleryPage
 {
     Text,
     Buttons,
+    Sliders,
     Input,
     Layout,
     Drawing,
@@ -14,8 +15,8 @@ public enum GalleryPage
 }
 
 /// <summary>
-/// What a gallery window shows and what its pages share: the page, the theme, the name typed on the input page, and
-/// whether the drawing animates. The window's controls change it, and so may whoever opened the window (a scripted
+/// What a gallery window shows and what its pages share: the page, the theme, the name typed on the input page, the
+/// level set on the sliders page and whether its busy bar sweeps, and whether the drawing animates. The window's controls change it, and so may whoever opened the window (a scripted
 /// run switching pages and themes).
 /// </summary>
 /// <remarks>
@@ -33,6 +34,12 @@ public sealed class GalleryState(GalleryPage page = GalleryPage.Text)
     /// <summary>The name typed on the input page.</summary>
     public Signal<string> Name { get; } = new("");
 
+    /// <summary>The level the sliders page's first slider sets and its first progress bar follows, from 0 to 100.</summary>
+    public Signal<double> Level { get; } = new(40);
+
+    /// <summary>Whether the sliders page's busy bar sweeps.</summary>
+    public Signal<bool> Busy { get; } = new(true);
+
     /// <summary>Whether the drawing page's shapes move.</summary>
     public Signal<bool> Animating { get; } = new(true);
 
@@ -41,6 +48,7 @@ public sealed class GalleryState(GalleryPage page = GalleryPage.Text)
     {
         GalleryPage.Text => "Text",
         GalleryPage.Buttons => "Buttons",
+        GalleryPage.Sliders => "Sliders",
         GalleryPage.Input => "Text input",
         GalleryPage.Layout => "Layout",
         GalleryPage.Drawing => "Drawing",
