@@ -185,9 +185,10 @@ public sealed class EpubBook : IDisposable
 
     /// <summary>
     /// How long the file at <paramref name="path"/> is, as the archive says (which can't be trusted for reading it, but
-    /// does to weigh the parts of a book against each other); 0 if there is no such file.
+    /// does to weigh the parts of a book against each other), at most <see cref="MaxFileBytes"/> since no longer file can
+    /// be read, so adding up the lengths of every file in a book can't overflow; 0 if there is no such file.
     /// </summary>
-    public long LengthOf(string path) => _entries.TryGetValue(path, out var entry) ? Math.Max(0, entry.Length) : 0;
+    public long LengthOf(string path) => _entries.TryGetValue(path, out var entry) ? Math.Clamp(entry.Length, 0, MaxFileBytes) : 0;
 
     /// <summary>The bytes of the file at <paramref name="path"/> in the archive, at most <paramref name="limit"/> of them.</summary>
     public byte[] ReadBytes(string path, long limit = MaxFileBytes)

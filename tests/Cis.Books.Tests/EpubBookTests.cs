@@ -128,7 +128,7 @@ public class EpubBookTests
 
         // An archive whose headers understate a file's size: what comes out never exceeds the limit (the archive's
         // reader stops at the size it claims, or the bytes no longer check out).
-        var forged = UnderstateSizes(new EpubBuilder().Build(), "OEBPS/text/chapter1.xhtml");
+        var forged = ForgeSize(new EpubBuilder().Build(), "OEBPS/text/chapter1.xhtml", 1);
         using var forgedBook = Open(forged);
         try
         {
@@ -137,6 +137,22 @@ public class EpubBookTests
         catch (InvalidBookException)
         {
         }
+    }
+
+    [Fact]
+    public void A_files_length_is_what_the_archive_says_but_never_more_than_can_be_read()
+    {
+        var builder = new EpubBuilder();
+        builder.Extra["OEBPS/data.bin"] = new byte[1000];
+        using (var book = Open(builder.Build()))
+        {
+            Assert.Equal(1000, book.LengthOf("OEBPS/data.bin"));
+            Assert.Equal(0, book.LengthOf("OEBPS/missing.bin"));
+        }
+
+        // Lengths are added up to weigh a book's parts, so one the archive overstates can't make that overflow.
+        using var forged = Open(ForgeSize(builder.Build(), "OEBPS/data.bin", uint.MaxValue - 1));
+        Assert.Equal(EpubBook.MaxFileBytes, forged.LengthOf("OEBPS/data.bin"));
     }
 
     [Fact]
@@ -257,7 +273,8 @@ public class EpubBookTests
     }
 
     /// <summary>Sets the uncompressed size <paramref name="path"/>'s entry claims, in both headers, to 1 byte.</summary>
-    private static byte[] UnderstateSizes(byte[] zip, string path)
+    /// <summary>The archive with the uncompressed size its headers give for <paramref name="path"/> changed to <paramref name="size"/>.</summary>
+    private static byte[] ForgeSize(byte[] zip, string path, uint size)
     {
         var data = (byte[])zip.Clone();
         var name = Encoding.UTF8.GetBytes(path);
@@ -265,8 +282,8 @@ public class EpubBookTests
         {
             var local = data[i] == 'P' && data[i + 1] == 'K' && data[i + 2] == 3 && data[i + 3] == 4;
             var central = data[i] == 'P' && data[i + 1] == 'K' && data[i + 2] == 1 && data[i + 3] == 2;
-            if (local && data.AsSpan(i + 30, name.Length).SequenceEqual(name)) BitConverter.TryWriteBytes(data.AsSpan(i + 22, 4), 1);
-            if (central && data.AsSpan(i + 46, name.Length).SequenceEqual(name)) BitConverter.TryWriteBytes(data.AsSpan(i + 24, 4), 1);
+            if (local && data.AsSpan(i + 30, name.Length).SequenceEqual(name)) BitConverter.TryWriteBytes(data.AsSpan(i + 22, 4), size);
+            if (central && data.AsSpan(i + 46, name.Length).SequenceEqual(name)) BitConverter.TryWriteBytes(data.AsSpan(i + 24, 4), size);
         }
         return data;
     }
