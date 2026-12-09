@@ -91,6 +91,14 @@ public static class LibrarySchema
             book_id INTEGER PRIMARY KEY REFERENCES books ON DELETE CASCADE
         );
         """,
+        // Search compares text folded its own way (Reading.TextFolding), so that the index can't miss a part the
+        // search would find something in: the index holds each part's text folded, beside the text itself for the
+        // places found in it. The text kept before is let go, to be kept again the next time its book is searched.
+        """
+        DROP TABLE book_text;
+        DELETE FROM indexed_books;
+        CREATE VIRTUAL TABLE book_text USING fts5 (folded, text UNINDEXED, tokenize = 'trigram');
+        """,
     ];
 
     /// <summary>How many steps this build knows: the version a database has once brought up to date.</summary>

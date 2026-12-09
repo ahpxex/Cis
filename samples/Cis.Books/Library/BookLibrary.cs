@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Cis.Books.Data;
 using Cis.Books.Epub;
+using Cis.Books.Reading;
 using Cis.Reactive;
 using Cis.Threading;
 using static Cis.Reactive.Reactive;
@@ -301,7 +302,8 @@ public sealed class BookLibrary : IAsyncDisposable
             connection.Execute("DELETE FROM book_text WHERE rowid BETWEEN ? AND ?", first, first + MaxParts - 1);
             for (var part = 0; part < Math.Min(parts.Count, MaxParts); part++)
             {
-                if (parts[part].Length > 0) connection.Execute("INSERT INTO book_text (rowid, text) VALUES (?, ?)", first + part, parts[part]);
+                if (parts[part].Length == 0) continue;
+                connection.Execute("INSERT INTO book_text (rowid, folded, text) VALUES (?, ?, ?)", first + part, TextFolding.Fold(parts[part]), parts[part]);
             }
             connection.Execute("INSERT INTO indexed_books (book_id) VALUES (?) ON CONFLICT DO NOTHING", book.Id);
         })));
@@ -309,8 +311,8 @@ public sealed class BookLibrary : IAsyncDisposable
 
     /// <summary>
     /// The parts of <paramref name="book"/> whose kept text may hold <paramref name="query"/>, in reading order, with
-    /// their text: those holding it as a run of characters, whatever the case or accents, for a query of three
-    /// characters or more; every part, for a shorter one (too short for the index to narrow).
+    /// their text: those whose folded text (see <see cref="TextFolding"/>) holds the folded query, for a query of three
+    /// characters or more once folded; every part, for a shorter one (too short for the index to narrow).
     /// </summary>
     public Task<ImmutableArray<(int Part, string Text)>> TextHolding(Book book, string query)
     {
@@ -318,11 +320,12 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(query);
         ThrowIfClosing();
         var first = book.Id * MaxParts;
-        // A phrase: the query's characters in a row, its quotes doubled.
-        var phrase = $"\"{query.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-        return OffThread.Complete(_dispatcher, _db.Run(connection => query.Length >= 3
+        var folded = TextFolding.Fold(query);
+        // A phrase: the folded query's characters in a row, its quotes doubled.
+        var phrase = $"\"{folded.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+        return OffThread.Complete(_dispatcher, _db.Run(connection => TextFolding.CodePoints(folded) >= 3
             ? connection.Query("SELECT rowid, text FROM book_text WHERE book_text MATCH ? AND rowid BETWEEN ? AND ? ORDER BY rowid",
-                row => ((int)(row.GetInt64(0) - first), row.GetString(1)), phrase, first, first + MaxParts - 1)
+                row => ((int)(row.GetInt64(0) - first), row.GetString(1)), $"folded : {phrase}", first, first + MaxParts - 1)
             : connection.Query("SELECT rowid, text FROM book_text WHERE rowid BETWEEN ? AND ? ORDER BY rowid",
                 row => ((int)(row.GetInt64(0) - first), row.GetString(1)), first, first + MaxParts - 1)),
             rows => rows.ToImmutableArray());

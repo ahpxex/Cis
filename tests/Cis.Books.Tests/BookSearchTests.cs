@@ -114,6 +114,29 @@ public sealed class BookSearchTests : IDisposable
         Assert.False(ui.Has("No matches for “unicorn”"));
     }
 
+    [Theory]
+    [InlineData("cafe")]
+    [InlineData("CAFÉ")]
+    [InlineData("ｃａｆｅ")]
+    public void A_word_is_found_whatever_its_width_accents_or_the_invisible_characters_inside_it(string query)
+    {
+        var book = new EpubBuilder { Title = "Forms", Identifier = "forms" }
+            .Chapter("One", "<p>A caf\u00ADe with a soft hyphen.</p><p>A full-width ＣＡＦＥ sign.</p>")
+            .Chapter("Two", "<p>A cafe\u0301 with its accent apart, then カフェ and ｶﾌｪ.</p>")
+            .BuildFile(_folder.FullName, "forms.epub");
+        var (ui, session) = OpenSearch(Library, book);
+        using var _ = ui;
+        TypeAndPause(ui, session.Search, query);
+        Assert.Equal(["caf\u00ADe", "ＣＡＦＥ", "cafe\u0301"], session.Search.Hits.Peek().Select(hit => hit.Match).ToArray());
+
+        // Kana is found in either form, as the index has it.
+        ui.View.SendText("かふぇ", new TextRange(0, query.Length));
+        ui.Frames();
+        ui.Platform.AdvanceTime(BookSearch.TypingPause);
+        ui.WaitUntil(() => !session.Search.Searching.Peek());
+        Assert.Equal(["カフェ", "ｶﾌｪ"], session.Search.Hits.Peek().Select(hit => hit.Match).ToArray());
+    }
+
     [Fact]
     public void A_book_with_more_places_than_are_shown_says_so()
     {

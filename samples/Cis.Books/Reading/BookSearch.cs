@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Text;
 using Cis.Books.Library;
 using Cis.Reactive;
@@ -18,7 +17,8 @@ public sealed record SearchHit(ReadingPosition Position, int Length, string Befo
 
 /// <summary>
 /// Searching an open book's text: as the reader types (once they stop for a moment) or when they ask, for the words as
-/// a run of characters, whatever the case or accents, giving every place in reading order with the words around it.
+/// a run of characters, whatever the case, accents or width of their letters (see <see cref="TextFolding"/>), giving
+/// every place in reading order with the words around it.
 /// </summary>
 /// <remarks>
 /// The book's text is kept in the library the first time it is searched (each part as the reader lays it out, so an
@@ -32,9 +32,6 @@ public sealed class BookSearch : IDisposable
 
     /// <summary>How long typing has to pause before what is typed is searched for.</summary>
     public static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(300);
-
-    private const CompareOptions Loose =
-        CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth;
 
     private const int ContextBefore = 20, ContextAfter = 90;
 
@@ -153,24 +150,26 @@ public sealed class BookSearch : IDisposable
         }
     }
 
-    /// <summary>The places <paramref name="query"/> is in <paramref name="parts"/>' text, in order, as many as fit.</summary>
+    /// <summary>The places <paramref name="query"/> is in <paramref name="parts"/>' text, folded alike (see <see cref="TextFolding"/>), in order, as many as fit.</summary>
     private (ImmutableArray<SearchHit> Hits, bool More) Find(ImmutableArray<(int Part, string Text)> parts, string query)
     {
-        var compare = CultureInfo.InvariantCulture.CompareInfo;
         var hits = ImmutableArray.CreateBuilder<SearchHit>();
+        var folded = TextFolding.Fold(query);
+        if (folded.Length == 0) return (hits.ToImmutable(), false);
         foreach (var (part, text) in parts)
         {
             var where = _session.TitleOfPart(part);
+            var foldedText = TextFolding.Fold(text, out var map);
             var from = 0;
-            while (from < text.Length)
+            while (from < foldedText.Length)
             {
-                var index = compare.IndexOf(text.AsSpan(from), query, Loose, out var length);
-                if (index < 0 || length == 0) break;
-                index += from;
+                var index = foldedText.IndexOf(folded, from, StringComparison.Ordinal);
+                if (index < 0) break;
                 if (hits.Count == MaxHits) return (hits.ToImmutable(), true);
-                hits.Add(new SearchHit(new ReadingPosition(part, index), length, Before(text, index), OneLine(text.AsSpan(index, length)),
-                    After(text, index + length), where));
-                from = index + length;
+                var (start, end) = TextFolding.Original(text, map, index, index + folded.Length);
+                hits.Add(new SearchHit(new ReadingPosition(part, start), end - start, Before(text, start), OneLine(text.AsSpan(start, end - start)),
+                    After(text, end), where));
+                from = index + folded.Length;
             }
         }
         return (hits.ToImmutable(), false);
