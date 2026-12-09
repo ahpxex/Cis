@@ -1,5 +1,8 @@
 using Cis.Books.Epub;
+using Cis.Books.Reading;
+using Cis.Graphics;
 using Cis.Text;
+using Path = System.IO.Path;
 
 namespace Cis.Books.Tests;
 
@@ -373,6 +376,54 @@ public sealed class ChapterConverterTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Books from the web, if a folder of them is given in CIS_BOOKS_CORPUS: every picture in their text, on a line of
+    /// its own or among words, is read and decoded within the reader's limits, at the size its header gave.
+    /// </summary>
+    [Fact]
+    public void Real_books_pictures_all_decode_if_a_folder_of_them_is_given()
+    {
+        var folder = Environment.GetEnvironmentVariable("CIS_BOOKS_CORPUS");
+        Assert.SkipWhen(string.IsNullOrEmpty(folder), "CIS_BOOKS_CORPUS names no folder of books.");
+        var pictures = 0;
+        var failures = new List<string>();
+        foreach (var file in Directory.GetFiles(folder!, "*.epub"))
+        {
+            using var book = EpubBook.Open(file);
+            var converter = new ChapterConverter(book);
+            var sources = new Dictionary<string, ImageSource>(StringComparer.Ordinal);
+            foreach (var part in book.Spine)
+            {
+                foreach (var block in converter.Convert(part.Item.Path).Document.Blocks)
+                {
+                    if (block is ImageBlock image)
+                    {
+                        sources.TryAdd(image.Image.Source, image.Image);
+                    }
+                    else if (block is TextBlock text)
+                    {
+                        foreach (var inline in text.Images) sources.TryAdd(inline.Image.Source, inline.Image);
+                    }
+                }
+            }
+            foreach (var source in sources.Values)
+            {
+                pictures++;
+                var data = book.ReadBytes(source.Source, ReadingSession.MaxImageBytes);
+                if (!ImageDecoder.TryDecode(data, out var bitmap, ReadingSession.MaxImagePixels))
+                {
+                    failures.Add($"{Path.GetFileName(file)}: {source.Source} ({data.Length} bytes) doesn't decode");
+                }
+                else if ((bitmap.Width, bitmap.Height) != (source.PixelWidth, source.PixelHeight))
+                {
+                    failures.Add($"{Path.GetFileName(file)}: {source.Source} is {bitmap.Width}x{bitmap.Height}, its header said {source.PixelWidth}x{source.PixelHeight}");
+                }
+            }
+        }
+        Assert.True(failures.Count == 0, $"Of {pictures} pictures:\n{string.Join("\n", failures)}");
+        Assert.True(pictures > 0, "The books have no pictures to decode.");
     }
 
     private static IEnumerable<TocEntry> Entries(IEnumerable<TocEntry> entries) => entries.SelectMany(entry => Entries(entry.Children).Prepend(entry));
