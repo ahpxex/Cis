@@ -1,6 +1,7 @@
 using System.Text;
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Reactive;
 
 namespace Cis.UI.Tests;
@@ -74,7 +75,13 @@ internal sealed class UIFuzzer : IDisposable
     ];
     private static readonly string[] s_compositions = ["n", "ni", "nih", "你", ""];
     private static readonly float[] s_scales = [1, 1.5f, 2, 3];
-    private static readonly KeyModifiers[] s_modifiers = [KeyModifiers.None, KeyModifiers.None, KeyModifiers.Shift, KeyModifiers.Meta, KeyModifiers.Meta | KeyModifiers.Shift, KeyModifiers.Alt, KeyModifiers.Control];
+    // With Shift, the moves that extend a selection: by character and line, by word (Option on the Mac, Control
+    // elsewhere), and to the ends (Command).
+    private static readonly KeyModifiers[] s_modifiers =
+    [
+        KeyModifiers.None, KeyModifiers.None, KeyModifiers.Shift, KeyModifiers.Meta, KeyModifiers.Meta | KeyModifiers.Shift, KeyModifiers.Alt,
+        KeyModifiers.Alt | KeyModifiers.Shift, KeyModifiers.Control, KeyModifiers.Control | KeyModifiers.Shift,
+    ];
 
     private readonly Random _random;
     private readonly UIHarness _ui;
@@ -101,7 +108,8 @@ internal sealed class UIFuzzer : IDisposable
     {
         Seed = seed;
         _random = new Random(seed);
-        _ui = new UIHarness(null, new Size(320, 240));
+        // Half the seeds follow the Mac's key conventions (Command shortcuts, Option by word, the Emacs bindings).
+        _ui = new UIHarness(null, new Size(320, 240), new HeadlessOptions { KeyBindings = seed % 2 == 0 ? KeyBindingStyle.Pc : KeyBindingStyle.Apple });
         _ui.Window.Closing += request => request.Cancel = _cancelClose;
         // A bound label beside the random tree, so that every run binds the signals and the check that none are
         // observed at the end checks something.
