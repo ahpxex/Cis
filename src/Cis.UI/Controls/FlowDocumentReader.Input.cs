@@ -30,8 +30,9 @@ public sealed partial class FlowDocumentReader
     public event Action<TextRange>? SelectionChanged;
 
     /// <summary>
-    /// Raised when a press goes up where it went down without having selected anything, with the offset in the
-    /// document it was on: where an app follows a link.
+    /// Raised when a press goes up without having selected anything, with the offset in the document of the character
+    /// (or image) it went up on: where an app follows a link. Not raised for a click on no text (a margin, the space
+    /// past a line's end).
     /// </summary>
     public event Action<int>? TextClicked;
 
@@ -323,8 +324,11 @@ public sealed partial class FlowDocumentReader
         if (!_selecting || e.PointerId != _pointerId || e.ChangedButton != PointerButtons.Primary) return;
         _selecting = false;
         e.Handled = true;
-        // A click: a single press that selected nothing.
-        if (_clickUnit == 1 && _selectionAnchor == _selectionActive && _layout is not null) TextClicked?.Invoke(OffsetAt(e.GetPosition(this)));
+        // A click: a single press that selected nothing, on text.
+        if (_clickUnit == 1 && _selectionAnchor == _selectionActive && CharacterAt(e.GetPosition(this)) is >= 0 and var character)
+        {
+            TextClicked?.Invoke(character);
+        }
     }
 
     protected internal override void OnPointerCancel(PointerEventArgs e)
@@ -358,6 +362,23 @@ public sealed partial class FlowDocumentReader
         var viewport = _scroller.Bounds;
         var offset = _scroller.Offset;
         return layout.HitTest(new Point(point.X - viewport.X - _columnX, point.Y - viewport.Y + offset.Y - _pageMargins.Top));
+    }
+
+    /// <summary>The offset in the document of what is drawn under <paramref name="point"/>, in the reader; -1 for nothing.</summary>
+    private int CharacterAt(Point point)
+    {
+        if (_layout is not { } layout) return -1;
+        if (_mode == ReadingMode.Paged)
+        {
+            var strip = _strip.Bounds;
+            var (view, local) = _strip.PageAt(new Point(point.X - strip.X, point.Y - strip.Y));
+            var pages = layout.Pages;
+            if (view.PageIndex < 0 || view.PageIndex >= pages.Length) return -1;
+            return layout.GetCharacterAt(pages[view.PageIndex], new Point(local.X - _columnX, local.Y - _pageMargins.Top));
+        }
+        var viewport = _scroller.Bounds;
+        var offset = _scroller.Offset;
+        return layout.GetCharacterAt(new Point(point.X - viewport.X - _columnX, point.Y - viewport.Y + offset.Y - _pageMargins.Top));
     }
 
     // ---- Where text is on the screen -----------------------------------------------------------------------------

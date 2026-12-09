@@ -423,17 +423,36 @@ public sealed class FlowDocumentReaderTests
         Settle(ui);
         Assert.True(reader.Selection.IsEmpty);
 
-        // A click that selects nothing is told, with where it was; a drag and a double click aren't.
+        // A click that selects nothing is told, with the character it was on; a drag and a double click aren't.
         var clicks = new List<int>();
         reader.TextClicked += clicks.Add;
         ui.Click(s_margins.Left + 30, s_margins.Top + 8);
-        Assert.Equal([reader.Selection.Start], clicks);
-        Assert.InRange(clicks[0], 2, 9);
+        Assert.Single(clicks);
+        Assert.InRange(clicks[0], 2, 8);
         ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 2);
         ui.Down(s_margins.Left + 1, s_margins.Top + 8);
         ui.Move(s_margins.Left + 60, s_margins.Top + 8, buttons: PointerButtons.Primary);
         ui.Up(s_margins.Left + 60, s_margins.Top + 8);
         Assert.Single(clicks);
+        // The right half of a word's last letter is that letter, not the space after it (where a caret would go).
+        var layout = reader.Layout!;
+        var letter = new List<Rect>();
+        layout.GetSelectionBounds(8, 9, letter);
+        ui.Click(s_margins.Left + letter[0].Right - 0.5f, s_margins.Top + letter[0].Y + (letter[0].Height / 2));
+        Assert.Equal([clicks[0], 8], clicks);
+        // The image is its U+FFFC.
+        letter.Clear();
+        layout.GetSelectionBounds(10, 11, letter);
+        ui.Click(s_margins.Left + letter[0].X + (letter[0].Width / 2), s_margins.Top + letter[0].Y + (letter[0].Height / 2));
+        Assert.Equal(10, clicks[^1]);
+        // A margin level with a line, and the space past a line's end, are no text.
+        clicks.Clear();
+        ui.Click(s_margins.Left - 8, s_margins.Top + 8);
+        var second = layout.GetCaretBounds(document.BlockStart(1));
+        ui.Click(390 - s_margins.Right - 4, s_margins.Top + second.Y + (second.Height / 2));
+        Assert.Empty(clicks);
+        ui.Click(s_margins.Left + second.X + 4, s_margins.Top + second.Y + (second.Height / 2));
+        Assert.Equal([document.BlockStart(1)], clicks);
 
         // Another document clears the selection.
         reader.SelectAll();

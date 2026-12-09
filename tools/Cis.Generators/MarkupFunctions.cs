@@ -183,7 +183,7 @@ internal static class MarkupFunctions
                 new("Func<ImageSource, Bitmap?>? images = null", "The decoded image for a source, or null while there is none; signals it reads draw the page again when they change."),
                 new("Action<int>? onTurnPast = null", "Called with +1 when the user turns on past the last page, and -1 back before the first: to go on to the next part of a book, or back."),
                 new("Action<TextRange>? onSelectionChanged = null", "Called with the selection whenever it changes."),
-                new("Action<int>? onTextClicked = null", "Called with the offset in the document a click (a press and release that selected nothing) was on: to follow a link there."),
+                new("Action<int>? onTextClicked = null", "Called with the offset in the document of the character a click (a press and release that selected nothing) was on, and not for a click off the text: to follow a link there."),
             ]),
         new("TextBox", "TextBox",
             "A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.",
