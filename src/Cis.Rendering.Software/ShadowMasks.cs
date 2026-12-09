@@ -4,10 +4,16 @@ namespace Cis.Rendering.Software;
 
 /// <summary>
 /// Everything a blurred shadow mask's bytes depend on: the window it covers (its size), the transform from the shape's
-/// space to the window's pixels, the grown shape and its corners, and the blur. Two draws with equal keys rasterize
-/// the same outline into the same canvas and blur it alike, so they give the same mask.
+/// space to the window's pixels, the grown shape and its corners, the blur, and the box left out of it (empty when
+/// none is). Two draws with equal keys rasterize the same outlines into the same canvas and blur them alike, so they
+/// give the same mask.
 /// </summary>
-internal readonly record struct ShadowMaskKey(int Width, int Height, Matrix3x2 Transform, Rect Shape, CornerRadius Radius, float SigmaX, float SigmaY);
+/// <remarks>
+/// The box is a key of its own: it cannot be told from the shape, as a box moved by the shadow's offset casts the same
+/// shape from another place.
+/// </remarks>
+internal readonly record struct ShadowMaskKey(
+    int Width, int Height, Matrix3x2 Transform, Rect Shape, CornerRadius Radius, float SigmaX, float SigmaY, Rect Cut, CornerRadius CutRadius);
 
 /// <summary>
 /// Blurred shadow masks kept across frames: a shadow is rasterized and blurred whole whenever any of it is drawn, so a

@@ -49,6 +49,8 @@ public static class RendererContracts
         ["line_square"] = c => c.DrawLine(new Point(0, 0), new Point(20, 7), 3, Colors.Black, LineCap.Square),
         ["shadow"] = c => c.DrawBoxShadow(new Rect(0, 0, 20, 12), 4, new BoxShadow(Colors.Black, 3, -2, 7, 2)),
         ["shadow_inset_spread"] = c => c.DrawBoxShadow(new Rect(0, 0, 20, 12), 4, new BoxShadow(Colors.Black, 1, 1, 3, -2)),
+        ["shadow_outside"] = c => c.DrawBoxShadow(new Rect(0, 0, 20, 12), 4, new BoxShadow(Colors.Black, 3, -2, 7, 2), outsideOnly: true),
+        ["shadow_outside_sharp"] = c => c.DrawBoxShadow(new Rect(0.5f, 0.25f, 20, 12), default, new BoxShadow(Colors.Black, 2, 3, 0, -1), outsideOnly: true),
         ["fill_path"] = c => c.FillPath(Wave, Colors.Black),
         ["stroke_path_miter"] = c => c.StrokePath(Star, new StrokeStyle(2), Colors.Black),
         ["stroke_path_round"] = c => c.StrokePath(Wave, new StrokeStyle(3, LineCap.Square, LineJoin.Round), Colors.Black),

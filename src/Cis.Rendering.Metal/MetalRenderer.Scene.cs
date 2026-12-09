@@ -318,7 +318,8 @@ public sealed partial class MetalRenderer
     /// <summary>
     /// A Gaussian blur (standard deviation half the blur radius) of the shape grown by the spread, drawn within three
     /// standard deviations, as the reference does. The blur is evaluated in the shape's own space, which matches the
-    /// reference's per-axis device blur for any rotation with uniform scale and any axis-aligned scale.
+    /// reference's per-axis device blur for any rotation with uniform scale and any axis-aligned scale. A shadow
+    /// <see cref="SceneOp.OutsideOnly"/> is multiplied by one minus the box's coverage, each rounded to a byte as there.
     /// </summary>
     private void DrawBoxShadow(in SceneOp op)
     {
@@ -340,7 +341,14 @@ public sealed partial class MetalRenderer
 
         instance.Shape0 = Edges(shape);
         instance.Shape1 = Radii(radius.ClampTo(shape.Size));
-        if (reachX > 0 || reachY > 0)
+        if (op.OutsideOnly)
+        {
+            // Whether it blurs is decided here, by the reference's threshold, and not again by the shader.
+            instance.SetKind(CoverageKind.ShadowOutside, paint);
+            instance.Shape2 = new Vector4(reachX > 0 || reachY > 0 ? sigma : 0, op.Offset.X, op.Offset.Y, op.Spread);
+            instance.Shape3 = Radii(op.Radius);
+        }
+        else if (reachX > 0 || reachY > 0)
         {
             instance.SetKind(CoverageKind.Shadow, paint);
             instance.Shape2 = new Vector4(sigma, 0, 0, 0);

@@ -23,6 +23,13 @@ internal enum CoverageKind : uint
 
     /// <summary>An 8-bit mask in the bound texture: <c>Tex</c> = mask's device origin, texture origin.</summary>
     Mask = 5,
+
+    /// <summary>
+    /// A shadow (<c>Shape0</c>, <c>Shape1</c>) left out inside the box that casts it: <c>Shape2</c> = standard deviation
+    /// (0 for no blur), offset, spread, from which the box is the shadow's shape moved back and shrunk by the spread;
+    /// <c>Shape3</c> = the box's radii.
+    /// </summary>
+    ShadowOutside = 6,
 }
 
 /// <summary>How an instance's color is computed (the shader's <c>Paint</c> enum).</summary>

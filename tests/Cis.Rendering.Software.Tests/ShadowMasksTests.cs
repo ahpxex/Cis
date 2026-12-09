@@ -7,7 +7,7 @@ namespace Cis.Rendering.Software.Tests;
 public class ShadowMasksTests
 {
     private static ShadowMaskKey Key(int width) =>
-        new(width, 40, Matrix3x2.CreateScale(2), new Rect(0, 0, 10, 10), new CornerRadius(4, 4, 4, 4), 3, 3);
+        new(width, 40, Matrix3x2.CreateScale(2), new Rect(0, 0, 10, 10), new CornerRadius(4, 4, 4, 4), 3, 3, default, default);
 
     [Fact]
     public void A_mask_is_kept_the_second_time_its_key_is_offered()
@@ -231,16 +231,25 @@ public class ShadowMasksTests
         var size = new Size(160, 120);
         using var kept = new SoftwareRenderer();
         var first = true;
-        foreach (var (x, shift, corner) in new[] { (30f, 0f, 10f), (30.25f, 0f, 10f), (30.1f, 0f, 10f), (30.1f, 0.1f, 10f), (30.25f, 0f, 6f) })
+        // The last three cast the same shape as the first: left out inside the box, then inside a box moved against
+        // the offset, then (back to the first) not left out.
+        var cases = new[]
         {
-            var scene = ShadowScene(x, shift, corner);
+            (30f, 0f, 10f, false, 0f), (30.25f, 0f, 10f, false, 0f), (30.1f, 0f, 10f, false, 0f), (30.1f, 0.1f, 10f, false, 0f),
+            (30.25f, 0f, 6f, false, 0f), (30f, 0f, 10f, true, 0f), (30f, 0f, 10f, true, 8f), (30f, 0f, 10f, false, 0f),
+        };
+        foreach (var (x, shift, corner, outsideOnly, boxShift) in cases)
+        {
+            var scene = ShadowScene(x, shift, corner, outsideOnly, boxShift);
             for (var i = 0; i < 3; i++) kept.Render(scene, size, 2, first ? null : new Rect(0, 0, 160, 120));
             kept.Render(scene, size, 2, new Rect(100, 70, 30, 25));
             first = false;
 
             using var fresh = new SoftwareRenderer();
             fresh.Render(scene, size, 2, null);
-            Assert.True(kept.Pixels.SequenceEqual(fresh.Pixels), $"Shadow at x {x}, moved {shift}, with corners {corner}");
+            Assert.True(
+                kept.Pixels.SequenceEqual(fresh.Pixels),
+                $"Shadow at x {x}, moved {shift}, with corners {corner}, outside only {outsideOnly}, box moved {boxShift}");
         }
     }
 
@@ -267,11 +276,13 @@ public class ShadowMasksTests
         Assert.Equal(0, bytes);
     }
 
-    private static Scene ShadowScene(float x, float shift, float corner) => TestScenes.Record(ctx =>
+    /// <param name="boxShift">How far the box is moved right and its shadow's offset left: the shadow keeps its shape.</param>
+    private static Scene ShadowScene(float x, float shift, float corner, bool outsideOnly = false, float boxShift = 0) => TestScenes.Record(ctx =>
     {
         using (ctx.PushTranslate(shift, 0))
         {
-            ctx.DrawBoxShadow(new Rect(x, 25, 90, 60), corner, new BoxShadow(Color.FromRgba(20, 30, 60, 140), 3, 6, 14, 2));
+            var shadow = new BoxShadow(Color.FromRgba(20, 30, 60, 140), 3 - boxShift, 6, 14, 2);
+            ctx.DrawBoxShadow(new Rect(x + boxShift, 25, 90, 60), corner, shadow, outsideOnly);
         }
         ctx.FillRectangle(new Rect(30, 25, 90, 60), Colors.White, 10);
     }, Colors.White);

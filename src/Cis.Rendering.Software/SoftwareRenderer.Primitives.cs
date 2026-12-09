@@ -11,6 +11,9 @@ public sealed partial class SoftwareRenderer
 
     private readonly MaskBlur _blur = new();
 
+    /// <summary>A grow-only scratch buffer for the coverage of a box left out of its shadow.</summary>
+    private byte[] _cutCoverage = [];
+
     // ---- shapes ------------------------------------------------------------------------------------------
 
     private void DrawShape(in SceneOp op)
@@ -269,7 +272,9 @@ public sealed partial class SoftwareRenderer
 
     /// <summary>
     /// A Gaussian blur (standard deviation half the blur radius) of the shape grown by the spread, drawn within three
-    /// standard deviations: the extent <see cref="DrawingContext.DrawBoxShadow"/> records.
+    /// standard deviations: the extent <see cref="DrawingContext.DrawBoxShadow"/> records. When the op is
+    /// <see cref="SceneOp.OutsideOnly"/>, each pixel's coverage is then multiplied by one minus the box's own coverage,
+    /// rasterized in the same window as a fill of the box would be.
     /// </summary>
     /// <remarks>
     /// The blur is transformed with the shape. Along each device axis it gets the standard deviation that the transformed
@@ -297,7 +302,8 @@ public sealed partial class SoftwareRenderer
         var window = Grow(PixelRect.Enclosing(shape.TransformBounds(transform)), reachX, reachY).Intersect(Grow(Clip.Window, reachX, reachY));
         if (!window.Intersects(WriteRegion)) return;
         var local = transform * Matrix3x2.CreateTranslation(-window.X, -window.Y);
-        var key = new ShadowMaskKey(window.Width, window.Height, local, shape, radius, sigmaX, sigmaY);
+        var key = new ShadowMaskKey(
+            window.Width, window.Height, local, shape, radius, sigmaX, sigmaY, op.OutsideOnly ? op.Rect : default, op.OutsideOnly ? op.Radius : default);
         if (_shadowMasks.TryGet(key, out var cached))
         {
             Composite(cached, window.Width, window, paint, 1);
@@ -311,6 +317,7 @@ public sealed partial class SoftwareRenderer
         var coverage = CoverageBuffer(size);
         _rasterizer.Resolve(coverage, window.Width, FillRule.NonZero);
         if (reachX > 0 || reachY > 0) _blur.Apply(coverage, window.Width, window.Height, sigmaX, reachX, sigmaY, reachY);
+        if (op.OutsideOnly) CutOut(coverage.AsSpan(0, size), window, local, op.Rect, op.Radius);
         _shadowMasks.Offer(key, coverage.AsSpan(0, size));
         Composite(coverage, window.Width, window, paint, 1);
 
@@ -321,5 +328,24 @@ public sealed partial class SoftwareRenderer
 
         static PixelRect Grow(PixelRect r, int dx, int dy) =>
             r.IsEmpty ? r : new PixelRect(r.X - dx, r.Y - dy, r.Width + (2 * dx), r.Height + (2 * dy));
+    }
+
+    /// <summary>
+    /// Multiplies <paramref name="coverage"/>, a mask of <paramref name="window"/>, by one minus the coverage of the
+    /// (rounded) <paramref name="box"/> rasterized there under <paramref name="local"/>, rounding to the nearest byte.
+    /// </summary>
+    private void CutOut(Span<byte> coverage, PixelRect window, in Matrix3x2 local, Rect box, CornerRadius radius)
+    {
+        _rasterizer.Reset(window.Width, window.Height);
+        _sink.Begin(_rasterizer, local, Tolerance);
+        Outlines.AddRoundedRect(_sink, box, radius);
+        _sink.End();
+        if (_cutCoverage.Length < coverage.Length) _cutCoverage = new byte[Math.Max(coverage.Length, _cutCoverage.Length * 2)];
+        _rasterizer.Resolve(_cutCoverage, window.Width, FillRule.NonZero);
+        var cut = _cutCoverage.AsSpan(0, coverage.Length);
+        for (var i = 0; i < coverage.Length; i++)
+        {
+            if (cut[i] != 0) coverage[i] = (byte)(((coverage[i] * (255 - cut[i])) + 127) / 255);
+        }
     }
 }

@@ -28,6 +28,7 @@ public class SnapshotTests
         ["borders"] = 30,
         ["lines"] = 25,
         ["box_shadows"] = 20,
+        ["box_shadows_outside"] = 18,
         ["paths"] = 2,
         ["text"] = 2,
         ["latin_text"] = 2,

@@ -86,6 +86,33 @@ public class RouteTests
             }
         }
         ),
+        // Shadows left out inside their boxes: blurred and sharp, square and rounded, with negative spread, transformed.
+        ["outside_shadows"] = (new Size(160, 100), 1, 18, ctx =>
+        {
+            ctx.DrawBoxShadow(new Rect(8, 8, 30, 24), 6, new BoxShadow(Color.FromRgba(0, 0, 0, 180), 2, 4, 10, 2), outsideOnly: true);
+            ctx.DrawBoxShadow(new Rect(50, 10, 26, 20), default, new BoxShadow(Colors.Red, 3, 2, 5, -1), outsideOnly: true);
+            ctx.DrawBoxShadow(new Rect(90.5f, 8.25f, 24, 22), default, new BoxShadow(Colors.Blue, 4, 3, 0, 1), outsideOnly: true);
+            ctx.DrawBoxShadow(new Rect(126, 8, 26, 26), 9, new BoxShadow(Colors.Green, -3, 4, 0, -2), outsideOnly: true);
+            using (ctx.PushTransform(Matrix3x2.CreateRotation(0.5f, new Vector2(40, 70))))
+            {
+                ctx.DrawBoxShadow(new Rect(20, 55, 40, 30), 8, new BoxShadow(Color.FromRgba(0, 0, 0, 180), 3, 4, 10, 2), outsideOnly: true);
+            }
+            using (ctx.PushTransform(Matrix3x2.CreateScale(1.6f, 0.7f) * Matrix3x2.CreateTranslation(80, 50)))
+            {
+                ctx.DrawBoxShadow(new Rect(10, 10, 30, 50), 6, new BoxShadow(Colors.Blue, 2, 2, 8, -1), outsideOnly: true);
+            }
+        }
+        ),
+    };
+
+    /// <summary>
+    /// Scenes held to more than <see cref="Flat"/> where the baseline is flat. Where a shadow left out inside its box
+    /// has a sharp edge crossing the box's rounded corner, both coverages are partial: their product is faint, so the
+    /// baseline is flat there, yet it carries the anti-aliasing difference along the corner's curve (measured: 3 levels).
+    /// </summary>
+    private static readonly Dictionary<string, int> s_flatTolerance = new()
+    {
+        ["outside_shadows"] = 4,
     };
 
     public static TheoryData<string> Scenes => [.. s_scenes.Keys];
@@ -102,7 +129,7 @@ public class RouteTests
         Assert.Equal(RenderResult.Presented, gpu.Render(scene, size, scale, null));
         var image = Gpu.Read(gpu);
         Assert.Equal((cpu.PixelWidth, cpu.PixelHeight), (image.Width, image.Height));
-        var (flatDelta, edgeDelta) = Snapshot.MatchImage(image.Pixels, cpu.Pixels, image.Width, image.Height, OutputDirectory(), name, new SnapshotTolerance(Flat, edge));
+        var (flatDelta, edgeDelta) = Snapshot.MatchImage(image.Pixels, cpu.Pixels, image.Width, image.Height, OutputDirectory(), name, new SnapshotTolerance(s_flatTolerance.GetValueOrDefault(name, Flat), edge));
         TestContext.Current.TestOutputHelper?.WriteLine($"{name}: largest difference {flatDelta} in flat regions, {edgeDelta} at edges");
     }
 

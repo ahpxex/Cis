@@ -57,7 +57,7 @@ internal static class Shaders
             float4 radii;    // top-left, top-right, bottom-right, bottom-left
         };
 
-        enum Coverage : uint { CoverFull = 0, CoverShape = 1, CoverBorder = 2, CoverLine = 3, CoverShadow = 4, CoverMask = 5 };
+        enum Coverage : uint { CoverFull = 0, CoverShape = 1, CoverBorder = 2, CoverLine = 3, CoverShadow = 4, CoverMask = 5, CoverShadowOutside = 6 };
         enum Paint : uint { PaintSolid = 0, PaintLinear = 1, PaintRadial = 2, PaintBitmap = 3, PaintTexture = 4 };
 
         struct VertexOut {
@@ -240,6 +240,14 @@ internal static class Shaders
                 case CoverMask:
                     coverage = tex.read(uint2(pixel - i.tex.xy + i.tex.zw)).r;
                     break;
+                case CoverShadowOutside: {
+                    // Each quantized on its own, as the reference keeps the shadow's and the box's coverage in bytes.
+                    float shadow = i.shape2.x > 0 ? box_shadow(q, i.shape0, i.shape1, i.shape2.x) : rounded_rect(q, gx, gy, i.shape0, i.shape1);
+                    float s = i.shape2.w;
+                    float4 box = i.shape0 - i.shape2.yzyz + float4(s, s, -s, -s);
+                    coverage = quantize(quantize(shadow) * (1 - quantize(rounded_rect(q, gx, gy, box, i.shape3))));
+                    break;
+                }
                 default:
                     coverage = 1;
                     break;

@@ -68,6 +68,23 @@ public static class ReferenceScenes
             ctx.DrawBoxShadow(new Rect(84, 10, 28, 28), 4, new BoxShadow(Colors.Red, 3, 3, 0, -2));
             ctx.FillRectangle(new Rect(84, 10, 28, 28), Color.FromRgba(255, 255, 255, 128), 4);
         }),
+        // Shadows left out inside their boxes (as CSS draws an outer shadow): with nothing over them, under a
+        // translucent fill, square and sharp, offset past a negative spread, rotated, and at a fractional position.
+        new("box_shadows_outside", 164, 100, 1, ctx =>
+        {
+            var gray = Color.FromRgba(0, 0, 0, 160);
+            ctx.DrawBoxShadow(new Rect(10, 10, 30, 30), 6, new BoxShadow(gray, 0, 4, 8), outsideOnly: true);
+            ctx.DrawBoxShadow(new Rect(52, 10, 30, 30), 6, new BoxShadow(gray, 0, 4, 8), outsideOnly: true);
+            ctx.FillRectangle(new Rect(52, 10, 30, 30), Color.FromRgba(255, 0, 0, 96), 6);
+            ctx.DrawBoxShadow(new Rect(96, 14, 22, 22), default, new BoxShadow(Colors.Blue, 0, 0, 4, 4), outsideOnly: true);
+            ctx.DrawBoxShadow(new Rect(128, 10, 28, 28), 4, new BoxShadow(Colors.Red, 6, 6, 0, -2), outsideOnly: true);
+            using (ctx.PushTransform(Matrix3x2.CreateRotation(0.4f, new Vector2(30, 72))))
+            {
+                ctx.DrawBoxShadow(new Rect(14, 60, 32, 24), new CornerRadius(10, 2, 8, 0), new BoxShadow(gray, 3, 3, 6, 1), outsideOnly: true);
+            }
+            ctx.DrawBoxShadow(new Rect(70.3f, 58.6f, 40.5f, 24.25f), 5, new BoxShadow(Colors.Green, -2, 1.5f, 5, -1), outsideOnly: true);
+            ctx.DrawBoxShadow(new Rect(126, 60, 28, 26), 13, new BoxShadow(gray, 0, 0, 1), outsideOnly: true);
+        }),
         new("paths", 150, 48, 1, ctx =>
         {
             ctx.FillPath(Star, Colors.Blue);
