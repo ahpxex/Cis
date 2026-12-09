@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.IO.Compression;
-using System.Xml;
 using System.Xml.Linq;
 
 namespace Cis.Books.Epub;
@@ -52,7 +51,7 @@ public sealed record TocEntry(string Title, string Path, string? Fragment, Immut
 /// A book comes from anywhere, so nothing in it is trusted. Every failure to read one (not an archive, an archive cut
 /// short, a package that is missing or malformed, a limit broken) is an <see cref="InvalidBookException"/>. Files are
 /// held to size limits however large the archive says they are. Names in the archive are only ever looked up in it,
-/// never used as paths on disk. XML is read without document types, so it expands no entities and loads nothing.
+/// never used as paths on disk. XML is read without document types, so it expands no entities but those for characters and loads nothing.
 /// </para>
 /// <para>
 /// Not thread-safe: one thread at a time reads a book (the archive reads from one stream).
@@ -210,38 +209,11 @@ public sealed class EpubBook : IDisposable
         }
     }
 
-    /// <summary>The XML document at <paramref name="path"/>, read without document types and no deeper than <see cref="MaxXmlDepth"/>.</summary>
-    public XDocument LoadXml(string path)
-    {
-        var bytes = ReadBytes(path, MaxDocumentBytes);
-        try
-        {
-            using (var check = XmlReader.Create(new MemoryStream(bytes), XmlSettings))
-            {
-                while (check.Read())
-                {
-                    if (check.Depth > MaxXmlDepth) throw new InvalidBookException($"'{path}' nests elements deeper than {MaxXmlDepth}.");
-                }
-            }
-            using var reader = XmlReader.Create(new MemoryStream(bytes), XmlSettings);
-            return XDocument.Load(reader, LoadOptions.None);
-        }
-        catch (XmlException ex)
-        {
-            throw new InvalidBookException($"'{path}' isn't well-formed XML: {ex.Message}", ex);
-        }
-    }
-
-    /// <summary>Settings for the book's XML: no document types, no entities from them, nothing loaded from elsewhere.</summary>
-    public static XmlReaderSettings XmlSettings { get; } = new()
-    {
-        DtdProcessing = DtdProcessing.Ignore,
-        XmlResolver = null,
-        MaxCharactersFromEntities = 0,
-        MaxCharactersInDocument = MaxDocumentBytes,
-        IgnoreComments = true,
-        IgnoreProcessingInstructions = true,
-    };
+    /// <summary>
+    /// The XML document at <paramref name="path"/>, read without its document type (see <see cref="BookXml"/>) and no
+    /// deeper than <see cref="MaxXmlDepth"/>.
+    /// </summary>
+    public XDocument LoadXml(string path) => BookXml.Load(ReadBytes(path, MaxDocumentBytes), path);
 
     /// <summary>
     /// Where <paramref name="href"/>, a link in the document at <paramref name="from"/>, points in the archive: its

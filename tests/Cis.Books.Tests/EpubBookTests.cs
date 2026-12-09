@@ -88,7 +88,7 @@ public class EpubBookTests
     }
 
     [Fact]
-    public void Document_types_are_not_read_so_entities_are_not_expanded()
+    public void Document_types_are_not_read_so_their_entities_are_not_expanded_and_read_as_nothing()
     {
         // "Billion laughs": entities defined in the document type, each ten of the one before.
         var laughs = new StringBuilder("<!DOCTYPE package [<!ENTITY lol \"lol\">");
@@ -99,7 +99,8 @@ public class EpubBookTests
             EditPackage = package => package.Replace("<package", laughs + "<package", StringComparison.Ordinal)
                 .Replace("A Test Book", "&lol9;", StringComparison.Ordinal),
         };
-        Assert.Throws<InvalidBookException>(() => Open(builder.Build()));
+        using var book = Open(builder.Build());
+        Assert.Equal("Untitled", book.Metadata.Title);
     }
 
     [Fact]
@@ -161,6 +162,54 @@ public class EpubBookTests
         ok.Extra["OEBPS/shallow.xml"] = Encoding.UTF8.GetBytes(shallow.ToString());
         using var okBook = Open(ok.Build());
         Assert.NotNull(okBook.LoadXml("OEBPS/shallow.xml").Root);
+    }
+
+    /// <summary>Loads <paramref name="bytes"/> as a file of a book.</summary>
+    private static System.Xml.Linq.XDocument LoadFile(byte[] bytes)
+    {
+        var builder = new EpubBuilder();
+        builder.Extra["OEBPS/x.xhtml"] = bytes;
+        using var book = Open(builder.Build());
+        return book.LoadXml("OEBPS/x.xhtml");
+    }
+
+    private static System.Xml.Linq.XDocument LoadFile(string text) => LoadFile(Encoding.UTF8.GetBytes(text));
+
+    private static string Paragraph(System.Xml.Linq.XDocument document) => document.Descendants().First(element => element.Name.LocalName == "p").Value;
+
+    [Theory]
+    [InlineData("<?xml version=\"1.0\"?><!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">")]
+    [InlineData("<!DOCTYPE html>")]
+    [InlineData("")]
+    public void The_entities_xhtml_declares_read_as_their_characters_whatever_the_document_type(string prologue)
+    {
+        var document = LoadFile(prologue + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p title=\"caf&eacute; &amp; co\">a&nbsp;b&mdash;c&#233;&amp;&lt;&hellip;</p></body></html>");
+        Assert.Equal("a\u00A0b\u2014c\u00E9&<\u2026", Paragraph(document));
+        Assert.Equal("caf\u00E9 & co", (string?)document.Descendants().First(element => element.Name.LocalName == "p").Attribute("title"));
+        Assert.Equal("http://www.w3.org/1999/xhtml", document.Root!.Name.NamespaceName);
+    }
+
+    [Fact]
+    public void Space_between_elements_comments_and_other_encodings_read_as_a_browser_would()
+    {
+        Assert.Equal("a b", Paragraph(LoadFile("<html><body><p><i>a</i> <b>b</b><!-- note --></p></body></html>")));
+        Assert.Equal("xz", Paragraph(LoadFile("<!DOCTYPE html [<!ENTITY y \"Y\">]><html><body><p>x&y;&unknown;z</p></body></html>")));
+        Assert.Equal("one\ntwo", Paragraph(LoadFile("<html><body><p>one\r\ntwo</p></body></html>")));
+        var utf16 = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-16\"?><html><body><p>\u00E9t\u00E9&nbsp;!</p></body></html>")).ToArray();
+        Assert.Equal("\u00E9t\u00E9\u00A0!", Paragraph(LoadFile(utf16)));
+        Assert.Throws<InvalidBookException>(() => LoadFile("<html><body><p>open</body></html>"));
+        Assert.Throws<InvalidBookException>(() => LoadFile("<!-- nothing -->"));
+    }
+
+    [Fact]
+    public void Text_of_many_entities_reads_in_time_proportional_to_its_length()
+    {
+        var text = new StringBuilder("<html><body><p>");
+        for (var i = 0; i < 400_000; i++) text.Append("&nbsp;x");
+        text.Append("</p></body></html>");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(800_000, Paragraph(LoadFile(text.ToString())).Length);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Took {watch.Elapsed}.");
     }
 
     /// <summary>Books from the web, if a folder of them is given in CIS_BOOKS_CORPUS: each opens and reads through.</summary>
