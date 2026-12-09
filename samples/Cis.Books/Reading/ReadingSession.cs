@@ -57,6 +57,9 @@ public sealed class ReadingSession : IAsyncDisposable
     private readonly FontLibrary _fonts;
     private FlowSettings _settings;
     private readonly Dictionary<string, int> _partAt = new(StringComparer.Ordinal);
+    // The contents' entries in reading order, parents before their children, each with the part it is in: those in no
+    // part of the reading order are left out.
+    private readonly ImmutableArray<(TocEntry Entry, int Part)> _entries;
     // How much of the book comes before each part, and how much each part is, as fractions of it.
     private readonly double[] _before;
     private readonly double[] _share;
@@ -64,13 +67,15 @@ public sealed class ReadingSession : IAsyncDisposable
     private readonly Dictionary<int, ShownPart?> _ready = new();
     private readonly Dictionary<int, (Task<Outcome> Task, int Generation)> _making = new();
     private readonly Effect _watch;
-    private readonly Action _flush;
+    private readonly Action _saveWhenSettled;
     // Read on the worker: work asked for in an earlier move is skipped.
     private int _generation;
     private bool _turning;
     private bool _started;
     private (ReadingPosition Position, double Progress)? _pending;
     private IDisposable? _timer;
+    // When the place last moved, on the dispatcher's clock.
+    private long _moved;
     private Task? _closed;
 
     private ReadingSession(BookLibrary library, Book book, ExclusiveWorker<OpenBook> worker, Contents contents, FontLibrary fonts,
@@ -88,6 +93,9 @@ public sealed class ReadingSession : IAsyncDisposable
         Spine = contents.Spine;
         Toc = contents.Toc;
         for (var i = 0; i < Spine.Length; i++) _partAt.TryAdd(Spine[i].Item.Path, i);
+        var entries = ImmutableArray.CreateBuilder<(TocEntry, int)>();
+        Flatten(contents.Toc, entries);
+        _entries = entries.ToImmutable();
         var total = contents.Lengths.Sum();
         _before = new double[Spine.Length];
         _share = new double[Spine.Length];
@@ -98,7 +106,7 @@ public sealed class ReadingSession : IAsyncDisposable
             _share[i] = (double)contents.Lengths[i] / total;
             sum += contents.Lengths[i];
         }
-        _flush = Flush;
+        _saveWhenSettled = SaveWhenSettled;
         _watch = new Effect(() =>
         {
             if (Shown.Value is not { } shown) return;
@@ -112,8 +120,10 @@ public sealed class ReadingSession : IAsyncDisposable
             var length = shown.Chapter.Document.Text.Length;
             var progress = _before[shown.Part] + (_share[shown.Part] * (length == 0 ? 0 : (double)offset / length));
             _pending = (new ReadingPosition(shown.Part, offset), progress);
-            _timer?.Dispose();
-            _timer = _dispatcher.PostDelayed(SaveDelay, _flush);
+            _moved = _dispatcher.Time.GetTimestamp();
+            // One timer stands for every move within the delay (a page turn makes none of its own): when it fires
+            // early for the last move, it waits on for the rest.
+            _timer ??= _dispatcher.PostDelayed(SaveDelay, _saveWhenSettled);
         });
     }
 
@@ -202,9 +212,9 @@ public sealed class ReadingSession : IAsyncDisposable
         string? title = null;
         var bestPart = -1;
         var bestOffset = -1;
-        foreach (var entry in Entries(Toc))
+        foreach (var (entry, part) in _entries)
         {
-            if (!_partAt.TryGetValue(entry.Path, out var part) || part > shown.Part) continue;
+            if (part > shown.Part) continue;
             var at = part < shown.Part ? 0 : shown.Chapter.OffsetOf(entry.Fragment) ?? 0;
             if (part == shown.Part && at > offset) continue;
             if (part > bestPart || (part == bestPart && at >= bestOffset))
@@ -295,6 +305,16 @@ public sealed class ReadingSession : IAsyncDisposable
         Flush();
         _closed = _worker.DisposeAsync().AsTask();
         return _closed;
+    }
+
+    /// <summary>Saves the reader's place once it has stayed put for <see cref="SaveDelay"/>; until then, waits the rest of it.</summary>
+    private void SaveWhenSettled()
+    {
+        _timer?.Dispose();
+        _timer = null;
+        var still = _dispatcher.Time.GetElapsedTime(_moved);
+        if (still < SaveDelay) _timer = _dispatcher.PostDelayed(SaveDelay - still, _saveWhenSettled);
+        else Flush();
     }
 
     /// <summary>Saves the reader's place now, if it moved since it was last saved.</summary>
@@ -456,12 +476,12 @@ public sealed class ReadingSession : IAsyncDisposable
     private T Observe<T>(T task)
         where T : Task => OffThread.Observe(_dispatcher, task);
 
-    private static IEnumerable<TocEntry> Entries(IEnumerable<TocEntry> entries)
+    private void Flatten(ImmutableArray<TocEntry> entries, ImmutableArray<(TocEntry, int)>.Builder into)
     {
         foreach (var entry in entries)
         {
-            yield return entry;
-            foreach (var child in Entries(entry.Children)) yield return child;
+            if (_partAt.TryGetValue(entry.Path, out var part)) into.Add((entry, part));
+            Flatten(entry.Children, into);
         }
     }
 
