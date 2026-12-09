@@ -409,22 +409,36 @@ public class MarkupTests
     public void A_window_follows_its_theme_and_drops_its_bindings_when_it_closes()
     {
         var dark = new Signal<bool>(false);
+        var name = new Signal<string>("Ada");
         var reads = 0;
+        var contentReads = 0;
         var window = Window("Test", theme: Bind(() =>
         {
             reads++;
             return dark.Value ? Theme.Dark : Theme.Light;
-        }), content: () => Label("hello"));
+        }), content: () => Label(() =>
+        {
+            contentReads++;
+            return name.Value;
+        }));
         using var ui = new UIHarness(window);
         ui.Frames();
         Assert.Same(Theme.Light, window.Theme);
         dark.Value = true;
         Assert.Same(Theme.Dark, window.Theme);
 
+        var openReads = contentReads;
+        name.Value = "Bea";
+        Assert.Equal(openReads + 1, contentReads);
+
         window.Close();
         var before = reads;
         dark.Value = false;
         Assert.Equal(before, reads);
+        // What the content block bound goes too, though the state it read outlives the window.
+        var contentBefore = contentReads;
+        name.Value = "Grace";
+        Assert.Equal(contentBefore, contentReads);
     }
 
     [Fact]
