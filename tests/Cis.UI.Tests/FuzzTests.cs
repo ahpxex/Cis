@@ -279,6 +279,9 @@ internal sealed class UIFuzzer : IDisposable
         };
         if (_random.Next(8) == 0) element.With(() => !_flag.Value, static (e, v) => e.IsVisible = v);
         if (_random.Next(10) == 0) element.With(() => _count.Value % 3 != 0, static (e, v) => e.IsEnabled = v);
+        // Focus handlers that change the tree or move focus again, as an editor committing when focus leaves it.
+        if (element.Focusable && _random.Next(3) == 0) element.LostFocus += () => React(element, "lost focus");
+        if (element.Focusable && _random.Next(5) == 0) element.GotFocus += () => React(element, "got focus");
         return Track(element);
     }
 
@@ -306,7 +309,7 @@ internal sealed class UIFuzzer : IDisposable
     {
         var button = _random.Next(2) == 0 ? new Button(s_texts[_random.Next(s_texts.Length)]) : new Button(Track(NewLabel()));
         button.IsAccent = _random.Next(3) == 0;
-        button.Click += () => OnClick(button);
+        button.Click += () => React(button, "click");
         return button;
     }
 
@@ -320,7 +323,7 @@ internal sealed class UIFuzzer : IDisposable
             box.With(() => _flag.Value, static (b, v) => b.IsChecked = v);
             box.CheckedChanged += value => _flag.Value = value;
         }
-        box.Click += () => OnClick(box);
+        box.Click += () => React(box, "click");
         return box;
     }
 
@@ -358,17 +361,18 @@ internal sealed class UIFuzzer : IDisposable
     }
 
     /// <summary>A click does what a handler might: change state, dispose its button or more, swap the content or close.</summary>
-    private void OnClick(ButtonBase button)
+    /// <summary>What an app's handler (a click's, a focus change's) might do: change the tree, the state, the focus.</summary>
+    private void React(Element element, string what)
     {
-        Log($"{_step}: click handler on {Name(button)}");
-        switch (_random.Next(10))
+        Log($"{_step}: {what} handler on {Name(element)}");
+        switch (_random.Next(11))
         {
             case 0:
-                Note("dispose the button");
-                Dispose(button);
+                Note("dispose the element");
+                Dispose(element);
                 break;
             case 1:
-                if (button.Parent is { } parent && Owns(parent))
+                if (element.Parent is { } parent && Owns(parent))
                 {
                     Note($"dispose its parent {Name(parent)}");
                     Dispose(parent);
@@ -386,6 +390,13 @@ internal sealed class UIFuzzer : IDisposable
                 break;
             case 4:
                 Add();
+                break;
+            case 5:
+                if (TreeElements().Where(e => e.Focusable).ToList() is { Count: > 0 } focusable)
+                {
+                    var next = focusable[_random.Next(focusable.Count)];
+                    Note($"focus {Name(next)}: {next.Focus()}");
+                }
                 break;
             default:
                 _count.Value++;

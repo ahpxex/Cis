@@ -100,6 +100,23 @@ public abstract partial class Element
     public event Action<ScrollEventArgs>? Scroll;
 
     /// <summary>
+    /// The element got keyboard focus: it became the window's focused element (from a click, Tab or
+    /// <see cref="Focus"/>) while the window has the platform's focus, or its window got the platform's back.
+    /// </summary>
+    public event Action? GotFocus;
+
+    /// <summary>
+    /// The element lost keyboard focus: focus moved to another element or to none (a click elsewhere, Tab), or its
+    /// window lost the platform's (the user switched to another window).
+    /// </summary>
+    /// <remarks>
+    /// Not raised when the element loses focus because it leaves the tree or is hidden, disabled or made unfocusable:
+    /// as on the web, an element on its way out runs no handlers, so they never run in the middle of a change to the
+    /// tree. <see cref="OnLostFocus"/> is still called then.
+    /// </remarks>
+    public event Action? LostFocus;
+
+    /// <summary>
     /// A pointer went down on the element or a descendant. The pointer is captured by the element hit: until it goes
     /// up, its events go there (and bubble up from there), wherever it moves.
     /// </summary>
@@ -145,6 +162,10 @@ public abstract partial class Element
     protected internal virtual void OnLostFocus()
     {
     }
+
+    internal void RaiseGotFocus() => GotFocus?.Invoke();
+
+    internal void RaiseLostFocus() => LostFocus?.Invoke();
 
     /// <summary>
     /// The editable the platform's text input goes into while this element has focus (in a window that has the

@@ -487,6 +487,119 @@ public class InputTests
     }
 
     [Fact]
+    public void Focus_events_tell_handlers_when_focus_moves_or_the_window_comes_and_goes_but_not_when_an_element_goes()
+    {
+        var log = new List<string>();
+        var a = new TestBox(20, 20) { Focusable = true };
+        var b = new TestBox(20, 20) { Focusable = true };
+        foreach (var (box, name) in new[] { (a, "a"), (b, "b") })
+        {
+            box.GotFocus += () => log.Add($"{name} got");
+            box.LostFocus += () => log.Add($"{name} lost");
+        }
+        var root = new StackPanel { a, b };
+        root.Background = Colors.White;
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab);
+        ui.Click(100, 100);
+        Assert.Equal(["a got", "a lost", "b got", "b lost"], log);
+        log.Clear();
+        Assert.True(a.Focus());
+        ui.View.SetFocus(false);
+        // Moved while the window doesn't have the platform's focus: nobody has keyboard focus to get or lose.
+        Assert.True(b.Focus());
+        ui.View.SetFocus(true);
+        Assert.Equal(["a got", "a lost", "b got"], log);
+
+        // An element that can't keep focus loses it without a word.
+        ui.Click(100, 100);
+        log.Clear();
+        foreach (var lose in new Action[] { () => b.IsVisible = false, () => b.IsEnabled = false, () => b.Focusable = false, () => root.Remove(b) })
+        {
+            b.IsVisible = true;
+            b.IsEnabled = true;
+            b.Focusable = true;
+            if (b.Parent is null) root.Add(b);
+            Assert.True(b.Focus());
+            lose();
+            Assert.Null(ui.Window.FocusedElement);
+        }
+        Assert.Equal(["b got", "b got", "b got", "b got"], log);
+    }
+
+    [Fact]
+    public void A_handler_of_focus_leaving_that_moves_it_again_wins_and_each_element_is_told_in_pairs()
+    {
+        var log = new List<string>();
+        var boxes = new TestBox[3];
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            var name = (char)('a' + i);
+            boxes[i] = new TestBox(20, 20) { Focusable = true, Background = Colors.Gray };
+            boxes[i].GotFocus += () => log.Add($"{name} got");
+            boxes[i].LostFocus += () => log.Add($"{name} lost");
+        }
+        var (a, b, c) = (boxes[0], boxes[1], boxes[2]);
+        var root = new StackPanel { a, b, c };
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        Assert.True(a.Focus());
+        // Leaving a sends focus to c instead of b.
+        var once = true;
+        a.LostFocus += () =>
+        {
+            if (!once) return;
+            once = false;
+            c.Focus();
+        };
+        log.Clear();
+        ui.Press(Key.Tab);
+        Assert.Same(c, ui.Window.FocusedElement);
+        Assert.True(c.IsFocused);
+        Assert.Equal(["a lost", "c got"], log);
+        Assert.False(b.IsFocused);
+
+        // Getting focus, c hands it on to a: c is told it lost it after it got it.
+        log.Clear();
+        b.Focus();
+        var hand = true;
+        c.GotFocus += () =>
+        {
+            if (!hand) return;
+            hand = false;
+            a.Focus();
+        };
+        c.Focus();
+        Assert.Same(a, ui.Window.FocusedElement);
+        Assert.Equal(["c lost", "b got", "b lost", "c got", "c lost", "a got"], log);
+    }
+
+    [Fact]
+    public void A_press_whose_focus_handlers_remove_what_was_pressed_ends_there()
+    {
+        var log = new List<string>();
+        var field = new TestBox(40, 20) { Focusable = true, Background = Colors.Gray };
+        var target = new TestBox(40, 20) { Focusable = true, Background = Colors.Blue }.Listen(log, "target");
+        var root = new StackPanel { field, target };
+        root.Background = Colors.White;
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        Assert.True(field.Focus());
+        // As an edit box that commits when focus leaves and is replaced by what it edited.
+        field.LostFocus += () => root.Remove(target);
+        var at = target.BoundsInWindow;
+        ui.Click(at.X + 5, at.Y + 5);
+        Assert.Null(target.Parent);
+        Assert.Null(ui.Window.FocusedElement);
+        // The press took the pointer for the target before focus moved; it was let go of, and nothing reached it.
+        // It never got focus, so it isn't told it lost it.
+        Assert.Equal(["target cancel"], log);
+    }
+
+    [Fact]
     public void A_handler_that_causes_more_input_gets_arguments_of_its_own()
     {
         var log = new List<string>();

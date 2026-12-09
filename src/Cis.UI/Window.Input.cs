@@ -15,6 +15,8 @@ public partial class Window
     private readonly GestureEventArgs _gestureArgs = new();
     private int _dispatchDepth;
     private Element? _focused;
+    // Counts the moves of focus, to tell when what a move told moved it again.
+    private int _focusMoves;
     private bool _viewFocused;
     private bool _focusVisible;
     private bool _lastInputWasKeyboard;
@@ -119,7 +121,8 @@ public partial class Window
 
     private void Route(Element? target, in PointerEvent e)
     {
-        if (target is null || !target.IsEffectivelyEnabled) return;
+        // The target may have left the tree before its event: moving focus away on a press runs handlers.
+        if (target is null || target.Window != this || !target.IsEffectivelyEnabled) return;
         var args = _dispatchDepth == 0 ? _pointerArgs : new PointerEventArgs();
         args.Window = this;
         args.Event = e;
@@ -337,8 +340,16 @@ public partial class Window
         if (_focused is not { } element) return;
         element.SetState(InteractionStates.Focused, focused);
         element.SetState(InteractionStates.FocusVisible, focused && _focusVisible);
-        if (focused) element.OnGotFocus();
-        else element.OnLostFocus();
+        if (focused)
+        {
+            element.OnGotFocus();
+            element.RaiseGotFocus();
+        }
+        else
+        {
+            element.OnLostFocus();
+            element.RaiseLostFocus();
+        }
         SyncTextInput();
     }
 
@@ -360,26 +371,51 @@ public partial class Window
         return true;
     }
 
-    private void SetFocus(Element? element, bool visible)
+    /// <summary>Moves focus to <paramref name="element"/> (or none).</summary>
+    /// <param name="tell">
+    /// Whether to raise <see cref="Element.LostFocus"/> on the element losing focus; not when it loses it on its way
+    /// out of the tree (its virtual is still called).
+    /// </param>
+    /// <remarks>
+    /// What is told may run code that moves focus again or changes the tree. The element losing focus is told while
+    /// no element has it; if its handlers move focus, their move wins and this one ends there, so an element is only
+    /// ever told it lost focus after it was told it got it. The element getting focus is checked again afterwards, as
+    /// they may have removed, hidden or disabled it.
+    /// </remarks>
+    private void SetFocus(Element? element, bool visible, bool tell = true)
     {
-        _focusVisible = element is not null && visible;
         if (_focused == element)
         {
+            _focusVisible = element is not null && visible;
             element?.SetState(InteractionStates.FocusVisible, _viewFocused && _focusVisible);
             return;
         }
-        var old = _focused;
-        _focused = element;
-        if (old is not null)
+        var move = ++_focusMoves;
+        if (_focused is { } old)
         {
+            _focused = null;
             old.SetState(InteractionStates.Focused | InteractionStates.FocusVisible, false);
-            if (_viewFocused) old.OnLostFocus();
+            if (_viewFocused)
+            {
+                old.OnLostFocus();
+                if (tell) old.RaiseLostFocus();
+            }
+            if (_focusMoves != move) return;
+            if (element is not null && !CanFocus(element)) element = null;
         }
-        if (element is not null && _focused == element)
+        _focusVisible = element is not null && visible;
+        _focused = element;
+        if (element is not null)
         {
             element.SetState(InteractionStates.Focused, _viewFocused);
             element.SetState(InteractionStates.FocusVisible, _viewFocused && _focusVisible);
-            if (_viewFocused) element.OnGotFocus();
+            if (_viewFocused)
+            {
+                element.OnGotFocus();
+                element.RaiseGotFocus();
+                // Its handlers moved focus on, and that move finished the work.
+                if (_focusMoves != move) return;
+            }
         }
         SyncTextInput();
         NotifyAccessibilityFocus();
@@ -445,6 +481,8 @@ public partial class Window
             if (CanFocus(element))
             {
                 SetFocus(element, visible: true);
+                // Unless what focus moving away ran moved it again.
+                if (_focused != element) return _focused is not null;
                 ShowInScrollers(element);
                 return true;
             }
@@ -501,7 +539,7 @@ public partial class Window
     /// <summary><paramref name="element"/> can't keep focus any more (it stopped being focusable).</summary>
     internal void OnFocusLost(Element element)
     {
-        if (_focused is { } focused && IsWithin(focused, element)) SetFocus(null, visible: false);
+        if (_focused is { } focused && IsWithin(focused, element)) SetFocus(null, visible: false, tell: false);
     }
 
     /// <summary>
