@@ -1753,6 +1753,7 @@ public static partial class Markup
     /// <param name="style">How it draws itself: <c>Standard</c>, or <c>Plain</c> for text edited in place (no fill, border or padding).</param>
     /// <param name="font">The font; the theme's without one.</param>
     /// <param name="fontSize">The size of the text, in logical units.</param>
+    /// <param name="selectAllOnFocus">Whether the box selects all its text as it takes focus (from Tab, or the app moving focus to it), so typing replaces it; a press on the box still places the caret where it went down.</param>
     /// <param name="onTextChanged">Called with the text whenever the user changes it.</param>
     /// <param name="onSubmit">What Enter does in a box of one line.</param>
     /// <param name="onCancel">What Escape does.</param>
@@ -1805,6 +1806,7 @@ public static partial class Markup
         Prop<TextBoxStyle>? style = null,
         FontDescription? font = null,
         Prop<float>? fontSize = null,
+        bool selectAllOnFocus = false,
         Action<string>? onTextChanged = null,
         Action? onSubmit = null,
         Action? onCancel = null,
@@ -1848,7 +1850,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, wrapping, style, font, fontSize, onTextChanged, onSubmit, onCancel));
+        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, wrapping, style, font, fontSize, selectAllOnFocus, onTextChanged, onSubmit, onCancel));
         ApplyCommon(
             element,
             width,

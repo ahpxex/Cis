@@ -171,7 +171,7 @@ internal static class MarkupFunctions
             ]),
         new("TextBox", "TextBox",
             "A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.",
-            "NewTextBox(text, placeholder, multiline, password, readOnly, wrapping, style, font, fontSize, onTextChanged, onSubmit, onCancel)",
+            "NewTextBox(text, placeholder, multiline, password, readOnly, wrapping, style, font, fontSize, selectAllOnFocus, onTextChanged, onSubmit, onCancel)",
             [
                 new("Binding<string> text", "The text: a signal binds both ways; a plain string is where the box starts."),
                 new("string placeholder = \"\"", "What the box shows while empty."),
@@ -182,6 +182,7 @@ internal static class MarkupFunctions
                 new("Prop<TextBoxStyle>? style = null", "How it draws itself: <c>Standard</c>, or <c>Plain</c> for text edited in place (no fill, border or padding)."),
                 new("FontDescription? font = null", "The font; the theme's without one."),
                 new("Prop<float>? fontSize = null", "The size of the text, in logical units."),
+                new("bool selectAllOnFocus = false", "Whether the box selects all its text as it takes focus (from Tab, or the app moving focus to it), so typing replaces it; a press on the box still places the caret where it went down."),
                 new("Action<string>? onTextChanged = null", "Called with the text whenever the user changes it."),
                 new("Action? onSubmit = null", "What Enter does in a box of one line."),
                 new("Action? onCancel = null", "What Escape does."),

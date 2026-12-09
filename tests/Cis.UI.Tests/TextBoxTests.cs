@@ -50,6 +50,45 @@ public class TextBoxTests
     }
 
     [Fact]
+    public void A_box_that_selects_all_on_focus_does_so_from_Tab_and_the_app_but_a_press_places_the_caret()
+    {
+        var search = new TextBox("milk") { SelectsAllOnFocus = true };
+        var other = new TextBox("eggs");
+        var panel = new StackPanel { other, search };
+        panel.Padding = new Thickness(10);
+        using var ui = new UIHarness(panel, new Size(300, 200));
+        ui.Frames();
+        Assert.True(other.Focus());
+
+        // From Tab: all of it, so typing replaces it.
+        ui.Press(Key.Tab);
+        Assert.Same(search, ui.Window.FocusedElement);
+        Assert.Equal(new TextRange(0, 4), search.Selection);
+        Type(ui, "oat");
+        Assert.Equal("oat", search.Text);
+
+        // The window going away and back leaves the selection.
+        search.Selection = TextRange.Caret(1);
+        ui.View.SetFocus(false);
+        ui.View.SetFocus(true);
+        Assert.Equal(TextRange.Caret(1), search.Selection);
+
+        // From the app, all again; a box without it keeps its caret.
+        Assert.True(other.Focus());
+        Assert.Equal(TextRange.Caret(4), other.Selection);
+        Assert.True(search.Focus());
+        Assert.Equal(new TextRange(0, 3), search.Selection);
+
+        // A press on it places the caret where it went down.
+        Assert.True(other.Focus());
+        var bounds = search.BoundsInWindow;
+        ui.Click(bounds.X + 1, bounds.Center.Y);
+        Assert.Same(search, ui.Window.FocusedElement);
+        Assert.True(search.Selection.IsEmpty);
+        ui.Frames();
+    }
+
+    [Fact]
     public void Keys_move_select_and_delete_by_graphemes_words_and_lines()
     {
         var (ui, box) = Open(new TextBox("hello brave world"));

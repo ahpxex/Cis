@@ -214,12 +214,19 @@ public static partial class Markup
         Prop<TextBoxStyle>? style,
         FontDescription? font,
         Prop<float>? fontSize,
+        bool selectAllOnFocus,
         Action<string>? onTextChanged,
         Action? onSubmit,
         Action? onCancel)
     {
         // What the text may be depends on these: set them first.
-        var box = new TextBox { IsMultiline = multiline, IsPassword = password, Placeholder = placeholder };
+        var box = new TextBox
+        {
+            IsMultiline = multiline,
+            IsPassword = password,
+            Placeholder = placeholder,
+            SelectsAllOnFocus = selectAllOnFocus,
+        };
         if (font is not null) box.Font = font;
         fontSize?.Apply(box, static (b, v) => b.FontSize = v);
         readOnly?.Apply(box, static (b, v) => b.IsReadOnly = v);

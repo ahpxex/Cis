@@ -521,6 +521,19 @@ public partial class TextBox : Element
 
     // ---- Focus and the caret's blink -----------------------------------------------------------------------------
 
+    /// <summary>
+    /// Whether the box selects all its text as it takes focus, from Tab or the app moving focus to it, so typing
+    /// replaces it: for a search field, or a name edited in place. A press on the box places the caret afterwards,
+    /// where it went down; the window coming back leaves the selection as it was.
+    /// </summary>
+    public bool SelectsAllOnFocus { get; set; }
+
+    internal override void OnFocusAssigned()
+    {
+        base.OnFocusAssigned();
+        if (SelectsAllOnFocus) SelectAll();
+    }
+
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
