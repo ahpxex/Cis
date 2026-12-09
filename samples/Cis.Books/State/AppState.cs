@@ -61,4 +61,10 @@ public sealed class AppState
 
     /// <summary>Closes the library once the work given it is done (see <see cref="Closed"/>).</summary>
     public void Close() => Closed ??= Library.Peek()?.Close() ?? Task.CompletedTask;
+
+    /// <summary>
+    /// Finishes the library's work and closes it, needing no UI thread: for after the app's loop has ended, so the
+    /// writes still queued (the last reading position) are made before the process exits.
+    /// </summary>
+    public Task Finish() => Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask;
 }

@@ -6,48 +6,47 @@ namespace Cis.Books.Library;
 internal static class OffThread
 {
     /// <summary>
-    /// Runs <paramref name="work"/> on a pool thread, then <paramref name="apply"/> with its result on the UI thread, in
-    /// a callback posted to <paramref name="dispatcher"/>. The task returned completes inside that callback (with what
-    /// <paramref name="apply"/> gives, or with the failure of either), so it is always the UI thread that sees it
-    /// complete: code awaiting it there carries on right away, and a test pumping the dispatcher sees it done as soon
-    /// as the callback has run. Once the dispatcher has shut down (the app ended), the task never completes.
+    /// Once <paramref name="work"/> (already started, off the UI thread) is done, runs <paramref name="apply"/> with its
+    /// result on the UI thread, in a callback posted to <paramref name="dispatcher"/>. The task returned completes inside
+    /// that callback (with what <paramref name="apply"/> gives, or with the failure of either), so it is always the UI
+    /// thread that sees it complete: code awaiting it there carries on right away, and a test pumping the dispatcher sees
+    /// it done as soon as the callback has run. Once the dispatcher has shut down (the app ended), the task never
+    /// completes, though the work itself does.
     /// </summary>
-    public static Task<T> Run<TResult, T>(Dispatcher dispatcher, Func<Task<TResult>> work, Func<TResult, T> apply)
+    public static Task<T> Complete<TResult, T>(Dispatcher dispatcher, Task<TResult> work, Func<TResult, T> apply)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(apply);
         // Continuations of the task run where it completes: in the posted callback, on the UI thread.
         var done = new TaskCompletionSource<T>();
-        _ = Start();
-        return done.Task;
-
-        async Task Start()
+        _ = work.ContinueWith(finished => dispatcher.Post(() =>
         {
-            TResult result;
             try
             {
-                result = await Task.Run(work).ConfigureAwait(false);
+                done.SetResult(apply(finished.GetAwaiter().GetResult()));
             }
             catch (Exception ex)
             {
-                dispatcher.Post(() => done.SetException(ex));
-                return;
+                done.SetException(ex);
             }
-            dispatcher.Post(() =>
-            {
-                try
-                {
-                    done.SetResult(apply(result));
-                }
-                catch (Exception ex)
-                {
-                    done.SetException(ex);
-                }
-            });
-        }
+        }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return done.Task;
     }
 
-    /// <summary>Runs <paramref name="work"/> on a pool thread; the task completes on the UI thread, as for the other overload.</summary>
-    public static Task<TResult> Run<TResult>(Dispatcher dispatcher, Func<Task<TResult>> work) => Run(dispatcher, work, static result => result);
+    /// <summary>As the other overload, with the work's result as it is.</summary>
+    public static Task<TResult> Complete<TResult>(Dispatcher dispatcher, Task<TResult> work) => Complete(dispatcher, work, static result => result);
+
+    /// <summary>As the other overloads, for work without a result.</summary>
+    public static Task Complete(Dispatcher dispatcher, Task work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return Complete(dispatcher, Done(work));
+
+        static async Task<bool> Done(Task work)
+        {
+            await work.ConfigureAwait(false);
+            return true;
+        }
+    }
 }

@@ -125,6 +125,49 @@ public sealed class BookLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Positions_saved_one_after_another_are_stored_in_that_order()
+    {
+        var library = OpenLibrary();
+        var book = Wait(library.Import(MakeBook("Emma", "Jane Austen")));
+        var saves = new List<Task>();
+        for (var i = 1; i <= 200; i++) saves.Add(library.SavePosition(book, new ReadingPosition(i / 10, i), i / 200.0));
+        Wait(Task.WhenAll(saves));
+        Wait(library.Close());
+
+        var again = OpenLibrary();
+        Assert.Equal(new ReadingPosition(20, 200), again.Books.Peek()[0].Position.Peek());
+        Assert.Equal(1.0, again.Books.Peek()[0].Progress.Peek());
+        Wait(again.Close());
+    }
+
+    [Fact]
+    public void Closing_after_the_app_ended_writes_what_was_queued_without_the_ui_thread()
+    {
+        var library = OpenLibrary();
+        var book = Wait(library.Import(MakeBook("Emma", "Jane Austen")));
+        // Asked for, then the loop ends: nothing pumps the dispatcher again.
+        _ = library.SavePosition(book, new ReadingPosition(3, 1234), 0.25);
+        _ = library.AddBookmark(book, new ReadingPosition(3, 1000), "It is a truth");
+        var imported = library.Import(MakeBook("Persuasion", "Jane Austen"));
+        // Waited for as the program does after its loop ends: on this thread, without pumping the dispatcher.
+        var closing = library.DisposeAsync().AsTask();
+        Assert.True(SpinWait.SpinUntil(() => closing.IsCompleted, TimeSpan.FromSeconds(30)), "Closing never finished.");
+        Assert.True(closing.IsCompletedSuccessfully);
+        Assert.False(imported.IsCompleted); // Its result is applied on the UI thread, which no longer runs.
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            _ = library.SavePosition(book, new ReadingPosition(4, 0), 0.5);
+        });
+
+        var again = OpenLibrary();
+        var books = again.Books.Peek();
+        Assert.Equal(["Persuasion", "Emma"], books.Select(b => b.Title));
+        Assert.Equal(new ReadingPosition(3, 1234), books[1].Position.Peek());
+        Assert.Equal("It is a truth", Assert.Single(Wait(again.Bookmarks(books[1]))).Excerpt);
+        Wait(again.Close());
+    }
+
+    [Fact]
     public void Positions_order_by_part_then_offset()
     {
         Assert.True(new ReadingPosition(1, 900) < new ReadingPosition(2, 0));

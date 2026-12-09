@@ -21,6 +21,11 @@ namespace Cis.Books.Library;
 /// thread.
 /// </para>
 /// <para>
+/// Changes to the database are queued in the order they are asked for (a position saved after another is the one
+/// stored). Closing waits for everything started before it, and needs no UI thread to: once the app's loop has ended,
+/// <see cref="DisposeAsync"/> can be waited on to finish the writes still queued.
+/// </para>
+/// <para>
 /// A file added twice (the same bytes) is one book: adding it again gives the book already there.
 /// </para>
 /// </remarks>
@@ -34,6 +39,10 @@ public sealed class BookLibrary : IAsyncDisposable
     private readonly DatabaseWorker _db;
     private readonly Dispatcher _dispatcher;
     private readonly TimeProvider _time;
+    private readonly Lock _pendingLock = new();
+    // Work on pool threads not yet done, which closing waits for; the database's own queue it waits for itself.
+    private readonly HashSet<Task> _pending = new();
+    private Task? _closing;
 
     private BookLibrary(string folder, DatabaseWorker db, Dispatcher dispatcher, TimeProvider time, ImmutableArray<Book> books)
     {
@@ -54,7 +63,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(dispatcher);
-        return OffThread.Run(dispatcher, async () =>
+        return OffThread.Complete(dispatcher, Task.Run(async () =>
         {
             Directory.CreateDirectory(Path.Combine(folder, BooksFolder));
             var worker = new DatabaseWorker(SqliteConnection.Open(Path.Combine(folder, "Library.sqlite")));
@@ -72,7 +81,7 @@ public sealed class BookLibrary : IAsyncDisposable
                 await worker.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-        }, opened => new BookLibrary(folder, opened.Worker, dispatcher, time ?? dispatcher.Time,
+        }), opened => new BookLibrary(folder, opened.Worker, dispatcher, time ?? dispatcher.Time,
             [.. opened.Rows.Select(row => new Book(row.Id, row.Record))]));
     }
 
@@ -97,8 +106,9 @@ public sealed class BookLibrary : IAsyncDisposable
     public Task<Book> Import(string path, BookOrigin? origin = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        ThrowIfClosing();
         var added = _time.GetUtcNow();
-        return OffThread.Run(_dispatcher, async () =>
+        return OffThread.Complete(_dispatcher, Track(Task.Run(async () =>
         {
             var prepared = Prepare(path, origin, added);
             if (await _db.Run(connection => FindByHash(connection, prepared.Record.FileHash)).ConfigureAwait(false) is { } existing)
@@ -108,7 +118,7 @@ public sealed class BookLibrary : IAsyncDisposable
             CopyIn(path, Path.Combine(Folder, prepared.Record.FileName));
             var (id, isNew) = await _db.Run(connection => Insert(connection, prepared)).ConfigureAwait(false);
             return (Id: id, New: isNew ? prepared : null);
-        }, result =>
+        })), result =>
         {
             // Applied in the order the database stored them, so a book found already there was added before.
             if (result.New is null) return Find(result.Id);
@@ -122,13 +132,15 @@ public sealed class BookLibrary : IAsyncDisposable
     public Task Delete(Book book)
     {
         ArgumentNullException.ThrowIfNull(book);
+        ThrowIfClosing();
         var file = PathOf(book);
-        return OffThread.Run(_dispatcher, async () =>
+        var deleted = _db.Run(connection => connection.Execute("DELETE FROM books WHERE id = ?", book.Id));
+        return OffThread.Complete(_dispatcher, Track(Task.Run(async () =>
         {
-            await _db.Run(connection => connection.Execute("DELETE FROM books WHERE id = ?", book.Id)).ConfigureAwait(false);
+            await deleted.ConfigureAwait(false);
             File.Delete(file);
             return true;
-        }, _ => Books.Value = Books.Peek().Remove(book));
+        })), _ => Books.Value = Books.Peek().Remove(book));
     }
 
     /// <summary>
@@ -138,13 +150,14 @@ public sealed class BookLibrary : IAsyncDisposable
     public Task SavePosition(Book book, ReadingPosition position, double progress)
     {
         ArgumentNullException.ThrowIfNull(book);
+        ThrowIfClosing();
         progress = Math.Clamp(double.IsFinite(progress) ? progress : 0, 0, 1);
         Batch(() =>
         {
             book.Position.Value = position;
             book.Progress.Value = progress;
         });
-        return OffThread.Run(_dispatcher, () => _db.Run(connection => connection.Execute(
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute(
             "UPDATE books SET position_part = ?, position_offset = ?, progress = ? WHERE id = ?",
             position.Part, position.Offset, progress, book.Id)));
     }
@@ -153,9 +166,10 @@ public sealed class BookLibrary : IAsyncDisposable
     public Task MarkOpened(Book book)
     {
         ArgumentNullException.ThrowIfNull(book);
+        ThrowIfClosing();
         var now = _time.GetUtcNow();
         book.Opened.Value = now;
-        return OffThread.Run(_dispatcher, () => _db.Run(connection =>
+        return OffThread.Complete(_dispatcher, _db.Run(connection =>
             connection.Execute("UPDATE books SET opened_at = ? WHERE id = ?", now.ToUnixTimeMilliseconds(), book.Id)));
     }
 
@@ -163,7 +177,8 @@ public sealed class BookLibrary : IAsyncDisposable
     public Task<byte[]?> Cover(Book book)
     {
         ArgumentNullException.ThrowIfNull(book);
-        return OffThread.Run(_dispatcher, () => _db.Run(connection =>
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection =>
             connection.QueryFirst("SELECT data FROM covers WHERE book_id = ?", row => row.GetBlob(0), book.Id)));
     }
 
@@ -172,8 +187,9 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(book);
         ArgumentNullException.ThrowIfNull(excerpt);
+        ThrowIfClosing();
         var created = _time.GetUtcNow();
-        return OffThread.Run(_dispatcher, () => _db.Run(connection =>
+        return OffThread.Complete(_dispatcher, _db.Run(connection =>
         {
             connection.Execute("INSERT INTO bookmarks (book_id, part, part_offset, excerpt, created_at) VALUES (?, ?, ?, ?, ?)",
                 book.Id, position.Part, position.Offset, excerpt, created.ToUnixTimeMilliseconds());
@@ -185,7 +201,8 @@ public sealed class BookLibrary : IAsyncDisposable
     public Task<ImmutableArray<Bookmark>> Bookmarks(Book book)
     {
         ArgumentNullException.ThrowIfNull(book);
-        return OffThread.Run(_dispatcher, () => _db.Run(connection => connection.Query(
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Query(
             "SELECT id, part, part_offset, excerpt, created_at FROM bookmarks WHERE book_id = ? ORDER BY part, part_offset",
             row => new Bookmark(row.GetInt64(0), new ReadingPosition(row.GetInt32(1), row.GetInt32(2)), row.GetString(3),
                 DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(4))),
@@ -195,17 +212,51 @@ public sealed class BookLibrary : IAsyncDisposable
     public Task RemoveBookmark(Bookmark bookmark)
     {
         ArgumentNullException.ThrowIfNull(bookmark);
-        return OffThread.Run(_dispatcher, () => _db.Run(connection => connection.Execute("DELETE FROM bookmarks WHERE id = ?", bookmark.Id)));
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("DELETE FROM bookmarks WHERE id = ?", bookmark.Id)));
     }
 
-    /// <summary>Waits for the work given so far, then closes the database; on the UI thread, as the other tasks.</summary>
-    public Task Close() => OffThread.Run(_dispatcher, async () =>
-    {
-        await _db.DisposeAsync().ConfigureAwait(false);
-        return true;
-    });
+    /// <summary>
+    /// Waits for the work started so far, then closes the database; completes on the UI thread, as the other tasks.
+    /// Work asked for after this throws <see cref="ObjectDisposedException"/>.
+    /// </summary>
+    public Task Close() => OffThread.Complete(_dispatcher, Closing());
 
-    public ValueTask DisposeAsync() => _db.DisposeAsync();
+    /// <summary>
+    /// Closes the library as <see cref="Close"/> does, but completes wherever the closing ends, needing no UI thread:
+    /// for after the app's loop has ended, when what is still queued must be written before the process exits.
+    /// </summary>
+    public ValueTask DisposeAsync() => new(Closing());
+
+    private Task Closing() => _closing ??= CloseNow(this);
+
+    private static async Task CloseNow(BookLibrary library)
+    {
+        Task[] pending;
+        lock (library._pendingLock) pending = [.. library._pending];
+        try
+        {
+            await Task.WhenAll(pending).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Each piece of work's own caller hears of its failure; closing goes ahead regardless.
+        }
+        await library._db.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private void ThrowIfClosing() => ObjectDisposedException.ThrowIf(_closing is not null, this);
+
+    /// <summary>Keeps <paramref name="work"/> among the pending, until it is done, for closing to wait for.</summary>
+    private Task<T> Track<T>(Task<T> work)
+    {
+        lock (_pendingLock) _pending.Add(work);
+        _ = work.ContinueWith(done =>
+        {
+            lock (_pendingLock) _pending.Remove(done);
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return work;
+    }
 
     private Book Find(long id) => Books.Peek().First(book => book.Id == id);
 

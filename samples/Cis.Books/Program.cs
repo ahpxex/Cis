@@ -10,4 +10,7 @@ for (var i = 0; i < args.Length; i++)
     if (args[i] == "--library" && i + 1 < args.Length) folder = args[++i];
     else imports.Add(Path.GetFullPath(args[i]));
 }
-DesktopApp.Run(new BooksApp(folder, imports));
+var app = new BooksApp(folder, imports);
+DesktopApp.Run(app);
+// The window closed and the loop ended; what the library still has queued is written before the process exits.
+app.State?.Finish().GetAwaiter().GetResult();
