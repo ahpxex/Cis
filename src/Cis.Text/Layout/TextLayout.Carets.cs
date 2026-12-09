@@ -115,6 +115,37 @@ public sealed partial class TextLayout
     }
 
     /// <summary>
+    /// The offset of the grapheme drawn under <paramref name="point"/>, in the layout's coordinates; -1 where no text is
+    /// (above or below the lines, past a line's ends, in the space a first-line indent leaves). Unlike <see cref="HitTest"/>,
+    /// which finds the nearest caret position, this is what was pointed at: a link is followed only when its text is.
+    /// </summary>
+    public int GetCharacterAt(Point point)
+    {
+        Update();
+        for (var l = 0; l < _lineCount; l++)
+        {
+            var line = _lines[l];
+            if (point.Y < line.Top) return -1;
+            if (point.Y >= line.Top + line.Height) continue;
+            for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++)
+            {
+                var run = _runs[r];
+                if (point.X < run.X || point.X >= run.X + run.Width) continue;
+                for (var g = run.Start; g < run.End;)
+                {
+                    var next = Math.Min(NextGrapheme(g), run.End);
+                    var a = EdgeX(r, g);
+                    var b = EdgeX(r, next);
+                    if (point.X >= Math.Min(a, b) && point.X < Math.Max(a, b)) return g;
+                    g = next;
+                }
+            }
+            return -1;
+        }
+        return -1;
+    }
+
+    /// <summary>
     /// Adds to <paramref name="bounds"/> the rectangles that cover the text from <paramref name="start"/> to <paramref name="end"/>, in the layout's
     /// coordinates: one per run of each line it touches (text that changes direction within a line is selected in
     /// pieces). A line whose separator is selected gets a third of its height past its end, so selecting an empty line

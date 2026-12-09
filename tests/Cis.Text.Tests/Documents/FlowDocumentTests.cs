@@ -313,6 +313,40 @@ public sealed class FlowDocumentTests
     }
 
     [Fact]
+    public void The_character_at_the_middle_of_each_characters_bounds_is_it_and_space_with_no_text_is_none()
+    {
+        var document = Sample();
+        var layout = Layout(document, width: 260, pageHeight: 160);
+        var text = document.Text;
+        var bounds = new List<Rect>();
+        var checkedAny = false;
+        for (var offset = 0; offset < text.Length; offset++)
+        {
+            // Characters drawn alone: not line feeds or tabs (which end a block, a row or a cell), nor the second half of a pair.
+            if (text[offset] is '\n' or '\t' or ' ' or '\u2028' || char.IsLowSurrogate(text[offset])) continue;
+            bounds.Clear();
+            layout.GetSelectionBounds(offset, offset + (char.IsHighSurrogate(text[offset]) ? 2 : 1), bounds);
+            if (bounds.Count != 1 || bounds[0].Width < 1) continue;
+            var middle = new Point(bounds[0].X + (bounds[0].Width / 2), bounds[0].Y + (bounds[0].Height / 2));
+            Assert.Equal(offset, layout.GetCharacterAt(middle));
+            var page = layout.Pages[layout.PageOf(offset)];
+            var onPage = new List<Rect>();
+            layout.GetSelectionBounds(page, offset, offset + 1, onPage);
+            Assert.Equal(offset, layout.GetCharacterAt(page, new Point(onPage[0].X + (onPage[0].Width / 2), onPage[0].Y + (onPage[0].Height / 2))));
+            checkedAny = true;
+        }
+        Assert.True(checkedAny);
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(-1, 5)));
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(261, 5)));
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(5, layout.Height + 1)));
+        Assert.Equal(-1, layout.GetCharacterAt(layout.Pages[0], new Point(5, layout.PageHeight + 1)));
+        // A rule is no text.
+        var rule = document.BlockStart(document.Blocks.IndexOf(document.Blocks.First(block => block is RuleBlock)));
+        var ruleBounds = layout.GetCaretBounds(rule);
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(130, ruleBounds.Y + (ruleBounds.Height / 2))));
+    }
+
+    [Fact]
     public void Positions_in_the_flow_and_on_pages_agree_and_a_hit_on_a_caret_finds_its_offset()
     {
         var document = Sample();

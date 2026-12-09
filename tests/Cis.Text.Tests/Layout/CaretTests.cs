@@ -166,6 +166,34 @@ public class CaretTests
     }
 
     [Fact]
+    public void The_character_at_a_point_is_the_grapheme_drawn_there_and_none_off_the_text()
+    {
+        var layout = Layout("abc אבג def office", 120);
+        Assert.True(layout.Lines.Length > 1);
+        var line = layout.Lines[0];
+        var y = line.Top + (line.Height / 2);
+        // Both halves of a grapheme are it (a caret would go to the nearer edge instead).
+        var mid = (X(layout, 1) + X(layout, 2)) / 2;
+        Assert.Equal(1, layout.GetCharacterAt(new Point(mid - 0.5f, y)));
+        Assert.Equal(1, layout.GetCharacterAt(new Point(X(layout, 2) - 0.1f, y)));
+        Assert.Equal(2, layout.GetCharacterAt(new Point(X(layout, 2) + 0.1f, y)));
+        // In right-to-left text, alef is at the run's right end and gimel at its left.
+        var hebrew = layout.Runs[1];
+        Assert.Equal(4, layout.GetCharacterAt(new Point(hebrew.X + hebrew.Width - 0.5f, y)));
+        Assert.Equal(6, layout.GetCharacterAt(new Point(hebrew.X + 0.5f, y)));
+        // Above and below the text, before a line's start and past its end are nothing.
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(1, -1)));
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(1, layout.Height + 1)));
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(-1, y)));
+        var last = layout.Lines[^1];
+        Assert.Equal(-1, layout.GetCharacterAt(new Point(last.Left + last.Width + 1, last.Top + 1)));
+        // A grapheme of a ligature is its share of it.
+        var office = layout.Text.IndexOf("office", StringComparison.Ordinal);
+        var fi = layout.GetCaretBounds(new TextPosition(office + 2));
+        Assert.Equal(office + 2, layout.GetCharacterAt(new Point(fi.X + 0.5f, fi.Y + 1)));
+    }
+
+    [Fact]
     public void In_right_to_left_paragraphs_moving_right_goes_back_through_the_text_and_up_a_line()
     {
         var layout = Layout("אבג דהו", 30, ParagraphDirection.RightToLeft);

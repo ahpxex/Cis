@@ -368,6 +368,36 @@ public sealed class FlowDocumentLayout
         return HitTest(new Point(point.X, flowY));
     }
 
+    /// <summary>
+    /// The offset of what is drawn under <paramref name="point"/> in the flow (a character, an image); -1 where nothing
+    /// is (a margin, the space between blocks or past a line's end, a rule). Unlike <see cref="HitTest(Point)"/>, which
+    /// finds the nearest place for a caret, this is what was pointed at: a link is followed only where its text is.
+    /// </summary>
+    public int GetCharacterAt(Point point)
+    {
+        Arrange();
+        var b = FirstBlockBelow(point.Y);
+        if (b == _boxes.Length) return -1;
+        var box = _boxes[b];
+        if (point.Y < box.Top || point.X < box.Left || point.X >= box.Left + box.ContentWidth) return -1;
+        var local = box.CharacterAt(new Point(point.X - box.Left, point.Y - box.Top));
+        return local < 0 ? -1 : Document.BlockStart(b) + local;
+    }
+
+    /// <summary>What is drawn under <paramref name="point"/> on <paramref name="page"/>, from its top left, as <see cref="GetCharacterAt(Point)"/>.</summary>
+    public int GetCharacterAt(FlowPage page, Point point)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        foreach (var slice in page.Slices)
+        {
+            if (point.Y >= slice.PageTop && point.Y < slice.PageTop + (slice.FlowBottom - slice.FlowTop))
+            {
+                return GetCharacterAt(new Point(point.X, point.Y - slice.PageTop + slice.FlowTop));
+            }
+        }
+        return -1;
+    }
+
     /// <summary>The caret at <paramref name="offset"/>, in the flow.</summary>
     public Rect GetCaretBounds(int offset)
     {
@@ -608,6 +638,9 @@ public sealed class FlowDocumentLayout
         /// <summary>The offset in the block's text nearest <paramref name="point"/>, from the box's top left.</summary>
         public abstract int HitTest(Point point);
 
+        /// <summary>The offset in the block's text of what is drawn under <paramref name="point"/>, from the box's top left; -1 for nothing.</summary>
+        public abstract int CharacterAt(Point point);
+
         public abstract Rect Caret(int offset);
 
         public abstract void Selection(int start, int end, List<Rect> bounds);
@@ -715,6 +748,8 @@ public sealed class FlowDocumentLayout
 
         public override int HitTest(Point point) => _layout.HitTest(point).Offset;
 
+        public override int CharacterAt(Point point) => _layout.GetCharacterAt(point);
+
         public override Rect Caret(int offset) => _layout.GetCaretBounds(new TextPosition(Math.Min(offset, _block.Text.Length)));
 
         public override void Selection(int start, int end, List<Rect> bounds) =>
@@ -748,6 +783,8 @@ public sealed class FlowDocumentLayout
 
         public override int HitTest(Point point) => point.X < _bounds.X + (_bounds.Width / 2) ? 0 : 1;
 
+        public override int CharacterAt(Point point) => _bounds.Contains(point) ? 0 : -1;
+
         public override Rect Caret(int offset) => new(offset == 0 ? _bounds.X : _bounds.Right, 0, 0, Height);
 
         public override void Selection(int start, int end, List<Rect> bounds)
@@ -777,6 +814,8 @@ public sealed class FlowDocumentLayout
         }
 
         public override int HitTest(Point point) => 0;
+
+        public override int CharacterAt(Point point) => -1;
 
         public override Rect Caret(int offset) => new(0, 0, 0, Height);
 
@@ -898,6 +937,23 @@ public sealed class FlowDocumentLayout
             while (c < _cells[r].Length - 1 && point.X >= ColumnLeft(c + 1)) c++;
             var cell = _cells[r][c];
             return _table.CellStart(r, c) + cell.HitTest(new Point(point.X - ColumnLeft(c) - _padX, point.Y - _rowTops[r] - _padY)).Offset;
+        }
+
+        public override int CharacterAt(Point point)
+        {
+            for (var r = 0; r < _cells.Length; r++)
+            {
+                if (point.Y < _rowTops[r] || point.Y >= _rowTops[r + 1]) continue;
+                for (var c = 0; c < _cells[r].Length; c++)
+                {
+                    var left = ColumnLeft(c);
+                    if (point.X < left || point.X >= left + _columns[c]) continue;
+                    var local = _cells[r][c].GetCharacterAt(new Point(point.X - left - _padX, point.Y - _rowTops[r] - _padY));
+                    return local < 0 ? -1 : _table.CellStart(r, c) + local;
+                }
+                return -1;
+            }
+            return -1;
         }
 
         /// <summary>The cell the offset is in, and the offset in it.</summary>
