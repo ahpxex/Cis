@@ -104,6 +104,19 @@ public class EpubBookTests
     }
 
     [Fact]
+    public void The_start_of_a_file_is_read_without_the_rest()
+    {
+        var builder = new EpubBuilder();
+        builder.Extra["OEBPS/big.bin"] = [.. Enumerable.Range(0, 3 << 20).Select(i => (byte)i)];
+        builder.Extra["OEBPS/small.bin"] = [1, 2, 3];
+        using var book = Open(builder.Build());
+        Assert.Equal(Enumerable.Range(0, 1000).Select(i => (byte)i), book.ReadStart("OEBPS/big.bin", 1000));
+        Assert.Equal([1, 2, 3], book.ReadStart("OEBPS/small.bin", 1 << 20));
+        Assert.Empty(book.ReadStart("OEBPS/small.bin", 0));
+        Assert.Throws<InvalidBookException>(() => book.ReadStart("OEBPS/missing.bin", 10));
+    }
+
+    [Fact]
     public void A_file_larger_than_its_limit_is_refused_even_when_the_archive_says_it_is_small()
     {
         var builder = new EpubBuilder();

@@ -210,6 +210,30 @@ public sealed class EpubBook : IDisposable
     }
 
     /// <summary>
+    /// The first <paramref name="count"/> bytes of the file at <paramref name="path"/> (all of it, if the archive says
+    /// it is shorter): for what a header says, without reading the rest.
+    /// </summary>
+    public byte[] ReadStart(string path, int count)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (!_entries.TryGetValue(path, out var entry)) throw new InvalidBookException($"The book has no file '{path}'.");
+        try
+        {
+            using var stream = entry.Open();
+            var buffer = new byte[(int)Math.Clamp(entry.Length, 0, count)];
+            var total = 0;
+            int read;
+            while (total < buffer.Length && (read = stream.Read(buffer, total, buffer.Length - total)) > 0) total += read;
+            return total == buffer.Length ? buffer : buffer[..total];
+        }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            throw Wrap(ex, $"Couldn't read '{path}' from the book");
+        }
+    }
+
+    /// <summary>
     /// The XML document at <paramref name="path"/>, read without its document type (see <see cref="BookXml"/>) and no
     /// deeper than <see cref="MaxXmlDepth"/>.
     /// </summary>
