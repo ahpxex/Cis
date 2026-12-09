@@ -117,6 +117,54 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     }
 
     /// <summary>
+    /// Resizing the window as a drag does, a little each frame: each frame lays the whole part out again for the new
+    /// width (the UI thread re-breaks its lines; its shaping is kept) within a 120 Hz frame, and the reader stays at the
+    /// same place in the text.
+    /// </summary>
+    /// <remarks>
+    /// The part is some 100 pages at the widest. On an M5 Pro each frame of the drag takes the UI thread 0.8 to 0.9 ms,
+    /// so the budget of a whole frame leaves room for machines several times slower.
+    /// </remarks>
+    [Fact]
+    public void Resizing_lays_a_long_part_out_again_within_a_frame_and_keeps_the_place()
+    {
+        SkipUnlessOptimized();
+        using var ui = Open(MakeBook(parts: 1, paragraphs: 300));
+        var session = ui.State.Reading.Peek()!;
+        ui.View.Resize(new Size(790, 700));
+        ui.Frames();
+        for (var i = 0; i < 40; i++) Turn(ui, Key.ArrowRight);
+        var place = session.Offset.Peek();
+
+        var started = 0L;
+        var times = new List<double>();
+        ui.View.FrameProduced += (_, _) => times.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        // Below the column's widest (the app's 680 points), so every step lays the text out at a new width.
+        void Drag()
+        {
+            for (var width = 780; width >= 480; width -= 10) Frame(width);
+            for (var width = 490; width <= 790; width += 10) Frame(width);
+        }
+        void Frame(int width)
+        {
+            started = Stopwatch.GetTimestamp();
+            ui.View.Resize(new Size(width, 700));
+            ui.Platform.RenderFrames();
+            ui.Platform.AdvanceTime(ui.Platform.Options.RefreshInterval);
+        }
+
+        for (var i = 0; i < 2; i++) Drag();
+        times.Clear();
+        Drag();
+        ui.Frames();
+        times.Sort();
+        output.WriteLine($"{times.Count} frames of the drag: the UI thread's part median {times[times.Count / 2]:F2} ms, slowest {times[^1]:F2} ms");
+        Assert.True(times.Count >= 58, "Each step of the drag made a frame.");
+        Assert.True(times[^1] < 8.3, $"The slowest frame of the drag took the UI thread {times[^1]:F2} ms, more than a 120 Hz frame.");
+        Assert.Equal(place, session.Offset.Peek());
+    }
+
+    /// <summary>
     /// Reading on past the end of a long part: the next part was made ready while the reader read this one, so it
     /// shows at once, and the part after it is made ready in the time it takes to read a page.
     /// </summary>
