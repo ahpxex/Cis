@@ -54,6 +54,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp,
         Action? onPointerEnter,
         Action? onPointerLeave,
+        Action<KeyEventArgs>? onKeyDown,
+        Action<KeyEventArgs>? onKeyUp,
         Action? onGotFocus,
         Action? onLostFocus,
         Prop<string>? accessibilityLabel,
@@ -91,6 +93,8 @@ public static partial class Markup
         if (onPointerUp is not null) element.PointerUp += onPointerUp;
         if (onPointerEnter is not null) element.PointerEnter += onPointerEnter;
         if (onPointerLeave is not null) element.PointerLeave += onPointerLeave;
+        if (onKeyDown is not null) element.KeyDown += onKeyDown;
+        if (onKeyUp is not null) element.KeyUp += onKeyUp;
         if (onGotFocus is not null) element.GotFocus += onGotFocus;
         if (onLostFocus is not null) element.LostFocus += onLostFocus;
         accessibilityLabel?.Apply(element, static (e, v) => e.AccessibilityLabel = v);

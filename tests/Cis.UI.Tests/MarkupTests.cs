@@ -504,6 +504,47 @@ public class MarkupTests
         Assert.False(delete.IsVisible);
     }
 
+    /// <summary>
+    /// A list that moves its selection with the arrow keys: keys bubble up from what has focus (or the window's content
+    /// with nothing focused), and reach a handler around a text box before the box makes them edits.
+    /// </summary>
+    [Fact]
+    public void Key_handlers_see_keys_bubbling_from_focus_before_a_text_box_uses_them()
+    {
+        var selected = new Signal<int>(0);
+        var typed = new Signal<string>("");
+        var ups = 0;
+        using var ui = Open(() => StackPanel(
+            onKeyDown: e =>
+            {
+                if (e.Key == Key.ArrowDown) selected.Value++;
+                else if (e.Key == Key.ArrowUp) selected.Value--;
+                else return;
+                e.Handled = true;
+            },
+            onKeyUp: e => ups++,
+            content: () =>
+            {
+                Label(() => $"Item {selected.Value}");
+                TextBox(typed, height: 30);
+            }));
+        ui.Frames();
+
+        // Nothing focused: keys go to the content.
+        Assert.True(ui.Press(Key.ArrowDown));
+        Assert.True(ui.Press(Key.ArrowDown));
+        Assert.Equal((2, 2), (selected.Value, ups));
+        Assert.False(ui.Press(Key.Space));
+
+        // Inside a text box, the handler sees Up first and takes it; keys it leaves are the box's.
+        ui.Click(10, 35);
+        ui.View.SendText("ab");
+        Assert.True(ui.Press(Key.ArrowUp));
+        Assert.Equal(1, selected.Value);
+        Assert.True(ui.Press(Key.Backspace));
+        Assert.Equal("a", typed.Value);
+    }
+
     [Fact]
     public void A_buttons_accent_can_follow_state()
     {

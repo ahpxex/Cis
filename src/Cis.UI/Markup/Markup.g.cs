@@ -42,6 +42,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -80,6 +82,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -120,6 +124,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -164,6 +170,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -204,6 +212,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -244,6 +254,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -290,6 +302,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -332,6 +346,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -372,6 +388,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -416,6 +434,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -456,6 +476,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -496,6 +518,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -540,6 +564,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -580,6 +606,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -620,6 +648,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -661,6 +691,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -699,6 +731,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -739,6 +773,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -781,6 +817,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -820,6 +858,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -860,6 +900,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -907,6 +949,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -950,6 +994,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -990,6 +1036,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -1036,6 +1084,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1079,6 +1129,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -1119,6 +1171,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -1162,6 +1216,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1202,6 +1258,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -1242,6 +1300,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -1285,6 +1345,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1325,6 +1387,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -1365,6 +1429,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -1408,6 +1474,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1448,6 +1516,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -1488,6 +1558,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -1532,6 +1604,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1572,6 +1646,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -1612,6 +1688,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
@@ -1662,6 +1740,8 @@ public static partial class Markup
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
     /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1709,6 +1789,8 @@ public static partial class Markup
         Action<PointerEventArgs>? onPointerUp = null,
         Action? onPointerEnter = null,
         Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
@@ -1749,6 +1831,8 @@ public static partial class Markup
             onPointerUp,
             onPointerEnter,
             onPointerLeave,
+            onKeyDown,
+            onKeyUp,
             onGotFocus,
             onLostFocus,
             accessibilityLabel,
