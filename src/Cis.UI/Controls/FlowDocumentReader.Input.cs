@@ -397,11 +397,9 @@ public sealed partial class FlowDocumentReader
         if (_mode == ReadingMode.Paged)
         {
             var first = layout.PageOf(start);
-            if (start == end)
-            {
-                var caret = layout.GetCaretBounds(layout.Pages[first], start) ?? new Rect(0, 0, 0, layout.Settings.Size);
-                return caret.Offset(PageOrigin(first)).Offset(window.Position);
-            }
+            // Where nothing of the range is drawn (it is empty, or only a paragraph's end): the caret, on its page.
+            var caret = (layout.GetCaretBounds(layout.Pages[first], start) ?? new Rect(0, 0, 0, layout.Settings.Size)).Offset(PageOrigin(first));
+            if (start == end) return caret.Offset(window.Position);
             var last = whole ? layout.PageOf(end) : first;
             for (var p = first; p <= last; p++)
             {
@@ -415,7 +413,7 @@ public sealed partial class FlowDocumentReader
                     result = result?.Union(placed) ?? placed;
                 }
             }
-            return (result ?? layout.GetCaretBounds(start).Offset(PageOrigin(first))).Offset(window.Position);
+            return (result ?? caret).Offset(window.Position);
         }
         var column = new Point(_scroller.Bounds.X + _columnX, _scroller.Bounds.Y + _pageMargins.Top - _scroller.Offset.Y);
         if (start == end) return layout.GetCaretBounds(start).Offset(column).Offset(window.Position);

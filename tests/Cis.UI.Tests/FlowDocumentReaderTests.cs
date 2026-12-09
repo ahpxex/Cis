@@ -359,6 +359,27 @@ public sealed class FlowDocumentReaderTests
     }
 
     [Fact]
+    public void The_end_of_a_paragraph_on_a_later_page_is_read_as_being_where_its_line_ends_there()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        ui.Press(Key.End);
+        Settle(ui);
+        Assert.True(reader.Page.Value > 0);
+        var children = new List<IAccessibilityNode>();
+        ui.View.Accessibility!.GetChildren(children);
+        var text = Assert.Single(children).Text!;
+        // The document ends with its last paragraph's end, which draws nothing: it is where the caret would be after
+        // the paragraph's last character, on the page shown, not where the line would be in one long column.
+        var length = text.Length;
+        var last = text.GetBounds(new TextRange(length - 2, length - 1));
+        var end = text.GetBounds(new TextRange(length - 1, length));
+        Assert.InRange(end.Y, last.Y - 1, last.Y + 1);
+        Assert.InRange(end.X, last.Right - 1, last.Right + 1);
+        Assert.InRange(end.Bottom, 0, 300);
+    }
+
+    [Fact]
     public void A_turn_out_of_the_window_leaves_the_pages_in_place()
     {
         var (ui, reader) = Open(new Size(400, 300));
