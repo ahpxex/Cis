@@ -640,7 +640,10 @@ public partial class Window
     /// <summary><paramref name="element"/> can't keep focus any more (it stopped being focusable).</summary>
     internal void OnFocusLost(Element element)
     {
-        if (_focused is { } focused && IsWithin(focused, element)) SetFocus(null, visible: false, tell: false);
+        if (_focused is not { } focused || !IsWithin(focused, element)) return;
+        SetFocus(null, visible: false, tell: false);
+        // Within a modal, focus goes back into it.
+        if (_modals.Count > 0) OnModalFocusLost();
     }
 
     /// <summary>

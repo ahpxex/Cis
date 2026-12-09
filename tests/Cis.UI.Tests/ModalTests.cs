@@ -250,6 +250,42 @@ public class ModalTests
         Assert.Equal("Behind", Focused(ui));
     }
 
+    [Fact]
+    public void Focus_taken_from_what_had_it_in_a_modal_goes_back_into_the_modal()
+    {
+        var step = new Signal<int>(0);
+        using var ui = Open(() => Grid(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind");
+            StackPanel(modal: true, accessibilityLabel: "Sheet", content: () =>
+            {
+                Button("Done", accessibilityLabel: "Done");
+                // What has focus goes in turn: removed, then hidden, then disabled.
+                Show(() => step.Value < 1, () => Button("Get", accessibilityLabel: "Get", autoFocus: true));
+                Button("Hidden", accessibilityLabel: "Hidden", visible: Bind(() => step.Value < 2));
+                Button("Disabled", accessibilityLabel: "Disabled", enabled: Bind(() => step.Value < 3));
+            });
+        }));
+        ui.Frames();
+        Assert.Equal("Get", Focused(ui));
+
+        step.Value = 1;
+        ui.Frames();
+        Assert.Equal("Done", Focused(ui));
+
+        ui.Press(Key.Tab);
+        Assert.Equal("Hidden", Focused(ui));
+        step.Value = 2;
+        ui.Frames();
+        Assert.Equal("Done", Focused(ui));
+
+        ui.Press(Key.Tab);
+        Assert.Equal("Disabled", Focused(ui));
+        step.Value = 3;
+        ui.Frames();
+        Assert.Equal("Done", Focused(ui));
+    }
+
     // Apart, so no local of the test keeps the element alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SetModal(WeakReference<Element> element)

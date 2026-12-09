@@ -24,6 +24,8 @@ public partial class Window
     private bool _settledModalLeft;
     private Element? _focusLeftBehind;
     private bool _modalSettlePosted;
+    // Whether focus was taken from what had it (removed, hidden, disabled) since the last settle.
+    private bool _modalFocusLost;
 
     /// <summary>
     /// The modal element in charge: of those in the tree and shown (with every ancestor), the last in tree order, or
@@ -118,13 +120,31 @@ public partial class Window
     /// <summary>Whether anything here may hold an element that leaves the tree (<see cref="ForgetModalsWithin"/>).</summary>
     internal bool HoldsModalState => _settledModal is not null || _focusLeftBehind is not null || _focusBeforeModal.Count > 0;
 
+    /// <summary>
+    /// What had focus can't keep it: while a modal is active, focus goes to the first thing in it that takes it, once
+    /// the work under way is done (which may give focus somewhere itself).
+    /// </summary>
+    private void OnModalFocusLost()
+    {
+        _modalFocusLost = true;
+        OnModalsChanged();
+    }
+
     private void SettleModal()
     {
         _modalSettlePosted = false;
         var active = ActiveModal;
         var previous = _settledModal;
         var left = _settledModalLeft;
-        if (active != previous || left)
+        var focusLost = _modalFocusLost && _view is not null;
+        _modalFocusLost = false;
+        // Where focus was is kept only for elements still modal.
+        if (_focusBeforeModal.Count > _modals.Count || _focusBeforeModal.Keys.Any(m => !_modals.Contains(m) && m != previous))
+        {
+            foreach (var modal in _focusBeforeModal.Keys.Where(m => !_modals.Contains(m) && m != previous).ToList()) _focusBeforeModal.Remove(modal);
+        }
+        var changed = active != previous || left;
+        if (changed)
         {
             _settledModal = active;
             _settledModalLeft = false;
@@ -148,19 +168,15 @@ public partial class Window
                 SetFocus(before, _lastInputWasKeyboard);
                 if (_focused == before) ShowInScrollers(before);
             }
-            // Focus is inside the active modal, or nowhere if nothing in it takes it.
-            if (active is not null && (_focused is null || !IsWithin(_focused, active)))
-            {
-                SetFocus(null, visible: false);
-                _ = MoveFocus(forward: true);
-            }
-            NotifyAccessibilityFocus();
         }
-        // Where focus was is kept only for elements still modal.
-        if (_focusBeforeModal.Count > _modals.Count || _focusBeforeModal.Keys.Any(m => !_modals.Contains(m)))
+        if (!changed && !focusLost) return;
+        // Focus is inside the active modal, or nowhere if nothing in it takes it.
+        if (active is not null && (_focused is null || !IsWithin(_focused, active)))
         {
-            foreach (var modal in _focusBeforeModal.Keys.Where(m => !_modals.Contains(m)).ToList()) _focusBeforeModal.Remove(modal);
+            SetFocus(null, visible: false);
+            _ = MoveFocus(forward: true);
         }
+        NotifyAccessibilityFocus();
     }
 
     private static bool IsShownInTree(Element element)
