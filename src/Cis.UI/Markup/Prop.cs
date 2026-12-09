@@ -40,6 +40,9 @@ public readonly struct Prop<T>
 
     public static implicit operator Prop<T>(Computed<T> computed) => new(computed);
 
+    /// <summary>The value: the fixed one, or the reactive one's, read as a dependency of the computation running.</summary>
+    internal T Read() => _source is { } source ? source.Value : _value;
+
     /// <summary>The value as a signal: the one it follows if it's reactive, else one that keeps the fixed value.</summary>
     internal IReadOnlySignal<T> ToSignal() => _source ?? new Signal<T>(_value);
 

@@ -242,14 +242,21 @@ public static partial class Markup
         Action<double>? onValueChanged)
     {
         var slider = new Slider();
-        // The bounds and the step before the value, so that a value outside the default bounds isn't clamped to them
-        // first. Later changes to them move the value onto them, and that goes back to a two-way binding.
-        minimum?.Apply(slider, static (s, v) => s.Minimum = v);
-        maximum?.Apply(slider, static (s, v) => s.Maximum = v);
-        step?.Apply(slider, static (s, v) => s.Step = v);
         if (valueText is not null) slider.ValueText = valueText;
-        // A value off the slider goes back as the one it holds. The slider setting back what it reported changes nothing.
-        if (value.Apply(slider, static (s, v) => s.Value = v, static s => s.Value) is { } write) slider.ValueChanged += write;
+        // The bounds and the step before the value, each time any of them changes: a value outside the default bounds
+        // isn't clamped to them first, nor a value given with wider bounds to the bounds before. A value off the slider
+        // goes back to a two-way binding as the one it holds; the slider setting back what it reported changes nothing.
+        var write = value.Apply(slider,
+            () => (minimum?.Read(), maximum?.Read(), step?.Read()),
+            static (s, settings) =>
+            {
+                if (settings.Item1 is { } min) s.Minimum = min;
+                if (settings.Item2 is { } max) s.Maximum = max;
+                if (settings.Item3 is { } step) s.Step = step;
+            },
+            static (s, v) => s.Value = v,
+            static s => s.Value);
+        if (write is not null) slider.ValueChanged += write;
         if (onValueChanged is not null) slider.ValueChanged += onValueChanged;
         return slider;
     }

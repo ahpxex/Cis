@@ -359,11 +359,54 @@ public class SliderTests
         Assert.Equal(62, level.Value);
         level.Value = 61.8;
         Assert.Equal(62, level.Value);
-        // On a step: it moves there, and reports it as every change of its own.
+        // On a step: it moves there, and holds the value given, so nothing goes back.
         level.Value = 30;
         Assert.Equal(30, slider.Value);
-        // Each value given went back once: never twice, through both its change and the binding.
-        Assert.Equal([100.0, 100, 62, 62, 30], written);
+        // Each value given off the slider went back once: never twice, through both its change and the binding.
+        Assert.Equal([100.0, 100, 62, 62], written);
+        // The user's changes go back as they are made.
+        ui.Press(Key.Tab);
+        ui.Press(Key.ArrowRight);
+        Assert.Equal([100.0, 100, 62, 62, 31], written);
+        ui.Frames();
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_value_given_with_the_bounds_that_take_it_is_kept_whichever_is_set_first(bool valueFirst, bool inHandler)
+    {
+        var level = new Signal<double>(100);
+        var maximum = new Signal<double>(100);
+        Slider? slider = null;
+        Button? button = null;
+        void Set()
+        {
+            if (valueFirst) level.Value = 150;
+            maximum.Value = 200;
+            if (!valueFirst) level.Value = 150;
+        }
+        using var ui = new UIHarness(Window("Test", content: () => StackPanel(content: () =>
+        {
+            slider = Slider(level, maximum: maximum, step: 1, accessibilityLabel: "Level");
+            button = Button("Set", onClick: Set);
+        })));
+        ui.Frames();
+        Assert.Equal(100, slider!.Value);
+
+        if (inHandler)
+        {
+            var center = button!.Bounds.Center;
+            ui.Click(center.X, center.Y);
+        }
+        else
+        {
+            Reactive.Reactive.Batch(Set);
+        }
+        Assert.Equal(150, slider.Value);
+        Assert.Equal(150, level.Value);
         ui.Frames();
     }
 

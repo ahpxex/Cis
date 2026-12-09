@@ -53,32 +53,50 @@ public readonly struct Binding<T>
     }
 
     /// <summary>
-    /// Shows the value on <paramref name="element"/>, which may hold another in its place (a slider keeps its value on
-    /// its steps, within its bounds), and for a two-way binding returns where its changes go, which the caller sends
-    /// the element's own changes to. Whenever the element holds another value than the one given, that value goes
-    /// back there too, through the element's change or, when there was none (it already held it, or the change isn't
-    /// sent there yet when the value is first shown), at once: the two agree from the start and after every value
-    /// given, as they do after each change of the user's.
+    /// Shows the value on <paramref name="element"/> after <paramref name="configure"/> has set what limits the values
+    /// it can hold (a slider's bounds and step, read by <paramref name="settings"/>), all in one binding: whenever any
+    /// of them changes, the settings are set before the value, so a value given with the settings that make room for it
+    /// (in one batch, or one handler) is kept whichever was set first. For a two-way binding, returns where the
+    /// element's changes go (the caller sends them there), and when the element holds another value than the one given
+    /// (one outside its bounds, or between its steps), sends that one there once, so that the two agree from the
+    /// start and after every value given, as they do after each change of the user's; the changes the element makes
+    /// while this binding sets it don't go there.
     /// </summary>
-    internal Action<T>? Apply<TElement>(TElement element, Action<TElement, T> set, Func<TElement, T> get)
+    internal Action<T>? Apply<TElement, TSettings>(
+        TElement element,
+        Func<TSettings> settings,
+        Action<TElement, TSettings> configure,
+        Action<TElement, T> set,
+        Func<TElement, T> get)
         where TElement : Element
     {
         if (_read is not { } read)
         {
+            // Bound now, which configures the element before the value is set.
+            element.Bind(settings, value => configure(element, value));
             set(element, _initial);
             return null;
         }
         var write = _write!;
-        var sent = false;
-        element.Bind(read, value =>
+        var applying = false;
+        element.Bind(() => (settings(), read()), state =>
         {
-            var before = get(element);
-            set(element, value);
+            applying = true;
+            try
+            {
+                configure(element, state.Item1);
+                set(element, state.Item2);
+            }
+            finally
+            {
+                applying = false;
+            }
             var held = get(element);
-            var comparer = EqualityComparer<T>.Default;
-            if (!comparer.Equals(held, value) && (!sent || comparer.Equals(held, before))) write(held);
+            if (!EqualityComparer<T>.Default.Equals(held, state.Item2)) write(held);
         });
-        sent = true;
-        return write;
+        return value =>
+        {
+            if (!applying) write(value);
+        };
     }
 }
