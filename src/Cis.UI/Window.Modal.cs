@@ -5,18 +5,24 @@ namespace Cis.UI;
 /// <summary>Modal elements (<see cref="Element.IsModal"/>): which one is active, and what follows when that changes.</summary>
 /// <remarks>
 /// Which modal is active is worked out when asked, from the few modal elements in the tree, so it is always what the
-/// tree is now. What follows a change (the accessibility tree read afresh, focus moved in or given back) is settled
-/// in a callback posted to the window's dispatcher: after the block that showed or removed the modal is built, and
-/// after the element it asked to focus (<c>autoFocus</c>) took focus, so that request is kept.
+/// tree is now. The accessibility tree reads it the same way, so a change is told at once: what stood for the old
+/// part ends and the window's children change. Focus follows later, in a callback posted to the window's dispatcher
+/// (moved in, or given back): after the block that showed or removed the modal is built, and after the element it
+/// asked to focus (<c>autoFocus</c>) took focus, so that request is kept.
 /// </remarks>
 public partial class Window
 {
     // The modal elements in the window's tree, shown or not.
     private readonly List<Element> _modals = new();
-    // Where focus was when each modal was shown, to give it back when it goes.
+    // Where focus was when each modal was shown, to give it back when it goes; dropped when it leaves the tree.
     private readonly Dictionary<Element, Element> _focusBeforeModal = new();
-    // The active modal as last settled.
+    // The active modal the accessibility tree was last told of.
+    private Element? _exposedModal;
+    // The active modal focus was last settled for; on leaving the tree it is dropped, and the settle to come is told
+    // it left and where focus goes back to.
     private Element? _settledModal;
+    private bool _settledModalLeft;
+    private Element? _focusLeftBehind;
     private bool _modalSettlePosted;
 
     /// <summary>
@@ -64,32 +70,80 @@ public partial class Window
         OnModalsChanged();
     }
 
-    /// <summary>Which modal is active may have changed: settles it once the work under way is done.</summary>
+    /// <summary>
+    /// Which modal is active may have changed: tells the accessibility tree now, and settles focus once the work under
+    /// way is done.
+    /// </summary>
     internal void OnModalsChanged()
     {
-        // Before the window opens there is nothing to settle yet: opening asks again.
-        if (_modalSettlePosted || _dispatcher is not { } dispatcher) return;
-        _modalSettlePosted = true;
-        dispatcher.Post(SettleModal);
-    }
-
-    private void SettleModal()
-    {
-        _modalSettlePosted = false;
         var active = ActiveModal;
-        var previous = _settledModal;
-        if (active != previous)
+        if (active != _exposedModal)
         {
-            _settledModal = active;
+            _exposedModal = active;
             // Another part of the tree is read: what stood for the old part ends, and the window's children change.
             if (_accessibilityActive && _content is { } content)
             {
                 RetireAccessibility(content);
                 _view?.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
             }
-            // The modal went (not one opened over it): focus goes back where it was before it, if it can go there now.
-            var gone = previous is not null && (previous.Window != this || !_modals.Contains(previous) || !IsShownInTree(previous));
-            if (gone && _focusBeforeModal.Remove(previous!, out var before) && (_focused is null || IsWithin(_focused, previous!)) && CanFocus(before))
+        }
+        // Before the window opens there is no focus to settle yet: opening asks again.
+        if (_modalSettlePosted || _dispatcher is not { } dispatcher) return;
+        _modalSettlePosted = true;
+        dispatcher.Post(SettleModal);
+    }
+
+    /// <summary>
+    /// <paramref name="element"/>'s subtree is leaving the tree: nothing here keeps what is in it. A settled modal in it
+    /// leaves behind only where focus goes back to, for the posted settle.
+    /// </summary>
+    internal void ForgetModalsWithin(Element element)
+    {
+        if (_settledModal is { } settled && IsWithin(settled, element))
+        {
+            _settledModal = null;
+            _settledModalLeft = true;
+            _focusLeftBehind = _focusBeforeModal.GetValueOrDefault(settled);
+        }
+        if (_focusLeftBehind is { } behind && IsWithin(behind, element)) _focusLeftBehind = null;
+        List<Element>? gone = null;
+        foreach (var (modal, before) in _focusBeforeModal)
+        {
+            if (IsWithin(modal, element) || IsWithin(before, element)) (gone ??= []).Add(modal);
+        }
+        if (gone is null) return;
+        foreach (var modal in gone) _focusBeforeModal.Remove(modal);
+    }
+
+    /// <summary>Whether anything here may hold an element that leaves the tree (<see cref="ForgetModalsWithin"/>).</summary>
+    internal bool HoldsModalState => _settledModal is not null || _focusLeftBehind is not null || _focusBeforeModal.Count > 0;
+
+    private void SettleModal()
+    {
+        _modalSettlePosted = false;
+        var active = ActiveModal;
+        var previous = _settledModal;
+        var left = _settledModalLeft;
+        if (active != previous || left)
+        {
+            _settledModal = active;
+            _settledModalLeft = false;
+            // The modal went (not one opened over it): focus goes back where it was before it, if focus was in it (or,
+            // when it left the tree, went with it) and can go there now.
+            Element? before = null;
+            var focusWasInIt = false;
+            if (left)
+            {
+                before = _focusLeftBehind;
+                _focusLeftBehind = null;
+                focusWasInIt = _focused is null;
+            }
+            else if (previous is not null && (!_modals.Contains(previous) || !IsShownInTree(previous)) && _focusBeforeModal.Remove(previous, out var kept))
+            {
+                before = kept;
+                focusWasInIt = _focused is null || IsWithin(_focused, previous);
+            }
+            if (before is not null && focusWasInIt && CanFocus(before))
             {
                 SetFocus(before, _lastInputWasKeyboard);
                 if (_focused == before) ShowInScrollers(before);
@@ -102,10 +156,10 @@ public partial class Window
             }
             NotifyAccessibilityFocus();
         }
-        // Where focus was is kept only for modals still in the tree.
-        if (_focusBeforeModal.Count > _modals.Count || _focusBeforeModal.Keys.Any(m => m.Window != this))
+        // Where focus was is kept only for elements still modal.
+        if (_focusBeforeModal.Count > _modals.Count || _focusBeforeModal.Keys.Any(m => !_modals.Contains(m)))
         {
-            foreach (var modal in _focusBeforeModal.Keys.Where(m => m.Window != this || !_modals.Contains(m)).ToList()) _focusBeforeModal.Remove(modal);
+            foreach (var modal in _focusBeforeModal.Keys.Where(m => !_modals.Contains(m)).ToList()) _focusBeforeModal.Remove(modal);
         }
     }
 

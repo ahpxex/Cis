@@ -305,6 +305,8 @@ internal sealed class UIFuzzer : IDisposable
             _ => NewList(),
         };
         if (_random.Next(8) == 0) element.With(() => !_flag.Value, static (e, v) => e.IsVisible = v);
+        // Now and then a modal: focus, Tab and the accessibility tree keep within it while it shows.
+        if (_random.Next(12) == 0) element.With(() => _count.Value % 4 == 1, static (e, v) => e.IsModal = v);
         if (_random.Next(8) == 0)
         {
             var shadow = new BoxShadow(Color.FromRgba(0, 0, 0, 90), Next(-4, 4), Next(0, 8), Next(0, 16), Next(-2, 4));

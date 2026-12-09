@@ -658,6 +658,7 @@ public partial class Window : IViewHandler
         ReleaseInput(element);
         RetireAccessibility(element);
         ForgetComposition(element);
+        if (HoldsModalState) ForgetModalsWithin(element);
         if (!IsShown) ForgetDrawnThatLeft();
         if (element == _content) _content = null;
     }

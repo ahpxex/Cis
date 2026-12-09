@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Cis.Platform;
 using Cis.Reactive;
 using static Cis.UI.Markup;
@@ -209,5 +210,51 @@ public class ModalTests
         open.Value = false;
         ui.Frames();
         Assert.Equal(["Shelf", "Behind"], Children(tree).Select(n => n.Label));
+    }
+
+    [Fact]
+    public void Assistive_technology_hears_at_once_that_another_part_is_read_and_a_modal_that_leaves_is_let_go()
+    {
+        var open = new Signal<bool>(true);
+        var sheets = new List<WeakReference<Element>>();
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind");
+            Show(() => open.Value, () => sheets.Add(new(StackPanel(accessibilityLabel: "Sheet", content: () =>
+                Button("Done", accessibilityLabel: "Done")))));
+        }));
+        ui.Frames();
+        ui.Press(Key.Tab);
+        var tree = ui.View.Accessibility!;
+        Assert.Equal(["Behind", "Done"], Children(tree).Select(n => n.Label));
+
+        // Told as it becomes modal, before anything posted runs: the platform reads whenever it likes.
+        SetModal(sheets[0]);
+        ui.View.CheckAccessibility();
+        Assert.Equal("Sheet", Assert.Single(Children(tree)).Label);
+        ui.Frames();
+        Assert.Equal("Done", Focused(ui));
+
+        // Gone from the tree, it is told at once and nothing holds it, though focus is given back only later. (Hidden,
+        // the window doesn't keep what its last frame drew either.)
+        ui.View.SetVisible(false);
+        open.Value = false;
+        ui.View.CheckAccessibility();
+        Assert.Equal(["Behind"], Children(tree).Select(n => n.Label));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(sheets[0].TryGetTarget(out _));
+        ui.View.SetVisible(true);
+        ui.Frames();
+        Assert.Equal("Behind", Focused(ui));
+    }
+
+    // Apart, so no local of the test keeps the element alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SetModal(WeakReference<Element> element)
+    {
+        Assert.True(element.TryGetTarget(out var target));
+        target.IsModal = true;
     }
 }
