@@ -136,6 +136,33 @@ public class EpubBookTests
         Assert.Single(book.Spine);
     }
 
+    [Fact]
+    public void Documents_nested_deeper_than_the_limit_are_refused_before_their_tree_is_walked()
+    {
+        // A table of contents of lists in lists, deep enough to overflow the stack if it were walked: the book still
+        // opens, without one.
+        var depth = 50_000;
+        var nav = new StringBuilder("<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><body><nav><ol>");
+        for (var i = 0; i < depth; i++) nav.Append("<li><a href=\"text/chapter1.xhtml\">x</a><ol>");
+        for (var i = 0; i < depth; i++) nav.Append("</ol></li>");
+        nav.Append("</ol></nav></body></html>");
+        var builder = new EpubBuilder { EditPackage = package => package.Replace("href=\"nav.xhtml\"", "href=\"deep.xhtml\"", StringComparison.Ordinal) };
+        builder.Extra["OEBPS/deep.xhtml"] = Encoding.UTF8.GetBytes(nav.ToString());
+        using var book = Open(builder.Build());
+        Assert.Empty(book.Toc);
+        Assert.Throws<InvalidBookException>(() => book.LoadXml("OEBPS/deep.xhtml"));
+
+        // One just inside the limit is read.
+        var shallow = new StringBuilder("<a>");
+        for (var i = 0; i < EpubBook.MaxXmlDepth - 1; i++) shallow.Append("<b>");
+        for (var i = 0; i < EpubBook.MaxXmlDepth - 1; i++) shallow.Append("</b>");
+        shallow.Append("</a>");
+        var ok = new EpubBuilder();
+        ok.Extra["OEBPS/shallow.xml"] = Encoding.UTF8.GetBytes(shallow.ToString());
+        using var okBook = Open(ok.Build());
+        Assert.NotNull(okBook.LoadXml("OEBPS/shallow.xml").Root);
+    }
+
     /// <summary>Books from the web, if a folder of them is given in CIS_BOOKS_CORPUS: each opens and reads through.</summary>
     [Fact]
     public void Real_books_open_if_a_folder_of_them_is_given()

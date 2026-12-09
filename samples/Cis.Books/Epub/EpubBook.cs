@@ -69,6 +69,12 @@ public sealed class EpubBook : IDisposable
     /// <summary>The largest any file of the book may be, unpacked.</summary>
     public const long MaxFileBytes = 64L << 20;
 
+    /// <summary>
+    /// The deepest elements of an XML document may nest. Reading its tree (a table of contents of lists in lists)
+    /// recurses, and a stack overflow ends the process, so the depth is checked as the document is read.
+    /// </summary>
+    public const int MaxXmlDepth = 256;
+
     private const string ContainerPath = "META-INF/container.xml";
 
     private readonly ZipArchive _archive;
@@ -204,12 +210,19 @@ public sealed class EpubBook : IDisposable
         }
     }
 
-    /// <summary>The XML document at <paramref name="path"/>, read without document types.</summary>
+    /// <summary>The XML document at <paramref name="path"/>, read without document types and no deeper than <see cref="MaxXmlDepth"/>.</summary>
     public XDocument LoadXml(string path)
     {
         var bytes = ReadBytes(path, MaxDocumentBytes);
         try
         {
+            using (var check = XmlReader.Create(new MemoryStream(bytes), XmlSettings))
+            {
+                while (check.Read())
+                {
+                    if (check.Depth > MaxXmlDepth) throw new InvalidBookException($"'{path}' nests elements deeper than {MaxXmlDepth}.");
+                }
+            }
             using var reader = XmlReader.Create(new MemoryStream(bytes), XmlSettings);
             return XDocument.Load(reader, LoadOptions.None);
         }
