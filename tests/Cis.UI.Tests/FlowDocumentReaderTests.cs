@@ -217,6 +217,28 @@ public sealed class FlowDocumentReaderTests
         Assert.Equal(reader.Layout.PageOf(position), reader.Page.Value);
     }
 
+    /// <summary>
+    /// A press beside the text, on the empty page facing the last, selects from the start of the spread shown, even
+    /// when a position set since the last layout (past the end of the document, say) is not shown yet.
+    /// </summary>
+    [Fact]
+    public void A_press_on_an_empty_page_selects_from_the_spread_shown_not_a_position_not_shown_yet()
+    {
+        var (ui, reader) = Open(new Size(900, 400), Book(paragraphs: 2, words: 20));
+        using var _ = ui;
+        reader.Spread = PageSpread.Two;
+        Settle(ui);
+        Assert.Equal(1, reader.PageCount.Value);
+        reader.Position = 100_000;
+        ui.Click(700, 200);
+        Assert.Equal(new TextRange(0, 0), reader.Selection);
+        // Words and paragraphs: the first ones.
+        ui.Click(700, 200, clicks: 2);
+        Assert.Equal(new TextRange(0, "Chapter".Length), reader.Selection);
+        ui.Click(700, 200, clicks: 3);
+        Assert.Equal(new TextRange(0, "Chapter 1".Length), reader.Selection);
+    }
+
     [Fact]
     public void A_paragraph_split_over_two_pages_draws_right_through_resizes_and_turns()
     {

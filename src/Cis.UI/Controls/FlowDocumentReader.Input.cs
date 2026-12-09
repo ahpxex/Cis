@@ -456,7 +456,12 @@ public sealed partial class FlowDocumentReader
             var strip = _strip.Bounds;
             var (view, local) = _strip.PageAt(new Point(point.X - strip.X, point.Y - strip.Y));
             var pages = layout.Pages;
-            if (view.PageIndex < 0 || view.PageIndex >= pages.Length) return _position;
+            if (view.PageIndex < 0 || view.PageIndex >= pages.Length)
+            {
+                // Beside the text (the empty page facing the last): where the spread shown starts. Not the position,
+                // which may have been set since the last layout to somewhere not shown yet, even past the end.
+                return pages.IsEmpty ? 0 : pages[Math.Min(_spreadIndex * _pagesPerSpread, pages.Length - 1)].Start;
+            }
             return layout.HitTest(pages[view.PageIndex], new Point(local.X - _columnX, local.Y - _pageMargins.Top));
         }
         var viewport = _scroller.Bounds;
