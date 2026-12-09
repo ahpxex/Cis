@@ -248,7 +248,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 内容：
 1. 语法：定为函数写法（2026-12-09，对比稿里的 E；全框架只用这一种）。
-   - 控件是 `Cis.UI.Markup` 里的静态函数，项目里 `using static` 一次后直接调用：`Button("Save", accent: true, onClick: save)`。参数都带名字；子元素写在 `content: () => { ... }` 里，一行一个，按顺序加进这个面板。
+   - 控件是 `Cis.UI.Markup` 里的静态函数，项目里 `using static` 一次后直接调用：`Button("Save", style: ButtonStyle.Accent, onClick: save)`。参数都带名字；子元素写在 `content: () => { ... }` 里，一行一个，按顺序加进这个面板。
    - 组件是普通的静态方法，只跑一次：局部变量就是它的状态，参数就是它的输入。没有组件基类，没有 `Build`。
    - 会变的值：主要内容直接传函数（`Label(() => ...)`），其他参数传 signal 或 `Bind(() => ...)`，固定的值直接写。会变的结构用 `Show`、`For`。
    - 应用不写控件类：自己画用 `Paint(draw: (context, size) => ...)`，按位置取的值（主题）走上下文（`UseTheme()`），文字颜色是子树继承的 `foreground:`。
@@ -282,10 +282,14 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - 控件类（`Label`、`VirtualList` 等）保持公开（2026-12-09 定下）：控件函数返回它们，应用能拿到元素调用 `ScrollBy`、`Focus` 这类方法，第三方也能继承 `Element` 写自己的控件。文档和示例只教函数写法。卡片内容的 1 像素缩进保留：边框一律算进内容的内边距。
   - 还没做：分析器（第 1 项最后两条），之后加一条提示应用别直接 `new` 控件；通用参数的转交（组件要接受通用参数时逐个列出）。
 - 第 2 项：`Switch(() => value, v => ...)` 按值建一棵子树，值变了才重建，换掉的连同状态和绑定一起销毁（Gallery 的页面用它）。
-- 第 5 项（部分）：每个控件函数都接 `onPointerDown`、`onPointerMove`、`onPointerUp`、`onGotFocus`、`onLostFocus` 和 `autoFocus`；`TextBox` 有 `onCancel`（Esc），`Button` 的 `accent:` 可以跟着状态变。`Element` 新增 `GotFocus`/`LostFocus` 事件：焦点移动、窗口得失系统焦点时触发；元素因移出树、隐藏、禁用或不再可聚焦而失去焦点时不触发（同网页），所以处理器不会在树改到一半时运行；失去焦点的处理器再移动焦点时以它为准，每个元素收到的“失去”都在“得到”之后。按下时焦点先移动再分发，焦点处理器删掉了按下的元素就不再分发。模糊测试里的焦点处理器随机改树、移动焦点，3000 个种子通过。
+- 第 5 项（部分）：每个控件函数都接 `onPointerDown`、`onPointerMove`、`onPointerUp`、`onGotFocus`、`onLostFocus` 和 `autoFocus`；`TextBox` 有 `onCancel`（Esc）。之后又加了 `onPointerEnter`/`onPointerLeave`（指针进出元素，在树改变而指针没动时也重新计算，处理器在帧里延后运行，先离开后进入）和 `onKeyDown`/`onKeyUp`（从焦点元素冒泡，没有焦点时到内容根，在文本框把按键当编辑命令之前，`e.Source` 是焦点元素）。`Element` 新增 `GotFocus`/`LostFocus` 事件：焦点移动、窗口得失系统焦点时触发；元素因移出树、隐藏、禁用或不再可聚焦而失去焦点时不触发（同网页），所以处理器不会在树改到一半时运行；失去焦点的处理器再移动焦点时以它为准，每个元素收到的“失去”都在“得到”之后。按下时焦点先移动再分发，焦点处理器删掉了按下的元素就不再分发。模糊测试里的焦点处理器随机改树、移动焦点，3000 个种子通过。
 - 新控件 `CheckBox`：与 `Button` 共用 `ButtonBase`（指针、空格松开、回车按下），`CheckBox(signal, text: ...)` 双向绑定；无障碍角色 `CheckBox`，勾选状态是 `Checked`，macOS 上读作 `AXCheckBox`，值是 `NSNumber`，状态变化发 `ValueChanged`。VoiceOver 还没手动听过。
 - Gallery 重组（2026-12-09）：侧栏导航六页（文字、按钮和复选框、文本输入、布局、自绘、一万项列表），只建当前页；每页一个文件（`Pages/`），共用组件在 `Components.cs`，状态在 `GalleryState`，运行脚本在 `Runs/`。冒烟运行先依次显示每页再滚动列表；soak 每个周期轮一遍各页（输入页改 12 次名字并检查名字框显示了、绘图页检查图形在动），然后滚列表，第二个窗口停在绘图页；有一页没做到它那部分以 8 退出。新测试：每一页的每个控件都有无障碍名称、换页后上一页的元素都被回收（逐帧检查打开）。Metal 下 20 个周期的完整 soak 以 0 退出。
-- 待办列表示例 `samples/Cis.Todo`（2026-12-09，退出条件里的“待办列表”）：约 200 行，回车添加、勾选、双击或 Edit 按钮原地编辑、删除、All/Active/Done 过滤、清除已完成、剩余计数；没有 `+=`、没有帧调度。测试只经公开 API 驱动整个应用（按无障碍名称找控件再点击、打字、按键，逐帧检查打开），另有一张快照；NativeAOT 发布无警告，原生可执行文件和 JIT 版本打开的真实窗口截图相同，但只看了空列表的样子，在真实窗口里打字、输入法、勾选和编辑还没手动试过。写它时发现并修好 `For` 的一个缺口：它原先在不跟踪的情况下枚举条目，惰性序列（`Where` 里读条目的 signal）读到的变化不会更新列表，现在在跟踪下枚举。
+- 待办列表示例 `samples/Cis.Todo`（2026-12-09，退出条件里的“待办列表”）：先写了约 200 行的简单版，当天按 macOS 提醒事项重做。侧栏有搜索框、今天/计划/全部/旗标/已完成五个智能列表的卡片（带计数）和用户自己的列表；右边是所显示列表的标题（自己的列表可原地改名、换颜色、确认后删除）、已完成的数量和清除，以及按天或按列表分组的提醒。每条提醒有列表颜色的圆形复选框、原地输入的标题和备注、日期（过期为红色）和所在列表、旗标、优先级；选中后有设日期、旗标、优先级和删除的按钮。键盘：Command+N 新建、Command+F 搜索，上下键选择，空格勾选，回车编辑，Delete 删除，Esc 返回。数据存在 `~/Library/Application Support/Cis Todo/todos.json`，最后一次改动半秒后写入、关窗口（包括 Command+Q）时立即写入，写到临时文件再换上，读时容忍未知和类型不对的字段；`--sample` 用内存里的示例数据。44 个测试：模型、智能列表、文件往返和容错、延迟保存、按无障碍名称操作整个应用（逐帧检查打开）、三张快照，Release 下滚动零分配。NativeAOT 发布无警告；真实窗口里的输入、悬停和 AOT 版本的画面还没在解锁的屏幕上看过。
+  - 第一版里发现并修好 `For` 的一个缺口：它原先在不跟踪的情况下枚举条目，惰性序列（`Where` 里读条目的 signal）读到的变化不会更新列表，现在在跟踪下枚举。
+  - 重做时为它加的框架能力：`onPointerEnter`/`onPointerLeave`、`onKeyDown`/`onKeyUp`（见第 5 项）；`Button` 的 `accent:` 换成 `style:`（`ButtonStyle.Standard`、`Accent`、`Borderless`、`Plain`，Plain 只画内容、`background:` 和按下变暗）；`TextBox` 的 `style: TextBoxStyle.Plain`（无边框、无填充、无焦点环）和 `wrapping: TextWrapping.Wrap`（单行也能折行，回车仍是提交）；`CheckBox` 的 `style: CheckBoxStyle.Round`（圆环，勾选后是强调色的圆点）。Headless 的输入法在组合时接管按键（回车提交、Esc 放弃），同真实输入法。
+  - 重做时发现并修好的框架问题：指针不动而树变了（加入、显示、移除元素）时悬停不重新计算；`Grid` 在无限宽度下测量（跨越 Fill 和 Auto 列，或放在 Auto 列里）时，Fill 列按内容定宽后，排列时拿到更宽的空间也不再分配，现在按权重分配多出的部分，每列不小于内容。
+  - 发现但还没改的：Headless 没有调度器和按虚拟时钟走的定时器（`Dispatcher.UIThread` 是进程级的静态单例，测试并行时会互相干扰），应用里用延迟和定时器的代码只能注入调度函数来测（Todo 的保存就是这样）；没有跨平台的“快捷键修饰键”（Mac 上是 Command，别处是 Control），应用自己判断操作系统；`using static Cis.UI.Markup` 后，`e.Source is TextBox` 里的 `TextBox` 会被解析成控件函数，要写全名 `Cis.UI.TextBox`。
 
 ## 阶段二：Linux 与 Windows
 

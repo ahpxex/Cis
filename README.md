@@ -64,9 +64,10 @@ Two samples show it in use:
   behind a sidebar: text in many scripts, buttons and check boxes, text boxes (two-way binding, password,
   multi-line), panels and grids, custom drawing, and a virtualized list of ten thousand items, in light and dark
   themes.
-- [Todos](https://github.com/ahpxex/Cis/tree/master/samples/Cis.Todo) is a small app in about 200 lines: add items
-  with Enter, tick them off, edit one in place with a double click, delete, filter by what is left or done, and clear
-  what is done. Its tests drive it as a user would, through what assistive technology reads.
+- [Todos](https://github.com/ahpxex/Cis/tree/master/samples/Cis.Todo) is a reminders app after Apple's: smart lists
+  (Today, Scheduled, All, Flagged, Completed) with their counts, lists of your own in colors, reminders with notes,
+  due days, flags and priorities typed and set in place, search, keyboard control, and data kept in a file. Its tests
+  drive it as a user would, through what assistive technology reads.
 
 ## What's in the package
 
