@@ -148,7 +148,7 @@ internal sealed class UIFuzzer : IDisposable
         for (_step = 0; _step < steps && IsOpen; _step++)
         {
             Step();
-            if (IsOpen && _random.Next(10) < 6) Do("frames", () => _ui.Frames());
+            if (IsOpen && _random.Next(10) < 6) Do("frames", Frames);
             _peakObservers = Math.Max(_peakObservers, Observers());
         }
         _step = steps;
@@ -167,10 +167,28 @@ internal sealed class UIFuzzer : IDisposable
                 if (_down) _ui.Up(_pointer.X, _pointer.Y);
                 _ui.Pointer(PointerEventKind.Leave, -10, -10);
             });
-            Do("frames", () => _ui.Frames());
+            Do("frames", Frames);
         }
         Forget();
         return _disposed;
+    }
+
+    /// <summary>
+    /// Produces frames until the window asks for none, the clock moving on a frame's time between them while it keeps
+    /// asking, as it does on a display: so that what animates (a page sliding into place) comes to rest.
+    /// </summary>
+    private void Frames()
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            if (_ui.Platform.RenderFrames() == 0)
+            {
+                _ui.Frames();
+                return;
+            }
+            _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(16));
+        }
+        throw new InvalidOperationException("The window kept asking for frames.");
     }
 
     /// <summary>Closes the window and disposes everything; returns every element made.</summary>
@@ -263,7 +281,7 @@ internal sealed class UIFuzzer : IDisposable
 
     private Element NewElement(int depth)
     {
-        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(10)) switch
+        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(11)) switch
         {
             0 => NewLabel(),
             1 => _random.Next(3) == 0 ? NewCheckBox() : NewButton(),
@@ -275,6 +293,7 @@ internal sealed class UIFuzzer : IDisposable
             6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Fill(), 30], Columns = [GridLength.Fill(), GridLength.Auto] }, depth),
             7 => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
+            9 => NewReader(),
             _ => NewList(),
         };
         if (_random.Next(8) == 0) element.With(() => !_flag.Value, static (e, v) => e.IsVisible = v);
@@ -380,6 +399,44 @@ internal sealed class UIFuzzer : IDisposable
         };
         list.Height = Next(40, 160);
         return list;
+    }
+
+    private FlowDocumentReader NewReader()
+    {
+        var reader = new FlowDocumentReader
+        {
+            Mode = (ReadingMode)_random.Next(2),
+            Spread = (PageSpread)_random.Next(3),
+            PageMargins = Next(0, 30),
+            Height = Next(30, 220),
+            Layout = _random.Next(6) == 0 ? null : NewFlowLayout(),
+        };
+        if (_random.Next(3) == 0) reader.With(() => Math.Max(0, _count.Value * 7), static (r, v) => r.Position = v);
+        if (_random.Next(3) == 0) reader.TurnedPast += direction => React(reader, $"turned past {direction}");
+        if (_random.Next(4) == 0) reader.PositionChanged += _ => _shade.Value = _random.NextSingle();
+        return reader;
+    }
+
+    /// <summary>A small document of the fuzzer's texts: headings, paragraphs, a picture, a rule, a table.</summary>
+    private Cis.Text.FlowDocumentLayout NewFlowLayout()
+    {
+        var blocks = new List<Cis.Text.Block>();
+        var count = _random.Next(0, 12);
+        for (var i = 0; i < count; i++)
+        {
+            var text = s_texts[_random.Next(s_texts.Length)].Replace('\n', '\u2028');
+            blocks.Add(_random.Next(8) switch
+            {
+                0 => new Cis.Text.TextBlock(text, role: Cis.Text.BlockRole.Heading, headingLevel: 1, scale: 1.5f,
+                    spacing: new Cis.Text.BlockSpacing(Above: 1, Below: 0.5f, PageBreakBefore: _random.Next(2) == 0, KeepWithNext: true)),
+                1 => new Cis.Text.ImageBlock(new Cis.Text.ImageSource("p.png", _random.Next(1, 800), _random.Next(1, 800))),
+                2 => new Cis.Text.RuleBlock(),
+                3 => new Cis.Text.TableBlock([[new Cis.Text.TextBlock(text.Replace('\t', ' ')), new Cis.Text.TextBlock("b")], [new Cis.Text.TextBlock("c")]]),
+                _ => new Cis.Text.TextBlock(string.Join(' ', Enumerable.Repeat(text, _random.Next(1, 30))), firstLineIndent: 1),
+            });
+        }
+        var settings = new Cis.Text.FlowSettings { Size = Next(8, 24), Justify = _random.Next(2) == 0 };
+        return new Cis.Text.FlowDocumentLayout(new Cis.Text.FlowDocument(blocks, "en"), _ui.Fonts, settings, Next(0, 400), Next(1, 400));
     }
 
     /// <summary>A click does what a handler might: change state, dispose its button or more, swap the content or close.</summary>
@@ -538,6 +595,16 @@ internal sealed class UIFuzzer : IDisposable
     {
         if (_random.Next(2) == 0) Move();
         if (_ui.View.IsClosed) return;
+        if (_random.Next(3) == 0)
+        {
+            // A trackpad: a gesture's phases, and momentum after it, in any order a broken stream of events might have.
+            var phase = (GesturePhase)_random.Next(1, 6);
+            var momentum = _random.Next(4) == 0;
+            var swipe = new System.Numerics.Vector2(Next(-80, 80), Next(-120, 120));
+            Note($"swipe {phase}{(momentum ? " momentum" : "")} {swipe}");
+            _ui.View.SendScroll(new ScrollEvent(_pointer, swipe, ScrollUnit.Logical, phase, momentum, KeyModifiers.None, _ui.Platform.Time));
+            return;
+        }
         var delta = new System.Numerics.Vector2(Next(-3, 3), Next(-5, 5));
         _ui.View.SendScroll(new ScrollEvent(_pointer, delta, ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, _ui.Platform.Time));
     }
@@ -711,6 +778,18 @@ internal sealed class UIFuzzer : IDisposable
             case ScrollView scroll:
                 scroll.ScrollBy(Next(-100, 100), Next(-300, 300));
                 Note($"offset {scroll.Offset}");
+                break;
+            case FlowDocumentReader reader:
+                switch (_random.Next(8))
+                {
+                    case 0: reader.Mode = reader.Mode == ReadingMode.Paged ? ReadingMode.Scroll : ReadingMode.Paged; Note($"mode {reader.Mode}"); break;
+                    case 1: reader.Spread = (PageSpread)_random.Next(3); Note($"spread {reader.Spread}"); break;
+                    case 2: reader.Position = _random.Next(0, 400); Note($"position {reader.Position}"); break;
+                    case 3: reader.Layout = _random.Next(5) == 0 ? null : NewFlowLayout(); Note("another document"); break;
+                    case 4: reader.SelectAll(); Note("select all"); break;
+                    case 5: reader.PageMargins = Next(0, 40); Note($"margins {reader.PageMargins}"); break;
+                    default: Note($"turn: {reader.TurnPage(_random.Next(2) == 0 ? 1 : -1)}"); break;
+                }
                 break;
             default:
                 switch (_random.Next(4))
