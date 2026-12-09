@@ -43,11 +43,19 @@ public sealed class BookDetailsTests : IDisposable
         // The description is read as text, its markup gone.
         Assert.True(ui.Has("Handsome, clever, and rich & more."));
         Assert.True(ui.Has("Read"));
-        // The shelf under it can't be clicked, and doesn't take the place of the card in the tree.
-        Assert.True(ui.Find("Done", AccessibilityRole.Button) is not null);
+        // It is modal: read alone, as a dialog, with the keyboard on it and kept there.
+        var dialog = Assert.Single(ui.Nodes(), node => node.Parent is null);
+        Assert.Equal(AccessibilityRole.Dialog, dialog.Role);
+        Assert.Equal("About Emma", dialog.Label);
+        Assert.False(ui.Has("All Books"));
+        Assert.Equal("Done", ui.View.Accessibility!.Focused?.Label);
+        for (var i = 0; i < 6; i++) ui.Press(Key.Tab);
+        Assert.Same(dialog, ui.View.Accessibility!.Focused?.Parent);
 
         ui.Press(Key.Escape);
         Assert.False(Showing(ui));
+        // The keyboard is back on the button that showed it.
+        Assert.Equal("About Emma", ui.View.Accessibility!.Focused?.Label);
 
         ui.Click("About Emma", AccessibilityRole.Button);
         ui.Click(new Point(5, 5));

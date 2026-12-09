@@ -1,6 +1,7 @@
 using System.Globalization;
 using Cis.Books.Epub;
 using Cis.Books.Library;
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
@@ -11,7 +12,8 @@ namespace Cis.Books;
 /// <summary>
 /// What there is to know of a book, on a card over the dimmed shelf: its cover, title and authors, how far it is read,
 /// what its package says of it, and its description; with a button to read it and one to delete it, which asks first.
-/// A click on the shelf around it, Escape or Done puts it away.
+/// A click on the shelf around it, Escape or Done puts it away. While it is there it is modal: the keyboard and
+/// assistive technology stay on it, and the keyboard goes back where it was when it goes.
 /// </summary>
 public static class BookDetails
 {
@@ -32,6 +34,7 @@ public static class BookDetails
         Grid(columnSpan: columnSpan, columns: [CoverWidth, Fill()], rows: [Auto, Auto], columnSpacing: 24, rowSpacing: 20,
             width: CardWidth, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center, padding: 24, cornerRadius: 12,
             background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, accessibilityLabel: $"About {book.Title}",
+            modal: true, shadow: new BoxShadow(new Color(0, 0, 0, 0.28f), 0, 12, 36),
             onPointerDown: e => e.Handled = true,
             onKeyDown: e =>
             {
