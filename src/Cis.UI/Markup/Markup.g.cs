@@ -1103,6 +1103,7 @@ public static partial class Markup
     /// <param name="fontWeight">The weight of the text: 400 regular, 700 bold.</param>
     /// <param name="textAlignment">Where lines sit between the label's edges.</param>
     /// <param name="wrapping">Whether lines break to fit the width.</param>
+    /// <param name="maxLines">The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1150,6 +1151,7 @@ public static partial class Markup
         Prop<float>? fontWeight = null,
         TextAlignment? textAlignment = null,
         TextWrapping? wrapping = null,
+        Prop<int>? maxLines = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1191,7 +1193,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping));
+        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines));
         ApplyCommon(
             element,
             width,
@@ -1244,6 +1246,7 @@ public static partial class Markup
     /// <param name="fontWeight">The weight of the text: 400 regular, 700 bold.</param>
     /// <param name="textAlignment">Where lines sit between the label's edges.</param>
     /// <param name="wrapping">Whether lines break to fit the width.</param>
+    /// <param name="maxLines">The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1291,6 +1294,7 @@ public static partial class Markup
         Prop<float>? fontWeight = null,
         TextAlignment? textAlignment = null,
         TextWrapping? wrapping = null,
+        Prop<int>? maxLines = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1332,7 +1336,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping));
+        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines));
         ApplyCommon(
             element,
             width,

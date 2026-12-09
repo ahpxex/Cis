@@ -84,6 +84,7 @@ internal static class MarkupFunctions
         new("Prop<float>? fontWeight = null", "The weight of the text: 400 regular, 700 bold."),
         new("TextAlignment? textAlignment = null", "Where lines sit between the label's edges."),
         new("TextWrapping? wrapping = null", "Whether lines break to fit the width."),
+        new("Prop<int>? maxLines = null", "The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one."),
     ];
 
     private static readonly Function[] s_functions =
@@ -145,10 +146,10 @@ internal static class MarkupFunctions
                 new("Action<IReadOnlySignal<float>>? content = null", "The block that builds what the clock holds, given its time in seconds."),
             ]),
         new("Label", "Label", "Text, laid out by the label: lines broken to fit, bidirectional, with fonts falling back.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines)",
             [new("Prop<string> text", "The text, or a signal of it."), .. s_labelText]),
         new("Label", "Label", "Text that follows <paramref name=\"text\"/>: the label shows what it returns, again whenever what it reads changes.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines)",
             [new("Func<string> text", "Works out the text."), .. s_labelText]),
         new("Button", "Button", "A button showing text; clicked with the pointer, or Space or Enter with focus.",
             "NewButton(text, onClick, style)",

@@ -71,16 +71,20 @@ public class MarkupTests
         var fade = new Signal<float>(0.5f);
         var tint = new Signal<Color>(Colors.Red);
         var name = new Signal<string>("Ada");
+        var lines = new Signal<int>(2);
         Label? fixedLabel = null;
         Label? bound = null;
         Label? worked = null;
         using var ui = Open(() => StackPanel(content: () =>
         {
             fixedLabel = Label("fixed", opacity: 0.25f, background: Colors.Blue);
-            bound = Label(name, opacity: fade, background: tint);
-            worked = Label(() => $"Hello, {name.Value}!");
+            bound = Label(name, opacity: fade, background: tint, maxLines: lines);
+            worked = Label(() => $"Hello, {name.Value}!", maxLines: 1);
         }));
         ui.Frames();
+        Assert.Equal((2, 1, 0), (bound!.MaxLines, worked!.MaxLines, fixedLabel!.MaxLines));
+        lines.Value = 3;
+        Assert.Equal(3, bound.MaxLines);
         Assert.Equal(0.25f, fixedLabel!.Opacity);
         Assert.Equal(Colors.Blue, fixedLabel.Background);
         Assert.Equal(("Ada", 0.5f, (Brush?)Colors.Red), (bound!.Text, bound.Opacity, bound.Background));
