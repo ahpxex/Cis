@@ -78,6 +78,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         try
         {
             await Script();
+            // A view still open would keep the event loop running and drawing, which the watchdog can't tell from a
+            // script still at work: the run would never end.
+            if (!_closed)
+            {
+                Fail($"{_step}: the script ended with the view still open");
+                _view?.Dispose();
+            }
         }
         catch (Exception ex)
         {
@@ -188,6 +195,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await Frames(2);
 
         Step("close from a pointer handler");
+        // A press of its own: the one from the mouse step may have been cancelled since, as a held press is when the
+        // window stops being key (which the overlaid window can make it, when the app is active).
+        Send(MouseEvent(LeftMouseDown, 120, height - 60));
         _closeOnPointerUp = true;
         Send(MouseEvent(LeftMouseUp, 120, height - 60));
         Check(_closed, "releasing the button closed the view from inside its handler");
