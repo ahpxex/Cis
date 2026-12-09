@@ -182,6 +182,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             $"back to the system's, the window reads {opened} again: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
 
         await OverlaidTitleBar();
+        await OpenPanel();
 
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.

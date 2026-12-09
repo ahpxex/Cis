@@ -4,7 +4,7 @@ using Cis.Testing;
 namespace Cis.Platform.Headless.Tests;
 
 /// <summary>The platform contract, as the headless backend implements it.</summary>
-public class HeadlessTests
+public partial class HeadlessTests
 {
     /// <summary>Records every call and draws a full-view rectangle in <see cref="Fill"/>.</summary>
     private sealed class RecordingHandler : IViewHandler

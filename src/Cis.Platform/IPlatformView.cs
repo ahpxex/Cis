@@ -103,6 +103,25 @@ public interface IPlatformView : IDisposable
     /// has pulled need notices.
     /// </summary>
     void NotifyAccessibilityChanged(IAccessibilityNode? node, AccessibilityChanges changes);
+
+    /// <summary>
+    /// Asks the user for files to open, with the system's dialog for it: on desktop, attached to the window, which takes
+    /// no input until it is done (other windows still do).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The task completes with the files chosen, or none when the user cancelled or the view closed meanwhile. It
+    /// completes in work posted to the UI dispatcher, never inside the system's call: code after an <c>await</c> of it
+    /// runs on the UI thread as any posted work does.
+    /// </para>
+    /// <para>
+    /// While the dialog is up it has the keyboard: a view that had focus loses it (<see cref="IViewHandler.OnFocusChanged"/>)
+    /// when the dialog opens and gets it back when the dialog closes, if its window is still the active one.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
+    /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options);
 }
 
 /// <summary>What a point of a view is to its window (<see cref="IViewHandler.HitTestWindow"/>).</summary>

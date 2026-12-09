@@ -203,6 +203,18 @@ internal sealed partial class MacView : IPlatformView
         return true;
     }
 
+    // The open panel attached to the window, while it is up.
+    private MacOpenPanel? _openPanel;
+
+    public Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_openPanel is { IsOpen: true }) throw new InvalidOperationException("A file dialog of this window is up already.");
+        _openPanel = MacOpenPanel.Show(_platform, _window, options);
+        return _openPanel.Result;
+    }
+
     /// <summary>Closes the window without asking the handler.</summary>
     public void Dispose()
     {
@@ -576,6 +588,9 @@ internal sealed partial class MacView : IPlatformView
         _ready = false;
         // The timer retains the view too.
         CancelFrameTimer();
+        // A sheet still up ends with the window; its task completes with no files.
+        _openPanel?.Abandon(_window);
+        _openPanel = null;
         EndTextInput();
         EndAccessibility();
         if (_displayLink != 0)

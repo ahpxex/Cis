@@ -12,6 +12,7 @@ internal static class Frameworks
     public const string QuartzCore = "/System/Library/Frameworks/QuartzCore.framework/QuartzCore";
     public const string Metal = "/System/Library/Frameworks/Metal.framework/Metal";
     public const string CoreText = "/System/Library/Frameworks/CoreText.framework/CoreText";
+    public const string UniformTypeIdentifiers = "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -20,6 +21,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_quartzCore = new(() => NativeLibrary.Load(QuartzCore));
     private static readonly Lazy<nint> s_metal = new(() => NativeLibrary.Load(Metal));
     private static readonly Lazy<nint> s_coreText = new(() => NativeLibrary.Load(CoreText));
+    private static readonly Lazy<nint> s_uniformTypeIdentifiers = new(() => NativeLibrary.Load(UniformTypeIdentifiers));
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -27,6 +29,9 @@ internal static class Frameworks
     public static void EnsureQuartzCoreLoaded() => _ = s_quartzCore.Value;
 
     public static void EnsureMetalLoaded() => _ = s_metal.Value;
+
+    /// <summary>Loads UniformTypeIdentifiers, whose <c>UTType</c> names kinds of files (macOS 11 and later).</summary>
+    public static void EnsureUniformTypeIdentifiersLoaded() => _ = s_uniformTypeIdentifiers.Value;
 
     public static nint AppKitHandle => s_appKit.Value;
     public static nint FoundationHandle => s_foundation.Value;

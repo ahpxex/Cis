@@ -245,6 +245,7 @@ public sealed class HeadlessView : IPlatformView
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
+        ThrowIfDialogUp();
         var press = e.Kind is PointerEventKind.Down or PointerEventKind.Up;
         if (press ? e.ClickCount < 1 : e.ClickCount != 0)
         {
@@ -272,6 +273,7 @@ public sealed class HeadlessView : IPlatformView
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
+        ThrowIfDialogUp();
         _handler.OnScroll(e);
     }
 
@@ -279,6 +281,7 @@ public sealed class HeadlessView : IPlatformView
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
+        ThrowIfDialogUp();
         _handler.OnGesture(e);
     }
 
@@ -475,14 +478,125 @@ public sealed class HeadlessView : IPlatformView
         if (!condition) throw new InvalidOperationException($"The text input client {failure}.");
     }
 
-    /// <summary>Gives the view keyboard focus or takes it away, as activating another window would.</summary>
+    /// <summary>
+    /// Gives the view's window the keyboard or takes it away, as activating it or another window would. While a file
+    /// dialog is up it has the keyboard instead of the view: the view gets it once the dialog closed, if its window
+    /// has it then.
+    /// </summary>
     public void SetFocus(bool focused)
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
+        _windowFocused = focused;
+        UpdateFocus();
+    }
+
+    // Whether the view's window has the keyboard; the view has it unless a file dialog is up.
+    private bool _windowFocused;
+
+    private void UpdateFocus()
+    {
+        var focused = _windowFocused && OpenFileRequest is null;
         if (focused == IsFocused) return;
         IsFocused = focused;
         _handler.OnFocusChanged(focused);
+    }
+
+    // ---- file dialogs --------------------------------------------------------------------------------------
+
+    private TaskCompletionSource<IReadOnlyList<PickedFile>>? _openFiles;
+
+    /// <summary>
+    /// The file dialog up now (<see cref="IPlatformView.OpenFilesAsync"/>), or null: answer it with
+    /// <see cref="AnswerOpenFiles(string[])"/> or <see cref="CancelOpenFiles"/>. While it is up the view has no keyboard
+    /// focus and takes no pointer input, as a window with its dialog attached takes none.
+    /// </summary>
+    public OpenFileOptions? OpenFileRequest { get; private set; }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ThrowIfClosed();
+        if (OpenFileRequest is not null) throw new InvalidOperationException("A file dialog of this view is up already.");
+        var result = new TaskCompletionSource<IReadOnlyList<PickedFile>>();
+        _openFiles = result;
+        OpenFileRequest = options;
+        // The dialog takes the keyboard.
+        UpdateFocus();
+        return result.Task;
+    }
+
+    /// <summary>
+    /// Chooses files on disk in the dialog up now, as the user would, and closes it: the view gets the keyboard back
+    /// and the task completes in work posted to the dispatcher (run by the next <see cref="HeadlessPlatform.RunPending"/>
+    /// or <see cref="HeadlessPlatform.RenderFrames"/>).
+    /// </summary>
+    /// <param name="paths">Full paths of files that exist, as a real dialog only offers those.</param>
+    /// <exception cref="InvalidOperationException">
+    /// No dialog is up, or the answer is not one the dialog allows: no file, several when it takes one, a file of a
+    /// kind it doesn't offer, or a path that is not a file.
+    /// </exception>
+    public void AnswerOpenFiles(params string[] paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var files = new PickedFile[paths.Length];
+        for (var i = 0; i < paths.Length; i++)
+        {
+            if (!System.IO.Path.IsPathFullyQualified(paths[i]) || !File.Exists(paths[i]))
+                throw new InvalidOperationException($"\"{paths[i]}\" is not the full path of a file: a file dialog only offers files that exist.");
+            files[i] = new PickedFile(paths[i]);
+        }
+        AnswerOpenFiles(files);
+    }
+
+    /// <summary>
+    /// Chooses <paramref name="files"/> in the dialog up now and closes it, as <see cref="AnswerOpenFiles(string[])"/>
+    /// does; files without a path stand for those a system hands out as content only (Android's documents). Nothing
+    /// is checked of the files themselves.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// No dialog is up, or the answer is not one the dialog allows: no file, several when it takes one, or a file of a
+    /// kind it doesn't offer.
+    /// </exception>
+    public void AnswerOpenFiles(params PickedFile[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var request = OpenFileRequest ?? throw new InvalidOperationException("No file dialog is up.");
+        if (files.Length == 0) throw new InvalidOperationException("Choosing no file is cancelling: call CancelOpenFiles.");
+        if (files.Length > 1 && !request.AllowMultiple)
+            throw new InvalidOperationException($"The dialog takes one file, not {files.Length}.");
+        foreach (var file in files)
+        {
+            ArgumentNullException.ThrowIfNull(file, nameof(files));
+            if (request.FileTypes.Count > 0 && !request.FileTypes.Any(type => type.Matches(file.Name)))
+                throw new InvalidOperationException($"The dialog doesn't offer \"{file.Name}\": it offers {string.Join(", ", request.FileTypes.SelectMany(t => t.Extensions))}.");
+        }
+        CloseDialog([.. files]);
+    }
+
+    /// <summary>Cancels the dialog up now, as the user would: the task completes with no files, as posted work.</summary>
+    /// <exception cref="InvalidOperationException">No dialog is up.</exception>
+    public void CancelOpenFiles()
+    {
+        if (OpenFileRequest is null) throw new InvalidOperationException("No file dialog is up.");
+        CloseDialog([]);
+    }
+
+    private void CloseDialog(IReadOnlyList<PickedFile> files)
+    {
+        using var app = _platform.EnterAppCode();
+        var result = _openFiles!;
+        _openFiles = null;
+        OpenFileRequest = null;
+        // Posted, as on a real backend: the code awaiting the files runs as UI work of its own.
+        _platform.Dispatcher.Post(() => result.SetResult(files));
+        if (!IsClosed) UpdateFocus();
+    }
+
+    private void ThrowIfDialogUp()
+    {
+        if (OpenFileRequest is not null) throw new InvalidOperationException("A file dialog is up: the view takes no input until it is answered.");
     }
 
     /// <summary>
@@ -520,6 +634,8 @@ public sealed class HeadlessView : IPlatformView
         using var app = _platform.EnterAppCode();
         if (IsClosed) return;
         IsClosed = true;
+        // A dialog still up closes with the view, choosing nothing.
+        if (OpenFileRequest is not null) CloseDialog([]);
         IsFrameRequested = false;
         FrameDueAt = null;
         TextInput = null;
