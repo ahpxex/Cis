@@ -468,6 +468,127 @@ public sealed class FlowDocumentLayout
         }
     }
 
+    // ---- Moving through the text ----
+    //
+    // As the keys move a caret: by character and word in the order the text reads, by character on the screen, by
+    // line. Within a block each step is its text layout's (a grapheme, a word as UAX #29 has it, the next caret stop on
+    // the screen); between blocks the line feed after a block is a step of its own. An image is one character and one
+    // word; a rule has no text, so its one position is passed through; a table's tabs and the line feeds between its
+    // rows are steps between its cells.
+
+    /// <summary>The character boundary after <paramref name="offset"/>; the text's length at its end.</summary>
+    public int GetNextCharacterBoundary(int offset)
+    {
+        Arrange();
+        var text = Document.Text.Length;
+        if (_boxes.Length == 0 || offset >= text) return text;
+        var (b, local) = Locate(Math.Max(offset, 0));
+        var start = Document.BlockStart(b);
+        return local < BlockLength(b) ? start + _boxes[b].NextBoundary(local) : Document.BlockStart(b + 1);
+    }
+
+    /// <summary>The character boundary before <paramref name="offset"/>; zero at the start.</summary>
+    public int GetPreviousCharacterBoundary(int offset)
+    {
+        Arrange();
+        if (_boxes.Length == 0 || offset <= 0) return 0;
+        offset = Math.Min(offset, Document.Text.Length);
+        var b = Document.BlockAt(offset);
+        var start = Document.BlockStart(b);
+        var local = offset - start;
+        // Back over the line feed ending the block before, or the last block's at the end of the text.
+        if (local == 0) return start - 1;
+        if (local > BlockLength(b)) return start + BlockLength(b);
+        return start + _boxes[b].PreviousBoundary(local);
+    }
+
+    /// <summary>
+    /// Where the word movement forward from <paramref name="offset"/> stops: at the end of the next word, in this
+    /// block or a later one (as <see cref="TextLayout.GetNextWordEnd"/> within a block), or at the text's end.
+    /// </summary>
+    public int GetNextWordEnd(int offset)
+    {
+        Arrange();
+        var text = Document.Text.Length;
+        if (_boxes.Length == 0 || offset >= text) return text;
+        var (b, local) = Locate(Math.Max(offset, 0));
+        while (true)
+        {
+            if (local < BlockLength(b))
+            {
+                var end = _boxes[b].NextWordEnd(local);
+                if (end > local) return Document.BlockStart(b) + end;
+            }
+            if (++b == _boxes.Length) return text;
+            local = 0;
+        }
+    }
+
+    /// <summary>
+    /// Where the word movement backward from <paramref name="offset"/> stops: at the start of the word before, in this
+    /// block or an earlier one, or at the text's start.
+    /// </summary>
+    public int GetPreviousWordStart(int offset)
+    {
+        Arrange();
+        if (_boxes.Length == 0 || offset <= 0) return 0;
+        var (b, local) = Locate(Math.Min(offset, Document.Text.Length));
+        while (true)
+        {
+            if (local > 0)
+            {
+                var start = _boxes[b].PreviousWordStart(local);
+                if (start < local) return Document.BlockStart(b) + start;
+            }
+            if (--b < 0) return 0;
+            local = BlockLength(b);
+        }
+    }
+
+    /// <summary>
+    /// The caret position one character left or right of <paramref name="position"/> on the screen, as the arrow keys
+    /// move (see <see cref="TextLayout.MoveVisually"/>): within a block's lines, and off a block's end onto the next
+    /// block in reading order (the block after for a left-to-right line, moving right), entering it from the side moved
+    /// toward. Returns the position itself at the text's visual ends.
+    /// </summary>
+    public TextPosition MoveVisually(TextPosition position, bool toRight)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return new TextPosition(0);
+        var (b, local) = Locate(position);
+        var box = _boxes[b];
+        var start = Document.BlockStart(b);
+        var moved = box.MoveVisually(local, toRight);
+        if (moved != local) return new TextPosition(start + moved.Offset, moved.Affinity);
+        var forward = toRight != box.IsRightToLeft(box.PieceOf(local));
+        var target = forward ? b + 1 : b - 1;
+        if (target < 0 || target >= _boxes.Length) return position;
+        var next = _boxes[target];
+        var piece = forward ? 0 : next.PieceCount - 1;
+        var entry = toRight ? next.LineLeft(piece) : next.LineRight(piece);
+        return new TextPosition(Document.BlockStart(target) + entry.Offset, entry.Affinity);
+    }
+
+    /// <summary>The block an offset is in, and the offset in its text: the end of the text is the end of the last block's.</summary>
+    private (int Block, int Local) Locate(int offset)
+    {
+        var b = Document.BlockAt(offset);
+        return (b, Math.Min(offset - Document.BlockStart(b), BlockLength(b)));
+    }
+
+    /// <summary>
+    /// The block a position is in, and the position in its text. Affinity tells the two lines of a wrap apart within a
+    /// block; at a block's start the line feed before it ends the block before, so a position there is in this one.
+    /// </summary>
+    private (int Block, TextPosition Local) Locate(TextPosition position)
+    {
+        var (b, local) = Locate(Math.Clamp(position.Offset, 0, Document.Text.Length));
+        return (b, new TextPosition(local, local > 0 ? position.Affinity : CaretAffinity.Downstream));
+    }
+
+    /// <summary>How long block <paramref name="index"/>'s text is, without the line feed after it.</summary>
+    private int BlockLength(int index) => Document.BlockStart(index + 1) - Document.BlockStart(index) - 1;
+
     // ---- Lines ----
     //
     // The flow's lines are its pieces: lines of text, images, rules and tables' rows, each a line, in order. Their
@@ -555,6 +676,66 @@ public sealed class FlowDocumentLayout
         var blockStart = Document.BlockStart(b);
         var (start, end) = _boxes[b].WordRange(Math.Min(offset - blockStart, Document.BlockStart(b + 1) - blockStart - 1));
         return (blockStart + start, blockStart + end);
+    }
+
+    /// <summary>
+    /// The line <paramref name="position"/> is on: at a wrap within a block, the line before for an upstream position
+    /// (the end of a line) and the line after for a downstream one; the last line for the end of the text.
+    /// </summary>
+    public int GetLineIndex(TextPosition position)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return 0;
+        var (b, local) = Locate(position);
+        return _firstLine[b] + _boxes[b].PieceOf(local);
+    }
+
+    /// <summary>The caret at <paramref name="position"/>, in the flow: at a wrap, on the line its affinity picks.</summary>
+    public Rect GetCaretBounds(TextPosition position)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return new Rect(0, 0, 0, _em);
+        var (b, local) = Locate(position);
+        var box = _boxes[b];
+        var caret = box.Caret(local);
+        return new Rect(caret.X + box.Left, caret.Y + box.Top, caret.Width, caret.Height);
+    }
+
+    /// <summary>Where line <paramref name="line"/> starts in the text.</summary>
+    public TextPosition GetLineStart(int line) => LinePosition(line, static (box, piece) => box.LineStart(piece));
+
+    /// <summary>Where line <paramref name="line"/>'s text ends: before a line separator or the line feed after its block, sticking to the line.</summary>
+    public TextPosition GetLineEnd(int line) => LinePosition(line, static (box, piece) => box.LineEnd(piece));
+
+    /// <summary>The caret position at line <paramref name="line"/>'s left end on the screen.</summary>
+    public TextPosition GetLineLeft(int line) => LinePosition(line, static (box, piece) => box.LineLeft(piece));
+
+    /// <summary>The caret position at line <paramref name="line"/>'s right end on the screen.</summary>
+    public TextPosition GetLineRight(int line) => LinePosition(line, static (box, piece) => box.LineRight(piece));
+
+    /// <summary>Whether line <paramref name="line"/> reads right to left (a line of a right-to-left paragraph).</summary>
+    public bool IsLineRightToLeft(int line)
+    {
+        var (b, piece) = Line(line);
+        return b >= 0 && _boxes[b].IsRightToLeft(piece);
+    }
+
+    /// <summary>The caret position on line <paramref name="line"/> nearest <paramref name="x"/> in the flow, as moving up or down a line keeps the caret's x.</summary>
+    public TextPosition HitTestLine(int line, float x)
+    {
+        var (b, piece) = Line(line);
+        if (b < 0) return new TextPosition(0);
+        var box = _boxes[b];
+        var local = box.HitTestPiece(piece, x - box.Left);
+        return new TextPosition(Document.BlockStart(b) + local.Offset, local.Affinity);
+    }
+
+    private TextPosition LinePosition(int line, Func<Box, int, TextPosition> get)
+    {
+        var (b, piece) = Line(line);
+        if (b < 0) return new TextPosition(0);
+        var local = get(_boxes[b], piece);
+        return new TextPosition(Document.BlockStart(b) + local.Offset, local.Affinity);
     }
 
     /// <summary>The block and piece of line <paramref name="line"/>, or (-1, 0) for a flow without blocks.</summary>
@@ -647,6 +828,43 @@ public sealed class FlowDocumentLayout
 
         /// <summary>The word at <paramref name="offset"/> in the block's text, as <see cref="GetWordRange"/>.</summary>
         public abstract (int Start, int End) WordRange(int offset);
+
+        // Moving through the block's text (see "Moving through the text"); offsets are in the block's text, without
+        // the line feed after it.
+
+        /// <summary>The character boundary after <paramref name="offset"/>, which is before the text's end.</summary>
+        public abstract int NextBoundary(int offset);
+
+        /// <summary>The character boundary before <paramref name="offset"/>, which is after the text's start.</summary>
+        public abstract int PreviousBoundary(int offset);
+
+        /// <summary>Where the word movement forward from <paramref name="offset"/> stops in the block; the offset itself if nowhere.</summary>
+        public abstract int NextWordEnd(int offset);
+
+        /// <summary>Where the word movement backward from <paramref name="offset"/> stops in the block; the offset itself if nowhere.</summary>
+        public abstract int PreviousWordStart(int offset);
+
+        /// <summary>One character left or right on the screen within the block; the position itself at its visual ends.</summary>
+        public abstract TextPosition MoveVisually(TextPosition position, bool toRight);
+
+        public abstract bool IsRightToLeft(int piece);
+
+        /// <summary>The piece (line, row) <paramref name="position"/> is on.</summary>
+        public abstract int PieceOf(TextPosition position);
+
+        public abstract TextPosition LineStart(int piece);
+
+        public abstract TextPosition LineEnd(int piece);
+
+        public abstract TextPosition LineLeft(int piece);
+
+        public abstract TextPosition LineRight(int piece);
+
+        /// <summary>The position on piece <paramref name="piece"/> nearest <paramref name="x"/>, from the box's left.</summary>
+        public abstract TextPosition HitTestPiece(int piece, float x);
+
+        /// <summary>The caret at <paramref name="position"/>; at a wrap, on the line its affinity picks.</summary>
+        public virtual Rect Caret(TextPosition position) => Caret(position.Offset);
 
         /// <summary>The images in <paramref name="block"/>'s text at their own size, as its layout first takes them.</summary>
         protected static InlineObject[] NaturalImages(TextBlock block)
@@ -768,6 +986,32 @@ public sealed class FlowDocumentLayout
             _layout.GetSelectionBounds(start, Math.Min(end, _block.Text.Length), bounds);
 
         public override (int Start, int End) WordRange(int offset) => _layout.GetWordRange(new TextPosition(Math.Min(offset, _block.Text.Length)));
+
+        public override int NextBoundary(int offset) => _layout.GetNextGraphemeBoundary(offset);
+
+        public override int PreviousBoundary(int offset) => _layout.GetPreviousGraphemeBoundary(offset);
+
+        public override int NextWordEnd(int offset) => _layout.GetNextWordEnd(offset);
+
+        public override int PreviousWordStart(int offset) => _layout.GetPreviousWordStart(offset);
+
+        public override TextPosition MoveVisually(TextPosition position, bool toRight) => _layout.MoveVisually(position, toRight);
+
+        public override bool IsRightToLeft(int piece) => _layout.Lines[piece].IsRightToLeft;
+
+        public override int PieceOf(TextPosition position) => _layout.GetLineIndex(position);
+
+        public override TextPosition LineStart(int piece) => _layout.GetLineStart(piece);
+
+        public override TextPosition LineEnd(int piece) => _layout.GetLineEnd(piece);
+
+        public override TextPosition LineLeft(int piece) => _layout.GetLineLeft(piece);
+
+        public override TextPosition LineRight(int piece) => _layout.GetLineRight(piece);
+
+        public override TextPosition HitTestPiece(int piece, float x) => _layout.HitTestLine(piece, x);
+
+        public override Rect Caret(TextPosition position) => _layout.GetCaretBounds(position);
     }
 
     private sealed class ImageBox(ImageSource image) : Box
@@ -805,6 +1049,35 @@ public sealed class FlowDocumentLayout
         }
 
         public override (int Start, int End) WordRange(int offset) => (0, 1);
+
+        // One character, and one word: its text is the one U+FFFC.
+        public override int NextBoundary(int offset) => 1;
+
+        public override int PreviousBoundary(int offset) => 0;
+
+        public override int NextWordEnd(int offset) => 1;
+
+        public override int PreviousWordStart(int offset) => 0;
+
+        public override TextPosition MoveVisually(TextPosition position, bool toRight)
+        {
+            var target = toRight ? 1 : 0;
+            return position.Offset == target ? position : new TextPosition(target);
+        }
+
+        public override bool IsRightToLeft(int piece) => false;
+
+        public override int PieceOf(TextPosition position) => 0;
+
+        public override TextPosition LineStart(int piece) => new(0);
+
+        public override TextPosition LineEnd(int piece) => new(1);
+
+        public override TextPosition LineLeft(int piece) => new(0);
+
+        public override TextPosition LineRight(int piece) => new(1);
+
+        public override TextPosition HitTestPiece(int piece, float x) => new(HitTest(new Point(x, 0)));
     }
 
     private sealed class RuleBox(float fraction) : Box
@@ -836,6 +1109,31 @@ public sealed class FlowDocumentLayout
         }
 
         public override (int Start, int End) WordRange(int offset) => (0, 0);
+
+        // No text: its one position, before the line feed after it, is all there is.
+        public override int NextBoundary(int offset) => 0;
+
+        public override int PreviousBoundary(int offset) => 0;
+
+        public override int NextWordEnd(int offset) => 0;
+
+        public override int PreviousWordStart(int offset) => 0;
+
+        public override TextPosition MoveVisually(TextPosition position, bool toRight) => position;
+
+        public override bool IsRightToLeft(int piece) => false;
+
+        public override int PieceOf(TextPosition position) => 0;
+
+        public override TextPosition LineStart(int piece) => new(0);
+
+        public override TextPosition LineEnd(int piece) => new(0);
+
+        public override TextPosition LineLeft(int piece) => new(0);
+
+        public override TextPosition LineRight(int piece) => new(0);
+
+        public override TextPosition HitTestPiece(int piece, float x) => new(0);
     }
 
     private sealed class TableBox : Box
@@ -1018,6 +1316,99 @@ public sealed class FlowDocumentLayout
             var (wordStart, wordEnd) = _cells[r][c].GetWordRange(new TextPosition(local));
             return (start + wordStart, start + wordEnd);
         }
+
+        // Within a cell, its text layout's steps; between cells, over the tab or line feed that parts them.
+
+        private int CellLength(int row, int column) => _table.Rows[row][column].Text.Length;
+
+        private int TextLength
+        {
+            get
+            {
+                var last = _cells.Length - 1;
+                return _table.CellStart(last, _cells[last].Length - 1) + CellLength(last, _cells[last].Length - 1);
+            }
+        }
+
+        public override int NextBoundary(int offset)
+        {
+            var (r, c, local) = CellAt(offset);
+            return local < CellLength(r, c) ? _table.CellStart(r, c) + _cells[r][c].GetNextGraphemeBoundary(local) : offset + 1;
+        }
+
+        public override int PreviousBoundary(int offset)
+        {
+            var (r, c, local) = CellAt(offset);
+            return local > 0 ? _table.CellStart(r, c) + _cells[r][c].GetPreviousGraphemeBoundary(local) : offset - 1;
+        }
+
+        public override int NextWordEnd(int offset)
+        {
+            var (r, c, local) = CellAt(offset);
+            while (true)
+            {
+                if (local < CellLength(r, c))
+                {
+                    var end = _cells[r][c].GetNextWordEnd(local);
+                    if (end > local) return _table.CellStart(r, c) + end;
+                }
+                if (++c == _cells[r].Length)
+                {
+                    if (++r == _cells.Length) return TextLength;
+                    c = 0;
+                }
+                local = 0;
+            }
+        }
+
+        public override int PreviousWordStart(int offset)
+        {
+            var (r, c, local) = CellAt(offset);
+            while (true)
+            {
+                if (local > 0)
+                {
+                    var start = _cells[r][c].GetPreviousWordStart(local);
+                    if (start < local) return _table.CellStart(r, c) + start;
+                }
+                if (--c < 0)
+                {
+                    if (--r < 0) return 0;
+                    c = _cells[r].Length - 1;
+                }
+                local = CellLength(r, c);
+            }
+        }
+
+        /// <summary>Within the cell on the screen; off its ends, to the cell before or after in reading order.</summary>
+        public override TextPosition MoveVisually(TextPosition position, bool toRight)
+        {
+            var (r, c, local) = CellAt(position.Offset);
+            var start = _table.CellStart(r, c);
+            var from = new TextPosition(local, local > 0 ? position.Affinity : CaretAffinity.Downstream);
+            var moved = _cells[r][c].MoveVisually(from, toRight);
+            if (moved != from) return new TextPosition(start + moved.Offset, moved.Affinity);
+            if (toRight) return start + CellLength(r, c) < TextLength ? new TextPosition(start + CellLength(r, c) + 1) : position;
+            return start > 0 ? new TextPosition(start - 1) : position;
+        }
+
+        public override bool IsRightToLeft(int piece) => false;
+
+        public override int PieceOf(TextPosition position) => CellAt(position.Offset).Row;
+
+        public override TextPosition LineStart(int piece) => new(_table.CellStart(piece, 0));
+
+        public override TextPosition LineEnd(int piece)
+        {
+            var last = _cells[piece].Length - 1;
+            return new TextPosition(_table.CellStart(piece, last) + CellLength(piece, last));
+        }
+
+        public override TextPosition LineLeft(int piece) => LineStart(piece);
+
+        public override TextPosition LineRight(int piece) => LineEnd(piece);
+
+        public override TextPosition HitTestPiece(int piece, float x) => new(HitTest(new Point(x, (_rowTops[piece] + _rowTops[piece + 1]) / 2)));
     }
 }
 
