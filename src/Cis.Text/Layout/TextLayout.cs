@@ -284,6 +284,7 @@ public sealed partial class TextLayout
         {
             ArgumentNullException.ThrowIfNull(styles[i].Style, nameof(styles));
             if (styles[i].Paint < 0) throw new ArgumentException("A paint is an index into a palette: not negative.", nameof(styles));
+            if (!float.IsFinite(styles[i].BaselineShift)) throw new ArgumentException("A baseline shift is finite.", nameof(styles));
             if (i > 0 && (styles[i].Start <= styles[i - 1].Start || styles[i].Start >= text.Length))
             {
                 throw new ArgumentException("Each style starts after the one before, inside the text.", nameof(styles));
@@ -389,7 +390,7 @@ public sealed partial class TextLayout
                 if (run.Decoration != TextDecoration.None && run.Typeface is not null) DrawDecoration(context, origin, line, run, brush);
                 if (run.Typeface is null || run.GlyphCount == 0) continue;
                 var glyphRun = _glyphRuns[r] ??= TakeDrawnRun(run) ?? context.CreateGlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
-                context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline), brush);
+                context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline - run.BaselineShift), brush);
             }
         }
     }
@@ -416,7 +417,7 @@ public sealed partial class TextLayout
         if (!(right > left)) return;
         var metrics = run.Typeface!.Metrics;
         var scale = run.FontSize / metrics.UnitsPerEm;
-        var baseline = origin.Y + line.Baseline;
+        var baseline = origin.Y + line.Baseline - run.BaselineShift;
         // Positions are y-up from the baseline, to the top of the stroke.
         if ((run.Decoration & TextDecoration.Underline) != 0)
         {
@@ -603,7 +604,7 @@ public sealed partial class TextLayout
                 Grow(ref _items, _itemCount + 1);
                 var styleRun = styles[context.UnitStyles[i]];
                 _items[_itemCount] = new Item(paragraph.Start + i, paragraph.Start + j, script, level, itemStyle, typeface, context.UnitKinds[i],
-                    TabInterval(typeface, itemStyle.Size), 0, 0, styleRun.Paint, styleRun.Decoration);
+                    TabInterval(typeface, itemStyle.Size), 0, 0, styleRun.Paint, styleRun.Decoration, styleRun.BaselineShift);
                 _unitItems.AsSpan(paragraph.Start + i, j - i).Fill(_itemCount);
                 _itemCount++;
                 i = j;
@@ -1003,11 +1004,11 @@ public sealed partial class TextLayout
             var item = _items[run.Item];
             var typeface = item.Kind == ItemKind.Tab ? null : item.Typeface;
             _runs[_runCount++] = new TextLayoutRun(typeface, item.Style.Size, run.GlyphStart,
-                GlyphCountOf(context.Order[k], runCount, context), position, run.Width, run.Start, run.End, run.Level, item.Paint, item.Decoration);
+                GlyphCountOf(context.Order[k], runCount, context), position, run.Width, run.Start, run.End, run.Level, item.Paint, item.Decoration, item.BaselineShift);
             position += run.Width;
             if (item.Typeface is not null)
             {
-                Extend(item.Typeface, item.Style.Size, ref ascent, ref descent, ref gap, ref any);
+                Extend(item.Typeface, item.Style.Size, item.BaselineShift, ref ascent, ref descent, ref gap, ref any);
             }
         }
         // A line with no font of its own (empty, or only a separator or tabs) takes the metrics of its style's first face.
@@ -1016,7 +1017,7 @@ public sealed partial class TextLayout
             var style = _styles[StyleAt(Math.Min(start, Math.Max(_text.Length - 1, 0)))].Style;
             if (Fonts.GetChain(style.Font, style.Language).TryGet(0, out var first))
             {
-                Extend(Fonts.GetTypeface(first, style.Font, style.Size), style.Size, ref ascent, ref descent, ref gap, ref any);
+                Extend(Fonts.GetTypeface(first, style.Font, style.Size), style.Size, 0, ref ascent, ref descent, ref gap, ref any);
             }
         }
 
@@ -1039,9 +1040,9 @@ public sealed partial class TextLayout
     /// <summary>
     /// Makes a line's metrics take in a run's: its font's ascent, descent and line gap, or with a line height set,
     /// its ascent and descent with half the room left in its height above and half below (and no gap), as CSS sets an
-    /// inline box. The first run sets them; later ones only make them larger.
+    /// inline box; raised by its baseline shift. The first run sets them; later ones only make them larger.
     /// </summary>
-    private void Extend(Typeface typeface, float size, ref float ascent, ref float descent, ref float gap, ref bool any)
+    private void Extend(Typeface typeface, float size, float shift, ref float ascent, ref float descent, ref float gap, ref bool any)
     {
         var metrics = typeface.Metrics;
         var scale = size / metrics.UnitsPerEm;
@@ -1053,6 +1054,8 @@ public sealed partial class TextLayout
             runDescent += leading / 2;
             runGap = 0;
         }
+        runAscent += shift;
+        runDescent -= shift;
         ascent = any ? Math.Max(ascent, runAscent) : runAscent;
         descent = any ? Math.Max(descent, runDescent) : runDescent;
         gap = any ? Math.Max(gap, runGap) : runGap;
@@ -1261,7 +1264,7 @@ public sealed partial class TextLayout
     }
 
     private record struct Item(int Start, int End, Script Script, byte Level, TextStyle Style, Typeface? Typeface, ItemKind Kind,
-        float TabInterval, int GlyphStart, int GlyphCount, int Paint, TextDecoration Decoration);
+        float TabInterval, int GlyphStart, int GlyphCount, int Paint, TextDecoration Decoration, float BaselineShift);
 
     private readonly record struct ShapedGlyph(ushort Id, int Cluster, float Advance, float X, float Y);
 

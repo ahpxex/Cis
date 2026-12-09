@@ -1090,4 +1090,47 @@ public class TextLayoutTests
         Assert.Throws<ArgumentException>(() => new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smc")]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smcp", -1)]));
     }
+
+    [Fact]
+    public void Raised_and_lowered_runs_sit_off_the_baseline_and_make_the_line_tall_enough()
+    {
+        var metrics = Noto16.Metrics;
+        float Ascent(float size) => metrics.Ascent * size / metrics.UnitsPerEm;
+        float Descent(float size) => metrics.Descent * size / metrics.UnitsPerEm;
+        var raised = new TextLayout(LayoutFonts.Library);
+        raised.SetText("Mrs. Bennet", [new TextStyleRun(0, LayoutFonts.Style(16)), new TextStyleRun(1, LayoutFonts.Style(10), BaselineShift: 9),
+            new TextStyleRun(3, LayoutFonts.Style(16))]);
+        var superscript = raised.Runs.ToArray().Single(run => run.Start == 1);
+        Assert.Equal(9, superscript.BaselineShift);
+        Assert.Equal(Math.Max(Ascent(16), Ascent(10) + 9), raised.Lines[0].Baseline - raised.Lines[0].Top, Tolerance);
+
+        var lowered = new TextLayout(LayoutFonts.Library);
+        lowered.SetText("H2O", [new TextStyleRun(0, LayoutFonts.Style(16)), new TextStyleRun(1, LayoutFonts.Style(10), BaselineShift: -8),
+            new TextStyleRun(2, LayoutFonts.Style(16))]);
+        var line = lowered.Lines[0];
+        Assert.True(line.Top + line.Height - line.Baseline >= Descent(10) + 8 - Tolerance);
+
+        // Drawn raised, within a line the capital keeps as tall: the superscript's ink is 4 higher than unraised.
+        int TopInk(float shift)
+        {
+            var layout = new TextLayout(LayoutFonts.Library);
+            layout.SetText("Mrs", [new TextStyleRun(0, LayoutFonts.Style(16)), new TextStyleRun(1, LayoutFonts.Style(10), BaselineShift: shift)]);
+            var from = (int)MathF.Ceiling(layout.Runs[1].X) + 3;
+            using var renderer = new SoftwareRenderer();
+            var scene = TestScenes.Record(context => layout.Draw(context, default, Colors.Black), Colors.White);
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(40, 40), 1, null));
+            var pixels = renderer.Pixels;
+            for (var y = 0; y < 40; y++)
+            {
+                for (var x = from; x < 40; x++)
+                {
+                    if (pixels[((y * 40) + x) * 4] < 128) return y;
+                }
+            }
+            return -1;
+        }
+        Assert.Equal(TopInk(0) - 4, TopInk(4));
+        var level = new TextLayout(LayoutFonts.Library);
+        Assert.Throws<ArgumentException>(() => level.SetText("x", [new TextStyleRun(0, LayoutFonts.Style(), BaselineShift: float.NaN)]));
+    }
 }
