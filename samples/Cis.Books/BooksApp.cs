@@ -11,7 +11,7 @@ public sealed class BooksApp : Application
     public BooksApp(string folder, IReadOnlyList<string>? imports = null)
         : base(app =>
         {
-            var state = new AppState(folder, app.Dispatcher, imports ?? []);
+            var state = new AppState(folder, app.Dispatcher, app.Fonts, imports ?? []);
             ((BooksApp)app).State = state;
             return BooksWindow.Create(state);
         })

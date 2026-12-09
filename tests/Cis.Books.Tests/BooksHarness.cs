@@ -15,7 +15,7 @@ internal sealed class BooksHarness : IDisposable
     private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
 
-    public BooksHarness(string folder, IReadOnlyList<string>? imports = null)
+    public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
@@ -30,6 +30,7 @@ internal sealed class BooksHarness : IDisposable
         App = new BooksApp(folder, imports);
         Platform.Launch(App);
         View = Platform.Views[^1];
+        if (size is { } given) View.Resize(given);
         View.SetFocus(true);
         Frames();
     }
@@ -50,16 +51,65 @@ internal sealed class BooksHarness : IDisposable
         Frames();
     }
 
-    /// <summary>Produces frames until none is asked for, then checks the idle window's accessibility tree.</summary>
+    /// <summary>
+    /// Produces frames, a display's refresh interval apart (so what slides gets there), until none is asked for, then
+    /// checks the idle window's accessibility tree.
+    /// </summary>
     public void Frames()
     {
         var count = 0;
         while (Platform.RenderFrames() > 0)
         {
-            if (++count > 20) throw new InvalidOperationException("The window kept asking for frames.");
+            if (++count > 60) throw new InvalidOperationException("The window kept asking for frames.");
+            Platform.AdvanceTime(Platform.Options.RefreshInterval);
         }
         View.CheckAccessibility();
     }
+
+    /// <summary>
+    /// Starts <paramref name="work"/> on the UI thread, as the app's own events do (so the code after each of its
+    /// <c>await</c>s carries on there), and waits for it as <see cref="WaitFor"/> does.
+    /// </summary>
+    public void Do(Func<Task> work)
+    {
+        Task? started = null;
+        Platform.Dispatcher.Post(() => started = work());
+        Platform.RunUntil(() => started is { IsCompleted: true });
+        started!.GetAwaiter().GetResult();
+        Frames();
+    }
+
+    /// <summary>Runs the app's work until <paramref name="condition"/> holds, then produces the frames it asks for.</summary>
+    public void WaitUntil(Func<bool> condition)
+    {
+        Platform.RunUntil(condition);
+        Frames();
+    }
+
+    /// <summary>The one node read as <paramref name="label"/>, of <paramref name="role"/> if given.</summary>
+    public IAccessibilityNode Find(string label, AccessibilityRole? role = null) =>
+        Assert.Single(Nodes(), node => node.Label == label && (role is null || node.Role == role));
+
+    /// <summary>Clicks the middle of the node read as <paramref name="label"/>.</summary>
+    public void Click(string label, AccessibilityRole? role = null)
+    {
+        var center = Find(label, role).Bounds.Center;
+        Pointer(PointerEventKind.Down, center, PointerButtons.Primary);
+        Pointer(PointerEventKind.Up, center, PointerButtons.None);
+        Frames();
+    }
+
+    /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>
+    public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        var used = View.SendKey(new KeyEvent(KeyEventKind.Down, key, key, modifiers, false, Platform.Time));
+        if (View.IsFocused) View.SendKey(new KeyEvent(KeyEventKind.Up, key, key, modifiers, false, Platform.Time));
+        Frames();
+        return used;
+    }
+
+    private void Pointer(PointerEventKind kind, Point at, PointerButtons buttons) =>
+        View.SendPointer(new PointerEvent(kind, PointerType.Mouse, 1, at, buttons, PointerButtons.Primary, KeyModifiers.None, 0.5f, Platform.Time, 1));
 
     /// <summary>Every node in the window's accessibility tree, parents before their children.</summary>
     public List<IAccessibilityNode> Nodes()
