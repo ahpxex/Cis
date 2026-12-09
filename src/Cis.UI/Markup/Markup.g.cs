@@ -1743,6 +1743,152 @@ public static partial class Markup
         return element;
     }
 
+    /// <summary>Shows a laid-out document to read: a page at a time (two side by side where there is room), turned with the keys, a swipe or the wheel, or as a column that scrolls. Its text can be selected and copied, and assistive technology reads all of it.</summary>
+    /// <param name="layout">The document laid out (made and prepared off the UI thread), or a signal of it; null for none. The reader sets its width and page height.</param>
+    /// <param name="mode"><c>Paged</c> (the default) or <c>Scroll</c>.</param>
+    /// <param name="spread">How many pages show side by side: <c>Auto</c> (the default: two where the reader is wide), <c>One</c> or <c>Two</c>.</param>
+    /// <param name="position">Where the reader is, as an offset in the document: a signal binds both ways (it follows the user's turns and scrolls, and setting it goes there); a plain value is where the reader opens.</param>
+    /// <param name="pageMargins">The space around the text on each page, or around the scrolled column.</param>
+    /// <param name="maxColumnWidth">The widest the column of text gets; it is centered in the room it has.</param>
+    /// <param name="palette">The brushes the document's paints pick; the foreground for each without it.</param>
+    /// <param name="images">The decoded image for a source, or null while there is none; signals it reads draw the page again when they change.</param>
+    /// <param name="onTurnPast">Called with +1 when the user turns on past the last page, and -1 back before the first: to go on to the next part of a book, or back.</param>
+    /// <param name="onSelectionChanged">Called with the selection whenever it changes.</param>
+    /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
+    /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
+    /// <param name="minWidth">The least width.</param>
+    /// <param name="maxWidth">The most width.</param>
+    /// <param name="minHeight">The least height.</param>
+    /// <param name="maxHeight">The most height.</param>
+    /// <param name="margin">Space around the element, outside its bounds: <c>16</c>, <c>new Thickness(20, 12)</c> or each side.</param>
+    /// <param name="padding">Space between the element's border and its content.</param>
+    /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
+    /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
+    /// <param name="background">What fills the element's bounds under its content.</param>
+    /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
+    /// <param name="borderWidth">The border's width, inside the bounds.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
+    /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="theme">The theme of the element and its subtree.</param>
+    /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
+    /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
+    /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
+    /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
+    /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
+    /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
+    /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
+    /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
+    /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
+    public static FlowDocumentReader FlowDocumentReader(
+        Prop<FlowDocumentLayout?> layout,
+        Prop<ReadingMode>? mode = null,
+        Prop<PageSpread>? spread = null,
+        Binding<int>? position = null,
+        Prop<Thickness>? pageMargins = null,
+        Prop<float>? maxColumnWidth = null,
+        Prop<IReadOnlyList<Brush>>? palette = null,
+        Func<ImageSource, Bitmap?>? images = null,
+        Action<int>? onTurnPast = null,
+        Action<TextRange>? onSelectionChanged = null,
+        Prop<float>? width = null,
+        Prop<float>? height = null,
+        Prop<float>? minWidth = null,
+        Prop<float>? maxWidth = null,
+        Prop<float>? minHeight = null,
+        Prop<float>? maxHeight = null,
+        ThicknessValue? margin = null,
+        ThicknessValue? padding = null,
+        Prop<Alignment>? horizontalAlignment = null,
+        Prop<Alignment>? verticalAlignment = null,
+        BrushValue? foreground = null,
+        BrushValue? background = null,
+        BrushValue? borderBrush = null,
+        Prop<float>? borderWidth = null,
+        CornerRadiusValue? cornerRadius = null,
+        Prop<float>? opacity = null,
+        Prop<bool>? clipToBounds = null,
+        Prop<Theme>? theme = null,
+        Prop<bool>? visible = null,
+        Prop<bool>? enabled = null,
+        bool? focusable = null,
+        bool autoFocus = false,
+        FocusBinding? focused = null,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onPointerEnter = null,
+        Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
+        Prop<string>? accessibilityLabel = null,
+        AccessibilityRole? accessibilityRole = null,
+        bool? accessibilityHidden = null,
+        int? row = null,
+        int? column = null,
+        int? rowSpan = null,
+        int? columnSpan = null)
+    {
+        var element = Builder.Place(NewFlowDocumentReader(layout, mode, spread, position, pageMargins, maxColumnWidth, palette, images, onTurnPast, onSelectionChanged));
+        ApplyCommon(
+            element,
+            width,
+            height,
+            minWidth,
+            maxWidth,
+            minHeight,
+            maxHeight,
+            margin,
+            padding,
+            horizontalAlignment,
+            verticalAlignment,
+            foreground,
+            background,
+            borderBrush,
+            borderWidth,
+            cornerRadius,
+            opacity,
+            clipToBounds,
+            theme,
+            visible,
+            enabled,
+            focusable,
+            autoFocus,
+            focused,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerEnter,
+            onPointerLeave,
+            onKeyDown,
+            onKeyUp,
+            onGotFocus,
+            onLostFocus,
+            accessibilityLabel,
+            accessibilityRole,
+            accessibilityHidden,
+            row,
+            column,
+            rowSpan,
+            columnSpan);
+        return element;
+    }
+
     /// <summary>A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.</summary>
     /// <param name="text">The text: a signal binds both ways; a plain string is where the box starts.</param>
     /// <param name="placeholder">What the box shows while empty.</param>

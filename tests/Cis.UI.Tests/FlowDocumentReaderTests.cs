@@ -1,0 +1,478 @@
+using System.Numerics;
+using Cis.Platform;
+using Cis.Testing;
+using Cis.Text;
+using static Cis.UI.Markup;
+
+namespace Cis.UI.Tests;
+
+/// <summary>
+/// The reading surface: turning pages (keys, swipes, the wheel) and scrolling, a position that holds through resizes
+/// and mode changes, selecting and copying, and what assistive technology reads. Every harness frame also checks the
+/// damage, that scenes the renderer may still draw are left alone (pages share layouts' glyph runs), and the
+/// accessibility notices.
+/// </summary>
+public sealed class FlowDocumentReaderTests
+{
+    private static readonly FlowSettings s_settings = new() { Size = 14, LineHeight = 1.4f };
+    private static readonly Thickness s_margins = new(20, 16);
+
+    private static readonly string[] s_words =
+    [
+        "It", "is", "a", "truth", "universally", "acknowledged,", "that", "single", "man", "in", "possession", "of", "good",
+        "fortune,", "must", "be", "want", "wife.", "However", "little", "known", "the", "feelings", "or", "views", "such",
+        "may", "on", "his", "first", "entering", "neighbourhood,", "this", "so", "well", "fixed", "minds", "surrounding",
+        "families,", "he", "considered", "as", "rightful", "property", "some", "one", "other", "their", "daughters.",
+    ];
+
+    /// <summary>A few chapters: a heading, then paragraphs of <paramref name="words"/> words or up to twice as many.</summary>
+    private static FlowDocument Book(int paragraphs = 40, int words = 40)
+    {
+        var random = new Random(7);
+        var blocks = new List<Block>();
+        for (var i = 0; i < paragraphs; i++)
+        {
+            if (i % 10 == 0)
+            {
+                blocks.Add(new TextBlock($"Chapter {(i / 10) + 1}", role: BlockRole.Heading, headingLevel: 2, scale: 1.4f,
+                    spacing: new BlockSpacing(Above: 1.5f, Below: 0.5f, KeepWithNext: true)));
+                continue;
+            }
+            var text = Enumerable.Range(0, words + random.Next(words)).Select(_ => s_words[random.Next(s_words.Length)]);
+            blocks.Add(new TextBlock(string.Join(' ', text), firstLineIndent: 1, spacing: new BlockSpacing(Below: 0.4f)));
+        }
+        return new FlowDocument(blocks, "en");
+    }
+
+    private static (UIHarness Ui, FlowDocumentReader Reader) Open(Size size, FlowDocument? document = null, bool checkFrames = true,
+        ReadingMode mode = ReadingMode.Paged)
+    {
+        var reader = new FlowDocumentReader { PageMargins = s_margins, Mode = mode };
+        var ui = new UIHarness(reader, size, checkFrames: checkFrames);
+        reader.Layout = new FlowDocumentLayout(document ?? Book(), ui.Fonts, s_settings, 300, 300);
+        Settle(ui);
+        Assert.True(reader.Focus());
+        Settle(ui);
+        return (ui, reader);
+    }
+
+    /// <summary>Produces frames, moving the clock on a few frames' time between them, until the window asks for none: a page's slide has ended.</summary>
+    private static void Settle(UIHarness ui)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (ui.Platform.RenderFrames() == 0)
+            {
+                ui.Frames();
+                return;
+            }
+            ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(40));
+        }
+        throw new InvalidOperationException("The window kept asking for frames.");
+    }
+
+    private static KeyModifiers Shortcut(UIHarness ui) => ui.Platform.KeyBindings.ShortcutModifier();
+
+    /// <summary>How many dark pixels (text) the window shows in <paramref name="area"/>, in logical units.</summary>
+    private static int Ink(UIHarness ui, Rect area)
+    {
+        var view = ui.View;
+        var scale = view.PixelWidth / ui.Window.ContentArea.Width;
+        var pixels = view.Pixels;
+        var count = 0;
+        for (var y = (int)(area.Top * scale); y < Math.Min(view.PixelHeight, (int)(area.Bottom * scale)); y++)
+        {
+            for (var x = (int)(area.Left * scale); x < Math.Min(view.PixelWidth, (int)(area.Right * scale)); x++)
+            {
+                var i = ((y * view.PixelWidth) + x) * 4;
+                if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 3 * 110) count++;
+            }
+        }
+        return count;
+    }
+
+    private static void Swipe(UIHarness ui, float dx, float dy, GesturePhase phase) =>
+        ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(dx, dy), ScrollUnit.Logical, phase, false, KeyModifiers.None, ui.Platform.Time));
+
+    [Fact]
+    public void Keys_turn_pages_and_the_position_follows_them()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        var layout = reader.Layout!;
+        var pages = layout.Pages;
+        Assert.Equal(1, reader.PagesShown);
+        Assert.True(pages.Length > 5, $"The book has {pages.Length} pages.");
+        Assert.Equal(pages.Length, reader.PageCount.Value);
+        var moves = new List<int>();
+        var past = new List<int>();
+        reader.PositionChanged += moves.Add;
+        reader.TurnedPast += past.Add;
+
+        void Press(Key key, int page, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            Assert.True(ui.Press(key, modifiers));
+            Settle(ui);
+            Assert.Equal(page, reader.Page.Value);
+        }
+
+        Press(Key.ArrowRight, 1);
+        Assert.Equal(pages[1].Start, reader.Position);
+        Press(Key.Space, 2);
+        Press(Key.PageDown, 3);
+        Press(Key.Space, 2, KeyModifiers.Shift);
+        Press(Key.ArrowLeft, 1);
+        Press(Key.PageUp, 0);
+        Assert.Empty(past);
+        Press(Key.ArrowLeft, 0);
+        Assert.Equal([-1], past);
+        Press(Key.End, pages.Length - 1);
+        Press(Key.ArrowRight, pages.Length - 1);
+        Assert.Equal([-1, 1], past);
+        Press(Key.Home, 0);
+        Assert.Equal([pages[1].Start, pages[2].Start, pages[3].Start, pages[2].Start, pages[1].Start, 0, pages[^1].Start, 0], moves);
+        // Keys with modifiers are shortcuts, not turns.
+        Assert.False(ui.Press(Key.ArrowRight, KeyModifiers.Alt));
+    }
+
+    [Fact]
+    public void A_turn_slides_the_pages_into_the_picture_going_straight_there_shows()
+    {
+        var (ui, _) = Open(new Size(400, 300));
+        using var __ = ui;
+        ui.Press(Key.ArrowRight);
+        Assert.Equal(1, ui.Platform.RenderFrames());
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(1, ui.Platform.RenderFrames());
+        // Mid-slide, the new page hasn't reached its place: its first line isn't where it will rest.
+        var sliding = ui.View.Pixels.ToArray();
+        Settle(ui);
+        var turned = ui.View.Pixels.ToArray();
+        Assert.NotEqual(sliding, turned);
+
+        var (other, otherReader) = Open(new Size(400, 300));
+        using var ___ = other;
+        otherReader.Position = otherReader.Layout!.Pages[1].Start;
+        Settle(other);
+        Assert.Equal(1, otherReader.Page.Value);
+        Assert.Equal(other.View.Pixels.ToArray(), turned);
+    }
+
+    [Fact]
+    public void A_swipe_drags_the_pages_and_turns_them_once_far_enough_and_the_wheel_turns_one_a_line()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        // Not far enough: the pages slide back.
+        Swipe(ui, 10, 0, GesturePhase.Began);
+        Swipe(ui, 20, 0, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        Settle(ui);
+        Assert.Equal(0, reader.Page.Value);
+        // Far enough, on, then back; momentum after the fingers left changes nothing.
+        Swipe(ui, 30, 0, GesturePhase.Began);
+        Swipe(ui, 60, 0, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(40, 0), ScrollUnit.Logical, GesturePhase.Changed, true, KeyModifiers.None, ui.Platform.Time));
+        Settle(ui);
+        Assert.Equal(1, reader.Page.Value);
+        Swipe(ui, 0, -40, GesturePhase.Began);
+        Swipe(ui, 0, -60, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        Settle(ui);
+        Assert.Equal(0, reader.Page.Value);
+        // A swipe back before the first page only gives a little, and goes past it.
+        var past = new List<int>();
+        reader.TurnedPast += past.Add;
+        Swipe(ui, -50, 0, GesturePhase.Began);
+        Swipe(ui, -80, 0, GesturePhase.Ended);
+        Settle(ui);
+        Assert.Equal([-1], past);
+        Assert.Equal(0, reader.Page.Value);
+
+        ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(0, 1), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, ui.Platform.Time));
+        ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(0, 1), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, ui.Platform.Time));
+        Settle(ui);
+        Assert.Equal(2, reader.Page.Value);
+    }
+
+    [Fact]
+    public void A_wide_reader_shows_two_pages_and_turns_both()
+    {
+        var (ui, reader) = Open(new Size(900, 400));
+        using var _ = ui;
+        Assert.Equal(2, reader.PagesShown);
+        Assert.True(Ink(ui, new Rect(0, 0, 450, 400)) > 0);
+        Assert.True(Ink(ui, new Rect(450, 0, 450, 400)) > 0);
+        ui.Press(Key.ArrowRight);
+        Settle(ui);
+        Assert.Equal(2, reader.Page.Value);
+        var position = reader.Layout!.Pages[2].Start;
+        Assert.Equal(position, reader.Position);
+        // One page to a spread, the column is wider: the page holding the same text shows.
+        reader.Spread = PageSpread.One;
+        Settle(ui);
+        Assert.Equal(1, reader.PagesShown);
+        Assert.Equal(position, reader.Position);
+        Assert.Equal(reader.Layout.PageOf(position), reader.Page.Value);
+    }
+
+    [Fact]
+    public void A_paragraph_split_over_two_pages_draws_right_through_resizes_and_turns()
+    {
+        // The frame checks catch a page drawn with glyph runs that were released (to be reused) when lines broke again.
+        var (ui, reader) = Open(new Size(900, 400), Book(paragraphs: 30, words: 160));
+        using var _ = ui;
+        reader.Spread = PageSpread.Two;
+        Size[] sizes = [new(900, 400), new(760, 380), new(1000, 420), new(820, 360)];
+        var split = 0;
+        for (var round = 0; round < 12; round++)
+        {
+            ui.View.Resize(sizes[round % sizes.Length]);
+            Settle(ui);
+            // A turn the frame after lines broke again, then more, so that the spreads made come round.
+            ui.Press(round % 3 == 2 ? Key.ArrowLeft : Key.ArrowRight);
+            Settle(ui);
+            ui.Press(Key.ArrowRight);
+            Settle(ui);
+            var width = ui.Window.ContentArea.Width;
+            Assert.True(Ink(ui, new Rect(0, 0, width / 2, 400)) > 0, $"Round {round}: the left page is empty.");
+            if (reader.Page.Value + 1 < reader.PageCount.Value) Assert.True(Ink(ui, new Rect(width / 2, 0, width / 2, 400)) > 0, $"Round {round}: the right page is empty.");
+            // Whether a paragraph runs from the left page on to the right one.
+            var layout = reader.Layout!;
+            var page = reader.Page.Value;
+            if (page + 1 < layout.Pages.Length && layout.Pages[page].Slices[^1].Block == layout.Pages[page + 1].Slices[0].Block) split++;
+        }
+        Assert.True(split >= 6, $"A paragraph ran over the two pages in only {split} of the rounds.");
+    }
+
+    [Fact]
+    public void The_position_holds_through_resizes_and_changes_of_mode()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        var layout = reader.Layout!;
+        var moves = new List<int>();
+        reader.PositionChanged += moves.Add;
+        // Somewhere in the middle of a paragraph.
+        var position = layout.Document.BlockStart(14) + 30;
+        reader.Position = position;
+        Settle(ui);
+        Assert.Equal(layout.PageOf(position), reader.Page.Value);
+
+        void Check()
+        {
+            Settle(ui);
+            Assert.Equal(position, reader.Position);
+            if (reader.Mode == ReadingMode.Paged)
+            {
+                Assert.Equal(layout.PageOf(position) / reader.PagesShown * reader.PagesShown, reader.Page.Value);
+            }
+            else
+            {
+                // The line holding the position is the first in the column.
+                Assert.InRange(position, layout.GetLineRange(layout.GetLineIndex(position)).Start, layout.GetLineRange(layout.GetLineIndex(position)).End);
+            }
+        }
+
+        Size[] sizes = [new(500, 300), new(300, 500), new(700, 420), new(1000, 400), new(400, 300)];
+        foreach (var size in sizes)
+        {
+            ui.View.Resize(size);
+            Check();
+        }
+        reader.Mode = ReadingMode.Scroll;
+        Check();
+        ui.View.Resize(new Size(360, 520));
+        Check();
+        reader.Mode = ReadingMode.Paged;
+        reader.Spread = PageSpread.Two;
+        Check();
+        reader.PageMargins = new Thickness(40, 30);
+        Check();
+        Assert.Empty(moves);
+    }
+
+    [Fact]
+    public void A_scrolled_column_shows_text_wherever_it_is_scrolled_and_its_top_line_is_the_position()
+    {
+        var (ui, reader) = Open(new Size(400, 300), mode: ReadingMode.Scroll);
+        using var _ = ui;
+        var layout = reader.Layout!;
+        var moves = new List<int>();
+        reader.PositionChanged += moves.Add;
+        Assert.True(Ink(ui, new Rect(0, 0, 400, 150)) > 0);
+        for (var i = 0; i < 25; i++)
+        {
+            Swipe(ui, 0, 170, GesturePhase.Changed);
+            Settle(ui);
+            // Text in the top and the bottom of the view: what was drawn around the view was drawn again as it left it.
+            Assert.True(Ink(ui, new Rect(0, 0, 400, 100)) > 0, $"Scroll {i}: nothing at the top.");
+            if (reader.Position < layout.Document.BlockStart(layout.Document.Blocks.Length - 1)) Assert.True(Ink(ui, new Rect(0, 200, 400, 100)) > 0, $"Scroll {i}: nothing at the bottom.");
+        }
+        Assert.NotEmpty(moves);
+        Assert.Equal(moves[^1], reader.Position);
+        Assert.Equal(layout.GetLineRange(layout.GetLineIndex(reader.Position)).Start, reader.Position);
+        // Keys scroll too, and paging on at the end goes past it.
+        var past = new List<int>();
+        reader.TurnedPast += past.Add;
+        ui.Press(Key.End);
+        Settle(ui);
+        ui.Press(Key.PageDown);
+        Assert.Equal([1], past);
+        ui.Press(Key.Home);
+        Settle(ui);
+        Assert.Equal(0, reader.Position);
+    }
+
+    [Fact]
+    public void Dragging_selects_text_a_double_click_a_word_a_triple_a_paragraph_and_copying_takes_what_reads()
+    {
+        var document = new FlowDocument(
+        [
+            new TextBlock("A picture \uFFFC within a line of text, and a line\u2028broken within its paragraph.",
+                images: [new InlineImage(10, new ImageSource("i.png", 12, 12))]),
+            new TextBlock("The second paragraph is here."),
+        ], "en");
+        var (ui, reader) = Open(new Size(400, 300), document);
+        using var _ = ui;
+        var text = document.Text;
+        var selections = new List<TextRange>();
+        reader.SelectionChanged += selections.Add;
+
+        // From the first line's start to somewhere on the next.
+        ui.Down(s_margins.Left + 1, s_margins.Top + 8);
+        ui.Move(s_margins.Left + 60, s_margins.Top + 30, buttons: PointerButtons.Primary);
+        ui.Up(s_margins.Left + 60, s_margins.Top + 30);
+        Settle(ui);
+        Assert.Equal(0, reader.Selection.Start);
+        Assert.True(reader.Selection.End > 20);
+        Assert.NotEmpty(selections);
+
+        ui.Press(Key.C, Shortcut(ui));
+        Assert.Equal(reader.SelectedText, ui.Platform.Clipboard.Text);
+        Assert.DoesNotContain('\uFFFC', ui.Platform.Clipboard.Text!);
+
+        ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 1);
+        ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 2);
+        Settle(ui);
+        Assert.Equal("picture", text[reader.Selection.Start..reader.Selection.End]);
+        ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 3);
+        Settle(ui);
+        Assert.Equal(new TextRange(0, document.BlockStart(1) - 1), reader.Selection);
+
+        ui.Press(Key.A, Shortcut(ui));
+        Settle(ui);
+        Assert.Equal(new TextRange(0, text.Length), reader.Selection);
+        ui.Press(Key.C, Shortcut(ui));
+        Assert.Equal(text.Replace("\uFFFC", "").Replace('\u2028', '\n'), ui.Platform.Clipboard.Text);
+        Assert.True(ui.Press(Key.Escape));
+        Settle(ui);
+        Assert.True(reader.Selection.IsEmpty);
+
+        // Another document clears the selection.
+        reader.SelectAll();
+        reader.Layout = new FlowDocumentLayout(Book(3), ui.Fonts, s_settings, 300, 300);
+        Settle(ui);
+        Assert.True(reader.Selection.IsEmpty);
+    }
+
+    [Fact]
+    public void Assistive_technology_reads_all_the_text_by_lines_and_turns_pages_to_what_it_selects()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        var layout = reader.Layout!;
+        var children = new List<IAccessibilityNode>();
+        ui.View.Accessibility!.GetChildren(children);
+        var node = Assert.Single(children);
+        Assert.Equal(AccessibilityRole.TextArea, node.Role);
+        Assert.True((node.States & AccessibilityStates.ReadOnly) != 0);
+        var text = node.Text!;
+        Assert.Equal(layout.Document.Text.Length, text.Length);
+        Assert.Equal(layout.Document.Text, node.Value);
+        // Lines cover the text, end to end.
+        var end = 0;
+        for (var line = 0; line < layout.LineCount; line++)
+        {
+            var range = text.GetLine(line);
+            Assert.Equal(end, range.Start);
+            end = range.End;
+            Assert.Equal(line, text.GetLineAt(range.Start));
+        }
+        Assert.Equal(text.Length, end);
+
+        // Bounds of text on the page shown lie in the window; a hit on them finds the text.
+        var first = layout.Pages[0].Start;
+        var bounds = text.GetBounds(new TextRange(first, first + 5));
+        Assert.True(bounds.Width > 0 && bounds.X >= 0 && bounds.Right <= 400);
+        Assert.Equal(first, text.GetOffsetAt(new Point(bounds.X + 0.5f, bounds.Y + (bounds.Height / 2))));
+
+        // Selecting text on a later page turns to it.
+        var later = layout.Pages[4].Start + 3;
+        text.SetSelection(new TextRange(later, later + 4));
+        Settle(ui);
+        Assert.Equal(4, reader.Page.Value);
+        Assert.Equal(new TextRange(later, later + 4), text.Selection);
+
+        Assert.True(node.Perform(AccessibilityActions.ScrollForward));
+        Settle(ui);
+        Assert.Equal(5, reader.Page.Value);
+        Assert.True(node.Perform(AccessibilityActions.ScrollBackward));
+        Settle(ui);
+        Assert.Equal(4, reader.Page.Value);
+    }
+
+    [Fact]
+    public void A_control_function_binds_the_position_both_ways()
+    {
+        var position = new Reactive.Signal<int>(0);
+        var layout = new Reactive.Signal<FlowDocumentLayout?>(null);
+        var mode = new Reactive.Signal<ReadingMode>(ReadingMode.Paged);
+        FlowDocumentReader? reader = null;
+        var window = Window("Reader", new Size(400, 300), content: () => reader = FlowDocumentReader(layout, mode: mode, position: position, pageMargins: s_margins));
+        using var ui = new UIHarness(window);
+        var book = new FlowDocumentLayout(Book(), ui.Fonts, s_settings, 300, 300);
+        position.Value = book.Document.BlockStart(12);
+        layout.Value = book;
+        Settle(ui);
+        Assert.Equal(book.PageOf(position.Value), reader!.Page.Value);
+        Assert.True(reader.Focus());
+        ui.Press(Key.ArrowRight);
+        Settle(ui);
+        Assert.Equal(book.Pages[reader.Page.Value].Start, position.Value);
+        mode.Value = ReadingMode.Scroll;
+        Settle(ui);
+        Assert.Equal(book.Pages[reader.Page.Value].Start, reader.Position);
+    }
+
+    [Fact]
+    public void A_spread_shows_two_pages_with_the_selection_under_the_text()
+    {
+        var (ui, reader) = Open(new Size(640, 300), Book(paragraphs: 12));
+        using var _ = ui;
+        reader.Spread = PageSpread.Two;
+        var layout = reader.Layout!;
+        reader.Select(new TextRange(layout.Document.BlockStart(1) + 10, layout.Document.BlockStart(2) + 40));
+        Settle(ui);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "reader-spread");
+    }
+
+    [Fact]
+    public void Turning_pages_with_everything_selected_allocates_nothing()
+    {
+        var (ui, reader) = Open(new Size(900, 400), checkFrames: false);
+        using var _ = ui;
+        reader.SelectAll();
+        void Turns()
+        {
+            ui.Press(Key.ArrowRight);
+            Settle(ui);
+            ui.Press(Key.ArrowLeft);
+            Settle(ui);
+        }
+        for (var i = 0; i < 40; i++) Turns();
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(Turns));
+    }
+}

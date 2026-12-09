@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.Text;
@@ -202,6 +203,33 @@ public static partial class Markup
         if (isChecked.Apply(box, static (b, v) => b.IsChecked = v) is { } write) box.CheckedChanged += write;
         if (onCheckedChanged is not null) box.CheckedChanged += onCheckedChanged;
         return box;
+    }
+
+    private static FlowDocumentReader NewFlowDocumentReader(
+        Prop<FlowDocumentLayout?> layout,
+        Prop<ReadingMode>? mode,
+        Prop<PageSpread>? spread,
+        Binding<int>? position,
+        Prop<Thickness>? pageMargins,
+        Prop<float>? maxColumnWidth,
+        Prop<IReadOnlyList<Brush>>? palette,
+        Func<ImageSource, Bitmap?>? images,
+        Action<int>? onTurnPast,
+        Action<TextRange>? onSelectionChanged)
+    {
+        var reader = new FlowDocumentReader();
+        mode?.Apply(reader, static (r, v) => r.Mode = v);
+        spread?.Apply(reader, static (r, v) => r.Spread = v);
+        pageMargins?.Apply(reader, static (r, v) => r.PageMargins = v);
+        maxColumnWidth?.Apply(reader, static (r, v) => r.MaxColumnWidth = v);
+        palette?.Apply(reader, static (r, v) => r.Palette = v);
+        if (images is not null) reader.Images = images;
+        // The position before the layout, so that a document opens where it is to, not at the start first.
+        if (position is { } where && where.Apply(reader, static (r, v) => r.Position = v) is { } write) reader.PositionChanged += write;
+        layout.Apply(reader, static (r, v) => r.Layout = v);
+        if (onTurnPast is not null) reader.TurnedPast += onTurnPast;
+        if (onSelectionChanged is not null) reader.SelectionChanged += onSelectionChanged;
+        return reader;
     }
 
     private static TextBox NewTextBox(

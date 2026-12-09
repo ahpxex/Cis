@@ -1,0 +1,838 @@
+using Cis.Graphics;
+using Cis.Platform;
+using Cis.Reactive;
+using Cis.Text;
+
+namespace Cis.UI;
+
+/// <summary>How a <see cref="FlowDocumentReader"/> shows its document.</summary>
+public enum ReadingMode
+{
+    /// <summary>A page at a time (or two side by side), turned with the keys, a swipe or the wheel.</summary>
+    Paged,
+
+    /// <summary>The whole document as one column, scrolled.</summary>
+    Scroll,
+}
+
+/// <summary>How many pages a paged <see cref="FlowDocumentReader"/> shows side by side.</summary>
+public enum PageSpread
+{
+    /// <summary>Two where the reader is wider than it is tall and each page still holds a comfortable line; else one.</summary>
+    Auto,
+
+    /// <summary>One page.</summary>
+    One,
+
+    /// <summary>Two pages side by side, like an open book.</summary>
+    Two,
+}
+
+/// <summary>
+/// Shows a <see cref="FlowDocumentLayout"/> to read: a page at a time, or two side by side, turned with a slide; or as
+/// a column that scrolls. Text can be selected with the pointer and copied, and assistive technology reads all of it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The reader sets the layout's <see cref="FlowDocumentLayout.Width"/> and <see cref="FlowDocumentLayout.PageHeight"/>
+/// to fit itself, which only breaks lines again; shaping the text (<see cref="FlowDocumentLayout.Prepare"/>) is the
+/// app's to do, off the UI thread, before it hands the layout over. From then on the layout is the reader's, on the UI
+/// thread, until another one replaces it.
+/// </para>
+/// <para>
+/// Where the reader is is an offset in the document (<see cref="Position"/>): the start of the page shown, or of the
+/// line at the top of the column. It changes only when the user moves (turns a page, scrolls) or the app sets it: laid
+/// out again at another size or in the other mode, the reader shows the page or line holding the same offset, so
+/// resizing a window back and forth never drifts.
+/// </para>
+/// <para>
+/// Each page shown is its own element, drawn once and kept: turning a page slides the pages already drawn, and draws
+/// only the one coming in. A scrolled column draws the lines in view and a view's height around them, and draws again
+/// only once scrolling leaves those.
+/// </para>
+/// </remarks>
+public sealed partial class FlowDocumentReader : Element
+{
+    /// <summary>How long a page takes to slide into place after a turn.</summary>
+    public static readonly TimeSpan TurnDuration = TimeSpan.FromMilliseconds(280);
+
+    private static readonly Func<ImageSource, Bitmap?> s_noImages = static _ => null;
+
+    private readonly PageStrip _strip;
+    private readonly ColumnScroller _scroller;
+    private readonly Signal<int> _page = new(0);
+    private readonly Signal<int> _pageCount = new(1);
+    private readonly Action<FrameTiming> _onRendering;
+    private readonly Action _onLayoutUpdated;
+    private readonly List<Rect> _rects = new();
+
+    private FlowDocumentLayout? _layout;
+    private ReadingMode _mode;
+    private PageSpread _spread;
+    private Thickness _pageMargins = new(48, 40);
+    private float _maxColumnWidth = float.PositiveInfinity;
+    private Brush[]? _palette;
+    private Func<ImageSource, Bitmap?> _images = s_noImages;
+    private int _position;
+
+    // Set out by the last arrange: how many pages a spread has, each page's box, the column in it, and the layout's
+    // width and page height.
+    private int _pagesPerSpread = 1;
+    private float _pageWidth;
+    private float _pageHeight;
+    private float _columnX;
+    // The spread shown (its first page is _spread * _pagesPerSpread), and whether the position is still to be shown.
+    private int _spreadIndex;
+    private bool _restore = true;
+    private bool _arranging;
+
+    // A turn sliding into place: how far the pages are from where they rest, from where it started, and when.
+    private float _slide;
+    private float _slideFrom;
+    private TimeSpan? _slideStart;
+    private Window? _renderingWindow;
+    private Window? _layoutWindow;
+    private bool _geometryChanged;
+
+    // What the pages were drawn with, kept while the theme, foreground, palette and images stay the same.
+    private FlowPaint? _paint;
+    private Brush _paintForeground;
+    private Theme? _paintTheme;
+
+    public FlowDocumentReader()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        _onRendering = OnWindowRendering;
+        _onLayoutUpdated = OnWindowLayoutUpdated;
+        _client = new Client(this);
+        _strip = new PageStrip(this);
+        _scroller = new ColumnScroller(this) { IsVisible = false };
+        AddChild(_strip);
+        AddChild(_scroller);
+    }
+
+    /// <summary>Raised when the user moves through the document (turns a page, scrolls), with the new <see cref="Position"/>.</summary>
+    public event Action<int>? PositionChanged;
+
+    /// <summary>
+    /// Raised when the user turns past the last page (+1) or back before the first (-1), or pages on past an end of a
+    /// scrolled column: where an app goes on to the next part of a book, or back to the one before.
+    /// </summary>
+    public event Action<int>? TurnedPast;
+
+    /// <summary>The document laid out, prepared by the app; null for none.</summary>
+    /// <remarks>
+    /// Setting another one clears the selection and shows <see cref="Position"/> in it, so set the position to where the
+    /// new document is to open (its start, its end, a bookmark) along with it.
+    /// </remarks>
+    public FlowDocumentLayout? Layout
+    {
+        get => _layout;
+        set
+        {
+            if (ReferenceEquals(_layout, value)) return;
+            _layout = value;
+            EndSlide();
+            _selecting = false;
+            _selectionAnchor = _selectionActive = 0;
+            _restore = true;
+            InvalidateDrawings();
+            _scroller.ContentChanged();
+            InvalidateArrange();
+            NotifyTextInputChanged(TextInputChanges.Text | TextInputChanges.Selection);
+            NotifyAccessibilityChanged(AccessibilityChanges.Value | AccessibilityChanges.Selection);
+        }
+    }
+
+    /// <summary>Whether the reader shows pages or a scrolled column.</summary>
+    public ReadingMode Mode
+    {
+        get => _mode;
+        set
+        {
+            if (_mode == value) return;
+            _mode = value;
+            EndSlide();
+            _strip.IsVisible = value == ReadingMode.Paged;
+            _scroller.IsVisible = value == ReadingMode.Scroll;
+            _restore = true;
+            InvalidateDrawings();
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>How many pages to show side by side.</summary>
+    public PageSpread Spread
+    {
+        get => _spread;
+        set
+        {
+            if (_spread == value) return;
+            _spread = value;
+            _restore = true;
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>
+    /// The space around the text: on each page, or, scrolled, above the first line, below the last, and at least at
+    /// each side of the column.
+    /// </summary>
+    public Thickness PageMargins
+    {
+        get => _pageMargins;
+        set
+        {
+            if (_pageMargins == value) return;
+            _pageMargins = value;
+            _restore = true;
+            InvalidateDrawings();
+            _scroller.ContentChanged();
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>The widest the column of text gets, so lines stay easy to read; it is centered in the room it has.</summary>
+    public float MaxColumnWidth
+    {
+        get => _maxColumnWidth;
+        set
+        {
+            if (!(value > 0)) throw new ArgumentOutOfRangeException(nameof(value), value, "A column's width is positive.");
+            if (_maxColumnWidth == value) return;
+            _maxColumnWidth = value;
+            _restore = true;
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>
+    /// The brushes the document's spans' paints pick (see <see cref="SpanStyle.Paint"/>); without them, the
+    /// foreground for every paint.
+    /// </summary>
+    public IReadOnlyList<Brush>? Palette
+    {
+        get => _palette;
+        set
+        {
+            _palette = value is null ? null : [.. value];
+            _paint = null;
+            InvalidateDrawings();
+        }
+    }
+
+    /// <summary>
+    /// The decoded image for a source, or null while there is none (a placeholder shows): the app decodes the images
+    /// the reader asks for, and keeps a few. Reactive values it reads have the pages that asked drawn again when they
+    /// change, so an image decoded later shows once it is ready.
+    /// </summary>
+    public Func<ImageSource, Bitmap?> Images
+    {
+        get => _images;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (ReferenceEquals(_images, value)) return;
+            _images = value;
+            _paint = null;
+            InvalidateDrawings();
+        }
+    }
+
+    /// <summary>
+    /// Where the reader is: the offset in the document of the first text shown (where the page shown starts, or the
+    /// line at the top of the column). Setting it shows the page or line holding that offset.
+    /// </summary>
+    public int Position
+    {
+        get => _position;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_position == value) return;
+            EndSlide();
+            _position = value;
+            _restore = true;
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>The page shown (the first of the two side by side), or the page of <see cref="Position"/> when scrolled; from 0.</summary>
+    public IReadOnlySignal<int> Page => _page;
+
+    /// <summary>How many pages the document has at the current size; at least one.</summary>
+    public IReadOnlySignal<int> PageCount => _pageCount;
+
+    /// <summary>How many pages are shown side by side now: 1 or 2.</summary>
+    public int PagesShown => _pagesPerSpread;
+
+    /// <summary>
+    /// Turns <paramref name="direction"/> spreads on (positive) or back (negative), sliding the pages into place;
+    /// returns whether it turned. Past either end it doesn't, and raises <see cref="TurnedPast"/>.
+    /// </summary>
+    public bool TurnPage(int direction)
+    {
+        if (direction == 0 || _layout is null || _mode != ReadingMode.Paged) return false;
+        var target = _spreadIndex + Math.Sign(direction);
+        if (target < 0 || target >= SpreadCount())
+        {
+            TurnedPast?.Invoke(Math.Sign(direction));
+            return false;
+        }
+        GoToSpread(target, animate: true);
+        return true;
+    }
+
+    // ---- Layout ----------------------------------------------------------------------------------------------
+
+    protected override Size MeasureOverride(Size available)
+    {
+        _strip.Measure(available);
+        _scroller.Measure(available);
+        return new Size(float.IsFinite(available.Width) ? available.Width : 0, float.IsFinite(available.Height) ? available.Height : 0);
+    }
+
+    protected override void ArrangeOverride(Rect content)
+    {
+        _arranging = true;
+        try
+        {
+            if (_mode == ReadingMode.Paged) ArrangePages(content);
+            else ArrangeColumn(content);
+        }
+        finally
+        {
+            _arranging = false;
+        }
+        _geometryChanged = true;
+    }
+
+    private void ArrangePages(Rect content)
+    {
+        var margins = _pageMargins;
+        var per = TwoPages(content) ? 2 : 1;
+        if (per != _pagesPerSpread)
+        {
+            _pagesPerSpread = per;
+            _restore = true;
+        }
+        _pageWidth = MathF.Max(0, content.Width / _pagesPerSpread);
+        var textWidth = MathF.Max(0, _pageWidth - margins.Left - margins.Right);
+        var column = MathF.Min(textWidth, _maxColumnWidth);
+        _columnX = Snap(margins.Left + ((textWidth - column) / 2));
+        _pageHeight = MathF.Max(1, content.Height - margins.Top - margins.Bottom);
+        if (_layout is { } layout)
+        {
+            if (layout.Width != column || layout.PageHeight != _pageHeight)
+            {
+                layout.Width = column;
+                layout.PageHeight = _pageHeight;
+                _restore = true;
+                InvalidateDrawings();
+            }
+            var spreads = SpreadCount();
+            if (_restore)
+            {
+                _restore = false;
+                ShowSpread(Math.Min(layout.PageOf(_position) / _pagesPerSpread, spreads - 1));
+            }
+            else if (_spreadIndex >= spreads)
+            {
+                ShowSpread(spreads - 1);
+            }
+        }
+        _strip.Arrange(content);
+    }
+
+    private void ArrangeColumn(Rect content)
+    {
+        var margins = _pageMargins;
+        _pagesPerSpread = 1;
+        var textWidth = MathF.Max(0, content.Width - margins.Left - margins.Right);
+        var column = MathF.Min(textWidth, _maxColumnWidth);
+        _columnX = Snap(margins.Left + ((textWidth - column) / 2));
+        _pageHeight = MathF.Max(1, content.Height - margins.Top - margins.Bottom);
+        if (_layout is { } layout && (layout.Width != column || layout.PageHeight != _pageHeight))
+        {
+            layout.Width = column;
+            layout.PageHeight = _pageHeight;
+            _restore = true;
+            InvalidateDrawings();
+            _scroller.ContentChanged();
+        }
+        _scroller.Arrange(content);
+        if (_layout is { } shown && _restore)
+        {
+            _restore = false;
+            // The line holding the position at the top of the column, below the top margin as at the start.
+            var line = shown.GetLineIndex(_position);
+            _scroller.Offset = new Point(0, shown.GetLineBounds(line).Top);
+        }
+    }
+
+    /// <summary>Whether to show two pages side by side in <paramref name="content"/>.</summary>
+    private bool TwoPages(Rect content)
+    {
+        switch (_spread)
+        {
+            case PageSpread.One:
+                return false;
+            case PageSpread.Two:
+                return true;
+            default:
+                if (_layout is null || content.Width < content.Height * 1.2f) return false;
+                // Each page's column holds a comfortable line: some 22 ems of the body text.
+                var text = (content.Width / 2) - _pageMargins.Left - _pageMargins.Right;
+                return text >= 22 * _layout.Settings.Size;
+        }
+    }
+
+    private int SpreadCount() => _layout is null ? 1 : Math.Max(1, (_layout.Pages.Length + _pagesPerSpread - 1) / _pagesPerSpread);
+
+    /// <summary>Rounds a length in the reader to the device pixels, so text drawn from it stays sharp.</summary>
+    private float Snap(float value)
+    {
+        var scale = Window?.LayoutScale ?? 1;
+        return MathF.Round(value * scale) / scale;
+    }
+
+    /// <summary>Has everything that draws the document draw again: its lines were broken again, or what they are drawn with changed.</summary>
+    /// <remarks>
+    /// Pages and the column finish their layout's drawing as they record (see <see cref="FlowDocumentLayout.FinishDrawing"/>),
+    /// which is safe only if every list holding the layout's glyph runs is recorded again once its lines change: so
+    /// every page, those out of view too.
+    /// </remarks>
+    private void InvalidateDrawings()
+    {
+        _strip.InvalidatePages();
+        _scroller.InvalidateColumn();
+    }
+
+    // ---- Turning pages ---------------------------------------------------------------------------------------
+
+    /// <summary>Shows spread <paramref name="index"/> at once.</summary>
+    private void ShowSpread(int index)
+    {
+        _spreadIndex = Math.Max(0, index);
+        _strip.Show(_spreadIndex);
+    }
+
+    private void GoToSpread(int index, bool animate)
+    {
+        if (_layout is not { } layout) return;
+        var direction = Math.Sign(index - _spreadIndex);
+        if (direction == 0) return;
+        var width = _strip.Bounds.Width;
+        // Where the new spread starts its slide: where it stood beside the old one, and what of a slide is left.
+        var from = (direction * width) + _slide;
+        var beside = Math.Abs(index - _spreadIndex) == 1;
+        if (beside) _strip.Turn(direction, index);
+        else _strip.Show(index);
+        _spreadIndex = index;
+        _position = layout.Pages[Math.Min(index * _pagesPerSpread, layout.Pages.Length - 1)].Start;
+        _geometryChanged = true;
+        if (animate && beside && width > 0) StartSlide(from);
+        else EndSlide();
+        _strip.InvalidateArrange();
+        PositionChanged?.Invoke(_position);
+    }
+
+    private void StartSlide(float from)
+    {
+        _slideFrom = from;
+        _slide = from;
+        _slideStart = null;
+        if (Window is not { } window) return;
+        if (_renderingWindow is null)
+        {
+            _renderingWindow = window;
+            window.Rendering += _onRendering;
+        }
+        window.RequestFrame();
+    }
+
+    private void EndSlide()
+    {
+        _slideStart = null;
+        _dragging = false;
+        if (_slide != 0)
+        {
+            _slide = 0;
+            _strip.InvalidateArrange();
+        }
+        if (_renderingWindow is { } window)
+        {
+            window.Rendering -= _onRendering;
+            _renderingWindow = null;
+        }
+    }
+
+    /// <summary>At the start of each frame while pages slide: moves them on, easing out, until they rest.</summary>
+    private void OnWindowRendering(FrameTiming timing)
+    {
+        if (_dragging) return;
+        _slideStart ??= timing.TargetTime;
+        var t = (float)((timing.TargetTime - _slideStart.Value).TotalSeconds / TurnDuration.TotalSeconds);
+        if (t >= 1 || _slideFrom == 0)
+        {
+            EndSlide();
+            return;
+        }
+        var eased = 1 - MathF.Pow(1 - t, 3);
+        _slide = _slideFrom * (1 - eased);
+        _strip.InvalidateArrange();
+        _renderingWindow?.RequestFrame();
+    }
+
+    // ---- The frame -------------------------------------------------------------------------------------------
+
+    protected override void OnAttached()
+    {
+        base.OnAttached();
+        _layoutWindow = Window;
+        _layoutWindow?.LayoutUpdated += _onLayoutUpdated;
+        _paint = null;
+    }
+
+    protected override void OnDetached()
+    {
+        EndSlide();
+        _layoutWindow?.LayoutUpdated -= _onLayoutUpdated;
+        _layoutWindow = null;
+        base.OnDetached();
+    }
+
+    /// <summary>
+    /// After each frame's layout: shows the page in <see cref="Page"/>, and tells text input and assistive technology
+    /// when the text moved on the screen.
+    /// </summary>
+    private void OnWindowLayoutUpdated()
+    {
+        if (_layout is { } layout)
+        {
+            var pages = layout.Pages.Length;
+            _pageCount.Value = pages;
+            _page.Value = _mode == ReadingMode.Paged ? Math.Min(_spreadIndex * _pagesPerSpread, pages - 1) : layout.PageOf(_position);
+        }
+        else
+        {
+            _pageCount.Value = 1;
+            _page.Value = 0;
+        }
+        if (!_geometryChanged) return;
+        _geometryChanged = false;
+        NotifyTextInputChanged(TextInputChanges.Geometry);
+        NotifyAccessibilityChanged(AccessibilityChanges.Layout);
+    }
+
+    /// <summary>What the document is drawn with: the palette (or the foreground), the theme's rules and placeholders, and the images.</summary>
+    private FlowPaint Paint()
+    {
+        var foreground = ContentForeground ?? InheritedForeground;
+        if (_paint is not null && ReferenceEquals(_paintTheme, Theme) && _paintForeground == foreground) return _paint;
+        _paintTheme = Theme;
+        _paintForeground = foreground;
+        var palette = _palette is { Length: > 0 } given ? given : [foreground];
+        // Paints the document uses past the palette's end take the foreground too.
+        if (_layout is not null)
+        {
+            var most = 0;
+            foreach (var block in _layout.Document.Blocks) most = Math.Max(most, MostPaint(block));
+            if (most >= palette.Length)
+            {
+                var wider = new Brush[most + 1];
+                palette.CopyTo(wider, 0);
+                for (var i = palette.Length; i < wider.Length; i++) wider[i] = foreground;
+                palette = wider;
+            }
+        }
+        _paint = new FlowPaint(palette, Theme.Border, Theme.ControlFill, _images);
+        return _paint;
+    }
+
+    private static int MostPaint(Block block)
+    {
+        var most = 0;
+        switch (block)
+        {
+            case TextBlock text:
+                foreach (var span in text.Spans) most = Math.Max(most, span.Style.Paint);
+                break;
+            case TableBlock table:
+                foreach (var row in table.Rows)
+                {
+                    foreach (var cell in row) most = Math.Max(most, MostPaint(cell));
+                }
+                break;
+        }
+        return most;
+    }
+
+    private Brush SelectionBrush => IsFocused ? Theme.Selection : Theme.InactiveSelection;
+
+    /// <summary>Draws page <paramref name="index"/> (none past the ends) into <paramref name="context"/>, the selection under its text.</summary>
+    private void DrawPage(DrawingContext context, int index)
+    {
+        if (_layout is not { } layout || index < 0 || index >= layout.Pages.Length) return;
+        var page = layout.Pages[index];
+        var origin = new Point(_columnX, _pageMargins.Top);
+        var (start, end) = SelectionRange;
+        if (end > start)
+        {
+            _rects.Clear();
+            layout.GetSelectionBounds(page, start, end, _rects);
+            var brush = SelectionBrush;
+            foreach (var rect in _rects) context.FillRectangle(rect.Offset(origin), brush);
+        }
+        layout.DrawPage(context, origin, page, Paint());
+        layout.FinishDrawing(context);
+    }
+
+    /// <summary>
+    /// Draws the part of the column from <paramref name="top"/> to <paramref name="bottom"/> (in the column's
+    /// coordinates, where the flow starts below the top margin), the selection under its text.
+    /// </summary>
+    private void DrawColumn(DrawingContext context, float top, float bottom)
+    {
+        if (_layout is not { } layout) return;
+        var origin = new Point(_columnX, _pageMargins.Top);
+        var flowTop = top - origin.Y;
+        var flowBottom = bottom - origin.Y;
+        var (start, end) = SelectionRange;
+        if (end > start)
+        {
+            // Only the part of the selection in what is drawn.
+            var first = layout.GetLineRange(layout.GetLineAt(flowTop)).Start;
+            var last = layout.GetLineRange(layout.GetLineAt(flowBottom)).End;
+            start = Math.Max(start, first);
+            end = Math.Min(end, last);
+            if (end > start)
+            {
+                _rects.Clear();
+                layout.GetSelectionBounds(start, end, _rects);
+                var brush = SelectionBrush;
+                foreach (var rect in _rects) context.FillRectangle(rect.Offset(origin), brush);
+            }
+        }
+        layout.Draw(context, origin, flowTop, flowBottom, Paint());
+        layout.FinishDrawing(context);
+    }
+
+    // ---- The pages ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The pages, in three spreads side by side: the one before the spread shown, the one shown, and the one after,
+    /// so that a turn slides pages already drawn. A turn moves the spread from the far side round to the near one
+    /// and draws only that.
+    /// </summary>
+    private sealed class PageStrip : Element
+    {
+        private readonly FlowDocumentReader _reader;
+        // Three spreads of two pages: spread k (0 before, 1 shown, 2 after) is _views[(k + _rotation) % 3].
+        private readonly PageView[][] _views = new PageView[3][];
+        private int _rotation;
+
+        public PageStrip(FlowDocumentReader reader)
+        {
+            _reader = reader;
+            ClipToBounds = true;
+            for (var s = 0; s < 3; s++)
+            {
+                _views[s] = [new PageView(reader), new PageView(reader)];
+                foreach (var view in _views[s]) AddChild(view);
+            }
+        }
+
+        private PageView[] Spread(int k) => _views[(k + _rotation) % 3];
+
+        /// <summary>Shows spread <paramref name="index"/> and its neighbours afresh.</summary>
+        public void Show(int index)
+        {
+            for (var k = 0; k < 3; k++) Assign(Spread(k), index + k - 1);
+            InvalidateArrange();
+        }
+
+        /// <summary>Turns one spread on or back to <paramref name="index"/>: the spread beside the shown one becomes it.</summary>
+        public void Turn(int direction, int index)
+        {
+            _rotation = (_rotation + (direction > 0 ? 1 : 2)) % 3;
+            // The spread that came round to the far side shows the next one beyond.
+            Assign(Spread(direction > 0 ? 2 : 0), index + direction);
+        }
+
+        private void Assign(PageView[] spread, int index)
+        {
+            var per = _reader._pagesPerSpread;
+            for (var i = 0; i < spread.Length; i++) spread[i].PageIndex = i < per && index >= 0 ? (index * per) + i : -1;
+        }
+
+        public void InvalidatePages()
+        {
+            foreach (var spread in _views)
+            {
+                foreach (var view in spread) view.InvalidateVisual();
+            }
+        }
+
+        protected override Size MeasureOverride(Size available) => Size.Zero;
+
+        protected override void ArrangeOverride(Rect content)
+        {
+            var width = content.Width;
+            var per = _reader._pagesPerSpread;
+            var pageWidth = _reader._pageWidth;
+            for (var k = 0; k < 3; k++)
+            {
+                var spread = Spread(k);
+                var x = content.X + ((k - 1) * width) + _reader._slide;
+                for (var i = 0; i < spread.Length; i++)
+                {
+                    // Spreads were made two pages wide: with one page to a spread, the second waits unseen.
+                    if (i < per) spread[i].Arrange(new Rect(x + (i * pageWidth), content.Y, pageWidth, content.Height));
+                    else spread[i].Arrange(new Rect(x + width, content.Y, 0, 0));
+                }
+            }
+        }
+
+        /// <summary>The page view shown at <paramref name="point"/> (in the strip), with the point in it; the nearer page between two.</summary>
+        public (PageView View, Point Local) PageAt(Point point)
+        {
+            var spread = Spread(1);
+            var best = spread[0];
+            if (_reader._pagesPerSpread == 2 && point.X >= spread[1].Bounds.X) best = spread[1];
+            return (best, new Point(point.X - best.Bounds.X, point.Y - best.Bounds.Y));
+        }
+
+        /// <summary>The view showing page <paramref name="index"/> in the spreads made, or null.</summary>
+        public PageView? ViewOf(int index)
+        {
+            foreach (var spread in _views)
+            {
+                foreach (var view in spread)
+                {
+                    if (view.PageIndex == index) return view;
+                }
+            }
+            return null;
+        }
+    }
+
+    /// <summary>One page: its own element, so it is drawn once and kept while it slides, and out of view isn't drawn.</summary>
+    private sealed class PageView : Element
+    {
+        private readonly FlowDocumentReader _reader;
+        private int _pageIndex = -1;
+
+        public PageView(FlowDocumentReader reader)
+        {
+            _reader = reader;
+            ClipToBounds = true;
+        }
+
+        /// <summary>The page shown; -1 for none.</summary>
+        public int PageIndex
+        {
+            get => _pageIndex;
+            set
+            {
+                if (_pageIndex == value) return;
+                _pageIndex = value;
+                InvalidateVisual();
+            }
+        }
+
+        protected override Size MeasureOverride(Size available) => Size.Zero;
+
+        protected override void OnRender(DrawingContext context) => _reader.DrawPage(context, _pageIndex);
+
+        protected internal override bool HitTestCore(Point point) => false;
+    }
+
+    // ---- The scrolled column -----------------------------------------------------------------------------------
+
+    /// <summary>Scrolls the document as one column, its margins scrolling with it.</summary>
+    private sealed class ColumnScroller : Scroller
+    {
+        private readonly FlowDocumentReader _reader;
+        private readonly ColumnView _column;
+
+        public ColumnScroller(FlowDocumentReader reader)
+        {
+            _reader = reader;
+            _column = new ColumnView(reader, this);
+            AddContent(_column);
+        }
+
+        private float ContentHeight =>
+            _reader._layout is { } layout ? _reader._pageMargins.Top + layout.Height + _reader._pageMargins.Bottom : 0;
+
+        /// <summary>The document, its width or its margins changed: what scrolls is measured again.</summary>
+        public void ContentChanged() => InvalidateContentMeasure();
+
+        public void InvalidateColumn() => _column.InvalidateVisual();
+
+        protected override Size MeasureContent(Size available) => new(float.IsFinite(available.Width) ? available.Width : 0, ContentHeight);
+
+        protected override Size ArrangeContent(Size size)
+        {
+            var height = MathF.Max(ContentHeight, size.Height);
+            _column.Arrange(new Rect(0, 0, size.Width, height));
+            // A taller view may show more than was drawn.
+            _column.Scrolled(Offset.Y, size.Height);
+            return new Size(size.Width, height);
+        }
+
+        protected override void OnOffsetChanged()
+        {
+            base.OnOffsetChanged();
+            _column.Scrolled(Offset.Y, ViewportSize.Height);
+            _reader.OnColumnScrolled(Offset.Y);
+        }
+
+        // The reader is the node assistive technology reads; it pages itself.
+        protected internal override AccessibilityRole? DefaultAccessibilityRole => null;
+
+        protected internal override AccessibilityActions DefaultAccessibilityActions => AccessibilityActions.None;
+    }
+
+    /// <summary>The column of text: draws the lines in view and a view's height around them, again once scrolling leaves those.</summary>
+    private sealed class ColumnView(FlowDocumentReader reader, ColumnScroller scroller) : Element
+    {
+        private float _drawnTop;
+        private float _drawnBottom;
+
+        public void Scrolled(float top, float height)
+        {
+            if (top < _drawnTop || top + height > _drawnBottom) InvalidateVisual();
+        }
+
+        protected override Size MeasureOverride(Size available) => Size.Zero;
+
+        protected override void OnRender(DrawingContext context)
+        {
+            var top = scroller.Offset.Y;
+            var height = MathF.Max(scroller.ViewportSize.Height, 1);
+            _drawnTop = MathF.Max(0, top - height);
+            _drawnBottom = top + (2 * height);
+            reader.DrawColumn(context, _drawnTop, _drawnBottom);
+        }
+
+        protected internal override bool HitTestCore(Point point) => false;
+    }
+
+    /// <summary>
+    /// The column scrolled: by the user (a gesture, the wheel, the thumb, a key), or by the reader laying it out, which
+    /// keeps the position where it was.
+    /// </summary>
+    private void OnColumnScrolled(float top)
+    {
+        _geometryChanged = true;
+        if (_arranging || _layout is not { } layout) return;
+        // The line at the top is where the reader is now.
+        var position = layout.GetLineRange(layout.GetLineAt(top)).Start;
+        if (position == _position) return;
+        _position = position;
+        PositionChanged?.Invoke(_position);
+    }
+}
