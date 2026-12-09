@@ -39,6 +39,36 @@ public static class Reactive
         rt.FlushIfIdle();
     }
 
+    /// <summary>
+    /// Runs <paramref name="action"/> as an event handler runs, though a computation may be running: what it reads
+    /// subscribes nothing, what it creates belongs to no owner, and the effects its writes set off run once it returns
+    /// (inside a computation, once that has run), never in the middle of it. A binding applies its value so, since what
+    /// it sets raises events the app handles: the handlers are the app's, not part of the binding.
+    /// </summary>
+    /// <remarks><paramref name="state"/> lets a static lambda do the work without allocating a closure.</remarks>
+    public static void Detached<TState>(TState state, Action<TState> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var rt = ReactiveRuntime.Current;
+        var observer = rt.Observer;
+        var owner = rt.Owner;
+        rt.Observer = null;
+        rt.Owner = null;
+        // Without an observer the runtime would think itself idle, and a write would run effects then and there.
+        rt.BatchDepth++;
+        try
+        {
+            action(state);
+        }
+        finally
+        {
+            rt.BatchDepth--;
+            rt.Observer = observer;
+            rt.Owner = owner;
+        }
+        rt.FlushIfIdle();
+    }
+
     /// <summary>Evaluates <paramref name="func"/> without subscribing the running computation to what it reads.</summary>
     public static T Untracked<T>(Func<T> func)
     {

@@ -966,11 +966,17 @@ public abstract partial class Element : Owner
     /// Calls <paramref name="apply"/> with what <paramref name="value"/> returns, now and whenever the reactive
     /// values it reads change, for as long as the element lives.
     /// </summary>
+    /// <remarks>
+    /// Only <paramref name="value"/> is tracked. <paramref name="apply"/> runs as an event handler does
+    /// (<see cref="Reactive.Reactive.Detached{TState}"/>), since what it sets raises events the app handles (a slider
+    /// the app's signal moves reports the change): what the handlers read doesn't run the binding again, and what they
+    /// build is the app's, neither disposed when the binding runs again nor kept alive by it.
+    /// </remarks>
     public void Bind<T>(Func<T> value, Action<T> apply)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(apply);
-        using (Enter()) _ = new Effect(() => apply(value()));
+        using (Enter()) _ = new Effect(() => Reactive.Reactive.Detached((apply, value()), static state => state.apply(state.Item2)));
     }
 
     /// <param name="redraw">Whether the element's drawing depends on the value even at the same size (padding and border do).</param>

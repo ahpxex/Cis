@@ -129,6 +129,88 @@ public class ReactiveTests
         Assert.Equal(2, runs);
     }
 
+    /// <summary>
+    /// What runs detached inside an effect is the app's, as an event handler's code is: its reads don't subscribe the
+    /// effect, and what it creates isn't the effect's to dispose when it runs again.
+    /// </summary>
+    [Fact]
+    public void Detached_code_reads_nothing_for_the_effect_and_creates_nothing_it_owns()
+    {
+        var tracked = new Signal<int>(0);
+        var read = new Signal<int>(0);
+        var made = new List<Effect>();
+        var runs = 0;
+        using var e = new Effect(() =>
+        {
+            _ = tracked.Value;
+            runs++;
+            Reactive.Reactive.Detached((read, made), static state =>
+            {
+                _ = state.read.Value;
+                state.made.Add(new Effect(() => { }));
+            });
+        });
+        read.Value = 1;
+        Assert.Equal(1, runs);
+        tracked.Value = 1;
+        Assert.Equal(2, runs);
+        Assert.Equal(2, made.Count);
+        Assert.False(made[0].IsDisposed);
+        // Outside any effect, as from a handler.
+        Assert.Null(Owner.Current);
+        foreach (var effect in made) effect.Dispose();
+    }
+
+    /// <summary>
+    /// Writes made detached inside an effect set off what they set off once the effect has run, never in the middle of
+    /// it: an effect whose detached code writes its own source (a control's binding writing back what the control
+    /// holds) runs again once, afterwards.
+    /// </summary>
+    [Fact]
+    public void Detached_writes_run_effects_after_the_running_one_never_inside_it()
+    {
+        var level = new Signal<int>(5);
+        var depth = 0;
+        var deepest = 0;
+        var runs = 0;
+        var seen = new List<int>();
+        using var e = new Effect(() =>
+        {
+            depth++;
+            deepest = Math.Max(deepest, depth);
+            runs++;
+            var value = level.Value;
+            seen.Add(value);
+            // Keeps it within 0 to 10, as a slider does, and writes back what it holds.
+            Reactive.Reactive.Detached((level, value), static state => state.level.Value = Math.Clamp(state.value, 0, 10));
+            depth--;
+        });
+        Assert.Equal(1, runs);
+        level.Value = 40;
+        Assert.Equal([5, 40, 10], seen);
+        Assert.Equal(1, deepest);
+
+        // Outside any computation, what its writes set off runs as it returns.
+        var observed = new List<int>();
+        using var watcher = new Effect(() => observed.Add(level.Value));
+        Reactive.Reactive.Detached(level, static l =>
+        {
+            l.Value = 1;
+            l.Value = 2;
+        });
+        Assert.Equal([10, 2], observed);
+    }
+
+    [Fact]
+    public void Running_detached_with_state_allocates_nothing()
+    {
+        var level = new Signal<int>(0);
+        using var e = new Effect(() => Reactive.Reactive.Detached((level.Value, 1), static state => _ = state.Item1 + state.Item2));
+        void Write() => level.Value++;
+        Write();
+        Assert.Equal(0, Allocations.Measure(Write));
+    }
+
     [Fact]
     public void Cleanup_runs_before_rerun_and_on_dispose()
     {

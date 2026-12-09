@@ -1072,4 +1072,79 @@ public class MarkupTests
         Frames(200);
         Assert.Equal(0, Cis.Testing.Allocations.Measure(() => Frames(120)));
     }
+
+    /// <summary>
+    /// A two-way binding that sets a control raises the app's handler (a slider the app's signal moves reports the
+    /// change): the handler runs as an event handler does, not as part of the binding. What it reads doesn't run the
+    /// binding again, and what it builds is the app's: not disposed when the binding runs again, and not kept alive by
+    /// the binding once the app disposes it.
+    /// </summary>
+    [Fact]
+    public void Handlers_a_binding_raises_run_as_the_apps_and_not_as_part_of_the_binding()
+    {
+        var level = new Signal<double>(1);
+        var other = new Signal<int>(0);
+        var evaluations = 0;
+        var built = new List<Label>();
+        var weak = new List<WeakReference<Element>>();
+        using var ui = Open(() => Slider(
+            new Binding<double>(() => { evaluations++; return level.Value; }, v => level.Value = v),
+            maximum: 10,
+            onValueChanged: _ =>
+            {
+                _ = other.Value;
+                Build(built, weak);
+            }));
+        ui.Frames();
+        // (Built, the slider also reads the value once more, to send back one it holds in its place.)
+        var start = evaluations;
+
+        level.Value = 2;
+        Assert.Equal(start + 1, evaluations);
+        // (Counted, not taken with Assert.Single: a debug build would keep what that returns alive to the end.)
+        Assert.True(built.Count == 1);
+        // What the handler read is not the binding's.
+        other.Value = 1;
+        Assert.Equal(start + 1, evaluations);
+        // What it built outlives the binding's next run.
+        level.Value = 3;
+        Assert.Equal(2, built.Count);
+        Assert.False(AnyDisposed(built));
+        // Disposed by the app, it goes, though the slider and its binding live on.
+        DisposeAll(built);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.All(weak, w => Assert.False(w.TryGetTarget(out _)));
+        ui.Frames();
+
+        // A check box's binding the same.
+        var done = new Signal<bool>(false);
+        var made = new List<Label>();
+        using var other2 = Open(() => CheckBox(done, onCheckedChanged: _ => made.Add(new Label("made"))));
+        other2.Frames();
+        done.Value = true;
+        done.Value = false;
+        Assert.Equal(2, made.Count);
+        Assert.False(AnyDisposed(made));
+    }
+
+    // Apart, so that no local of the test (kept alive to its end in a debug build) holds a label.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool AnyDisposed(List<Label> labels) => labels.Any(l => l.IsDisposed);
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void DisposeAll(List<Label> labels)
+    {
+        foreach (var label in labels) label.Dispose();
+        labels.Clear();
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void Build(List<Label> built, List<WeakReference<Element>> weak)
+    {
+        var label = new Label("made");
+        built.Add(label);
+        weak.Add(new WeakReference<Element>(label));
+    }
 }
