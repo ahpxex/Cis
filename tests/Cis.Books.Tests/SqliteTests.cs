@@ -116,7 +116,7 @@ public class SqliteTests
     [Fact]
     public async Task The_worker_runs_work_one_piece_at_a_time_in_order_and_survives_a_failure()
     {
-        var worker = new DatabaseWorker(Table());
+        var worker = new ExclusiveWorker<SqliteConnection>(Table());
         var running = 0;
         var overlapped = false;
         var tasks = Enumerable.Range(0, 50).Select(i => worker.Run(db =>

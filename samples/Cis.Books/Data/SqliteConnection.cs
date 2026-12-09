@@ -113,7 +113,7 @@ public readonly struct SqliteRow
 /// <remarks>
 /// Not thread-safe, and not tied to a thread either: the system library is built so a connection may move between
 /// threads but must never be used by two at once (<c>SQLITE_THREADSAFE=2</c>). The app gives its connection to a
-/// <see cref="DatabaseWorker"/>, which runs one piece of work at a time. The library may also be built to not reset a
+/// <see cref="ExclusiveWorker{T}"/>, which runs one piece of work at a time. The library may also be built to not reset a
 /// finished statement on its own (macOS's is, <c>SQLITE_OMIT_AUTORESET</c>), so every statement is reset before it
 /// is run again.
 /// </remarks>

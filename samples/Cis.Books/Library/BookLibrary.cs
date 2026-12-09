@@ -15,7 +15,7 @@ namespace Cis.Books.Library;
 /// <remarks>
 /// <para>
 /// Every operation is asynchronous: reading and copying files runs on pool threads, the database on its
-/// <see cref="DatabaseWorker"/>, and the results are applied on the UI thread, by posting to the dispatcher the
+/// <see cref="ExclusiveWorker{T}"/>, and the results are applied on the UI thread, by posting to the dispatcher the
 /// library was opened with (not through whatever context the caller awaited in). Its signals are only ever set there,
 /// and every task it returns completes there, failures included (see <see cref="OffThread"/>). Call it from the UI
 /// thread.
@@ -36,7 +36,7 @@ public sealed class BookLibrary : IAsyncDisposable
 
     private const string BooksFolder = "Books";
 
-    private readonly DatabaseWorker _db;
+    private readonly ExclusiveWorker<SqliteConnection> _db;
     private readonly Dispatcher _dispatcher;
     private readonly TimeProvider _time;
     private readonly Lock _pendingLock = new();
@@ -44,7 +44,7 @@ public sealed class BookLibrary : IAsyncDisposable
     private readonly HashSet<Task> _pending = new();
     private Task? _closing;
 
-    private BookLibrary(string folder, DatabaseWorker db, Dispatcher dispatcher, TimeProvider time, ImmutableArray<Book> books)
+    private BookLibrary(string folder, ExclusiveWorker<SqliteConnection> db, Dispatcher dispatcher, TimeProvider time, ImmutableArray<Book> books)
     {
         Folder = folder;
         _db = db;
@@ -66,7 +66,7 @@ public sealed class BookLibrary : IAsyncDisposable
         return OffThread.Complete(dispatcher, Task.Run(async () =>
         {
             Directory.CreateDirectory(Path.Combine(folder, BooksFolder));
-            var worker = new DatabaseWorker(SqliteConnection.Open(Path.Combine(folder, "Library.sqlite")));
+            var worker = new ExclusiveWorker<SqliteConnection>(SqliteConnection.Open(Path.Combine(folder, "Library.sqlite")));
             try
             {
                 var rows = await worker.Run(connection =>
