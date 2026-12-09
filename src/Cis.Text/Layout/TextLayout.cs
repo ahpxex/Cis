@@ -21,7 +21,7 @@ namespace Cis.Text;
 /// <para>
 /// Buffers are kept and reused: laying out text no longer than before allocates nothing, and nor does breaking it
 /// again at another width; the shaper and the bidi algorithm's buffers are shared by the layouts of a thread.
-/// <see cref="Draw"/> makes a <see cref="GlyphRun"/> for a run the first time it draws it after the lines are laid
+/// Drawing makes a <see cref="GlyphRun"/> for a run the first time it draws it after the lines are laid
 /// out, and keeps it (a scene holds glyph runs for its render thread), so drawing an unchanged layout again allocates
 /// nothing; a run whose glyphs come out the same when the lines are broken again (at a width that moves no break, or
 /// in another alignment) keeps its glyph run too. Drawn with a context that recycles, the runs it makes are recycled
@@ -233,7 +233,11 @@ public sealed partial class TextLayout
         SetText(text, [new TextStyleRun(0, style)]);
     }
 
-    /// <summary>Sets text in several styles: the first starts at 0, and each starts after the one before.</summary>
+    /// <summary>
+    /// Sets text in several styles: the first starts at 0, and each starts after the one before. Each style run is
+    /// shaped apart from the others (as text in different fonts is), so a run's paint or decoration is never part of a
+    /// ligature with the text beside it.
+    /// </summary>
     public void SetText(string text, ReadOnlySpan<TextStyleRun> styles)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -241,6 +245,7 @@ public sealed partial class TextLayout
         for (var i = 0; i < styles.Length; i++)
         {
             ArgumentNullException.ThrowIfNull(styles[i].Style, nameof(styles));
+            if (styles[i].Paint < 0) throw new ArgumentException("A paint is an index into a palette: not negative.", nameof(styles));
             if (i > 0 && (styles[i].Start <= styles[i - 1].Start || styles[i].Start >= text.Length))
             {
                 throw new ArgumentException("Each style starts after the one before, inside the text.", nameof(styles));
@@ -254,8 +259,9 @@ public sealed partial class TextLayout
     }
 
     /// <summary>
-    /// Draws the text with its top left corner at <paramref name="origin"/>. The glyph runs are made on the first draw
-    /// after a change (or kept from before it, for runs it left the same) and kept.
+    /// Draws the text with its top left corner at <paramref name="origin"/>, all of it in <paramref name="brush"/>
+    /// whatever its paints. The glyph runs are made on the first draw after a change (or kept from before it, for runs
+    /// it left the same) and kept.
     /// </summary>
     /// <remarks>
     /// With a context that has a <see cref="DrawingContext.Recycler"/>, runs are made with it, and those drawn before
@@ -267,19 +273,58 @@ public sealed partial class TextLayout
     /// </remarks>
     public void Draw(DrawingContext context, Point origin, Brush brush)
     {
-        ArgumentNullException.ThrowIfNull(context);
         Update();
+        DrawLines(context, origin, default, brush, 0, _lineCount);
+    }
+
+    /// <summary>
+    /// Draws the text with its top left corner at <paramref name="origin"/>, each run in the brush of
+    /// <paramref name="palette"/> its paint picks (see <see cref="Draw(DrawingContext, Point, Brush)"/> for the glyph runs).
+    /// </summary>
+    /// <exception cref="ArgumentException">A run's paint is past the end of the palette.</exception>
+    public void Draw(DrawingContext context, Point origin, ReadOnlySpan<Brush> palette)
+    {
+        Update();
+        DrawLines(context, origin, palette, null, 0, _lineCount);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="count"/> lines from <paramref name="first"/>, where they are in the layout, with its top
+    /// left corner at <paramref name="origin"/>, as <see cref="Draw(DrawingContext, Point, ReadOnlySpan{Brush})"/> does:
+    /// for a layout split across pages, or scrolled partly out of view. Glyph runs of the lines not drawn are kept.
+    /// </summary>
+    /// <remarks>
+    /// Drawn this way, a layout may be in several display lists at once (the end of a paragraph on one page, the rest
+    /// on the next): when its lines are broken again, record all of them again, as the runs that changed are released.
+    /// </remarks>
+    public void Draw(DrawingContext context, Point origin, ReadOnlySpan<Brush> palette, int first, int count)
+    {
+        Update();
+        ArgumentOutOfRangeException.ThrowIfNegative(first);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (first + count > _lineCount) throw new ArgumentOutOfRangeException(nameof(count), count, $"The layout has {_lineCount} lines.");
+        DrawLines(context, origin, palette, null, first, count);
+    }
+
+    private void DrawLines(DrawingContext context, Point origin, ReadOnlySpan<Brush> palette, Brush? only, int first, int count)
+    {
+        ArgumentNullException.ThrowIfNull(context);
         if (!ReferenceEquals(context.Recycler, _recycler))
         {
             ForgetGlyphRuns();
             _recycler = context.Recycler;
         }
-        for (var l = 0; l < _lineCount; l++)
+        for (var l = first; l < first + count; l++)
         {
             var line = _lines[l];
             for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++)
             {
                 var run = _runs[r];
+                Brush brush;
+                if (only is { } single) brush = single;
+                else if (run.Paint < palette.Length) brush = palette[run.Paint];
+                else throw new ArgumentException($"A run is in paint {run.Paint}, past the palette's {palette.Length} brushes.", nameof(palette));
+                if (run.Decoration != TextDecoration.None && run.Typeface is not null) DrawDecoration(context, origin, line, run, brush);
                 if (run.Typeface is null || run.GlyphCount == 0) continue;
                 var glyphRun = _glyphRuns[r] ??= TakeDrawnRun(run) ?? context.CreateGlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
                 context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline), brush);
@@ -292,6 +337,31 @@ public sealed partial class TextLayout
         }
         _drawnRuns.AsSpan(0, _drawnCount).Clear();
         _drawnCount = 0;
+    }
+
+    /// <summary>
+    /// Draws a run's lines, at its font's positions and thicknesses, over the part of it inside the line's text: not
+    /// under the spaces that hang past its end.
+    /// </summary>
+    private static void DrawDecoration(DrawingContext context, Point origin, in TextLine line, in TextLayoutRun run, Brush brush)
+    {
+        var left = Math.Max(run.X, line.Left);
+        var right = Math.Min(run.X + run.Width, line.Left + line.Width);
+        if (!(right > left)) return;
+        var metrics = run.Typeface!.Metrics;
+        var scale = run.FontSize / metrics.UnitsPerEm;
+        var baseline = origin.Y + line.Baseline;
+        // Positions are y-up from the baseline, to the top of the stroke.
+        if ((run.Decoration & TextDecoration.Underline) != 0)
+        {
+            context.FillRectangle(new Rect(origin.X + left, baseline - metrics.UnderlinePosition * scale, right - left,
+                Math.Max(metrics.UnderlineThickness * scale, 0)), brush);
+        }
+        if ((run.Decoration & TextDecoration.Strikethrough) != 0)
+        {
+            context.FillRectangle(new Rect(origin.X + left, baseline - metrics.StrikeoutPosition * scale, right - left,
+                Math.Max(metrics.StrikeoutThickness * scale, 0)), brush);
+        }
     }
 
     /// <summary>Drops the glyph runs kept, without releasing them anywhere: the next draw makes new ones.</summary>
@@ -465,8 +535,9 @@ public sealed partial class TextLayout
                     ? Fonts.GetTypeface(entry, itemStyle.Font, itemStyle.Size)
                     : null;
                 Grow(ref _items, _itemCount + 1);
+                var styleRun = styles[context.UnitStyles[i]];
                 _items[_itemCount] = new Item(paragraph.Start + i, paragraph.Start + j, script, level, itemStyle, typeface, context.UnitKinds[i],
-                    TabInterval(typeface, itemStyle.Size), 0, 0);
+                    TabInterval(typeface, itemStyle.Size), 0, 0, styleRun.Paint, styleRun.Decoration);
                 _unitItems.AsSpan(paragraph.Start + i, j - i).Fill(_itemCount);
                 _itemCount++;
                 i = j;
@@ -864,7 +935,7 @@ public sealed partial class TextLayout
             var item = _items[run.Item];
             var typeface = item.Kind == ItemKind.Tab ? null : item.Typeface;
             _runs[_runCount++] = new TextLayoutRun(typeface, item.Style.Size, run.GlyphStart,
-                GlyphCountOf(context.Order[k], runCount, context), position, run.Width, run.Start, run.End, run.Level);
+                GlyphCountOf(context.Order[k], runCount, context), position, run.Width, run.Start, run.End, run.Level, item.Paint, item.Decoration);
             position += run.Width;
             if (item.Typeface is not null) Extend(item.Typeface, item.Style.Size, ref ascent, ref descent, ref gap);
         }
@@ -1014,7 +1085,7 @@ public sealed partial class TextLayout
     }
 
     private record struct Item(int Start, int End, Script Script, byte Level, TextStyle Style, Typeface? Typeface, ItemKind Kind,
-        float TabInterval, int GlyphStart, int GlyphCount);
+        float TabInterval, int GlyphStart, int GlyphCount, int Paint, TextDecoration Decoration);
 
     private readonly record struct ShapedGlyph(ushort Id, int Cluster, float Advance, float X, float Y);
 

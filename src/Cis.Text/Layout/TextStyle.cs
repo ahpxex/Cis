@@ -43,8 +43,24 @@ public sealed class TextStyle : IEquatable<TextStyle>
     public override string ToString() => $"{Font} {Size}{(Language.Length > 0 ? " " + Language : "")}";
 }
 
-/// <summary>A style from <see cref="Start"/> (a UTF-16 offset) up to the next run's start, or the end of the text.</summary>
-public readonly record struct TextStyleRun(int Start, TextStyle Style);
+/// <summary>
+/// A style from <see cref="Start"/> (a UTF-16 offset) up to the next run's start, or the end of the text, with how it
+/// is painted: <see cref="Paint"/> picks its brush from the palette the layout is drawn with, so the colors can change
+/// (a theme, a link visited) without the text being laid out again, and <see cref="Decoration"/> adds lines.
+/// </summary>
+/// <param name="Paint">The index of the brush in the palette given to <see cref="TextLayout.Draw(Cis.Graphics.DrawingContext, Cis.Point, System.ReadOnlySpan{Cis.Graphics.Brush})"/>; not negative.</param>
+public readonly record struct TextStyleRun(int Start, TextStyle Style, int Paint = 0, TextDecoration Decoration = TextDecoration.None);
+
+/// <summary>Lines drawn with text, in its brush, at the positions and thicknesses its font gives.</summary>
+[Flags]
+public enum TextDecoration : byte
+{
+    None = 0,
+
+    Underline = 1,
+
+    Strikethrough = 2,
+}
 
 /// <summary>The direction of a layout's paragraphs.</summary>
 public enum ParagraphDirection
@@ -105,8 +121,10 @@ public readonly record struct TextLine(int Start, int End, float Top, float Base
 /// <param name="Start">The UTF-16 offset of the run's first character.</param>
 /// <param name="End">The offset after its last.</param>
 /// <param name="BidiLevel">The run's bidi level: odd for right to left, whose glyphs run from <see cref="End"/> back to <see cref="Start"/>.</param>
+/// <param name="Paint">The palette index of its style run (see <see cref="TextStyleRun.Paint"/>).</param>
+/// <param name="Decoration">The lines drawn with it.</param>
 public readonly record struct TextLayoutRun(Typeface? Typeface, float FontSize, int GlyphStart, int GlyphCount, float X, float Width,
-    int Start, int End, byte BidiLevel)
+    int Start, int End, byte BidiLevel, int Paint, TextDecoration Decoration)
 {
     public bool IsRightToLeft => (BidiLevel & 1) == 1;
 }

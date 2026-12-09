@@ -704,4 +704,106 @@ public class TextLayoutTests
         Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(Width, Height), 1, null));
         Snapshot.Match(renderer.Pixels, Width, Height, "layout-paragraphs");
     }
+
+    [Fact]
+    public void Paints_and_decorations_split_runs_and_a_new_palette_draws_without_laying_out_again()
+    {
+        const string Text = "Read the notes now, \u0627\u0644\u0644\u0647 here.";
+        var style = LayoutFonts.Style();
+        var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = 120 };
+        TextStyleRun[] styles =
+        [
+            new(0, style), new(9, style, 1, TextDecoration.Underline), new(14, style),
+            new(20, style, 2, TextDecoration.Underline | TextDecoration.Strikethrough), new(25, style),
+        ];
+        layout.SetText(Text, styles);
+        foreach (var run in layout.Runs)
+        {
+            var styleRun = styles[Array.FindLastIndex(styles, candidate => candidate.Start <= run.Start)];
+            Assert.Equal(styleRun.Paint, run.Paint);
+            Assert.Equal(styleRun.Decoration, run.Decoration);
+            // A run doesn't cross from one style run into the next.
+            Assert.DoesNotContain(styles, candidate => candidate.Start > run.Start && candidate.Start < run.End);
+        }
+        Assert.Contains(layout.Runs.ToArray(), run => run.Paint == 1 && layout.Text[run.Start..run.End] == "notes");
+
+        Brush[] light = [Colors.Black, new Color(0, 0.4f, 1f), Colors.Red];
+        Brush[] dark = [Colors.White, new Color(0.4f, 0.7f, 1f), new Color(1f, 0.5f, 0.5f)];
+        var context = new DrawingContext();
+        var scene = new Scene();
+        layout.Draw(context, default, light);
+        context.FinishScene(scene, Colors.White);
+        var shaped = layout.ShapedUnits;
+        var measured = layout.MeasuredUnits;
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                layout.Draw(context, default, (i & 1) == 0 ? dark : light);
+                context.FinishScene(scene, Colors.White);
+            }
+        }));
+        Assert.Equal(shaped, layout.ShapedUnits);
+        Assert.Equal(measured, layout.MeasuredUnits);
+
+        Assert.Throws<ArgumentException>(() => layout.Draw(context, default, light.AsSpan(0, 2)));
+        Assert.Throws<ArgumentException>(() => layout.SetText(Text, [new TextStyleRun(0, style, -1)]));
+    }
+
+    [Fact]
+    public void Lines_drawn_a_range_at_a_time_draw_as_the_whole_layout()
+    {
+        const int Width = 200, Height = 220;
+        var layout = Layout("The lines of a paragraph that a page break splits: the first lines at the foot of one page, " +
+            "the rest at the head of the next, \u05E2\u05D1\u05E8\u05D9\u05EA and \u0627\u0644\u0639\u0631\u0628\u064A\u0629 too.", 180);
+        Assert.True(layout.Lines.Length >= 5);
+        Brush[] palette = [Colors.Black];
+        using var renderer = new SoftwareRenderer();
+        byte[] Render(Action<DrawingContext> draw)
+        {
+            Assert.Equal(RenderResult.Presented, renderer.Render(TestScenes.Record(draw, Colors.White), new Size(Width, Height), 1, null));
+            return renderer.Pixels.ToArray();
+        }
+        var whole = Render(context => layout.Draw(context, new Point(10, 10), palette));
+        var pieces = Render(context =>
+        {
+            var lines = layout.Lines.Length;
+            layout.Draw(context, new Point(10, 10), palette, 2, lines - 2);
+            layout.Draw(context, new Point(10, 10), palette, 0, 1);
+            layout.Draw(context, new Point(10, 10), palette, 1, 1);
+            layout.Draw(context, new Point(10, 10), palette, lines, 0);
+        });
+        Assert.Equal(whole, pieces);
+
+        var context = new DrawingContext();
+        Assert.Throws<ArgumentOutOfRangeException>(() => layout.Draw(context, default, palette, -1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => layout.Draw(context, default, palette, 1, layout.Lines.Length));
+    }
+
+    [Fact]
+    public void Decorations_draw_at_their_fonts_positions_under_the_text_and_not_its_hanging_spaces()
+    {
+        const int Width = 360, Height = 150;
+        var style = LayoutFonts.Style(20);
+        var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = 340 };
+        const string Text = "Underlined words then struck out ones, and both at once.     \u05E2\u05D1\u05E8\u05D9\u05EA underlined.";
+        var struck = Text.IndexOf("struck", StringComparison.Ordinal);
+        var both = Text.IndexOf("both", StringComparison.Ordinal);
+        var hebrew = Text.IndexOf('\u05E2', StringComparison.Ordinal);
+        layout.SetText(Text,
+        [
+            new TextStyleRun(0, style, 1, TextDecoration.Underline), new TextStyleRun(16, style),
+            new TextStyleRun(struck, style, 2, TextDecoration.Strikethrough), new TextStyleRun(struck + 16, style),
+            new TextStyleRun(both, style, 1, TextDecoration.Underline | TextDecoration.Strikethrough),
+            new TextStyleRun(hebrew, style, 0, TextDecoration.Underline),
+        ]);
+        using var renderer = new SoftwareRenderer();
+        var scene = TestScenes.Record(context =>
+        {
+            context.FillRectangle(new Rect(10, 10, 340, layout.Height), new Color(0.95f, 0.95f, 0.95f));
+            layout.Draw(context, new Point(10, 10), [Colors.Black, new Color(0f, 0.4f, 0.9f), new Color(0.8f, 0.1f, 0.1f)]);
+        }, Colors.White);
+        Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(Width, Height), 1, null));
+        Snapshot.Match(renderer.Pixels, Width, Height, "layout-decorations");
+    }
 }
