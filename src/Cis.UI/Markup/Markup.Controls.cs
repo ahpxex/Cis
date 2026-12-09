@@ -215,7 +215,8 @@ public static partial class Markup
         Prop<IReadOnlyList<Brush>>? palette,
         Func<ImageSource, Bitmap?>? images,
         Action<int>? onTurnPast,
-        Action<TextRange>? onSelectionChanged)
+        Action<TextRange>? onSelectionChanged,
+        Action<int>? onTextClicked)
     {
         var reader = new FlowDocumentReader();
         mode?.Apply(reader, static (r, v) => r.Mode = v);
@@ -229,6 +230,7 @@ public static partial class Markup
         layout.Apply(reader, static (r, v) => r.Layout = v);
         if (onTurnPast is not null) reader.TurnedPast += onTurnPast;
         if (onSelectionChanged is not null) reader.SelectionChanged += onSelectionChanged;
+        if (onTextClicked is not null) reader.TextClicked += onTextClicked;
         return reader;
     }
 

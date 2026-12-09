@@ -171,7 +171,7 @@ internal static class MarkupFunctions
             ]),
         new("FlowDocumentReader", "FlowDocumentReader",
             "Shows a laid-out document to read: a page at a time (two side by side where there is room), turned with the keys, a swipe or the wheel, or as a column that scrolls. Its text can be selected and copied, and assistive technology reads all of it.",
-            "NewFlowDocumentReader(layout, mode, spread, position, pageMargins, maxColumnWidth, palette, images, onTurnPast, onSelectionChanged)",
+            "NewFlowDocumentReader(layout, mode, spread, position, pageMargins, maxColumnWidth, palette, images, onTurnPast, onSelectionChanged, onTextClicked)",
             [
                 new("Prop<FlowDocumentLayout?> layout", "The document laid out (made and prepared off the UI thread), or a signal of it; null for none. The reader sets its width and page height."),
                 new("Prop<ReadingMode>? mode = null", "<c>Paged</c> (the default) or <c>Scroll</c>."),
@@ -183,6 +183,7 @@ internal static class MarkupFunctions
                 new("Func<ImageSource, Bitmap?>? images = null", "The decoded image for a source, or null while there is none; signals it reads draw the page again when they change."),
                 new("Action<int>? onTurnPast = null", "Called with +1 when the user turns on past the last page, and -1 back before the first: to go on to the next part of a book, or back."),
                 new("Action<TextRange>? onSelectionChanged = null", "Called with the selection whenever it changes."),
+                new("Action<int>? onTextClicked = null", "Called with the offset in the document a click (a press and release that selected nothing) was on: to follow a link there."),
             ]),
         new("TextBox", "TextBox",
             "A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.",

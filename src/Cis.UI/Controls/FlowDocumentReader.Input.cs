@@ -29,6 +29,12 @@ public sealed partial class FlowDocumentReader
     /// <summary>Raised when the selection changes, with the selection as it is now.</summary>
     public event Action<TextRange>? SelectionChanged;
 
+    /// <summary>
+    /// Raised when a press goes up where it went down without having selected anything, with the offset in the
+    /// document it was on: where an app follows a link.
+    /// </summary>
+    public event Action<int>? TextClicked;
+
     /// <summary>The selection, from its lower end to its higher one, in the document's text; empty when nothing is selected.</summary>
     public TextRange Selection
     {
@@ -317,6 +323,8 @@ public sealed partial class FlowDocumentReader
         if (!_selecting || e.PointerId != _pointerId || e.ChangedButton != PointerButtons.Primary) return;
         _selecting = false;
         e.Handled = true;
+        // A click: a single press that selected nothing.
+        if (_clickUnit == 1 && _selectionAnchor == _selectionActive && _layout is not null) TextClicked?.Invoke(OffsetAt(e.GetPosition(this)));
     }
 
     protected internal override void OnPointerCancel(PointerEventArgs e)

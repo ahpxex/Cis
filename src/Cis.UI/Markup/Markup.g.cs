@@ -1754,6 +1754,7 @@ public static partial class Markup
     /// <param name="images">The decoded image for a source, or null while there is none; signals it reads draw the page again when they change.</param>
     /// <param name="onTurnPast">Called with +1 when the user turns on past the last page, and -1 back before the first: to go on to the next part of a book, or back.</param>
     /// <param name="onSelectionChanged">Called with the selection whenever it changes.</param>
+    /// <param name="onTextClicked">Called with the offset in the document a click (a press and release that selected nothing) was on: to follow a link there.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1804,6 +1805,7 @@ public static partial class Markup
         Func<ImageSource, Bitmap?>? images = null,
         Action<int>? onTurnPast = null,
         Action<TextRange>? onSelectionChanged = null,
+        Action<int>? onTextClicked = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1844,7 +1846,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewFlowDocumentReader(layout, mode, spread, position, pageMargins, maxColumnWidth, palette, images, onTurnPast, onSelectionChanged));
+        var element = Builder.Place(NewFlowDocumentReader(layout, mode, spread, position, pageMargins, maxColumnWidth, palette, images, onTurnPast, onSelectionChanged, onTextClicked));
         ApplyCommon(
             element,
             width,

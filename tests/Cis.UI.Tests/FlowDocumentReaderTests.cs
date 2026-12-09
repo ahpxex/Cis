@@ -423,6 +423,18 @@ public sealed class FlowDocumentReaderTests
         Settle(ui);
         Assert.True(reader.Selection.IsEmpty);
 
+        // A click that selects nothing is told, with where it was; a drag and a double click aren't.
+        var clicks = new List<int>();
+        reader.TextClicked += clicks.Add;
+        ui.Click(s_margins.Left + 30, s_margins.Top + 8);
+        Assert.Equal([reader.Selection.Start], clicks);
+        Assert.InRange(clicks[0], 2, 9);
+        ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 2);
+        ui.Down(s_margins.Left + 1, s_margins.Top + 8);
+        ui.Move(s_margins.Left + 60, s_margins.Top + 8, buttons: PointerButtons.Primary);
+        ui.Up(s_margins.Left + 60, s_margins.Top + 8);
+        Assert.Single(clicks);
+
         // Another document clears the selection.
         reader.SelectAll();
         reader.Layout = new FlowDocumentLayout(Book(3), ui.Fonts, s_settings, 300, 300);
