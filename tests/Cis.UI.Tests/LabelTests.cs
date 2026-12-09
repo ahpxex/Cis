@@ -125,11 +125,18 @@ public class LabelTests
         var kept = shown[..^1];
         Assert.StartsWith(kept, Long, StringComparison.Ordinal);
         Assert.Equal(kept.TrimEnd(), kept);
-        // As much as fits: one grapheme more, and it would take a third line.
-        var more = new TextLayout(ui.Fonts) { MaxWidth = layout.MaxWidth };
-        var next = Long.Length > kept.Length && Long[kept.Length] == ' ' ? kept.Length + 2 : kept.Length + 1;
-        more.SetText(Long[..next] + "\u2026", label.Layout!.Styles[0].Style);
-        Assert.True(more.Lines.Length > 2, $"'{Long[..next]}…' still fits in two lines.");
+        // As much as fits in two lines of the width it was given (and drawn at the width it then took, it kept all
+        // of it): one grapheme more, and it would take a third.
+        var style = label.Layout!.Styles[0].Style;
+        bool Fits(string text)
+        {
+            var trial = new TextLayout(ui.Fonts) { MaxWidth = 150 };
+            trial.SetText(text, style);
+            return trial.Lines.Length <= 2;
+        }
+        Assert.True(Fits(shown));
+        var next = Long[kept.Length] == ' ' ? kept.Length + 2 : kept.Length + 1;
+        Assert.False(Fits(Long[..next] + "\u2026"), $"'{Long[..next]}…' still fits in two lines.");
         Assert.Equal(MathF.Ceiling(layout.Height), label.DesiredSize.Height);
 
         // Assistive technology reads all of it.

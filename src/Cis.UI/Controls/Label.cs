@@ -155,9 +155,9 @@ public class Label : Element
     }
 
     /// <summary>
-    /// The most lines the label shows; 0 (the default) for all of them. Text that needs more is cut at the end of the
-    /// last line allowed, at a grapheme boundary, and ends in an ellipsis ("…") where the line ends, which is its left
-    /// end in right-to-left text. Assistive technology still reads the whole text.
+    /// The most lines the label shows; 0 (the default) for all of them. Text that needs more shows as much of itself
+    /// as fits in them, cut at a grapheme boundary (within a word if need be), and an ellipsis ("…") where the last
+    /// line ends, which is its left end in right-to-left text. Assistive technology still reads the whole text.
     /// </summary>
     public int MaxLines
     {
@@ -246,11 +246,14 @@ public class Label : Element
         if (!ReferenceEquals(_shown, _text)) SetShown(layout, _text);
         if (_maxLines == 0 || layout.Lines.Length <= _maxLines) return;
 
-        // Where the last line allowed may be cut: after each grapheme in it (its end included), the cuts before the
-        // first as one more, which leaves the ellipsis alone at the end of the line before.
-        var last = layout.Lines[_maxLines - 1];
-        var cuts = new List<int> { last.Start };
-        for (var cut = layout.GetNextGraphemeBoundary(last.Start); cut <= last.End && cut > cuts[^1]; cut = layout.GetNextGraphemeBoundary(cut))
+        // Where the text may be cut: at each grapheme boundary from the start of the last line allowed to the end of
+        // the line after it, as the whole text breaks. The last line may take more than it did there (the start of a
+        // word the next line began with, now cut short); it can't take all of the line after, which didn't fit.
+        var lines = layout.Lines;
+        var first = lines[_maxLines - 1].Start;
+        var end = lines[_maxLines].End;
+        var cuts = new List<int> { first };
+        for (var cut = layout.GetNextGraphemeBoundary(first); cut <= end && cut > cuts[^1]; cut = layout.GetNextGraphemeBoundary(cut))
         {
             cuts.Add(cut);
         }
