@@ -62,6 +62,31 @@ public sealed class BookLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Highlights_are_kept_in_reading_order_changed_replaced_and_go_with_their_book()
+    {
+        var library = OpenLibrary();
+        var book = Wait(library.Import(MakeBook("Emma", "Jane Austen")));
+        var later = Wait(library.AddHighlight(book, 1, 10, 20, HighlightColor.Blue, "", "later words", []));
+        var earlier = Wait(library.AddHighlight(book, 0, 5, 9, HighlightColor.Yellow, "a note", "earlier", []));
+        Assert.Equal([earlier, later], Wait(library.Highlights(book)));
+
+        Wait(library.UpdateHighlight(later with { Color = HighlightColor.Purple, Note = "changed" }));
+        // One taking another in replaces it, at once.
+        var wider = Wait(library.AddHighlight(book, 0, 2, 12, HighlightColor.Pink, "a note", "wider", [earlier]));
+        Wait(library.Close());
+
+        var again = OpenLibrary();
+        var kept = Wait(again.Highlights(book));
+        Assert.Equal([(wider.Id, 0, 2, 12, HighlightColor.Pink, "a note"), (later.Id, 1, 10, 20, HighlightColor.Purple, "changed")],
+            kept.Select(highlight => (highlight.Id, highlight.Part, highlight.Start, highlight.End, highlight.Color, highlight.Note)));
+        Wait(again.RemoveHighlight(kept[0]));
+        Assert.Single(Wait(again.Highlights(book)));
+        Wait(again.Delete(again.Books.Peek()[0]));
+        Assert.Empty(Wait(again.Highlights(book)));
+        Wait(again.Close());
+    }
+
+    [Fact]
     public void The_same_file_added_twice_is_one_book()
     {
         var library = OpenLibrary();

@@ -29,6 +29,27 @@ public sealed record BookOrigin(string Source, string SourceId);
 /// <summary>A place the reader marked, with the words there to tell it by.</summary>
 public sealed record Bookmark(long Id, ReadingPosition Position, string Excerpt, DateTimeOffset Created);
 
+/// <summary>The colors a passage is highlighted in, as a marker's.</summary>
+public enum HighlightColor
+{
+    Yellow,
+    Green,
+    Blue,
+    Pink,
+    Purple,
+}
+
+/// <summary>A passage the reader highlighted, in a part of the book, with their note on it (empty if none).</summary>
+/// <param name="Part">The part of the book it is in.</param>
+/// <param name="Start">Where in the part's text it starts.</param>
+/// <param name="End">Where in the part's text it ends: past the part's end if it went on into the next (as a highlight made elsewhere may).</param>
+/// <param name="Excerpt">Its words, on one line, cut short if long.</param>
+public sealed record Highlight(long Id, int Part, int Start, int End, HighlightColor Color, string Note, string Excerpt, DateTimeOffset Created)
+{
+    /// <summary>Where it starts.</summary>
+    public ReadingPosition Position => new(Part, Start);
+}
+
 /// <summary>
 /// A book in the library: what its package says of it, which never changes, and how far the reader got, which
 /// does (each a signal, so whatever shows it follows it).

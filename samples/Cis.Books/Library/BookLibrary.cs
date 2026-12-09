@@ -278,6 +278,86 @@ public sealed class BookLibrary : IAsyncDisposable
         return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("DELETE FROM bookmarks WHERE id = ?", bookmark.Id)));
     }
 
+    /// <summary>
+    /// Highlights <paramref name="start"/> up to <paramref name="end"/> in <paramref name="part"/> of
+    /// <paramref name="book"/>, in place of <paramref name="replacing"/> (those it takes in), all at once.
+    /// </summary>
+    public Task<Highlight> AddHighlight(Book book, int part, int start, int end, HighlightColor color, string note, string excerpt,
+        IReadOnlyList<Highlight> replacing)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentNullException.ThrowIfNull(note);
+        ArgumentNullException.ThrowIfNull(excerpt);
+        ArgumentNullException.ThrowIfNull(replacing);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(end, start);
+        ThrowIfClosing();
+        var created = _time.GetUtcNow();
+        var replaced = replacing.Select(highlight => highlight.Id).ToArray();
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.InTransaction(() =>
+        {
+            foreach (var id in replaced) connection.Execute("DELETE FROM highlights WHERE id = ?", id);
+            connection.Execute(
+                "INSERT INTO highlights (book_id, start_part, start_offset, end_part, end_offset, color, note, excerpt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                book.Id, part, start, part, end, ColorName(color), note, excerpt, created.ToUnixTimeMilliseconds());
+            return new Highlight(connection.LastInsertRowId, part, start, end, color, note, excerpt, created);
+        })));
+    }
+
+    /// <summary>The highlights in <paramref name="book"/>, in reading order.</summary>
+    public Task<ImmutableArray<Highlight>> Highlights(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Query(
+            "SELECT id, start_part, start_offset, end_part, end_offset, color, note, excerpt, created_at FROM highlights WHERE book_id = ? ORDER BY start_part, start_offset",
+            row =>
+            {
+                var (part, start) = (row.GetInt32(1), row.GetInt32(2));
+                // One going on into a later part is drawn to its part's end.
+                var end = row.GetInt32(3) == part ? row.GetInt32(4) : int.MaxValue;
+                return new Highlight(row.GetInt64(0), part, start, Math.Max(end, start + 1), ParseColor(row.GetString(5)), row.GetNullableString(6) ?? "",
+                    row.GetString(7), DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(8)));
+            },
+            book.Id)), rows => rows.ToImmutableArray());
+    }
+
+    /// <summary>Keeps <paramref name="highlight"/>'s color and note as they now are.</summary>
+    public Task UpdateHighlight(Highlight highlight)
+    {
+        ArgumentNullException.ThrowIfNull(highlight);
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("UPDATE highlights SET color = ?, note = ? WHERE id = ?",
+            ColorName(highlight.Color), highlight.Note, highlight.Id)));
+    }
+
+    public Task RemoveHighlight(Highlight highlight)
+    {
+        ArgumentNullException.ThrowIfNull(highlight);
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("DELETE FROM highlights WHERE id = ?", highlight.Id)));
+    }
+
+    /// <summary>A color as the library keeps it: its name, so a later version can add colors and still read these.</summary>
+    private static string ColorName(HighlightColor color) => color switch
+    {
+        HighlightColor.Green => "green",
+        HighlightColor.Blue => "blue",
+        HighlightColor.Pink => "pink",
+        HighlightColor.Purple => "purple",
+        _ => "yellow",
+    };
+
+    /// <summary>A kept color; one this version doesn't know (from a later version) is yellow.</summary>
+    private static HighlightColor ParseColor(string name) => name switch
+    {
+        "green" => HighlightColor.Green,
+        "blue" => HighlightColor.Blue,
+        "pink" => HighlightColor.Pink,
+        "purple" => HighlightColor.Purple,
+        _ => HighlightColor.Yellow,
+    };
+
     /// <summary>The most parts a book's text is kept for: a book with more can't be searched past them.</summary>
     public const int MaxParts = 100_000;
 
