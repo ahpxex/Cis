@@ -222,6 +222,23 @@ public class LayoutTests
     }
 
     [Fact]
+    public void The_windows_scale_is_the_views_and_tracked_when_it_moves_to_another_display()
+    {
+        var window = new Window { InitialSize = new Size(200, 100), Content = new TestBox(10, 10) };
+        Assert.Equal(1, window.Scale);
+        using var ui = new UIHarness(window, new Platform.Headless.HeadlessOptions { Scale = 2 });
+        ui.Frames();
+        Assert.Equal(2, window.Scale);
+
+        var heard = new List<float>();
+        using var watch = new Effect(() => heard.Add(window.Scale));
+        ui.View.SetMetrics(ui.View.Metrics with { SafeArea = new Thickness(0, 10, 0, 0) });
+        ui.View.SetMetrics(ui.View.Metrics with { Scale = 1.5f });
+        ui.Frames();
+        Assert.Equal([2f, 1.5f], heard);
+    }
+
+    [Fact]
     public void Content_extending_into_the_safe_area_fills_the_window_and_pads_itself_by_the_tracked_safe_area()
     {
         var content = new TestBox(10, 10);

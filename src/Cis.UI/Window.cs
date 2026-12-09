@@ -39,6 +39,7 @@ public partial class Window : IViewHandler
     private readonly Signal<Theme> _theme = new(Theme.Light, ReferenceEqualityComparer.Instance);
     private readonly Signal<ColorScheme> _colorScheme = new(ColorScheme.Light);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
+    private readonly Signal<float> _scale = new(1);
     private bool _extendsIntoSafeArea;
     private Dispatcher? _dispatcher;
     private bool _themeFollowsSystem = true;
@@ -129,6 +130,13 @@ public partial class Window : IViewHandler
     /// cover. Reading it while tracking follows it, so content can pad itself by it.
     /// </summary>
     public Thickness SafeArea => _safeArea.Value;
+
+    /// <summary>
+    /// Device pixels per logical unit: the view's, or 1 before the window opens. It changes when the window moves to a
+    /// display of another density; reading it while tracking follows it, so what is made for the display's pixels (an
+    /// image scaled down ahead of drawing) can be made again.
+    /// </summary>
+    public float Scale => _scale.Value;
 
     /// <summary>
     /// Whether the window stays above the windows of every app, also while another app is active
@@ -298,6 +306,7 @@ public partial class Window : IViewHandler
         _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize, TitleBar = TitleBar }, this);
         _metrics = _view.Metrics;
         _safeArea.Value = _metrics.SafeArea;
+        _scale.Value = LayoutScale;
         SetColorScheme(_view.ColorScheme);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         _content?.InvalidateMeasure();
@@ -384,7 +393,11 @@ public partial class Window : IViewHandler
         if (metrics.Size != _metrics.Size || metrics.Scale != _metrics.Scale) _fullDamage = true;
         var rescaled = metrics.Scale != _metrics.Scale;
         _metrics = metrics;
-        Reactive.Reactive.Batch(this, static window => window._safeArea.Value = window._metrics.SafeArea);
+        Reactive.Reactive.Batch(this, static window =>
+        {
+            window._safeArea.Value = window._metrics.SafeArea;
+            window._scale.Value = window.LayoutScale;
+        });
         // The platform requests a frame itself; the content gets a new size to measure in, or new insets. Elements
         // are placed on device pixels, so a new scale places all of them again.
         if (rescaled) _content?.InvalidateArrangeTree();
