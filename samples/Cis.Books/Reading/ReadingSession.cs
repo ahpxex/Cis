@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Cis.Books.Epub;
+using Cis.Books.Imaging;
 using Cis.Books.Library;
 using Cis.Reactive;
 using Cis.Text;
@@ -44,6 +45,12 @@ public sealed class ReadingSession : IAsyncDisposable
     // cheap; shaping, the costly part, isn't done again.
     private const float NominalWidth = 600, NominalPageHeight = 800;
 
+    /// <summary>The most pixels an image in the book may have; a larger one isn't shown (it would take too long and too much to decode).</summary>
+    public const int MaxImagePixels = 40_000_000;
+
+    /// <summary>The largest image file read from the book.</summary>
+    public const int MaxImageBytes = 32 << 20;
+
     private readonly ExclusiveWorker<OpenBook> _worker;
     private readonly BookLibrary _library;
     private readonly Dispatcher _dispatcher;
@@ -75,6 +82,9 @@ public sealed class ReadingSession : IAsyncDisposable
         _fonts = fonts;
         _settings = settings;
         _dispatcher = dispatcher;
+        // Read on the worker that owns the book, after the parts already asked for; decoded off it.
+        Images = new ScaledBitmaps<string, string>(path => _worker.Run<byte[]?>(open => open.Book.ReadBytes(path, MaxImageBytes)), dispatcher,
+            MaxImagePixels, concurrency: 2, maxWaiting: 16, budget: 96L << 20);
         Spine = contents.Spine;
         Toc = contents.Toc;
         for (var i = 0; i < Spine.Length; i++) _partAt.TryAdd(Spine[i].Item.Path, i);
@@ -154,6 +164,12 @@ public sealed class ReadingSession : IAsyncDisposable
 
     /// <summary>The part shown; null until the first is ready (or if none of the book can be shown).</summary>
     public Signal<ShownPart?> Shown { get; } = new(null);
+
+    /// <summary>
+    /// The book's images, by their path in it (<see cref="Cis.Text.ImageSource.Source"/>), decoded and shrunk to the pixels
+    /// the page shows them at. One that can't be read or decoded, or is too large, is missing: the page shows its place.
+    /// </summary>
+    public ScaledBitmaps<string, string> Images { get; }
 
     /// <summary>Where the reader is in the part shown: an offset in its text, which the reader moves and the session sets.</summary>
     public Signal<int> Offset { get; } = new(0);
@@ -260,6 +276,7 @@ public sealed class ReadingSession : IAsyncDisposable
     {
         if (_closed is not null) return _closed;
         _watch.Dispose();
+        Images.Close();
         Interlocked.Increment(ref _generation);
         Flush();
         _closed = _worker.DisposeAsync().AsTask();
@@ -446,8 +463,10 @@ public sealed class ReadingSession : IAsyncDisposable
     /// <summary>The open book and its converter: what the worker owns.</summary>
     private sealed class OpenBook(EpubBook book) : IDisposable
     {
+        public EpubBook Book { get; } = book;
+
         public ChapterConverter Converter { get; } = new(book);
 
-        public void Dispose() => book.Dispose();
+        public void Dispose() => Book.Dispose();
     }
 }

@@ -1,7 +1,9 @@
 using Cis.Books.Epub;
+using Cis.Books.Imaging;
 using Cis.Books.Library;
 using Cis.Books.Reading;
 using Cis.Platform.Headless;
+using Cis.Testing;
 using Cis.Text;
 
 namespace Cis.Books.Tests;
@@ -310,6 +312,40 @@ public sealed class ReadingSessionTests : IDisposable
             Assert.Equal(parts[0], session.Position!.Value.Part);
             Close(session);
         }
+    }
+
+    [Fact]
+    public void The_books_images_are_read_from_it_shrunk_to_the_size_asked_for_and_ones_that_cant_be_shown_are_missing()
+    {
+        var rgba = new byte[300 * 200 * 4];
+        for (var i = 0; i < rgba.Length; i += 4) (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = (20, 120, 220, 255);
+        var builder = new EpubBuilder { Title = "Plates", Identifier = "plates" }
+            .Chapter("Plates", """<p><img src="../images/plate.png" alt="A plate"/></p><p><img src="../images/torn.png" alt="Torn"/></p><p><img src="../images/absent.png" alt="Gone"/></p>""");
+        builder.Extra["OEBPS/images/plate.png"] = Png.Encode(300, 200, rgba);
+        builder.Extra["OEBPS/images/torn.png"] = Png.Encode(300, 200, rgba)[..60];
+        var library = OpenLibrary();
+        var session = Open(library, Wait(library.Import(builder.BuildFile(_folder.FullName, "plates.epub"))));
+        var sources = session.Shown.Peek()!.Chapter.Document.Blocks.OfType<ImageBlock>().Select(block => block.Image).ToList();
+        Assert.Equal(["A plate", "Torn", "Gone"], sources.Select(source => source.Description));
+        // Its size came from its header, so the page leaves room for it before it is decoded.
+        Assert.Equal((300, 200), (sources[0].PixelWidth, sources[0].PixelHeight));
+
+        Picture Loaded(ImageSource source, int width, int height)
+        {
+            _platform.RunUntil(() => session.Images.Get(source.Source, source.Source, width, height).Status != PictureStatus.Loading);
+            return session.Images.Get(source.Source, source.Source, width, height);
+        }
+        var plate = Loaded(sources[0], 150, 150).Bitmap!;
+        Assert.Equal((150, 100), (plate.Width, plate.Height));
+        Assert.Equal([20, 120, 220, 255], plate.Pixels[..4].ToArray());
+        Assert.Equal(Picture.Missing, Loaded(sources[1], 150, 150));
+        Assert.Equal(Picture.Missing, Loaded(sources[2], 150, 150));
+
+        // Closed, it reads no more of the book.
+        Wait(session.Close());
+        Assert.Equal(PictureStatus.Loading, session.Images.Get(sources[0].Source, sources[0].Source, 40, 40).Status);
+        _platform.RunPending();
+        Assert.Equal(0, session.Images.Running);
     }
 
     public void Dispose()
