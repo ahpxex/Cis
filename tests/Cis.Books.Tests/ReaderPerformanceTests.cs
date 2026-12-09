@@ -253,6 +253,97 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         Assert.True(last - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Reads - 3} reads of the book.");
     }
 
+    /// <summary>
+    /// The whole round, again and again: open the book from the shelf, read on into its next part, resize the window
+    /// and set it back, scroll and go back to pages, mark a page and unmark it, search, and close the book. Nothing a
+    /// closed book used is kept: each closed session is collected, and memory holds steady once warmed up.
+    /// </summary>
+    /// <remarks>
+    /// On an M5 Pro the managed heap after each round, once collected, settles at some 12.2 MB and stays there to the
+    /// KB, but where it settles comes in steps (of some 170 KB and 27 KB) at rounds that differ from run to run, up to
+    /// 400 KB over twelve rounds: shared buffers kept per processor, filling as the worker's and the search's work lands
+    /// on one processor or another. Held to one processor (<c>DOTNET_PROCESSOR_COUNT=1</c>), the runtime reaches the
+    /// same level within three rounds, every run. The bound allows that much and no more; a closed book that was kept
+    /// would hold its parts' layouts, megabytes.
+    /// </remarks>
+    [Fact]
+    public void Opening_reading_resizing_searching_and_closing_a_book_again_and_again_keeps_memory_as_it_was()
+    {
+        SkipUnlessOptimized();
+        using var ui = Open(MakeBook(parts: 3, paragraphs: 30));
+        ui.Click("‹ Library", AccessibilityRole.Button);
+
+        // A round, giving its session only weakly, so that once closed nothing here keeps it.
+        WeakReference Round()
+        {
+            // Opened where it was left, then back to the start from the contents, and read on into the next part.
+            var session = ui.OpenFromShelf("Long");
+            ui.WaitFor(session.MakingNeighbors);
+            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Part 1", AccessibilityRole.Button);
+            ui.WaitFor(session.Moving);
+            Assert.Equal(new ReadingPosition(0, 0), session.Position);
+            while (session.Position!.Value.Part == 0)
+            {
+                Turn(ui, Key.ArrowRight);
+                ui.WaitFor(session.Moving);
+            }
+            for (var i = 0; i < 3; i++) Turn(ui, Key.ArrowRight);
+            var place = session.Offset.Peek();
+
+            ui.View.Resize(new Size(640, 560));
+            ui.Frames();
+            ui.View.Resize(new Size(1000, 700));
+            ui.Frames();
+            ui.Click("Scroll", AccessibilityRole.Button);
+            ui.Click("Pages", AccessibilityRole.Button);
+            Assert.InRange(place - session.Offset.Peek(), 0, 2000);
+
+            ui.Click("Add Bookmark", AccessibilityRole.Button);
+            ui.WaitUntil(() => session.Bookmarks.Peek().Length == 1);
+            ui.Click("Remove Bookmark", AccessibilityRole.Button);
+            ui.WaitUntil(() => session.Bookmarks.Peek().IsEmpty);
+
+            ui.Click("Search Book", AccessibilityRole.Button);
+            ui.View.SendText("fortune");
+            ui.Frames();
+            ui.Platform.AdvanceTime(Reading.BookSearch.TypingPause);
+            ui.WaitUntil(() => !session.Search.Searching.Peek() && session.Search.Searched.Peek() == "fortune");
+            Assert.NotEmpty(session.Search.Hits.Peek());
+            // The first place found, gone to (the book's sentences repeat, so others read the same).
+            var first = session.Search.Hits.Peek()[0];
+            ui.Click(ui.Nodes().First(node => node.Label == $"Part 1: {first.Before}{first.Match}{first.After}").Bounds.Center);
+            ui.WaitFor(session.Moving);
+            Assert.Equal(first.Position, session.Position);
+            ui.Press(Key.Escape);
+
+            ui.Click("‹ Library", AccessibilityRole.Button);
+            ui.WaitFor(session.DisposeAsync().AsTask());
+            ui.Platform.AdvanceTime(TimeSpan.FromSeconds(2));
+            ui.Frames();
+            return new WeakReference(session);
+        }
+
+        var heaps = new List<long>();
+        var sessions = new List<WeakReference>();
+        const int Rounds = 12;
+        for (var round = 0; round < Rounds; round++)
+        {
+            sessions.Add(Round());
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            heaps.Add(GC.GetTotalMemory(forceFullCollection: true));
+        }
+        output.WriteLine($"Managed heap after each of {Rounds} rounds: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}");
+
+        Assert.All(sessions, session => Assert.False(session.IsAlive, "A closed book's session was kept."));
+        // The first rounds warm up (the JIT, caches and buffers growing to their size); after them the heap holds steady.
+        var settled = heaps[3];
+        var last = heaps.Skip(4).Max();
+        Assert.True(last - settled < 512 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Rounds - 4} rounds.");
+    }
+
     /// <summary>Skips a test in unoptimized builds, which take several times as long.</summary>
     private static void SkipUnlessOptimized()
     {
