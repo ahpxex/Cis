@@ -1,0 +1,217 @@
+using System.Diagnostics;
+using Cis.Books.Library;
+using Cis.Platform;
+using Cis.Testing;
+
+namespace Cis.Books.Tests;
+
+/// <summary>
+/// Tests that time work or measure the process's memory, and so must not run alongside others: the collection keeps
+/// this assembly's other tests off, and the <c>Category=Timed</c> trait lets a run keep other test assemblies off too
+/// (CI times them in a step of their own, one assembly at a time).
+/// </summary>
+[CollectionDefinition(nameof(Timed), DisableParallelization = true)]
+public sealed class Timed;
+
+/// <summary>
+/// What reading costs: the UI thread's time and allocations for a page turn, how soon a long part is ready to read,
+/// and memory over a long read, page by page through a whole book again and again.
+/// </summary>
+[Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
+public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposable
+{
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("cis-books-performance-");
+
+    private string Library => Path.Combine(_folder.FullName, "Library");
+
+    private static readonly string[] s_sentences =
+    [
+        "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.",
+        "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered the rightful property of some one or other of their daughters.",
+        "“My dear Mr. Bennet,” said his lady to him one day, “have you heard that Netherfield Park is let at last?”",
+        "Mr. Bennet replied that he had not.",
+        "“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”",
+    ];
+
+    /// <summary>A book of <paramref name="parts"/> parts (“Part 1”…), each a heading and <paramref name="paragraphs"/> paragraphs of prose with some emphasis.</summary>
+    private string MakeBook(int parts, int paragraphs)
+    {
+        var builder = new EpubBuilder { Title = "Long", Identifier = "long" };
+        for (var part = 1; part <= parts; part++)
+        {
+            var text = string.Concat(Enumerable.Range(0, paragraphs).Select(i =>
+                $"<p>{s_sentences[i % s_sentences.Length]} <em>{s_sentences[(i + 1) % s_sentences.Length]}</em> {s_sentences[(i + 3) % s_sentences.Length]}</p>"));
+            builder.Chapter($"Part {part}", $"<h1>Part {part}</h1>{text}");
+        }
+        return builder.BuildFile(_folder.FullName, "long.epub");
+    }
+
+    /// <summary>The app on <paramref name="book"/>, open to its first page with the parts either side ready, frames unchecked (checking costs time and allocates).</summary>
+    private BooksHarness Open(string book)
+    {
+        var ui = new BooksHarness(Library, [book], size: new Size(1000, 700), checkFrames: false);
+        ui.WaitFor(ui.State.Opening);
+        ui.WaitUntil(() => ui.State.Reading.Peek()?.Shown.Peek() is not null);
+        ui.WaitFor(ui.State.Reading.Peek()!.MakingNeighbors);
+        return ui;
+    }
+
+    /// <summary>Presses <paramref name="key"/>, then lets the page slide, frame by frame, until the window is still.</summary>
+    private static void Turn(BooksHarness ui, Key key, Action? frameStarting = null)
+    {
+        ui.View.SendKey(new KeyEvent(KeyEventKind.Down, key, key, KeyModifiers.None, false, ui.Platform.Time));
+        ui.View.SendKey(new KeyEvent(KeyEventKind.Up, key, key, KeyModifiers.None, false, ui.Platform.Time));
+        while (true)
+        {
+            frameStarting?.Invoke();
+            if (ui.Platform.RenderFrames() == 0) break;
+            ui.Platform.AdvanceTime(ui.Platform.Options.RefreshInterval);
+        }
+    }
+
+    /// <summary>
+    /// Turning a page, forward and back within a long part: the UI thread handles the key and fills each frame of the
+    /// slide in a small part of a 120 Hz frame (8.3 ms), and allocates only the footer's new words.
+    /// </summary>
+    /// <remarks>
+    /// The pages are laid out when the part is, so a turn records the page it brings and then only moves it: measured
+    /// on an M5 Pro, the key takes some 3 µs and the slowest frame 40 µs of the UI thread. The budget of a quarter of a
+    /// frame leaves room for much slower machines and for the frames rendered between (here by the CPU, on this thread,
+    /// outside what is timed). What a turn allocates is the footer's new text (some 110 bytes), and once a second the
+    /// timer and the saving of the reader's place.
+    /// </remarks>
+    [Fact]
+    public void A_page_turn_costs_the_UI_thread_a_small_part_of_a_frame_and_allocates_only_the_footers_words()
+    {
+        SkipUnlessOptimized();
+        using var ui = Open(MakeBook(parts: 1, paragraphs: 300));
+        Assert.StartsWith("Page 1 of 97", ui.Footer(), StringComparison.Ordinal);
+
+        var started = 0L;
+        var times = new List<double>();
+        ui.View.FrameProduced += (_, _) => times.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        void Turns(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                started = Stopwatch.GetTimestamp();
+                Turn(ui, i < count / 2 ? Key.ArrowRight : Key.ArrowLeft, () => started = Stopwatch.GetTimestamp());
+            }
+        }
+
+        // Every method a turn runs is called often enough for the JIT to optimize it, as in an app read for a while.
+        for (var i = 0; i < 5; i++) Turns(20);
+        times.Clear();
+        var frames = ui.View.FrameCount;
+        Turns(20);
+        times.Sort();
+        output.WriteLine($"{ui.View.FrameCount - frames} frames for 20 turns: the UI thread's part median {times[times.Count / 2]:F3} ms, slowest {times[^1]:F3} ms");
+        Assert.True(ui.View.FrameCount - frames >= 40, "Each turn slides the page over several frames.");
+        Assert.True(times[^1] < 2.08, $"The slowest frame of a turn took the UI thread {times[^1]:F2} ms, over a quarter of a 120 Hz frame.");
+
+        Allocations.SkipUnlessOptimized();
+        var bytes = Allocations.Measure(() => Turns(20));
+        output.WriteLine($"Allocated over 20 turns: {bytes} bytes");
+        Assert.True(bytes < 20 * 256, $"20 turns allocated {bytes} bytes, more than the footer's words and the saving of the place.");
+    }
+
+    /// <summary>
+    /// Reading on past the end of a long part: the next part was made ready while the reader read this one, so it
+    /// shows at once, and the part after it is made ready in the time it takes to read a page.
+    /// </summary>
+    /// <remarks>
+    /// Each part here is some 100 pages (300 paragraphs). On an M5 Pro making one ready (converting its XHTML and
+    /// laying it out, on the book's worker) takes 17 to 29 ms; the budget is a second, far less than a page's reading.
+    /// </remarks>
+    [Fact]
+    public void The_next_part_shows_at_once_and_the_one_after_is_ready_within_a_second()
+    {
+        SkipUnlessOptimized();
+        using var ui = Open(MakeBook(parts: 6, paragraphs: 300));
+        var session = ui.State.Reading.Peek()!;
+        var neighbors = new List<double>();
+        for (var part = 0; part < 5; part++)
+        {
+            ui.Press(Key.End);
+            var clock = Stopwatch.StartNew();
+            Turn(ui, Key.ArrowRight);
+            Assert.True(session.Moving.IsCompleted, "The next part was ready: nothing to wait for.");
+            Assert.Equal(part + 1, session.Position!.Value.Part);
+            var shown = clock.Elapsed.TotalMilliseconds;
+            clock.Restart();
+            ui.WaitFor(session.MakingNeighbors);
+            neighbors.Add(clock.Elapsed.TotalMilliseconds);
+            output.WriteLine($"Part {part + 2}: shown in {shown:F1} ms with its slide; the part after it ready {neighbors[^1]:F1} ms later");
+        }
+        // The first crossing also warms the JIT up.
+        Assert.True(neighbors.Skip(1).Max() < 1000, $"Making a part ready took {neighbors.Skip(1).Max():F0} ms.");
+    }
+
+    /// <summary>
+    /// A long read, as a soak: page by page through a whole book (crossing every part), then back to its start from
+    /// the contents, again and again. Memory stays as it was after the first reads: the parts not near the reader are
+    /// let go, and what each page and part needs is reused.
+    /// </summary>
+    /// <remarks>
+    /// Eight reads of eight parts of some 29 pages each (1848 turns, each sliding its page over several frames, and the
+    /// place saved as it would be): on an M5 Pro the managed heap after each read, once collected, stays within 7 KB of
+    /// 19.77 MB. Each turn also checks that the reader moved, so the soak can't pass by standing still.
+    /// </remarks>
+    [Fact]
+    public void Reading_a_book_through_again_and_again_keeps_memory_as_it_was()
+    {
+        // Each turn is rendered by the CPU, which unoptimized takes minutes over the soak's 30,000 frames.
+        SkipUnlessOptimized();
+        using var ui = Open(MakeBook(parts: 8, paragraphs: 90));
+        var session = ui.State.Reading.Peek()!;
+        var pages = 0;
+
+        void ReadThrough()
+        {
+            while (session.Position!.Value.Part < 7 || !ui.Footer().EndsWith("Last page in this chapter", StringComparison.Ordinal))
+            {
+                var before = (session.Position, ui.Footer());
+                Turn(ui, Key.ArrowRight);
+                ui.WaitFor(session.Moving);
+                Assert.NotEqual(before, (session.Position, ui.Footer()));
+                Assert.NotEqual(before.Position, session.Position);
+                pages++;
+            }
+            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Part 1", AccessibilityRole.Button);
+            ui.WaitFor(session.Moving);
+            Assert.Equal(new ReadingPosition(0, 0), session.Position);
+            ui.WaitFor(session.MakingNeighbors);
+        }
+
+        var heaps = new List<long>();
+        const int Reads = 8;
+        for (var read = 0; read < Reads; read++)
+        {
+            ReadThrough();
+            ui.Platform.AdvanceTime(TimeSpan.FromSeconds(2));
+            ui.WaitFor(session.LastSave);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            heaps.Add(GC.GetTotalMemory(forceFullCollection: true));
+        }
+        output.WriteLine($"{pages} pages turned over {Reads} reads; managed heap after each: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}");
+
+        // The first reads warm up (the JIT, buffers growing to their size); after them the heap holds steady.
+        var settled = heaps[2];
+        var last = heaps.Skip(3).Max();
+        Assert.True(last - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Reads - 3} reads of the book.");
+    }
+
+    /// <summary>Skips a test in unoptimized builds, which take several times as long.</summary>
+    private static void SkipUnlessOptimized()
+    {
+#if DEBUG
+        Assert.Skip("Timed in optimized builds: dotnet test -c Release.");
+#endif
+    }
+
+    public void Dispose() => _folder.Delete(recursive: true);
+}

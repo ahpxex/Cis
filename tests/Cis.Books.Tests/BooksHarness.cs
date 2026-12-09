@@ -18,17 +18,19 @@ internal sealed class BooksHarness : IDisposable
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
 
     /// <param name="http">The servers the app reaches, in memory: by default none answers, so a test never reaches the network.</param>
+    /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility); off for tests
+    /// that measure time or allocations, as checking takes both and reading the accessibility tree makes its nodes.</param>
     public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light,
-        HttpMessageHandler? http = null)
+        HttpMessageHandler? http = null, bool checkFrames = true)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
             Fonts = [s_sans, s_cjk],
             InterfaceFont = s_sans,
             FallbackFonts = [s_cjk],
-            CheckDamage = true,
-            CheckSceneLifetime = true,
-            CheckAccessibility = true,
+            CheckDamage = checkFrames,
+            CheckSceneLifetime = checkFrames,
+            CheckAccessibility = checkFrames,
             StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
             ColorScheme = colorScheme,
         });
