@@ -1,3 +1,4 @@
+using Cis.Books.Imaging;
 using Cis.Books.Library;
 using Cis.Reactive;
 using Cis.Text;
@@ -26,7 +27,7 @@ public static class BookCover
         var window = UseWindow();
         var cover = Bind(() =>
         {
-            if (book.Value is not { } shown || state.Covers is not { } covers) return Cover.Missing;
+            if (book.Value is not { } shown || state.Covers is not { } covers) return Picture.Missing;
             var scale = window.Scale;
             return covers.Get(shown, (int)MathF.Ceiling(width * scale), (int)MathF.Ceiling(height * scale));
         });
@@ -42,9 +43,9 @@ public static class BookCover
         {
             Image(Bind(() => cover.Value.Bitmap), stretch: Stretch.Fill, width: Bind(() => size.Value.Width), height: Bind(() => size.Value.Height),
                 horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.End, cornerRadius: 3, clipToBounds: true,
-                background: Themed(t => cover.Value.Status == CoverStatus.Loading ? Palette.CoverBlank(t) : Colors.Transparent),
-                visible: Bind(() => cover.Value.Status != CoverStatus.Missing));
-            Made(book, width, visible: Bind(() => cover.Value.Status == CoverStatus.Missing));
+                background: Themed(t => cover.Value.Status == PictureStatus.Loading ? Palette.CoverBlank(t) : Colors.Transparent),
+                visible: Bind(() => cover.Value.Status != PictureStatus.Missing));
+            Made(book, width, visible: Bind(() => cover.Value.Status == PictureStatus.Missing));
         });
     }
 

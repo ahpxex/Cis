@@ -1,3 +1,4 @@
+using Cis.Books.Imaging;
 using Cis.Books.Library;
 using Cis.Platform.Headless;
 using Cis.Reactive;
@@ -40,9 +41,9 @@ public sealed class CoversTests : IDisposable
     }
 
     /// <summary>Runs the UI thread's work until <paramref name="book"/>'s cover is no longer loading, and gives it.</summary>
-    private Cover Loaded(Covers covers, Book book, int width, int height)
+    private Picture Loaded(Covers covers, Book book, int width, int height)
     {
-        _platform.RunUntil(() => covers.Get(book, width, height).Status != CoverStatus.Loading);
+        _platform.RunUntil(() => covers.Get(book, width, height).Status != PictureStatus.Loading);
         return covers.Get(book, width, height);
     }
 
@@ -55,11 +56,11 @@ public sealed class CoversTests : IDisposable
         var covers = new Covers(library, _platform.Dispatcher);
 
         // A binding that reads it is told when it is ready.
-        var seen = new List<CoverStatus>();
+        var seen = new List<PictureStatus>();
         using var effect = new Effect(() => seen.Add(covers.Get(book, 100, 100).Status));
-        Assert.Equal([CoverStatus.Loading], seen);
+        Assert.Equal([PictureStatus.Loading], seen);
         _platform.RunUntil(() => seen.Count == 2);
-        Assert.Equal([CoverStatus.Loading, CoverStatus.Ready], seen);
+        Assert.Equal([PictureStatus.Loading, PictureStatus.Ready], seen);
 
         var cover = covers.Get(book, 100, 100).Bitmap!;
         Assert.Equal((67, 100), (cover.Width, cover.Height));
@@ -79,12 +80,12 @@ public sealed class CoversTests : IDisposable
         var svg = Add(library, "Drawn", ("<svg xmlns=\"http://www.w3.org/2000/svg\"/>"u8.ToArray(), "image/svg+xml"));
         var covers = new Covers(library, _platform.Dispatcher);
 
-        Assert.Equal(Cover.Missing, covers.Get(none, 100, 100));
+        Assert.Equal(Picture.Missing, covers.Get(none, 100, 100));
         Assert.Equal(0, covers.Running);
-        Assert.Equal(Cover.Missing, Loaded(covers, broken, 100, 100));
-        Assert.Equal(Cover.Missing, Loaded(covers, svg, 100, 100));
+        Assert.Equal(Picture.Missing, Loaded(covers, broken, 100, 100));
+        Assert.Equal(Picture.Missing, Loaded(covers, svg, 100, 100));
         // Asked again, it is known.
-        Assert.Equal(Cover.Missing, covers.Get(broken, 100, 100));
+        Assert.Equal(Picture.Missing, covers.Get(broken, 100, 100));
         _platform.RunPending();
         Assert.Equal(0, covers.Running);
         Wait(library.Close());
@@ -100,7 +101,7 @@ public sealed class CoversTests : IDisposable
         var order = new List<string>();
         var effects = books.Select(book => new Effect(() =>
         {
-            if (covers.Get(book, 10, 15).Status == CoverStatus.Ready) order.Add(book.Title);
+            if (covers.Get(book, 10, 15).Status == PictureStatus.Ready) order.Add(book.Title);
         })).ToList();
         var most = 0;
         _platform.RunUntil(() =>
@@ -124,7 +125,7 @@ public sealed class CoversTests : IDisposable
 
         // All eight are shown: those dropped are asked for again, so in the end every one is there.
         var effects = books.Select(book => new Effect(() => covers.Get(book, 10, 15))).ToList();
-        _platform.RunUntil(() => books.All(book => covers.Get(book, 10, 15).Status == CoverStatus.Ready));
+        _platform.RunUntil(() => books.All(book => covers.Get(book, 10, 15).Status == PictureStatus.Ready));
         foreach (var effect in effects) effect.Dispose();
 
         // Shown once and then not: dropped and left, not read.
@@ -136,7 +137,7 @@ public sealed class CoversTests : IDisposable
         _platform.RunPending();
         Assert.Equal(0, covers.Running);
         Assert.Equal((books.Count + 3) * cover, covers.Bytes);
-        Assert.Equal(CoverStatus.Ready, covers.Get(later[^1], 10, 15).Status);
+        Assert.Equal(PictureStatus.Ready, covers.Get(later[^1], 10, 15).Status);
         Wait(library.Close());
     }
 
@@ -147,17 +148,17 @@ public sealed class CoversTests : IDisposable
         var books = Enumerable.Range(0, 3).Select(i => Add(library, $"Book {i}", (Solid(10, 10, (byte)(i * 80), 0, 0), "image/png"))).ToList();
         // Room for two 10 × 10 covers.
         var covers = new Covers(library, _platform.Dispatcher, budget: 2 * 10 * 10 * 4);
-        Assert.Equal(CoverStatus.Ready, Loaded(covers, books[0], 10, 10).Status);
-        Assert.Equal(CoverStatus.Ready, Loaded(covers, books[1], 10, 10).Status);
+        Assert.Equal(PictureStatus.Ready, Loaded(covers, books[0], 10, 10).Status);
+        Assert.Equal(PictureStatus.Ready, Loaded(covers, books[1], 10, 10).Status);
         // The second is shown, then the first is seen again: the second was seen longest ago, and is the one let go.
-        var lost = new List<CoverStatus>();
+        var lost = new List<PictureStatus>();
         using var watch = new Effect(() => lost.Add(covers.Get(books[1], 10, 10).Status));
         _ = covers.Get(books[0], 10, 10);
-        Assert.Equal(CoverStatus.Ready, Loaded(covers, books[2], 10, 10).Status);
+        Assert.Equal(PictureStatus.Ready, Loaded(covers, books[2], 10, 10).Status);
         Assert.Equal(2 * 10 * 10 * 4, covers.Bytes);
         // What showed it heard it go, asked again, and has it again.
         _platform.RunUntil(() => lost.Count >= 3);
-        Assert.Equal([CoverStatus.Ready, CoverStatus.Loading, CoverStatus.Ready], lost[..3]);
+        Assert.Equal([PictureStatus.Ready, PictureStatus.Loading, PictureStatus.Ready], lost[..3]);
         Assert.True(covers.Bytes <= 2 * 10 * 10 * 4);
         Wait(library.Close());
     }
@@ -199,7 +200,7 @@ public sealed class CoversTests : IDisposable
         covers.Close();
         Wait(library.Close());
         _platform.RunUntil(() => covers.Running == 0);
-        Assert.Equal(CoverStatus.Loading, covers.Get(book, 10, 10).Status);
+        Assert.Equal(PictureStatus.Loading, covers.Get(book, 10, 10).Status);
         _platform.RunPending();
         Assert.Equal(0, covers.Running);
         Assert.Equal(0, covers.Bytes);
