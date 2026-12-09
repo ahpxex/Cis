@@ -16,21 +16,46 @@ internal sealed class TodoHarness : IDisposable
     private static readonly SystemFont s_arabic = Font("NotoSansArabic-Subset.ttf", "Noto Sans Arabic");
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
 
-    public TodoHarness(TodoList? list = null)
+    private readonly bool _checkFrames;
+
+    /// <summary>The day the tests are set on: a Wednesday.</summary>
+    public static readonly DateOnly Today = new(2026, 12, 9);
+
+    /// <summary>A store on <see cref="Today"/> at noon, whose clock moves a minute each time it is read (so ticks are ordered).</summary>
+    public static TodoStore NewStore()
+    {
+        var now = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+        return new TodoStore(Today, () => now = now.AddMinutes(1));
+    }
+
+    /// <summary>A store holding the app's sample data, on <see cref="Today"/>.</summary>
+    public static TodoStore Sample()
+    {
+        var store = NewStore();
+        SampleData.Fill(store);
+        return store;
+    }
+
+    /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility); off for tests
+    /// that measure allocations, as checking allocates and reading the accessibility tree makes its nodes.</param>
+    public TodoHarness(TodoStore? store = null, Size? size = null, Func<TimeSpan, Action, IDisposable>? schedule = null,
+        TodoStorage? storage = null, bool checkFrames = true)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
             Fonts = [s_sans, s_arabic, s_cjk],
             InterfaceFont = s_sans,
             FallbackFonts = [s_arabic, s_cjk],
-            CheckDamage = true,
-            CheckSceneLifetime = true,
-            CheckAccessibility = true,
+            CheckDamage = checkFrames,
+            CheckSceneLifetime = checkFrames,
+            CheckAccessibility = checkFrames,
         });
-        App = new TodoApp(list ?? new TodoList());
+        App = new TodoApp(store ?? Sample(), storage, schedule: schedule);
         Platform.Launch(App);
         View = Platform.Views[^1];
+        if (size is { } resized) View.Resize(resized);
         View.SetFocus(true);
+        _checkFrames = checkFrames;
         Frames();
     }
 
@@ -38,19 +63,43 @@ internal sealed class TodoHarness : IDisposable
 
     public TodoApp App { get; }
 
-    public TodoList List => App.List;
+    public TodoStore Store => App.Store;
 
     public HeadlessView View { get; }
 
     /// <summary>Produces frames until none is asked for, then checks the idle window's accessibility tree.</summary>
     public void Frames()
     {
+        if (!_checkFrames)
+        {
+            Frame();
+            return;
+        }
         var count = 0;
         while (Platform.RenderFrames() > 0)
         {
             if (++count > 20) throw new InvalidOperationException("The window kept asking for frames.");
         }
         View.CheckAccessibility();
+    }
+
+    /// <summary>Produces one frame, a refresh interval on, without checking anything (it runs inside allocation measurements).</summary>
+    public void Frame()
+    {
+        Platform.AdvanceTime(Platform.Options.RefreshInterval);
+        Platform.RenderFrames();
+    }
+
+    /// <summary>Scrolls by <paramref name="dy"/> with the pointer at (<paramref name="x"/>, <paramref name="y"/>), as a trackpad does.</summary>
+    public void Scroll(float x, float y, float dy) =>
+        View.SendScroll(new ScrollEvent(new Point(x, y), new System.Numerics.Vector2(0, dy), ScrollUnit.Logical, GesturePhase.Changed,
+            false, KeyModifiers.None, Platform.Time));
+
+    /// <summary>Moves the pointer to (<paramref name="x"/>, <paramref name="y"/>) with no button down.</summary>
+    public void Move(float x, float y)
+    {
+        Pointer(PointerEventKind.Move, x, y, PointerButtons.None, 0);
+        Frames();
     }
 
     /// <summary>Every node in the window's accessibility tree, parents before their children.</summary>
@@ -72,6 +121,19 @@ internal sealed class TodoHarness : IDisposable
 
     /// <summary>Whether a node is read as <paramref name="label"/>.</summary>
     public bool Has(string label) => Nodes().Any(node => node.Label == label);
+
+    /// <summary>The titles of the reminders shown, top to bottom (a blank one reads as New Reminder).</summary>
+    public List<string?> Rows() => Labels(AccessibilityRole.ListItem);
+
+    /// <summary>The one node with the keyboard.</summary>
+    public IAccessibilityNode Focused() => Assert.Single(Nodes(), node => node.States.HasFlag(AccessibilityStates.Focused));
+
+    /// <summary>The title box of the reminder titled <paramref name="title"/>.</summary>
+    public IAccessibilityNode TitleField(string title) =>
+        Assert.Single(Nodes(), node => node.Label == "Title" && node.Value == title);
+
+    /// <summary>Clicks the middle of <paramref name="node"/>.</summary>
+    public void Click(IAccessibilityNode node) => Click(node.Bounds.Center.X, node.Bounds.Center.Y);
 
     /// <summary>Clicks the middle of the node read as <paramref name="label"/>; <paramref name="clicks"/> 2 makes it a double click's second.</summary>
     public void Click(string label, AccessibilityRole? role = null, int clicks = 1)

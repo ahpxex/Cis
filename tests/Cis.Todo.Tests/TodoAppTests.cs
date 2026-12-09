@@ -5,250 +5,281 @@ namespace Cis.Todo.Tests;
 
 /// <summary>
 /// The app used as a user would: everything is found by what assistive technology reads it as, and changed by clicks,
-/// typing and keys, with every frame checked along the way.
+/// typing and keys, with every frame checked along the way. It opens on the sample data, on <see cref="TodoHarness.Today"/>.
 /// </summary>
 public class TodoAppTests
 {
-    private const string Empty = "Nothing to do. Type something above and press Enter.";
+    private static readonly string[] s_today =
+        ["Call the dentist about the cleaning", "Renew passport", "Review the layout pull request", "Reply to the design feedback", "Water the plants"];
+
+    private static readonly string[] s_groceries = ["Oat milk", "Eggs", "Sourdough loaf", "Lemons"];
 
     [Fact]
-    public void Typing_a_title_and_pressing_Enter_adds_it_and_empties_the_box()
+    public void It_opens_on_Today_and_the_sidebar_shows_the_other_lists()
     {
         using var ui = new TodoHarness();
-        // The box to type in has focus from the start, and there is nothing yet to count or clear.
-        Assert.True(ui.Find("New todo").States.HasFlag(AccessibilityStates.Focused));
-        Assert.True(ui.Find("Add").States.HasFlag(AccessibilityStates.Disabled));
-        Assert.True(ui.Has(Empty));
-        Assert.False(ui.Has("Clear completed"));
+        Assert.Equal(s_today, ui.Rows());
+        Assert.Equal(["My Lists", "Today", "5"], ui.Labels(AccessibilityRole.Text).Take(3));
 
-        ui.Type("Milk");
-        Assert.False(ui.Find("Add").States.HasFlag(AccessibilityStates.Disabled));
-        Assert.True(ui.Press(Key.Enter));
-        Assert.Equal(["Milk"], Titles(ui.List));
-        Assert.Equal("", ui.Find("New todo").Value);
-        Assert.Equal(["Milk"], ui.Labels(AccessibilityRole.CheckBox));
-        Assert.True(ui.Has("1 item left"));
-        Assert.False(ui.Has(Empty));
+        ui.Click("Scheduled", AccessibilityRole.Button);
+        Assert.Equal(10, ui.Rows().Count);
+        Assert.Contains("Overdue", ui.Labels(AccessibilityRole.Text));
+        Assert.Contains("Monday, December 14", ui.Labels(AccessibilityRole.Text));
 
-        // Blank titles add nothing.
-        ui.Type("   ");
-        Assert.True(ui.Find("Add").States.HasFlag(AccessibilityStates.Disabled));
-        ui.Press(Key.Enter);
-        Assert.Equal(["Milk"], Titles(ui.List));
+        ui.Click("Groceries", AccessibilityRole.Button);
+        Assert.Equal(s_groceries, ui.Rows());
+        Assert.Equal("Groceries", ui.Find("List Name").Value);
+        Assert.Contains("2 Completed", ui.Labels(AccessibilityRole.Text));
 
-        // The button adds too.
-        ui.Retype(" Eggs ");
-        ui.Click("Add");
-        Assert.Equal(["Milk", "Eggs"], Titles(ui.List));
-        Assert.Equal(["Milk", "Eggs"], ui.Labels(AccessibilityRole.CheckBox));
-        Assert.True(ui.Has("2 items left"));
+        ui.Click("Completed", AccessibilityRole.Button);
+        Assert.Equal(["Update the roadmap", "Coffee beans", "Olive oil", "Back up the laptop"], ui.Rows());
+        Assert.True(ui.Find("New Reminder").States.HasFlag(AccessibilityStates.Disabled));
     }
 
     [Fact]
-    public void Ticking_items_counts_them_done_and_clearing_removes_them()
+    public void A_ticked_reminder_stays_until_the_list_is_shown_again()
     {
-        using var ui = new TodoHarness(List("Milk", "Eggs", "Bread"));
-        Assert.True(ui.Has("3 items left"));
-        Assert.True(ui.Find("Clear completed").States.HasFlag(AccessibilityStates.Disabled));
+        using var ui = new TodoHarness();
+        ui.Click("Water the plants", AccessibilityRole.CheckBox);
+        Assert.True(ui.Find("Water the plants", AccessibilityRole.CheckBox).States.HasFlag(AccessibilityStates.Checked));
+        Assert.NotNull(Reminder(ui, "Water the plants").Completed.Value);
+        Assert.Equal(s_today, ui.Rows());
+        Assert.Equal("4", ui.Labels(AccessibilityRole.Text)[2]);
 
-        ui.Click("Eggs", AccessibilityRole.CheckBox);
-        Assert.True(ui.List.Items.Value[1].Done.Value);
-        Assert.True(ui.Find("Eggs", AccessibilityRole.CheckBox).States.HasFlag(AccessibilityStates.Checked));
-        Assert.True(ui.Has("2 items left"));
-        Assert.False(ui.Find("Clear completed").States.HasFlag(AccessibilityStates.Disabled));
+        ui.Click("Today", AccessibilityRole.Button);
+        Assert.Equal(s_today[..^1], ui.Rows());
+    }
 
-        // The clicked box has focus, and Space ticks it as well.
-        Assert.True(ui.Press(Key.Space));
-        Assert.False(ui.List.Items.Value[1].Done.Value);
-        Assert.True(ui.Has("3 items left"));
+    [Fact]
+    public void The_shortcut_makes_a_reminder_and_Enter_the_next_until_one_is_left_blank()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Press(Key.N, TodoWindow.Shortcut);
+        Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
+        Assert.Equal(("Title", ""), (ui.Focused().Label, ui.Focused().Value));
+
+        ui.Type("Butter");
+        ui.Press(Key.Enter);
+        ui.Type("Jam");
+        ui.Press(Key.Enter);
+        Assert.Equal([.. s_groceries, "Butter", "Jam", "New Reminder"], ui.Rows());
+        // Enter in the blank one ends it.
+        ui.Press(Key.Enter);
+        Assert.Equal([.. s_groceries, "Butter", "Jam"], ui.Rows());
+        Assert.Equal(2, ui.Store.Reminders.Value.Count(r => r.Title.Value is "Butter" or "Jam" && r.List.Name.Value == "Groceries"));
+
+        // The button makes one after the chosen reminder, as Enter does.
+        ui.Click(ui.TitleField("Eggs"));
+        ui.Click("New Reminder", AccessibilityRole.Button);
+        ui.Type("Flour");
+        Assert.Equal(["Oat milk", "Eggs", "Flour", "Sourdough loaf", "Lemons", "Butter", "Jam"], ui.Rows());
+    }
+
+    [Fact]
+    public void A_click_below_the_reminders_makes_one_and_another_drops_it_if_left_blank()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Click(600, 600);
+        Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
+        Assert.Equal("Title", ui.Focused().Label);
+        ui.Click(600, 600);
+        Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
+        ui.Type("Salt");
+        Assert.Equal([.. s_groceries, "Salt"], ui.Rows());
+    }
+
+    [Fact]
+    public void Rows_take_the_keyboard_to_move_tick_delete_and_edit()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Click(ui.TitleField("Eggs"));
+        Assert.Equal(("Title", "Eggs"), (ui.Focused().Label, ui.Focused().Value));
+        // Escape leaves the title for the row.
+        ui.Press(Key.Escape);
+        Assert.Equal((AccessibilityRole.ListItem, "Eggs"), (ui.Focused().Role, ui.Focused().Label));
+
+        ui.Press(Key.ArrowDown);
+        Assert.Equal("Sourdough loaf", ui.Focused().Label);
         ui.Press(Key.Space);
-        ui.Click("Bread", AccessibilityRole.CheckBox);
-        Assert.True(ui.Has("1 item left"));
-
-        ui.Click("Clear completed");
-        Assert.Equal(["Milk"], Titles(ui.List));
-        Assert.Equal(["Milk"], ui.Labels(AccessibilityRole.CheckBox));
-        Assert.True(ui.Has("1 item left"));
-        Assert.True(ui.Find("Clear completed").States.HasFlag(AccessibilityStates.Disabled));
-
-        // With the last one gone, so is the footer.
-        ui.Click("Delete Milk");
-        Assert.Empty(ui.List.Items.Value);
-        Assert.True(ui.Has(Empty));
-        Assert.False(ui.Has("0 items left"));
-        Assert.False(ui.Has("Clear completed"));
-    }
-
-    [Fact]
-    public void Filters_show_the_items_left_or_done_and_follow_ticks()
-    {
-        var list = List("Milk", "Eggs", "Bread");
-        list.Items.Value[1].Done.Value = true;
-        using var ui = new TodoHarness(list);
-        Assert.Equal(["Milk", "Eggs", "Bread"], ui.Labels(AccessibilityRole.CheckBox));
-
-        ui.Click("Active");
-        Assert.Equal(["Milk", "Bread"], ui.Labels(AccessibilityRole.CheckBox));
-        // Ticked off in the active view, an item leaves it.
-        ui.Click("Milk", AccessibilityRole.CheckBox);
-        Assert.Equal(["Bread"], ui.Labels(AccessibilityRole.CheckBox));
-
-        ui.Click("Done");
-        Assert.Equal(["Milk", "Eggs"], ui.Labels(AccessibilityRole.CheckBox));
-        ui.Click("Milk", AccessibilityRole.CheckBox);
-        ui.Click("Eggs", AccessibilityRole.CheckBox);
-        Assert.Empty(ui.Labels(AccessibilityRole.CheckBox));
-        Assert.True(ui.Has("Nothing done yet."));
-
-        // A new item shows in the views it belongs to.
-        ui.Click("All");
-        Assert.Equal(["Milk", "Eggs", "Bread"], ui.Labels(AccessibilityRole.CheckBox));
-        ui.Click("Active");
-        ui.Click("New todo");
-        ui.Type("Tea");
-        ui.Press(Key.Enter);
-        Assert.Equal(["Milk", "Eggs", "Bread", "Tea"], ui.Labels(AccessibilityRole.CheckBox));
-        ui.Click("Done");
-        Assert.Empty(ui.Labels(AccessibilityRole.CheckBox));
-    }
-
-    [Fact]
-    public void A_title_double_clicked_is_edited_in_place()
-    {
-        using var ui = new TodoHarness(List("Milk", "Eggs"));
-        var milk = ui.List.Items.Value[0];
-
-        // Enter keeps the change, trimmed.
-        ui.Click("Milk", AccessibilityRole.Text, clicks: 2);
-        var editor = ui.Find("Edit todo");
-        Assert.True(editor.States.HasFlag(AccessibilityStates.Focused));
-        Assert.Equal("Milk", editor.Value);
-        ui.Retype(" Oat milk ");
-        Assert.True(ui.Press(Key.Enter));
-        Assert.Equal("Oat milk", milk.Title.Value);
-        Assert.False(ui.Has("Edit todo"));
-        Assert.Equal(["Oat milk", "Eggs"], ui.Labels(AccessibilityRole.CheckBox));
-
-        // Escape drops it.
-        ui.Click("Oat milk", AccessibilityRole.Text, clicks: 2);
-        ui.Retype("Juice");
-        Assert.True(ui.Press(Key.Escape));
-        Assert.Equal("Oat milk", milk.Title.Value);
-        Assert.False(ui.Has("Edit todo"));
-
-        // Clicking elsewhere keeps it, and the click still does what it does there.
-        ui.Click("Oat milk", AccessibilityRole.Text, clicks: 2);
-        ui.Retype("Soy milk");
-        ui.Click("Eggs", AccessibilityRole.CheckBox);
-        Assert.Equal("Soy milk", milk.Title.Value);
-        Assert.True(ui.List.Items.Value[1].Done.Value);
-        Assert.False(ui.Has("Edit todo"));
-
-        // A blank title deletes the item.
-        ui.Click("Soy milk", AccessibilityRole.Text, clicks: 2);
-        ui.Retype(" ");
-        ui.Press(Key.Enter);
-        Assert.Equal(["Eggs"], Titles(ui.List));
-        Assert.Equal(["Eggs"], ui.Labels(AccessibilityRole.CheckBox));
-    }
-
-    [Fact]
-    public void The_edit_button_edits_without_a_pointer()
-    {
-        using var ui = new TodoHarness(List("Milk", "Eggs"));
-        // Assistive technology presses it.
-        Assert.True(ui.Find("Edit Eggs").Perform(AccessibilityActions.Press));
-        ui.Frames();
-        Assert.True(ui.Find("Edit todo").States.HasFlag(AccessibilityStates.Focused));
-        Assert.False(ui.Has("Edit Eggs"));
-        ui.Retype("Ten eggs");
-        ui.Press(Key.Enter);
-        Assert.Equal(["Milk", "Ten eggs"], Titles(ui.List));
-        Assert.True(ui.Has("Edit Ten eggs"));
-
-        // From the keyboard: Tab goes from an item's box to its Edit button, and Space presses it.
-        ui.Click("Milk", AccessibilityRole.CheckBox);
+        Assert.NotNull(Reminder(ui, "Sourdough loaf").Completed.Value);
         ui.Press(Key.Space);
-        ui.Press(Key.Tab);
-        Assert.True(ui.Find("Edit Milk").States.HasFlag(AccessibilityStates.Focused));
-        ui.Press(Key.Space);
-        Assert.True(ui.Find("Edit todo").States.HasFlag(AccessibilityStates.Focused));
-        ui.Retype("Oat milk");
+        Assert.Null(Reminder(ui, "Sourdough loaf").Completed.Value);
+
+        ui.Press(Key.Backspace);
+        Assert.Equal(["Oat milk", "Eggs", "Lemons"], ui.Rows());
+        Assert.Equal("Lemons", ui.Focused().Label);
+        ui.Press(Key.ArrowUp);
+        ui.Press(Key.ArrowUp);
+        ui.Press(Key.ArrowUp);
+        Assert.Equal("Oat milk", ui.Focused().Label);
+
         ui.Press(Key.Enter);
-        Assert.Equal(["Oat milk", "Ten eggs"], Titles(ui.List));
+        Assert.Equal(("Title", "Oat milk"), (ui.Focused().Label, ui.Focused().Value));
+        // Typing over the title, selected as the row hands over, renames it.
+        ui.Type("Soy milk");
+        Assert.Equal("Soy milk", ui.Store.Reminders.Value[5].Title.Value);
+        // A title cleared and left goes with its reminder.
+        ui.Retype("");
+        ui.Press(Key.Escape);
+        Assert.Equal(["Eggs", "Lemons"], ui.Rows());
     }
 
-    /// <summary>
-    /// Clicking Edit: the press focuses the button, and the click hides it as it builds the editor, which takes focus
-    /// from it.
-    /// </summary>
     [Fact]
-    public void Clicking_the_edit_button_moves_focus_to_the_editor()
+    public void A_chosen_reminder_offers_a_day_a_flag_a_priority_and_deleting_it()
     {
-        using var ui = new TodoHarness(List("Milk"));
-        ui.Click("Edit Milk");
-        var editor = ui.Find("Edit todo");
-        Assert.True(editor.States.HasFlag(AccessibilityStates.Focused));
-        Assert.Equal("Milk", editor.Value);
-        Assert.False(ui.Has("Edit Milk"));
-        ui.Type(" and eggs");
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Click(ui.TitleField("Eggs"));
+        var eggs = Reminder(ui, "Eggs");
+
+        ui.Click("Tomorrow", AccessibilityRole.Button);
+        Assert.Equal(TodoHarness.Today.AddDays(1), eggs.Due.Value);
+        Assert.Contains("Tomorrow", ui.Labels(AccessibilityRole.Text));
+        ui.Click("Next Week", AccessibilityRole.Button);
+        Assert.Equal(new DateOnly(2026, 12, 14), eggs.Due.Value);
+        ui.Click("No Date", AccessibilityRole.Button);
+        Assert.Null(eggs.Due.Value);
+        Assert.False(ui.Has("No Date"));
+
+        ui.Click("Flag", AccessibilityRole.Button);
+        Assert.True(eggs.Flagged.Value);
+        Assert.True(ui.Has("Flagged"));
+        ui.Click("Priority: None", AccessibilityRole.Button);
+        ui.Click("Priority: Low", AccessibilityRole.Button);
+        Assert.Equal(Priority.Medium, eggs.Priority.Value);
+        Assert.Contains("!! ", ui.Labels(AccessibilityRole.Text));
+        Assert.Equal(1, ui.Store.Count(SmartList.Flagged) - 3);
+
+        ui.Click("Delete", AccessibilityRole.Button);
+        Assert.Equal(["Oat milk", "Sourdough loaf", "Lemons"], ui.Rows());
+        Assert.DoesNotContain(eggs, ui.Store.Reminders.Value);
+        // The next one is chosen, with the keyboard.
+        Assert.Equal("Sourdough loaf", ui.Focused().Label);
+    }
+
+    [Fact]
+    public void Search_finds_across_lists_and_Escape_ends_it()
+    {
+        using var ui = new TodoHarness();
+        ui.Press(Key.F, TodoWindow.Shortcut);
+        Assert.Equal("Search", ui.Focused().Label);
+        ui.Type("milk");
+        Assert.Equal(["Oat milk"], ui.Rows());
+        Assert.True(ui.Has("Results for “milk”"));
+        ui.Retype("zzz");
+        Assert.Empty(ui.Rows());
+        Assert.True(ui.Has("No Results"));
+        ui.Press(Key.Escape);
+        Assert.Equal(s_today, ui.Rows());
+    }
+
+    [Fact]
+    public void A_new_list_is_named_in_place_colored_and_deleted_after_asking()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Add List", AccessibilityRole.Button);
+        Assert.Equal(("List Name", "New List"), (ui.Focused().Label, ui.Focused().Value));
+        Assert.True(ui.Has("No Reminders"));
+        ui.Type("Books");
         ui.Press(Key.Enter);
-        Assert.Equal(["Milk and eggs"], Titles(ui.List));
-        Assert.True(ui.Has("Edit Milk and eggs"));
+        var books = Assert.Single(ui.Store.Lists.Value, list => list.Name.Value == "Books");
+        Assert.True(ui.Has("Books"));
+
+        ui.Click("Red", AccessibilityRole.Button);
+        Assert.Equal(ListColor.Red, books.Color.Value);
+
+        // A name cleared goes back to what it was.
+        ui.Click(ui.Find("List Name"));
+        ui.Retype("");
+        ui.Click("Groceries", AccessibilityRole.Button);
+        Assert.Equal("Books", books.Name.Value);
+
+        ui.Click("Books", AccessibilityRole.Button);
+        ui.Click(600, 600);
+        ui.Type("Dune");
+        ui.Click("Delete List", AccessibilityRole.Button);
+        Assert.True(ui.Has("Delete it and its reminder?"));
+        ui.Click("Cancel", AccessibilityRole.Button);
+        Assert.Contains(books, ui.Store.Lists.Value);
+        ui.Click("Delete List", AccessibilityRole.Button);
+        ui.Click("Confirm Delete List", AccessibilityRole.Button);
+        Assert.DoesNotContain(books, ui.Store.Lists.Value);
+        Assert.DoesNotContain(ui.Store.Reminders.Value, r => r.Title.Value == "Dune");
+        Assert.Equal(s_today, ui.Rows());
     }
 
     [Fact]
-    public void Pressing_another_rows_button_while_editing_keeps_the_edit_and_presses_the_button()
+    public void Completed_reminders_show_on_request_and_clear_after_asking()
     {
-        using var ui = new TodoHarness(List("Milk", "Eggs", "Bread"));
-        ui.Click("Milk", AccessibilityRole.Text, clicks: 2);
-        ui.Retype("Oat milk");
-        ui.Click("Delete Eggs");
-        Assert.Equal(["Oat milk", "Bread"], Titles(ui.List));
-
-        // Deleting the item being edited: the edit is kept as focus leaves, then the item goes.
-        ui.Click("Bread", AccessibilityRole.Text, clicks: 2);
-        ui.Retype("Rye bread");
-        ui.Click("Delete Bread");
-        Assert.Equal(["Oat milk"], Titles(ui.List));
-        Assert.Equal(["Oat milk"], ui.Labels(AccessibilityRole.CheckBox));
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Click("Show Completed", AccessibilityRole.Button);
+        Assert.Equal([.. s_groceries, "Coffee beans", "Olive oil"], ui.Rows());
+        ui.Click("Clear Completed", AccessibilityRole.Button);
+        ui.Click("Confirm Clear", AccessibilityRole.Button);
+        Assert.Equal(s_groceries, ui.Rows());
+        Assert.Contains("0 Completed", ui.Labels(AccessibilityRole.Text));
+        Assert.Equal(2, ui.Store.CountDone());
+        ui.Click("Hide Completed", AccessibilityRole.Button);
+        Assert.True(ui.Has("Show Completed"));
     }
 
     [Fact]
-    public void Every_control_says_what_it_is_for()
+    public void Changes_are_saved_a_moment_later_and_when_the_window_closes()
     {
-        var list = List("Milk", "Eggs");
-        list.Items.Value[1].Done.Value = true;
-        using var ui = new TodoHarness(list);
-        ui.Click("Milk", AccessibilityRole.Text, clicks: 2);
-
-        var controls = ui.Nodes().Where(node => node.Role is AccessibilityRole.Button or AccessibilityRole.CheckBox
-            or AccessibilityRole.TextField or AccessibilityRole.TextArea).ToList();
-        Assert.All(controls, node => Assert.False(string.IsNullOrWhiteSpace(node.Label), $"A {node.Role} has no name."));
-        Assert.Equal(
-            ["New todo", "Add", "Milk", "Edit todo", "Delete Milk", "Eggs", "Edit Eggs", "Delete Eggs", "All", "Active", "Done", "Clear completed"],
-            controls.Select(node => node.Label));
+        var folder = Path.Combine(Path.GetTempPath(), $"cis-todo-{Guid.NewGuid():N}");
+        try
+        {
+            var storage = new TodoStorage(Path.Combine(folder, "todos.json"));
+            var clock = new ManualSchedule();
+            using (var ui = new TodoHarness(schedule: clock.Schedule, storage: storage))
+            {
+                ui.Click("Groceries", AccessibilityRole.Button);
+                ui.Press(Key.N, TodoWindow.Shortcut);
+                ui.Type("Butter");
+                Assert.False(storage.Exists);
+                clock.RunDue();
+                Assert.Contains("Butter", File.ReadAllText(storage.Path), StringComparison.Ordinal);
+                ui.Type(" and jam");
+                ui.View.Dispose();
+            }
+            var loaded = TodoHarness.NewStore();
+            storage.Load(loaded);
+            Assert.Contains(loaded.Reminders.Value, r => r.Title.Value == "Butter and jam");
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
     }
 
-    /// <summary>The window with items left and done, a title long enough to wrap, one being edited, and a filter chosen.</summary>
-    [Fact]
-    public void The_window_looks_as_it_did()
+    [Theory]
+    [InlineData("today", null)]
+    [InlineData("scheduled", null)]
+    [InlineData("groceries", "Eggs")]
+    public void Looks_as_it_did(string name, string? chosen)
     {
-        var list = List("Milk", "Eggs", "Call the plumber about the kitchen tap, which has been dripping since Tuesday", "Bread");
-        list.Items.Value[1].Done.Value = true;
-        using var ui = new TodoHarness(list);
-        ui.Click("Active");
-        ui.Click("Bread", AccessibilityRole.Text, clicks: 2);
-        ui.Retype("Rye bread");
-        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "todos");
+        using var ui = new TodoHarness();
+        switch (name)
+        {
+            case "scheduled":
+                ui.Click("Scheduled", AccessibilityRole.Button);
+                break;
+            case "groceries":
+                ui.Click("Groceries", AccessibilityRole.Button);
+                ui.Click("Show Completed", AccessibilityRole.Button);
+                break;
+        }
+        if (chosen is not null)
+        {
+            ui.Click(ui.TitleField(chosen));
+            ui.Press(Key.Escape);
+        }
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"reminders-{name}");
     }
 
-    private static TodoList List(params string[] titles)
-    {
-        var list = new TodoList();
-        foreach (var title in titles) list.Add(title);
-        return list;
-    }
-
-    private static List<string> Titles(TodoList list) => [.. list.Items.Value.Select(item => item.Title.Value)];
+    private static Reminder Reminder(TodoHarness ui, string title) => ui.Store.Reminders.Value.Single(r => r.Title.Value == title);
 }
