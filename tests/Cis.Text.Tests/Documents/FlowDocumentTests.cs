@@ -427,6 +427,39 @@ public sealed class FlowDocumentTests
     }
 
     [Fact]
+    public void An_image_in_a_table_cell_is_set_in_its_line_no_wider_than_the_cell_and_drawn()
+    {
+        var wide = new ImageSource("plate.png", 900, 300, "A plate");
+        var document = new FlowDocument(
+        [
+            new TableBlock([[new TextBlock("Plate"), new TextBlock("\uFFFC", images: [new InlineImage(0, wide)])]]),
+        ], "en");
+        var layout = Layout(document, width: 260, pageHeight: 400);
+        var image = new List<Rect>();
+        var cellStart = ((TableBlock)document.Blocks[0]).CellStart(0, 1);
+        layout.GetSelectionBounds(cellStart, cellStart + 1, image);
+        var bounds = Assert.Single(image);
+        Assert.True(bounds.Right <= 260 + 0.01f, $"The image reaches {bounds.Right}, past the column.");
+        // Scaled down to the cell, its line as tall as it is at that size (the selection covers the line).
+        Assert.InRange(bounds.Width, 100, 260);
+        Assert.True(bounds.Height >= (bounds.Width / 3) - 0.01f);
+        Assert.Equal(cellStart, layout.GetCharacterAt(new Point(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2))));
+
+        var asked = new List<ImageSource>();
+        var paint = new FlowPaint([Colors.Black], Colors.Gray, new Color(0.9f, 0.9f, 0.9f), source =>
+        {
+            asked.Add(source);
+            return null;
+        });
+        TestScenes.Record(context =>
+        {
+            layout.DrawPage(context, default, layout.Pages[0], paint);
+            layout.FinishDrawing(context);
+        }, Colors.White);
+        Assert.Equal([wide], asked);
+    }
+
+    [Fact]
     public void Drawing_the_flow_again_allocates_nothing()
     {
         var layout = Layout(Sample(), width: 260, pageHeight: 400);

@@ -647,6 +647,46 @@ public sealed class FlowDocumentLayout
 
         /// <summary>The word at <paramref name="offset"/> in the block's text, as <see cref="GetWordRange"/>.</summary>
         public abstract (int Start, int End) WordRange(int offset);
+
+        /// <summary>The images in <paramref name="block"/>'s text at their own size, as its layout first takes them.</summary>
+        protected static InlineObject[] NaturalImages(TextBlock block)
+        {
+            var objects = new InlineObject[block.Images.Length];
+            for (var i = 0; i < objects.Length; i++)
+            {
+                var image = block.Images[i];
+                objects[i] = new InlineObject(image.Offset, image.Image.PixelWidth, image.Image.PixelHeight);
+            }
+            return objects;
+        }
+
+        /// <summary>Sets each image in <paramref name="block"/>'s text no wider than <paramref name="width"/> and no taller than a page.</summary>
+        protected static void FitImages(TextLayout text, TextBlock block, float width, float pageHeight)
+        {
+            if (block.Images.IsEmpty) return;
+            var objects = new InlineObject[block.Images.Length];
+            var changed = false;
+            for (var i = 0; i < objects.Length; i++)
+            {
+                var image = block.Images[i].Image;
+                var scale = Math.Min(1, Math.Min(width / image.PixelWidth, pageHeight / image.PixelHeight));
+                objects[i] = new InlineObject(block.Images[i].Offset, image.PixelWidth * scale, image.PixelHeight * scale);
+                changed |= objects[i] != text.Objects[i];
+            }
+            if (!changed) return;
+            text.SetText(block.Text, text.Styles, objects);
+        }
+
+        /// <summary>Draws the images in lines <paramref name="first"/> to <paramref name="first"/> + <paramref name="count"/> of <paramref name="text"/>, set at <paramref name="origin"/>.</summary>
+        protected static void DrawImages(TextLayout text, TextBlock block, DrawingContext context, Point origin, int first, int count, FlowPaint paint)
+        {
+            foreach (var placement in text.ObjectPlacements)
+            {
+                if (placement.Line < first || placement.Line >= first + count) continue;
+                var bounds = placement.Bounds;
+                paint.DrawImage(context, block.Images[placement.Index].Image, new Rect(origin.X + bounds.X, origin.Y + bounds.Y, bounds.Width, bounds.Height));
+            }
+        }
     }
 
     private sealed class TextBox : Box
@@ -672,13 +712,7 @@ public sealed class FlowDocumentLayout
                 LineHeight = block.LineHeight > 0 ? block.LineHeight : settings.LineHeight,
             };
             _indent = block.FirstLineIndent * settings.Size;
-            var objects = new InlineObject[block.Images.Length];
-            for (var i = 0; i < objects.Length; i++)
-            {
-                var image = block.Images[i];
-                objects[i] = new InlineObject(image.Offset, image.Image.PixelWidth, image.Image.PixelHeight);
-            }
-            _layout.SetText(block.Text, runs, objects);
+            _layout.SetText(block.Text, runs, NaturalImages(block));
             _layout.FirstLineIndent = _indent;
             if (block.Marker is { Length: > 0 } marker)
             {
@@ -694,24 +728,8 @@ public sealed class FlowDocumentLayout
         public override void Arrange(FlowDocumentLayout layout)
         {
             _layout.MaxWidth = ContentWidth;
-            if (_block.Images.Length > 0) FitImages(layout);
+            FitImages(_layout, _block, ContentWidth, layout._pageHeight);
             Height = _layout.Height;
-        }
-
-        /// <summary>Sets each inline image no wider than the column and no taller than a page.</summary>
-        private void FitImages(FlowDocumentLayout layout)
-        {
-            var objects = new InlineObject[_block.Images.Length];
-            var changed = false;
-            for (var i = 0; i < objects.Length; i++)
-            {
-                var image = _block.Images[i].Image;
-                var scale = Math.Min(1, Math.Min(ContentWidth / image.PixelWidth, layout._pageHeight / image.PixelHeight));
-                objects[i] = new InlineObject(_block.Images[i].Offset, image.PixelWidth * scale, image.PixelHeight * scale);
-                changed |= objects[i] != _layout.Objects[i];
-            }
-            if (!changed) return;
-            _layout.SetText(_block.Text, _layout.Styles, objects);
         }
 
         public override float PieceTop(int piece) => _layout.Lines[piece].Top;
@@ -725,13 +743,7 @@ public sealed class FlowDocumentLayout
             _layout.Draw(context, origin, paint.Palette, first, count);
             layout.Drew(this);
             if (_marker is not null && first == 0) DrawMarker(context, origin, paint);
-            foreach (var placement in _layout.ObjectPlacements)
-            {
-                if (placement.Line < first || placement.Line >= first + count) continue;
-                var bounds = placement.Bounds;
-                paint.DrawImage(context, _block.Images[placement.Index].Image,
-                    new Rect(origin.X + bounds.X, origin.Y + bounds.Y, bounds.Width, bounds.Height));
-            }
+            DrawImages(_layout, _block, context, origin, first, count, paint);
         }
 
         /// <summary>Sets the marker before the first line, on its baseline, in the margin on the side the line starts at.</summary>
@@ -855,7 +867,7 @@ public sealed class FlowDocumentLayout
                         Alignment = cell.Alignment,
                         LineHeight = cell.LineHeight > 0 ? cell.LineHeight : settings.LineHeight,
                     };
-                    layout.SetText(cell.Text, styles.Runs(cell, cell.Role == BlockRole.Heading ? FontRole.Heading : FontRole.Body));
+                    layout.SetText(cell.Text, styles.Runs(cell, cell.Role == BlockRole.Heading ? FontRole.Heading : FontRole.Body), NaturalImages(cell));
                     _cells[r][c] = layout;
                 }
             }
@@ -894,7 +906,9 @@ public sealed class FlowDocumentLayout
                 var height = 0f;
                 for (var c = 0; c < _cells[r].Length; c++)
                 {
-                    _cells[r][c].MaxWidth = Math.Max(0, _columns[c] - (2 * _padX));
+                    var width = Math.Max(0, _columns[c] - (2 * _padX));
+                    _cells[r][c].MaxWidth = width;
+                    FitImages(_cells[r][c], _table.Rows[r][c], width, layout._pageHeight);
                     height = Math.Max(height, _cells[r][c].Height);
                 }
                 top += height + (2 * _padY);
@@ -923,7 +937,9 @@ public sealed class FlowDocumentLayout
                 var x = 0f;
                 for (var c = 0; c < _cells[r].Length; c++)
                 {
-                    _cells[r][c].Draw(context, new Point(origin.X + x + _padX, origin.Y + _rowTops[r] + _padY), paint.Palette);
+                    var cellOrigin = new Point(origin.X + x + _padX, origin.Y + _rowTops[r] + _padY);
+                    _cells[r][c].Draw(context, cellOrigin, paint.Palette);
+                    DrawImages(_cells[r][c], _table.Rows[r][c], context, cellOrigin, 0, _cells[r][c].Lines.Length, paint);
                     x += _columns[c];
                 }
             }
