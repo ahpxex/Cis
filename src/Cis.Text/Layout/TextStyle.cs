@@ -171,3 +171,14 @@ public readonly record struct TextLayoutRun(Typeface? Typeface, float FontSize, 
 {
     public bool IsRightToLeft => (BidiLevel & 1) == 1;
 }
+
+/// <summary>
+/// Something set in a line of text as if it were a character (an image, as an illustration's small initial), at
+/// <see cref="Offset"/>, where the text holds U+FFFC OBJECT REPLACEMENT CHARACTER (with no mark after it): a box <see cref="Width"/> wide and
+/// <see cref="Height"/> tall, standing on the baseline but for <see cref="Descent"/> below it. The layout places it,
+/// and the caller draws it (see <see cref="TextLayout.ObjectPlacements"/>).
+/// </summary>
+public readonly record struct InlineObject(int Offset, float Width, float Height, float Descent = 0);
+
+/// <summary>Where object <see cref="Index"/> (of those the text was set with) is: on line <see cref="Line"/>, in <see cref="Bounds"/>, from the layout's top left.</summary>
+public readonly record struct InlineObjectPlacement(int Index, int Line, Rect Bounds);

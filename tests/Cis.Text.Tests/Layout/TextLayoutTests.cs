@@ -364,6 +364,7 @@ public class TextLayoutTests
             var alignment = book ? (TextAlignment)random.Next((int)TextAlignment.Justify + 1) : TextAlignment.Start;
             var lineHeight = book ? s_lineHeights[random.Next(s_lineHeights.Length)] : 0;
             var indent = book ? s_indents[random.Next(s_indents.Length)] : 0;
+            var objects = book ? RandomObjects(random, ref text) : [];
             var layout = new TextLayout(LayoutFonts.Library)
             {
                 MaxWidth = width,
@@ -372,7 +373,8 @@ public class TextLayoutTests
                 LineHeight = lineHeight,
                 FirstLineIndent = indent,
             };
-            layout.SetText(text, styles);
+            if (book) styles = RandomStyles(random, text);
+            layout.SetText(text, styles, objects);
             try
             {
                 CheckInvariants(layout);
@@ -385,7 +387,7 @@ public class TextLayoutTests
                     FirstLineIndent = indent,
                     ReshapeEveryRun = true,
                 };
-                oracle.SetText(text, styles);
+                oracle.SetText(text, styles, objects);
                 Assert.Equal(LayoutFonts.Dump(oracle, byCluster: true), LayoutFonts.Dump(layout, byCluster: true));
                 // Breaking again at another width and back, or laying out afresh, gives the same.
                 var dump = LayoutFonts.Dump(layout);
@@ -395,8 +397,9 @@ public class TextLayoutTests
                 Assert.Equal(dump, LayoutFonts.Dump(layout));
                 layout.SetText(RandomText(random), LayoutFonts.Style());
                 _ = layout.Lines;
-                layout.SetText(text, styles);
+                layout.SetText(text, styles, objects);
                 Assert.Equal(dump, LayoutFonts.Dump(layout));
+                CheckObjects(layout);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -404,6 +407,48 @@ public class TextLayoutTests
                 throw new InvalidOperationException(
                     $"Text {Escape(text)} at {width}, {direction}, {alignment}, line height {lineHeight}, indent {indent}, styles {described}: {e.Message}", e);
             }
+        }
+    }
+
+    /// <summary>Puts a few objects in the text, at U+FFFCs written over characters that aren't in a surrogate pair or CRLF.</summary>
+    private static InlineObject[] RandomObjects(Random random, ref string text)
+    {
+        var objects = new List<InlineObject>();
+        var chars = text.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (random.Next(12) != 0 || char.IsSurrogate(chars[i]) || chars[i] is '\r' or '\n') continue;
+            var was = chars[i];
+            chars[i] = '\uFFFC';
+            // Only where it is a grapheme cluster alone.
+            if (Graphemes.NextBoundary(chars, i) != i + 1 || (i > 0 && Graphemes.NextBoundary(chars, i - 1) != i && chars[i - 1] != '\uFFFC'))
+            {
+                chars[i] = was;
+                continue;
+            }
+            var height = random.Next(0, 40);
+            objects.Add(new InlineObject(i, random.Next(0, 60), height, random.Next(0, height + 1)));
+        }
+        text = new string(chars);
+        return [.. objects];
+    }
+
+    /// <summary>Every object is placed once, on the line holding it, in its run's box.</summary>
+    private static void CheckObjects(TextLayout layout)
+    {
+        var placements = layout.ObjectPlacements;
+        Assert.Equal(layout.Objects.Length, placements.Length);
+        for (var i = 0; i < placements.Length; i++)
+        {
+            var placement = placements[i];
+            var o = layout.Objects[i];
+            Assert.Equal(i, placement.Index);
+            var line = layout.Lines[placement.Line];
+            Assert.InRange(o.Offset, line.Start, line.End - 1);
+            Assert.Equal(o.Width, placement.Bounds.Width, Tolerance);
+            Assert.Equal(o.Height, placement.Bounds.Height, Tolerance);
+            Assert.True(placement.Bounds.Top >= line.Top - 0.01f && placement.Bounds.Bottom <= line.Top + line.Height + 0.01f,
+                $"Object {i} sticks out of line {placement.Line}.");
         }
     }
 
@@ -491,6 +536,7 @@ public class TextLayoutTests
                     sum += advances[g];
                 }
                 if (run.Typeface is not null) Assert.Equal(sum, run.Width, 0.01f);
+                else if (layout.Objects.ToArray().Any(o => o.Offset == run.Start)) Assert.Equal(run.Start + 1, run.End);
                 else Assert.True(text.AsSpan(run.Start, run.End - run.Start).IndexOfAnyExcept('\t') < 0);
             }
             // The runs' glyphs, in logical order, follow the line before's.
@@ -1132,5 +1178,47 @@ public class TextLayoutTests
         Assert.Equal(TopInk(0) - 4, TopInk(4));
         var level = new TextLayout(LayoutFonts.Library);
         Assert.Throws<ArgumentException>(() => level.SetText("x", [new TextStyleRun(0, LayoutFonts.Style(), BaselineShift: float.NaN)]));
+    }
+
+    [Fact]
+    public void Inline_objects_are_set_in_lines_as_characters_and_placed_for_the_caller_to_draw()
+    {
+        const string Text = "An initial \uFFFC then text, and \uFFFC another.";
+        var first = Text.IndexOf('\uFFFC', StringComparison.Ordinal);
+        var second = Text.LastIndexOf('\uFFFC');
+        var layout = new TextLayout(LayoutFonts.Library);
+        layout.SetText(Text, [new TextStyleRun(0, LayoutFonts.Style())], [new InlineObject(first, 30, 40), new InlineObject(second, 12, 12, 4)]);
+        var line = Assert.Single(layout.Lines.ToArray());
+        // Standing on the baseline, taller than the text: the line rises to hold it.
+        Assert.Equal(40, line.Baseline - line.Top, Tolerance);
+        var placements = layout.ObjectPlacements;
+        Assert.Equal(new Rect(placements[0].Bounds.X, line.Baseline - 40, 30, 40), placements[0].Bounds);
+        Assert.Equal(line.Baseline + 4, placements[1].Bounds.Bottom, Tolerance);
+        var run = layout.Runs.ToArray().Single(r => r.Start == first);
+        Assert.Equal((first + 1, 30f, (Typeface?)null), (run.End, run.Width, run.Typeface));
+        Assert.Equal(run.X, placements[0].Bounds.X);
+
+        // Carets go either side of it, and a click on its right half goes after it.
+        Assert.Equal(run.X, layout.GetCaretBounds(new TextPosition(first)).X, Tolerance);
+        Assert.Equal(run.X + 30, layout.GetCaretBounds(new TextPosition(first + 1)).X, Tolerance);
+        Assert.Equal(first + 1, layout.HitTest(new Point(run.X + 22, 20)).Offset);
+        Assert.Equal(first, layout.HitTest(new Point(run.X + 8, 20)).Offset);
+
+        // It breaks like a word: to the next line when it doesn't fit, alone on a line when wider than it.
+        layout.MaxWidth = 100;
+        Assert.All(layout.ObjectPlacements.ToArray(), p => Assert.InRange(p.Bounds.Right, 0, 100 + Tolerance));
+        layout.SetText("Wide \uFFFC here", [new TextStyleRun(0, LayoutFonts.Style())], [new InlineObject(5, 150, 10)]);
+        Assert.Equal(["Wide ", "\uFFFC ", "here"], LineTexts(layout));
+
+        // A U+FFFC without an object is a character as any other.
+        layout.SetText("Just \uFFFC", LayoutFonts.Style());
+        Assert.Empty(layout.ObjectPlacements.ToArray());
+        Assert.NotNull(layout.Runs[0].Typeface);
+
+        Assert.Throws<ArgumentException>(() => layout.SetText("No object", [new TextStyleRun(0, LayoutFonts.Style())], [new InlineObject(1, 1, 1)]));
+        Assert.Throws<ArgumentException>(() => layout.SetText("\uFFFC", [new TextStyleRun(0, LayoutFonts.Style())], [new InlineObject(0, 1, 1, 2)]));
+        Assert.Throws<ArgumentException>(() => layout.SetText("\uFFFC\u0301", [new TextStyleRun(0, LayoutFonts.Style())], [new InlineObject(0, 1, 1)]));
+        Assert.Throws<ArgumentException>(() => layout.SetText("\uFFFC\uFFFC", [new TextStyleRun(0, LayoutFonts.Style())],
+            [new InlineObject(1, 1, 1), new InlineObject(0, 1, 1)]));
     }
 }

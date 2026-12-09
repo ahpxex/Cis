@@ -346,7 +346,8 @@ public sealed partial class TextLayout
         var rightToLeft = run.IsRightToLeft;
         // How far the boundary is from the run's leading edge.
         float along;
-        if (run.Typeface is null || run.GlyphCount == 0) along = TabsWidth(runIndex, offset);
+        if (_items[_unitItems[run.Start]].Kind == ItemKind.Object) along = offset > run.Start ? run.Width : 0;
+        else if (run.Typeface is null || run.GlyphCount == 0) along = TabsWidth(runIndex, offset);
         else if (offset == run.End) along = run.Width;
         else along = GlyphsAlong(run, offset);
         // Right to left, measured back from the run's right edge: exactly its left edge at the run's end.

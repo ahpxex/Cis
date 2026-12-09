@@ -52,6 +52,8 @@ public sealed partial class TextLayout
     private string _text = "";
     private TextStyleRun[] _styles = [];
     private int _styleCount;
+    private InlineObject[] _objects = [];
+    private int _objectCount;
     private ParagraphDirection _direction;
     private float _maxWidth = float.PositiveInfinity;
     private TextAlignment _alignment;
@@ -88,6 +90,8 @@ public sealed partial class TextLayout
     private int[] _glyphClusters = [];
     private int _glyphCount;
     private GlyphRun?[] _glyphRuns = [];
+    private InlineObjectPlacement[] _placements = [];
+    private int _placementCount;
     // The glyph runs drawn before the lines were last broken, by their runs' starts, for runs that come out the same;
     // null once taken again.
     private int[] _drawnStarts = [];
@@ -244,6 +248,19 @@ public sealed partial class TextLayout
         }
     }
 
+    /// <summary>Where each inline object the text was set with is, in the order they were given.</summary>
+    public ReadOnlySpan<InlineObjectPlacement> ObjectPlacements
+    {
+        get
+        {
+            Update();
+            return _placements.AsSpan(0, _placementCount);
+        }
+    }
+
+    /// <summary>The objects the text was set with.</summary>
+    public ReadOnlySpan<InlineObject> Objects => _objects.AsSpan(0, _objectCount);
+
     /// <summary>The width of the widest line's text, with its indent if it is a first line.</summary>
     public float Width
     {
@@ -276,9 +293,29 @@ public sealed partial class TextLayout
     /// shaped apart from the others (as text in different fonts is), so a run's paint or decoration is never part of a
     /// ligature with the text beside it.
     /// </summary>
-    public void SetText(string text, ReadOnlySpan<TextStyleRun> styles)
+    public void SetText(string text, ReadOnlySpan<TextStyleRun> styles) => SetText(text, styles, default);
+
+    /// <summary>
+    /// Sets text in several styles (as <see cref="SetText(string, ReadOnlySpan{TextStyleRun})"/>), with objects set in
+    /// its lines: each at a U+FFFC in the text that is a grapheme cluster alone (no mark follows it), in order. A
+    /// U+FFFC no object is at is a character as any other.
+    /// </summary>
+    public void SetText(string text, ReadOnlySpan<TextStyleRun> styles, ReadOnlySpan<InlineObject> objects)
     {
         ArgumentNullException.ThrowIfNull(text);
+        for (var i = 0; i < objects.Length; i++)
+        {
+            var o = objects[i];
+            if (o.Offset < 0 || o.Offset >= text.Length || text[o.Offset] != '\uFFFC' || (i > 0 && o.Offset <= objects[i - 1].Offset) ||
+                Graphemes.NextBoundary(text, o.Offset) != o.Offset + 1)
+            {
+                throw new ArgumentException("Each object is at a U+FFFC in the text that is a grapheme cluster alone, after the one before.", nameof(objects));
+            }
+            if (!(o.Width >= 0) || !float.IsFinite(o.Width) || !(o.Height >= 0) || !float.IsFinite(o.Height) || !(o.Descent >= 0) || o.Descent > o.Height)
+            {
+                throw new ArgumentException("An object's size is finite and not negative, and its descent within its height.", nameof(objects));
+            }
+        }
         if (styles.IsEmpty || styles[0].Start != 0) throw new ArgumentException("The first style starts at 0.", nameof(styles));
         for (var i = 0; i < styles.Length; i++)
         {
@@ -294,6 +331,9 @@ public sealed partial class TextLayout
         Grow(ref _styles, styles.Length);
         styles.CopyTo(_styles);
         _styleCount = styles.Length;
+        Grow(ref _objects, objects.Length);
+        objects.CopyTo(_objects);
+        _objectCount = objects.Length;
         _shaped = false;
     }
 
@@ -569,6 +609,12 @@ public sealed partial class TextLayout
                 kind = ItemKind.Tab;
                 face = Math.Max(previous, 0);
             }
+            else if (text[g] == '\uFFFC' && ObjectAt(unit) is >= 0 and var at)
+            {
+                // An item of its own: a unit with the object's index for a face.
+                kind = ItemKind.Object;
+                face = at;
+            }
             else
             {
                 kind = ItemKind.Text;
@@ -598,18 +644,36 @@ public sealed partial class TextLayout
                     j++;
                 }
                 var itemStyle = styles[context.UnitStyles[i]].Style;
-                var typeface = context.UnitFaces[i] >= 0 && Fonts.GetChain(itemStyle.Font, itemStyle.Language).TryGet(context.UnitFaces[i], out var entry)
+                var isObject = context.UnitKinds[i] == ItemKind.Object;
+                var typeface = !isObject && context.UnitFaces[i] >= 0 && Fonts.GetChain(itemStyle.Font, itemStyle.Language).TryGet(context.UnitFaces[i], out var entry)
                     ? Fonts.GetTypeface(entry, itemStyle.Font, itemStyle.Size)
                     : null;
                 Grow(ref _items, _itemCount + 1);
                 var styleRun = styles[context.UnitStyles[i]];
-                _items[_itemCount] = new Item(paragraph.Start + i, paragraph.Start + j, script, level, itemStyle, typeface, context.UnitKinds[i],
-                    TabInterval(typeface, itemStyle.Size), 0, 0, styleRun.Paint, styleRun.Decoration, styleRun.BaselineShift);
+                _items[_itemCount] = new Item(paragraph.Start + i, paragraph.Start + j, script, level, itemStyle, typeface,
+                    context.UnitKinds[i], TabInterval(typeface, itemStyle.Size), 0, 0, styleRun.Paint, styleRun.Decoration, styleRun.BaselineShift,
+                    isObject ? context.UnitFaces[i] : -1);
                 _unitItems.AsSpan(paragraph.Start + i, j - i).Fill(_itemCount);
                 _itemCount++;
                 i = j;
             }
         }
+    }
+
+    /// <summary>The index of the object at <paramref name="offset"/>; -1 if none is.</summary>
+    private int ObjectAt(int offset)
+    {
+        var low = 0;
+        var high = _objectCount - 1;
+        while (low <= high)
+        {
+            var middle = (low + high) >>> 1;
+            var at = _objects[middle].Offset;
+            if (at == offset) return middle;
+            if (at < offset) low = middle + 1;
+            else high = middle - 1;
+        }
+        return -1;
     }
 
     /// <summary>The index of the style the text at <paramref name="offset"/> is in.</summary>
@@ -637,8 +701,9 @@ public sealed partial class TextLayout
         item.GlyphStart = _shapedCount;
         if (item.Kind != ItemKind.Text || item.Typeface is null)
         {
-            // Nothing shaped: each unit stands alone.
+            // Nothing shaped: each unit stands alone, an object as wide as it is.
             _flags.AsSpan(item.Start, item.End - item.Start).Fill(ClusterStart);
+            if (item.Kind == ItemKind.Object) _advances[item.Start] = _objects[item.Object].Width;
             return;
         }
         var paragraph = ParagraphOf(item.Start);
@@ -729,6 +794,7 @@ public sealed partial class TextLayout
         }
         _height = top;
         Align();
+        PlaceObjects();
         Grow(ref _glyphRuns, _runCount);
         _glyphRuns.AsSpan(0, _runCount).Clear();
     }
@@ -802,7 +868,12 @@ public sealed partial class TextLayout
             // Advances aren't negative: once past the width, no opportunity further on fits.
             if (visible > _lineLimit + Tolerance)
             {
-                if (end < 0) end = BreakWithinWord(start, limit);
+                if (end < 0)
+                {
+                    end = BreakWithinWord(start, limit);
+                    // Spaces after where the word was cut hang at the end of its line, as they do after a word.
+                    while (end < limit && IsHanging(end) && _items[_unitItems[end]].Kind != ItemKind.Break) end++;
+                }
                 break;
             }
             if (e < limit && _breaks[e] == LineBreakOpportunity.None) continue;
@@ -921,8 +992,12 @@ public sealed partial class TextLayout
     private void Reshape(LayoutContext context, int start, int end)
     {
         ref readonly var item = ref _items[_unitItems[start]];
+        if (item.Kind != ItemKind.Text || item.Typeface is null)
+        {
+            _advances.AsSpan(start, end - start).CopyTo(_work.AsSpan(start));
+            return;
+        }
         _work.AsSpan(start, end - start).Clear();
-        if (item.Kind != ItemKind.Text || item.Typeface is null) return;
         var paragraph = ParagraphOf(start);
         var shaper = Run(context, paragraph, item, start, end, (item.Level & 1) == 1);
         var scale = item.Style.Size / item.Typeface.UnitsPerEm;
@@ -965,7 +1040,12 @@ public sealed partial class TextLayout
         {
             ref var run = ref context.LogicalRuns[r];
             run.GlyphStart = _glyphCount;
-            run.Width = _items[run.Item].Kind == ItemKind.Tab ? TabsAdvance(run, x) : AddGlyphs(context, run);
+            run.Width = _items[run.Item].Kind switch
+            {
+                ItemKind.Tab => TabsAdvance(run, x),
+                ItemKind.Object => _objects[_items[run.Item].Object].Width,
+                _ => AddGlyphs(context, run),
+            };
             x += run.Width;
         }
 
@@ -997,6 +1077,7 @@ public sealed partial class TextLayout
         var runStart = _runCount;
         var position = (paragraph.Level & 1) == 1 ? -hang : 0f;
         float ascent = 0, descent = 0, gap = 0;
+        float objectAscent = 0, objectDescent = 0;
         var any = false;
         for (var k = 0; k < runCount; k++)
         {
@@ -1006,7 +1087,13 @@ public sealed partial class TextLayout
             _runs[_runCount++] = new TextLayoutRun(typeface, item.Style.Size, run.GlyphStart,
                 GlyphCountOf(context.Order[k], runCount, context), position, run.Width, run.Start, run.End, run.Level, item.Paint, item.Decoration, item.BaselineShift);
             position += run.Width;
-            if (item.Typeface is not null)
+            if (item.Kind == ItemKind.Object)
+            {
+                var o = _objects[item.Object];
+                objectAscent = Math.Max(objectAscent, o.Height - o.Descent + item.BaselineShift);
+                objectDescent = Math.Max(objectDescent, o.Descent - item.BaselineShift);
+            }
+            else if (item.Typeface is not null)
             {
                 Extend(item.Typeface, item.Style.Size, item.BaselineShift, ref ascent, ref descent, ref gap, ref any);
             }
@@ -1021,6 +1108,9 @@ public sealed partial class TextLayout
             }
         }
 
+        // Objects make the line tall enough for them, standing on its baseline.
+        ascent = Math.Max(ascent, objectAscent);
+        descent = Math.Max(descent, objectDescent);
         // With a line height set, the gap is in the ascent and descent (see Extend).
         var height = Math.Max(ascent + descent + gap, 0);
         var width = x - hang;
@@ -1133,6 +1223,28 @@ public sealed partial class TextLayout
         _glyphAdvances[_glyphCount] = advance;
         _glyphClusters[_glyphCount] = cluster;
         _glyphCount++;
+    }
+
+    /// <summary>Notes where each object's run put it, for <see cref="ObjectPlacements"/>.</summary>
+    private void PlaceObjects()
+    {
+        Grow(ref _placements, _objectCount);
+        _placementCount = 0;
+        if (_objectCount == 0) return;
+        for (var l = 0; l < _lineCount; l++)
+        {
+            var line = _lines[l];
+            for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++)
+            {
+                var run = _runs[r];
+                ref readonly var item = ref _items[_unitItems[run.Start]];
+                if (item.Kind != ItemKind.Object) continue;
+                var o = _objects[item.Object];
+                var bottom = line.Baseline - run.BaselineShift + o.Descent;
+                _placements[item.Object] = new InlineObjectPlacement(item.Object, l, new Rect(run.X, bottom - o.Height, o.Width, o.Height));
+                _placementCount++;
+            }
+        }
     }
 
     /// <summary>
@@ -1261,10 +1373,11 @@ public sealed partial class TextLayout
         Text,
         Tab,
         Break,
+        Object,
     }
 
     private record struct Item(int Start, int End, Script Script, byte Level, TextStyle Style, Typeface? Typeface, ItemKind Kind,
-        float TabInterval, int GlyphStart, int GlyphCount, int Paint, TextDecoration Decoration, float BaselineShift);
+        float TabInterval, int GlyphStart, int GlyphCount, int Paint, TextDecoration Decoration, float BaselineShift, int Object);
 
     private readonly record struct ShapedGlyph(ushort Id, int Cluster, float Advance, float X, float Y);
 
