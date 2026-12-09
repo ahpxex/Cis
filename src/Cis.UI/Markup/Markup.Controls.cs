@@ -68,6 +68,18 @@ public static partial class Markup
         Builder.FillSlot("A scroll view's content", () => view.Content, element => view.Content = element, content, Builder.ThemeFor(theme));
     }
 
+    private static void BuildContent(Clock clock, Action<IReadOnlySignal<float>>? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(clock, () => content(clock.Time), Builder.ThemeFor(theme));
+    }
+
+    private static Clock NewClock(Prop<bool>? running)
+    {
+        var clock = new Clock();
+        running?.Apply(clock, static (c, v) => c.IsRunning = v);
+        return clock;
+    }
+
     private static StackPanel NewStackPanel(Orientation orientation, Prop<float>? spacing)
     {
         var panel = new StackPanel(orientation);

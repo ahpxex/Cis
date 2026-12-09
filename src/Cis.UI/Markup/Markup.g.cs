@@ -512,6 +512,199 @@ public static partial class Markup
         return element;
     }
 
+    /// <summary>An element the app draws: <paramref name="draw"/> is called whenever it is drawn, and again when a signal it read changes. It has no size of its own.</summary>
+    /// <param name="draw">Draws the element in its own coordinates, given its size.</param>
+    /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
+    /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
+    /// <param name="minWidth">The least width.</param>
+    /// <param name="maxWidth">The most width.</param>
+    /// <param name="minHeight">The least height.</param>
+    /// <param name="maxHeight">The most height.</param>
+    /// <param name="margin">Space around the element, outside its bounds: <c>16</c>, <c>new(20, 12)</c> or each side.</param>
+    /// <param name="padding">Space between the element's border and its content.</param>
+    /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
+    /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
+    /// <param name="background">What fills the element's bounds under its content.</param>
+    /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
+    /// <param name="borderWidth">The border's width, inside the bounds.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
+    /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="theme">The theme of the element and its subtree.</param>
+    /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
+    /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
+    /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
+    /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
+    /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
+    /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
+    /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
+    /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
+    public static Paint Paint(
+        Action<DrawingContext, Size> draw,
+        float? width = null,
+        float? height = null,
+        float? minWidth = null,
+        float? maxWidth = null,
+        float? minHeight = null,
+        float? maxHeight = null,
+        Thickness? margin = null,
+        Thickness? padding = null,
+        Alignment? horizontalAlignment = null,
+        Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
+        BrushValue? background = null,
+        BrushValue? borderBrush = null,
+        float? borderWidth = null,
+        CornerRadius? cornerRadius = null,
+        Prop<float>? opacity = null,
+        bool? clipToBounds = null,
+        Prop<Theme>? theme = null,
+        Prop<bool>? visible = null,
+        Prop<bool>? enabled = null,
+        bool? focusable = null,
+        Prop<string>? accessibilityLabel = null,
+        AccessibilityRole? accessibilityRole = null,
+        bool? accessibilityHidden = null,
+        int? row = null,
+        int? column = null,
+        int? rowSpan = null,
+        int? columnSpan = null)
+    {
+        var element = Builder.Place(new Paint(draw));
+        ApplyCommon(
+            element,
+            width,
+            height,
+            minWidth,
+            maxWidth,
+            minHeight,
+            maxHeight,
+            margin,
+            padding,
+            horizontalAlignment,
+            verticalAlignment,
+            foreground,
+            background,
+            borderBrush,
+            borderWidth,
+            cornerRadius,
+            opacity,
+            clipToBounds,
+            theme,
+            visible,
+            enabled,
+            focusable,
+            accessibilityLabel,
+            accessibilityRole,
+            accessibilityHidden,
+            row,
+            column,
+            rowSpan,
+            columnSpan);
+        return element;
+    }
+
+    /// <summary>A box that keeps time for what it holds: the block is given the seconds the clock has run, as a signal that moves frame by frame while it runs.</summary>
+    /// <param name="running">Whether time passes; it runs without one. Stopped, it asks for no frames and resumes from where it stood.</param>
+    /// <param name="content">The block that builds what the clock holds, given its time in seconds.</param>
+    /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
+    /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
+    /// <param name="minWidth">The least width.</param>
+    /// <param name="maxWidth">The most width.</param>
+    /// <param name="minHeight">The least height.</param>
+    /// <param name="maxHeight">The most height.</param>
+    /// <param name="margin">Space around the element, outside its bounds: <c>16</c>, <c>new(20, 12)</c> or each side.</param>
+    /// <param name="padding">Space between the element's border and its content.</param>
+    /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
+    /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
+    /// <param name="background">What fills the element's bounds under its content.</param>
+    /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
+    /// <param name="borderWidth">The border's width, inside the bounds.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
+    /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="theme">The theme of the element and its subtree.</param>
+    /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
+    /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
+    /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
+    /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
+    /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
+    /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
+    /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
+    /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
+    public static Clock Clock(
+        Prop<bool>? running = null,
+        Action<IReadOnlySignal<float>>? content = null,
+        float? width = null,
+        float? height = null,
+        float? minWidth = null,
+        float? maxWidth = null,
+        float? minHeight = null,
+        float? maxHeight = null,
+        Thickness? margin = null,
+        Thickness? padding = null,
+        Alignment? horizontalAlignment = null,
+        Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
+        BrushValue? background = null,
+        BrushValue? borderBrush = null,
+        float? borderWidth = null,
+        CornerRadius? cornerRadius = null,
+        Prop<float>? opacity = null,
+        bool? clipToBounds = null,
+        Prop<Theme>? theme = null,
+        Prop<bool>? visible = null,
+        Prop<bool>? enabled = null,
+        bool? focusable = null,
+        Prop<string>? accessibilityLabel = null,
+        AccessibilityRole? accessibilityRole = null,
+        bool? accessibilityHidden = null,
+        int? row = null,
+        int? column = null,
+        int? rowSpan = null,
+        int? columnSpan = null)
+    {
+        var element = Builder.Place(NewClock(running));
+        ApplyCommon(
+            element,
+            width,
+            height,
+            minWidth,
+            maxWidth,
+            minHeight,
+            maxHeight,
+            margin,
+            padding,
+            horizontalAlignment,
+            verticalAlignment,
+            foreground,
+            background,
+            borderBrush,
+            borderWidth,
+            cornerRadius,
+            opacity,
+            clipToBounds,
+            theme,
+            visible,
+            enabled,
+            focusable,
+            accessibilityLabel,
+            accessibilityRole,
+            accessibilityHidden,
+            row,
+            column,
+            rowSpan,
+            columnSpan);
+        BuildContent(element, content, theme);
+        return element;
+    }
+
     /// <summary>Text, laid out by the label: lines broken to fit, bidirectional, with fonts falling back.</summary>
     /// <param name="text">The text, or a signal of it.</param>
     /// <param name="font">The font; the theme's without one.</param>

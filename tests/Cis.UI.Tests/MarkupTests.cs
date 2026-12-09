@@ -417,4 +417,54 @@ public class MarkupTests
         var error = Assert.Throws<InvalidOperationException>(() => UseTheme());
         Assert.Contains("content block", error.Message);
     }
+
+    [Fact]
+    public void A_clock_counts_frame_time_while_it_runs_and_a_paint_reading_it_draws_again()
+    {
+        var running = new Signal<bool>(true);
+        var drawn = new List<(float Time, Size Size)>();
+        Clock? clock = null;
+        using var ui = Open(() => clock = Clock(running: running, content: time =>
+            Paint(width: 20, height: 10, draw: (context, size) =>
+            {
+                drawn.Add((time.Value, size));
+                context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Colors.Red);
+            })));
+        // The first frame starts the clock; the next ones move it by the time between them.
+        ui.Platform.RenderFrames();
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(500));
+        ui.Platform.RenderFrames();
+        Assert.Equal(0.5f, clock!.Time.Value, 3);
+        Assert.Equal([(0f, new Size(20, 10)), (0.5f, new Size(20, 10))], drawn);
+        Assert.True(ui.View.IsFrameRequested);
+
+        // Stopped, it stands still and lets the window go idle.
+        running.Value = false;
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        ui.Frames();
+        Assert.Equal(0.5f, clock.Time.Value, 3);
+        Assert.False(ui.View.IsFrameRequested);
+
+        // Started again, it resumes from where it stood, not from the time that passed meanwhile.
+        running.Value = true;
+        Assert.True(ui.View.IsFrameRequested);
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(2));
+        ui.Platform.RenderFrames();
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(250));
+        ui.Platform.RenderFrames();
+        Assert.Equal(0.75f, clock.Time.Value, 3);
+        Assert.Equal(0.75f, drawn[^1].Time, 3);
+    }
+
+    [Fact]
+    public void A_clock_asks_for_no_frames_once_it_leaves_the_window()
+    {
+        var shown = new Signal<bool>(true);
+        using var ui = Open(() => StackPanel(content: () => Show(() => shown.Value, () => Clock(content: time => Label(() => $"{time.Value}")))));
+        ui.Platform.RenderFrames();
+        Assert.True(ui.View.IsFrameRequested);
+        shown.Value = false;
+        ui.Frames();
+        Assert.False(ui.View.IsFrameRequested);
+    }
 }
