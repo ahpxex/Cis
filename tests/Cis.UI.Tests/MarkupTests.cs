@@ -1147,4 +1147,35 @@ public class MarkupTests
         built.Add(label);
         weak.Add(new WeakReference<Element>(label));
     }
+
+    /// <summary>
+    /// An element a block built, disposed by the app while the element it was built into lives, is let go of: the
+    /// parent owned it only to dispose it along with itself.
+    /// </summary>
+    [Fact]
+    public void An_element_a_block_built_and_the_app_disposed_is_collected_while_its_parent_lives()
+    {
+        StackPanel? panel = null;
+        using var ui = Open(() => panel = StackPanel(content: () =>
+        {
+            Label("a");
+            Label("b");
+        }));
+        ui.Frames();
+        var weak = DisposeFirstChild(panel!);
+        ui.Frames();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(weak.TryGetTarget(out _));
+        Assert.Equal(1, panel!.ChildCount);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> DisposeFirstChild(Element panel)
+    {
+        var first = panel.GetChild(0);
+        first.Dispose();
+        return new WeakReference<Element>(first);
+    }
 }

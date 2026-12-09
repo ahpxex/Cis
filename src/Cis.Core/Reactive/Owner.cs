@@ -9,14 +9,20 @@ public class Owner : IDisposable
     private List<IDisposable>? _children;
     private List<Action>? _cleanups;
     private bool _disposed;
+    // The owner this one belongs to, until it is disposed: then it lets go of it, as a computation does.
+    private Owner? _parent;
 
     public Owner()
     {
     }
 
-    /// <summary>Creates an owner that is itself owned by <paramref name="parent"/>.</summary>
+    /// <summary>
+    /// Creates an owner that is itself owned by <paramref name="parent"/>: disposed with it, and let go of by it once
+    /// disposed on its own (an element the app disposes while its parent lives), so the parent doesn't keep it alive.
+    /// </summary>
     public Owner(Owner? parent)
     {
+        _parent = parent;
         parent?.Adopt(this);
     }
 
@@ -100,6 +106,8 @@ public class Owner : IDisposable
         _disposed = true;
         ResetOwned();
         OnDisposed();
+        _parent?.Release(this);
+        _parent = null;
         GC.SuppressFinalize(this);
     }
 

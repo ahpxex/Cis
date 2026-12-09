@@ -211,6 +211,32 @@ public class ReactiveTests
         Assert.Equal(0, Allocations.Measure(Write));
     }
 
+    /// <summary>
+    /// An owner disposed on its own (an element the app disposes while its parent lives) is let go of by the owner it
+    /// belongs to, as a computation is, so that one doesn't keep it alive; disposing that one afterwards is fine.
+    /// </summary>
+    [Fact]
+    public void An_owner_disposed_on_its_own_is_let_go_of_by_its_parent()
+    {
+        var parent = new Owner();
+        var weak = DisposeChildOf(parent);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(weak.TryGetTarget(out _));
+        var kept = new Owner(parent);
+        parent.Dispose();
+        Assert.True(kept.IsDisposed);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference<Owner> DisposeChildOf(Owner parent)
+    {
+        var child = new Owner(parent);
+        child.Dispose();
+        return new WeakReference<Owner>(child);
+    }
+
     [Fact]
     public void Cleanup_runs_before_rerun_and_on_dispose()
     {
