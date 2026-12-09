@@ -62,12 +62,42 @@ public sealed class TodoStorageTests : IDisposable
         Assert.NotEqual(9, loaded.AddReminder(list).Id);
     }
 
+    [Fact]
+    public void Fields_of_the_wrong_kind_read_as_missing()
+    {
+        var loaded = Load("""
+            {
+              "nextId": "9",
+              "lists": [ { "id": 1, "name": 5, "showCompleted": "yes" } ],
+              "reminders": [ { "id": 2, "list": 1, "title": ["x"], "created": 5, "completed": true, "due": 20261209 } ]
+            }
+            """);
+        var reminder = Assert.Single(loaded.Reminders.Value);
+        Assert.Equal("", reminder.Title.Value);
+        Assert.Null(reminder.Completed.Value);
+        Assert.Null(reminder.Due.Value);
+        Assert.Equal("", loaded.Lists.Value[0].Name.Value);
+        Assert.Equal(3, loaded.NextId);
+        Assert.Empty(Load("""{ "lists": 5, "reminders": {} }""").Lists.Value);
+    }
+
+    [Fact]
+    public void The_app_keeps_its_file_in_application_support()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal(Path.Combine(home, "Library", "Application Support", "Cis Todo", "todos.json"), TodoStorage.Default().Path);
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("[1, 2]")]
     [InlineData("""{ "lists": [ { "name": "No id" } ] }""")]
     [InlineData("""{ "lists": [ { "id": 1 }, { "id": 1 } ] }""")]
     [InlineData("""{ "lists": [ { "id": 1 } ], "reminders": [ { "id": 1, "list": 1 } ] }""")]
+    [InlineData("""{ "lists": [ { "id": "x" } ] }""")]
+    [InlineData("""{ "lists": [ 1 ] }""")]
+    [InlineData("""{ "lists": [ { "id": 1 } ], "reminders": [ "milk" ] }""")]
     public void A_file_it_cannot_make_sense_of_is_refused(string json) =>
         Assert.Throws<InvalidDataException>(() => Load(json));
 

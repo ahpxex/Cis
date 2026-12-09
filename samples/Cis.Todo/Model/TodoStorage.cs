@@ -39,6 +39,7 @@ public sealed class TodoStorage(string path)
         var byId = new Dictionary<int, ReminderList>();
         foreach (var item in Array(root, "lists"))
         {
+            Entry(item, "list");
             var list = new ReminderList(Int(item, "id"), String(item, "name"), Enum(item, "color", ListColor.Blue));
             list.ShowCompleted.Value = Bool(item, "showCompleted");
             if (!byId.TryAdd(list.Id, list)) throw new InvalidDataException($"{Path} has two lists with the id {list.Id}.");
@@ -48,6 +49,7 @@ public sealed class TodoStorage(string path)
         var ids = new HashSet<int>(byId.Keys);
         foreach (var item in Array(root, "reminders"))
         {
+            Entry(item, "reminder");
             var id = Int(item, "id");
             // A reminder of a list that is gone (an edit by hand) is dropped rather than shown nowhere.
             if (!byId.TryGetValue(Int(item, "list"), out var list)) continue;
@@ -65,7 +67,7 @@ public sealed class TodoStorage(string path)
             store.Lists.Value = lists.ToImmutable();
             store.Reminders.Value = reminders.ToImmutable();
             // Past every id in the file, whatever it says.
-            store.NextId = Math.Max(root.TryGetProperty("nextId", out var next) && next.TryGetInt32(out var n) ? n : 1, ids.Count == 0 ? 1 : ids.Max() + 1);
+            store.NextId = Math.Max(Number(root, "nextId") ?? 1, ids.Count == 0 ? 1 : ids.Max() + 1);
         });
     }
 
@@ -138,14 +140,29 @@ public sealed class TodoStorage(string path)
     }
 
     // ---- Reading fields ---------------------------------------------------------------------------------------------
+    // Every reader checks the kind of value before reading it (the document's Try methods throw on the wrong kind), so
+    // a field of the wrong kind reads as missing, and only what can't be done without (an entry's id) is refused.
 
     private static JsonElement.ArrayEnumerator Array(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array ? value.EnumerateArray() : default;
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray()
+            : s_emptyArray.RootElement.EnumerateArray();
+
+    // What a missing or malformed array reads as.
+    private static readonly JsonDocument s_emptyArray = JsonDocument.Parse("[]");
+
+    private void Entry(JsonElement item, string what)
+    {
+        if (item.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{Path} has a {what} that isn't an object.");
+    }
+
+    private static int? Number(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : null;
 
     private static int Int(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.TryGetInt32(out var number)
-            ? number
-            : throw new InvalidDataException($"An entry has no whole number \"{name}\".");
+        Number(element, name) ?? throw new InvalidDataException($"An entry has no whole number \"{name}\".");
 
     private static string String(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
@@ -167,5 +184,7 @@ public sealed class TodoStorage(string path)
             : null;
 
     private static DateTimeOffset? Time(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.TryGetDateTimeOffset(out var time) ? time : null;
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.TryGetDateTimeOffset(out var time)
+            ? time
+            : null;
 }

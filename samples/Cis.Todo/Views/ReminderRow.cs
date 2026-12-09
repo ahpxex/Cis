@@ -38,9 +38,17 @@ public static class ReminderRow
             if (IsThere() && reminder.Title.Peek().Trim().Length == 0) view.Remove(reminder);
         }
 
+        // Focus leaving for another app (the window losing it) isn't leaving the title: it comes back with the window.
+        void OnTitleLostFocus()
+        {
+            if (title?.Window is { HasFocus: true }) DropIfBlank();
+        }
+
+        // Keys the row itself takes when it has the keyboard; those for its boxes and buttons are theirs (Backspace in
+        // a check box doesn't delete the reminder).
         void OnKey(KeyEventArgs e)
         {
-            if (e.Kind != KeyEventKind.Down || e.Source is Cis.UI.TextBox || e.Modifiers != KeyModifiers.None) return;
+            if (e.Kind != KeyEventKind.Down || e.Source != row || e.Modifiers != KeyModifiers.None) return;
             switch (e.Key)
             {
                 case Key.ArrowUp:
@@ -111,7 +119,7 @@ public static class ReminderRow
                                     if (reminder.Title.Peek().Trim().Length == 0) DropIfBlank();
                                     else row!.Focus();
                                 },
-                                onLostFocus: DropIfBlank);
+                                onLostFocus: OnTitleLostFocus);
                         });
                         TextBox(reminder.Notes, multiline: true, style: TextBoxStyle.Plain, placeholder: "Notes", fontSize: 12.5f,
                             accessibilityLabel: "Notes", foreground: Bind(() => theme.Value.SecondaryForeground),

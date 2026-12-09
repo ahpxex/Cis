@@ -121,12 +121,15 @@ public sealed class TodoView
 
     /// <summary>
     /// Makes an empty reminder where the view puts new ones (its list, or the first list, due today in Today and
-    /// Scheduled, flagged in Flagged), after <paramref name="after"/> or at the end, chooses it and asks for its
-    /// title to take focus once built.
+    /// Scheduled, flagged in Flagged), after <paramref name="after"/> if the view shows it (else at the end), chooses
+    /// it and asks for its title to take focus once built.
     /// </summary>
     public Reminder? Add(Reminder? after = null)
     {
         if (!Reactive.Reactive.Untracked(() => CanAdd)) return null;
+        // One chosen before the view changed (in a search since ended) isn't here: following it would put the new
+        // one in its list, which this view may not show.
+        if (after is not null && !Reactive.Reactive.Untracked(Ordered).Contains(after)) after = null;
         Reminder? made = null;
         Reactive.Reactive.Batch(() =>
         {

@@ -91,6 +91,54 @@ public class TodoAppTests
     }
 
     [Fact]
+    public void A_blank_reminder_stays_while_the_window_is_away_and_goes_once_left_here()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Press(Key.N, TodoWindow.Shortcut);
+        // Another app comes forward and goes again: the reminder is still being written.
+        ui.View.SetFocus(false);
+        ui.Frames();
+        ui.View.SetFocus(true);
+        ui.Frames();
+        Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
+        Assert.Equal("Title", ui.Focused().Label);
+        ui.Click(ui.TitleField("Eggs"));
+        Assert.Equal(s_groceries, ui.Rows());
+    }
+
+    [Fact]
+    public void Keys_for_a_check_box_stay_with_it()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Click("Eggs", AccessibilityRole.CheckBox);
+        Assert.Equal((AccessibilityRole.CheckBox, "Eggs"), (ui.Focused().Role, ui.Focused().Label));
+        ui.Press(Key.Backspace);
+        ui.Press(Key.Delete);
+        Assert.Equal(s_groceries, ui.Rows());
+        // Space is the check box's own: it unticks.
+        ui.Press(Key.Space);
+        Assert.Null(Reminder(ui, "Eggs").Completed.Value);
+    }
+
+    [Fact]
+    public void A_reminder_chosen_in_a_search_is_not_followed_once_it_ends()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Press(Key.F, TodoWindow.Shortcut);
+        ui.Type("passport");
+        ui.Click(ui.TitleField("Renew passport"));
+        ui.Click(ui.Find("Search"));
+        ui.Retype("");
+        Assert.Equal(s_groceries, ui.Rows());
+        ui.Press(Key.N, TodoWindow.Shortcut);
+        Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
+        Assert.Equal("Groceries", ui.Store.Reminders.Value[^1].List.Name.Value);
+    }
+
+    [Fact]
     public void Rows_take_the_keyboard_to_move_tick_delete_and_edit()
     {
         using var ui = new TodoHarness();
