@@ -36,6 +36,27 @@ public static class ReaderView
         // The page shown, as a stretch of the part's text, once the page is made (after the toolbar that marks it).
         var shownReader = new Signal<FlowDocumentReader?>(null);
         var pageShown = Bind(() => shownReader.Value is { } shown ? PageShown(session, shown) : null);
+        // Whether the page has words selected, to highlight; the highlight in the panel that colors, notes or removes
+        // it, if one is (by its id, as it changes); the color the last highlight was given, which the next one takes.
+        var selected = new Signal<bool>(false);
+        var editing = new Signal<long?>(null);
+        var lastColor = new Signal<HighlightColor>(HighlightColor.Yellow);
+        // Highlights the words selected, and shows the new highlight in its panel, to color it or write a note on it.
+        void Highlight()
+        {
+            if (shownReader.Peek() is not { } shown) return;
+            var (start, end) = (shown.Selection.Start, shown.Selection.End);
+            if (start == end) return;
+            // Unselected, so the highlight shows as it is, not under the selection.
+            shown.Select(new TextRange(end, end));
+            _ = session.AddHighlight(start, end, lastColor.Peek()).ContinueWith(made =>
+            {
+                if (!made.IsCompletedSuccessfully || made.Result is not { } highlight) return;
+                searchOpen.Value = false;
+                settingsOpen.Value = false;
+                editing.Value = highlight.Id;
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
         // The book is set as the reader chose, and set again when they choose otherwise (after the change, not inside it).
         _ = new Effect(() =>
         {
@@ -46,7 +67,6 @@ public static class ReaderView
         // as the Mac's toolbars do. Tab still reaches the buttons.
         Grid(rows: [Auto, Auto, Fill()], theme: Bind(() => Palette.PaperTheme(windowTheme.Value, page.Value)), background: Bind(() => page.Value.Ground),
             focusOnPress: false,
-            // Command+D (Control+D elsewhere) marks the page shown, as in Apple Books.
             onKeyDown: e =>
             {
                 if (e.IsShortcut(Key.F))
@@ -58,7 +78,14 @@ public static class ReaderView
                 }
                 else if (e.IsShortcut(Key.D) && pageShown.Peek() is { } shown)
                 {
+                    // Command+D (Control+D elsewhere) marks the page shown, as in Apple Books.
                     _ = session.ToggleBookmark(shown.Start, shown.End);
+                    e.Handled = true;
+                }
+                else if (e.IsShortcut(Key.H, KeyModifiers.Shift))
+                {
+                    // Command+Shift+H (Control+Shift+H elsewhere) highlights the words selected.
+                    Highlight();
                     e.Handled = true;
                 }
             }, content: () =>
@@ -68,18 +95,19 @@ public static class ReaderView
                 Label(session.Book.Title, row: 0, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
                     horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
                     height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
-                Toolbar(state, session, page, contentsOpen, settingsOpen, searchOpen, pageShown);
+                Toolbar(state, session, page, contentsOpen, settingsOpen, searchOpen, pageShown, selected, Highlight);
                 FlowDocumentReader? reader = null;
                 // The contents down the side, the whole height; the page, and below it the footer, centered under it.
                 Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
                 {
                     Show(() => contentsOpen.Value, () => Contents(session, page, contentsOpen));
-                    reader = Page(state, session, page, searchOpen);
+                    reader = Page(state, session, page, searchOpen, selected, editing);
                     shownReader.Value = reader;
                     Footer(session, reader, page);
                 });
                 Show(() => settingsOpen.Value, () => Settings(preferences, windowTheme, page, settingsOpen));
                 Show(() => searchOpen.Value, () => SearchPanel(session, page, searchOpen));
+                Show(() => editing.Value is { } id && session.FindHighlight(id) is not null, () => HighlightPanel(session, page, editing, lastColor));
             });
     }
 
@@ -96,15 +124,16 @@ public static class ReaderView
     }
 
     private static void Toolbar(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
-        Signal<bool> settingsOpen, Signal<bool> searchOpen, Computed<(int Start, int End)?> pageShown)
+        Signal<bool> settingsOpen, Signal<bool> searchOpen, Computed<(int Start, int End)?> pageShown, Signal<bool> selected, Action highlight)
     {
         var chrome = Bind(() => page.Value.Chrome);
         var marked = Bind(() => pageShown.Value is { } shown && session.HasBookmarkIn(shown.Start, shown.End));
-        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
+        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
             Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onClick: state.CloseBook);
             Button("Contents", column: 1, style: Bind(() => contentsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless),
-                foreground: chrome, enabled: Bind(() => !session.Toc.IsEmpty || !session.Bookmarks.Value.IsEmpty), focusOnPress: false,
+                foreground: chrome, enabled: Bind(() => !session.Toc.IsEmpty || !session.Bookmarks.Value.IsEmpty || !session.Highlights.Value.IsEmpty),
+                focusOnPress: false,
                 onClick: () => contentsOpen.Value = !contentsOpen.Peek());
             // Where in the book the reader is: the contents' entry they are in.
             Label(() => session.Shown.Value is { } shown ? session.TitleAt(shown, session.Offset.Value) ?? "" : "", column: 2,
@@ -119,8 +148,11 @@ public static class ReaderView
                     searchOpen.Value = !searchOpen.Peek();
                 },
                 content: () => Icons.Draw(Icon.Search, 15));
-            // Marks the page shown, or unmarks it: the ribbon filled while it is marked.
+            // Highlights the words selected on the page.
             Button(column: 6, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, padding: new Thickness(8, 4),
+                enabled: selected, accessibilityLabel: "Highlight", onClick: highlight, content: () => Icons.Draw(Icon.Highlight, 15));
+            // Marks the page shown, or unmarks it: the ribbon filled while it is marked.
+            Button(column: 7, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, padding: new Thickness(8, 4),
                 enabled: Bind(() => pageShown.Value is not null),
                 accessibilityLabel: Bind(() => marked.Value ? "Remove Bookmark" : "Add Bookmark"),
                 onClick: () =>
@@ -129,7 +161,7 @@ public static class ReaderView
                 },
                 content: () => Switch(() => marked.Value, isMarked => Icons.Draw(isMarked ? Icon.Bookmarked : Icon.Bookmark, 15,
                     color: isMarked ? Palette.Bookmark : null)));
-            Button("Aa", column: 7, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
+            Button("Aa", column: 8, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
                 focusOnPress: false, accessibilityLabel: "Reading Settings", onClick: () =>
                 {
                     searchOpen.Value = false;
@@ -305,7 +337,46 @@ public static class ReaderView
                         margin: new Thickness(10, session.Toc.IsEmpty ? 4 : 18, 0, 4));
                     For(() => session.Bookmarks.Value, mark => BookmarkRow(session, mark, page, contentsOpen), key: mark => mark.Id);
                 });
+                Show(() => !session.Highlights.Value.IsEmpty, () =>
+                {
+                    Label("Highlights", fontSize: 11, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
+                        margin: new Thickness(10, session.Toc.IsEmpty && session.Bookmarks.Peek().IsEmpty ? 4 : 18, 0, 4));
+                    For(() => session.Highlights.Value, highlight => HighlightRow(session, highlight, page, contentsOpen), key: highlight => highlight.Id);
+                });
             }));
+    }
+
+    /// <summary>
+    /// A highlight in the contents: its color, where it is, its words and the note on it, going there with a click; and
+    /// a button that takes it away. Its color and note follow changes made to it.
+    /// </summary>
+    private static void HighlightRow(ReadingSession session, Highlight highlight, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
+    {
+        var id = highlight.Id;
+        var current = Bind(() => session.FindHighlight(id));
+        var where = session.TitleOfPart(highlight.Part);
+        Grid(columns: [Auto, Fill(), Auto], content: () =>
+        {
+            Box(width: 3, cornerRadius: 1.5f, margin: new Thickness(8, 8, 0, 8),
+                background: Bind(() => current.Value is { } shown ? Palette.Swatch(shown.Color) : Colors.Transparent));
+            Button(column: 1, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false,
+                accessibilityLabel: where is null ? highlight.Excerpt : $"{where}: {highlight.Excerpt}",
+                onClick: () =>
+                {
+                    session.GoTo(highlight.Position);
+                    contentsOpen.Value = false;
+                },
+                content: () => StackPanel(spacing: 2, horizontalAlignment: Alignment.Stretch, content: () =>
+                {
+                    if (where is not null) Label(where, fontSize: 11, maxLines: 1, foreground: Bind(() => page.Value.Chrome));
+                    Label(highlight.Excerpt, fontSize: 12, maxLines: 3, wrapping: TextWrapping.Wrap);
+                    Label(() => current.Value?.Note ?? "", fontSize: 12, maxLines: 2, wrapping: TextWrapping.Wrap,
+                        foreground: Bind(() => page.Value.Chrome), visible: Bind(() => current.Value?.Note.Length > 0));
+                }));
+            Button(column: 2, style: ButtonStyle.Borderless, focusOnPress: false, verticalAlignment: Alignment.Center, padding: new Thickness(6, 4),
+                accessibilityLabel: $"Remove Highlight: {highlight.Excerpt}", onClick: () => _ = session.RemoveHighlight(id),
+                content: () => Label("×", fontSize: 15, foreground: Bind(() => page.Value.Chrome)));
+        });
     }
 
     /// <summary>A bookmark in the contents: where it is and the words there, going there with a click; and a button that takes it away.</summary>
@@ -332,7 +403,8 @@ public static class ReaderView
         });
     }
 
-    private static FlowDocumentReader Page(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> searchOpen)
+    private static FlowDocumentReader Page(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> searchOpen,
+        Signal<bool> selected, Signal<long?> editing)
     {
         var window = UseWindow();
         var reader = FlowDocumentReader(
@@ -349,9 +421,15 @@ public static class ReaderView
             pageMargins: PageMargins,
             maxColumnWidth: MaxColumnWidth,
             palette: Bind(() => (IReadOnlyList<Brush>)[page.Value.Ink, page.Value.Link]),
-            highlights: Bind<IReadOnlyList<TextHighlight>>(() => searchOpen.Value ? SearchMarks(session, page.Value) : []),
+            highlights: Bind<IReadOnlyList<TextHighlight>>(() => Marks(session, searchOpen.Value, page.Value)),
             onTurnPast: session.TurnPast,
-            onTextClicked: offset => session.FollowLinkAt(offset),
+            onSelectionChanged: range => selected.Value = range.Start != range.End,
+            // A click on a link follows it; on a highlight, shows it in its panel.
+            onTextClicked: offset =>
+            {
+                if (session.FollowLinkAt(offset)) return;
+                if (session.HighlightAt(offset) is { } highlight) editing.Value = highlight.Id;
+            },
             column: 1,
             foreground: Bind(() => page.Value.Ink),
             autoFocus: true,
@@ -363,22 +441,91 @@ public static class ReaderView
         return reader;
     }
 
-    /// <summary>The search's places in the part shown, the one gone to last (so it is drawn over any it touches).</summary>
-    private static TextHighlight[] SearchMarks(ReadingSession session, Palette.PageColors page)
+    /// <summary>
+    /// What is marked on the part shown: the reader's highlights, and while the search is open its places over them,
+    /// the one gone to last (so it is drawn over any it touches). Made again only when one of those changes.
+    /// </summary>
+    private static TextHighlight[] Marks(ReadingSession session, bool searching, Palette.PageColors page)
     {
         if (session.Shown.Value is not { } shown) return [];
-        var search = session.Search;
-        var chosen = search.Chosen.Value;
         var marks = new List<TextHighlight>();
-        foreach (var hit in search.Hits.Value)
+        foreach (var highlight in session.Highlights.Value)
         {
-            if (hit.Position.Part != shown.Part || hit == chosen) continue;
-            marks.Add(new TextHighlight(Range(hit), Palette.SearchMark(page, chosen: false)));
+            // One going on into the next part is cut at this one's end by the reader.
+            if (highlight.Part == shown.Part) marks.Add(new TextHighlight(new TextRange(highlight.Start, highlight.End), Palette.HighlightMark(highlight.Color, page)));
         }
-        if (chosen is not null && chosen.Position.Part == shown.Part) marks.Add(new TextHighlight(Range(chosen), Palette.SearchMark(page, chosen: true)));
-        return [.. marks];
+        if (searching)
+        {
+            var search = session.Search;
+            var chosen = search.Chosen.Value;
+            foreach (var hit in search.Hits.Value)
+            {
+                if (hit.Position.Part != shown.Part || hit == chosen) continue;
+                marks.Add(new TextHighlight(Range(hit), Palette.SearchMark(page, chosen: false)));
+            }
+            if (chosen is not null && chosen.Position.Part == shown.Part) marks.Add(new TextHighlight(Range(chosen), Palette.SearchMark(page, chosen: true)));
+        }
+        return marks.Count == 0 ? [] : [.. marks];
 
         static TextRange Range(SearchHit hit) => new(hit.Position.Offset, hit.Position.Offset + hit.Length);
+    }
+
+    private const float HighlightWidth = 300;
+
+    private static readonly (HighlightColor Color, string Name)[] s_colors =
+        [(HighlightColor.Yellow, "Yellow"), (HighlightColor.Green, "Green"), (HighlightColor.Blue, "Blue"), (HighlightColor.Pink, "Pink"), (HighlightColor.Purple, "Purple")];
+
+    /// <summary>
+    /// A highlight looked at: its words, its color to change, a note to write on it, and a button that takes it away.
+    /// Each change is kept as it is made. Escape, or a click beside it, puts it away.
+    /// </summary>
+    private static void HighlightPanel(ReadingSession session, Computed<Palette.PageColors> page, Signal<long?> editing, Signal<HighlightColor> lastColor)
+    {
+        var id = editing.Peek()!.Value;
+        var highlight = Bind(() => session.FindHighlight(id));
+        var note = new Signal<string>(highlight.Peek()?.Note ?? "");
+        Box(rowSpan: 3, background: Colors.Transparent, accessibilityHidden: true, onPointerDown: e =>
+        {
+            editing.Value = null;
+            e.Handled = true;
+        });
+        StackPanel(row: 2, width: HighlightWidth, spacing: 12, padding: 16, margin: new Thickness(0, 0, 12, 0), cornerRadius: 12,
+            horizontalAlignment: Alignment.End, verticalAlignment: Alignment.Start, background: Bind(() => page.Value.Panel),
+            borderBrush: Bind(() => page.Value.Border), borderWidth: 1, shadow: new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 8, 24),
+            modal: true, accessibilityLabel: "Highlight", onPointerDown: e => e.Handled = true,
+            onKeyDown: e =>
+            {
+                if (e.Key != Key.Escape) return;
+                editing.Value = null;
+                e.Handled = true;
+            }, content: () =>
+            {
+                Label(() => highlight.Value is { } shown ? $"“{shown.Excerpt}”" : "", fontSize: 13, maxLines: 4, wrapping: TextWrapping.Wrap);
+                Grid(columns: [Fill(), Fill(), Fill(), Fill(), Fill()], content: () =>
+                {
+                    for (var i = 0; i < s_colors.Length; i++)
+                    {
+                        var (color, name) = s_colors[i];
+                        var chosen = Bind(() => highlight.Value?.Color == color);
+                        Button(style: ButtonStyle.Plain, column: i, horizontalAlignment: Alignment.Center, focusOnPress: false, accessibilityLabel: name,
+                            onClick: () =>
+                            {
+                                lastColor.Value = color;
+                                _ = session.Recolor(id, color);
+                            },
+                            content: () => Box(width: 28, height: 28, cornerRadius: 14, background: Palette.Swatch(color),
+                                borderWidth: Bind(() => chosen.Value ? 2.5f : 0f), borderBrush: Bind(() => page.Value.Ink)));
+                    }
+                });
+                TextBox(note, placeholder: "Add a note", multiline: true, wrapping: TextWrapping.Wrap, height: 88, autoFocus: true,
+                    accessibilityLabel: "Note", onTextChanged: text => _ = session.Annotate(id, text));
+                Button("Remove Highlight", style: ButtonStyle.Borderless, foreground: Palette.Problem, horizontalAlignment: Alignment.Start,
+                    focusOnPress: false, onClick: () =>
+                    {
+                        editing.Value = null;
+                        _ = session.RemoveHighlight(id);
+                    });
+            });
     }
 
     /// <summary>How far through the chapter the reader is, below the page.</summary>

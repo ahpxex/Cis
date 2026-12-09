@@ -194,6 +194,9 @@ public sealed class ReadingSession : IAsyncDisposable
     /// <summary>The reader's bookmarks in the book, in reading order: none until they are read from the library.</summary>
     public Signal<ImmutableArray<Bookmark>> Bookmarks { get; } = new([]);
 
+    /// <summary>The reader's highlights in the book, in reading order: none until they are read from the library.</summary>
+    public Signal<ImmutableArray<Highlight>> Highlights { get; } = new([]);
+
     /// <summary>The most of a bookmark's excerpt kept: the start of the text where it was made.</summary>
     public const int ExcerptLength = 120;
 
@@ -392,6 +395,109 @@ public sealed class ReadingSession : IAsyncDisposable
         Bookmarks.Value = marks.Insert(index, mark);
     }
 
+    /// <summary>
+    /// Highlights <paramref name="start"/> up to <paramref name="end"/> in the part shown, in <paramref name="color"/>,
+    /// without the space at its ends: done with the highlight once the library has it, or with null if there is nothing
+    /// to highlight. Highlights it overlaps are taken into it, which then reaches over them all, and their notes are kept,
+    /// one after another.
+    /// </summary>
+    public Task<Highlight?> AddHighlight(int start, int end, HighlightColor color)
+    {
+        if (_closed is not null || Shown.Peek() is not { } shown) return Task.FromResult<Highlight?>(null);
+        var text = shown.Chapter.Document.Text;
+        start = Math.Clamp(start, 0, text.Length);
+        end = Math.Clamp(end, start, text.Length);
+        while (start < end && Blank(text[start])) start++;
+        while (end > start && Blank(text[end - 1])) end--;
+        if (start == end) return Task.FromResult<Highlight?>(null);
+        var taken = Highlights.Peek().Where(highlight => highlight.Part == shown.Part && highlight.Start < end && start < highlight.End).ToArray();
+        foreach (var highlight in taken)
+        {
+            start = Math.Min(start, highlight.Start);
+            end = Math.Max(end, Math.Min(highlight.End, text.Length));
+        }
+        var note = string.Join("\n\n", taken.Select(highlight => highlight.Note).Where(note => note.Length > 0));
+        var excerpt = Excerpt(text.Substring(start, Math.Min(end - start, ExcerptLength * 2)), 0);
+        return Observe(AddHighlight(shown.Part, start, end, color, note, excerpt, taken));
+
+        // Space, and pictures, which a selection takes in at its ends but a highlight is not for.
+        static bool Blank(char c) => char.IsWhiteSpace(c) || c == (char)0xFFFC;
+    }
+
+    private async Task<Highlight?> AddHighlight(int part, int start, int end, HighlightColor color, string note, string excerpt, Highlight[] taken)
+    {
+        var made = await _library.AddHighlight(Book, part, start, end, color, note, excerpt, taken);
+        // In reading order; those it took in gone, as they are now (a note may have changed meanwhile).
+        var highlights = Highlights.Peek().RemoveAll(highlight => taken.Any(old => old.Id == highlight.Id));
+        var index = 0;
+        while (index < highlights.Length && highlights[index].Position <= made.Position) index++;
+        Highlights.Value = highlights.Insert(index, made);
+        return made;
+    }
+
+    /// <summary>The highlight in the part shown at <paramref name="offset"/>, the one drawn over the others if several are; null if none is.</summary>
+    public Highlight? HighlightAt(int offset)
+    {
+        if (Shown.Peek() is not { } shown) return null;
+        Highlight? found = null;
+        foreach (var highlight in Highlights.Peek())
+        {
+            if (highlight.Part == shown.Part && highlight.Start <= offset && offset < highlight.End) found = highlight;
+        }
+        return found;
+    }
+
+    /// <summary>The highlight with <paramref name="id"/>, as it now is; null once it is gone.</summary>
+    public Highlight? FindHighlight(long id)
+    {
+        foreach (var highlight in Highlights.Value)
+        {
+            if (highlight.Id == id) return highlight;
+        }
+        return null;
+    }
+
+    /// <summary>Colors the highlight with <paramref name="id"/> in <paramref name="color"/>.</summary>
+    public Task Recolor(long id, HighlightColor color) => ChangeHighlight(id, highlight => highlight with { Color = color });
+
+    /// <summary>Gives the highlight with <paramref name="id"/> <paramref name="note"/> (empty for none).</summary>
+    public Task Annotate(long id, string note)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        return ChangeHighlight(id, highlight => highlight with { Note = note });
+    }
+
+    /// <summary>Takes the highlight with <paramref name="id"/> away.</summary>
+    public Task RemoveHighlight(long id)
+    {
+        if (_closed is not null || FindHighlight(id) is not { } highlight) return Task.CompletedTask;
+        Highlights.Value = Highlights.Peek().Remove(highlight);
+        return Observe(_library.RemoveHighlight(highlight));
+    }
+
+    private Task ChangeHighlight(long id, Func<Highlight, Highlight> change)
+    {
+        if (_closed is not null) return Task.CompletedTask;
+        var highlights = Highlights.Peek();
+        for (var index = 0; index < highlights.Length; index++)
+        {
+            if (highlights[index].Id != id) continue;
+            var changed = change(highlights[index]);
+            if (changed == highlights[index]) return Task.CompletedTask;
+            Highlights.Value = highlights.SetItem(index, changed);
+            return Observe(_library.UpdateHighlight(changed));
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadHighlights()
+    {
+        var highlights = await _library.Highlights(Book);
+        // Any made while they were read are kept.
+        Highlights.Value = [.. highlights.Concat(Highlights.Peek().Where(made => !highlights.Any(highlight => highlight.Id == made.Id)))
+            .OrderBy(highlight => highlight.Position)];
+    }
+
     private async Task LoadBookmarks()
     {
         var marks = await _library.Bookmarks(Book);
@@ -505,6 +611,7 @@ public sealed class ReadingSession : IAsyncDisposable
     {
         _ = _library.MarkOpened(Book);
         _ = Observe(LoadBookmarks());
+        _ = Observe(LoadHighlights());
         if (position is { } at && at.Part >= 0 && at.Part < Spine.Length)
         {
             Opening = Moving = Observe(Move(at.Part, 1, _ => at.Offset));

@@ -1,3 +1,4 @@
+using Cis.Books.Library;
 using Cis.Platform;
 using Cis.UI;
 
@@ -141,6 +142,25 @@ public static class Palette
     public static Color SearchMark(PageColors page, bool chosen) => page.Ground.R + page.Ground.G + page.Ground.B < 1.5f
         ? new Color(1f, 0.82f, 0.04f, chosen ? 0.45f : 0.22f)
         : new Color(1f, 0.8f, 0f, chosen ? 0.6f : 0.3f);
+
+    /// <summary>A highlight's color as a swatch: the marker's ink itself.</summary>
+    public static Color Swatch(HighlightColor color) => color switch
+    {
+        HighlightColor.Green => Color.FromRgb(111, 207, 96),
+        HighlightColor.Blue => Color.FromRgb(96, 168, 250),
+        HighlightColor.Pink => Color.FromRgb(246, 112, 160),
+        HighlightColor.Purple => Color.FromRgb(178, 130, 236),
+        _ => Color.FromRgb(255, 208, 0),
+    };
+
+    /// <summary>
+    /// A highlight behind a book's words on <paramref name="page"/>: its swatch, see-through so the words stay as
+    /// dark as the rest, and less so on a dark page, where it would glare.
+    /// </summary>
+    public static Color HighlightMark(HighlightColor color, PageColors page)
+    {
+        return Swatch(color).WithAlpha(page.Ground.R + page.Ground.G + page.Ground.B < 1.5f ? 0.3f : 0.42f);
+    }
 
     private static bool IsDark(Theme theme) => theme.Background.R + theme.Background.G + theme.Background.B < 1.5f;
 }

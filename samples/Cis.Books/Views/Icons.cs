@@ -34,6 +34,9 @@ public enum Icon
 
     /// <summary>A filled ribbon: a page marked.</summary>
     Bookmarked,
+
+    /// <summary>A marker pen over a line: highlighting a passage.</summary>
+    Highlight,
 }
 
 /// <summary>
@@ -66,6 +69,11 @@ public static class Icons
 
     private static readonly Path s_ribbon = new PathBuilder()
         .MoveTo(4, 2).LineTo(12, 2).LineTo(12, 14.2f).LineTo(8, 11).LineTo(4, 14.2f).Close()
+        .Build();
+
+    private static readonly Path s_marker = new PathBuilder()
+        .MoveTo(10.6f, 1.8f).LineTo(14.2f, 5.4f).LineTo(7.4f, 12.2f).LineTo(3.8f, 8.6f).Close()
+        .MoveTo(3.8f, 8.6f).LineTo(2.2f, 13.8f).LineTo(7.4f, 12.2f)
         .Build();
 
     private static readonly Path s_plus = new PathBuilder().MoveTo(8, 2.5f).LineTo(8, 13.5f).MoveTo(2.5f, 8).LineTo(13.5f, 8).Build();
@@ -116,6 +124,9 @@ public static class Icons
             case Icon.Bookmarked:
                 context.FillPath(s_ribbon, brush);
                 context.StrokePath(s_ribbon, stroke, brush);
+                break;
+            case Icon.Highlight:
+                context.StrokePath(s_marker, stroke, brush);
                 break;
             case Icon.More:
                 context.FillCircle(new Point(3.5f, 8), 1.4f, brush);
