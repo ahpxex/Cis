@@ -55,6 +55,8 @@ public sealed partial class TextLayout
     private ParagraphDirection _direction;
     private float _maxWidth = float.PositiveInfinity;
     private TextAlignment _alignment;
+    private float _lineHeight;
+    private float _firstLineIndent;
     private bool _shaped;
     private bool _broken;
 
@@ -75,6 +77,8 @@ public sealed partial class TextLayout
 
     // The lines.
     private float[] _work = [];
+    // How wide the line being broken may be: the width, less the indent of a paragraph's first line.
+    private float _lineLimit;
     private TextLine[] _lines = [];
     private int _lineCount;
     private TextLayoutRun[] _runs = [];
@@ -143,9 +147,43 @@ public sealed partial class TextLayout
         set
         {
             // A range check, not Enum.IsDefined (see Direction).
-            if (value is < TextAlignment.Start or > TextAlignment.Center) throw new ArgumentOutOfRangeException(nameof(value), value, null);
+            if (value is < TextAlignment.Start or > TextAlignment.Justify) throw new ArgumentOutOfRangeException(nameof(value), value, null);
             if (value == _alignment) return;
             _alignment = value;
+            _broken = false;
+        }
+    }
+
+    /// <summary>
+    /// How tall lines are, as a multiple of each run's font size (as CSS's <c>line-height: 1.5</c>): the space past a
+    /// run's ascent and descent is split above and below it, and the line is as tall as the runs need. 0 (the default)
+    /// for the fonts' own height: the largest ascent, descent and line gap.
+    /// </summary>
+    public float LineHeight
+    {
+        get => _lineHeight;
+        set
+        {
+            if (!(value >= 0) || !float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "A line height is finite and not negative.");
+            if (value == _lineHeight) return;
+            _lineHeight = value;
+            _broken = false;
+        }
+    }
+
+    /// <summary>
+    /// How far each paragraph's first line is set in from the edge it starts from (left for left-to-right text, as
+    /// CSS's <c>text-indent</c>), in logical units; negative to hang it out past the edge. The line breaks that much
+    /// narrower (or wider), and aligns in what is left.
+    /// </summary>
+    public float FirstLineIndent
+    {
+        get => _firstLineIndent;
+        set
+        {
+            if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "An indent is finite.");
+            if (value == _firstLineIndent) return;
+            _firstLineIndent = value;
             _broken = false;
         }
     }
@@ -206,7 +244,7 @@ public sealed partial class TextLayout
         }
     }
 
-    /// <summary>The width of the widest line's text.</summary>
+    /// <summary>The width of the widest line's text, with its indent if it is a first line.</summary>
     public float Width
     {
         get
@@ -653,6 +691,7 @@ public sealed partial class TextLayout
             var emptyLast = paragraph.ContentEnd == paragraph.Start || _items[_unitItems[paragraph.ContentEnd - 1]].Kind == ItemKind.Break;
             for (var start = paragraph.Start; start < paragraph.ContentEnd;)
             {
+                _lineLimit = Math.Max(0, _maxWidth - IndentOf(start, paragraph));
                 var end = FindLineEnd(context, paragraph, start);
                 AddLine(context, paragraph, start, end, end == paragraph.ContentEnd && !emptyLast ? paragraph.End : end, ref top);
                 start = end;
@@ -732,7 +771,7 @@ public sealed partial class TextLayout
             x += Advance(e - 1, x);
             if (!IsHanging(e - 1)) visible = x;
             // Advances aren't negative: once past the width, no opportunity further on fits.
-            if (visible > _maxWidth + Tolerance)
+            if (visible > _lineLimit + Tolerance)
             {
                 if (end < 0) end = BreakWithinWord(start, limit);
                 break;
@@ -749,7 +788,7 @@ public sealed partial class TextLayout
         {
             var fragment = Math.Max(_items[_unitItems[end - 1]].Start, start);
             Reshape(context, fragment, end);
-            if (Measure(start, end) <= _maxWidth + Tolerance) break;
+            if (Measure(start, end) <= _lineLimit + Tolerance) break;
             var earlier = PreviousOpportunity(start, end);
             if (earlier <= start)
             {
@@ -802,7 +841,7 @@ public sealed partial class TextLayout
                 x += Advance(unit, x);
                 if (!IsHanging(unit)) visible = x;
             }
-            if (end >= 0 && visible > _maxWidth + Tolerance) break;
+            if (end >= 0 && visible > _lineLimit + Tolerance) break;
             end = boundary = next;
         }
         return end;
@@ -929,6 +968,7 @@ public sealed partial class TextLayout
         var runStart = _runCount;
         var position = (paragraph.Level & 1) == 1 ? -hang : 0f;
         float ascent = 0, descent = 0, gap = 0;
+        var any = false;
         for (var k = 0; k < runCount; k++)
         {
             ref readonly var run = ref context.LogicalRuns[context.Order[k]];
@@ -937,37 +977,58 @@ public sealed partial class TextLayout
             _runs[_runCount++] = new TextLayoutRun(typeface, item.Style.Size, run.GlyphStart,
                 GlyphCountOf(context.Order[k], runCount, context), position, run.Width, run.Start, run.End, run.Level, item.Paint, item.Decoration);
             position += run.Width;
-            if (item.Typeface is not null) Extend(item.Typeface, item.Style.Size, ref ascent, ref descent, ref gap);
+            if (item.Typeface is not null)
+            {
+                Extend(item.Typeface, item.Style.Size, ref ascent, ref descent, ref gap, ref any);
+            }
         }
         // A line with no font of its own (empty, or only a separator or tabs) takes the metrics of its style's first face.
-        if (ascent == 0 && descent == 0)
+        if (!any)
         {
             var style = _styles[StyleAt(Math.Min(start, Math.Max(_text.Length - 1, 0)))].Style;
             if (Fonts.GetChain(style.Font, style.Language).TryGet(0, out var first))
             {
-                Extend(Fonts.GetTypeface(first, style.Font, style.Size), style.Size, ref ascent, ref descent, ref gap);
+                Extend(Fonts.GetTypeface(first, style.Font, style.Size), style.Size, ref ascent, ref descent, ref gap, ref any);
             }
         }
 
-        var height = ascent + descent + gap;
+        // With a line height set, the gap is in the ascent and descent (see Extend).
+        var height = Math.Max(ascent + descent + gap, 0);
         var width = x - hang;
         Grow(ref _lines, _lineCount + 1);
         // Left holds the text's start from the line's runs until Align places the line.
         _lines[_lineCount++] = new TextLine(start, textEnd, top, top + gap / 2 + ascent, height, 0, width, runStart, runCount, paragraph.Level);
         top += height;
-        _width = Math.Max(_width, width);
+        _width = Math.Max(_width, width + IndentOf(start, paragraph));
     }
+
+    /// <summary>The indent of the line starting at <paramref name="start"/>: the first line's, if it starts the paragraph.</summary>
+    private float IndentOf(int start, in Paragraph paragraph) => start == paragraph.Start ? _firstLineIndent : 0;
 
     private int GlyphCountOf(int logical, int runCount, LayoutContext context) =>
         (logical + 1 < runCount ? context.LogicalRuns[logical + 1].GlyphStart : _glyphCount) - context.LogicalRuns[logical].GlyphStart;
 
-    private static void Extend(Typeface typeface, float size, ref float ascent, ref float descent, ref float gap)
+    /// <summary>
+    /// Makes a line's metrics take in a run's: its font's ascent, descent and line gap, or with a line height set,
+    /// its ascent and descent with half the room left in its height above and half below (and no gap), as CSS sets an
+    /// inline box. The first run sets them; later ones only make them larger.
+    /// </summary>
+    private void Extend(Typeface typeface, float size, ref float ascent, ref float descent, ref float gap, ref bool any)
     {
         var metrics = typeface.Metrics;
         var scale = size / metrics.UnitsPerEm;
-        ascent = Math.Max(ascent, metrics.Ascent * scale);
-        descent = Math.Max(descent, metrics.Descent * scale);
-        gap = Math.Max(gap, metrics.LineGap * scale);
+        float runAscent = metrics.Ascent * scale, runDescent = metrics.Descent * scale, runGap = metrics.LineGap * scale;
+        if (_lineHeight > 0)
+        {
+            var leading = (size * _lineHeight) - (runAscent + runDescent);
+            runAscent += leading / 2;
+            runDescent += leading / 2;
+            runGap = 0;
+        }
+        ascent = any ? Math.Max(ascent, runAscent) : runAscent;
+        descent = any ? Math.Max(descent, runDescent) : runDescent;
+        gap = any ? Math.Max(gap, runGap) : runGap;
+        any = true;
     }
 
     /// <summary>
@@ -1043,14 +1104,28 @@ public sealed partial class TextLayout
         _glyphCount++;
     }
 
-    /// <summary>Places each line between the edges, as the alignment says.</summary>
+    /// <summary>
+    /// Places each line between the edges, as the alignment says: inside what the indent leaves of them, for a first
+    /// line. Justified lines are widened to fill it first.
+    /// </summary>
     private void Align()
     {
         var edge = float.IsFinite(_maxWidth) ? _maxWidth : _width;
         for (var l = 0; l < _lineCount; l++)
         {
             ref var line = ref _lines[l];
-            var alignment = _alignment switch
+            ref readonly var paragraph = ref ParagraphOf(line.Start);
+            var indent = IndentOf(line.Start, paragraph);
+            // The indent is at the edge the paragraph starts from.
+            var boxLeft = line.IsRightToLeft ? 0 : indent;
+            var boxRight = line.IsRightToLeft ? edge - indent : edge;
+            var alignment = _alignment;
+            if (alignment == TextAlignment.Justify)
+            {
+                var last = line.End == paragraph.End || (line.End > line.Start && _items[_unitItems[line.End - 1]].Kind == ItemKind.Break);
+                alignment = float.IsFinite(_maxWidth) && !last && Justify(ref line, boxRight - boxLeft) ? TextAlignment.Left : TextAlignment.Start;
+            }
+            alignment = alignment switch
             {
                 TextAlignment.Start => line.IsRightToLeft ? TextAlignment.Right : TextAlignment.Left,
                 TextAlignment.End => line.IsRightToLeft ? TextAlignment.Left : TextAlignment.Right,
@@ -1058,13 +1133,78 @@ public sealed partial class TextLayout
             };
             var left = alignment switch
             {
-                TextAlignment.Right => edge - line.Width,
-                TextAlignment.Center => (edge - line.Width) / 2,
-                _ => 0f,
+                TextAlignment.Right => boxRight - line.Width,
+                TextAlignment.Center => boxLeft + ((boxRight - boxLeft - line.Width) / 2),
+                _ => boxLeft,
             };
             line = line with { Left = left };
             for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++) _runs[r] = _runs[r] with { X = _runs[r].X + left };
         }
+    }
+
+    /// <summary>
+    /// Widens a line to <paramref name="width"/>: the clusters it may widen after (spaces between words, and Chinese,
+    /// Japanese and Korean characters but the last) each get an equal share of the room left, added to their last
+    /// glyph's advance, and what follows them moves along. False, leaving the line as it is, if it has no such cluster
+    /// or is already as wide.
+    /// </summary>
+    private bool Justify(ref TextLine line, float width)
+    {
+        var room = width - line.Width;
+        if (!(room > Tolerance)) return false;
+        // The text that doesn't hang, and its last cluster, after which nothing widens.
+        var end = line.End;
+        while (end > line.Start && IsHanging(end - 1)) end--;
+        if (end == line.Start) return false;
+        var lastCluster = end - 1;
+        while (lastCluster > line.Start && (_flags[lastCluster] & ClusterStart) == 0) lastCluster--;
+
+        var opportunities = 0;
+        for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++)
+        {
+            var run = _runs[r];
+            for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
+            {
+                if (EndsCluster(run, g) && Widens(_glyphClusters[g], lastCluster, end)) opportunities++;
+            }
+        }
+        if (opportunities == 0) return false;
+        var share = room / opportunities;
+        var shift = 0f;
+        for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++)
+        {
+            var run = _runs[r];
+            var added = 0f;
+            for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
+            {
+                _glyphs[g] = _glyphs[g] with { X = _glyphs[g].X + added };
+                if (!EndsCluster(run, g) || !Widens(_glyphClusters[g], lastCluster, end)) continue;
+                _glyphAdvances[g] += share;
+                added += share;
+            }
+            _runs[r] = run with { X = run.X + shift, Width = run.Width + added };
+            shift += added;
+        }
+        line = line with { Width = line.Width + shift };
+        return true;
+    }
+
+    /// <summary>Whether glyph <paramref name="g"/> of a run is the last, left to right, of its cluster.</summary>
+    private bool EndsCluster(in TextLayoutRun run, int g) =>
+        g + 1 == run.GlyphStart + run.GlyphCount || _glyphClusters[g + 1] != _glyphClusters[g];
+
+    /// <summary>
+    /// Whether a justified line widens after the cluster at <paramref name="cluster"/>: a space between words, or a
+    /// character of the scripts written without them, unless it is the line's last cluster or hangs.
+    /// </summary>
+    private bool Widens(int cluster, int lastCluster, int end)
+    {
+        if (cluster >= end) return false;
+        var c = _text[cluster];
+        if (c is ' ' or '\u00A0') return cluster != lastCluster;
+        if (cluster == lastCluster) return false;
+        return CharacterData.Get(Utf16.CodePointAt(_text, cluster, out _)).LineBreakClass is LineBreakClass.ID or LineBreakClass.CJ or
+            LineBreakClass.H2 or LineBreakClass.H3 or LineBreakClass.JL or LineBreakClass.JV or LineBreakClass.JT;
     }
 
     private static void Grow<T>(ref T[] array, int length)

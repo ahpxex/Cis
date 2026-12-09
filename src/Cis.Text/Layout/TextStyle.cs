@@ -87,6 +87,13 @@ public enum TextAlignment
     Right,
 
     Center,
+
+    /// <summary>
+    /// Filling the width: the spaces between words widened (and the gaps after Chinese, Japanese and Korean
+    /// characters, which have none) evenly. A paragraph's last line, a line that ends at a line separator, and a line
+    /// with no such gap sit at the start, as does every line when the width is infinite.
+    /// </summary>
+    Justify,
 }
 
 /// <summary>

@@ -359,12 +359,32 @@ public class TextLayoutTests
             var width = widths[random.Next(widths.Length)];
             var direction = (ParagraphDirection)random.Next(3);
             var styles = RandomStyles(random, text);
-            var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = width, Direction = direction };
+            // Half the time, the settings a book's paragraphs have.
+            var book = random.Next(2) == 0;
+            var alignment = book ? (TextAlignment)random.Next((int)TextAlignment.Justify + 1) : TextAlignment.Start;
+            var lineHeight = book ? s_lineHeights[random.Next(s_lineHeights.Length)] : 0;
+            var indent = book ? s_indents[random.Next(s_indents.Length)] : 0;
+            var layout = new TextLayout(LayoutFonts.Library)
+            {
+                MaxWidth = width,
+                Direction = direction,
+                Alignment = alignment,
+                LineHeight = lineHeight,
+                FirstLineIndent = indent,
+            };
             layout.SetText(text, styles);
             try
             {
                 CheckInvariants(layout);
-                var oracle = new TextLayout(LayoutFonts.Library) { MaxWidth = width, Direction = direction, ReshapeEveryRun = true };
+                var oracle = new TextLayout(LayoutFonts.Library)
+                {
+                    MaxWidth = width,
+                    Direction = direction,
+                    Alignment = alignment,
+                    LineHeight = lineHeight,
+                    FirstLineIndent = indent,
+                    ReshapeEveryRun = true,
+                };
                 oracle.SetText(text, styles);
                 Assert.Equal(LayoutFonts.Dump(oracle, byCluster: true), LayoutFonts.Dump(layout, byCluster: true));
                 // Breaking again at another width and back, or laying out afresh, gives the same.
@@ -381,10 +401,14 @@ public class TextLayoutTests
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 var described = string.Join(", ", styles.Select(r => $"{r.Start}: {r.Style}"));
-                throw new InvalidOperationException($"Text {Escape(text)} at {width}, {direction}, styles {described}: {e.Message}", e);
+                throw new InvalidOperationException(
+                    $"Text {Escape(text)} at {width}, {direction}, {alignment}, line height {lineHeight}, indent {indent}, styles {described}: {e.Message}", e);
             }
         }
     }
+
+    private static readonly float[] s_lineHeights = [0, 1.2f, 1.6f, 0.5f];
+    private static readonly float[] s_indents = [0, 12, -8, 500];
 
     private static readonly TextStyle[] s_styles =
     [
@@ -439,7 +463,10 @@ public class TextLayoutTests
                 Assert.True(l < lines.Length - 1, "The last line holds a separator.");
             }
             Assert.Equal(top, line.Top, Tolerance);
+            Assert.True(line.Height >= 0);
             top += line.Height;
+            var firstLine = l == 0 || CharacterData.Get(text[lines[l - 1].End - 1]).BidiClass == BidiClass.B;
+            var indent = firstLine ? layout.FirstLineIndent : 0;
             Assert.Equal(nextRun, line.RunStart);
             nextRun += line.RunCount;
 
@@ -475,7 +502,7 @@ public class TextLayoutTests
             for (var u = line.Start; u < line.End; u++) Assert.Equal(IsSeparator(text, u) ? 0 : 1, covered[u - line.Start]);
 
             // The line fits, or holds one grapheme cluster (with what hangs after it).
-            if (line.Width > layout.MaxWidth + Tolerance)
+            if (line.Width > Math.Max(0, layout.MaxWidth - indent) + Tolerance)
             {
                 var span = text.AsSpan(0, line.End);
                 var first = Graphemes.NextBoundary(span, line.Start);
@@ -805,5 +832,155 @@ public class TextLayoutTests
         }, Colors.White);
         Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(Width, Height), 1, null));
         Snapshot.Match(renderer.Pixels, Width, Height, "layout-decorations");
+    }
+
+    [Fact]
+    public void A_line_height_sets_lines_as_css_sets_line_boxes()
+    {
+        var layout = Layout("One line\nand another", style: LayoutFonts.Style(20));
+        layout.LineHeight = 1.5f;
+        var metrics = Noto16.Metrics;
+        var ascent = metrics.Ascent * 20 / metrics.UnitsPerEm;
+        var descent = metrics.Descent * 20 / metrics.UnitsPerEm;
+        foreach (var line in layout.Lines)
+        {
+            Assert.Equal(30, line.Height, Tolerance);
+            // The room past the font's height is split above and below.
+            Assert.Equal(line.Top + ((30 - ascent - descent) / 2) + ascent, line.Baseline, Tolerance);
+        }
+        Assert.Equal(60, layout.Height, Tolerance);
+
+        // Runs of two sizes: each its own half-leading, on one baseline.
+        var mixed = new TextLayout(LayoutFonts.Library) { LineHeight = 1.5f };
+        mixed.SetText("small BIG", [new TextStyleRun(0, LayoutFonts.Style(10)), new TextStyleRun(6, LayoutFonts.Style(40))]);
+        float Above(float size) => (metrics.Ascent * size / metrics.UnitsPerEm) + (((size * 1.5f) - ((metrics.Ascent + metrics.Descent) * size / metrics.UnitsPerEm)) / 2);
+        Assert.Equal(Above(40), mixed.Lines[0].Baseline, Tolerance);
+        Assert.Equal(60, mixed.Lines[0].Height, Tolerance);
+
+        // Back to the fonts' own, breaking again without shaping.
+        var shaped = layout.ShapedUnits;
+        layout.LineHeight = 0;
+        Assert.Equal(Layout("One line\nand another", style: LayoutFonts.Style(20)).Height, layout.Height, Tolerance);
+        Assert.Equal(shaped, layout.ShapedUnits);
+        Assert.Throws<ArgumentOutOfRangeException>(() => layout.LineHeight = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => layout.LineHeight = float.NaN);
+    }
+
+    [Fact]
+    public void A_first_line_indent_sets_in_each_paragraphs_first_line_from_the_edge_it_starts_at()
+    {
+        const string Text = "The first paragraph runs on over a few lines of text.\nThe second as well, over lines.";
+        var plain = Layout(Text, 200);
+        var layout = Layout(Text, 200);
+        layout.FirstLineIndent = 30;
+        var lines = layout.Lines;
+        var firsts = new[] { 0, Text.IndexOf('\n', StringComparison.Ordinal) + 1 };
+        foreach (var line in lines)
+        {
+            var first = firsts.Contains(line.Start);
+            Assert.Equal(first ? 30 : 0, line.Left, Tolerance);
+            Assert.InRange(line.Width, 0, first ? 170 + Tolerance : 200 + Tolerance);
+        }
+        // The first line breaks narrower than without the indent.
+        Assert.True(lines[0].End < plain.Lines[0].End);
+
+        // Right to left, from the right edge; centered, in what is left.
+        var hebrew = Layout("\u05E2\u05D1\u05E8\u05D9\u05EA \u05E2\u05D1\u05E8\u05D9\u05EA", 200, direction: ParagraphDirection.RightToLeft);
+        hebrew.FirstLineIndent = 30;
+        Assert.Equal(170, hebrew.Lines[0].Left + hebrew.Lines[0].Width, Tolerance);
+        var centered = Layout("Centered", 200, alignment: TextAlignment.Center);
+        centered.FirstLineIndent = 40;
+        Assert.Equal(40 + ((160 - centered.Lines[0].Width) / 2), centered.Lines[0].Left, Tolerance);
+
+        // Hung out past the edge; and counted in the width when there is none.
+        var hanging = Layout("1. A list item", 200);
+        hanging.FirstLineIndent = -20;
+        Assert.Equal(-20, hanging.Lines[0].Left, Tolerance);
+        var unbounded = Layout("Short", alignment: TextAlignment.Start);
+        unbounded.FirstLineIndent = 25;
+        Assert.Equal(25 + Layout("Short").Width, unbounded.Width, Tolerance);
+        Assert.Throws<ArgumentOutOfRangeException>(() => unbounded.FirstLineIndent = float.PositiveInfinity);
+    }
+
+    [Fact]
+    public void Justified_lines_fill_the_width_but_the_last_of_a_paragraph_and_those_a_separator_ends()
+    {
+        const string Text = "Justified text widens the spaces between its words so that every line but the last fills the width.\u2028" +
+            "After a line separator, it starts again; and the last line sits at the start.";
+        var layout = Layout(Text, 180, alignment: TextAlignment.Justify);
+        layout.FirstLineIndent = 16;
+        var start = Layout(Text, 180);
+        start.FirstLineIndent = 16;
+        Assert.Equal(LineTexts(start), LineTexts(layout)); // Justifying moves no break.
+        var lines = layout.Lines;
+        var separator = Text.IndexOf('\u2028', StringComparison.Ordinal);
+        for (var l = 0; l < lines.Length; l++)
+        {
+            var line = lines[l];
+            var indent = l == 0 ? 16 : 0;
+            if (line.End == separator + 1 || l == lines.Length - 1)
+            {
+                Assert.Equal(start.Lines[l].Width, line.Width, Tolerance);
+                Assert.Equal(indent, line.Left, Tolerance);
+                continue;
+            }
+            Assert.Equal(indent, line.Left, Tolerance);
+            Assert.Equal(180 - indent, line.Width, 0.01f);
+            // The words keep their widths: only the spaces between them grew.
+            var advances = layout.GlyphAdvances;
+            var clusters = layout.GlyphClusters;
+            var run = layout.Runs[line.RunStart];
+            for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
+            {
+                if (Text[clusters[g]] != ' ') Assert.Equal(start.GlyphAdvances[g], advances[g], Tolerance);
+            }
+        }
+
+        // Chinese has no spaces: the gaps after its characters widen, but not after the line's last.
+        var chinese = Layout("汉字排版测试，中文排版。日本語「汉字」、한국어，永国体测试。" /* only what the test font covers */, 150, LayoutFonts.Style(16, "", "Noto Sans CJK SC"),
+            alignment: TextAlignment.Justify);
+        Assert.True(chinese.Lines.Length >= 2);
+        var firstLine = chinese.Lines[0];
+        Assert.Equal(150, firstLine.Width, 0.01f);
+        var lastGlyph = chinese.Runs[firstLine.RunStart + firstLine.RunCount - 1];
+        var right = lastGlyph.X + lastGlyph.Width;
+        Assert.Equal(150, right, 0.01f);
+        var placed = chinese.Glyphs[lastGlyph.GlyphStart + lastGlyph.GlyphCount - 1];
+        Assert.Equal(right, lastGlyph.X + placed.X + chinese.GlyphAdvances[lastGlyph.GlyphStart + lastGlyph.GlyphCount - 1], 0.01f);
+
+        // Carets follow the widened spaces.
+        var caret = layout.GetCaretBounds(new TextPosition(Text.IndexOf("text", StringComparison.Ordinal)));
+        Assert.Equal(caret.X, layout.Runs[0].X + layout.Glyphs[Array.IndexOf(layout.GlyphClusters.ToArray(), Text.IndexOf("text", StringComparison.Ordinal))].X, 0.01f);
+
+        // A word alone on its line, or no width, stays at the start.
+        var lone = Layout("Supercalifragilistic", 300, alignment: TextAlignment.Justify);
+        Assert.Equal(0, lone.Lines[0].Left);
+        var unbounded = Layout("Some words\nmore", alignment: TextAlignment.Justify);
+        Assert.Equal(Layout("Some words\nmore").Lines[0].Width, unbounded.Lines[0].Width, Tolerance);
+    }
+
+    [Fact]
+    public void Justified_paragraphs_draw_as_laid_out()
+    {
+        const int Width = 360, Height = 260;
+        var english = Layout("Call me Ishmael. Some years ago\u2014never mind how long precisely\u2014having little or no money in my purse, and " +
+            "nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world.", 160,
+            alignment: TextAlignment.Justify);
+        english.FirstLineIndent = 16;
+        english.LineHeight = 1.4f;
+        var chinese = Layout("汉字排版测试，中文排版。日本語「汉字」、한국어，永国体测试。汉字排版测试中文。永国体。", 150,
+            LayoutFonts.Style(15, "", "Noto Sans CJK SC"), alignment: TextAlignment.Justify);
+        chinese.FirstLineIndent = 30;
+        chinese.LineHeight = 1.6f;
+        using var renderer = new SoftwareRenderer();
+        var scene = TestScenes.Record(context =>
+        {
+            context.FillRectangle(new Rect(10, 10, 160, english.Height), new Color(0.95f, 0.95f, 0.9f));
+            english.Draw(context, new Point(10, 10), Colors.Black);
+            context.FillRectangle(new Rect(195, 10, 150, chinese.Height), new Color(0.95f, 0.95f, 0.9f));
+            chinese.Draw(context, new Point(195, 10), Colors.Black);
+        }, Colors.White);
+        Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(Width, Height), 1, null));
+        Snapshot.Match(renderer.Pixels, Width, Height, "layout-justified");
     }
 }
