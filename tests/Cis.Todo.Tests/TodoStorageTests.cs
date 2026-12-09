@@ -1,4 +1,5 @@
 using System.Text;
+using Cis.Platform.Headless;
 
 namespace Cis.Todo.Tests;
 
@@ -106,20 +107,21 @@ public sealed class TodoStorageTests : IDisposable
     {
         var store = TodoHarness.Sample();
         var storage = Storage;
-        var clock = new ManualSchedule();
-        var saver = new Saver(store, storage, TimeSpan.FromSeconds(0.5), clock.Schedule);
+        var platform = new HeadlessPlatform();
+        var saver = new Saver(store, storage, TimeSpan.FromSeconds(0.5), platform.Dispatcher);
         // What was there to start with isn't written back.
         Assert.False(saver.HasPending);
-        Assert.Equal(0, clock.Waiting);
 
         var milk = store.Reminders.Value.Single(r => r.Title.Value == "Oat milk");
         milk.Title.Value = "Oat milk (2)";
+        platform.AdvanceTime(TimeSpan.FromSeconds(0.3));
         milk.Title.Value = "Oat milk (3)";
-        // Each change puts the write off again: one is waiting.
-        Assert.Equal(1, clock.Waiting);
-        Assert.Equal(TimeSpan.FromSeconds(0.5), clock.LastDelay);
+        // Each change puts the write off again: half a second after the last one, not the first.
+        platform.AdvanceTime(TimeSpan.FromSeconds(0.4));
+        Assert.True(saver.HasPending);
         Assert.False(storage.Exists);
-        clock.RunDue();
+        platform.AdvanceTime(TimeSpan.FromSeconds(0.1));
+        Assert.False(saver.HasPending);
         Assert.True(storage.Exists);
         Assert.Contains("Oat milk (3)", File.ReadAllText(storage.Path), StringComparison.Ordinal);
 
@@ -127,11 +129,12 @@ public sealed class TodoStorageTests : IDisposable
         Assert.True(saver.HasPending);
         saver.Dispose();
         Assert.False(saver.HasPending);
-        Assert.Equal(0, clock.Waiting);
         Assert.Contains("Later", File.ReadAllText(storage.Path), StringComparison.Ordinal);
-        // Gone, it no longer watches.
+        // Gone, it no longer watches: a later change is never written.
+        File.Delete(storage.Path);
         store.AddList("Unsaved");
-        Assert.Equal(0, clock.Waiting);
+        platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        Assert.False(storage.Exists);
     }
 
     [Fact]
@@ -142,10 +145,10 @@ public sealed class TodoStorageTests : IDisposable
         Directory.CreateDirectory(_folder);
         File.WriteAllText(Path.Combine(_folder, "blocked"), "");
         var storage = new TodoStorage(Path.Combine(_folder, "blocked", "todos.json"));
-        var clock = new ManualSchedule();
-        using var saver = new Saver(store, storage, TimeSpan.Zero, clock.Schedule);
+        var platform = new HeadlessPlatform();
+        using var saver = new Saver(store, storage, TimeSpan.Zero, platform.Dispatcher);
         store.AddList("New");
-        clock.RunDue();
+        platform.AdvanceTime(TimeSpan.Zero);
         Assert.True(saver.HasPending);
     }
 
@@ -162,44 +165,5 @@ public sealed class TodoStorageTests : IDisposable
         var store = TodoHarness.NewStore();
         storage.Load(store);
         return store;
-    }
-}
-
-/// <summary>A schedule that runs nothing until told: what is waiting runs on <see cref="RunDue"/>.</summary>
-internal sealed class ManualSchedule
-{
-    private readonly List<Entry> _entries = new();
-
-    public int Waiting => _entries.Count(entry => !entry.Cancelled);
-
-    /// <summary>The delay last asked for.</summary>
-    public TimeSpan LastDelay { get; private set; }
-
-    public IDisposable Schedule(TimeSpan delay, Action action)
-    {
-        LastDelay = delay;
-        var entry = new Entry(action);
-        _entries.Add(entry);
-        return entry;
-    }
-
-    public void RunDue()
-    {
-        var due = _entries.ToList();
-        _entries.Clear();
-        foreach (var entry in due.Where(entry => !entry.Cancelled))
-        {
-            entry.Cancelled = true;
-            entry.Action();
-        }
-    }
-
-    private sealed class Entry(Action action) : IDisposable
-    {
-        public Action Action { get; } = action;
-
-        public bool Cancelled { get; set; }
-
-        public void Dispose() => Cancelled = true;
     }
 }

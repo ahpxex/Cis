@@ -1,4 +1,5 @@
 using Cis.Reactive;
+using Cis.Threading;
 
 namespace Cis.Todo;
 
@@ -11,22 +12,24 @@ public sealed class Saver : IDisposable
 {
     private readonly TodoStorage _storage;
     private readonly TimeSpan _delay;
-    private readonly Func<TimeSpan, Action, IDisposable> _schedule;
+    private readonly Dispatcher _dispatcher;
+    private readonly Action _flush;
     private readonly Effect _watch;
     private byte[]? _pending;
     private IDisposable? _timer;
     private bool _started;
 
-    /// <param name="schedule">Runs an action once after a delay, on this thread, and cancels it when disposed: the UI
-    /// thread's <c>Dispatcher.PostDelayed</c> in the app, a clock the test moves in tests.</param>
-    public Saver(TodoStore store, TodoStorage storage, TimeSpan delay, Func<TimeSpan, Action, IDisposable> schedule)
+    /// <param name="dispatcher">The UI thread's, which the write is timed on: the window's in the app, the test
+    /// platform's (on a clock the test moves) in tests.</param>
+    public Saver(TodoStore store, TodoStorage storage, TimeSpan delay, Dispatcher dispatcher)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(storage);
-        ArgumentNullException.ThrowIfNull(schedule);
+        ArgumentNullException.ThrowIfNull(dispatcher);
         _storage = storage;
         _delay = delay;
-        _schedule = schedule;
+        _dispatcher = dispatcher;
+        _flush = Flush;
         // Serializing reads every signal the file holds, so any change to them runs this again.
         _watch = new Effect(() =>
         {
@@ -39,7 +42,7 @@ public sealed class Saver : IDisposable
             }
             _pending = content;
             _timer?.Dispose();
-            _timer = _schedule(_delay, Flush);
+            _timer = _dispatcher.PostDelayed(_delay, _flush);
         });
     }
 

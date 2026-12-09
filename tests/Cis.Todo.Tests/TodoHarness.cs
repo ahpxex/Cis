@@ -36,11 +36,16 @@ internal sealed class TodoHarness : IDisposable
         return store;
     }
 
+    /// <summary>When the platform's clock starts: <see cref="Today"/> at noon, UTC (its local time zone).</summary>
+    public static readonly DateTimeOffset StartTime = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
     /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility); off for tests
     /// that measure allocations, as checking allocates and reading the accessibility tree makes its nodes.</param>
-    public TodoHarness(TodoStore? store = null, Size? size = null, Func<TimeSpan, Action, IDisposable>? schedule = null,
-        TodoStorage? storage = null, bool checkFrames = true, ColorScheme colorScheme = ColorScheme.Light,
-        KeyBindingStyle keyBindings = KeyBindingStyle.Pc)
+    /// <param name="followClock">Whether the app moves the day on with the platform's clock.</param>
+    /// <param name="startTime">When the platform's clock starts: <see cref="StartTime"/> unless given.</param>
+    public TodoHarness(TodoStore? store = null, Size? size = null, TodoStorage? storage = null, bool checkFrames = true,
+        ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
+        bool followClock = false, DateTimeOffset? startTime = null)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
@@ -52,8 +57,9 @@ internal sealed class TodoHarness : IDisposable
             CheckDamage = checkFrames,
             CheckSceneLifetime = checkFrames,
             CheckAccessibility = checkFrames,
+            StartTime = startTime ?? StartTime,
         });
-        App = new TodoApp(store ?? Sample(), storage, schedule: schedule);
+        App = new TodoApp(store ?? Sample(), storage, followClock);
         Platform.Launch(App);
         View = Platform.Views[^1];
         if (size is { } resized) View.Resize(resized);

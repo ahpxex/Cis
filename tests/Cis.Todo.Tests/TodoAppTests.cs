@@ -311,14 +311,14 @@ public class TodoAppTests
         try
         {
             var storage = new TodoStorage(Path.Combine(folder, "todos.json"));
-            var clock = new ManualSchedule();
-            using (var ui = new TodoHarness(schedule: clock.Schedule, storage: storage))
+            using (var ui = new TodoHarness(storage: storage))
             {
                 ui.Click("Groceries", AccessibilityRole.Button);
                 ui.Press(Key.N, ui.Shortcut);
                 ui.Type("Butter");
+                ui.Platform.AdvanceTime(TodoApp.SaveDelay - TimeSpan.FromMilliseconds(1));
                 Assert.False(storage.Exists);
-                clock.RunDue();
+                ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(1));
                 Assert.Contains("Butter", File.ReadAllText(storage.Path), StringComparison.Ordinal);
                 ui.Type(" and jam");
                 ui.View.Dispose();
@@ -331,6 +331,26 @@ public class TodoAppTests
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public void The_day_moves_on_at_midnight_on_the_platform_clock()
+    {
+        // Half a minute before midnight on the platform's clock, the store's day.
+        using var ui = new TodoHarness(followClock: true,
+            startTime: TodoHarness.Today.ToDateTime(new TimeOnly(23, 59, 30), DateTimeKind.Utc));
+        var before = ui.Rows();
+        ui.Platform.AdvanceTime(TodoApp.DayCheckInterval - TimeSpan.FromSeconds(1));
+        ui.Frames();
+        Assert.Equal(TodoHarness.Today, ui.Store.Today.Value);
+
+        // The check after midnight moves the day on, and Today shows what is due on the new one.
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        ui.Frames();
+        Assert.Equal(TodoHarness.Today.AddDays(1), ui.Store.Today.Value);
+        Assert.NotEqual(before, ui.Rows());
+        Assert.Equal(ui.Store.Reminders.Value.Where(r => !r.IsDone && r.Due.Value <= TodoHarness.Today.AddDays(1))
+            .Select(r => r.Title.Value).Order(), ui.Rows().Order());
     }
 
     [Theory]
