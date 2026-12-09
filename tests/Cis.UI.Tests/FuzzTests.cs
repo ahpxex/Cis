@@ -75,6 +75,7 @@ internal sealed class UIFuzzer : IDisposable
     ];
     private static readonly string[] s_compositions = ["n", "ni", "nih", "你", ""];
     private static readonly float[] s_scales = [1, 1.5f, 2, 3];
+    private static readonly double[] s_steps = [0, 0, 0.1, 1, 2.5, 25];
     // With Shift, the moves that extend a selection: by character and line, by word (Option on the Mac, Control
     // elsewhere), and to the ends (Command).
     private static readonly KeyModifiers[] s_modifiers =
@@ -91,6 +92,9 @@ internal sealed class UIFuzzer : IDisposable
     private readonly Signal<bool> _flag = new(false);
     private readonly Signal<float> _shade = new(0.5f);
     private readonly Signal<bool> _readOnly = new(false);
+    private readonly Signal<double> _level = new(0.5);
+    // Whether the progress bars sweep: the window doesn't rest while one does, so the frames stop it (see Frames).
+    private readonly Signal<bool> _busy = new(false);
     // Elements the fuzzer made and hasn't seen disposed; those out of any tree it may put back.
     private readonly List<Element> _mine = new();
     private readonly List<(WeakReference<Element> Element, string Name)> _made = new();
@@ -185,9 +189,14 @@ internal sealed class UIFuzzer : IDisposable
     /// Produces frames until the window asks for none, the clock moving on a frame's time between them while it keeps
     /// asking, as it does on a display: so that what animates (a page sliding into place) comes to rest.
     /// </summary>
+    /// <remarks>
+    /// A progress bar sweeping in view asks for frames for as long as it sweeps: after some frames of it, the bars are
+    /// stopped, and from then on the window has the usual frames to come to rest.
+    /// </remarks>
     private void Frames()
     {
-        for (var i = 0; i < 100; i++)
+        var limit = 100;
+        for (var i = 0; i < limit; i++)
         {
             if (_ui.Platform.RenderFrames() == 0)
             {
@@ -195,6 +204,12 @@ internal sealed class UIFuzzer : IDisposable
                 return;
             }
             _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(16));
+            if (i == 29 && _busy.Value)
+            {
+                _busy.Value = false;
+                Note("busy = false, to rest");
+                limit = i + 1 + 100;
+            }
         }
         throw new InvalidOperationException("The window kept asking for frames.");
     }
@@ -223,10 +238,13 @@ internal sealed class UIFuzzer : IDisposable
     {
         Assert.True(_peakObservers > 0, $"Seed {Seed}: no element ever bound the signals, so their observers say nothing");
         Assert.True(Observers() == 0, $"Seed {Seed}: the signals still have observers ({_text.ObserverCount} text, {_count.ObserverCount} count, " +
-            $"{_flag.ObserverCount} flag, {_shade.ObserverCount} shade, {_readOnly.ObserverCount} read-only) once every element is gone. {Recent}");
+            $"{_flag.ObserverCount} flag, {_shade.ObserverCount} shade, {_readOnly.ObserverCount} read-only, {_level.ObserverCount} level, " +
+            $"{_busy.ObserverCount} busy) once every element is gone. {Recent}");
     }
 
-    private int Observers() => _text.ObserverCount + _count.ObserverCount + _flag.ObserverCount + _shade.ObserverCount + _readOnly.ObserverCount;
+    private int Observers() =>
+        _text.ObserverCount + _count.ObserverCount + _flag.ObserverCount + _shade.ObserverCount + _readOnly.ObserverCount + _level.ObserverCount +
+        _busy.ObserverCount;
 
     private void Step()
     {
@@ -292,7 +310,13 @@ internal sealed class UIFuzzer : IDisposable
         Element element = (depth >= 3 ? _random.Next(5) : _random.Next(11)) switch
         {
             0 => NewLabel(),
-            1 => _random.Next(3) == 0 ? NewCheckBox() : NewButton(),
+            1 => _random.Next(6) switch
+            {
+                0 or 1 => NewCheckBox(),
+                2 => NewSlider(),
+                3 => NewProgressBar(),
+                _ => NewButton(),
+            },
             2 => NewTextBox(),
             3 => new Box { Width = Next(4, 60), Height = Next(4, 40) }
                 .With(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255)), static (b, v) => b.Background = v),
@@ -381,6 +405,40 @@ internal sealed class UIFuzzer : IDisposable
         }
         box.Click += () => React(box, "click");
         return box;
+    }
+
+    private Slider NewSlider()
+    {
+        var slider = new Slider
+        {
+            Minimum = Next(-10, 10),
+            Step = s_steps[_random.Next(s_steps.Length)],
+            Width = Next(20, 220),
+            AccessibilityLabel = "Level",
+        };
+        if (_random.Next(3) == 0) slider.With(() => slider.Minimum + (_count.Value % 7), static (s, v) => s.Maximum = v);
+        else slider.Maximum = slider.Minimum + Next(-5, 100);
+        // Bound both ways to a signal, as the Slider function binds one: setting the bounds moves the value, and that
+        // goes back to the signal.
+        if (_random.Next(2) == 0)
+        {
+            slider.With(() => _level.Value, static (s, v) => s.Value = v);
+            slider.ValueChanged += value => _level.Value = value;
+        }
+        if (_random.Next(4) == 0) slider.ValueChanged += _ => React(slider, "value changed");
+        if (_random.Next(3) == 0) slider.ValueText = v => $"{v} pt";
+        return slider;
+    }
+
+    private ProgressBar NewProgressBar()
+    {
+        var bar = new ProgressBar { Width = Next(10, 200), AccessibilityLabel = "Work" };
+        if (_random.Next(2) == 0) bar.With(() => _level.Value / 10, static (b, v) => b.Value = v);
+        else bar.With(() => _shade.Value, static (b, v) => b.Value = v);
+        // Every bar sweeps with the signal that the frames can stop.
+        bar.With(() => _busy.Value, static (b, v) => b.IsIndeterminate = v);
+        if (_random.Next(3) == 0) bar.ValueText = v => $"{v * 4:0} of 4";
+        return bar;
     }
 
     private TextBox NewTextBox()
@@ -749,12 +807,14 @@ internal sealed class UIFuzzer : IDisposable
 
     private void ChangeSignal()
     {
-        switch (_random.Next(5))
+        switch (_random.Next(7))
         {
             case 0: _text.Value = s_texts[_random.Next(s_texts.Length)]; Note($"text = '{_text.Value}'"); break;
             case 1: _count.Value = _random.Next(-2, 1000); Note($"count = {_count.Value}"); break;
             case 2: _flag.Value = !_flag.Value; Note($"flag = {_flag.Value}"); break;
             case 3: _shade.Value = _random.NextSingle(); Note($"shade = {_shade.Value}"); break;
+            case 4: _level.Value = Next(-20, 120); Note($"level = {_level.Value}"); break;
+            case 5: _busy.Value = !_busy.Value; Note($"busy = {_busy.Value}"); break;
             default: _readOnly.Value = !_readOnly.Value; Note($"read-only = {_readOnly.Value}"); break;
         }
     }
@@ -776,6 +836,19 @@ internal sealed class UIFuzzer : IDisposable
                     case 3: box.Text = s_texts[_random.Next(s_texts.Length)]; Note($"text '{box.Text}'"); break;
                     default: box.SelectAll(); Note("select all"); break;
                 }
+                break;
+            case Slider slider:
+                switch (_random.Next(4))
+                {
+                    case 0: slider.Value = Next(-20, 120); Note($"value {slider.Value}"); break;
+                    case 1: slider.Minimum = Next(-20, 50); Note($"minimum {slider.Minimum}"); break;
+                    case 2: slider.Step = s_steps[_random.Next(s_steps.Length)]; Note($"step {slider.Step}"); break;
+                    default: slider.Maximum = Next(-20, 120); Note($"maximum {slider.Maximum}"); break;
+                }
+                break;
+            case ProgressBar bar:
+                bar.Value = _random.NextDouble();
+                Note($"value {bar.Value}");
                 break;
             case VirtualList list:
                 if (_random.Next(2) == 0)
