@@ -29,7 +29,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -72,6 +73,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -116,6 +118,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -163,7 +166,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -208,6 +212,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -252,6 +257,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -301,7 +307,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -348,6 +355,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -392,6 +400,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -439,7 +448,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -484,6 +494,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -528,6 +539,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -577,7 +589,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -624,6 +637,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -668,6 +682,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -712,7 +727,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -755,6 +771,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -799,6 +816,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -845,7 +863,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -890,6 +909,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -934,6 +954,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -979,7 +1000,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -1023,6 +1045,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -1067,6 +1090,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -1118,7 +1142,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -1167,6 +1192,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -1211,6 +1237,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -1261,7 +1288,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -1310,6 +1338,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -1354,6 +1383,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -1400,7 +1430,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -1445,6 +1476,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -1489,6 +1521,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -1535,7 +1568,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -1580,6 +1614,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -1624,6 +1659,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -1670,7 +1706,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -1715,6 +1752,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -1759,6 +1797,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -1807,7 +1846,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -1853,6 +1893,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -1897,6 +1938,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -1951,7 +1993,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -2004,6 +2047,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -2048,6 +2092,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,
@@ -2104,7 +2149,8 @@ public static partial class Markup
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
-    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
@@ -2159,6 +2205,7 @@ public static partial class Markup
         BrushValue? borderBrush = null,
         Prop<float>? borderWidth = null,
         CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
         Prop<Theme>? theme = null,
@@ -2203,6 +2250,7 @@ public static partial class Markup
             borderBrush,
             borderWidth,
             cornerRadius,
+            shadow,
             opacity,
             clipToBounds,
             theme,

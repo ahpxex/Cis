@@ -99,6 +99,27 @@ public class MarkupTests
     }
 
     [Fact]
+    public void The_shadow_parameter_takes_a_shadow_or_a_signal_of_one_and_default_casts_none()
+    {
+        var lifted = new Signal<bool>(true);
+        var lift = new BoxShadow(Color.FromRgba(0, 0, 0, 60), 0, 6, 14);
+        Element fixedBox = null!, boundBox = null!, noneBox = null!;
+        using var ui = Open(() => StackPanel(spacing: 20, margin: 20, content: () =>
+        {
+            fixedBox = Box(width: 30, height: 20, shadow: lift);
+            boundBox = Box(width: 30, height: 20, shadow: Bind(() => lifted.Value ? lift : default));
+            noneBox = Box(width: 30, height: 20, shadow: default(BoxShadow));
+        }));
+        ui.Frames();
+        Assert.Equal(lift, fixedBox.Shadow);
+        Assert.Equal(lift, boundBox.Shadow);
+        Assert.Null(noneBox.Shadow);
+        lifted.Value = false;
+        ui.Frames();
+        Assert.Null(boundBox.Shadow);
+    }
+
+    [Fact]
     public void Layout_parameters_take_numbers_and_follow_signals_too()
     {
         var inset = new Signal<float>(4);

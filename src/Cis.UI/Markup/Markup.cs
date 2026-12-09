@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 
 namespace Cis.UI;
@@ -50,6 +51,7 @@ public static partial class Markup
         BrushValue? borderBrush,
         Prop<float>? borderWidth,
         CornerRadiusValue? cornerRadius,
+        Prop<BoxShadow>? shadow,
         Prop<float>? opacity,
         Prop<bool>? clipToBounds,
         Prop<Theme>? theme,
@@ -91,6 +93,7 @@ public static partial class Markup
         borderBrush?.Apply(element, static (e, v) => e.BorderBrush = v);
         borderWidth?.Apply(element, static (e, v) => e.BorderWidth = v);
         cornerRadius?.Apply(element, static (e, v) => e.CornerRadius = v);
+        shadow?.Apply(element, static (e, v) => e.Shadow = v.IsVisible ? v : null);
         opacity?.Apply(element, static (e, v) => e.Opacity = v);
         clipToBounds?.Apply(element, static (e, v) => e.ClipToBounds = v);
         theme?.Apply(element, static (e, v) => e.Theme = v);
