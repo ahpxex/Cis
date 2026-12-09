@@ -823,6 +823,141 @@ public static partial class Markup
         return element;
     }
 
+    /// <summary>Shows a bitmap, sized to the space it has by <paramref name="stretch"/>; its own size is the bitmap's pixels over <paramref name="density"/>. Give a bitmap shrunk to the size it is shown at (<c>BitmapScaler</c>); give it an <c>accessibilityLabel</c>, or <c>accessibilityHidden</c> if it only decorates.</summary>
+    /// <param name="source">The bitmap, or a signal of it (null while there is none: only the background shows).</param>
+    /// <param name="stretch">How the bitmap fits the space: <c>Uniform</c> (the default) whole, <c>UniformToFill</c> covering it, <c>Fill</c> stretched, <c>None</c> at its own size.</param>
+    /// <param name="density">How many of the bitmap's pixels make a logical unit: 2 for a bitmap made for a 2× display.</param>
+    /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
+    /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
+    /// <param name="minWidth">The least width.</param>
+    /// <param name="maxWidth">The most width.</param>
+    /// <param name="minHeight">The least height.</param>
+    /// <param name="maxHeight">The most height.</param>
+    /// <param name="margin">Space around the element, outside its bounds: <c>16</c>, <c>new Thickness(20, 12)</c> or each side.</param>
+    /// <param name="padding">Space between the element's border and its content.</param>
+    /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
+    /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
+    /// <param name="background">What fills the element's bounds under its content.</param>
+    /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
+    /// <param name="borderWidth">The border's width, inside the bounds.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's and the clip's corners.</param>
+    /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
+    /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="theme">The theme of the element and its subtree.</param>
+    /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
+    /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
+    /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
+    /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
+    /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
+    /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
+    /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
+    /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
+    /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
+    public static Image Image(
+        Prop<Bitmap?> source,
+        Prop<Stretch>? stretch = null,
+        Prop<float>? density = null,
+        Prop<float>? width = null,
+        Prop<float>? height = null,
+        Prop<float>? minWidth = null,
+        Prop<float>? maxWidth = null,
+        Prop<float>? minHeight = null,
+        Prop<float>? maxHeight = null,
+        ThicknessValue? margin = null,
+        ThicknessValue? padding = null,
+        Prop<Alignment>? horizontalAlignment = null,
+        Prop<Alignment>? verticalAlignment = null,
+        BrushValue? foreground = null,
+        BrushValue? background = null,
+        BrushValue? borderBrush = null,
+        Prop<float>? borderWidth = null,
+        CornerRadiusValue? cornerRadius = null,
+        Prop<float>? opacity = null,
+        Prop<bool>? clipToBounds = null,
+        Prop<Theme>? theme = null,
+        Prop<bool>? visible = null,
+        Prop<bool>? enabled = null,
+        bool? focusable = null,
+        bool? focusOnPress = null,
+        bool autoFocus = false,
+        FocusBinding? focused = null,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onPointerEnter = null,
+        Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
+        Prop<string>? accessibilityLabel = null,
+        AccessibilityRole? accessibilityRole = null,
+        bool? accessibilityHidden = null,
+        int? row = null,
+        int? column = null,
+        int? rowSpan = null,
+        int? columnSpan = null)
+    {
+        var element = Builder.Place(NewImage(source, stretch, density));
+        ApplyCommon(
+            element,
+            width,
+            height,
+            minWidth,
+            maxWidth,
+            minHeight,
+            maxHeight,
+            margin,
+            padding,
+            horizontalAlignment,
+            verticalAlignment,
+            foreground,
+            background,
+            borderBrush,
+            borderWidth,
+            cornerRadius,
+            opacity,
+            clipToBounds,
+            theme,
+            visible,
+            enabled,
+            focusable,
+            focusOnPress,
+            autoFocus,
+            focused,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerEnter,
+            onPointerLeave,
+            onKeyDown,
+            onKeyUp,
+            onGotFocus,
+            onLostFocus,
+            accessibilityLabel,
+            accessibilityRole,
+            accessibilityHidden,
+            row,
+            column,
+            rowSpan,
+            columnSpan);
+        return element;
+    }
+
     /// <summary>A box that keeps time for what it holds: the block is given the seconds the clock has run, as a signal that moves frame by frame while it runs.</summary>
     /// <param name="running">Whether time passes; it runs without one. Stopped, it asks for no frames and resumes from where it stood.</param>
     /// <param name="content">The block that builds what the clock holds, given its time in seconds.</param>

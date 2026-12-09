@@ -89,6 +89,15 @@ public static partial class Markup
         return clock;
     }
 
+    private static Image NewImage(Prop<Bitmap?> source, Prop<Stretch>? stretch, Prop<float>? density)
+    {
+        var image = new Image();
+        source.Apply(image, static (i, v) => i.Source = v);
+        stretch?.Apply(image, static (i, v) => i.Stretch = v);
+        density?.Apply(image, static (i, v) => i.Density = v);
+        return image;
+    }
+
     private static StackPanel NewStackPanel(Orientation orientation, Prop<float>? spacing)
     {
         var panel = new StackPanel(orientation);
