@@ -276,6 +276,25 @@ public class ShadowMasksTests
         Assert.Equal(0, bytes);
     }
 
+    /// <summary>
+    /// A shadow left out inside its box, moved a little every frame so that its key never comes back soon enough to be
+    /// kept, is rasterized, blurred and cut out afresh each time, into buffers that have stopped growing.
+    /// </summary>
+    [Fact]
+    public void A_shadow_left_out_inside_its_box_drawn_afresh_every_frame_allocates_nothing()
+    {
+        var size = new Size(160, 120);
+        var scenes = Enumerable.Range(0, 200).Select(i => ShadowScene(30 + (i * 0.01f), 0, 10, outsideOnly: true)).ToArray();
+        var next = 0;
+        using var renderer = new SoftwareRenderer();
+        for (var i = 0; i < 10; i++) renderer.Render(scenes[next++ % scenes.Length], size, 2, null);
+        var bytes = Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 5; i++) renderer.Render(scenes[next++ % scenes.Length], size, 2, null);
+        });
+        Assert.Equal(0, bytes);
+    }
+
     /// <param name="boxShift">How far the box is moved right and its shadow's offset left: the shadow keeps its shape.</param>
     private static Scene ShadowScene(float x, float shift, float corner, bool outsideOnly = false, float boxShift = 0) => TestScenes.Record(ctx =>
     {
