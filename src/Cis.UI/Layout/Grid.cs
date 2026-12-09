@@ -217,8 +217,8 @@ public class Grid : Panel
 
     protected override void ArrangeOverride(Rect content)
     {
-        _x.ShareFill(content.Width);
-        _y.ShareFill(content.Height);
+        _x.ShareFinal(content.Width);
+        _y.ShareFinal(content.Height);
         _x.Place();
         _y.Place();
         var children = Children;
@@ -271,9 +271,16 @@ public class Grid : Panel
         // What fill tracks' content asks for, for the grid's desired size.
         private float[] _fillContent = [];
         private float[] _offsets = [];
+        private bool[] _isFill = [];
+        // Under unlimited space, what each track's content asked for when measured, and which fill tracks keep that
+        // size when arranging.
+        private float[] _measured = [];
+        private bool[] _keepsMeasured = [];
         private int _count;
         private float _spacing;
         private float _fillWeight;
+        // Whether the space was unlimited when measured: fill tracks were then sized as auto ones.
+        private bool _unlimited;
 
         public void Reset(GridLength[] definitions, float spacing, float available)
         {
@@ -285,9 +292,13 @@ public class Grid : Panel
                 _sizes = new float[_count];
                 _fillContent = new float[_count];
                 _offsets = new float[_count];
+                _isFill = new bool[_count];
+                _measured = new float[_count];
+                _keepsMeasured = new bool[_count];
             }
             _spacing = spacing;
             var limited = float.IsFinite(available);
+            _unlimited = !limited;
             _fillWeight = 0;
             for (var i = 0; i < _count; i++)
             {
@@ -295,6 +306,7 @@ public class Grid : Panel
                 // With unlimited space there is nothing to share: fill tracks are sized to content.
                 var unit = definition.Unit == GridUnit.Fill && !limited ? GridUnit.Auto : definition.Unit;
                 _units[i] = unit;
+                _isFill[i] = definition.Unit == GridUnit.Fill;
                 _values[i] = definition.Value;
                 _sizes[i] = unit == GridUnit.Pixel ? definition.Value : 0;
                 _fillContent[i] = 0;
@@ -397,9 +409,69 @@ public class Grid : Panel
             }
         }
 
+        /// <summary>
+        /// Sizes the fill tracks for the final <paramref name="length"/>. Measured with limited space, that is sharing
+        /// it as measuring did. Measured with unlimited space, the fill tracks were sized to their content as auto
+        /// tracks are; given more now (a grid spanning a fill and an auto column, or stretched in an auto one), they
+        /// share it by weight, none below what its content asked for.
+        /// </summary>
+        public void ShareFinal(float length)
+        {
+            if (!_unlimited)
+            {
+                ShareFill(length);
+                return;
+            }
+            // Arranging again without measuring starts from what measuring found, not from the last arrangement.
+            Array.Copy(_measured, _sizes, _count);
+            if (!float.IsFinite(length)) return;
+            var left = length - (_count - 1) * _spacing;
+            var weight = 0f;
+            var content = 0f;
+            for (var i = 0; i < _count; i++)
+            {
+                if (!IsDeclaredFill(i))
+                {
+                    left -= _sizes[i];
+                    continue;
+                }
+                weight += _values[i];
+                content += _sizes[i];
+            }
+            // No more than content asked for (laid out at the desired size, or squeezed): sizes stay as measured.
+            if (weight <= 0 || left <= content) return;
+            // Tracks whose share would be below their content keep their content's size; the rest share what is left,
+            // until every share is at least its track's content. Each round fixes at least one track, so it ends.
+            var fixedSize = _keepsMeasured.AsSpan(0, _count);
+            fixedSize.Clear();
+            while (true)
+            {
+                var unit = left / weight;
+                var settled = true;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (!IsDeclaredFill(i) || fixedSize[i] || _values[i] * unit >= _sizes[i]) continue;
+                    fixedSize[i] = true;
+                    left -= _sizes[i];
+                    weight -= _values[i];
+                    settled = false;
+                }
+                if (!settled) continue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (IsDeclaredFill(i) && !fixedSize[i]) _sizes[i] = _values[i] * unit;
+                }
+                return;
+            }
+        }
+
+        // A fill track measured as an auto one keeps its weight in _values.
+        private bool IsDeclaredFill(int i) => _units[i] == GridUnit.Fill || (_unlimited && _isFill[i]);
+
         /// <summary>What the tracks need: fixed and auto sizes, and what fill tracks' content asks for.</summary>
         public float DesiredLength()
         {
+            Array.Copy(_sizes, _measured, _count);
             var length = (_count - 1) * _spacing;
             for (var i = 0; i < _count; i++) length += _units[i] == GridUnit.Fill ? _fillContent[i] : _sizes[i];
             return length;

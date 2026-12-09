@@ -163,4 +163,49 @@ public class GridTests
         single.Arrange(new Rect(0, 0, 50, 50));
         Assert.Equal(new Rect(0, 0, 50, 50), single.GetChild(0).Bounds);
     }
+
+    [Fact]
+    public void A_grid_spanning_a_fill_and_an_auto_column_fills_the_span_and_shares_its_own_fill()
+    {
+        var left = Box(20, 10);
+        var right = Box(30, 10);
+        var inner = new Grid { Columns = [GridLength.Auto, GridLength.Fill(), GridLength.Auto] };
+        inner.Add(left, 0, 0);
+        inner.Add(right, 0, 2);
+        var count = Box(15, 10);
+        var grid = new Grid { Columns = [GridLength.Fill(), GridLength.Auto], Rows = [GridLength.Auto, GridLength.Auto] };
+        grid.Add(count, 0, 1);
+        grid.Add(inner, 1, 0, columnSpan: 2);
+        var (ui, _) = Open(grid, new Size(200, 50));
+        using var _ = ui;
+
+        Assert.Equal(new Rect(0, 10, 200, 10), inner.Bounds);
+        Assert.Equal(new Rect(0, 0, 20, 10), left.Bounds);
+        Assert.Equal(new Rect(170, 0, 30, 10), right.Bounds);
+    }
+
+    [Fact]
+    public void Measured_with_unlimited_space_fill_tracks_share_what_they_are_given_but_keep_their_content()
+    {
+        var wide = Box(60, 10);
+        var narrow = Box(10, 10);
+        var grid = new Grid { Columns = [GridLength.Fill(), GridLength.Fill()] };
+        grid.Add(wide, 0, 0);
+        grid.Add(narrow, 0, 1);
+        grid.Measure(new Size(float.PositiveInfinity, 10));
+        Assert.Equal(new Size(70, 10), grid.DesiredSize);
+
+        // Given what it asked for, each column keeps its content's width.
+        grid.Arrange(new Rect(0, 0, 70, 10));
+        Assert.Equal(new Rect(60, 0, 10, 10), narrow.Bounds);
+        // Given more, half each would cut the wide one: it keeps 60, the other takes the rest.
+        grid.Arrange(new Rect(0, 0, 100, 10));
+        Assert.Equal(new Rect(0, 0, 60, 10), wide.Bounds);
+        Assert.Equal(new Rect(60, 0, 40, 10), narrow.Bounds);
+        // Given plenty, they share it evenly; and arranging smaller again goes back, without measuring.
+        grid.Arrange(new Rect(0, 0, 200, 10));
+        Assert.Equal(new Rect(100, 0, 100, 10), narrow.Bounds);
+        grid.Arrange(new Rect(0, 0, 70, 10));
+        Assert.Equal(new Rect(60, 0, 10, 10), narrow.Bounds);
+    }
 }
