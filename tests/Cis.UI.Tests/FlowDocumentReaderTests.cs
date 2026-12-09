@@ -13,7 +13,7 @@ namespace Cis.UI.Tests;
 /// damage, that scenes the renderer may still draw are left alone (pages share layouts' glyph runs), and the
 /// accessibility notices.
 /// </summary>
-public sealed class FlowDocumentReaderTests
+public sealed partial class FlowDocumentReaderTests
 {
     private static readonly FlowSettings s_settings = new() { Size = 14, LineHeight = 1.4f };
     private static readonly Thickness s_margins = new(20, 16);

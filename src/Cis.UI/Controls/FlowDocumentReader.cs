@@ -590,12 +590,17 @@ public sealed partial class FlowDocumentReader : Element
 
     private Brush SelectionBrush => IsFocused ? Theme.Selection : Theme.InactiveSelection;
 
-    /// <summary>Draws page <paramref name="index"/> (none past the ends) into <paramref name="context"/>, the selection under its text.</summary>
+    /// <summary>Draws page <paramref name="index"/> (none past the ends) into <paramref name="context"/>, the highlights and the selection under its text.</summary>
     private void DrawPage(DrawingContext context, int index)
     {
         if (_layout is not { } layout || index < 0 || index >= layout.Pages.Length) return;
         var page = layout.Pages[index];
         var origin = new Point(_columnX, _pageMargins.Top);
+        if (_highlights.Count > 0)
+        {
+            var (pageStart, pageEnd) = PageRange(layout, index);
+            DrawHighlights(context, layout, page, origin, pageStart, pageEnd);
+        }
         var (start, end) = SelectionRange;
         if (end > start)
         {
@@ -610,7 +615,7 @@ public sealed partial class FlowDocumentReader : Element
 
     /// <summary>
     /// Draws the part of the column from <paramref name="top"/> to <paramref name="bottom"/> (in the column's
-    /// coordinates, where the flow starts below the top margin), the selection under its text.
+    /// coordinates, where the flow starts below the top margin), the highlights and the selection under its text.
     /// </summary>
     private void DrawColumn(DrawingContext context, float top, float bottom)
     {
@@ -618,12 +623,12 @@ public sealed partial class FlowDocumentReader : Element
         var origin = new Point(_columnX, _pageMargins.Top);
         var flowTop = top - origin.Y;
         var flowBottom = bottom - origin.Y;
+        // Only the parts of the highlights and the selection in what is drawn.
+        var (first, last) = ColumnRange(layout, flowTop, flowBottom);
+        if (_highlights.Count > 0) DrawHighlights(context, layout, null, origin, first, last);
         var (start, end) = SelectionRange;
         if (end > start)
         {
-            // Only the part of the selection in what is drawn.
-            var first = layout.GetLineRange(layout.GetLineAt(flowTop)).Start;
-            var last = layout.GetLineRange(layout.GetLineAt(flowBottom)).End;
             start = Math.Max(start, first);
             end = Math.Min(end, last);
             if (end > start)
@@ -684,6 +689,20 @@ public sealed partial class FlowDocumentReader : Element
         {
             var per = _reader._pagesPerSpread;
             for (var i = 0; i < spread.Length; i++) spread[i].PageIndex = i < per && index >= 0 ? (index * per) + i : -1;
+        }
+
+        /// <summary>Has the views draw again whose page <paramref name="before"/> and <paramref name="after"/> mark differently.</summary>
+        public void HighlightsChanged(FlowDocumentLayout layout, IReadOnlyList<TextHighlight> before, IReadOnlyList<TextHighlight> after)
+        {
+            foreach (var spread in _views)
+            {
+                foreach (var view in spread)
+                {
+                    if (view.PageIndex < 0 || view.PageIndex >= layout.Pages.Length) continue;
+                    var (start, end) = PageRange(layout, view.PageIndex);
+                    if (!SameHighlights(before, after, start, end)) view.InvalidateVisual();
+                }
+            }
         }
 
         public void InvalidatePages()
@@ -791,6 +810,9 @@ public sealed partial class FlowDocumentReader : Element
 
         public void InvalidateColumn() => _column.InvalidateVisual();
 
+        /// <summary>The part of the column its last drawing covers, in the column's coordinates; empty before it is drawn.</summary>
+        public (float Top, float Bottom) DrawnRange => _column.DrawnRange;
+
         protected override Size MeasureContent(Size available) => new(float.IsFinite(available.Width) ? available.Width : 0, ContentHeight);
 
         protected override Size ArrangeContent(Size size)
@@ -828,6 +850,8 @@ public sealed partial class FlowDocumentReader : Element
     {
         private float _drawnTop;
         private float _drawnBottom;
+
+        public (float Top, float Bottom) DrawnRange => (_drawnTop, _drawnBottom);
 
         public void Scrolled(float top, float height)
         {
