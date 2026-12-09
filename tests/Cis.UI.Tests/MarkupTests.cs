@@ -840,11 +840,18 @@ public class MarkupTests
         Window? inBox = null;
         Window? inBranch = null;
         var rowWindows = new List<Window>();
+        var items = new Signal<int[]>([1]);
+        var itemWindows = new List<Window>();
         using var ui = Open(() => StackPanel(content: () =>
         {
             top = UseWindow();
             Box(content: () => inBox = UseWindow());
             Show(() => shown.Value, () => inBranch = UseWindow());
+            For(() => items.Value, item =>
+            {
+                itemWindows.Add(UseWindow());
+                Label($"item {item}");
+            });
             VirtualList(3, rowHeight: 20, template: index =>
             {
                 rowWindows.Add(UseWindow());
@@ -858,6 +865,9 @@ public class MarkupTests
         Assert.All(rowWindows, window => Assert.Same(ui.Window, window));
         shown.Value = true;
         Assert.Same(ui.Window, inBranch);
+        items.Value = [1, 2];
+        Assert.Equal(2, itemWindows.Count);
+        Assert.All(itemWindows, window => Assert.Same(ui.Window, window));
 
         // Content built straight into an element made apart isn't built for a window.
         var apart = new StackPanel();
