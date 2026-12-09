@@ -42,6 +42,8 @@ public sealed class BookLibrary : IAsyncDisposable
     private readonly Lock _pendingLock = new();
     // Work on pool threads not yet done, which closing waits for; the database's own queue it waits for itself.
     private readonly HashSet<Task> _pending = new();
+    // Books stored by one import that another import of the same file came back with first: by row, on the UI thread.
+    private readonly Dictionary<long, List<TaskCompletionSource<Book>>> _arriving = new();
     private Task? _closing;
 
     private BookLibrary(string folder, ExclusiveWorker<SqliteConnection> db, Dispatcher dispatcher, TimeProvider time, ImmutableArray<Book> books,
@@ -67,7 +69,9 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(dispatcher);
         return OffThread.Complete(dispatcher, Task.Run(async () =>
         {
-            Directory.CreateDirectory(Path.Combine(folder, BooksFolder));
+            var books = Directory.CreateDirectory(Path.Combine(folder, BooksFolder));
+            // Copies an import never finished: the app quit or failed during it.
+            foreach (var partial in books.EnumerateFiles("*.partial")) partial.Delete();
             var worker = new ExclusiveWorker<SqliteConnection>(SqliteConnection.Open(Path.Combine(folder, "Library.sqlite")));
             try
             {
@@ -124,7 +128,7 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentException.ThrowIfNullOrEmpty(path);
         ThrowIfClosing();
         var added = _time.GetUtcNow();
-        return OffThread.Complete(_dispatcher, Track(Task.Run(async () =>
+        return Apply(OffThread.Complete(_dispatcher, Track(Task.Run(async () =>
         {
             var prepared = Prepare(path, origin, added);
             if (await _db.Run(connection => FindByHash(connection, prepared.Record.FileHash)).ConfigureAwait(false) is { } existing)
@@ -134,14 +138,51 @@ public sealed class BookLibrary : IAsyncDisposable
             CopyIn(path, Path.Combine(Folder, prepared.Record.FileName));
             var (id, isNew) = await _db.Run(connection => Insert(connection, prepared)).ConfigureAwait(false);
             return (Id: id, New: isNew ? prepared : null);
-        })), result =>
+        }))));
+    }
+
+    /// <summary>
+    /// The book an import stored, on the UI thread: a new one goes into <see cref="Books"/>; one already stored is the
+    /// book there, or, when another import of the same file stored it and its book isn't there yet (each import's
+    /// result comes back to this thread when its work is done, whichever finished first), the book that import brings.
+    /// </summary>
+    /// <param name="stored">What the import stored, completing on the UI thread (see <see cref="OffThread"/>); the task
+    /// returned completes there too, at once.</param>
+    internal Task<Book> Apply(Task<(long Id, Prepared? New)> stored)
+    {
+        var applied = new TaskCompletionSource<Book>();
+        // Run where the import's result arrives, at once: an await would leave the UI thread, which has a context.
+        _ = stored.ContinueWith(finished =>
         {
-            // Applied in the order the database stored them, so a book found already there was added before.
-            if (result.New is null) return Find(result.Id);
-            var book = new Book(result.Id, result.New.Record);
-            Books.Value = Books.Peek().Insert(0, book);
-            return book;
-        });
+            try
+            {
+                var (id, prepared) = finished.GetAwaiter().GetResult();
+                if (prepared is not null)
+                {
+                    var book = new Book(id, prepared.Record);
+                    Books.Value = Books.Peek().Insert(0, book);
+                    applied.SetResult(book);
+                    if (_arriving.Remove(id, out var waiting))
+                    {
+                        foreach (var other in waiting) other.SetResult(book);
+                    }
+                }
+                else if (Books.Peek().FirstOrDefault(book => book.Id == id) is { } there)
+                {
+                    applied.SetResult(there);
+                }
+                else
+                {
+                    if (!_arriving.TryGetValue(id, out var waiting)) _arriving.Add(id, waiting = []);
+                    waiting.Add(applied);
+                }
+            }
+            catch (Exception ex)
+            {
+                applied.SetException(ex);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return applied.Task;
     }
 
     /// <summary>Removes <paramref name="book"/>: its file, its row, and with it its cover, bookmarks and highlights.</summary>
@@ -274,10 +315,8 @@ public sealed class BookLibrary : IAsyncDisposable
         return work;
     }
 
-    private Book Find(long id) => Books.Peek().First(book => book.Id == id);
-
     /// <summary>A book ready to add: what goes in its rows, and its cover.</summary>
-    private sealed record Prepared(BookRecord Record, string? Identifier, string? CoverType, byte[]? Cover);
+    internal sealed record Prepared(BookRecord Record, string? Identifier, string? CoverType, byte[]? Cover);
 
     private static Prepared Prepare(string path, BookOrigin? origin, DateTimeOffset added)
     {
@@ -311,7 +350,8 @@ public sealed class BookLibrary : IAsyncDisposable
     private static void CopyIn(string source, string destination)
     {
         if (File.Exists(destination)) return; // The same bytes (its name is their hash), left by an earlier import.
-        var temporary = destination + ".partial";
+        // A file of its own: two imports of the same file at once each copy all of it, and the first to finish moves it in.
+        var temporary = $"{destination}.{Guid.NewGuid():N}.partial";
         File.Copy(source, temporary, overwrite: true);
         try
         {

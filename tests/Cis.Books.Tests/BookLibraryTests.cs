@@ -80,6 +80,37 @@ public sealed class BookLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Two_imports_of_one_file_give_one_book_whichever_comes_back_first()
+    {
+        var library = OpenLibrary();
+        var record = new BookRecord("Emma", ["Jane Austen"], null, null, null, null, "Books/emma.epub", "hash", 1, null, DateTimeOffset.UnixEpoch, false);
+        var stored = new TaskCompletionSource<(long, BookLibrary.Prepared?)>();
+        var foundStored = new TaskCompletionSource<(long, BookLibrary.Prepared?)>();
+        var storing = library.Apply(stored.Task);
+        var finding = library.Apply(foundStored.Task);
+
+        // The import that found the book stored comes back before the one that stored it: it waits for its book.
+        foundStored.SetResult((7, null));
+        Assert.False(finding.IsCompleted);
+        stored.SetResult((7, new BookLibrary.Prepared(record, null, null, null)));
+        var book = Wait(storing);
+        Assert.Same(book, Wait(finding));
+        Assert.Same(book, Assert.Single(library.Books.Peek()));
+        Wait(library.Close());
+    }
+
+    [Fact]
+    public void A_copy_an_import_never_finished_is_cleared_away_when_the_library_opens()
+    {
+        Wait(OpenLibrary().Close());
+        var partial = Path.Combine(LibraryFolder, "Books", "0123abcd.epub.5f2c.partial");
+        File.WriteAllText(partial, "half a book");
+        var library = OpenLibrary();
+        Assert.False(File.Exists(partial));
+        Wait(library.Close());
+    }
+
+    [Fact]
     public void A_file_that_is_not_a_book_is_refused_and_leaves_nothing_behind()
     {
         var library = OpenLibrary();
