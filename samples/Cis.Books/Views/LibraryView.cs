@@ -268,26 +268,14 @@ public static class LibraryView
                                 Label(() => book.Value?.Title ?? "", fontSize: 15, fontWeight: 650, maxLines: 2);
                                 Label(() => book.Value?.Byline ?? "", row: 1, fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary),
                                     margin: new Thickness(0, 3, 0, 0));
-                                ProgressBar(book, row: 3, column: 0);
+                                // The card's button reads how far the book is read, so the bar adds nothing to hear.
+                                ProgressBar(Bind(() => book.Value?.Progress.Value ?? 0), row: 3, accessibilityHidden: true);
                                 Label(() => $"{Status(book.Value)} · Continue", row: 4, fontSize: 11, fontWeight: 600,
                                     foreground: Themed(Palette.Secondary), margin: new Thickness(0, 6, 0, 0));
                             });
                         }));
                 MoreButton(state, book, column: 1, row: 1, margin: new Thickness(0, 0, 8, 8));
             });
-    }
-
-    /// <summary>How much of the book is read, as a bar filled that far.</summary>
-    private static void ProgressBar(Computed<Book?> book, int row, int column)
-    {
-        Paint? bar = null;
-        bar = Paint((context, size) =>
-        {
-            var progress = (float)Math.Clamp(book.Value?.Progress.Value ?? 0, 0, 1);
-            var radius = new CornerRadius(size.Height / 2);
-            context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Palette.Track(bar!.Theme), radius);
-            if (progress > 0) context.FillRectangle(new Rect(0, 0, MathF.Max(size.Height, size.Width * progress), size.Height), Palette.Accent, radius);
-        }, row: row, column: column, height: 4);
     }
 
     /// <summary>The status as it is read out: in words, not capitals.</summary>
