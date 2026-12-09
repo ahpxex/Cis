@@ -15,6 +15,29 @@ public class TodoAppTests
     private static readonly string[] s_groceries = ["Oat milk", "Eggs", "Sourdough loaf", "Lemons"];
 
     [Fact]
+    public void The_top_of_the_window_moves_it_and_everything_below_stays_clickable()
+    {
+        using var ui = new TodoHarness();
+        // The title bar is overlaid: the sidebar and the list run up under the window's buttons, and keep clear of them.
+        Assert.Equal(28, ui.View.Metrics.SafeArea.Top);
+        var search = ui.Find("Search", AccessibilityRole.TextField);
+        Assert.True(search.Bounds.Y >= 28);
+        var add = ui.Find("New Reminder", AccessibilityRole.Button);
+        Assert.True(add.Bounds.Y >= 28);
+
+        // A press in that strip, over the sidebar or the list, moves the window rather than reaching the app.
+        ui.Click(100, 12);
+        ui.Click(600, 12);
+        Assert.Equal(2, ui.View.TitleBarPresses);
+        Assert.Equal(s_today, ui.Rows());
+
+        // Just below it, the toolbar's button makes a reminder as ever.
+        ui.Click(add);
+        Assert.Equal(6, ui.Rows().Count);
+        Assert.Equal(2, ui.View.TitleBarPresses);
+    }
+
+    [Fact]
     public void It_opens_on_Today_and_the_sidebar_shows_the_other_lists()
     {
         using var ui = new TodoHarness();
