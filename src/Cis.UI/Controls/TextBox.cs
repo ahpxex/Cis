@@ -41,6 +41,8 @@ public partial class TextBox : Element
     private FontDescription? _font;
     private float _fontSize = float.NaN;
     private bool _isMultiline;
+    private TextWrapping _wrapping = TextWrapping.NoWrap;
+    private TextBoxStyle _boxStyle;
     private bool _isPassword;
     private bool _isReadOnly;
 
@@ -179,6 +181,41 @@ public partial class TextBox : Element
     }
 
     /// <summary>
+    /// Whether one line of text (not <see cref="IsMultiline"/>) shows over as many lines as the box's width needs,
+    /// the box growing to fit them, rather than scrolling across. It stays one paragraph: Enter still submits, and line
+    /// breaks still become spaces. Text of several lines always wraps.
+    /// </summary>
+    public TextWrapping Wrapping
+    {
+        get => _wrapping;
+        set
+        {
+            if (_wrapping == value) return;
+            _wrapping = value;
+            _scrollX = 0;
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>How the box draws itself around its text.</summary>
+    public TextBoxStyle Style
+    {
+        get => _boxStyle;
+        set
+        {
+            if (_boxStyle == value) return;
+            _boxStyle = value;
+            // A plain box has no padding of its own.
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>Whether lines break at the box's width.</summary>
+    private bool Wraps => _isMultiline || _wrapping == TextWrapping.Wrap;
+
+    /// <summary>
     /// Whether the text may have several lines: Enter starts a line, and lines wrap at the box's width. Otherwise line
     /// breaks typed, composed or pasted become spaces.
     /// </summary>
@@ -238,7 +275,7 @@ public partial class TextBox : Element
     /// <summary>Selects the whole text.</summary>
     public void SelectAll() => Selection = new TextRange(0, _buffer.Length);
 
-    protected override Thickness DefaultPadding => Theme.ControlPadding;
+    protected override Thickness DefaultPadding => _boxStyle == TextBoxStyle.Plain ? default : Theme.ControlPadding;
 
     protected internal override ITextInputClient? TextInputClient => _client;
 
@@ -254,8 +291,8 @@ public partial class TextBox : Element
         if (Prepare() is not { } layout) return Size.Zero;
         // As wide as offered (a box fills the space it is put in), or about twenty characters where nothing limits it.
         var width = float.IsFinite(available.Width) ? available.Width : MathF.Ceiling(_style!.Size * 10);
-        // Multi-line text wraps at that width; the drawing lays it out again at the width it gets.
-        layout.MaxWidth = _isMultiline ? width : float.PositiveInfinity;
+        // Wrapped text wraps at that width; the drawing lays it out again at the width it gets.
+        layout.MaxWidth = Wraps ? width : float.PositiveInfinity;
         return new Size(width, layout.Height);
     }
 
@@ -263,12 +300,17 @@ public partial class TextBox : Element
     {
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var radius = new CornerRadius(theme.ControlCornerRadius);
+        var plain = _boxStyle == TextBoxStyle.Plain;
+        var radius = plain ? default : new CornerRadius(theme.ControlCornerRadius);
         var enabled = IsEffectivelyEnabled;
         var focused = IsFocused;
-        context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
-        context.DrawBorder(bounds, 1, theme.Border, radius);
-        if (focused)
+        if (!plain)
+        {
+            context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
+            context.DrawBorder(bounds, 1, theme.Border, radius);
+        }
+        // A plain box shows focus by its caret alone, as text edited in place.
+        if (focused && !plain)
         {
             // Where typing goes, whatever moved the focus: just outside the box.
             var width = theme.FocusRingWidth;
@@ -350,7 +392,7 @@ public partial class TextBox : Element
             _placeholderLayout = null;
             _layoutVersion = -1;
         }
-        var style = Style();
+        var style = CurrentTextStyle();
         if (_layoutVersion != _buffer.Version || _layoutPassword != _isPassword || !ReferenceEquals(style, _style))
         {
             _style = style;
@@ -365,7 +407,7 @@ public partial class TextBox : Element
     private TextLayout? ViewLayout()
     {
         if (Prepare() is not { } layout) return null;
-        layout.MaxWidth = _isMultiline ? ContentBounds.Width : float.PositiveInfinity;
+        layout.MaxWidth = Wraps ? ContentBounds.Width : float.PositiveInfinity;
         return layout;
     }
 
@@ -379,11 +421,11 @@ public partial class TextBox : Element
             _placeholderStyle = _style;
             _placeholderLayout.SetText(_placeholder, _style);
         }
-        _placeholderLayout.MaxWidth = _isMultiline ? ContentBounds.Width : float.PositiveInfinity;
+        _placeholderLayout.MaxWidth = Wraps ? ContentBounds.Width : float.PositiveInfinity;
         return _placeholderLayout;
     }
 
-    private TextStyle Style()
+    private TextStyle CurrentTextStyle()
     {
         var theme = Theme;
         var font = _font ?? theme.Font;
@@ -393,8 +435,11 @@ public partial class TextBox : Element
         return new TextStyle(font, size, "");
     }
 
-    /// <summary>Where the text can show, in the box's coordinates: inside the border, which cuts off text scrolled past it.</summary>
-    private Rect TextClip => new Rect(0, 0, Bounds.Width, Bounds.Height).Deflate(new Thickness(1));
+    /// <summary>
+    /// Where the text can show, in the box's coordinates: inside the border, which cuts off text scrolled past it (a
+    /// plain box has none, so all of it).
+    /// </summary>
+    private Rect TextClip => new Rect(0, 0, Bounds.Width, Bounds.Height).Deflate(new Thickness(_boxStyle == TextBoxStyle.Plain ? 0 : 1));
 
     /// <summary>
     /// Where the layout's origin is in the box: at the content's top left for multi-line text; for a single line,
@@ -403,7 +448,7 @@ public partial class TextBox : Element
     private Point Origin(TextLayout layout)
     {
         var content = ContentBounds;
-        if (_isMultiline) return content.Position;
+        if (Wraps) return content.Position;
         var x = layout.Width <= content.Width && layout.Lines[0].IsRightToLeft ? content.Right - layout.Width : content.X - _scrollX;
         var scale = Window?.LayoutScale ?? 1;
         var y = MathF.Round((content.Y + (content.Height - layout.Height) / 2) * scale) / scale;
@@ -414,7 +459,7 @@ public partial class TextBox : Element
     private void KeepCaretInView(TextLayout layout)
     {
         var view = ContentBounds.Width;
-        if (_isMultiline || layout.Width <= view)
+        if (Wraps || layout.Width <= view)
         {
             _scrollX = 0;
             return;
@@ -549,4 +594,17 @@ public partial class TextBox : Element
         }
         TellGeometry(layout);
     }
+}
+
+/// <summary>How a <see cref="TextBox"/> draws itself around its text.</summary>
+public enum TextBoxStyle
+{
+    /// <summary>Filled and bordered in the theme's control colors, with a focus ring while it has focus.</summary>
+    Standard,
+
+    /// <summary>
+    /// Only the text, the placeholder, the selection and the caret, with no padding of its own: text edited in place
+    /// (a list item's title), whose surroundings show it can be typed in.
+    /// </summary>
+    Plain,
 }

@@ -20,7 +20,7 @@ public partial class TextBox
     private void TextEdited(TextInputChanges told)
     {
         _goalX = null;
-        if (_isMultiline) InvalidateMeasure();
+        if (Wraps) InvalidateMeasure();
         _revealCaret = true;
         RestartBlink();
         NotifyTextInputChanged(told);

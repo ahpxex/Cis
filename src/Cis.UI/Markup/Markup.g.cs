@@ -1708,6 +1708,8 @@ public static partial class Markup
     /// <param name="multiline">Whether Enter starts a new line and lines wrap.</param>
     /// <param name="password">Whether the text shows as dots (and input methods other than Roman ones are off).</param>
     /// <param name="readOnly">Whether the text can be selected and copied but not changed.</param>
+    /// <param name="wrapping">For one line of text, <c>Wrap</c> shows it over as many lines as the width needs (Enter still submits); several lines always wrap.</param>
+    /// <param name="style">How it draws itself: <c>Standard</c>, or <c>Plain</c> for text edited in place (no fill, border or padding).</param>
     /// <param name="font">The font; the theme's without one.</param>
     /// <param name="fontSize">The size of the text, in logical units.</param>
     /// <param name="onTextChanged">Called with the text whenever the user changes it.</param>
@@ -1757,6 +1759,8 @@ public static partial class Markup
         bool multiline = false,
         bool password = false,
         Prop<bool>? readOnly = null,
+        TextWrapping? wrapping = null,
+        Prop<TextBoxStyle>? style = null,
         FontDescription? font = null,
         Prop<float>? fontSize = null,
         Action<string>? onTextChanged = null,
@@ -1801,7 +1805,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, font, fontSize, onTextChanged, onSubmit, onCancel));
+        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, wrapping, style, font, fontSize, onTextChanged, onSubmit, onCancel));
         ApplyCommon(
             element,
             width,

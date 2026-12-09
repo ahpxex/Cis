@@ -200,6 +200,8 @@ public static partial class Markup
         bool multiline,
         bool password,
         Prop<bool>? readOnly,
+        TextWrapping? wrapping,
+        Prop<TextBoxStyle>? style,
         FontDescription? font,
         Prop<float>? fontSize,
         Action<string>? onTextChanged,
@@ -211,6 +213,8 @@ public static partial class Markup
         if (font is not null) box.Font = font;
         fontSize?.Apply(box, static (b, v) => b.FontSize = v);
         readOnly?.Apply(box, static (b, v) => b.IsReadOnly = v);
+        if (wrapping is { } wrap) box.Wrapping = wrap;
+        style?.Apply(box, static (b, v) => b.Style = v);
         // The box setting back what it reported changes nothing, so the caret and the undo history stay.
         if (text.Apply(box, static (b, v) => b.Text = v) is { } write) box.TextChanged += write;
         if (onTextChanged is not null) box.TextChanged += onTextChanged;

@@ -215,6 +215,62 @@ public class TextBoxTests
         Assert.Equal((1, 1), (submitted, canceled));
     }
 
+    /// <summary>
+    /// One line wrapped: the text shows over as many lines as the width needs and the box grows to fit, but it stays
+    /// one paragraph, so Enter submits and a pasted line break becomes a space.
+    /// </summary>
+    [Fact]
+    public void One_line_wrapped_grows_to_fit_and_still_submits_on_Enter()
+    {
+        var (ui, box) = Open(new TextBox("Call the plumber") { Wrapping = TextWrapping.Wrap, VerticalAlignment = Alignment.Start }, new Size(160, 200));
+        using var opened = ui;
+        var oneLine = box.Bounds.Height;
+        box.Selection = TextRange.Caret(box.Text.Length);
+        ui.View.SendText(" about the kitchen tap,\nwhich has been dripping since Tuesday");
+        ui.Frames();
+        Assert.Equal("Call the plumber about the kitchen tap, which has been dripping since Tuesday", box.Text);
+        Assert.True(box.Bounds.Height > oneLine * 2, $"{box.Bounds.Height} should hold several lines of {oneLine}.");
+
+        var submitted = 0;
+        box.Submitted += () => submitted++;
+        Assert.True(ui.Press(Key.Enter));
+        Assert.Equal(1, submitted);
+        Assert.DoesNotContain('\n', box.Text);
+
+        // Up goes to the line above, within the one paragraph.
+        Assert.True(ui.Press(Key.ArrowUp));
+        Assert.True(box.Selection.Start < box.Text.Length);
+
+        // Not wrapped again, it is one line that scrolls.
+        box.Wrapping = TextWrapping.NoWrap;
+        ui.Frames();
+        Assert.Equal(oneLine, box.Bounds.Height);
+    }
+
+    /// <summary>Standard and plain boxes, at rest and with focus, empty and with text, one line and wrapped.</summary>
+    [Fact]
+    public void Plain_boxes_draw_only_their_text_selection_and_caret()
+    {
+        var selected = new TextBox("Selected in a plain box") { Style = TextBoxStyle.Plain };
+        var stack = new StackPanel
+        {
+            new TextBox("Standard"),
+            new TextBox("Plain") { Style = TextBoxStyle.Plain },
+            new TextBox("") { Style = TextBoxStyle.Plain, Placeholder = "Plain placeholder" },
+            selected,
+            new TextBox("A plain box of one line, wrapped at its width") { Style = TextBoxStyle.Plain, Wrapping = TextWrapping.Wrap },
+        };
+        stack.Spacing = 10;
+        stack.Padding = 12;
+        using var ui = new UIHarness(stack, new Size(200, 210));
+        ui.Frames();
+        Assert.Equal(default, selected.Padding);
+        Assert.True(selected.Focus());
+        selected.Selection = new TextRange(0, 8);
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "text-box-styles");
+    }
+
     [Fact]
     public void Copy_cut_and_paste_go_through_the_clipboard_except_where_the_box_forbids_them()
     {
