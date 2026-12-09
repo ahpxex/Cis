@@ -14,7 +14,10 @@ public static class Sidebar
     public static void Build(TodoView view, int column)
     {
         var theme = UseTheme();
-        Grid(column: column, rows: [Auto, Auto, Auto, Fill(), Auto], rowSpacing: 12, padding: new Thickness(12, 16, 12, 10),
+        var window = UseWindow();
+        // Below the window's buttons, where the title bar is overlaid.
+        Grid(column: column, rows: [Auto, Auto, Auto, Fill(), Auto], rowSpacing: 12,
+            padding: Bind(() => new Thickness(12, MathF.Max(16, window.SafeArea.Top + 8), 12, 10)),
             background: Bind(() => Palette.Sidebar(theme.Value)), content: () =>
             {
                 SearchBox(view);

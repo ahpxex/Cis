@@ -16,7 +16,9 @@ public static class ReminderPane
     public static void Build(TodoView view, int column)
     {
         var theme = UseTheme();
-        Grid(column: column, rows: [Auto, Auto, Fill()], padding: new Thickness(28, 10, 20, 0),
+        var window = UseWindow();
+        // The toolbar sits below the strip an overlaid title bar keeps for moving the window, which takes no clicks.
+        Grid(column: column, rows: [Auto, Auto, Fill()], padding: Bind(() => new Thickness(28, MathF.Max(10, window.SafeArea.Top), 20, 0)),
             background: Bind(() => Palette.Pane(theme.Value)), content: () =>
             {
                 Toolbar(view);

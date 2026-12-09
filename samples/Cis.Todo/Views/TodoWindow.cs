@@ -13,11 +13,15 @@ public static class TodoWindow
 {
     public static readonly Size DefaultSize = new(900, 640);
 
+    /// <summary>
+    /// Opens the window. Its title bar is overlaid, as in Apple's apps: the sidebar's color runs up behind the window's
+    /// buttons, and both columns keep what they show clear of the strip the buttons sit in.
+    /// </summary>
     public static Window Create(TodoView view, Prop<Theme>? theme = null, Size? size = null, Action? onClosed = null) =>
-        Window("Reminders", size: size ?? DefaultSize, theme: theme, onClosed: onClosed, content: () => Content(view));
+        Window("Reminders", size: size ?? DefaultSize, theme: theme, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
+            onClosed: onClosed, content: () => Content(view));
 
-    /// <summary>The window's content, on its own so tests can build it into a window of theirs.</summary>
-    public static void Content(TodoView view)
+    private static void Content(TodoView view)
     {
         Grid(columns: [GridLength.Pixels(Sidebar.Width), Fill()], onKeyDown: e => OnKey(view, e), content: () =>
         {
