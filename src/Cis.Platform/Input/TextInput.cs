@@ -283,6 +283,14 @@ public enum KeyBindingStyle : byte
     Apple,
 }
 
+/// <summary>What follows from a <see cref="KeyBindingStyle"/>.</summary>
+public static class KeyBindingStyleExtensions
+{
+    /// <summary>The modifier app shortcuts are made with: Command on Apple platforms, Control elsewhere.</summary>
+    public static KeyModifiers ShortcutModifier(this KeyBindingStyle style) =>
+        style == KeyBindingStyle.Apple ? KeyModifiers.Meta : KeyModifiers.Control;
+}
+
 /// <summary>
 /// The default bindings of keys to editing commands, for platforms whose own text input doesn't bind keys (macOS
 /// does: its backend uses the system's bindings, which the user can change).

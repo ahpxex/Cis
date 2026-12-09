@@ -576,6 +576,54 @@ public class MarkupTests
         Assert.Equal("a", typed.Value);
     }
 
+    /// <summary>
+    /// A window-wide handler takes shortcuts by the platform's modifier, and leaves keys to a text box that has focus.
+    /// </summary>
+    [Theory]
+    [InlineData(KeyBindingStyle.Pc, KeyModifiers.Control, KeyModifiers.Meta)]
+    [InlineData(KeyBindingStyle.Apple, KeyModifiers.Meta, KeyModifiers.Control)]
+    public void Key_handlers_know_the_platforms_shortcut_modifier_and_whether_text_input_is_active(
+        KeyBindingStyle keyBindings, KeyModifiers shortcut, KeyModifiers other)
+    {
+        var made = 0;
+        var redone = 0;
+        var seen = new List<(Key Key, bool TextInput)>();
+        var typed = new Signal<string>("");
+        using var ui = new UIHarness(Window("Test", size: new Size(300, 200), content: () => StackPanel(
+            onKeyDown: e =>
+            {
+                seen.Add((e.Key, e.IsTextInputActive));
+                if (e.IsShortcut(Key.N)) made++;
+                else if (e.IsShortcut(Key.Z, KeyModifiers.Shift)) redone++;
+                else return;
+                e.Handled = true;
+            },
+            content: () =>
+            {
+                Button("Go", height: 30);
+                TextBox(typed, height: 30);
+            })), new Platform.Headless.HeadlessOptions { KeyBindings = keyBindings });
+        ui.Frames();
+        Assert.Equal(keyBindings, ui.Window.KeyBindings);
+
+        Assert.True(ui.Press(Key.N, shortcut));
+        Assert.False(ui.Press(Key.N, other));
+        Assert.False(ui.Press(Key.N, shortcut | KeyModifiers.Shift));
+        Assert.True(ui.Press(Key.Z, shortcut | KeyModifiers.Shift));
+        Assert.Equal((1, 1), (made, redone));
+        Assert.All(seen, key => Assert.False(key.TextInput));
+
+        // On a button the keys are the window's still; in the text box, the box takes text.
+        ui.Click(10, 15);
+        _ = ui.Press(Key.ArrowDown);
+        Assert.False(seen[^1].TextInput);
+        ui.Click(10, 45);
+        _ = ui.Press(Key.ArrowDown);
+        Assert.True(seen[^1].TextInput);
+        Assert.True(ui.Press(Key.N, shortcut));
+        Assert.Equal(2, made);
+    }
+
     [Fact]
     public void A_buttons_style_can_follow_state()
     {

@@ -81,6 +81,12 @@ public partial class Window : IViewHandler
     /// <summary>The title of the window, given to the platform when it opens.</summary>
     public string Title { get; set; } = "";
 
+    /// <summary>
+    /// Whose key conventions the window's platform follows, known once it opens: which modifier makes shortcuts
+    /// (see <see cref="KeyEventArgs.IsShortcut"/>).
+    /// </summary>
+    public KeyBindingStyle KeyBindings { get; private set; }
+
     /// <summary>The size of the window's content in logical units, asked of the platform when it opens.</summary>
     public Size InitialSize { get; set; } = new(800, 600);
 
@@ -274,6 +280,7 @@ public partial class Window : IViewHandler
         if (_view is not null) throw new InvalidOperationException("The window is already open.");
         _fonts = fonts;
         Clipboard = platform.Clipboard;
+        KeyBindings = platform.KeyBindings;
         _fullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;

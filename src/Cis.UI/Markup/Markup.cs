@@ -18,6 +18,14 @@ namespace Cis.UI;
 /// Every element function takes the same common parameters after its own (size, margin and padding, alignment, look,
 /// state, accessibility, and where the element goes in its parent panel); one left out leaves the element's default.
 /// </para>
+/// <para>
+/// A function has the name of the element type it makes, and C# reads a name in some patterns as a value before a
+/// type: with this class imported, <c>e is not TextBox</c>, <c>e is TextBox or Label</c>, a switch arm
+/// <c>TextBox =&gt; ...</c> and <c>case TextBox:</c> find the function and don't compile, where <c>e is TextBox</c>,
+/// <c>e is TextBox box</c>, <c>as</c>, casts and <c>typeof</c> find the type. Write the type's full name in the
+/// former (<c>e is not Cis.UI.TextBox</c>). An app rarely needs to: what a handler asks of the element a key goes to
+/// has its own answer, such as <see cref="KeyEventArgs.IsTextInputActive"/>.
+/// </para>
 /// </remarks>
 public static partial class Markup
 {

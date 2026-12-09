@@ -78,6 +78,24 @@ public sealed class KeyEventArgs : RoutedEventArgs
     public bool IsRepeat => Event.IsRepeat;
 
     public TimeSpan Timestamp => Event.Timestamp;
+
+    /// <summary>Whose key conventions the platform follows (<see cref="Window.KeyBindings"/>).</summary>
+    public KeyBindingStyle KeyBindings { get; internal set; }
+
+    /// <summary>
+    /// Whether the key goes to an element taking typed text (a text box, or a control of the app's own with a text
+    /// input client), which edits or moves its caret with the keys left to it: a handler for the whole window lets
+    /// arrows, Space and the like through then.
+    /// </summary>
+    public bool IsTextInputActive { get; internal set; }
+
+    /// <summary>
+    /// Whether this is <paramref name="key"/> going down with the platform's shortcut modifier (Command on Apple
+    /// platforms, Control elsewhere) and <paramref name="with"/>, and no other modifiers: <c>e.IsShortcut(Key.N)</c>
+    /// is Command+N on a Mac and Control+N elsewhere, <c>e.IsShortcut(Key.Z, KeyModifiers.Shift)</c> redo.
+    /// </summary>
+    public bool IsShortcut(Key key, KeyModifiers with = KeyModifiers.None) =>
+        Kind == KeyEventKind.Down && Key == key && Modifiers == (KeyBindings.ShortcutModifier() | with);
 }
 
 /// <summary>A scroll routed to the element under the pointer and up.</summary>

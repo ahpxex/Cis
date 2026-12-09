@@ -94,6 +94,8 @@ public sealed class MacPlatform : IPlatform
 
     public bool SupportsMultipleViews => true;
 
+    public KeyBindingStyle KeyBindings => KeyBindingStyle.Apple;
+
     public IClipboard Clipboard => _clipboard ??= MacClipboard.General();
 
     public ISystemFonts Fonts { get; } = new MacSystemFonts();

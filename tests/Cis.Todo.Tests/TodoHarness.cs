@@ -39,7 +39,8 @@ internal sealed class TodoHarness : IDisposable
     /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility); off for tests
     /// that measure allocations, as checking allocates and reading the accessibility tree makes its nodes.</param>
     public TodoHarness(TodoStore? store = null, Size? size = null, Func<TimeSpan, Action, IDisposable>? schedule = null,
-        TodoStorage? storage = null, bool checkFrames = true, ColorScheme colorScheme = ColorScheme.Light)
+        TodoStorage? storage = null, bool checkFrames = true, ColorScheme colorScheme = ColorScheme.Light,
+        KeyBindingStyle keyBindings = KeyBindingStyle.Pc)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
@@ -47,6 +48,7 @@ internal sealed class TodoHarness : IDisposable
             InterfaceFont = s_sans,
             FallbackFonts = [s_arabic, s_cjk],
             ColorScheme = colorScheme,
+            KeyBindings = keyBindings,
             CheckDamage = checkFrames,
             CheckSceneLifetime = checkFrames,
             CheckAccessibility = checkFrames,
@@ -61,6 +63,9 @@ internal sealed class TodoHarness : IDisposable
     }
 
     public HeadlessPlatform Platform { get; }
+
+    /// <summary>The modifier of app shortcuts on the platform under test: Control, or Command with Apple's bindings.</summary>
+    public KeyModifiers Shortcut => Platform.KeyBindings.ShortcutModifier();
 
     public TodoApp App { get; }
 

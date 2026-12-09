@@ -73,12 +73,18 @@ public class TodoAppTests
         Assert.Equal(s_today[..^1], ui.Rows());
     }
 
-    [Fact]
-    public void The_shortcut_makes_a_reminder_and_Enter_the_next_until_one_is_left_blank()
+    [Theory]
+    [InlineData(KeyBindingStyle.Pc)]
+    [InlineData(KeyBindingStyle.Apple)]
+    public void The_shortcut_makes_a_reminder_and_Enter_the_next_until_one_is_left_blank(KeyBindingStyle keyBindings)
     {
-        using var ui = new TodoHarness();
+        using var ui = new TodoHarness(keyBindings: keyBindings);
         ui.Click("Groceries", AccessibilityRole.Button);
-        ui.Press(Key.N, TodoWindow.Shortcut);
+        // The platform's shortcut modifier, Command with Apple's conventions and Control with the PC's; not the other.
+        var other = keyBindings == KeyBindingStyle.Apple ? KeyModifiers.Control : KeyModifiers.Meta;
+        Assert.False(ui.Press(Key.N, other));
+        Assert.Equal(s_groceries, ui.Rows());
+        ui.Press(Key.N, ui.Shortcut);
         Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
         Assert.Equal(("Title", ""), (ui.Focused().Label, ui.Focused().Value));
 
@@ -118,7 +124,7 @@ public class TodoAppTests
     {
         using var ui = new TodoHarness();
         ui.Click("Groceries", AccessibilityRole.Button);
-        ui.Press(Key.N, TodoWindow.Shortcut);
+        ui.Press(Key.N, ui.Shortcut);
         // Another app comes forward and goes again: the reminder is still being written.
         ui.View.SetFocus(false);
         ui.Frames();
@@ -150,13 +156,13 @@ public class TodoAppTests
     {
         using var ui = new TodoHarness();
         ui.Click("Groceries", AccessibilityRole.Button);
-        ui.Press(Key.F, TodoWindow.Shortcut);
+        ui.Press(Key.F, ui.Shortcut);
         ui.Type("passport");
         ui.Click(ui.TitleField("Renew passport"));
         ui.Click(ui.Find("Search"));
         ui.Retype("");
         Assert.Equal(s_groceries, ui.Rows());
-        ui.Press(Key.N, TodoWindow.Shortcut);
+        ui.Press(Key.N, ui.Shortcut);
         Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
         Assert.Equal("Groceries", ui.Store.Reminders.Value[^1].List.Name.Value);
     }
@@ -235,7 +241,7 @@ public class TodoAppTests
     public void Search_finds_across_lists_and_Escape_ends_it()
     {
         using var ui = new TodoHarness();
-        ui.Press(Key.F, TodoWindow.Shortcut);
+        ui.Press(Key.F, ui.Shortcut);
         Assert.Equal("Search", ui.Focused().Label);
         ui.Type("milk");
         Assert.Equal(["Oat milk"], ui.Rows());
@@ -309,7 +315,7 @@ public class TodoAppTests
             using (var ui = new TodoHarness(schedule: clock.Schedule, storage: storage))
             {
                 ui.Click("Groceries", AccessibilityRole.Button);
-                ui.Press(Key.N, TodoWindow.Shortcut);
+                ui.Press(Key.N, ui.Shortcut);
                 ui.Type("Butter");
                 Assert.False(storage.Exists);
                 clock.RunDue();

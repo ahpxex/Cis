@@ -382,6 +382,8 @@ public partial class Window
             var args = _dispatchDepth == 0 ? _keyArgs : new KeyEventArgs();
             args.Event = e;
             args.Source = target;
+            args.KeyBindings = KeyBindings;
+            args.IsTextInputActive = _textInputClient is not null;
             args.Handled = false;
             _dispatchDepth++;
             try

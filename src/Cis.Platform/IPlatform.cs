@@ -75,6 +75,12 @@ public interface IPlatform
 
     /// <summary>The fonts installed on the system; usable from any thread.</summary>
     ISystemFonts Fonts { get; }
+
+    /// <summary>
+    /// Whose conventions keys follow here: the modifier that makes app shortcuts
+    /// (<see cref="KeyBindingStyleExtensions.ShortcutModifier"/>), and how keys edit text.
+    /// </summary>
+    KeyBindingStyle KeyBindings { get; }
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

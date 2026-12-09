@@ -69,7 +69,8 @@ public sealed record HeadlessOptions
     public IReadOnlyList<SystemFont> FallbackFonts { get; init; } = [];
 
     /// <summary>
-    /// The key bindings that turn keys the handler leaves into editing commands while text input is active (see
+    /// Whose key conventions the platform follows (<see cref="IPlatform.KeyBindings"/>): the modifier of app shortcuts,
+    /// and the bindings that turn keys the handler leaves into editing commands while text input is active (see
     /// <see cref="HeadlessView.SendKey"/>).
     /// </summary>
     public KeyBindingStyle KeyBindings { get; init; } = KeyBindingStyle.Pc;
@@ -109,6 +110,8 @@ public sealed class HeadlessPlatform : IPlatform
     public HeadlessOptions Options { get; }
 
     public bool SupportsMultipleViews => Options.SupportsMultipleViews;
+
+    public KeyBindingStyle KeyBindings => Options.KeyBindings;
 
     /// <summary>An in-memory clipboard shared by the platform's views.</summary>
     public HeadlessClipboard Clipboard { get; } = new();

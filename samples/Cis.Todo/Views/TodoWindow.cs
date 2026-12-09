@@ -30,22 +30,19 @@ public static class TodoWindow
         });
     }
 
-    /// <summary>The modifier app shortcuts use here: Command on Apple platforms, Control elsewhere.</summary>
-    public static KeyModifiers Shortcut => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-
     private static void OnKey(TodoView view, KeyEventArgs e)
     {
         if (e.Kind != KeyEventKind.Down) return;
-        if (e.Modifiers == Shortcut && e.Key == Key.N)
+        if (e.IsShortcut(Key.N))
         {
             view.Add(view.Selected.Peek());
         }
-        else if (e.Modifiers == Shortcut && e.Key == Key.F && view.SearchBox is { } search)
+        else if (e.IsShortcut(Key.F) && view.SearchBox is { } search)
         {
             search.Focus();
             search.SelectAll();
         }
-        else if (e.Modifiers == KeyModifiers.None && e.Source is not Cis.UI.TextBox && e.Key is Key.ArrowUp or Key.ArrowDown)
+        else if (e.Modifiers == KeyModifiers.None && !e.IsTextInputActive && e.Key is Key.ArrowUp or Key.ArrowDown)
         {
             view.MoveSelection(e.Key == Key.ArrowUp ? -1 : 1);
         }
