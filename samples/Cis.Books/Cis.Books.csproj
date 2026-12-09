@@ -13,4 +13,8 @@
     <ProjectReference Include="../../src/Cis.Desktop/Cis.Desktop.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Books.Tests" />
+  </ItemGroup>
+
 </Project>
