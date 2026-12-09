@@ -203,6 +203,9 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.List => "NSAccessibilityListRole",
         AccessibilityRole.ListItem => "NSAccessibilityRowRole",
         AccessibilityRole.CheckBox => "NSAccessibilityCheckBoxRole",
+        AccessibilityRole.Slider => "NSAccessibilitySliderRole",
+        AccessibilityRole.ProgressIndicator => "NSAccessibilityProgressIndicatorRole",
+        AccessibilityRole.BusyIndicator => "NSAccessibilityBusyIndicatorRole",
         _ => "NSAccessibilityGroupRole",
     };
 
@@ -237,13 +240,44 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
 
     /// <summary>
     /// What AppKit reads as the node's value (<c>accessibilityValue</c>) when it is text: its value, or static text's
-    /// words. A check box's value is a number instead (<see cref="CheckedOf"/>).
+    /// words. A check box's and a busy indicator's value is a boolean instead (<see cref="BooleanOf"/>), and a slider's
+    /// and a progress indicator's a number (<see cref="NumberOf"/>), whose text is its description.
     /// </summary>
-    public static string? ValueOf(IAccessibilityNode node) => node.Role == AccessibilityRole.Text ? node.Label : node.Value;
+    public static string? ValueOf(IAccessibilityNode node) => node.Role switch
+    {
+        AccessibilityRole.Text => node.Label,
+        AccessibilityRole.CheckBox or AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.BusyIndicator => null,
+        _ => node.Value,
+    };
 
-    /// <summary>A check box's value as AppKit reads it, an <c>NSNumber</c>: 1 ticked, 0 not; null for other nodes.</summary>
-    public static bool? CheckedOf(IAccessibilityNode node) =>
-        node.Role == AccessibilityRole.CheckBox ? (node.States & AccessibilityStates.Checked) != 0 : null;
+    /// <summary>
+    /// A slider's or progress indicator's value as AppKit reads it, an <c>NSNumber</c> of its number
+    /// (<see cref="IAccessibilityNode.Range"/>), as its own controls answer; null for other nodes.
+    /// </summary>
+    public static double? NumberOf(IAccessibilityNode node) =>
+        node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator ? node.Range?.Value : null;
+
+    /// <summary>
+    /// What AppKit reads as the description of a numeric value (<c>accessibilityValueDescription</c>): a slider's or
+    /// progress indicator's number as read out ("16 pt", "40%"); null for other nodes, whose value is its own words.
+    /// </summary>
+    public static string? ValueDescriptionOf(IAccessibilityNode node) =>
+        node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator ? node.Value : null;
+
+    /// <summary>The bounds of a slider's or progress indicator's number, for <c>accessibilityMinValue</c> and <c>accessibilityMaxValue</c>; null otherwise.</summary>
+    public static AccessibilityRange? RangeOf(IAccessibilityNode node) =>
+        node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator ? node.Range : null;
+
+    /// <summary>
+    /// The value AppKit reads as a boolean <c>NSNumber</c>, as its own controls answer: a check box's 1 ticked, 0 not;
+    /// a busy indicator's 1 (it is busy); null for other nodes.
+    /// </summary>
+    public static bool? BooleanOf(IAccessibilityNode node) => node.Role switch
+    {
+        AccessibilityRole.CheckBox => (node.States & AccessibilityStates.Checked) != 0,
+        AccessibilityRole.BusyIndicator => true,
+        _ => null,
+    };
 
     /// <summary>
     /// The action names an element lists (<c>accessibilityActionNames</c>) and performs (<c>accessibilityPerformAction:</c>)
@@ -257,12 +291,15 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         ("AXScrollToVisible", AccessibilityActions.ScrollIntoView),
         ("AXScrollDownByPage", AccessibilityActions.ScrollForward),
         ("AXScrollUpByPage", AccessibilityActions.ScrollBackward),
+        ("AXIncrement", AccessibilityActions.Increment),
+        ("AXDecrement", AccessibilityActions.Decrement),
     ];
 
     /// <summary>
     /// Whether AppKit may ask <paramref name="node"/> for what <paramref name="selector"/> reads or does
     /// (<c>isAccessibilitySelectorAllowed:</c>): text methods only for editable text, list methods only for lists and
-    /// their items, pressing only where the node presses. Null for methods not named here: those are AppKit's to decide.
+    /// their items, numbers and their bounds only for sliders and progress, pressing and stepping only where the node
+    /// does them. Null for methods not named here: those are AppKit's to decide.
     /// </summary>
     public static bool? Allows(IAccessibilityNode node, string selector)
     {
@@ -271,7 +308,11 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         return selector switch
         {
             "accessibilityPerformPress" => (node.Actions & AccessibilityActions.Press) != 0,
-            "accessibilityValue" => ValueOf(node) is not null || CheckedOf(node) is not null,
+            "accessibilityPerformIncrement" => (node.Actions & AccessibilityActions.Increment) != 0,
+            "accessibilityPerformDecrement" => (node.Actions & AccessibilityActions.Decrement) != 0,
+            "accessibilityValue" => ValueOf(node) is not null || BooleanOf(node) is not null || NumberOf(node) is not null,
+            "accessibilityValueDescription" => ValueDescriptionOf(node) is not null,
+            "accessibilityMinValue" or "accessibilityMaxValue" => RangeOf(node) is not null,
             "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" => role == AccessibilityRole.List,
             "accessibilityIndex" => role == AccessibilityRole.ListItem,
             "accessibilityNumberOfCharacters" or "accessibilitySelectedText" or "accessibilitySelectedTextRange" or

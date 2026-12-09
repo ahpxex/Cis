@@ -25,6 +25,7 @@ public class AccessibilityBridgeTests
         public List<Node> Children { get; } = [];
         public int ItemIndex { get; set; } = -1;
         public int ItemCount { get; set; } = -1;
+        public AccessibilityRange? Range { get; set; }
         public IAccessibilityText? Text { get; set; }
         public List<AccessibilityActions> Performed { get; } = [];
 
@@ -273,14 +274,26 @@ public class AccessibilityBridgeTests
         // A check box always has a value, ticked or not.
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.CheckBox), "accessibilityValue"));
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.CheckBox) { States = AccessibilityStates.Checked }, "accessibilityValue"));
+        // Numbers, their bounds and description only for sliders and progress; stepping only where the node steps.
+        var slider = new Node(AccessibilityRole.Slider) { Value = "3", Range = new AccessibilityRange(3, 0, 10), Actions = AccessibilityActions.Increment };
+        Assert.True(AccessibilityBridge.Allows(slider, "accessibilityValue"));
+        Assert.True(AccessibilityBridge.Allows(slider, "accessibilityMinValue"));
+        Assert.True(AccessibilityBridge.Allows(slider, "accessibilityValueDescription"));
+        Assert.True(AccessibilityBridge.Allows(slider, "accessibilityPerformIncrement"));
+        Assert.False(AccessibilityBridge.Allows(slider, "accessibilityPerformDecrement"));
+        Assert.False(AccessibilityBridge.Allows(field, "accessibilityMaxValue"));
+        Assert.False(AccessibilityBridge.Allows(field, "accessibilityValueDescription"));
+        Assert.False(AccessibilityBridge.Allows(button, "accessibilityPerformIncrement"));
+        Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.BusyIndicator), "accessibilityValue"));
+        Assert.False(AccessibilityBridge.Allows(new Node(AccessibilityRole.BusyIndicator), "accessibilityMinValue"));
     }
 
     [Fact]
     public void A_check_box_reads_whether_it_is_ticked_as_its_value()
     {
-        Assert.False(AccessibilityBridge.CheckedOf(new Node(AccessibilityRole.CheckBox)));
-        Assert.True(AccessibilityBridge.CheckedOf(new Node(AccessibilityRole.CheckBox) { States = AccessibilityStates.Checked | AccessibilityStates.Focused }));
-        Assert.Null(AccessibilityBridge.CheckedOf(new Node { States = AccessibilityStates.Checked }));
+        Assert.False(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.CheckBox)));
+        Assert.True(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.CheckBox) { States = AccessibilityStates.Checked | AccessibilityStates.Focused }));
+        Assert.Null(AccessibilityBridge.BooleanOf(new Node { States = AccessibilityStates.Checked }));
         // Its label is its own, not its value.
         var box = new Node(AccessibilityRole.CheckBox) { Label = "Done" };
         Assert.Equal("Done", AccessibilityBridge.LabelOf(box));
@@ -316,6 +329,105 @@ public class AccessibilityBridgeTests
         {
             bridge.Clear();
         }
+    }
+
+    /// <summary>
+    /// Real elements of a slider, a progress indicator and a busy indicator answer as AppKit's own controls do: the
+    /// number as an <c>NSNumber</c> within its bounds, read out by its description, stepped by the slider's actions
+    /// (by method and by name); a busy indicator's value is a boolean, and it has no bounds. Every method the element
+    /// has is allowed or not by the node, and once a node dies its element answers nothing.
+    /// </summary>
+    [Fact]
+    public void Slider_and_progress_elements_answer_their_number_bounds_and_steps()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var slider = new Node(AccessibilityRole.Slider)
+        {
+            Label = "Text size",
+            Value = "16 pt",
+            Range = new AccessibilityRange(16, 10, 30),
+            Actions = AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus,
+        };
+        var progress = new Node(AccessibilityRole.ProgressIndicator) { Label = "Download", Value = "40%", Range = new AccessibilityRange(0.4, 0, 1) };
+        var busy = new Node(AccessibilityRole.BusyIndicator) { Label = "Download" };
+        tree.Top.AddRange([slider, progress, busy]);
+        try
+        {
+            var elements = Items(bridge.ChildrenOf(null));
+            Assert.Equal(3, elements.Count);
+            var (sliderElement, progressElement, busyElement) = (elements[0], elements[1], elements[2]);
+            Assert.Equal("AXSlider", Read(Msg.Send(sliderElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXProgressIndicator", Read(Msg.Send(progressElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXBusyIndicator", Read(Msg.Send(busyElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("Text size", Read(Msg.Send(sliderElement, Sel.Get("accessibilityLabel"))));
+
+            Assert.Equal(16, Number(sliderElement, "accessibilityValue"));
+            Assert.Equal(10, Number(sliderElement, "accessibilityMinValue"));
+            Assert.Equal(30, Number(sliderElement, "accessibilityMaxValue"));
+            Assert.Equal("16 pt", Read(Msg.Send(sliderElement, Sel.Get("accessibilityValueDescription"))));
+            Assert.Equal(0.4, Number(progressElement, "accessibilityValue"));
+            Assert.Equal(0, Number(progressElement, "accessibilityMinValue"));
+            Assert.Equal(1, Number(progressElement, "accessibilityMaxValue"));
+            Assert.Equal("40%", Read(Msg.Send(progressElement, Sel.Get("accessibilityValueDescription"))));
+            // Busy: a boolean value, as an indeterminate NSProgressIndicator that runs answers, and no bounds.
+            var busyValue = Msg.Send(busyElement, Sel.Get("accessibilityValue"));
+            Assert.True(Msg.SendBool(busyValue, Sel.Get("boolValue")));
+            Assert.Equal(0, Msg.Send(busyElement, Sel.Get("accessibilityMinValue")));
+            Assert.Null(Read(Msg.Send(busyElement, Sel.Get("accessibilityValueDescription"))));
+            // The number is read again each time.
+            progress.Range = new AccessibilityRange(0.5, 0, 1);
+            Assert.Equal(0.5, Number(progressElement, "accessibilityValue"));
+
+            // Stepping, by method and by name; a progress indicator doesn't step.
+            Assert.True(Msg.SendBool(sliderElement, Sel.Get("accessibilityPerformIncrement")));
+            Assert.True(Msg.SendBool(sliderElement, Sel.Get("accessibilityPerformDecrement")));
+            Msg.SendVoid(sliderElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXIncrement"));
+            Msg.SendVoid(sliderElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXDecrement"));
+            Assert.Equal([AccessibilityActions.Increment, AccessibilityActions.Decrement, AccessibilityActions.Increment, AccessibilityActions.Decrement], slider.Performed);
+            Assert.False(Msg.SendBool(progressElement, Sel.Get("accessibilityPerformIncrement")));
+            Assert.Empty(progress.Performed);
+            Assert.Equal(["AXIncrement", "AXDecrement"], Items(Msg.Send(sliderElement, Sel.Get("accessibilityActionNames"))).Select(Read));
+            Assert.Empty(Items(Msg.Send(progressElement, Sel.Get("accessibilityActionNames"))));
+
+            // A value change is told as one.
+            bridge.Notify(slider, AccessibilityChanges.Value);
+            bridge.Notify(progress, AccessibilityChanges.Value);
+            Assert.Equal([(sliderElement, AccessibilityNotification.ValueChanged), (progressElement, AccessibilityNotification.ValueChanged)], host.Posted);
+
+            var methods = ObjCRuntime.GetMethodNames(AccessibilityElements.Class.Handle);
+            Assert.Contains("accessibilityMinValue", methods);
+            foreach (var (element, node) in new (nint, IAccessibilityNode)[] { (sliderElement, slider), (progressElement, progress), (busyElement, busy) })
+            {
+                foreach (var method in methods)
+                {
+                    Assert.True(Allowed(element, method) == (AccessibilityBridge.Allows(node, method) ?? true), $"{node.Role} {method}");
+                }
+            }
+
+            slider.IsAlive = false;
+            Assert.Equal(0, Msg.Send(sliderElement, Sel.Get("accessibilityValue")));
+            Assert.Equal(0, Msg.Send(sliderElement, Sel.Get("accessibilityMinValue")));
+            Assert.Equal(0, Msg.Send(sliderElement, Sel.Get("accessibilityMaxValue")));
+            Assert.Equal(0, Msg.Send(sliderElement, Sel.Get("accessibilityValueDescription")));
+            Assert.False(Msg.SendBool(sliderElement, Sel.Get("accessibilityPerformIncrement")));
+            Assert.False(Msg.SendBool(sliderElement, Sel.Get("accessibilityPerformDecrement")));
+            Assert.Equal(4, slider.Performed.Count);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    private static double Number(nint element, string selector)
+    {
+        var number = Msg.Send(element, Sel.Get(selector));
+        Assert.True(Msg.SendBool(number, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSNumber")), selector);
+        return Msg.SendDouble(number, Sel.Get("doubleValue"));
     }
 
     [Fact]

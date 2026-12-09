@@ -35,6 +35,9 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilitySubrole", (nint)(delegate* unmanaged<nint, nint, nint>)&Subrole, Object)
             .AddMethod("accessibilityLabel", (nint)(delegate* unmanaged<nint, nint, nint>)&Label, Object)
             .AddMethod("accessibilityValue", (nint)(delegate* unmanaged<nint, nint, nint>)&Value, Object)
+            .AddMethod("accessibilityValueDescription", (nint)(delegate* unmanaged<nint, nint, nint>)&ValueDescription, Object)
+            .AddMethod("accessibilityMinValue", (nint)(delegate* unmanaged<nint, nint, nint>)&MinValue, Object)
+            .AddMethod("accessibilityMaxValue", (nint)(delegate* unmanaged<nint, nint, nint>)&MaxValue, Object)
             .AddMethod("accessibilityFrame", (nint)(delegate* unmanaged<nint, nint, CGRect>)&Frame, TypeEncodings.CGRect + "@:")
             .AddMethod("accessibilityParent", (nint)(delegate* unmanaged<nint, nint, nint>)&Parent, Object)
             .AddMethod("accessibilityChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
@@ -45,6 +48,8 @@ internal static unsafe class AccessibilityElements
             .AddMethod("isAccessibilityFocused", (nint)(delegate* unmanaged<nint, nint, byte>)&IsFocused, Bool)
             .AddMethod("setAccessibilityFocused:", (nint)(delegate* unmanaged<nint, nint, byte, void>)&SetFocused, "v@:c")
             .AddMethod("accessibilityPerformPress", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformPress, Bool)
+            .AddMethod("accessibilityPerformIncrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformIncrement, Bool)
+            .AddMethod("accessibilityPerformDecrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformDecrement, Bool)
             .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&HitTest, "@@:" + TypeEncodings.CGPoint)
             .AddMethod("accessibilityRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
             .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
@@ -86,6 +91,8 @@ internal static unsafe class AccessibilityElements
     private static byte ToBool(bool value) => value ? (byte)1 : (byte)0;
 
     private static nint String(string? value) => value is null ? 0 : NSString.Create(value);
+
+    private static nint Number(double value) => Msg.Send(ObjCRuntime.GetClass("NSNumber"), Sel.Get("numberWithDouble:"), value);
 
     private static nint Constant(string name) => Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, name);
 
@@ -137,8 +144,51 @@ internal static unsafe class AccessibilityElements
         try
         {
             if (!Resolve(self, out var node, out _)) return 0;
-            if (AccessibilityBridge.CheckedOf(node) is { } ticked) return Msg.Send(ObjCRuntime.GetClass("NSNumber"), Sel.Get("numberWithBool:"), ticked);
+            if (AccessibilityBridge.BooleanOf(node) is { } flag) return Msg.Send(ObjCRuntime.GetClass("NSNumber"), Sel.Get("numberWithBool:"), flag);
+            if (AccessibilityBridge.NumberOf(node) is { } number) return Number(number);
             return String(AccessibilityBridge.ValueOf(node));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint ValueDescription(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? String(AccessibilityBridge.ValueDescriptionOf(node)) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint MinValue(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) && AccessibilityBridge.RangeOf(node) is { } range ? Number(range.Minimum) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint MaxValue(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) && AccessibilityBridge.RangeOf(node) is { } range ? Number(range.Maximum) : 0;
         }
         catch (Exception ex)
         {
@@ -264,6 +314,34 @@ internal static unsafe class AccessibilityElements
         try
         {
             return ToBool(Resolve(self, out var node, out _) && node.Perform(AccessibilityActions.Press));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte PerformIncrement(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && node.Perform(AccessibilityActions.Increment));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte PerformDecrement(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && node.Perform(AccessibilityActions.Decrement));
         }
         catch (Exception ex)
         {

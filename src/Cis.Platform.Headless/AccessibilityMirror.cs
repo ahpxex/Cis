@@ -25,6 +25,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         public IAccessibilityNode? Parent;
         public int ItemIndex;
         public int ItemCount;
+        public AccessibilityRange? Range;
         public int TextLength = -1;
         public TextRange Selection;
         public List<IAccessibilityNode> Children = [];
@@ -114,6 +115,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             if ((changes & AccessibilityChanges.Value) != 0)
             {
                 known.Value = node.Value;
+                known.Range = node.Range;
                 known.TextLength = node.Text?.Length ?? -1;
             }
             if ((changes & AccessibilityChanges.States) != 0)
@@ -168,6 +170,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             Parent = node.Parent,
             ItemIndex = node.ItemIndex,
             ItemCount = node.ItemCount,
+            Range = node.Range,
             TextLength = text?.Length ?? -1,
             Selection = text?.Selection ?? default,
             Children = Children(node),
@@ -202,6 +205,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             Compare(node, "bounds", snapshot.Bounds, fresh.Bounds);
             Compare(node, "item index", snapshot.ItemIndex, fresh.ItemIndex);
             Compare(node, "item count", snapshot.ItemCount, fresh.ItemCount);
+            Compare(node, "range", snapshot.Range, fresh.Range);
             Compare(node, "text length", snapshot.TextLength, fresh.TextLength);
             Compare(node, "selection", snapshot.Selection, fresh.Selection);
             CompareChildren(node, snapshot.Children, fresh.Children);

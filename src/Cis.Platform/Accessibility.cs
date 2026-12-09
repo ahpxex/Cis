@@ -44,7 +44,33 @@ public enum AccessibilityRole : byte
     /// there, it is the only part read.
     /// </summary>
     Dialog,
+
+    /// <summary>
+    /// A number the user sets within bounds (<see cref="IAccessibilityNode.Range"/>), stepped up and down with
+    /// <see cref="AccessibilityActions.Increment"/> and <see cref="AccessibilityActions.Decrement"/>. A leaf: its
+    /// <see cref="IAccessibilityNode.Value"/> is the number as read out ("16 pt"), what it contains is its label.
+    /// </summary>
+    Slider,
+
+    /// <summary>
+    /// How far along a piece of work is: <see cref="IAccessibilityNode.Range"/> holds the fraction done, from 0 to 1, and
+    /// <see cref="IAccessibilityNode.Value"/> reads it out ("40%"). A leaf.
+    /// </summary>
+    ProgressIndicator,
+
+    /// <summary>
+    /// Work going on for a time nobody knows yet: a progress indicator without a fraction. A leaf. An indicator that
+    /// comes to know how far along it is (or stops knowing) changes role, so the node standing for it ends and a new
+    /// one takes its place.
+    /// </summary>
+    BusyIndicator,
 }
+
+/// <summary>
+/// The number of a <see cref="AccessibilityRole.Slider"/> or <see cref="AccessibilityRole.ProgressIndicator"/>, and
+/// the bounds it lies within (<paramref name="Minimum"/> ≤ <paramref name="Value"/> ≤ <paramref name="Maximum"/>).
+/// </summary>
+public readonly record struct AccessibilityRange(double Value, double Minimum, double Maximum);
 
 /// <summary>The states of an accessible node.</summary>
 [Flags]
@@ -94,6 +120,12 @@ public enum AccessibilityActions : byte
 
     /// <summary>Scrolls a <see cref="AccessibilityRole.ScrollArea"/> or <see cref="AccessibilityRole.List"/> a page back (up).</summary>
     ScrollBackward = 1 << 4,
+
+    /// <summary>Steps a <see cref="AccessibilityRole.Slider"/>'s number up, as the Up or Right arrow does.</summary>
+    Increment = 1 << 5,
+
+    /// <summary>Steps a <see cref="AccessibilityRole.Slider"/>'s number down, as the Down or Left arrow does.</summary>
+    Decrement = 1 << 6,
 }
 
 /// <summary>What changed in an accessible node, told through <see cref="IPlatformView.NotifyAccessibilityChanged"/>.</summary>
@@ -111,7 +143,10 @@ public enum AccessibilityChanges : byte
     /// <summary><see cref="IAccessibilityNode.Label"/>.</summary>
     Label = 1 << 1,
 
-    /// <summary><see cref="IAccessibilityNode.Value"/>, and the text of <see cref="IAccessibilityNode.Text"/>.</summary>
+    /// <summary>
+    /// <see cref="IAccessibilityNode.Value"/>, the text of <see cref="IAccessibilityNode.Text"/>, and
+    /// <see cref="IAccessibilityNode.Range"/> (the number and its bounds).
+    /// </summary>
     Value = 1 << 2,
 
     /// <summary><see cref="IAccessibilityNode.States"/> other than focus, and <see cref="IAccessibilityNode.Actions"/>.</summary>
@@ -204,6 +239,12 @@ public interface IAccessibilityNode
 
     /// <summary>For a <see cref="AccessibilityRole.List"/>, how many items it has, made or not; -1 otherwise.</summary>
     int ItemCount { get; }
+
+    /// <summary>
+    /// For a <see cref="AccessibilityRole.Slider"/> or <see cref="AccessibilityRole.ProgressIndicator"/>, its number
+    /// and bounds; null otherwise.
+    /// </summary>
+    AccessibilityRange? Range { get; }
 
     /// <summary>The text of a <see cref="AccessibilityRole.TextField"/> or <see cref="AccessibilityRole.TextArea"/>; null otherwise.</summary>
     IAccessibilityText? Text { get; }

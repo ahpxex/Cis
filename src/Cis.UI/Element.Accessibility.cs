@@ -86,6 +86,12 @@ public abstract partial class Element
     /// <summary>What the element holds, as read out (an editable's text); null for none. Tell changes with <see cref="NotifyAccessibilityChanged"/>.</summary>
     protected internal virtual string? AccessibilityValue => null;
 
+    /// <summary>
+    /// For a slider or progress indicator, its number and the bounds it lies within; null otherwise. Tell changes with
+    /// <see cref="NotifyAccessibilityChanged"/> (<see cref="AccessibilityChanges.Value"/>).
+    /// </summary>
+    protected internal virtual AccessibilityRange? AccessibilityRange => null;
+
     /// <summary>The element's text, for an editable; null otherwise.</summary>
     protected internal virtual IAccessibilityText? AccessibilityText => null;
 
@@ -118,7 +124,8 @@ public abstract partial class Element
     /// <summary>Whether a role ends the tree: what is inside is read as the node's label, not visited.</summary>
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or
         Platform.AccessibilityRole.TextField or Platform.AccessibilityRole.TextArea or Platform.AccessibilityRole.Image or
-        Platform.AccessibilityRole.CheckBox;
+        Platform.AccessibilityRole.CheckBox or Platform.AccessibilityRole.Slider or Platform.AccessibilityRole.ProgressIndicator or
+        Platform.AccessibilityRole.BusyIndicator;
 
     /// <summary>The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it.</summary>
     internal string? ResolveAccessibilityLabel()
@@ -253,6 +260,8 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
     public int ItemIndex => _element is { ListItemIndex: { } index, EffectiveAccessibilityRole: AccessibilityRole.ListItem } ? index.Peek() : -1;
 
     public int ItemCount => _element is { EffectiveAccessibilityRole: AccessibilityRole.List } e ? e.AccessibilityItemCount : -1;
+
+    public AccessibilityRange? Range => _element?.AccessibilityRange;
 
     public IAccessibilityText? Text => _element?.AccessibilityText;
 

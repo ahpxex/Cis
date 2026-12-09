@@ -21,6 +21,7 @@ public class AccessibilityCheckTests
         public List<Node> Children { get; } = [];
         public int ItemIndex => -1;
         public int ItemCount => -1;
+        public AccessibilityRange? Range { get; set; }
         public IAccessibilityText? Text => null;
 
         public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Children);
@@ -127,6 +128,27 @@ public class AccessibilityCheckTests
         added.Value = "untold";
         var failure = Assert.Throws<InvalidOperationException>(() => Frame(view));
         Assert.Contains("value of Button 'C'", failure.Message);
+    }
+
+    /// <summary>A slider's number and bounds are told with its value: a number that moves untold fails like any value.</summary>
+    [Fact]
+    public void A_range_is_told_as_a_value_and_an_untold_one_fails()
+    {
+        var (view, _, group) = Open();
+        var slider = new Node("Size") { Parent = group, Role = AccessibilityRole.Slider, Range = new AccessibilityRange(16, 10, 30), Value = "16" };
+        group.Children.Add(slider);
+        view.NotifyAccessibilityChanged(group, AccessibilityChanges.Children);
+        Frame(view);
+
+        slider.Range = new AccessibilityRange(17, 10, 30);
+        slider.Value = "17";
+        view.NotifyAccessibilityChanged(slider, AccessibilityChanges.Value);
+        Frame(view);
+
+        // The bounds move, the number doesn't.
+        slider.Range = new AccessibilityRange(17, 10, 40);
+        var failure = Assert.Throws<InvalidOperationException>(() => Frame(view));
+        Assert.Contains("range of Slider", failure.Message);
     }
 
     [Fact]
