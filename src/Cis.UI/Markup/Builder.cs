@@ -14,6 +14,8 @@ namespace Cis.UI;
 internal static class Builder
 {
     [ThreadStatic] private static Region? s_target;
+    // The element to focus once the outermost block being built ends.
+    [ThreadStatic] private static Element? s_focus;
 
     /// <summary>The region being built into.</summary>
     /// <exception cref="InvalidOperationException">No block is being built.</exception>
@@ -22,6 +24,11 @@ internal static class Builder
         "or in a function that such a block calls; an event handler that wants other elements shown changes state instead.");
 
     /// <summary>Runs <paramref name="content"/> with <paramref name="region"/> as the region being built into.</summary>
+    /// <remarks>
+    /// When the outermost block ends, the element asked to be focused (<see cref="FocusWhenBuilt"/>) gets focus: by
+    /// then what it is in is built and in place, and what focus moving away runs (a <c>LostFocus</c> handler) runs
+    /// with no block half built. A block that throws focuses nothing.
+    /// </remarks>
     public static void Fill(Region region, Content content)
     {
         var previous = s_target;
@@ -30,11 +37,25 @@ internal static class Builder
         {
             content();
         }
+        catch
+        {
+            if (previous is null) s_focus = null;
+            throw;
+        }
         finally
         {
             s_target = previous;
         }
+        if (previous is not null || s_focus is not { } focus) return;
+        s_focus = null;
+        focus.Focus();
     }
+
+    /// <summary>
+    /// Focuses <paramref name="element"/> when the outermost block being built ends, if it can take focus then; the
+    /// last element asking in a build gets it.
+    /// </summary>
+    public static void FocusWhenBuilt(Element element) => s_focus = element;
 
     /// <summary>Adds <paramref name="element"/> at the end of the region being built into.</summary>
     public static T Place<T>(T element)

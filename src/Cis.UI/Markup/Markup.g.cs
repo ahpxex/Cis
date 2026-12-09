@@ -36,6 +36,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -66,6 +72,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -98,6 +110,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -134,6 +152,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -166,6 +190,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -198,6 +228,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -236,6 +272,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -270,6 +312,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -302,6 +350,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -338,6 +392,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -370,6 +430,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -402,6 +468,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -438,6 +510,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -470,6 +548,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -502,6 +586,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -535,6 +625,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -565,6 +661,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -597,6 +699,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -631,6 +739,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -662,6 +776,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -694,6 +814,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -733,6 +859,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -768,6 +900,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -800,6 +938,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -838,6 +982,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -873,6 +1023,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -905,6 +1061,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -918,7 +1080,7 @@ public static partial class Markup
     /// <summary>A button showing text; clicked with the pointer, or Space or Enter with focus.</summary>
     /// <param name="text">The text, or a signal of it.</param>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="accent">Whether the button stands out in the theme's accent: the default action.</param>
+    /// <param name="accent">Whether the button stands out in the theme's accent: the default action, or the chosen one of several.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -940,6 +1102,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -950,7 +1118,7 @@ public static partial class Markup
     public static Button Button(
         Prop<string> text,
         Action? onClick = null,
-        bool accent = false,
+        Prop<bool>? accent = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -972,6 +1140,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -1004,6 +1178,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -1017,7 +1197,7 @@ public static partial class Markup
     /// <summary>A button whose text follows <paramref name="text"/>.</summary>
     /// <param name="text">Works out the text.</param>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="accent">Whether the button stands out in the theme's accent: the default action.</param>
+    /// <param name="accent">Whether the button stands out in the theme's accent: the default action, or the chosen one of several.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1039,6 +1219,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -1049,7 +1235,7 @@ public static partial class Markup
     public static Button Button(
         Func<string> text,
         Action? onClick = null,
-        bool accent = false,
+        Prop<bool>? accent = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -1071,6 +1257,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -1103,6 +1295,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -1115,7 +1313,7 @@ public static partial class Markup
 
     /// <summary>A button showing what <paramref name="content"/> builds.</summary>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="accent">Whether the button stands out in the theme's accent: the default action.</param>
+    /// <param name="accent">Whether the button stands out in the theme's accent: the default action, or the chosen one of several.</param>
     /// <param name="content">The block that builds the one element the button shows.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
@@ -1138,6 +1336,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -1147,7 +1351,7 @@ public static partial class Markup
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
     public static Button Button(
         Action? onClick = null,
-        bool accent = false,
+        Prop<bool>? accent = null,
         Content? content = null,
         float? width = null,
         float? height = null,
@@ -1170,6 +1374,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -1202,6 +1412,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -1238,6 +1454,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -1270,6 +1492,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -1302,6 +1530,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
@@ -1322,6 +1556,7 @@ public static partial class Markup
     /// <param name="fontSize">The size of the text, in logical units.</param>
     /// <param name="onTextChanged">Called with the text whenever the user changes it.</param>
     /// <param name="onSubmit">What Enter does in a box of one line.</param>
+    /// <param name="onCancel">What Escape does.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1343,6 +1578,12 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
@@ -1360,6 +1601,7 @@ public static partial class Markup
         Prop<float>? fontSize = null,
         Action<string>? onTextChanged = null,
         Action? onSubmit = null,
+        Action? onCancel = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -1381,6 +1623,12 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool autoFocus = false,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
@@ -1389,7 +1637,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, font, fontSize, onTextChanged, onSubmit));
+        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, font, fontSize, onTextChanged, onSubmit, onCancel));
         ApplyCommon(
             element,
             width,
@@ -1413,6 +1661,12 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            autoFocus,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onGotFocus,
+            onLostFocus,
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,

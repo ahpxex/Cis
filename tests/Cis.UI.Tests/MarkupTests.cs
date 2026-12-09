@@ -327,6 +327,171 @@ public class MarkupTests
     }
 
     [Fact]
+    public void Pointer_and_focus_parameters_reach_the_element_and_a_label_with_a_handler_takes_the_pointer()
+    {
+        var log = new List<string>();
+        Label? label = null;
+        TextBox? box = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            label = Label("Item", height: 20,
+                onPointerDown: e => log.Add($"down {e.ClickCount}"),
+                onPointerMove: e => log.Add("move"),
+                onPointerUp: e => log.Add("up"));
+            box = TextBox("", onGotFocus: () => log.Add("got"), onLostFocus: () => log.Add("lost"));
+        }));
+        ui.Frames();
+        // A label hits nothing of itself, but one with a handler takes the pointer.
+        Assert.Same(label, ui.Window.HitTest(new Point(5, 5)));
+        ui.Click(5, 5);
+        ui.Click(5, 5, clicks: 2);
+        ui.Move(6, 6);
+        Assert.Equal(["down 1", "up", "down 2", "up", "move"], log);
+
+        log.Clear();
+        ui.Press(Key.Tab);
+        Assert.Same(box, ui.Window.FocusedElement);
+        // A press moves focus before it goes to what it hit.
+        ui.Click(5, 5);
+        Assert.Null(ui.Window.FocusedElement);
+        Assert.Equal(["got", "lost", "down 1", "up"], log.Where(e => e != "move"));
+    }
+
+    [Fact]
+    public void Auto_focus_focuses_once_the_outermost_block_is_built_and_the_last_asking_wins()
+    {
+        var editing = new Signal<bool>(false);
+        TextBox? first = null;
+        TextBox? second = null;
+        TextBox? editor = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            first = TextBox("one", autoFocus: true);
+            second = TextBox("two", autoFocus: true);
+            Show(() => editing.Value, () => editor = TextBox("edit", autoFocus: true));
+        }));
+        // Asked while the window was being built, before it showed: the window holds it for when it does.
+        Assert.Same(second, ui.Window.FocusedElement);
+        ui.Frames();
+        Assert.True(second!.IsFocused);
+
+        // A branch built later focuses when it is built.
+        editing.Value = true;
+        Assert.Same(editor, ui.Window.FocusedElement);
+        Assert.True(editor!.IsFocused);
+        Assert.False(first!.IsFocused);
+        // Gone, it leaves focus with nobody.
+        editing.Value = false;
+        Assert.Null(ui.Window.FocusedElement);
+
+        // What can't take focus when the block ends doesn't get it, and a block that throws asks for nothing.
+        var hidden = new Signal<bool>(false);
+        TextBox? unseen = null;
+        using var other = Open(() => StackPanel(content: () => unseen = TextBox("x", autoFocus: true, visible: hidden)));
+        Assert.Null(other.Window.FocusedElement);
+        Assert.Throws<InvalidOperationException>(() => Open(() =>
+        {
+            TextBox("y", autoFocus: true);
+            throw new InvalidOperationException("broken block");
+        }));
+        using var third = Open(() => Label("no focus here"));
+        Assert.Null(third.Window.FocusedElement);
+        GC.KeepAlive(unseen);
+    }
+
+    /// <summary>
+    /// Double-click a label to edit it in place: the press that asks for the editor removes the label it went down on,
+    /// Enter and leaving commit, Escape cancels, and none of it runs twice.
+    /// </summary>
+    [Fact]
+    public void A_label_double_clicked_turns_into_an_editor_that_commits_on_Enter_or_leaving_and_cancels_on_Escape()
+    {
+        var title = new Signal<string>("Milk");
+        var editing = new Signal<bool>(false);
+        var commits = 0;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            Show(() => editing.Value,
+                () =>
+                {
+                    var draft = new Signal<string>(title.Peek());
+                    void Commit()
+                    {
+                        // Leaving after Enter or Escape finds the editor already closed.
+                        if (!editing.Peek()) return;
+                        commits++;
+                        title.Value = draft.Peek();
+                        editing.Value = false;
+                    }
+                    TextBox(draft, autoFocus: true, height: 30, onSubmit: Commit, onCancel: () => editing.Value = false, onLostFocus: Commit);
+                },
+                () => Label(() => title.Value, height: 30, onPointerDown: e =>
+                {
+                    if (e.ClickCount != 2) return;
+                    editing.Value = true;
+                    e.Handled = true;
+                }));
+            Button("Elsewhere", height: 30);
+        }));
+        ui.Frames();
+
+        ui.Click(5, 5);
+        Assert.False(editing.Value);
+        ui.Click(5, 5, clicks: 2);
+        Assert.True(editing.Value);
+        var editor = Assert.IsType<TextBox>(ui.Window.FocusedElement);
+        ui.Frames();
+        ui.View.SendText(" and eggs");
+        Assert.True(ui.Press(Key.Enter));
+        Assert.Equal(("Milk and eggs", 1), (title.Value, commits));
+        Assert.False(editor.IsFocused);
+        ui.Frames();
+
+        // Escape leaves the title as it was.
+        ui.Click(5, 5, clicks: 2);
+        ui.View.SendText("!");
+        Assert.True(ui.Press(Key.Escape));
+        Assert.Equal(("Milk and eggs", 1), (title.Value, commits));
+        ui.Frames();
+
+        // Pressing elsewhere commits: focus leaves the editor before the press reaches the button.
+        ui.Click(5, 5, clicks: 2);
+        ui.View.SendText("?");
+        ui.Click(5, 45);
+        Assert.Equal(("Milk and eggs?", 2), (title.Value, commits));
+        Assert.False(editing.Value);
+        ui.Frames();
+        // So does the window losing the platform's focus.
+        ui.Click(5, 5, clicks: 2);
+        ui.View.SendText("!");
+        ui.View.SetFocus(false);
+        Assert.Equal(("Milk and eggs?!", 3), (title.Value, commits));
+        ui.View.SetFocus(true);
+        ui.Frames();
+    }
+
+    [Fact]
+    public void A_buttons_accent_can_follow_state()
+    {
+        var chosen = new Signal<int>(0);
+        Button? all = null;
+        Button? done = null;
+        using var ui = Open(() => StackPanel(orientation: Orientation.Horizontal, content: () =>
+        {
+            all = Button("All", accent: Bind(() => chosen.Value == 0), onClick: () => chosen.Value = 0);
+            done = Button("Done", accent: Bind(() => chosen.Value == 1), onClick: () => chosen.Value = 1);
+        }));
+        ui.Frames();
+        Assert.True(all!.IsAccent);
+        Assert.False(done!.IsAccent);
+        var at = done.BoundsInWindow;
+        ui.Click(at.X + 5, at.Y + 5);
+        Assert.False(all.IsAccent);
+        Assert.True(done.IsAccent);
+        ui.Frames();
+    }
+
+    [Fact]
     public void Show_in_a_grid_puts_its_branch_in_the_cell_it_names()
     {
         var shown = new Signal<bool>(false);

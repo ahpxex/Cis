@@ -152,7 +152,7 @@ public static partial class Markup
         if (wrapping is { } w) label.Wrapping = w;
     }
 
-    private static Button NewButton(Prop<string> text, Action? onClick, bool accent)
+    private static Button NewButton(Prop<string> text, Action? onClick, Prop<bool>? accent)
     {
         var label = new Label();
         text.Apply(label, static (l, v) => l.Text = v);
@@ -161,7 +161,7 @@ public static partial class Markup
         return button;
     }
 
-    private static Button NewButton(Func<string> text, Action? onClick, bool accent)
+    private static Button NewButton(Func<string> text, Action? onClick, Prop<bool>? accent)
     {
         ArgumentNullException.ThrowIfNull(text);
         var label = new Label();
@@ -171,9 +171,10 @@ public static partial class Markup
         return button;
     }
 
-    private static Button NewButton(Action? onClick, bool accent)
+    private static Button NewButton(Action? onClick, Prop<bool>? accent)
     {
-        var button = new Button { IsAccent = accent };
+        var button = new Button();
+        accent?.Apply(button, static (b, v) => b.IsAccent = v);
         if (onClick is not null) button.Click += onClick;
         return button;
     }
@@ -202,7 +203,8 @@ public static partial class Markup
         FontDescription? font,
         Prop<float>? fontSize,
         Action<string>? onTextChanged,
-        Action? onSubmit)
+        Action? onSubmit,
+        Action? onCancel)
     {
         // What the text may be depends on these: set them first.
         var box = new TextBox { IsMultiline = multiline, IsPassword = password, Placeholder = placeholder };
@@ -213,6 +215,7 @@ public static partial class Markup
         if (text.Apply(box, static (b, v) => b.Text = v) is { } write) box.TextChanged += write;
         if (onTextChanged is not null) box.TextChanged += onTextChanged;
         if (onSubmit is not null) box.Submitted += onSubmit;
+        if (onCancel is not null) box.Canceled += onCancel;
         return box;
     }
 }

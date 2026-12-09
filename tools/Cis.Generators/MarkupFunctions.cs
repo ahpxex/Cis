@@ -54,6 +54,12 @@ internal static class MarkupFunctions
         new("Prop<bool>? visible = null", "Whether the element is shown: hidden, it takes no space, draws nothing and gets no input."),
         new("Prop<bool>? enabled = null", "Whether the element and its subtree take input; controls draw themselves dimmed when not."),
         new("bool? focusable = null", "Whether the element takes focus, from Tab or a click."),
+        new("bool autoFocus = false", "Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled)."),
+        new("Action<PointerEventArgs>? onPointerDown = null", "Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there."),
+        new("Action<PointerEventArgs>? onPointerMove = null", "Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture."),
+        new("Action<PointerEventArgs>? onPointerUp = null", "Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture."),
+        new("Action? onGotFocus = null", "Called when the element gets keyboard focus."),
+        new("Action? onLostFocus = null", "Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree."),
         new("Prop<string>? accessibilityLabel = null", "What assistive technology reads the element as."),
         new("AccessibilityRole? accessibilityRole = null", "What the element is to assistive technology (a drawing that shows something is an <c>Image</c>)."),
         new("bool? accessibilityHidden = null", "Hides the element and its subtree from assistive technology: for what only decorates."),
@@ -133,20 +139,20 @@ internal static class MarkupFunctions
             [
                 new("Prop<string> text", "The text, or a signal of it."),
                 new("Action? onClick = null", "What a click does."),
-                new("bool accent = false", "Whether the button stands out in the theme's accent: the default action."),
+                new("Prop<bool>? accent = null", "Whether the button stands out in the theme's accent: the default action, or the chosen one of several."),
             ]),
         new("Button", "Button", "A button whose text follows <paramref name=\"text\"/>.",
             "NewButton(text, onClick, accent)",
             [
                 new("Func<string> text", "Works out the text."),
                 new("Action? onClick = null", "What a click does."),
-                new("bool accent = false", "Whether the button stands out in the theme's accent: the default action."),
+                new("Prop<bool>? accent = null", "Whether the button stands out in the theme's accent: the default action, or the chosen one of several."),
             ]),
         new("Button", "Button", "A button showing what <paramref name=\"content\"/> builds.",
             "NewButton(onClick, accent)",
             [
                 new("Action? onClick = null", "What a click does."),
-                new("bool accent = false", "Whether the button stands out in the theme's accent: the default action."),
+                new("Prop<bool>? accent = null", "Whether the button stands out in the theme's accent: the default action, or the chosen one of several."),
                 new("Content? content = null", "The block that builds the one element the button shows."),
             ]),
         new("CheckBox", "CheckBox",
@@ -159,7 +165,7 @@ internal static class MarkupFunctions
             ]),
         new("TextBox", "TextBox",
             "A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.",
-            "NewTextBox(text, placeholder, multiline, password, readOnly, font, fontSize, onTextChanged, onSubmit)",
+            "NewTextBox(text, placeholder, multiline, password, readOnly, font, fontSize, onTextChanged, onSubmit, onCancel)",
             [
                 new("Binding<string> text", "The text: a signal binds both ways; a plain string is where the box starts."),
                 new("string placeholder = \"\"", "What the box shows while empty."),
@@ -170,6 +176,7 @@ internal static class MarkupFunctions
                 new("Prop<float>? fontSize = null", "The size of the text, in logical units."),
                 new("Action<string>? onTextChanged = null", "Called with the text whenever the user changes it."),
                 new("Action? onSubmit = null", "What Enter does in a box of one line."),
+                new("Action? onCancel = null", "What Escape does."),
             ]),
     ];
 

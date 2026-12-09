@@ -48,6 +48,12 @@ public static partial class Markup
         Prop<bool>? visible,
         Prop<bool>? enabled,
         bool? focusable,
+        bool autoFocus,
+        Action<PointerEventArgs>? onPointerDown,
+        Action<PointerEventArgs>? onPointerMove,
+        Action<PointerEventArgs>? onPointerUp,
+        Action? onGotFocus,
+        Action? onLostFocus,
         Prop<string>? accessibilityLabel,
         AccessibilityRole? accessibilityRole,
         bool? accessibilityHidden,
@@ -77,6 +83,12 @@ public static partial class Markup
         visible?.Apply(element, static (e, v) => e.IsVisible = v);
         enabled?.Apply(element, static (e, v) => e.IsEnabled = v);
         if (focusable is { } f) element.Focusable = f;
+        if (autoFocus) Builder.FocusWhenBuilt(element);
+        if (onPointerDown is not null) element.PointerDown += onPointerDown;
+        if (onPointerMove is not null) element.PointerMove += onPointerMove;
+        if (onPointerUp is not null) element.PointerUp += onPointerUp;
+        if (onGotFocus is not null) element.GotFocus += onGotFocus;
+        if (onLostFocus is not null) element.LostFocus += onLostFocus;
         accessibilityLabel?.Apply(element, static (e, v) => e.AccessibilityLabel = v);
         if (accessibilityRole is { } role) element.AccessibilityRole = role;
         if (accessibilityHidden is { } hidden) element.IsAccessibilityHidden = hidden;
