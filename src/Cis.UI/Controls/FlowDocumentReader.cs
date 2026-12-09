@@ -117,8 +117,9 @@ public sealed partial class FlowDocumentReader : Element
     public event Action<int>? PositionChanged;
 
     /// <summary>
-    /// Raised when the user turns past the last page (+1) or back before the first (-1), or pages on past an end of a
-    /// scrolled column: where an app goes on to the next part of a book, or back to the one before.
+    /// Raised when the user turns past the last page (+1) or back before the first (-1), or pages or scrolls on past an
+    /// end of a scrolled column (a swipe begun at the end pulled on past it, the wheel turned on after resting there):
+    /// where an app goes on to the next part of a book, or back to the one before.
     /// </summary>
     public event Action<int>? TurnedPast;
 
@@ -805,6 +806,14 @@ public sealed partial class FlowDocumentReader : Element
             base.OnOffsetChanged();
             _column.Scrolled(Offset.Y, ViewportSize.Height);
             _reader.OnColumnScrolled(Offset.Y);
+        }
+
+        /// <summary>Scrolls, then lets the reader see whether that went on past an end (which stops an event here from bubbling to it).</summary>
+        protected internal override void OnScroll(ScrollEventArgs e)
+        {
+            if (e.Handled) return;
+            base.OnScroll(e);
+            _reader.ScrollPast(e, moved: e.Handled);
         }
 
         // The reader is the node assistive technology reads; it pages itself.

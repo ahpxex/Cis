@@ -24,6 +24,12 @@ public sealed partial class FlowDocumentReader
     private float _swipe;
     // Wheel lines not yet turned into a page.
     private float _wheel;
+    // Scrolling on at an end of the column: whether it may go past it (a swipe that began there, or the wheel turned
+    // again after resting there), how far it went (toward the end: positive past the bottom, negative past the top),
+    // and when the wheel last turned.
+    private bool _pastArmed;
+    private float _past;
+    private TimeSpan? _lastWheel;
     private bool _commandUsed;
 
     /// <summary>Raised when the selection changes, with the selection as it is now.</summary>
@@ -221,12 +227,25 @@ public sealed partial class FlowDocumentReader
     // ---- Swipes and the wheel ------------------------------------------------------------------------------------
 
     /// <summary>
+    /// How long the wheel rests between turns for the next turn to start afresh: the turns that scrolled the column to
+    /// an end stop there, and only the wheel turned again after it rested goes past it.
+    /// </summary>
+    internal static readonly TimeSpan WheelRest = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>How far the wheel goes past an end of the column, once rested there, to go past it.</summary>
+    internal const float WheelPastDistance = 3 * Scroller.LineHeight;
+
+    /// <summary>How far a swipe pulls past an end of the column, as a share of the view's height, to go past it when released.</summary>
+    internal const float SwipePastShare = 0.12f;
+
+    /// <summary>
     /// On pages, a swipe drags them, and turns them if it went far enough; each line of a wheel turns one. A scrolled
-    /// column takes these itself.
+    /// column scrolls itself, and what it can't take at an end goes past it (<see cref="ScrollPast"/>).
     /// </summary>
     protected internal override void OnScroll(ScrollEventArgs e)
     {
         base.OnScroll(e);
+        // The column passes on what it can't take itself (ColumnScroller.OnScroll).
         if (e.Handled || _mode != ReadingMode.Paged || _layout is null) return;
         e.Handled = true;
         if (e.Unit == ScrollUnit.Line || e.Phase == GesturePhase.None)
@@ -268,6 +287,87 @@ public sealed partial class FlowDocumentReader
                 if (!turned) StartSlide(_slide);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Goes past an end of the scrolled column (<see cref="TurnedPast"/>) when the user scrolls on there deliberately,
+    /// as the paged swipe does past the last page: a swipe that began at the end and pulled past it far enough before
+    /// it was released, or the wheel turned on past it after resting there. Scrolling that reached the end on its way
+    /// (a swipe, a spin of the wheel, the momentum after a swipe) stops there, so the next part isn't opened by
+    /// accident.
+    /// </summary>
+    /// <remarks>
+    /// The column calls this with each event it was given, once it scrolled by it or couldn't
+    /// (<paramref name="moved"/>): one that didn't move it found it at the end the event scrolls toward.
+    /// </remarks>
+    private void ScrollPast(ScrollEventArgs e, bool moved)
+    {
+        if (_layout is null) return;
+        var delta = e.Delta.Y * (e.Unit == ScrollUnit.Line ? Scroller.LineHeight : 1);
+        if (e.Unit == ScrollUnit.Line || e.Phase == GesturePhase.None)
+        {
+            var rested = _lastWheel is not { } last || e.Timestamp - last >= WheelRest;
+            _lastWheel = e.Timestamp;
+            if (moved || delta == 0)
+            {
+                // Still scrolling (or across): what reached the end on the way doesn't go past it.
+                ResetPast(armed: false);
+                return;
+            }
+            if (!_pastArmed)
+            {
+                if (!rested) return;
+                ResetPast(armed: true);
+            }
+            GoPast(delta, WheelPastDistance, e);
+            return;
+        }
+        // The system's momentum after the fingers left goes no further than the column does.
+        if (e.IsMomentum) return;
+        switch (e.Phase)
+        {
+            case GesturePhase.Began:
+                // At an end, a new swipe may go past it.
+                ResetPast(armed: _scroller.Offset.Y <= 0 || _scroller.Offset.Y >= _scroller.MaxOffset.Y);
+                if (moved) ResetPast(armed: false);
+                else if (_pastArmed) _past += delta;
+                break;
+            case GesturePhase.Changed:
+                if (moved) ResetPast(armed: false);
+                else if (_pastArmed) _past += delta;
+                break;
+            case GesturePhase.Ended:
+                var far = _scroller.ViewportSize.Height * SwipePastShare;
+                var direction = Math.Sign(_past);
+                var past = _pastArmed && MathF.Abs(_past) > far;
+                ResetPast(armed: false);
+                if (past) TurnedPast?.Invoke(direction);
+                break;
+            case GesturePhase.Cancelled:
+                ResetPast(armed: false);
+                break;
+        }
+        if (_pastArmed) e.Handled = true;
+    }
+
+    /// <summary>The wheel turned <paramref name="delta"/> on past an end: goes past it once that adds up to <paramref name="distance"/>.</summary>
+    private void GoPast(float delta, float distance, ScrollEventArgs e)
+    {
+        e.Handled = true;
+        // Back the other way at an end: what went toward it doesn't count anymore.
+        if (_past != 0 && Math.Sign(delta) != Math.Sign(_past)) _past = 0;
+        _past += delta;
+        if (MathF.Abs(_past) < distance) return;
+        var direction = Math.Sign(_past);
+        // Once past, the wheel has to rest again to go past the next part's end too.
+        ResetPast(armed: false);
+        TurnedPast?.Invoke(direction);
+    }
+
+    private void ResetPast(bool armed)
+    {
+        _pastArmed = armed;
+        _past = 0;
     }
 
     // ---- The pointer: selecting --------------------------------------------------------------------------------

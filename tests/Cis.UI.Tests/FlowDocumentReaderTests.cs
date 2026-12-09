@@ -325,6 +325,104 @@ public sealed class FlowDocumentReaderTests
         Assert.Equal(0, reader.Position);
     }
 
+    private static void Wheel(UIHarness ui, float lines) =>
+        ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(0, lines), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, ui.Platform.Time));
+
+    [Fact]
+    public void The_wheel_goes_past_an_end_of_a_scrolled_column_only_when_turned_on_after_resting_there()
+    {
+        var (ui, reader) = Open(new Size(400, 300), mode: ReadingMode.Scroll);
+        using var _ = ui;
+        var past = new List<int>();
+        reader.TurnedPast += past.Add;
+
+        // A spin that scrolls to the end stops there, however far it goes on.
+        for (var i = 0; i < 200; i++) Wheel(ui, 10);
+        Settle(ui);
+        Assert.Empty(past);
+        Assert.True(reader.Position > 0);
+
+        // Turned on after resting: three lines past the end go past it, once.
+        ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
+        Wheel(ui, 1);
+        Wheel(ui, 1);
+        Assert.Empty(past);
+        Wheel(ui, 1);
+        Assert.Equal([1], past);
+        // Still turning, it doesn't go past again: the next part would have opened by now.
+        for (var i = 0; i < 5; i++) Wheel(ui, 1);
+        Assert.Equal([1], past);
+
+        // Back at the top: up past it after a rest. Going down in between scrolls, which starts the count afresh.
+        ui.Press(Key.Home);
+        Settle(ui);
+        ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
+        Wheel(ui, -2);
+        ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
+        Wheel(ui, 1);
+        Wheel(ui, -1);
+        Assert.Equal(0, reader.Position);
+        // Slow turns, each after a rest, add up.
+        ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
+        Wheel(ui, -1);
+        ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
+        Wheel(ui, -1);
+        Assert.Equal([1], past);
+        ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
+        Wheel(ui, -1);
+        Assert.Equal([1, -1], past);
+    }
+
+    [Fact]
+    public void A_swipe_goes_past_an_end_of_a_scrolled_column_when_it_began_there_and_pulled_far_enough()
+    {
+        var (ui, reader) = Open(new Size(400, 300), mode: ReadingMode.Scroll);
+        using var _ = ui;
+        var past = new List<int>();
+        reader.TurnedPast += past.Add;
+        void Momentum(float dy) =>
+            ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(0, dy), ScrollUnit.Logical, GesturePhase.Changed, true, KeyModifiers.None, ui.Platform.Time));
+
+        // A swipe that scrolls to the end, pulls on and is released there, and its momentum: it stops at the end.
+        Swipe(ui, 0, 50, GesturePhase.Began);
+        Swipe(ui, 0, 100_000, GesturePhase.Changed);
+        Swipe(ui, 0, 200, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        for (var i = 0; i < 10; i++) Momentum(100);
+        Settle(ui);
+        Assert.Empty(past);
+
+        // From the end: pulled a little and released, it stays; pulled on far enough, it goes past.
+        var far = 300 * FlowDocumentReader.SwipePastShare;
+        Swipe(ui, 0, far / 3, GesturePhase.Began);
+        Swipe(ui, 0, far / 3, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        Assert.Empty(past);
+        Swipe(ui, 0, far / 2, GesturePhase.Began);
+        Swipe(ui, 0, far, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Cancelled);
+        Assert.Empty(past);
+        Swipe(ui, 0, far / 2, GesturePhase.Began);
+        Swipe(ui, 0, far, GesturePhase.Changed);
+        Assert.Empty(past);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        Assert.Equal([1], past);
+
+        // Pulled past the end and back into the column before release: it scrolled, so it stays.
+        Swipe(ui, 0, far * 2, GesturePhase.Began);
+        Swipe(ui, 0, -far * 3, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        Assert.Equal([1], past);
+
+        // At the top, a swipe down goes back past the start.
+        ui.Press(Key.Home);
+        Settle(ui);
+        Swipe(ui, 0, -far, GesturePhase.Began);
+        Swipe(ui, 0, -far, GesturePhase.Changed);
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        Assert.Equal([1, -1], past);
+    }
+
     [Fact]
     public void A_scrolled_column_puts_text_where_it_draws_it()
     {
