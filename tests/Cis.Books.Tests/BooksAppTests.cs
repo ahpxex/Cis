@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cis.Books.Library;
 using Cis.Platform;
 using Cis.Testing;
@@ -168,6 +169,26 @@ public sealed class BooksAppTests : IDisposable
         Assert.Equal(ReadingMode.Paged, ui.State.Mode.Peek());
         Assert.EndsWith("Last page in this chapter", ui.Footer(), StringComparison.Ordinal);
         Assert.True(InSight(ui.Page("Parts"), ui.Page("Parts").Text!.Length - 1));
+    }
+
+    [Fact]
+    public void The_pages_left_follow_the_window_between_one_page_and_two()
+    {
+        var paragraphs = string.Concat(Enumerable.Range(1, 60).Select(i => $"<p>Paragraph {i} of the only part, which goes on for a while.</p>"));
+        var file = new EpubBuilder { Title = "Spread", Identifier = "spread" }.Chapter("One", $"<h1>One</h1>{paragraphs}").BuildFile(_folder.FullName, "spread.epub");
+        // Two pages side by side, then one, each the same size (the column is at its widest either way): the count and
+        // the page don't change, only how many are shown.
+        using var ui = new BooksHarness(Library, [file], size: new Size(1600, 700));
+        ui.WaitFor(ui.State.Opening);
+        var count = int.Parse(ui.Footer().Split(' ')[3], CultureInfo.InvariantCulture);
+        Assert.True(count >= 4, ui.Footer());
+        Assert.Equal($"Page 1 of {count} · {count - 2} pages left in this chapter", ui.Footer());
+        ui.View.Resize(new Size(800, 700));
+        ui.Frames();
+        Assert.Equal($"Page 1 of {count} · {count - 1} pages left in this chapter", ui.Footer());
+        ui.View.Resize(new Size(1600, 700));
+        ui.Frames();
+        Assert.Equal($"Page 1 of {count} · {count - 2} pages left in this chapter", ui.Footer());
     }
 
     [Fact]

@@ -101,7 +101,7 @@ public sealed class FlowDocumentReaderTests
         using var _ = ui;
         var layout = reader.Layout!;
         var pages = layout.Pages;
-        Assert.Equal(1, reader.PagesShown);
+        Assert.Equal(1, reader.PagesShown.Value);
         Assert.True(pages.Length > 5, $"The book has {pages.Length} pages.");
         Assert.Equal(pages.Length, reader.PageCount.Value);
         var moves = new List<int>();
@@ -201,7 +201,7 @@ public sealed class FlowDocumentReaderTests
     {
         var (ui, reader) = Open(new Size(900, 400));
         using var _ = ui;
-        Assert.Equal(2, reader.PagesShown);
+        Assert.Equal(2, reader.PagesShown.Value);
         Assert.True(Ink(ui, new Rect(0, 0, 450, 400)) > 0);
         Assert.True(Ink(ui, new Rect(450, 0, 450, 400)) > 0);
         ui.Press(Key.ArrowRight);
@@ -212,7 +212,7 @@ public sealed class FlowDocumentReaderTests
         // One page to a spread, the column is wider: the page holding the same text shows.
         reader.Spread = PageSpread.One;
         Settle(ui);
-        Assert.Equal(1, reader.PagesShown);
+        Assert.Equal(1, reader.PagesShown.Value);
         Assert.Equal(position, reader.Position);
         Assert.Equal(reader.Layout.PageOf(position), reader.Page.Value);
     }
@@ -266,7 +266,7 @@ public sealed class FlowDocumentReaderTests
             Assert.Equal(position, reader.Position);
             if (reader.Mode == ReadingMode.Paged)
             {
-                Assert.Equal(layout.PageOf(position) / reader.PagesShown * reader.PagesShown, reader.Page.Value);
+                Assert.Equal(layout.PageOf(position) / reader.PagesShown.Value * reader.PagesShown.Value, reader.Page.Value);
             }
             else
             {

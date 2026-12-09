@@ -62,6 +62,7 @@ public sealed partial class FlowDocumentReader : Element
     private readonly ColumnScroller _scroller;
     private readonly Signal<int> _page = new(0);
     private readonly Signal<int> _pageCount = new(1);
+    private readonly Signal<int> _pagesShown = new(1);
     private readonly Action<FrameTiming> _onRendering;
     private readonly Action _onLayoutUpdated;
     private readonly List<Rect> _rects = new();
@@ -264,8 +265,11 @@ public sealed partial class FlowDocumentReader : Element
     /// <summary>How many pages the document has at the current size; at least one.</summary>
     public IReadOnlySignal<int> PageCount => _pageCount;
 
-    /// <summary>How many pages are shown side by side now: 1 or 2.</summary>
-    public int PagesShown => _pagesPerSpread;
+    /// <summary>
+    /// How many pages are shown side by side now: 1 or 2. It changes with the reader's size without <see cref="Page"/>
+    /// or <see cref="PageCount"/> having to, so what is worked out from it (how many pages are left) follows it.
+    /// </summary>
+    public IReadOnlySignal<int> PagesShown => _pagesShown;
 
     /// <summary>
     /// Turns <paramref name="direction"/> spreads on (positive) or back (negative), sliding the pages into place;
@@ -509,10 +513,21 @@ public sealed partial class FlowDocumentReader : Element
     }
 
     /// <summary>
-    /// After each frame's layout: shows the page in <see cref="Page"/>, and tells text input and assistive technology
+    /// After each frame's layout: shows the page in <see cref="Page"/> (and the count and how many are side by side),
+    /// and tells text input and assistive technology
     /// when the text moved on the screen.
     /// </summary>
     private void OnWindowLayoutUpdated()
+    {
+        // As one change, so what is worked out from them never sees some new and some old.
+        Reactive.Reactive.Batch(this, static reader => reader.PublishPages());
+        if (!_geometryChanged) return;
+        _geometryChanged = false;
+        NotifyTextInputChanged(TextInputChanges.Geometry);
+        NotifyAccessibilityChanged(AccessibilityChanges.Layout);
+    }
+
+    private void PublishPages()
     {
         if (_layout is { } layout)
         {
@@ -525,10 +540,7 @@ public sealed partial class FlowDocumentReader : Element
             _pageCount.Value = 1;
             _page.Value = 0;
         }
-        if (!_geometryChanged) return;
-        _geometryChanged = false;
-        NotifyTextInputChanged(TextInputChanges.Geometry);
-        NotifyAccessibilityChanged(AccessibilityChanges.Layout);
+        _pagesShown.Value = _pagesPerSpread;
     }
 
     /// <summary>What the document is drawn with: the palette (or the foreground), the theme's rules and placeholders, and the images.</summary>

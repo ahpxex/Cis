@@ -112,7 +112,7 @@ public static class ReaderView
             if (session.Shown.Value is null) return "";
             var page = reader.Page.Value;
             var count = reader.PageCount.Value;
-            var left = count - page - reader.PagesShown;
+            var left = count - page - reader.PagesShown.Value;
             return left switch
             {
                 <= 0 => $"Page {page + 1} of {count} · Last page in this chapter",
