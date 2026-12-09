@@ -32,11 +32,24 @@ public readonly record struct FrameTiming(TimeSpan TargetTime, TimeSpan RefreshI
 /// </param>
 public readonly record struct ViewStatistics(long Produced, long Presented, long Skipped, int DeviceLosses, string Renderer, long GpuMemory);
 
+/// <summary>Whether the system shows things light or dark: the user's appearance setting.</summary>
+public enum ColorScheme : byte
+{
+    Light,
+    Dark,
+}
+
 /// <summary>A surface the platform shows and renders into: a window on desktop, the app's screen on mobile.</summary>
 /// <remarks>Members must be called on the UI thread.</remarks>
 public interface IPlatformView : IDisposable
 {
     ViewMetrics Metrics { get; }
+
+    /// <summary>
+    /// Whether the system asks the view to look light or dark: the user's appearance setting, or one the platform's
+    /// own APIs set over it for the app or the window. Changes arrive through <see cref="IViewHandler.OnColorSchemeChanged"/>.
+    /// </summary>
+    ColorScheme ColorScheme { get; }
 
     /// <summary>
     /// Asks for <see cref="IViewHandler.OnFrame"/> at the next display refresh. Requests coalesce; frames are only
@@ -97,6 +110,13 @@ public interface IViewHandler
 {
     /// <summary>The view's size, scale or insets changed. A frame is requested automatically.</summary>
     void OnMetricsChanged(in ViewMetrics metrics);
+
+    /// <summary>
+    /// The system now asks the view to look <paramref name="scheme"/> (<see cref="IPlatformView.ColorScheme"/>): the
+    /// user switched appearance, or it switched itself at sunset. No frame is requested: request one if what is shown
+    /// follows it.
+    /// </summary>
+    void OnColorSchemeChanged(ColorScheme scheme);
 
     void OnPointer(in PointerEvent e);
 

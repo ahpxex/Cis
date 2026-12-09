@@ -217,6 +217,10 @@ public unsafe partial class InputTests
         {
         }
 
+        public void OnColorSchemeChanged(ColorScheme scheme)
+        {
+        }
+
         public void OnScroll(in ScrollEvent e)
         {
         }

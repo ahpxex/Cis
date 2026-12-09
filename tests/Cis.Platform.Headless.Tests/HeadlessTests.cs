@@ -23,6 +23,8 @@ public class HeadlessTests
 
         public void OnMetricsChanged(in ViewMetrics metrics) => Calls.Add($"metrics {metrics.Size.Width}x{metrics.Size.Height}@{metrics.Scale}");
 
+        public void OnColorSchemeChanged(ColorScheme scheme) => Calls.Add($"scheme {scheme}");
+
         public void OnPointer(in PointerEvent e)
         {
             Calls.Add($"pointer {e.Kind}");
@@ -92,6 +94,25 @@ public class HeadlessTests
         Assert.Equal((20, 10), (view.PixelWidth, view.PixelHeight));
         Assert.Equal(PixelAt(view, 0, 0), PixelAt(view, 19, 9));
         Assert.Equal(255, PixelAt(view, 5, 5).R);
+    }
+
+    [Fact]
+    public void A_view_opens_in_the_systems_appearance_and_hears_when_it_changes()
+    {
+        var (_, light, _) = Open();
+        Assert.Equal(ColorScheme.Light, light.ColorScheme);
+        var (platform, view, handler) = Open(new HeadlessOptions { ColorScheme = ColorScheme.Dark });
+        Assert.Equal(ColorScheme.Dark, view.ColorScheme);
+        platform.RenderFrames();
+        handler.Calls.Clear();
+
+        view.SetColorScheme(ColorScheme.Dark);
+        Assert.Empty(handler.Calls);
+        view.SetColorScheme(ColorScheme.Light);
+        Assert.Equal(["scheme Light"], handler.Calls);
+        Assert.Equal(ColorScheme.Light, view.ColorScheme);
+        // No frame of its own: the handler asks for one if what it shows follows the appearance.
+        Assert.Equal(0, platform.RenderFrames());
     }
 
     [Fact]

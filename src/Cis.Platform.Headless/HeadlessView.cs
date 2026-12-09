@@ -31,6 +31,7 @@ public sealed class HeadlessView : IPlatformView
         Title = title;
         _handler = handler;
         _metrics = metrics;
+        ColorScheme = platform.Options.ColorScheme;
         // A new view asks for its first frame itself (see IPlatform.CreateView).
         IsFrameRequested = true;
     }
@@ -182,6 +183,17 @@ public sealed class HeadlessView : IPlatformView
     }
 
     public void Resize(Size size) => SetMetrics(_metrics with { Size = size });
+
+    public ColorScheme ColorScheme { get; private set; }
+
+    /// <summary>Switches the system's appearance, as the user does in the system's settings, and tells the handler.</summary>
+    public void SetColorScheme(ColorScheme scheme)
+    {
+        ThrowIfClosed();
+        if (scheme == ColorScheme) return;
+        ColorScheme = scheme;
+        _handler.OnColorSchemeChanged(scheme);
+    }
 
     /// <inheritdoc/>
     /// <remarks>Resizes right away on a multi-view platform; a single view fills the screen and cannot be resized.</remarks>

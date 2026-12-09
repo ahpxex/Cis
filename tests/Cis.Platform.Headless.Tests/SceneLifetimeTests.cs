@@ -46,6 +46,10 @@ public class SceneLifetimeTests
         {
         }
 
+        public void OnColorSchemeChanged(ColorScheme scheme)
+        {
+        }
+
         public void OnPointer(in PointerEvent e)
         {
         }

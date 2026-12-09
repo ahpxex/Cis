@@ -36,6 +36,8 @@ public partial class Window : IViewHandler
     private Element? _content;
     // A signal so the control functions' theme context (UseTheme) follows it; the tree reads it without tracking.
     private readonly Signal<Theme> _theme = new(Theme.Light, ReferenceEqualityComparer.Instance);
+    private readonly Signal<ColorScheme> _colorScheme = new(ColorScheme.Light);
+    private bool _themeFollowsSystem = true;
     private IPlatformView? _view;
     private bool _isTopmost;
     private FontLibrary? _fonts;
@@ -125,19 +127,57 @@ public partial class Window : IViewHandler
         }
     }
 
-    /// <summary>The theme of the window's elements, unless they are given their own.</summary>
+    /// <summary>
+    /// The theme of the window's elements, unless they are given their own. Until one is set, it follows the system's
+    /// appearance (<see cref="ColorScheme"/>): <see cref="Theme.Light"/> or <see cref="Theme.Dark"/>.
+    /// </summary>
     public Theme Theme
     {
         get => _theme.Peek();
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (ReferenceEquals(_theme.Peek(), value)) return;
-            _theme.Value = value;
-            _content?.InvalidateTheme();
-            RequestFrame();
+            _themeFollowsSystem = false;
+            SetTheme(value);
         }
     }
+
+    /// <summary>
+    /// Whether <see cref="Theme"/> follows the system's appearance: true until a theme is set, and setting it true
+    /// again goes back to following.
+    /// </summary>
+    public bool ThemeFollowsSystem
+    {
+        get => _themeFollowsSystem;
+        set
+        {
+            _themeFollowsSystem = value;
+            if (value) SetTheme(Theme.For(_colorScheme.Peek()));
+        }
+    }
+
+    /// <summary>
+    /// Whether the system asks the window to look light or dark (light until it opens). Reading it while tracking
+    /// follows it, so a theme of the app's own can follow too: <c>Bind(() =&gt; window.ColorScheme == ColorScheme.Dark ? ...)</c>.
+    /// </summary>
+    public ColorScheme ColorScheme => _colorScheme.Value;
+
+    private void SetTheme(Theme theme)
+    {
+        if (ReferenceEquals(_theme.Peek(), theme)) return;
+        _theme.Value = theme;
+        _content?.InvalidateTheme();
+        RequestFrame();
+    }
+
+    private void SetColorScheme(ColorScheme scheme)
+    {
+        _colorScheme.Value = scheme;
+        if (_themeFollowsSystem) SetTheme(Theme.For(scheme));
+    }
+
+    void IViewHandler.OnColorSchemeChanged(ColorScheme scheme) =>
+        Reactive.Reactive.Batch((this, scheme), static state => state.Item1.SetColorScheme(state.scheme));
 
     /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
     internal IReadOnlySignal<Theme> ThemeSource => _theme;
@@ -207,6 +247,7 @@ public partial class Window : IViewHandler
         _frameRequested = true;
         _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize }, this);
         _metrics = _view.Metrics;
+        SetColorScheme(_view.ColorScheme);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         _content?.InvalidateMeasure();
     }

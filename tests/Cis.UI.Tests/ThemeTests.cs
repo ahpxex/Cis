@@ -1,3 +1,6 @@
+using Cis.Platform;
+using Cis.Platform.Headless;
+
 namespace Cis.UI.Tests;
 
 /// <summary>How a theme set on an element themes its subtree, alongside the window's.</summary>
@@ -84,5 +87,38 @@ public class ThemeTests
         ui.Frames();
         Assert.InRange(label.DesiredSize.Width, reference.DesiredSize.Width * 1.9f, reference.DesiredSize.Width * 2.1f);
         Assert.Throws<ArgumentNullException>(() => label.Theme = null!);
+    }
+
+    [Fact]
+    public void A_window_follows_the_systems_appearance_until_given_a_theme()
+    {
+        var label = new Label("Text");
+        using var ui = new UIHarness(label, new Size(100, 40), new HeadlessOptions { ColorScheme = ColorScheme.Dark });
+        // It opens in the system's appearance.
+        Assert.Equal(ColorScheme.Dark, ui.Window.ColorScheme);
+        Assert.Same(Theme.Dark, label.Theme);
+        Assert.True(ui.Window.ThemeFollowsSystem);
+        var heard = new List<ColorScheme>();
+        using var watch = new Reactive.Effect(() => heard.Add(ui.Window.ColorScheme));
+
+        ui.View.SetColorScheme(ColorScheme.Light);
+        Assert.True(ui.View.IsFrameRequested);
+        ui.Frames();
+        Assert.Same(Theme.Light, label.Theme);
+        Assert.Equal([ColorScheme.Dark, ColorScheme.Light], heard);
+
+        // A theme of the app's own stays, whatever the system does.
+        var own = Theme.Light with { FontSize = 20 };
+        ui.Window.Theme = own;
+        Assert.False(ui.Window.ThemeFollowsSystem);
+        ui.View.SetColorScheme(ColorScheme.Dark);
+        ui.Frames();
+        Assert.Same(own, label.Theme);
+        Assert.Equal(ColorScheme.Dark, ui.Window.ColorScheme);
+
+        // Following again takes the system's at once.
+        ui.Window.ThemeFollowsSystem = true;
+        ui.Frames();
+        Assert.Same(Theme.Dark, label.Theme);
     }
 }

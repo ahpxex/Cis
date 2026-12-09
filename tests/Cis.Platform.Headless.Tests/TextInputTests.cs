@@ -79,6 +79,10 @@ public class TextInputTests
         {
         }
 
+        public void OnColorSchemeChanged(ColorScheme scheme)
+        {
+        }
+
         public void OnPointer(in PointerEvent e)
         {
         }

@@ -53,6 +53,10 @@ public class AccessibilityCheckTests
         {
         }
 
+        public void OnColorSchemeChanged(ColorScheme scheme)
+        {
+        }
+
         public void OnPointer(in PointerEvent e)
         {
         }

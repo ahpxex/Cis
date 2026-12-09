@@ -18,6 +18,9 @@ public sealed record HeadlessOptions
     /// <summary>Safe-area insets of every new view (a simulated notch or system bars).</summary>
     public Thickness SafeArea { get; init; }
 
+    /// <summary>The appearance new views open in; <see cref="HeadlessView.SetColorScheme"/> switches it for one.</summary>
+    public ColorScheme ColorScheme { get; init; }
+
     /// <summary>
     /// Whether to check every frame's damage: the frame is also drawn in full by a second renderer, and a pixel that
     /// differs from the image drawn with only the damage repainted (something changed outside the damage the handler

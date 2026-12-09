@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Text;
 
 namespace Cis.UI;
@@ -80,6 +81,9 @@ public sealed record Theme
 
     /// <summary>The width of a scroll bar's thumb.</summary>
     public float ScrollBarWidth { get; init; } = 6;
+
+    /// <summary>The theme for <paramref name="scheme"/>: <see cref="Light"/> or <see cref="Dark"/>.</summary>
+    public static Theme For(ColorScheme scheme) => scheme == ColorScheme.Dark ? Dark : Light;
 
     /// <summary>A light theme.</summary>
     public static Theme Light { get; } = new()

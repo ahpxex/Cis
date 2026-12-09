@@ -288,6 +288,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnColorSchemeChanged(ColorScheme scheme)
+    {
+    }
+
     public void OnPointer(in PointerEvent e)
     {
         Calls.Add($"pointer {e.Kind}");

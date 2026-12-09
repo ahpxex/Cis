@@ -43,6 +43,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private MacView? _view;
     private TaskCompletionSource? _frame;
     private int _frames;
+    private readonly List<ColorScheme> _schemes = new();
     private TimeSpan _lastFrame;
     private TimeSpan _maxGap;
     private bool _measureGaps;
@@ -155,6 +156,21 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check((behavior & (Managed | ParticipatesInCycle)) == (Managed | ParticipatesInCycle) && (behavior & (Transient | IgnoresCycle)) == 0,
             $"a topmost window stays on its desktop and in the window cycle: behavior {behavior:X}");
         Check(view.TrySetTopmost(false) && Msg.Send(view.Window, Sel.Get("level")) == 0, $"a window no longer topmost is normal again: level {Msg.Send(view.Window, Sel.Get("level"))}");
+
+        Step("appearance");
+        // The window's appearance set over the system's, one way and back: the view hears each change once.
+        var opened = view.ColorScheme;
+        var other = opened == ColorScheme.Dark ? ColorScheme.Light : ColorScheme.Dark;
+        static nint Appearance(string name) => Msg.Send(ObjCRuntime.GetClass("NSAppearance"), Sel.Get("appearanceNamed:"),
+            Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, name));
+        Msg.SendVoid(view.Window, Sel.Get("setAppearance:"), Appearance(other == ColorScheme.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+        await Frames(2);
+        Check(view.ColorScheme == other && _schemes.Count == 1 && _schemes[0] == other,
+            $"a window made {other} reads as it and its handler heard it once: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
+        Msg.SendVoid(view.Window, Sel.Get("setAppearance:"), 0);
+        await Frames(2);
+        Check(view.ColorScheme == opened && _schemes.Count == 2 && _schemes[1] == opened,
+            $"back to the system's, the window reads {opened} again: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
 
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.
@@ -462,6 +478,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     public void OnMetricsChanged(in ViewMetrics metrics)
     {
     }
+
+    public void OnColorSchemeChanged(ColorScheme scheme) => _schemes.Add(scheme);
 
     public bool OnCloseRequested() => true;
 

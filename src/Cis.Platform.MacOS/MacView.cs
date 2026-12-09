@@ -37,6 +37,7 @@ internal sealed partial class MacView : IPlatformView
     private nint _trackingArea;
 
     private ViewMetrics _metrics;
+    private ColorScheme _colorScheme;
     private bool _ready;
     private bool _closed;
     private bool _frameRequested;
@@ -85,6 +86,7 @@ internal sealed partial class MacView : IPlatformView
 
         _visible = platform.ScreensShown;
         _metrics = ReadMetrics();
+        _colorScheme = ReadColorScheme();
         SetContentsScale(_metrics.Scale);
         _loop = new RenderLoop(CreateSurface, OnSkipped, MacPlatform.ReportFailure, $"Cis render: {options.Title}");
 
@@ -102,6 +104,8 @@ internal sealed partial class MacView : IPlatformView
     }
 
     public ViewMetrics Metrics => _metrics;
+
+    public ColorScheme ColorScheme => _colorScheme;
 
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
@@ -283,6 +287,44 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>Creates the renderer, on the render thread: Metal on a Metal layer when it can, else the CPU fallback.</summary>
     private IRenderSurface CreateSurface() =>
         (_metalLayer ? MetalSurface.TryCreate(_layer) : null) ?? (IRenderSurface)new SoftwareSurface(_layer);
+
+    // ---- appearance ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The view's effective appearance changed: the user switched between light and dark (or it switched itself), or
+    /// an appearance was set on the app or the window.
+    /// </summary>
+    internal void OnAppearanceChanged()
+    {
+        if (!_ready || _closed) return;
+        var scheme = ReadColorScheme();
+        if (scheme == _colorScheme) return;
+        _colorScheme = scheme;
+        _handler.OnColorSchemeChanged(scheme);
+    }
+
+    /// <summary>
+    /// Whether the view's effective appearance is closer to dark or to light: asked by name, so the high-contrast and
+    /// vibrant variants count as the one they are based on.
+    /// </summary>
+    private unsafe ColorScheme ReadColorScheme()
+    {
+        using var pool = AutoreleasePool.Push();
+        var dark = Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAppearanceNameDarkAqua");
+        var names = stackalloc nint[] { Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAppearanceNameAqua"), dark };
+        // A CFArray is an NSArray (toll-free bridged).
+        var array = CoreFoundation.CFArrayCreate(0, names, 2, CoreFoundation.TypeArrayCallBacks);
+        try
+        {
+            var appearance = Msg.Send(_view, Sel.Get("effectiveAppearance"));
+            var best = appearance == 0 ? 0 : Msg.Send(appearance, Sel.Get("bestMatchFromAppearancesWithNames:"), array);
+            return best != 0 && Msg.SendBool(best, Sel.Get("isEqualToString:"), dark) ? ColorScheme.Dark : ColorScheme.Light;
+        }
+        finally
+        {
+            CoreFoundation.CFRelease(array);
+        }
+    }
 
     // ---- geometry ------------------------------------------------------------------------------------------
 
