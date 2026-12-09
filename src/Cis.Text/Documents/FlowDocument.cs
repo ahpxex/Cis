@@ -229,7 +229,7 @@ public sealed class TextBlock : Block
         var image = 0;
         for (var i = 0; i < text.Length; i++)
         {
-            if (text[i] != '￼') continue;
+            if (text[i] != '\uFFFC') continue;
             if (image == Images.Length || Images[image].Offset != i)
             {
                 throw new ArgumentException($"The text has a U+FFFC at {i} with no image there; each image is at one, in order.", nameof(images));
@@ -285,7 +285,7 @@ public sealed class ImageBlock : Block
 
     public ImageSource Image { get; }
 
-    private protected override void AppendText(StringBuilder text) => text.Append('￼');
+    private protected override void AppendText(StringBuilder text) => text.Append('\uFFFC');
 }
 
 /// <summary>A rule across the column, as between a book's sections.</summary>
