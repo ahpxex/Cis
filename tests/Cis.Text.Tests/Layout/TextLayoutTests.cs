@@ -983,4 +983,27 @@ public class TextLayoutTests
         Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(Width, Height), 1, null));
         Snapshot.Match(renderer.Pixels, Width, Height, "layout-justified");
     }
+
+    [Fact]
+    public async Task A_layout_shaped_on_another_thread_breaks_again_here_as_one_laid_out_here()
+    {
+        const string Text = "A chapter shaped in the background, \u05E2\u05D1\u05E8\u05D9\u05EA and \u0627\u0644\u0639\u0631\u0628\u064A\u0629, " +
+            "汉字排版测试, then handed to the UI thread, which breaks it again as the window is resized.";
+        TextStyleRun[] styles = [new(0, LayoutFonts.Style(16)), new(10, LayoutFonts.Style(16), 1, TextDecoration.Underline), new(20, LayoutFonts.Style(20))];
+        // Shaped and broken on a worker, as a reader prepares the next chapter.
+        var handed = await Task.Run(() =>
+        {
+            var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = 150, Alignment = TextAlignment.Justify, LineHeight = 1.4f, FirstLineIndent = 12 };
+            layout.SetText(Text, styles);
+            _ = layout.Lines;
+            return layout;
+        }, TestContext.Current.CancellationToken);
+        var shaped = handed.ShapedUnits;
+        handed.MaxWidth = 110;
+
+        var here = new TextLayout(LayoutFonts.Library) { MaxWidth = 110, Alignment = TextAlignment.Justify, LineHeight = 1.4f, FirstLineIndent = 12 };
+        here.SetText(Text, styles);
+        Assert.Equal(LayoutFonts.Dump(here), LayoutFonts.Dump(handed));
+        Assert.True(handed.ShapedUnits - shaped < Text.Length, "Breaking again here shaped the whole text again.");
+    }
 }
