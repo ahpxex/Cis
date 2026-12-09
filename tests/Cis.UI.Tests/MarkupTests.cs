@@ -152,7 +152,7 @@ public class MarkupTests
         ui.Frames();
         Assert.Equal(new GridCell(1, 2), grid!.GetCell(a!));
         Assert.Equal(new GridCell(0, 0, ColumnSpan: 3), grid.GetCell(b!));
-        Assert.Equal([GridLength.Auto, GridLength.Star(1), GridLength.Star(2)], grid.Columns);
+        Assert.Equal([GridLength.Auto, GridLength.Fill(1), GridLength.Fill(2)], grid.Columns);
     }
 
     [Fact]

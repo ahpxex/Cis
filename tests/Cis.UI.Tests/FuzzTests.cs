@@ -270,7 +270,7 @@ internal sealed class UIFuzzer : IDisposable
             3 => new Box().Size(Next(4, 60), Next(4, 40)).Background(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255))),
             4 => new Box().Margin(Next(0, 6)).Opacity(() => 0.4f + (_shade.Value * 0.6f)),
             5 => Fill(new StackPanel { Orientation = _random.Next(2) == 0 ? Orientation.Vertical : Orientation.Horizontal, Spacing = Next(0, 8) }, depth),
-            6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Star(), 30], Columns = [GridLength.Star(), GridLength.Auto] }, depth),
+            6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Fill(), 30], Columns = [GridLength.Fill(), GridLength.Auto] }, depth),
             7 => Fill(new Box().Padding(Next(0, 10)).Background(Colors.Gray).CornerRadius(new CornerRadius(4, 4, 4, 4)), depth),
             8 => new ScrollView(NewScrollContent(depth)).Height(Next(40, 160)),
             _ => NewList(),

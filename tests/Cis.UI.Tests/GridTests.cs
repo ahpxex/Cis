@@ -21,7 +21,7 @@ public class GridTests
         var star2 = Box(5, 5);
         var grid = new Grid
         {
-            Columns = [40, GridLength.Auto, GridLength.Star(), GridLength.Star(2)],
+            Columns = [40, GridLength.Auto, GridLength.Fill(), GridLength.Fill(2)],
             ColumnSpacing = 10,
         };
         grid.Add(fixedCell, 0, 0);
@@ -48,7 +48,7 @@ public class GridTests
         var tall = Box(10, 60);
         var grid = new Grid
         {
-            Rows = [GridLength.Auto, GridLength.Auto, GridLength.Star()],
+            Rows = [GridLength.Auto, GridLength.Auto, GridLength.Fill()],
             Columns = [GridLength.Auto, GridLength.Auto],
         };
         grid.Add(top, 0, 0);
@@ -72,7 +72,7 @@ public class GridTests
     {
         var a = Box(30, 10);
         var b = Box(50, 10);
-        var grid = new Grid { Columns = [GridLength.Star(), GridLength.Star()] };
+        var grid = new Grid { Columns = [GridLength.Fill(), GridLength.Fill()] };
         grid.Add(a, 0, 0);
         grid.Add(b, 0, 1);
         grid.Measure(new Size(float.PositiveInfinity, 100));
@@ -84,7 +84,7 @@ public class GridTests
     {
         var label = new Label("Text in a narrow star column wraps onto several lines, and its row grows to hold them.");
         var below = Box(10, 10);
-        var grid = new Grid { Columns = [100, GridLength.Star()], Rows = [GridLength.Auto, GridLength.Auto] };
+        var grid = new Grid { Columns = [100, GridLength.Fill()], Rows = [GridLength.Auto, GridLength.Auto] };
         grid.Add(label, 0, 1);
         grid.Add(below, 1, 1);
         grid.VerticalAlignment = Alignment.Start;
@@ -104,7 +104,7 @@ public class GridTests
         // column: the label beside it must be measured again in what is left.
         var wide = Box(120, 10);
         var label = new Label("Words that wrap differently at different widths.");
-        var grid = new Grid { Columns = [GridLength.Auto, GridLength.Star()], Rows = [GridLength.Star()] };
+        var grid = new Grid { Columns = [GridLength.Auto, GridLength.Fill()], Rows = [GridLength.Fill()] };
         grid.Add(wide, 0, 0);
         grid.Add(label, 0, 1);
         var (ui, _) = Open(grid, new Size(250, 200));

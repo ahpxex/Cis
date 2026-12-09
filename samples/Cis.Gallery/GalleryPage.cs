@@ -72,15 +72,15 @@ public sealed class GalleryPage
         }.Spacing(16).Padding(16);
 
         // The list gets the height left under its title: in unlimited height it would make every row.
-        var listContent = new Grid { Rows = [GridLength.Auto, GridLength.Star()], RowSpacing = 12 };
+        var listContent = new Grid { Rows = [GridLength.Auto, GridLength.Fill()], RowSpacing = 12 };
         listContent.Add(Title($"{ItemCount:N0} items"), 0, 0);
         listContent.Add(List, 1, 0);
         var listSection = new Card { listContent }.Padding(new Thickness(16, 16, 16, 8));
-        var body = new Grid { Columns = [GridLength.Star(3), GridLength.Star(2)], Rows = [GridLength.Star()] };
+        var body = new Grid { Columns = [GridLength.Fill(3), GridLength.Fill(2)], Rows = [GridLength.Fill()] };
         body.Add(new ScrollView(sections), 0, 0);
         body.Add(listSection.Margin(new Thickness(0, 16, 16, 16)), 0, 1);
 
-        var root = new Grid { Rows = [GridLength.Auto, GridLength.Star()] };
+        var root = new Grid { Rows = [GridLength.Auto, GridLength.Fill()] };
         root.Add(Header(), 0, 0);
         root.Add(body, 1, 0);
         return root;
@@ -142,7 +142,7 @@ public sealed class GalleryPage
     {
         var grid = new Grid
         {
-            Columns = [GridLength.Auto, GridLength.Star(), GridLength.Star(2)],
+            Columns = [GridLength.Auto, GridLength.Fill(), GridLength.Fill(2)],
             Rows = [GridLength.Auto, GridLength.Auto],
             ColumnSpacing = 8,
             RowSpacing = 8,

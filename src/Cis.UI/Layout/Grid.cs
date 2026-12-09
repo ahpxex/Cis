@@ -10,7 +10,7 @@ public enum GridUnit
     Pixel,
 
     /// <summary>A share of the space left after fixed and auto tracks, in proportion to its weight.</summary>
-    Star,
+    Fill,
 }
 
 /// <summary>The size of a grid row or column: fixed, sized to content, or a weighted share of what is left.</summary>
@@ -22,18 +22,18 @@ public readonly record struct GridLength
         Unit = unit;
     }
 
-    /// <summary>The length in logical units (<see cref="GridUnit.Pixel"/>) or the weight (<see cref="GridUnit.Star"/>).</summary>
+    /// <summary>The length in logical units (<see cref="GridUnit.Pixel"/>) or the weight (<see cref="GridUnit.Fill"/>).</summary>
     public float Value { get; }
 
     public GridUnit Unit { get; }
 
     public static GridLength Auto => new(0, GridUnit.Auto);
 
-    /// <summary>A share of the space left, in proportion to <paramref name="weight"/> among the star tracks.</summary>
-    public static GridLength Star(float weight = 1)
+    /// <summary>A share of the space left, in proportion to <paramref name="weight"/> among the fill tracks.</summary>
+    public static GridLength Fill(float weight = 1)
     {
         if (!(weight > 0) || !float.IsFinite(weight)) throw new ArgumentOutOfRangeException(nameof(weight), weight, "A weight is positive and finite.");
-        return new GridLength(weight, GridUnit.Star);
+        return new GridLength(weight, GridUnit.Fill);
     }
 
     public static GridLength Pixels(float length)
@@ -48,7 +48,7 @@ public readonly record struct GridLength
     public override string ToString() => Unit switch
     {
         GridUnit.Auto => "Auto",
-        GridUnit.Star => Value == 1 ? "*" : $"{Value}*",
+        GridUnit.Fill => Value == 1 ? "Fill()" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Fill({Value})"),
         _ => Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
     };
 }
@@ -58,18 +58,18 @@ public readonly record struct GridCell(int Row, int Column, int RowSpan = 1, int
 
 /// <summary>
 /// A panel that places its children in the cells of rows and columns. Each track is fixed, sized to what is in it,
-/// or a weighted share (star) of the space the others leave. A child occupies one cell or spans several, and is placed
+/// or a weighted share of the space the others leave. A child occupies one cell or spans several, and is placed
 /// in it by its own alignment.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A grid without rows (or columns) has one star row (or column). A cell past the last row or column is in the last.
-/// Along an axis with unlimited space (in a scroll view), star tracks are sized to their content like auto ones.
+/// A grid without rows (or columns) has one fill row (or column). A cell past the last row or column is in the last.
+/// Along an axis with unlimited space (in a scroll view), fill tracks are sized to their content like auto ones.
 /// </para>
 /// <para>
-/// Measuring works as WPF's grid does, in passes: children in no star track are measured first, which sizes the auto
-/// tracks; star tracks share what is left; then children in star tracks are measured with their tracks' sizes. If they
-/// grow an auto track along an axis with star tracks, the stars are shared out again and those children measured once
+/// Measuring works as WPF's grid does, in passes: children in no fill track are measured first, which sizes the auto
+/// tracks; fill tracks share what is left; then children in fill tracks are measured with their tracks' sizes. If they
+/// grow an auto track along an axis with fill tracks, the space left is shared out again and those children measured once
 /// more. Children spanning several auto tracks spread what they need beyond those tracks evenly over them.
 /// </para>
 /// </remarks>
@@ -88,7 +88,7 @@ public class Grid : Panel
     {
     }
 
-    /// <summary>The rows, top to bottom; none means one star row.</summary>
+    /// <summary>The rows, top to bottom; none means one fill row.</summary>
     public IReadOnlyList<GridLength> Rows
     {
         get => _rows;
@@ -100,7 +100,7 @@ public class Grid : Panel
         }
     }
 
-    /// <summary>The columns, left to right; none means one star column.</summary>
+    /// <summary>The columns, left to right; none means one fill column.</summary>
     public IReadOnlyList<GridLength> Columns
     {
         get => _columns;
@@ -184,32 +184,32 @@ public class Grid : Panel
         _y.Reset(_rows, _rowSpacing, available.Height);
         var children = Children;
 
-        // Children in no star track: they size the auto tracks (and stars along unlimited axes, which act as auto).
+        // Children in no fill track: they size the auto tracks (and fill tracks along unlimited axes, which act as auto).
         for (var i = 0; i < children.Length; i++)
         {
             var (x, y) = Spans(i);
-            if (_x.HasStar(x) || _y.HasStar(y)) continue;
+            if (_x.HasFill(x) || _y.HasFill(y)) continue;
             MeasureChild(children[i], x, y);
         }
-        _x.GrowAutoFromSpans(this, isX: true, starPass: false);
-        _y.GrowAutoFromSpans(this, isX: false, starPass: false);
-        _x.ShareStars(available.Width);
-        _y.ShareStars(available.Height);
+        _x.GrowAutoFromSpans(this, isX: true, fillPass: false);
+        _y.GrowAutoFromSpans(this, isX: false, fillPass: false);
+        _x.ShareFill(available.Width);
+        _y.ShareFill(available.Height);
 
-        // Children in star tracks, measured with the stars' shares; if they grow auto tracks, once more.
+        // Children in fill tracks, measured with the fill tracks' shares; if they grow auto tracks, once more.
         for (var pass = 0; pass < 2; pass++)
         {
             for (var i = 0; i < children.Length; i++)
             {
                 var (x, y) = Spans(i);
-                if (!_x.HasStar(x) && !_y.HasStar(y)) continue;
+                if (!_x.HasFill(x) && !_y.HasFill(y)) continue;
                 MeasureChild(children[i], x, y);
             }
-            var grewX = _x.GrowAutoFromSpans(this, isX: true, starPass: true);
-            var grewY = _y.GrowAutoFromSpans(this, isX: false, starPass: true);
+            var grewX = _x.GrowAutoFromSpans(this, isX: true, fillPass: true);
+            var grewY = _y.GrowAutoFromSpans(this, isX: false, fillPass: true);
             if (!grewX && !grewY) break;
-            _x.ShareStars(available.Width);
-            _y.ShareStars(available.Height);
+            _x.ShareFill(available.Width);
+            _y.ShareFill(available.Height);
         }
 
         return new Size(_x.DesiredLength(), _y.DesiredLength());
@@ -217,8 +217,8 @@ public class Grid : Panel
 
     protected override void ArrangeOverride(Rect content)
     {
-        _x.ShareStars(content.Width);
-        _y.ShareStars(content.Height);
+        _x.ShareFill(content.Width);
+        _y.ShareFill(content.Height);
         _x.Place();
         _y.Place();
         var children = Children;
@@ -268,12 +268,12 @@ public class Grid : Panel
         private GridUnit[] _units = [];
         private float[] _values = [];
         private float[] _sizes = [];
-        // What star tracks' content asks for, for the grid's desired size.
-        private float[] _starContent = [];
+        // What fill tracks' content asks for, for the grid's desired size.
+        private float[] _fillContent = [];
         private float[] _offsets = [];
         private int _count;
         private float _spacing;
-        private float _starWeight;
+        private float _fillWeight;
 
         public void Reset(GridLength[] definitions, float spacing, float available)
         {
@@ -283,22 +283,22 @@ public class Grid : Panel
                 _units = new GridUnit[_count];
                 _values = new float[_count];
                 _sizes = new float[_count];
-                _starContent = new float[_count];
+                _fillContent = new float[_count];
                 _offsets = new float[_count];
             }
             _spacing = spacing;
             var limited = float.IsFinite(available);
-            _starWeight = 0;
+            _fillWeight = 0;
             for (var i = 0; i < _count; i++)
             {
-                var definition = definitions.Length == 0 ? GridLength.Star() : definitions[i];
-                // With unlimited space there is nothing to share: stars are sized to content.
-                var unit = definition.Unit == GridUnit.Star && !limited ? GridUnit.Auto : definition.Unit;
+                var definition = definitions.Length == 0 ? GridLength.Fill() : definitions[i];
+                // With unlimited space there is nothing to share: fill tracks are sized to content.
+                var unit = definition.Unit == GridUnit.Fill && !limited ? GridUnit.Auto : definition.Unit;
                 _units[i] = unit;
                 _values[i] = definition.Value;
                 _sizes[i] = unit == GridUnit.Pixel ? definition.Value : 0;
-                _starContent[i] = 0;
-                if (unit == GridUnit.Star) _starWeight += definition.Value;
+                _fillContent[i] = 0;
+                if (unit == GridUnit.Fill) _fillWeight += definition.Value;
             }
         }
 
@@ -308,11 +308,11 @@ public class Grid : Panel
             return new Span(first, Math.Min(count, _count - first));
         }
 
-        public bool HasStar(Span span)
+        public bool HasFill(Span span)
         {
             for (var i = span.Start; i < span.Start + span.Count; i++)
             {
-                if (_units[i] == GridUnit.Star) return true;
+                if (_units[i] == GridUnit.Fill) return true;
             }
             return false;
         }
@@ -332,9 +332,9 @@ public class Grid : Panel
         /// <summary>
         /// Grows auto tracks to what the children measured in this pass ask for: those spanning one track first, then
         /// those spanning several, spreading what they need beyond their tracks over the auto ones evenly. Notes what
-        /// children in star tracks ask for. Returns whether an auto track grew.
+        /// children in fill tracks ask for. Returns whether an auto track grew.
         /// </summary>
-        public bool GrowAutoFromSpans(Grid grid, bool isX, bool starPass)
+        public bool GrowAutoFromSpans(Grid grid, bool isX, bool fillPass)
         {
             var grew = false;
             var children = grid.Children;
@@ -345,7 +345,7 @@ public class Grid : Panel
                     var child = children[i];
                     if (!child.IsVisible) continue;
                     var (x, y) = grid.Spans(i);
-                    if ((grid._x.HasStar(x) || grid._y.HasStar(y)) != starPass) continue;
+                    if ((grid._x.HasFill(x) || grid._y.HasFill(y)) != fillPass) continue;
                     var span = isX ? x : y;
                     if ((span.Count > 1) != (multi == 1)) continue;
                     var desired = isX ? child.DesiredSize.Width : child.DesiredSize.Height;
@@ -360,7 +360,7 @@ public class Grid : Panel
             if (span.Count == 1)
             {
                 var i = span.Start;
-                if (_units[i] == GridUnit.Star) _starContent[i] = MathF.Max(_starContent[i], desired);
+                if (_units[i] == GridUnit.Fill) _fillContent[i] = MathF.Max(_fillContent[i], desired);
                 if (_units[i] != GridUnit.Auto || desired <= _sizes[i]) return false;
                 _sizes[i] = desired;
                 return true;
@@ -381,27 +381,27 @@ public class Grid : Panel
             return true;
         }
 
-        /// <summary>Shares what fixed and auto tracks leave of <paramref name="length"/> among the star tracks.</summary>
-        public void ShareStars(float length)
+        /// <summary>Shares what fixed and auto tracks leave of <paramref name="length"/> among the fill tracks.</summary>
+        public void ShareFill(float length)
         {
-            if (_starWeight <= 0) return;
+            if (_fillWeight <= 0) return;
             var left = length - (_count - 1) * _spacing;
             for (var i = 0; i < _count; i++)
             {
-                if (_units[i] != GridUnit.Star) left -= _sizes[i];
+                if (_units[i] != GridUnit.Fill) left -= _sizes[i];
             }
-            var unit = float.IsFinite(left) ? MathF.Max(0, left) / _starWeight : 0;
+            var unit = float.IsFinite(left) ? MathF.Max(0, left) / _fillWeight : 0;
             for (var i = 0; i < _count; i++)
             {
-                if (_units[i] == GridUnit.Star) _sizes[i] = _values[i] * unit;
+                if (_units[i] == GridUnit.Fill) _sizes[i] = _values[i] * unit;
             }
         }
 
-        /// <summary>What the tracks need: fixed and auto sizes, and what star tracks' content asks for.</summary>
+        /// <summary>What the tracks need: fixed and auto sizes, and what fill tracks' content asks for.</summary>
         public float DesiredLength()
         {
             var length = (_count - 1) * _spacing;
-            for (var i = 0; i < _count; i++) length += _units[i] == GridUnit.Star ? _starContent[i] : _sizes[i];
+            for (var i = 0; i < _count; i++) length += _units[i] == GridUnit.Fill ? _fillContent[i] : _sizes[i];
             return length;
         }
 

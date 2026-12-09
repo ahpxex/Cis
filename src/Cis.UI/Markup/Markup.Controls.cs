@@ -14,7 +14,7 @@ public static partial class Markup
     /// A row or column of a <c>Grid</c> that takes a share of the space the others leave: <c>Fill()</c> one share,
     /// <c>Fill(2)</c> two. A number instead is a fixed size.
     /// </summary>
-    public static GridLength Fill(float weight = 1) => GridLength.Star(weight);
+    public static GridLength Fill(float weight = 1) => GridLength.Fill(weight);
 
     /// <summary>
     /// A window showing what <paramref name="content"/> builds; open it with <c>Application</c>
