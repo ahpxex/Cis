@@ -279,5 +279,38 @@ public sealed class BooksAppTests : IDisposable
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"reader-{(scheme == ColorScheme.Dark ? "dark" : "light")}");
     }
 
+    [Fact]
+    public void A_pages_images_show_once_decoded_shrunk_to_the_pixels_they_show_at()
+    {
+        // A plate of one-pixel stripes, wider than the column: shrunk by averaging, each pixel is a blend of the stripes
+        // it covers, never the pure dark or light that sampling single pixels leaves.
+        var rgba = new byte[800 * 300 * 4];
+        for (var y = 0; y < 300; y++)
+        {
+            for (var x = 0; x < 800; x++)
+            {
+                var i = ((y * 800) + x) * 4;
+                var ink = x % 2 == 0 ? (byte)40 : (byte)230;
+                (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = y < 150 ? (ink, ink, ink, (byte)255) : ((byte)(x * 255 / 799), (byte)90, (byte)(255 - (y - 150)), (byte)255);
+            }
+        }
+        var builder = new EpubBuilder { Title = "Plates", Identifier = "plates" }
+            .Chapter("Plates", """
+                <h1>Plate I.</h1>
+                <p><img src="../images/plate.png" alt="Stripes over a gradient"/></p>
+                <p>The plate above is shrunk to fit the column.</p>
+                """);
+        builder.Extra["OEBPS/images/plate.png"] = Png.Encode(800, 300, rgba);
+        using var ui = new BooksHarness(Library, [builder.BuildFile(_folder.FullName, "plates.epub")], size: new Size(720, 560));
+        ui.WaitFor(ui.State.Opening);
+        var session = ui.State.Reading.Peek()!;
+        ui.WaitUntil(() => session.Images.Running == 0 && session.Images.Waiting == 0 && session.Images.Bytes > 0);
+        ui.Frames();
+        // Decoded once, at the size the page draws it (here one pixel to a point).
+        Assert.Equal(1, session.Images.Count);
+        Assert.True(session.Images.Bytes < 800 * 300 * 4, $"The plate is kept at {session.Images.Bytes} bytes, not shrunk.");
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "reader-images");
+    }
+
     public void Dispose() => _folder.Delete(recursive: true);
 }

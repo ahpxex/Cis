@@ -84,8 +84,16 @@ public static class ReaderView
 
     private static FlowDocumentReader Page(AppState state, ReadingSession session)
     {
+        var window = UseWindow();
         var reader = FlowDocumentReader(
             layout: Bind(() => session.Shown.Value?.Layout),
+            // Each image at the pixels it shows at; the page is drawn again when one is ready, or the scale changes.
+            images: (image, size) =>
+            {
+                var scale = window.Scale;
+                var (width, height) = ((int)MathF.Ceiling(size.Width * scale), (int)MathF.Ceiling(size.Height * scale));
+                return width > 0 && height > 0 ? session.Images.Get(image.Source, image.Source, width, height).Bitmap : null;
+            },
             mode: state.Mode,
             position: session.Offset,
             pageMargins: PageMargins,
