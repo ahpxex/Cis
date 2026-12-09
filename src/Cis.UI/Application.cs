@@ -1,5 +1,6 @@
 using Cis.Platform;
 using Cis.Text;
+using Cis.Threading;
 
 namespace Cis.UI;
 
@@ -9,19 +10,33 @@ namespace Cis.UI;
 /// </summary>
 public class Application : IApplication
 {
-    private readonly Func<Window>? _createMainWindow;
+    private readonly Func<Application, Window>? _createMainWindow;
     private IPlatform? _platform;
     private FontLibrary? _fonts;
 
     /// <param name="createMainWindow">Builds the window opened at launch; null to open windows in <see cref="OnStarted"/>.</param>
     public Application(Func<Window>? createMainWindow = null)
     {
+        if (createMainWindow is not null) _createMainWindow = _ => createMainWindow();
+    }
+
+    /// <param name="createMainWindow">
+    /// Builds the window opened at launch from the application, which by then has its <see cref="Platform"/> and
+    /// <see cref="Dispatcher"/>.
+    /// </param>
+    public Application(Func<Application, Window> createMainWindow)
+    {
+        ArgumentNullException.ThrowIfNull(createMainWindow);
         _createMainWindow = createMainWindow;
     }
 
     /// <summary>The running platform.</summary>
     /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
     public IPlatform Platform => _platform ?? throw new InvalidOperationException("The app hasn't launched yet.");
+
+    /// <summary>The UI thread's work queue, and the timers on it: the platform's (<see cref="IPlatform.Dispatcher"/>).</summary>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public Dispatcher Dispatcher => Platform.Dispatcher;
 
     /// <summary>The fonts the app's text is set in: the system's, with its fallback lists.</summary>
     /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
@@ -43,7 +58,7 @@ public class Application : IApplication
     protected virtual void OnStarted()
     {
         if (_createMainWindow is null) return;
-        MainWindow = _createMainWindow();
+        MainWindow = _createMainWindow(this);
         MainWindow.Open(this);
     }
 

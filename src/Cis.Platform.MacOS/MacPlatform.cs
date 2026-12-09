@@ -100,7 +100,7 @@ public sealed class MacPlatform : IPlatform
 
     public ISystemFonts Fonts { get; } = new MacSystemFonts();
 
-    internal Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
+    public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
 
     /// <summary>
     /// Whether anything on screen can be seen: the displays are awake, the screen is not locked and this login session

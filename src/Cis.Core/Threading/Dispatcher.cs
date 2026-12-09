@@ -13,22 +13,38 @@ public sealed class Dispatcher
 
     private readonly ConcurrentQueue<Action> _queue = new();
     private readonly Action _wakeUp;
+    private readonly TimeProvider _time;
     private int _wakePending;
     private volatile bool _shutDown;
 
-    public Dispatcher(Action wakeUp)
+    /// <param name="wakeUp">Wakes the event loop that drains the queue; called from any thread.</param>
+    /// <param name="time">
+    /// The clock the dispatcher's timers run on: the system's by default, one a test moves by hand on a test platform.
+    /// </param>
+    public Dispatcher(Action wakeUp, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(wakeUp);
         _wakeUp = wakeUp;
+        _time = time ?? TimeProvider.System;
         Thread = Thread.CurrentThread;
     }
 
-    /// <summary>The dispatcher of the application's UI thread, set by the platform when the app starts.</summary>
+    /// <summary>
+    /// The dispatcher of the process's UI thread, set by a platform that runs an event loop on it (a real one, while
+    /// it runs). Code that has a window or an application uses theirs instead (<c>Window.Dispatcher</c>,
+    /// <c>IPlatform.Dispatcher</c>), which a test platform gives each instance of its own.
+    /// </summary>
     public static Dispatcher UIThread => s_ui ?? throw new InvalidOperationException("The UI dispatcher has not been initialized.");
 
     public static bool IsInitialized => s_ui is not null;
 
     public Thread Thread { get; }
+
+    /// <summary>
+    /// The clock the dispatcher's timers run on, and the one to read the time from where code on this thread needs it
+    /// in step with them (what day it is, how long since something): the system's, or a test platform's.
+    /// </summary>
+    public TimeProvider Time => _time;
 
     /// <summary>Raised when a posted callback throws. Unhandled exceptions are rethrown if no handler marks them handled.</summary>
     public event EventHandler<DispatcherExceptionEventArgs>? UnhandledException;
@@ -140,20 +156,30 @@ public sealed class Dispatcher
 
     public bool HasPending => !_queue.IsEmpty;
 
+    /// <summary>A timer on the dispatcher's clock whose callbacks run on the dispatcher thread, posted when due.</summary>
     private sealed class DispatcherTimer : IDisposable
     {
         private readonly Dispatcher _dispatcher;
         private readonly Action _action;
+        private readonly Action _fire;
         private readonly bool _repeat;
-        private Timer? _timer;
+        private ITimer? _timer;
         private volatile bool _disposed;
 
         public DispatcherTimer(Dispatcher dispatcher, TimeSpan due, TimeSpan? period, Action action)
         {
+            ArgumentNullException.ThrowIfNull(action);
             _dispatcher = dispatcher;
             _action = action;
+            _fire = Fire;
             _repeat = period.HasValue;
-            _timer = new Timer(_ => _dispatcher.Post(Fire), null, due, period ?? Timeout.InfiniteTimeSpan);
+            _timer = dispatcher._time.CreateTimer(static state => ((DispatcherTimer)state!).Elapsed(), this, due,
+                period ?? Timeout.InfiniteTimeSpan);
+        }
+
+        private void Elapsed()
+        {
+            if (!_disposed) _dispatcher.Post(_fire);
         }
 
         private void Fire()

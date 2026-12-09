@@ -1,3 +1,5 @@
+using Cis.Threading;
+
 namespace Cis.Platform.Headless;
 
 /// <summary>Settings of a <see cref="HeadlessPlatform"/>.</summary>
@@ -74,6 +76,12 @@ public sealed record HeadlessOptions
     /// <see cref="HeadlessView.SendKey"/>).
     /// </summary>
     public KeyBindingStyle KeyBindings { get; init; } = KeyBindingStyle.Pc;
+
+    /// <summary>
+    /// The wall-clock time the platform's clock starts at, as its dispatcher's <see cref="Dispatcher.Time"/> reports
+    /// it (whose local time zone is UTC, so a test's days don't depend on the machine's zone): 2026-01-01 unless given.
+    /// </summary>
+    public DateTimeOffset StartTime { get; init; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 }
 
 /// <summary>
@@ -98,6 +106,8 @@ public sealed class HeadlessPlatform : IPlatform
 {
     private readonly List<HeadlessView> _views = [];
     private readonly List<HeadlessView> _pumping = [];
+    private readonly HeadlessClock _clock;
+    private readonly Action _runPending;
     private IApplication? _application;
 
     public HeadlessPlatform(HeadlessOptions? options = null)
@@ -105,7 +115,20 @@ public sealed class HeadlessPlatform : IPlatform
         Options = options ?? new HeadlessOptions();
         if (!(Options.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(options), "Scale must be positive.");
         Fonts = new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont, [.. Options.FallbackFonts]);
+        _clock = new HeadlessClock(Options.StartTime);
+        // No event loop to wake: posted work runs when the test moves the platform on (RunPending, AdvanceTime,
+        // RenderFrames).
+        Dispatcher = new Dispatcher(static () => { }, _clock);
+        _runPending = () => Dispatcher.RunPending();
     }
+
+    /// <summary>
+    /// The UI thread's queue: the thread that made the platform, which plays it. Its own, not
+    /// <see cref="Dispatcher.UIThread"/>, so platforms in tests running side by side keep apart. Posted work runs on
+    /// <see cref="RunPending"/>, <see cref="AdvanceTime"/> and <see cref="RenderFrames"/>; its timers run on
+    /// <see cref="Time"/>.
+    /// </summary>
+    public Dispatcher Dispatcher { get; }
 
     public HeadlessOptions Options { get; }
 
@@ -124,8 +147,11 @@ public sealed class HeadlessPlatform : IPlatform
     /// <summary>The open views, in creation order.</summary>
     public IReadOnlyList<HeadlessView> Views => _views;
 
-    /// <summary>The platform clock, used for frame timing. Starts at zero and moves only through <see cref="AdvanceTime"/>.</summary>
-    public TimeSpan Time { get; private set; }
+    /// <summary>
+    /// The platform clock, used for frame timing and the dispatcher's timers. Starts at zero and moves only through
+    /// <see cref="AdvanceTime"/>.
+    /// </summary>
+    public TimeSpan Time => _clock.Now;
 
     /// <summary>Whether the app is in the background (between <see cref="Suspend"/> and <see cref="Resume"/>).</summary>
     public bool IsSuspended { get; private set; }
@@ -156,9 +182,19 @@ public sealed class HeadlessPlatform : IPlatform
         return view;
     }
 
-    /// <summary>Produces a frame for every open view that requested one; returns how many were produced.</summary>
+    /// <summary>
+    /// Runs the work posted to the <see cref="Dispatcher"/> by then, as an event loop does on each pass: once, so work
+    /// that posts more leaves it for the next pass. Returns how many callbacks ran.
+    /// </summary>
+    public int RunPending() => Dispatcher.RunPending();
+
+    /// <summary>
+    /// Runs the work posted by then (<see cref="RunPending"/>), then produces a frame for every open view that requested
+    /// one; returns how many frames were produced.
+    /// </summary>
     public int RenderFrames()
     {
+        Dispatcher.RunPending();
         // Handlers may open or close views while producing a frame: walk a snapshot (in a reused list, so a pump
         // allocates nothing). Views opened meanwhile get their first frame on the next pump; views closed meanwhile
         // produce nothing.
@@ -173,10 +209,17 @@ public sealed class HeadlessPlatform : IPlatform
         return produced;
     }
 
+    /// <summary>
+    /// Moves the clock on by <paramref name="delta"/>. Each dispatcher timer due on the way fires at the time it is due,
+    /// in the order they are due, and the work it posts runs before the clock moves on; a repeating timer fires as often
+    /// as it falls due. Then the work posted by then runs (<see cref="RunPending"/>). Frames aren't produced: that is
+    /// <see cref="RenderFrames"/>.
+    /// </summary>
     public void AdvanceTime(TimeSpan delta)
     {
         if (delta < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(delta), "The clock only moves forward.");
-        Time += delta;
+        _clock.AdvanceTo(_clock.Now + delta, _runPending);
+        Dispatcher.RunPending();
     }
 
     /// <summary>Moves the app to the background: frames stop until <see cref="Resume"/>, though requests are kept.</summary>

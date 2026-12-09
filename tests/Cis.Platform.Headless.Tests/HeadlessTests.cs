@@ -141,6 +141,86 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void Timers_fire_on_the_platform_clock_when_it_moves_each_at_its_time_in_order()
+    {
+        var platform = new HeadlessPlatform();
+        var dispatcher = platform.Dispatcher;
+        var fired = new List<string>();
+        void Log(string what) => fired.Add($"{what}@{platform.Time.TotalMilliseconds}");
+        using var late = dispatcher.PostDelayed(TimeSpan.FromMilliseconds(300), () => Log("late"));
+        using var early = dispatcher.PostDelayed(TimeSpan.FromMilliseconds(100), () => Log("early"));
+        using var tied = dispatcher.PostDelayed(TimeSpan.FromMilliseconds(100), () => Log("tied"));
+        using var ticks = dispatcher.StartTimer(TimeSpan.FromMilliseconds(120), () => Log("tick"));
+        using var cancelled = dispatcher.PostDelayed(TimeSpan.FromMilliseconds(50), () => Log("cancelled"));
+        cancelled.Dispose();
+
+        // Nothing runs until the clock moves, and the clock moves only when told.
+        Assert.Equal(0, platform.RunPending());
+        Assert.Empty(fired);
+        platform.AdvanceTime(TimeSpan.FromMilliseconds(99));
+        Assert.Empty(fired);
+        // One long move: each at its own time, a repeating timer as often as it falls due.
+        platform.AdvanceTime(TimeSpan.FromMilliseconds(301));
+        Assert.Equal(["early@100", "tied@100", "tick@120", "tick@240", "late@300", "tick@360"], fired);
+        Assert.Equal(TimeSpan.FromMilliseconds(400), platform.Time);
+
+        // A timer set from a callback fires on the same move if it falls due by then; one a callback disposes doesn't.
+        fired.Clear();
+        ticks.Dispose();
+        IDisposable? doomed = null;
+        using var chain = dispatcher.PostDelayed(TimeSpan.FromMilliseconds(10), () =>
+        {
+            Log("first");
+            _ = dispatcher.PostDelayed(TimeSpan.FromMilliseconds(10), () => Log("second"));
+            doomed!.Dispose();
+        });
+        doomed = dispatcher.PostDelayed(TimeSpan.FromMilliseconds(15), () => Log("doomed"));
+        platform.AdvanceTime(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(["first@410", "second@420"], fired);
+    }
+
+    [Fact]
+    public void The_dispatcher_reports_the_time_from_where_the_clock_started_in_UTC()
+    {
+        var start = new DateTimeOffset(2026, 12, 9, 23, 59, 30, TimeSpan.FromHours(8));
+        var platform = new HeadlessPlatform(new HeadlessOptions { StartTime = start });
+        var time = platform.Dispatcher.Time;
+        Assert.Equal(start, time.GetUtcNow());
+        Assert.Equal(new DateTime(2026, 12, 9, 15, 59, 30), time.GetLocalNow().DateTime);
+        var before = time.GetTimestamp();
+
+        platform.AdvanceTime(TimeSpan.FromHours(9));
+        Assert.Equal(start.AddHours(9), time.GetUtcNow());
+        Assert.Equal(TimeSpan.FromHours(9), time.GetElapsedTime(before));
+        // The default start, so tests that don't say still see the same days.
+        Assert.Equal(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new HeadlessPlatform().Dispatcher.Time.GetUtcNow());
+    }
+
+    [Fact]
+    public void Posted_work_runs_when_the_platform_moves_on_and_each_platform_keeps_its_own()
+    {
+        var first = new HeadlessPlatform();
+        var second = new HeadlessPlatform();
+        var ran = new List<string>();
+        first.Dispatcher.Post(() => ran.Add("first"));
+        second.Dispatcher.Post(() =>
+        {
+            ran.Add("second");
+            // Posting more leaves it for the next pass, as an event loop does.
+            second.Dispatcher.Post(() => ran.Add("second again"));
+        });
+        Assert.NotSame(first.Dispatcher, second.Dispatcher);
+        Assert.False(Threading.Dispatcher.IsInitialized);
+
+        Assert.Equal(1, first.RunPending());
+        Assert.Equal(["first"], ran);
+        Assert.Equal(0, second.RenderFrames());
+        Assert.Equal(["first", "second"], ran);
+        second.AdvanceTime(TimeSpan.Zero);
+        Assert.Equal(["first", "second", "second again"], ran);
+    }
+
+    [Fact]
     public void Frame_requests_coalesce()
     {
         var (platform, view, _) = Open();

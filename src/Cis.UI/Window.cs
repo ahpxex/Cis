@@ -3,6 +3,7 @@ using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.Text;
+using Cis.Threading;
 
 namespace Cis.UI;
 
@@ -39,6 +40,7 @@ public partial class Window : IViewHandler
     private readonly Signal<ColorScheme> _colorScheme = new(ColorScheme.Light);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private bool _extendsIntoSafeArea;
+    private Dispatcher? _dispatcher;
     private bool _themeFollowsSystem = true;
     private IPlatformView? _view;
     private bool _isTopmost;
@@ -80,6 +82,14 @@ public partial class Window : IViewHandler
 
     /// <summary>The title of the window, given to the platform when it opens.</summary>
     public string Title { get; set; } = "";
+
+    /// <summary>
+    /// The UI thread's work queue on the window's platform: for work posted from other threads, and timers
+    /// (<see cref="Dispatcher.PostDelayed"/>, <see cref="Dispatcher.StartTimer"/>), which a test platform runs on its
+    /// own clock.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window hasn't opened.</exception>
+    public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The window hasn't opened: its dispatcher is its platform's.");
 
     /// <summary>
     /// Whose key conventions the window's platform follows, known once it opens: which modifier makes shortcuts
@@ -281,6 +291,7 @@ public partial class Window : IViewHandler
         _fonts = fonts;
         Clipboard = platform.Clipboard;
         KeyBindings = platform.KeyBindings;
+        _dispatcher = platform.Dispatcher;
         _fullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;

@@ -1,3 +1,5 @@
+using Cis.Threading;
+
 namespace Cis.Platform;
 
 /// <summary>
@@ -81,6 +83,14 @@ public interface IPlatform
     /// (<see cref="KeyBindingStyleExtensions.ShortcutModifier"/>), and how keys edit text.
     /// </summary>
     KeyBindingStyle KeyBindings { get; }
+
+    /// <summary>
+    /// The UI thread's work queue: post work to it from any thread, and run timers on it
+    /// (<see cref="Dispatcher.PostDelayed"/>, <see cref="Dispatcher.StartTimer"/>). On a test platform its timers run on
+    /// the platform's clock.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The platform isn't running (its event loop hasn't started).</exception>
+    Dispatcher Dispatcher { get; }
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>
