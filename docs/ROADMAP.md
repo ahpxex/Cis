@@ -270,6 +270,15 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 进度：
 
 - 语法对比稿：已完成，定为函数写法（见第 1 项）。对比稿和编译用的原型不进仓库。
+- 第 1 项（2026-12-09）：
+  - 控件函数在 `Cis.UI.Markup`，签名由 `tools/Cis.Generators` 的 `markup-functions` 从一张表生成，每个函数都接同一组 28 个通用参数（含 `foreground:`、`theme:` 和格子的 `row:`、`column:`、`rowSpan:`、`columnSpan:`）；`Foreground` 从 `Label` 挪到 `Element`，子树里没有自己颜色的文字都继承它。
+  - `content` 块按顺序建子元素；`Show`、`For`（按 key）建的部分在兄弟之间保持位置，换掉的部分连同其中的状态和绑定一起销毁。
+  - 主题是块的上下文：窗口和最近的 `theme:` 提供，`UseTheme()` 取到 signal；`Show` 的分支和列表的行这种以后才建的部分，用声明处的主题。
+  - `Paint(draw: (context, size) => ...)` 自绘，`Clock` 给子树一个只在运行时请求帧的时间 signal：应用不再接 `Rendering`、不再请求帧。
+  - `GridLength.Star` 改名为 `Fill`。
+  - Gallery 改用控件函数：没有控件类和帧处理器，`Card`、`Caption`、`Swatch` 是普通函数；与旧页面逐像素比较，只差在卡片内容多缩进 1 像素（边框现在算进内容的内边距，旧 `Card` 自己画边框不占位）。冒烟运行和 3 个周期的 soak 在 Metal 下以 0 通过，Release 下滚动和动画零分配。
+  - 流式修饰方法（`Modifiers.cs`）删除；直接建元素的测试改用对象初始化器。
+  - 还没做：分析器（第 1 项最后两条）、通用参数的转交（组件要接受通用参数时逐个列出）。控件类是否保持公开待定。
 
 ## 阶段二：Linux 与 Windows
 

@@ -5,8 +5,8 @@ A native GUI framework written in pure C# for .NET 10.
 Cis draws its own UI on the GPU (Metal on macOS) instead of wrapping platform widgets, and does so without
 native third-party libraries such as Skia, HarfBuzz or FreeType: layout, path rasterization, OpenType parsing,
 shaping and text layout are implemented in C#, and only operating-system APIs are called through P/Invoke.
-Applications describe their UI declaratively in C# on top of a retained element tree driven by fine-grained
-reactive signals.
+Applications describe their UI declaratively in C#, with control functions and named arguments, on top of a
+retained element tree driven by fine-grained reactive signals.
 
 > **Status: preview.** The first platform is macOS (developed and tested on macOS 26 on Apple silicon). On
 > other operating systems `DesktopApp.Run` throws `PlatformNotSupportedException`. APIs will change between
@@ -27,31 +27,32 @@ using Cis;
 using Cis.Desktop;
 using Cis.Reactive;
 using Cis.UI;
+using static Cis.UI.Markup;
 
-DesktopApp.Run(new HelloApp());
+DesktopApp.Run(new Application(() => Window("Hello", size: new Size(420, 240), content: Counter)));
 
-sealed class HelloApp : Application
+// A component: a method that runs once. Its locals are its state; what reads them updates when they change.
+static void Counter()
 {
-    private readonly Signal<int> _clicks = new(0);
-
-    protected override void OnStarted()
+    var clicks = new Signal<int>(0);
+    StackPanel(spacing: 12, padding: 24, content: () =>
     {
-        var button = new Button("Click me");
-        button.Click += () => _clicks.Value++;
-
-        var window = new Window { Title = "Hello", InitialSize = new Size(420, 240) };
-        window.Content = new StackPanel
-        {
-            new Label("Hello from Cis").FontSize(22).FontWeight(700),
-            new Label().Text(() => $"Clicked {_clicks.Value} times"),
-            button,
-        }.Spacing(12).Padding(24);
-        window.Open(this);
-    }
+        Label("Hello from Cis", fontSize: 22, fontWeight: 700);
+        Label(() => $"Clicked {clicks.Value} times");
+        Button("Click me", onClick: () => clicks.Value++);
+    });
 }
 ```
 
-and run it with `dotnet run`. The label reads the signal, so it updates by itself when the button changes it.
+and run it with `dotnet run`. The second label reads the signal, so it updates by itself when the button changes
+it; nothing else is rebuilt.
+
+Controls are functions (`Label`, `Button`, `TextBox`, `StackPanel`, `Grid`, ...) that take named arguments and add
+their element to the `content` block they are called in. Every one takes the same common parameters after its own:
+size, margin and padding, alignment, foreground, background and border, opacity, theme, visibility, enabled state,
+accessibility, and its `row` and `column` in a `Grid`. A value that changes is passed as a signal or
+`Bind(() => ...)`; parts that come and go are `Show` and `For`. Drawing your own is `Paint(draw: (context, size) =>
+...)`, animating it is `Clock`, and `UseTheme()` gives a component the theme it is built in.
 
 Apps can be published with NativeAOT (`<PublishAot>true</PublishAot>`, then
 `dotnet publish -c Release -r osx-arm64`): the libraries use no reflection and are trimming- and AOT-safe.
@@ -70,7 +71,7 @@ The `Cis` package contains these assemblies:
 | `Cis.Graphics` | Scene display list and `DrawingContext`, paths and stroking, an anti-aliasing coverage rasterizer, mask atlas, color glyphs, PNG decoding. |
 | `Cis.Text` | OpenType parsing (TrueType and CFF outlines, variations, COLR and sbix), shaping ported from HarfBuzz for every script, font matching and fallback, Unicode segmentation, line breaking and bidi, paragraph layout. |
 | `Cis.Platform` | The platform abstraction: windows, pointer and keyboard input, text input (IME), accessibility, clipboard, system fonts. |
-| `Cis.UI` | `Application` and `Window`, the element tree, layout, input routing, focus, theming, accessibility, and controls: `Label`, `Button`, `TextBox`, `ScrollView`, `VirtualList`, `StackPanel`, `Grid`, `Box`. |
+| `Cis.UI` | `Application` and `Window`, the element tree, layout, input routing, focus, theming, accessibility, the control functions (`Cis.UI.Markup`), and controls: `Label`, `Button`, `TextBox`, `ScrollView`, `VirtualList`, `StackPanel`, `Grid`, `Box`, `Paint`, `Clock`. |
 | `Cis.Desktop` | `DesktopApp.Run`, which runs an app on the backend of the operating system it starts on. |
 | `Cis.Platform.MacOS` | The AppKit backend: windows with a render thread each, input, IME, VoiceOver, clipboard. |
 | `Cis.Rendering.Metal` | The Metal renderer. |
