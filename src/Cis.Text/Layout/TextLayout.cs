@@ -313,6 +313,7 @@ public sealed partial class TextLayout
     {
         Update();
         DrawLines(context, origin, default, brush, 0, _lineCount);
+        ReleaseStaleRuns(context);
     }
 
     /// <summary>
@@ -324,6 +325,7 @@ public sealed partial class TextLayout
     {
         Update();
         DrawLines(context, origin, palette, null, 0, _lineCount);
+        ReleaseStaleRuns(context);
     }
 
     /// <summary>
@@ -333,7 +335,10 @@ public sealed partial class TextLayout
     /// </summary>
     /// <remarks>
     /// Drawn this way, a layout may be in several display lists at once (the end of a paragraph on one page, the rest
-    /// on the next): when its lines are broken again, record all of them again, as the runs that changed are released.
+    /// on the next), and a range drawn after the lines are broken again may reuse the glyph runs of text another range
+    /// held before. So nothing is released here: once a frame's ranges are all drawn, call
+    /// <see cref="FinishDrawing"/>, which releases the runs none of them took. Lists recorded before the lines were
+    /// broken again may hold those: record again every list the layout is in before drawing it in a later frame.
     /// </remarks>
     public void Draw(DrawingContext context, Point origin, ReadOnlySpan<Brush> palette, int first, int count)
     {
@@ -342,6 +347,25 @@ public sealed partial class TextLayout
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         if (first + count > _lineCount) throw new ArgumentOutOfRangeException(nameof(count), count, $"The layout has {_lineCount} lines.");
         DrawLines(context, origin, palette, null, first, count);
+    }
+
+    /// <summary>
+    /// Releases, to the context's recycler, the glyph runs kept from before the lines were last broken that no draw
+    /// since has taken again: call it after a frame's ranged draws (see
+    /// <see cref="Draw(DrawingContext, Point, ReadOnlySpan{Brush}, int, int)"/>), with the same context. Drawing the
+    /// whole layout does this itself.
+    /// </summary>
+    public void FinishDrawing(DrawingContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!ReferenceEquals(context.Recycler, _recycler))
+        {
+            // Another producer's runs aren't this context's to release.
+            ForgetGlyphRuns();
+            _recycler = context.Recycler;
+            return;
+        }
+        ReleaseStaleRuns(context);
     }
 
     private void DrawLines(DrawingContext context, Point origin, ReadOnlySpan<Brush> palette, Brush? only, int first, int count)
@@ -368,7 +392,11 @@ public sealed partial class TextLayout
                 context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline), brush);
             }
         }
-        // Runs drawn before that the lines no longer have.
+    }
+
+    /// <summary>Releases the runs drawn before the lines were broken again that the lines no longer have.</summary>
+    private void ReleaseStaleRuns(DrawingContext context)
+    {
         for (var i = 0; i < _drawnCount; i++)
         {
             if (_drawnRuns[i] is { } stale) context.Release(stale);
@@ -1145,8 +1173,8 @@ public sealed partial class TextLayout
     /// <summary>
     /// Widens a line to <paramref name="width"/>: the clusters it may widen after (spaces between words, and Chinese,
     /// Japanese and Korean characters but the last) each get an equal share of the room left, added to their last
-    /// glyph's advance, and what follows them moves along. False, leaving the line as it is, if it has no such cluster
-    /// or is already as wide.
+    /// glyph's advance, and what follows them moves along. Only text after the line's last tab widens, so tabs stay at
+    /// their stops. False, leaving the line as it is, if it has no such cluster or is already as wide.
     /// </summary>
     private bool Justify(ref TextLine line, float width)
     {
@@ -1158,6 +1186,13 @@ public sealed partial class TextLayout
         if (end == line.Start) return false;
         var lastCluster = end - 1;
         while (lastCluster > line.Start && (_flags[lastCluster] & ClusterStart) == 0) lastCluster--;
+        var from = line.Start;
+        for (var u = end - 1; u >= line.Start; u--)
+        {
+            if (_items[_unitItems[u]].Kind != ItemKind.Tab) continue;
+            from = u + 1;
+            break;
+        }
 
         var opportunities = 0;
         for (var r = line.RunStart; r < line.RunStart + line.RunCount; r++)
@@ -1165,7 +1200,7 @@ public sealed partial class TextLayout
             var run = _runs[r];
             for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
             {
-                if (EndsCluster(run, g) && Widens(_glyphClusters[g], lastCluster, end)) opportunities++;
+                if (EndsCluster(run, g) && Widens(_glyphClusters[g], from, lastCluster, end)) opportunities++;
             }
         }
         if (opportunities == 0) return false;
@@ -1178,7 +1213,7 @@ public sealed partial class TextLayout
             for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
             {
                 _glyphs[g] = _glyphs[g] with { X = _glyphs[g].X + added };
-                if (!EndsCluster(run, g) || !Widens(_glyphClusters[g], lastCluster, end)) continue;
+                if (!EndsCluster(run, g) || !Widens(_glyphClusters[g], from, lastCluster, end)) continue;
                 _glyphAdvances[g] += share;
                 added += share;
             }
@@ -1195,11 +1230,12 @@ public sealed partial class TextLayout
 
     /// <summary>
     /// Whether a justified line widens after the cluster at <paramref name="cluster"/>: a space between words, or a
-    /// character of the scripts written without them, unless it is the line's last cluster or hangs.
+    /// character of the scripts written without them, from <paramref name="from"/> on, unless it is the line's last
+    /// cluster or hangs.
     /// </summary>
-    private bool Widens(int cluster, int lastCluster, int end)
+    private bool Widens(int cluster, int from, int lastCluster, int end)
     {
-        if (cluster >= end) return false;
+        if (cluster < from || cluster >= end) return false;
         var c = _text[cluster];
         if (c is ' ' or '\u00A0') return cluster != lastCluster;
         if (cluster == lastCluster) return false;

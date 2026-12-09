@@ -1006,4 +1006,69 @@ public class TextLayoutTests
         Assert.Equal(LayoutFonts.Dump(here), LayoutFonts.Dump(handed));
         Assert.True(handed.ShapedUnits - shaped < Text.Length, "Breaking again here shaped the whole text again.");
     }
+
+    [Fact]
+    public void Ranges_drawn_in_any_order_after_breaking_again_take_back_their_runs_and_finishing_releases_the_rest()
+    {
+        var text = "A paragraph split over two pages, drawn a range of lines on each, in whichever order the pages are recorded.";
+        var layout = Layout(text, 120);
+        var lines = layout.Lines.Length;
+        Assert.True(lines >= 4);
+        var recycler = new Recycler();
+        var context = new DrawingContext(recycler);
+        var scene = new Scene();
+        Brush[] palette = [Colors.Black];
+        void Frame(TextAlignment alignment, bool finish = true)
+        {
+            recycler.NextFrame();
+            // Another alignment moves the lines but keeps their glyphs, so every run is taken back.
+            layout.Alignment = alignment;
+            layout.Draw(context, new Point(5, 5), palette, 2, lines - 2);
+            layout.Draw(context, new Point(5, 300), palette, 0, 2);
+            if (finish) layout.FinishDrawing(context);
+            context.FinishScene(scene, Colors.White);
+        }
+
+        Frame(TextAlignment.Start);
+        for (var i = 0; i < 4; i++) Frame((i & 1) == 0 ? TextAlignment.Center : TextAlignment.Start);
+        recycler.NextFrame();
+        Assert.Equal(0, recycler.FreeGlyphRuns);
+
+        // Broken narrower, the runs no line has go back once the frame is finished, and not before.
+        layout.MaxWidth = 70;
+        lines = layout.Lines.Length;
+        Frame(TextAlignment.Start, finish: false);
+        recycler.NextFrame();
+        Assert.Equal(0, recycler.FreeGlyphRuns);
+        layout.FinishDrawing(context);
+        recycler.NextFrame();
+        Assert.True(recycler.FreeGlyphRuns > 0);
+    }
+
+    [Fact]
+    public void A_justified_line_with_tabs_keeps_them_at_their_stops_and_its_carets_where_it_was_laid_out()
+    {
+        const string Text = "First name\t\tValue then words that fill the line and run on to another one after it.";
+        var layout = Layout(Text, 260, alignment: TextAlignment.Justify);
+        var start = Layout(Text, 260);
+        var line = layout.Lines[0];
+        Assert.Equal(260, line.Width, 0.01f);
+        var tabs = Text.IndexOf('\t', StringComparison.Ordinal);
+        // The text before the last tab and the tabs themselves are where they were without justifying.
+        for (var offset = 0; offset <= tabs + 2; offset++)
+        {
+            Assert.Equal(start.GetCaretBounds(new TextPosition(offset)).X, layout.GetCaretBounds(new TextPosition(offset)).X, 0.01f);
+        }
+        // Carets after the tabs move right in step with the glyphs, and every caret is inside the line.
+        var previous = float.NegativeInfinity;
+        for (var offset = 0; offset < layout.Lines[0].End; offset++)
+        {
+            var x = layout.GetCaretBounds(new TextPosition(offset)).X;
+            Assert.True(x >= previous - 0.01f, $"The caret at {offset} is left of the one before.");
+            Assert.InRange(x, 0, 260 + 0.01f);
+            previous = x;
+        }
+        var value = Text.IndexOf("Value", StringComparison.Ordinal);
+        Assert.Equal(layout.HitTest(new Point(layout.GetCaretBounds(new TextPosition(value)).X + 0.1f, 5)).Offset, value);
+    }
 }
