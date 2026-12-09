@@ -44,7 +44,7 @@ public sealed class BooksAppTests : IDisposable
         using var ui = new BooksHarness(Library, [fake]);
         ui.WaitFor(ui.State.Opening);
         Assert.Empty(ui.Books());
-        Assert.True(ui.Has("No books yet. Open an EPUB file with Books to add it."));
+        Assert.True(ui.Has("No books yet. Add EPUB books with “Add Books…”, or open one with Books."));
         Assert.StartsWith("“fake.epub” couldn't be added", ui.State.Problem.Peek(), StringComparison.Ordinal);
         Assert.True(ui.Has("Problem"));
     }

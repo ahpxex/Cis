@@ -1,12 +1,36 @@
+using System.Collections.Immutable;
 using Cis.Books.Epub;
 using Cis.Books.Library;
 using Cis.Books.Reading;
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.Text;
 using Cis.Threading;
 using Cis.UI;
 
 namespace Cis.Books;
+
+/// <summary>Which of the library's shelves the window shows.</summary>
+public enum Shelf
+{
+    /// <summary>The books being read, and those added lately.</summary>
+    ReadingNow,
+
+    /// <summary>Every book.</summary>
+    Library,
+
+    /// <summary>The books read to the end.</summary>
+    Finished,
+}
+
+/// <summary>The order the library's books are shown in.</summary>
+public enum BookOrder
+{
+    /// <summary>The ones read or added most lately first.</summary>
+    Recent,
+    Title,
+    Author,
+}
 
 /// <summary>
 /// The app's state, apart from its controls: the library once it is open, the book being read, and what went wrong
@@ -55,6 +79,62 @@ public sealed class AppState
     /// <summary>Whether books are read a page at a time or scrolled.</summary>
     public Signal<ReadingMode> Mode { get; } = new(ReadingMode.Paged);
 
+    /// <summary>The shelf shown while no book is open.</summary>
+    public Signal<Shelf> Shelf { get; } = new(Books.Shelf.Library);
+
+    /// <summary>The order of the books on the library's shelves.</summary>
+    public Signal<BookOrder> Order { get; } = new(BookOrder.Recent);
+
+    /// <summary>The books' covers, once the library is open.</summary>
+    public Covers? Covers { get; private set; }
+
+    /// <summary>How much of a book makes it read: its last page, whatever is past the end of its text.</summary>
+    public const double FinishedProgress = 0.995;
+
+    /// <summary>The books on <paramref name="shelf"/>, in the <see cref="Order"/> chosen (reading now: those begun, the latest first). Reactive.</summary>
+    public ImmutableArray<Book> BooksOn(Shelf shelf)
+    {
+        if (Library.Value is not { } library) return [];
+        var books = library.Books.Value;
+        return shelf switch
+        {
+            Books.Shelf.ReadingNow => [.. books.Where(b => b.Position.Value is not null && b.Progress.Value < FinishedProgress)
+                .OrderByDescending(b => b.Opened.Value ?? b.Added)],
+            Books.Shelf.Finished => Ordered(books.Where(b => b.Progress.Value >= FinishedProgress)),
+            _ => Ordered(books),
+        };
+    }
+
+    private ImmutableArray<Book> Ordered(IEnumerable<Book> books) => Order.Value switch
+    {
+        BookOrder.Title => [.. books.OrderBy(b => SortKey(b.Title), StringComparer.CurrentCultureIgnoreCase)],
+        // Books without an author last.
+        BookOrder.Author => [.. books.OrderBy(b => b.Authors.IsEmpty)
+            .ThenBy(b => b.Authors.IsEmpty ? "" : AuthorKey(b.Authors[0]), StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(b => SortKey(b.Title), StringComparer.CurrentCultureIgnoreCase)],
+        _ => [.. books.OrderByDescending(b => Max(b.Opened.Value, b.Added))],
+    };
+
+    private static DateTimeOffset Max(DateTimeOffset? a, DateTimeOffset b) => a is { } x && x > b ? x : b;
+
+    /// <summary>A title as it is sorted: without a leading article.</summary>
+    private static string SortKey(string title)
+    {
+        foreach (var article in (ReadOnlySpan<string>)["The ", "A ", "An "])
+        {
+            if (title.StartsWith(article, StringComparison.OrdinalIgnoreCase) && title.Length > article.Length) return title[article.Length..];
+        }
+        return title;
+    }
+
+    /// <summary>An author as sorted: by the last word of the name ("Austen" for "Jane Austen"), unless it is already "Last, First".</summary>
+    private static string AuthorKey(string author)
+    {
+        if (author.Contains(',', StringComparison.Ordinal)) return author;
+        var last = author.TrimEnd().LastIndexOf(' ');
+        return last < 0 ? author : $"{author[(last + 1)..]}, {author[..last]}";
+    }
+
     /// <summary>Opening the library and adding the books given: done when both are, never failing (failures go to <see cref="Problem"/>).</summary>
     public Task Opening { get; }
 
@@ -70,6 +150,7 @@ public sealed class AppState
             Problem.Value = $"The library in “{folder}” couldn't be opened: {ex.Message}";
             return;
         }
+        Covers = new Covers(library, dispatcher);
         Library.Value = library;
         Book? added = null;
         foreach (var path in imports) added = await Import(path);
@@ -88,6 +169,58 @@ public sealed class AppState
         {
             Problem.Value = $"“{Path.GetFileName(path)}” couldn't be added: {ex.Message}";
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Asks the user for books to add (EPUB files) in <paramref name="window"/>, and adds them; done when they are, or
+    /// the user cancelled. The books added show on the library's shelf.
+    /// </summary>
+    public Task AddBooks(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return OffThread.Observe(_dispatcher, Pick(window));
+
+        async Task Pick(Window window)
+        {
+            var files = await window.OpenFilesAsync(new OpenFileOptions
+            {
+                Title = "Add Books",
+                AllowMultiple = true,
+                FileTypes = [new FileType("EPUB book", ["epub"])],
+            });
+            if (files.Count == 0) return;
+            Shelf.Value = Books.Shelf.Library;
+            foreach (var file in files) await Import(file);
+        }
+    }
+
+    /// <summary>Adds a file the user picked: from where it is, or (where the platform gives no path) from a copy of it.</summary>
+    private async Task Import(PickedFile file)
+    {
+        if (file.Path is { } path)
+        {
+            await Import(path);
+            return;
+        }
+        var copy = Path.Combine(Path.GetTempPath(), $"cis-books-{Guid.NewGuid():N}.epub");
+        try
+        {
+            await Task.Run(async () =>
+            {
+                await using var source = file.OpenRead();
+                await using var target = File.Create(copy);
+                await source.CopyToAsync(target).ConfigureAwait(false);
+            });
+            await Import(copy);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Problem.Value = $"“{file.Name}” couldn't be added: {ex.Message}";
+        }
+        finally
+        {
+            File.Delete(copy);
         }
     }
 
@@ -146,6 +279,7 @@ public sealed class AppState
     {
         if (Closed is not null) return;
         CloseBook();
+        Covers?.Close();
         // The place is saved before the library closes, which waits for it to be written.
         var library = Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask;
         Closed = OffThread.Complete(_dispatcher, Task.WhenAll([.. _closingBooks, library]));

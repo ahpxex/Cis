@@ -1,0 +1,194 @@
+using System.Collections.Immutable;
+using Cis.Books.Library;
+using Cis.Reactive;
+using Cis.UI;
+using static Cis.UI.Markup;
+
+namespace Cis.Books;
+
+/// <summary>
+/// The library, as Apple Books shows it: a sidebar of shelves (reading now, the library, finished) with a button that
+/// adds books, and beside it the shelf chosen: covers on a grid, most recent first or in another order, each opening
+/// its book with a click.
+/// </summary>
+public static class LibraryView
+{
+    public const float SidebarWidth = 210;
+
+    /// <summary>The box a cover stands in on a shelf: two by three, the shape of most books.</summary>
+    public const float CoverWidth = 140, CoverHeight = 210;
+
+    /// <summary>The least space between two covers on a row.</summary>
+    public const float CoverSpacing = 28;
+
+    /// <summary>A row of the grid: a cover, the title (up to two lines) and authors under it, and a line of progress.</summary>
+    public const float TileHeight = CoverHeight + 112;
+
+    public static void Create(AppState state)
+    {
+        Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), content: () =>
+        {
+            Sidebar(state);
+            Switch(() => state.Library.Value, library =>
+            {
+                if (library is null) Message(state, "Opening your library…");
+                else Switch(() => state.Shelf.Value, shelf => ShelfPage(state, library, shelf));
+            });
+        });
+    }
+
+    private static void Sidebar(AppState state)
+    {
+        var window = UseWindow();
+        // Below the window's buttons, where the title bar is overlaid.
+        Grid(rows: [Auto, Auto, Fill(), Auto], rowSpacing: 4, background: Themed(Palette.Sidebar), focusOnPress: false,
+            padding: Bind(() => new Thickness(10, MathF.Max(16, window.SafeArea.Top + 10), 10, 12)), content: () =>
+            {
+                Label("Library", fontSize: 11, fontWeight: 600, margin: new Thickness(8, 0, 0, 2), foreground: Themed(Palette.Secondary));
+                StackPanel(row: 1, spacing: 2, content: () =>
+                {
+                    SidebarRow(state, Shelf.ReadingNow, "Reading Now", Icon.ReadingNow);
+                    SidebarRow(state, Shelf.Library, "All Books", Icon.Library);
+                    SidebarRow(state, Shelf.Finished, "Finished", Icon.Finished);
+                });
+                Button(row: 3, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
+                    focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddBooks(window),
+                    content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                    {
+                        Icons.Draw(Icon.Plus, 14, color: Themed(Palette.Secondary));
+                        Label("Add Books…", verticalAlignment: Alignment.Center);
+                    }));
+            });
+    }
+
+    private static void SidebarRow(AppState state, Shelf shelf, string name, Icon icon)
+    {
+        var shown = Bind(() => state.Shelf.Value == shelf);
+        Button(style: ButtonStyle.Plain, cornerRadius: 6, accessibilityLabel: name, focusOnPress: false,
+            background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent),
+            onClick: () => state.Shelf.Value = shelf,
+            content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
+            {
+                Icons.Draw(icon, 16, color: Palette.Accent);
+                Label(name, column: 1, verticalAlignment: Alignment.Center);
+                Label(() => $"{state.BooksOn(shelf).Length}", column: 2, fontSize: 12, verticalAlignment: Alignment.Center,
+                    foreground: Themed(Palette.Secondary), visible: Bind(() => state.BooksOn(shelf).Length > 0));
+            }));
+    }
+
+    private static void Message(AppState state, string text) =>
+        StackPanel(column: 1, spacing: 8, padding: new Thickness(32, 48), content: () =>
+        {
+            Label(text, foreground: Themed(Palette.Secondary));
+            Problem(state);
+        });
+
+    /// <summary>What went wrong, if something did, in red.</summary>
+    private static void Problem(AppState state) =>
+        Show(() => state.Problem.Value is not null, () =>
+            Label(() => state.Problem.Value ?? "", wrapping: TextWrapping.Wrap, foreground: Palette.Problem, accessibilityLabel: "Problem"));
+
+    private static void ShelfPage(AppState state, BookLibrary library, Shelf shelf)
+    {
+        var window = UseWindow();
+        var books = Bind(() => state.BooksOn(shelf));
+        Grid(column: 1, rows: [Auto, Auto, Fill()], rowSpacing: 12,
+            padding: Bind(() => new Thickness(32, MathF.Max(20, window.SafeArea.Top + 6), 0, 0)), content: () =>
+            {
+                Header(state, shelf, books);
+                Problem(state);
+                Show(() => books.Value.IsEmpty,
+                    () => Label(Empty(shelf, library), row: 2, wrapping: TextWrapping.Wrap, foreground: Themed(Palette.Secondary),
+                        margin: new Thickness(0, 24, 32, 0)),
+                    () => CoverGrid(state, books, row: 2));
+            });
+    }
+
+    private static string Empty(Shelf shelf, BookLibrary library) => shelf switch
+    {
+        _ when library.Books.Peek().IsEmpty => "No books yet. Add EPUB books with “Add Books…”, or open one with Books.",
+        Shelf.ReadingNow => "Books you start reading show here.",
+        Shelf.Finished => "Books you read to the end show here.",
+        _ => "No books yet.",
+    };
+
+    /// <summary>The shelf's name and how many books are on it, and for the library the order they are in.</summary>
+    private static void Header(AppState state, Shelf shelf, Computed<ImmutableArray<Book>> books)
+    {
+        Grid(columns: [Auto, Fill(), Auto], columnSpacing: 12, margin: new Thickness(0, 0, 32, 0), content: () =>
+        {
+            StackPanel(spacing: 2, content: () =>
+            {
+                Label(shelf switch { Shelf.ReadingNow => "Reading Now", Shelf.Finished => "Finished", _ => "All Books" },
+                    fontSize: 26, fontWeight: 700);
+                Label(() => books.Value.Length == 1 ? "1 book" : $"{books.Value.Length} books", fontSize: 12, foreground: Themed(Palette.Secondary));
+            });
+            if (shelf != Shelf.ReadingNow)
+            {
+                StackPanel(column: 2, orientation: Orientation.Horizontal, spacing: 2, verticalAlignment: Alignment.End, focusOnPress: false, content: () =>
+                {
+                    OrderButton(state, BookOrder.Recent, "Recent");
+                    OrderButton(state, BookOrder.Title, "Title");
+                    OrderButton(state, BookOrder.Author, "Author");
+                });
+            }
+        });
+    }
+
+    private static void OrderButton(AppState state, BookOrder order, string text) =>
+        Button(text, style: Bind(() => state.Order.Value == order ? ButtonStyle.Standard : ButtonStyle.Borderless), focusOnPress: false,
+            accessibilityLabel: $"Sort by {text}", onClick: () => state.Order.Value = order);
+
+    /// <summary>The covers on a grid, as many to a row as fit, made only as they come into view.</summary>
+    private static void CoverGrid(AppState state, Computed<ImmutableArray<Book>> books, int row)
+    {
+        VirtualList(Bind(() => books.Value.Length), TileHeight, row: row, itemWidth: CoverWidth, columnSpacing: CoverSpacing,
+            padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
+            {
+                var book = Bind(() => index.Value < books.Value.Length ? books.Value[index.Value] : null);
+                Tile(state, book);
+            });
+    }
+
+    /// <summary>
+    /// A book on the grid, opening it with a click: its cover, its title and authors, and how far it is read. The grid
+    /// makes it an item of its list, read as the book's title.
+    /// </summary>
+    private static void Tile(AppState state, Computed<Book?> book)
+    {
+        Button(style: ButtonStyle.Plain, width: CoverWidth, horizontalAlignment: Alignment.Center, accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
+            onClick: () =>
+            {
+                if (book.Peek() is { } shown) _ = state.OpenBook(shown);
+            }, content: () => StackPanel(spacing: 0, content: () =>
+            {
+                BookCover.Create(state, book, CoverWidth, CoverHeight);
+                Label(() => book.Value?.Title ?? "", fontSize: 13, fontWeight: 600, maxLines: 2, margin: new Thickness(0, 10, 0, 0),
+                    accessibilityHidden: true);
+                // The title is the item's name; its authors and progress are read after it.
+                Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
+                Label(() => Status(book.Value), fontSize: 11, fontWeight: 600, margin: new Thickness(0, 4, 0, 0),
+                    accessibilityLabel: Bind(() => Spoken(Status(book.Value))),
+                    foreground: Themed(t => book.Value is { } b && b.Position.Value is null ? Palette.Accent : Palette.Secondary(t)));
+            }));
+    }
+
+    /// <summary>The status as it is read out: in words, not capitals.</summary>
+    private static string Spoken(string status) => status switch
+    {
+        "NEW" => "New",
+        "FINISHED" => "Finished",
+        "" => "",
+        _ => $"{status} read",
+    };
+
+    /// <summary>How far a book is read, in a word or a number: new, a percentage, or finished.</summary>
+    public static string Status(Book? book)
+    {
+        if (book is null) return "";
+        if (book.Position.Value is null) return "NEW";
+        var progress = book.Progress.Value;
+        if (progress >= AppState.FinishedProgress) return "FINISHED";
+        return $"{Math.Max(1, (int)Math.Round(progress * 100))}%";
+    }
+}

@@ -1,0 +1,66 @@
+using Cis.Books.Library;
+using Cis.Reactive;
+using Cis.Text;
+using Cis.UI;
+using static Cis.UI.Markup;
+
+namespace Cis.Books;
+
+/// <summary>
+/// A book's cover as the shelves show it, standing at the bottom of a box of the size given: its own cover, shrunk to
+/// the display's pixels, as large as fits; or for a book without one a cover made from its title and authors, in a
+/// cloth picked by its title; and while its own is being read, a blank of the box's size.
+/// </summary>
+/// <remarks>
+/// It follows a signal of the book, so a shelf's recycled cell shows another book by binding, not by being built
+/// again. It only shows what the cell around it names, so assistive technology skips it.
+/// </remarks>
+public static class BookCover
+{
+    /// <summary>The faces a made cover's title is set in, as the books are.</summary>
+    private static readonly FontDescription s_titleFont = new(["New York", "Iowan Old Style", "Georgia", "Times New Roman"], weight: 600);
+
+    public static void Create(AppState state, IReadOnlySignal<Book?> book, float width, float height,
+        int? row = null, int? column = null, Alignment? horizontalAlignment = null)
+    {
+        var window = UseWindow();
+        var cover = Bind(() =>
+        {
+            if (book.Value is not { } shown || state.Covers is not { } covers) return Cover.Missing;
+            var scale = window.Scale;
+            return covers.Get(shown, (int)MathF.Ceiling(width * scale), (int)MathF.Ceiling(height * scale));
+        });
+        // The size it shows at: its own proportions, as large as fits the box (a small cover is enlarged).
+        var size = Bind(() =>
+        {
+            if (cover.Value.Bitmap is not { } bitmap) return new Size(width, height);
+            var fit = MathF.Min(width / bitmap.Width, height / bitmap.Height);
+            return new Size(MathF.Round(bitmap.Width * fit), MathF.Round(bitmap.Height * fit));
+        });
+        Box(width: width, height: height, row: row, column: column, horizontalAlignment: horizontalAlignment, accessibilityHidden: true, content: () =>
+        {
+            Image(Bind(() => cover.Value.Bitmap), stretch: Stretch.Fill, width: Bind(() => size.Value.Width), height: Bind(() => size.Value.Height),
+                horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.End, cornerRadius: 3, clipToBounds: true,
+                background: Themed(t => cover.Value.Status == CoverStatus.Loading ? Palette.CoverBlank(t) : Colors.Transparent),
+                visible: Bind(() => cover.Value.Status != CoverStatus.Missing));
+            Made(book, width, visible: Bind(() => cover.Value.Status == CoverStatus.Missing));
+        });
+    }
+
+    /// <summary>A cover made for a book without one: its title large on a cloth, a rule, its authors below.</summary>
+    private static void Made(IReadOnlySignal<Book?> book, float width, Prop<bool> visible)
+    {
+        // Type scales with the cover: a title of some 16 points on a cover 140 wide.
+        var unit = width / 140;
+        Grid(rows: [Auto, Auto, Fill(), Auto], rowSpacing: 8 * unit, cornerRadius: 3, clipToBounds: true, visible: visible,
+            padding: new Thickness(12 * unit, 16 * unit, 12 * unit, 14 * unit),
+            background: Bind(() => Palette.Cloth(book.Value?.Title ?? "")), foreground: Colors.White, content: () =>
+            {
+                Label(() => book.Value?.Title ?? "", font: s_titleFont, fontSize: 16 * unit, wrapping: TextWrapping.Wrap,
+                    textAlignment: TextAlignment.Center, horizontalAlignment: Alignment.Stretch);
+                Box(row: 1, width: 28 * unit, height: 1, background: new Color(1, 1, 1, 0.55f), horizontalAlignment: Alignment.Center);
+                Label(() => book.Value?.Byline ?? "", row: 3, fontSize: 11 * unit, wrapping: TextWrapping.Wrap,
+                    textAlignment: TextAlignment.Center, horizontalAlignment: Alignment.Stretch, foreground: new Color(1, 1, 1, 0.82f));
+            });
+    }
+}
