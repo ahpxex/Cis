@@ -224,6 +224,27 @@ public static partial class Markup
         return box;
     }
 
+    private static Slider NewSlider(
+        Binding<double> value,
+        Prop<double>? minimum,
+        Prop<double>? maximum,
+        Prop<double>? step,
+        Func<double, string>? valueText,
+        Action<double>? onValueChanged)
+    {
+        var slider = new Slider();
+        // The bounds and the step before the value, so that a value outside the default bounds isn't clamped to them
+        // first. Later changes to them move the value onto them, and that goes back to a two-way binding.
+        minimum?.Apply(slider, static (s, v) => s.Minimum = v);
+        maximum?.Apply(slider, static (s, v) => s.Maximum = v);
+        step?.Apply(slider, static (s, v) => s.Step = v);
+        if (valueText is not null) slider.ValueText = valueText;
+        // A value off the slider goes back as the one it holds. The slider setting back what it reported changes nothing.
+        if (value.Apply(slider, static (s, v) => s.Value = v, static s => s.Value) is { } write) slider.ValueChanged += write;
+        if (onValueChanged is not null) slider.ValueChanged += onValueChanged;
+        return slider;
+    }
+
     private static FlowDocumentReader NewFlowDocumentReader(
         Prop<FlowDocumentLayout?> layout,
         Prop<ReadingMode>? mode,
