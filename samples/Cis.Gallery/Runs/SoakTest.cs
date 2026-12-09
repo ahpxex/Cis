@@ -7,27 +7,31 @@ namespace Cis.Gallery;
 
 /// <summary>
 /// The <c>--soak</c> run: the same cycle of <see cref="CycleFrames"/> frames, over and over, through everything the
-/// gallery changes, then a check that memory stayed bounded. Each cycle scrolls the list of ten thousand items to its
-/// end and back (handing every row other items), resizes the window through four sizes twice, switches the theme
-/// sixteen times, sets the text the name box is bound to a dozen names in several scripts, and four times opens a
-/// second gallery window and closes it, which starts and stops a render thread and renderer each time.
+/// gallery changes, then a check that memory stayed bounded. Each cycle shows every page in turn for
+/// <see cref="PageFrames"/> frames (setting the name the input page's box is bound to a dozen names in several
+/// scripts while it shows, and checking the drawing page's shapes moved), then the list of ten thousand items, which it
+/// scrolls to its end and back (handing every row other items). All along, it resizes the window through four sizes
+/// twice, switches the theme sixteen times, and four times opens a second gallery window on the animated drawing page
+/// and closes it, which starts and stops a render thread and renderer each time.
 /// </summary>
 /// <remarks>
 /// <para>
 /// At the end of each cycle, when the run is in the same state as at the end of the one before (same size and theme,
-/// list at the top, the second window closed), it collects garbage and samples the managed heap, the process's resident
-/// memory and threads, and the GPU memory of the device the window renders with. What only caches hold can grow until
-/// they are full, so the first quarter of the cycles warms up and is not checked; the rest are split into an early
-/// and a late half, and the run fails with exit code 6 if a measure's median grew from the early half to the late one
-/// by more than its tolerance. A leak grows every sample, so the medians move by about half the checked cycles times
-/// what leaks each cycle, while noise in single samples doesn't move them.
+/// the list's page shown with the list at the top, the second window closed), it collects garbage and samples the
+/// managed heap, the process's resident memory and threads, and the GPU memory of the device the window renders with.
+/// What only caches hold can grow until they are full, so the first quarter of the cycles warms up and is not
+/// checked; the rest are split into an early and a late half, and the run fails with exit code 6 if a measure's median
+/// grew from the early half to the late one by more than its tolerance. A leak grows every sample, so the medians move
+/// by about half the checked cycles times what leaks each cycle, while noise in single samples doesn't move them.
+/// Every page is made anew each cycle and disposed when the next shows, so what a page leaks shows up the same way.
 /// </para>
 /// <para>
 /// The cycles are counted in frames, not time: a hidden window produces none, so a run covered for a while still ends
 /// with all its cycles (and fails with 4 if hidden for long, as every run). Exit code 5: the list made no rows, or more
 /// than fit in the window. Exit code 7: a second window closed without having shown a frame, so it exercised nothing
-/// of rendering. The run's windows stay above other apps' (<see cref="Window.IsTopmost"/>), so a machine in use
-/// doesn't hide them.
+/// of rendering. Exit code 8: a page didn't do its part (the name box didn't show a name set, or the drawing didn't
+/// move), so the run covered less than it says. The run's windows stay above other apps'
+/// (<see cref="Window.IsTopmost"/>), so a machine in use doesn't hide them.
 /// </para>
 /// </remarks>
 public sealed class SoakTest : GalleryRun
@@ -43,7 +47,18 @@ public sealed class SoakTest : GalleryRun
 
     private const int ResizeEvery = 300;
     private const int ThemeEvery = 150;
-    private const int NameEvery = 40;
+
+    /// <summary>The frames each page but the list's is shown for, from the start of the cycle; the list's page follows.</summary>
+    public const int PageFrames = 100;
+
+    /// <summary>The frames between names set while the input page shows.</summary>
+    private const int NameEvery = 8;
+
+    /// <summary>The first frame of the list's page in the cycle; the list scrolls down from the frame after it.</summary>
+    private const int ListStarts = PageFrames * (int)GalleryPage.List + 1;
+
+    /// <summary>The last frame the list scrolls down in; from the next it scrolls back up, to the top at the cycle's end.</summary>
+    private const int ListTurns = ListStarts + ((CycleFrames - ListStarts) / 2);
 
     /// <summary>The second window opens at this frame of every <see cref="SecondWindowEvery"/>, and closes at the next.</summary>
     private const int SecondWindowOpens = 100;
@@ -86,6 +101,9 @@ public sealed class SoakTest : GalleryRun
     private int _secondWindows;
     private int _unseenSecondWindows;
     private int _maxRows;
+    private int _namesSet;
+    private int _namesShown;
+    private int _drawingsMoved;
 
     /// <param name="cycles">The cycles to run, at least <see cref="MinCycles"/>.</param>
     /// <param name="requireMetal">Whether rendering with anything but Metal fails the run (exit code 2).</param>
@@ -110,11 +128,33 @@ public sealed class SoakTest : GalleryRun
     {
         if (frame > FrameCount) return;
         var phase = frame % CycleFrames;
+        var state = State;
 
-        // Down the whole list in the first half of the cycle and back up in the second, eight rows or so a frame.
-        var step = Pages.ItemCount * List.RowHeight / (CycleFrames / 2);
-        List.ScrollBy(0, phase is > 0 and <= CycleFrames / 2 ? step : -step);
-        _maxRows = Math.Max(_maxRows, List.RowCount);
+        // The pages in turn, then the list's to the cycle's end.
+        var page = phase is > 0 and < ListStarts ? (GalleryPage)((phase - 1) / PageFrames) : GalleryPage.List;
+        if (page == GalleryPage.Input && phase % NameEvery == 1 && phase > (PageFrames * (int)GalleryPage.Input) + 1)
+        {
+            // The name set NameEvery frames ago was laid out and drawn since: the box shows it.
+            if (ElementSearch.TryFind<TextBox>(window)?.Text == state.Name.Value) _namesShown++;
+        }
+        if (page == GalleryPage.Input && phase % NameEvery == 0)
+        {
+            state.Name.Value = s_names[_namesSet++ % s_names.Length];
+        }
+        // The drawing page's last frame: its clock has counted the frames since the page showed.
+        if (phase == PageFrames * ((int)GalleryPage.Drawing + 1) && ElementSearch.TryFind<Clock>(window) is { Time.Value: > 0 })
+        {
+            _drawingsMoved++;
+        }
+        state.Page.Value = page;
+
+        // Down the whole list in the first half of its page's frames and back up in the second, to the top at the end.
+        if (ShownList(window) is { } list)
+        {
+            var step = ListPage.ItemCount * list.RowHeight / (ListTurns - ListStarts - 20);
+            list.ScrollBy(0, phase is > ListStarts and <= ListTurns ? step : -step);
+            _maxRows = Math.Max(_maxRows, list.RowCount);
+        }
 
         // Resizing renders a frame of the new size right away: done after this frame, not inside it.
         if (phase % ResizeEvery == 0)
@@ -122,11 +162,7 @@ public sealed class SoakTest : GalleryRun
             var size = s_sizes[phase / ResizeEvery % s_sizes.Length];
             Dispatcher.UIThread.Post(() => window.View?.TryResize(size));
         }
-        if (App is { } app)
-        {
-            if (phase % ThemeEvery == 0) app.Dark.Value = !app.Dark.Value;
-            if (phase % NameEvery == 0) app.Name.Value = s_names[phase / NameEvery % s_names.Length];
-        }
+        if (phase % ThemeEvery == 0) state.Dark.Value = !state.Dark.Value;
         if (phase % SecondWindowEvery == SecondWindowOpens) OpenSecondWindow();
         if (phase % SecondWindowEvery == SecondWindowCloses) CloseSecondWindow(countUnseen: true);
 
@@ -142,7 +178,7 @@ public sealed class SoakTest : GalleryRun
     private void OpenSecondWindow()
     {
         if (App is not { } app) return;
-        var window = Pages.GalleryWindow(title: "Cis Gallery (soak)", size: new Size(400, 300), topmost: true);
+        var window = GalleryWindow.Create(new GalleryState(GalleryPage.Drawing), title: "Cis Gallery (soak)", size: new Size(400, 300), topmost: true);
         window.Open(app);
         _second = window;
         _secondWindows++;
@@ -185,6 +221,12 @@ public sealed class SoakTest : GalleryRun
         {
             PrintError($"{_unseenSecondWindows} second windows closed without showing a frame.");
             exitCode = 7;
+        }
+        Print($"{_namesShown} of {_namesSet} names shown; the drawing moved in {_drawingsMoved} of {Cycles} cycles");
+        if (_namesSet == 0 || _namesShown < _namesSet || _drawingsMoved < Cycles)
+        {
+            PrintError("a page didn't do its part.");
+            exitCode = 8;
         }
         foreach (var measure in s_measures)
         {

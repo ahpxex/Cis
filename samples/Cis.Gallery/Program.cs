@@ -1,8 +1,9 @@
 using Cis.Desktop;
 using Cis.Gallery;
 
-// --smoke: open the window, render a fixed number of frames (scrolling the long list and resizing the window along the
-// way), then exit with 0, or with non-zero on any failure or if it stops making progress. Used by CI and local runs.
+// --smoke: open the window, render a fixed number of frames (showing every page, then scrolling the long list, and
+// resizing the window along the way), then exit with 0, or with non-zero on any failure or if it stops making progress.
+// Used by CI and local runs.
 // --soak [cycles]: go through everything the gallery changes, cycle after cycle (20 unless given), then exit with 0 if
 // memory stayed bounded (see SoakTest). With CIS_REQUIRE_METAL=1 either run also fails if the window didn't render
 // with Metal.

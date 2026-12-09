@@ -2,7 +2,6 @@ using System.Diagnostics;
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Platform.Headless;
-using Cis.Reactive;
 using Cis.Rendering.Software;
 using Cis.Testing;
 using Cis.Text;
@@ -15,8 +14,8 @@ namespace Cis.Gallery.Tests;
 public sealed class Timed;
 
 /// <summary>
-/// The CPU renderer's budget for the gallery's whole window: what a Mac without a usable GPU draws when the window
-/// is first shown, resized or scrolled a long way.
+/// The CPU renderer's budget for the gallery's whole window, on each page: what a Mac without a usable GPU draws when
+/// the window is first shown, resized, scrolled a long way, or switched to another page.
 /// </summary>
 [Collection(nameof(Timed))]
 public class RenderBudgetTests(ITestOutputHelper output)
@@ -26,8 +25,24 @@ public class RenderBudgetTests(ITestOutputHelper output)
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
 
     /// <summary>
-    /// A full redraw of the gallery at 1000 x 680 at scale 2 (2000 x 1360 device pixels), with every mask the renderer
-    /// caches already made, in a running app.
+    /// Each page and its budget: about four times the fastest redraw measured on an M5 Pro (Text 1.5 ms, Buttons 1.1,
+    /// Input 1.6, Layout 1.4, Drawing 4.1, List 3.0), the room the budget of the single page before them had (4.9 ms
+    /// against 20) for slower machines such as CI's. Each page has its own, so a page that gets slower is caught
+    /// however light it is next to the others.
+    /// </summary>
+    public static TheoryData<GalleryPage, double> Pages => new()
+    {
+        { GalleryPage.Text, 6 },
+        { GalleryPage.Buttons, 5 },
+        { GalleryPage.Input, 7 },
+        { GalleryPage.Layout, 6 },
+        { GalleryPage.Drawing, 17 },
+        { GalleryPage.List, 12 },
+    };
+
+    /// <summary>
+    /// A full redraw of each of the gallery's pages at 1000 x 680 at scale 2 (2000 x 1360 device pixels), with every
+    /// mask the renderer caches already made, in a running app.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -41,15 +56,15 @@ public class RenderBudgetTests(ITestOutputHelper output)
     /// machine's other work in it. Unoptimized builds take several times as long, so only optimized ones are timed.
     /// </para>
     /// </remarks>
-    [Fact]
-    public void A_full_redraw_of_the_gallery_at_scale_2_keeps_within_the_budget()
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void A_full_redraw_of_a_gallery_page_at_scale_2_keeps_within_the_budget(GalleryPage page, double budgetMilliseconds)
     {
 #if DEBUG
         Assert.Skip("Renderer budgets are timed in optimized builds: dotnet test -c Release.");
 #endif
-        const double BudgetMilliseconds = 20;
         var size = new Size(1000, 680);
-        var scene = GalleryScene(size, scale: 2);
+        var scene = GalleryScene(page, size, scale: 2);
         using var renderer = new SoftwareRenderer();
         for (var i = 0; i < 60; i++) renderer.Render(scene, size, 2, null);
         var times = new List<double>();
@@ -62,12 +77,12 @@ public class RenderBudgetTests(ITestOutputHelper output)
         }
         times.Sort();
         var median = times[times.Count / 2];
-        output.WriteLine($"Full redraw at scale 2: median {median:F1} ms, fastest {times[0]:F1} ms, slowest {times[^1]:F1} ms");
-        Assert.True(times[0] < BudgetMilliseconds, $"The fastest full redraw took {times[0]:F1} ms, over the {BudgetMilliseconds} ms budget.");
+        output.WriteLine($"Full redraw of the {page} page at scale 2: median {median:F1} ms, fastest {times[0]:F1} ms, slowest {times[^1]:F1} ms");
+        Assert.True(times[0] < budgetMilliseconds, $"The fastest full redraw took {times[0]:F1} ms, over the {budgetMilliseconds} ms budget.");
     }
 
-    /// <summary>The scene of the gallery's first frame at <paramref name="size"/> and <paramref name="scale"/>, recorded on the headless platform.</summary>
-    private static Scene GalleryScene(Size size, float scale)
+    /// <summary>The scene of the first frame of the gallery showing <paramref name="page"/> at <paramref name="size"/> and <paramref name="scale"/>, recorded on the headless platform.</summary>
+    private static Scene GalleryScene(GalleryPage page, Size size, float scale)
     {
         var platform = new HeadlessPlatform(new HeadlessOptions
         {
@@ -77,7 +92,9 @@ public class RenderBudgetTests(ITestOutputHelper output)
             Scale = scale,
         });
         // Still: the drawing is at the start of its animation.
-        var window = Pages.GalleryWindow(animating: new Signal<bool>(false), size: size);
+        var state = new GalleryState(page);
+        state.Animating.Value = false;
+        var window = GalleryWindow.Create(state, size: size);
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         Scene? produced = null;
         platform.Views[^1].FrameProduced += (scene, _) => produced = scene;

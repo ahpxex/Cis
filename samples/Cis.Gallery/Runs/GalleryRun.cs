@@ -37,7 +37,6 @@ public abstract class GalleryRun
     private readonly string _name;
     private readonly bool _requireMetal;
     private IPlatformView? _view;
-    private VirtualList? _list;
     private int _frames;
     private int _done;
 
@@ -68,16 +67,19 @@ public abstract class GalleryRun
     /// <summary>The app, once started.</summary>
     protected GalleryApp? App { get; private set; }
 
-    /// <summary>The gallery's list of <see cref="Pages.ItemCount"/> items.</summary>
+    /// <summary>What the gallery's window shows: the run switches its pages and themes.</summary>
     /// <exception cref="InvalidOperationException">The app hasn't started.</exception>
-    protected VirtualList List => _list ?? throw new InvalidOperationException("The run hasn't started.");
+    protected GalleryState State => App?.State ?? throw new InvalidOperationException("The run hasn't started.");
 
     /// <summary>Called on the UI thread once the app opened its window.</summary>
-    public void OnStarted(GalleryApp app, Window window)
-    {
-        App = app;
-        _list = ElementSearch.Find<VirtualList>(window);
-    }
+    public void OnStarted(GalleryApp app, Window window) => App = app;
+
+    /// <summary>
+    /// The list of <see cref="ListPage.ItemCount"/> items, while its page is shown and has been laid out (it knows how
+    /// far it scrolls); null otherwise. Each visit to the page makes a new list.
+    /// </summary>
+    protected static VirtualList? ShownList(Window window) =>
+        ElementSearch.TryFind<VirtualList>(window) is { Bounds.Height: > 0 } list ? list : null;
 
     /// <summary>Called on the UI thread at the start of each frame of the gallery's window.</summary>
     public void OnFrame(Window window)

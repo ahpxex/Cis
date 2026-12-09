@@ -782,4 +782,42 @@ public class MarkupTests
         ui.Frames();
         Assert.False(ui.View.IsFrameRequested);
     }
+
+    /// <summary>
+    /// A clock driving a drawing that changes every frame (a gradient that sweeps, a shadow, a faded rounded clip):
+    /// once warm, a frame of it (counting time, redrawing the paint, composing, rendering) allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// A path under a transform that changes every frame (a turning shape) is left out: it misses the mask cache each
+    /// frame and allocates (see the roadmap, 1.9), and its test is the gallery's drawing page.
+    /// </remarks>
+    [Fact]
+    public void A_clock_driving_a_paint_allocates_nothing_once_warm()
+    {
+        using var ui = new UIHarness(Window("Test", size: new Size(400, 200), content: () =>
+            Clock(content: time => Paint(height: 150, draw: (context, size) =>
+            {
+                var t = time.Value;
+                var card = new Rect(10, 10, 200, 120);
+                var radius = new CornerRadius(14);
+                context.DrawBoxShadow(card, radius, new BoxShadow(Color.FromRgba(0, 0, 0, 60), 0, 6, 14));
+                context.FillRectangle(card, Brush.LinearGradient(new Point(10, 10), new Point(210, 130 * (0.5f + (0.5f * MathF.Sin(t)))),
+                    Colors.Red, Colors.Blue), radius);
+                using (context.PushClip(new Rect(230, 10, 150, 120), radius))
+                using (context.PushOpacity(0.5f + (0.4f * MathF.Sin(t))))
+                {
+                    context.FillCircle(new Point(305, 70), 50, Brush.RadialGradient(new Point(290, 55), 60, Colors.White, Colors.Green));
+                }
+            }))), checkFrames: false);
+        void Frames(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                ui.Platform.AdvanceTime(ui.Platform.Options.RefreshInterval);
+                if (ui.Platform.RenderFrames() != 1) throw new InvalidOperationException("The clock didn't produce a frame.");
+            }
+        }
+        Frames(200);
+        Assert.Equal(0, Cis.Testing.Allocations.Measure(() => Frames(120)));
+    }
 }

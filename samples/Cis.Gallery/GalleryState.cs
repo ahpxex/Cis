@@ -1,0 +1,50 @@
+using Cis.Reactive;
+
+namespace Cis.Gallery;
+
+/// <summary>The gallery's pages, in the order the sidebar lists them.</summary>
+public enum GalleryPage
+{
+    Text,
+    Buttons,
+    Input,
+    Layout,
+    Drawing,
+    List,
+}
+
+/// <summary>
+/// What a gallery window shows and what its pages share: the page, the theme, the name typed on the input page, and
+/// whether the drawing animates. The window's controls change it, and so may whoever opened the window (a scripted
+/// run switching pages and themes).
+/// </summary>
+/// <remarks>
+/// Everything else a page holds (the clicks counted, the boxes ticked) is the page's own: it is made when the page is
+/// shown and goes when another page is.
+/// </remarks>
+public sealed class GalleryState(GalleryPage page = GalleryPage.Text)
+{
+    /// <summary>The page shown.</summary>
+    public Signal<GalleryPage> Page { get; } = new(page);
+
+    /// <summary>Whether the window is in the dark theme.</summary>
+    public Signal<bool> Dark { get; } = new(false);
+
+    /// <summary>The name typed on the input page.</summary>
+    public Signal<string> Name { get; } = new("");
+
+    /// <summary>Whether the drawing page's shapes move.</summary>
+    public Signal<bool> Animating { get; } = new(true);
+
+    /// <summary>What the sidebar calls a page.</summary>
+    public static string TitleOf(GalleryPage page) => page switch
+    {
+        GalleryPage.Text => "Text",
+        GalleryPage.Buttons => "Buttons",
+        GalleryPage.Input => "Text input",
+        GalleryPage.Layout => "Layout",
+        GalleryPage.Drawing => "Drawing",
+        GalleryPage.List => "Long list",
+        _ => throw new ArgumentOutOfRangeException(nameof(page)),
+    };
+}
