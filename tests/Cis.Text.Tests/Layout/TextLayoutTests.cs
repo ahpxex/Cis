@@ -1071,4 +1071,23 @@ public class TextLayoutTests
         var value = Text.IndexOf("Value", StringComparison.Ordinal);
         Assert.Equal(layout.HitTest(new Point(layout.GetCaretBounds(new TextPosition(value)).X + 0.1f, 5)).Offset, value);
     }
+
+    [Fact]
+    public void Features_set_in_a_style_reach_the_shaper()
+    {
+        var plain = Layout("Small caps", style: LayoutFonts.Style());
+        var smallCaps = Layout("Small caps", style: new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smcp")]));
+        var glyphs = plain.Glyphs.ToArray().Select(g => g.GlyphId).ToArray();
+        var capsGlyphs = smallCaps.Glyphs.ToArray().Select(g => g.GlyphId).ToArray();
+        // The capital keeps its glyph; the lowercase letters take the font's small capitals.
+        Assert.Equal(glyphs[0], capsGlyphs[0]);
+        Assert.NotEqual(glyphs[1], capsGlyphs[1]);
+        Assert.NotEqual(plain.Width, smallCaps.Width);
+
+        Assert.Equal(new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smcp")]),
+            new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smcp")]));
+        Assert.NotEqual(LayoutFonts.Style(), new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smcp")]));
+        Assert.Throws<ArgumentException>(() => new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smc")]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TextStyle(FontDescription.Default, 16, features: [new FontFeature("smcp", -1)]));
+    }
 }

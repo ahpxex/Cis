@@ -666,7 +666,7 @@ public sealed partial class TextLayout
         var shaper = context.Shaper;
         ShapedUnits += end - start;
         shaper.Shape(item.Typeface!, text, start - paragraph.Start, end - start, item.Script,
-            rightToLeft ? TextDirection.RightToLeft : TextDirection.LeftToRight, item.Style.OpenTypeLanguage, default,
+            rightToLeft ? TextDirection.RightToLeft : TextDirection.LeftToRight, item.Style.OpenTypeLanguage, item.Style.FeatureSettings,
             beginningOfText: start == paragraph.Start, endOfText: end == paragraph.ContentEnd, pointSize: item.Style.Size,
             languageTag: item.Style.LanguageTag);
         return shaper;

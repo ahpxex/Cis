@@ -1,6 +1,6 @@
 namespace Cis.Text;
 
-/// <summary>How a stretch of text is set: its font, its size, and its language. Immutable.</summary>
+/// <summary>How a stretch of text is set: its font, its size, its language, and the font features turned on or off. Immutable.</summary>
 public sealed class TextStyle : IEquatable<TextStyle>
 {
     /// <param name="font">The families and style to choose faces by.</param>
@@ -9,7 +9,12 @@ public sealed class TextStyle : IEquatable<TextStyle>
     /// The text's language, as a BCP 47 tag (<c>ja</c>, <c>zh-Hant</c>, <c>sr-Latn</c>), or empty for none: chooses the
     /// fonts to fall back on for Han characters, and the forms fonts give a language (their <c>locl</c> features).
     /// </param>
-    public TextStyle(FontDescription font, float size, string language = "")
+    /// <param name="features">
+    /// OpenType features set for all of the text, over the shaper's defaults: <c>smcp</c> for small capitals, <c>onum</c>
+    /// for old-style figures, <c>liga</c> 0 to turn ligatures off. A font without the feature sets the text as usual.
+    /// For a tag given twice, the last wins.
+    /// </param>
+    public TextStyle(FontDescription font, float size, string language = "", IReadOnlyList<FontFeature>? features = null)
     {
         ArgumentNullException.ThrowIfNull(font);
         ArgumentNullException.ThrowIfNull(language);
@@ -19,6 +24,18 @@ public sealed class TextStyle : IEquatable<TextStyle>
         Language = language;
         OpenTypeLanguage = OpenTypeLanguage.FromBcp47(language);
         LanguageTag = LanguageTags.Canonical(language);
+        Features = features is null ? [] : [.. features];
+        FeatureSettings = new FeatureSetting[Features.Count];
+        for (var i = 0; i < Features.Count; i++)
+        {
+            var feature = Features[i];
+            if (feature.Tag is not { Length: 4 } tag || tag.Any(c => c is < ' ' or > '~'))
+            {
+                throw new ArgumentException($"{feature} isn't a four-character OpenType feature tag.", nameof(features));
+            }
+            ArgumentOutOfRangeException.ThrowIfNegative(feature.Value, nameof(features));
+            FeatureSettings[i] = new FeatureSetting(Tags.Make(tag), feature.Value);
+        }
     }
 
     public FontDescription Font { get; }
@@ -27,6 +44,11 @@ public sealed class TextStyle : IEquatable<TextStyle>
 
     public string Language { get; }
 
+    public IReadOnlyList<FontFeature> Features { get; }
+
+    /// <summary><see cref="Features"/> as the shaper takes them.</summary>
+    internal FeatureSetting[] FeatureSettings { get; }
+
     /// <summary>The language systems <see cref="Language"/> picks in fonts.</summary>
     internal OpenTypeLanguage OpenTypeLanguage { get; }
 
@@ -34,13 +56,21 @@ public sealed class TextStyle : IEquatable<TextStyle>
     internal string? LanguageTag { get; }
 
     public bool Equals(TextStyle? other) =>
-        other is not null && (ReferenceEquals(this, other) || (Size == other.Size && Language == other.Language && Font.Equals(other.Font)));
+        other is not null && (ReferenceEquals(this, other) ||
+            (Size == other.Size && Language == other.Language && Font.Equals(other.Font) && Features.SequenceEqual(other.Features)));
 
     public override bool Equals(object? obj) => Equals(obj as TextStyle);
 
-    public override int GetHashCode() => HashCode.Combine(Font, Size, Language);
+    public override int GetHashCode() => HashCode.Combine(Font, Size, Language, Features.Count);
 
-    public override string ToString() => $"{Font} {Size}{(Language.Length > 0 ? " " + Language : "")}";
+    public override string ToString() =>
+        $"{Font} {Size}{(Language.Length > 0 ? " " + Language : "")}{(Features.Count > 0 ? " " + string.Join(' ', Features) : "")}";
+}
+
+/// <summary>An OpenType feature (a four-character tag, as <c>smcp</c>) set to a value: 0 off, 1 on, more for an alternate's number.</summary>
+public readonly record struct FontFeature(string Tag, int Value = 1)
+{
+    public override string ToString() => Value == 1 ? Tag : $"{Tag}={Value}";
 }
 
 /// <summary>
