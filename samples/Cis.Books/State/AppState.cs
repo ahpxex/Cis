@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using Cis.Books.Epub;
+using Cis.Books.Imaging;
 using Cis.Books.Library;
+using Cis.Books.Online;
 using Cis.Books.Reading;
 using Cis.Platform;
 using Cis.Reactive;
@@ -48,14 +50,109 @@ public sealed class AppState
     /// Files to add to the library once it is open; one file alone (as when the user opens a book with the app) is
     /// opened to read as well.
     /// </param>
-    public AppState(string folder, Dispatcher dispatcher, FontLibrary fonts, IReadOnlyList<string> imports)
+    /// <param name="http">What the catalogs, covers and downloads are fetched through: the network unless given (tests give a server in memory).</param>
+    public AppState(string folder, Dispatcher dispatcher, FontLibrary fonts, IReadOnlyList<string> imports, HttpMessageHandler? http = null)
     {
+        ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(fonts);
         ArgumentNullException.ThrowIfNull(imports);
         _dispatcher = dispatcher;
         _fonts = fonts;
+        Http = MakeClient(http);
+        Catalogs = [new CatalogBrowser(new GutendexCatalog(Http), dispatcher), new CatalogBrowser(OpdsCatalog.StandardEbooks(Http), dispatcher)];
+        RemoteCovers = new ScaledBitmaps<Uri, Uri>(ReadRemoteCover, dispatcher, Covers.MaxCoverPixels, concurrency: 4, maxWaiting: 48, budget: 48L << 20);
         Opening = Open(folder, dispatcher, imports);
+    }
+
+    /// <summary>The name the app gives servers it asks things of: what it is, nothing of who uses it.</summary>
+    public const string UserAgent = "CisBooks/0.1";
+
+    /// <summary>The largest cover read from a catalog.</summary>
+    public const int MaxRemoteCoverBytes = 8 << 20;
+
+    private static HttpClient MakeClient(HttpMessageHandler? handler)
+    {
+        var client = handler is null
+            ? new HttpClient(new SocketsHttpHandler
+            {
+                AutomaticDecompression = System.Net.DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                ConnectTimeout = TimeSpan.FromSeconds(20),
+            })
+            : new HttpClient(handler, disposeHandler: false);
+        client.Timeout = TimeSpan.FromSeconds(60);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
+        return client;
+    }
+
+    /// <summary>Reads a catalog's cover: none if the server has none there; a failure to reach it is tried again later.</summary>
+    private async Task<byte[]?> ReadRemoteCover(Uri uri)
+    {
+        try
+        {
+            return await CatalogHttp.Get(Http, uri, "The cover's server", CancellationToken.None, MaxRemoteCoverBytes).ConfigureAwait(false);
+        }
+        catch (CatalogException ex) when (ex.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>What the catalogs, covers and downloads are fetched through.</summary>
+    public HttpClient Http { get; }
+
+    /// <summary>The catalogs books can be found and downloaded from, as the sidebar lists them.</summary>
+    public ImmutableArray<CatalogBrowser> Catalogs { get; }
+
+    /// <summary>The catalog shown in place of the library's shelves; null while a shelf is shown.</summary>
+    public Signal<CatalogBrowser?> Browsing { get; } = new(null);
+
+    /// <summary>The catalog's book whose details are shown over the catalog; null for none.</summary>
+    public Signal<CatalogBook?> CatalogDetails { get; } = new(null);
+
+    /// <summary>The covers of the catalogs' books, by their address.</summary>
+    public ScaledBitmaps<Uri, Uri> RemoteCovers { get; }
+
+    /// <summary>The books downloaded from the catalogs, once the library is open (null until then, or if they can't be).</summary>
+    public Signal<Downloads?> Downloads { get; } = new(null);
+
+    /// <summary>Shows <paramref name="shelf"/> of the library.</summary>
+    public void ShowShelf(Shelf shelf)
+    {
+        Browsing.Value = null;
+        CatalogDetails.Value = null;
+        Shelf.Value = shelf;
+    }
+
+    /// <summary>Shows <paramref name="catalog"/>, with what it features the first time.</summary>
+    public void Browse(CatalogBrowser catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        Details.Value = null;
+        CatalogDetails.Value = null;
+        Browsing.Value = catalog;
+        catalog.Start();
+    }
+
+    /// <summary>The book in the library downloaded as <paramref name="book"/>, if it is there. Reactive.</summary>
+    public Book? Owned(CatalogBook book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        if (Library.Value is not { } library) return null;
+        var origin = new BookOrigin(book.Source, book.SourceId);
+        foreach (var each in library.Books.Value)
+        {
+            if (each.Origin == origin) return each;
+        }
+        return null;
+    }
+
+    /// <summary>Downloads <paramref name="book"/> into the library (or tries again if its download failed); null while the library isn't open.</summary>
+    public Download? Get(CatalogBook book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        return Closed is null ? Downloads.Peek()?.Get(book) : null;
     }
 
     /// <summary>How books are set: in the system's book faces where it has them, at a size for reading.</summary>
@@ -154,6 +251,14 @@ public sealed class AppState
             return;
         }
         Covers = new Covers(library, dispatcher);
+        try
+        {
+            Downloads.Value = new Downloads(Http, library, dispatcher, Path.Combine(folder, "Downloads"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Problem.Value = $"Books can't be downloaded: “{Path.Combine(folder, "Downloads")}” couldn't be made ({ex.Message}).";
+        }
         Library.Value = library;
         Book? added = null;
         foreach (var path in imports) added = await Import(path);
@@ -308,6 +413,10 @@ public sealed class AppState
         if (Closed is not null) return;
         CloseBook();
         Covers?.Close();
+        RemoteCovers.Close();
+        foreach (var catalog in Catalogs) catalog.Dispose();
+        // What came of a download under way is kept, to carry on from next time.
+        _ = Downloads.Peek()?.Close();
         // The place is saved before the library closes, which waits for it to be written.
         var library = Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask;
         Closed = OffThread.Complete(_dispatcher, Task.WhenAll([.. _closingBooks, library]));

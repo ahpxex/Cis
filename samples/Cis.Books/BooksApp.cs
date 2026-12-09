@@ -8,10 +8,11 @@ namespace Cis.Books;
 /// </summary>
 public sealed class BooksApp : Application
 {
-    public BooksApp(string folder, IReadOnlyList<string>? imports = null)
+    /// <param name="http">What books and catalogs are fetched through: the network unless given (tests give a server in memory).</param>
+    public BooksApp(string folder, IReadOnlyList<string>? imports = null, HttpMessageHandler? http = null)
         : base(app =>
         {
-            var state = new AppState(folder, app.Dispatcher, app.Fonts, imports ?? []);
+            var state = new AppState(folder, app.Dispatcher, app.Fonts, imports ?? [], http);
             ((BooksApp)app).State = state;
             return BooksWindow.Create(state);
         })

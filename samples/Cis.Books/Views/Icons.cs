@@ -22,6 +22,9 @@ public enum Icon
 
     /// <summary>Three dots: more about a book.</summary>
     More,
+
+    /// <summary>A globe: a catalog of books online.</summary>
+    Catalog,
 }
 
 /// <summary>
@@ -43,6 +46,12 @@ public static class Icons
         .Build();
 
     private static readonly Path s_tick = new PathBuilder().MoveTo(5, 8.3f).LineTo(7.2f, 10.5f).LineTo(11.2f, 5.8f).Build();
+
+    private static readonly Path s_globe = new PathBuilder()
+        .MoveTo(1.5f, 8).LineTo(14.5f, 8)
+        .MoveTo(8, 1.5f).CubicTo(new Point(4.6f, 4.6f), new Point(4.6f, 11.4f), new Point(8, 14.5f))
+        .MoveTo(8, 1.5f).CubicTo(new Point(11.4f, 4.6f), new Point(11.4f, 11.4f), new Point(8, 14.5f))
+        .Build();
 
     private static readonly Path s_plus = new PathBuilder().MoveTo(8, 2.5f).LineTo(8, 13.5f).MoveTo(2.5f, 8).LineTo(13.5f, 8).Build();
 
@@ -77,6 +86,10 @@ public static class Icons
                 break;
             case Icon.Plus:
                 context.StrokePath(s_plus, stroke, brush);
+                break;
+            case Icon.Catalog:
+                context.DrawCircleOutline(new Point(8, 8), 6.5f, stroke.Width, brush);
+                context.StrokePath(s_globe, stroke, brush);
                 break;
             case Icon.More:
                 context.FillCircle(new Point(3.5f, 8), 1.4f, brush);

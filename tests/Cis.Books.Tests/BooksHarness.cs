@@ -1,4 +1,5 @@
 using Cis.Books.Reading;
+using Cis.Books.Tests.Online;
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Testing;
@@ -16,7 +17,9 @@ internal sealed class BooksHarness : IDisposable
     private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
 
-    public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light)
+    /// <param name="http">The servers the app reaches, in memory: by default none answers, so a test never reaches the network.</param>
+    public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light,
+        HttpMessageHandler? http = null)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
@@ -29,7 +32,7 @@ internal sealed class BooksHarness : IDisposable
             StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
             ColorScheme = colorScheme,
         });
-        App = new BooksApp(folder, imports);
+        App = new BooksApp(folder, imports, http ?? new FakeHttp((_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException("No network in tests."))));
         Platform.Launch(App);
         View = Platform.Views[^1];
         if (size is { } given) View.Resize(given);

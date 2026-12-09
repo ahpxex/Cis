@@ -128,7 +128,7 @@ public static class BookDetails
     };
 
     /// <summary>A language tag's name in English ("English" for "en-GB"); the tag as it is if it names none.</summary>
-    private static string LanguageName(string tag)
+    internal static string LanguageName(string tag)
     {
         try
         {

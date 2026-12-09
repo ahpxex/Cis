@@ -1,5 +1,6 @@
 using Cis.Books.Imaging;
 using Cis.Books.Library;
+using Cis.Books.Online;
 using Cis.Graphics;
 using Cis.Reactive;
 using Cis.Text;
@@ -26,14 +27,25 @@ public static class BookCover
     private static readonly BoxShadow s_lift = new(new Color(0, 0, 0, 0.22f), 0, 3, 8);
 
     public static void Create(AppState state, IReadOnlySignal<Book?> book, float width, float height,
-        int? row = null, int? column = null, Alignment? horizontalAlignment = null, Alignment? verticalAlignment = null)
+        int? row = null, int? column = null, Alignment? horizontalAlignment = null, Alignment? verticalAlignment = null) =>
+        Create((w, h) => book.Value is { } shown && state.Covers is { } covers ? covers.Get(shown, w, h) : Picture.Missing,
+            () => book.Value?.Title ?? "", () => book.Value?.Byline ?? "", width, height, row, column, horizontalAlignment, verticalAlignment);
+
+    /// <summary>A catalog's book: the cover the catalog has for it, read from its server, or one made for it.</summary>
+    public static void Create(AppState state, IReadOnlySignal<CatalogBook?> book, float width, float height,
+        int? row = null, int? column = null, Alignment? horizontalAlignment = null, Alignment? verticalAlignment = null) =>
+        Create((w, h) => book.Value?.Cover is { } cover ? state.RemoteCovers.Get(cover, cover, w, h) : Picture.Missing,
+            () => book.Value?.Title ?? "", () => book.Value?.Byline ?? "", width, height, row, column, horizontalAlignment, verticalAlignment);
+
+    /// <param name="picture">The cover at a size in pixels (reactive); missing for a book without one.</param>
+    private static void Create(Func<int, int, Picture> picture, Func<string> title, Func<string> byline, float width, float height,
+        int? row, int? column, Alignment? horizontalAlignment, Alignment? verticalAlignment)
     {
         var window = UseWindow();
         var cover = Bind(() =>
         {
-            if (book.Value is not { } shown || state.Covers is not { } covers) return Picture.Missing;
             var scale = window.Scale;
-            return covers.Get(shown, (int)MathF.Ceiling(width * scale), (int)MathF.Ceiling(height * scale));
+            return picture((int)MathF.Ceiling(width * scale), (int)MathF.Ceiling(height * scale));
         });
         // The size it shows at: its own proportions, as large as fits the box (a small cover is enlarged).
         var size = Bind(() =>
@@ -51,23 +63,23 @@ public static class BookCover
                 // A blank waiting for its cover lies flat; the cover, once there, stands up.
                 shadow: Bind(() => cover.Value.Bitmap is null ? default : s_lift),
                 visible: Bind(() => cover.Value.Status != PictureStatus.Missing));
-            Made(book, width, visible: Bind(() => cover.Value.Status == PictureStatus.Missing));
+            Made(title, byline, width, visible: Bind(() => cover.Value.Status == PictureStatus.Missing));
         });
     }
 
     /// <summary>A cover made for a book without one: its title large on a cloth, a rule, its authors below.</summary>
-    private static void Made(IReadOnlySignal<Book?> book, float width, Prop<bool> visible)
+    private static void Made(Func<string> title, Func<string> byline, float width, Prop<bool> visible)
     {
         // Type scales with the cover: a title of some 16 points on a cover 140 wide.
         var unit = width / 140;
         Grid(rows: [Auto, Auto, Fill(), Auto], rowSpacing: 8 * unit, cornerRadius: 3, clipToBounds: true, visible: visible, shadow: s_lift,
             padding: new Thickness(12 * unit, 16 * unit, 12 * unit, 14 * unit),
-            background: Bind(() => Palette.Cloth(book.Value?.Title ?? "")), foreground: Colors.White, content: () =>
+            background: Bind(() => Palette.Cloth(title())), foreground: Colors.White, content: () =>
             {
-                Label(() => book.Value?.Title ?? "", font: s_titleFont, fontSize: 16 * unit, wrapping: TextWrapping.Wrap,
+                Label(title, font: s_titleFont, fontSize: 16 * unit, wrapping: TextWrapping.Wrap,
                     textAlignment: TextAlignment.Center, horizontalAlignment: Alignment.Stretch);
                 Box(row: 1, width: 28 * unit, height: 1, background: new Color(1, 1, 1, 0.55f), horizontalAlignment: Alignment.Center);
-                Label(() => book.Value?.Byline ?? "", row: 3, fontSize: 11 * unit, wrapping: TextWrapping.Wrap,
+                Label(byline, row: 3, fontSize: 11 * unit, wrapping: TextWrapping.Wrap,
                     textAlignment: TextAlignment.Center, horizontalAlignment: Alignment.Stretch, foreground: new Color(1, 1, 1, 0.82f));
             });
     }

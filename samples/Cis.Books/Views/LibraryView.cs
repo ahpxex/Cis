@@ -29,15 +29,27 @@ public static class LibraryView
         Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), content: () =>
         {
             Sidebar(state);
-            Switch(() => state.Library.Value, library =>
+            Switch(() => state.Browsing.Value, catalog =>
             {
-                if (library is null) Message(state, "Opening your library…");
-                else Switch(() => state.Shelf.Value, shelf => ShelfPage(state, library, shelf));
+                if (catalog is not null)
+                {
+                    DiscoverView.Create(state, catalog);
+                    return;
+                }
+                Switch(() => state.Library.Value, library =>
+                {
+                    if (library is null) Message(state, "Opening your library…");
+                    else Switch(() => state.Shelf.Value, shelf => ShelfPage(state, library, shelf));
+                });
             });
             // A book's details, over everything.
             Switch(() => state.Details.Value, book =>
             {
                 if (book is not null) BookDetails.Create(state, book, columnSpan: 2);
+            });
+            Switch(() => state.CatalogDetails.Value, book =>
+            {
+                if (book is not null) DiscoverView.Details(state, book, columnSpan: 2);
             });
         });
     }
@@ -46,7 +58,7 @@ public static class LibraryView
     {
         var window = UseWindow();
         // Below the window's buttons, where the title bar is overlaid.
-        Grid(rows: [Auto, Auto, Fill(), Auto], rowSpacing: 4, background: Themed(Palette.Sidebar), focusOnPress: false,
+        Grid(rows: [Auto, Auto, Auto, Auto, Fill(), Auto], rowSpacing: 4, background: Themed(Palette.Sidebar), focusOnPress: false,
             padding: Bind(() => new Thickness(10, MathF.Max(16, window.SafeArea.Top + 10), 10, 12)), content: () =>
             {
                 Label("Library", fontSize: 11, fontWeight: 600, margin: new Thickness(8, 0, 0, 2), foreground: Themed(Palette.Secondary));
@@ -56,7 +68,12 @@ public static class LibraryView
                     SidebarRow(state, Shelf.Library, "All Books", Icon.Library);
                     SidebarRow(state, Shelf.Finished, "Finished", Icon.Finished);
                 });
-                Button(row: 3, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
+                Label("Discover", row: 2, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 14, 0, 2), foreground: Themed(Palette.Secondary));
+                StackPanel(row: 3, spacing: 2, content: () =>
+                {
+                    foreach (var catalog in state.Catalogs) CatalogRow(state, catalog);
+                });
+                Button(row: 5, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
                     focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddBooks(window),
                     content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
                     {
@@ -68,16 +85,40 @@ public static class LibraryView
 
     private static void SidebarRow(AppState state, Shelf shelf, string name, Icon icon)
     {
-        var shown = Bind(() => state.Shelf.Value == shelf);
+        var shown = Bind(() => state.Browsing.Value is null && state.Shelf.Value == shelf);
         Button(style: ButtonStyle.Plain, cornerRadius: 6, accessibilityLabel: name, focusOnPress: false,
             background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent),
-            onClick: () => state.Shelf.Value = shelf,
+            onClick: () => state.ShowShelf(shelf),
             content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
             {
                 Icons.Draw(icon, 16, color: Palette.Accent);
                 Label(name, column: 1, verticalAlignment: Alignment.Center);
                 Label(() => $"{state.BooksOn(shelf).Length}", column: 2, fontSize: 12, verticalAlignment: Alignment.Center,
                     foreground: Themed(Palette.Secondary), visible: Bind(() => state.BooksOn(shelf).Length > 0));
+            }));
+    }
+
+    /// <summary>A catalog in the sidebar: shows it, with how many of its books are coming.</summary>
+    private static void CatalogRow(AppState state, CatalogBrowser catalog)
+    {
+        var shown = Bind(() => state.Browsing.Value == catalog);
+        var coming = Bind(() => state.Downloads.Value?.All.Value.Count(d => d.Book.Source == catalog.Catalog.Source && d.Active) ?? 0);
+        // Read as the catalog, and how many of its books are coming.
+        Button(style: ButtonStyle.Plain, cornerRadius: 6, focusOnPress: false,
+            accessibilityLabel: Bind(() => coming.Value switch
+            {
+                0 => catalog.Catalog.Name,
+                1 => $"{catalog.Catalog.Name}, 1 book coming",
+                var n => $"{catalog.Catalog.Name}, {n} books coming",
+            }),
+            background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent),
+            onClick: () => state.Browse(catalog),
+            content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
+            {
+                Icons.Draw(Icon.Catalog, 16, color: Palette.Accent);
+                Label(catalog.Catalog.Name, column: 1, maxLines: 1, verticalAlignment: Alignment.Center);
+                Label(() => $"{coming.Value}", column: 2, fontSize: 12, verticalAlignment: Alignment.Center,
+                    foreground: Themed(Palette.Secondary), visible: Bind(() => coming.Value > 0));
             }));
     }
 
