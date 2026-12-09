@@ -33,6 +33,7 @@ internal static class Program
         new("language-tag-reference", "<harfbuzz>", LanguageTagReference.Run),
         new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
         new("markup-functions", "", MarkupFunctions.Run),
+        new("xhtml-entities", "<directory of xhtml-lat1.ent, xhtml-symbol.ent, xhtml-special.ent>", XhtmlEntities.Run),
     ];
 
     public static int Main(string[] args)
