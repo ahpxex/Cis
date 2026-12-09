@@ -1577,6 +1577,7 @@ public static partial class Markup
     /// <param name="isChecked">Whether it is ticked: a signal binds both ways; a plain value is where it starts.</param>
     /// <param name="text">What it is about, shown beside the box; without it, the box alone (give it an accessibilityLabel).</param>
     /// <param name="onCheckedChanged">Called with the new state whenever it changes.</param>
+    /// <param name="style">How it is drawn: <c>Standard</c>, or <c>Round</c> for items in a list of things to do.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1619,6 +1620,7 @@ public static partial class Markup
         Binding<bool> isChecked,
         Prop<string>? text = null,
         Action<bool>? onCheckedChanged = null,
+        Prop<CheckBoxStyle>? style = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -1658,7 +1660,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewCheckBox(isChecked, text, onCheckedChanged));
+        var element = Builder.Place(NewCheckBox(isChecked, text, onCheckedChanged, style));
         ApplyCommon(
             element,
             width,

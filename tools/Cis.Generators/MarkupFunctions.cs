@@ -161,11 +161,12 @@ internal static class MarkupFunctions
             ]),
         new("CheckBox", "CheckBox",
             "A box the user ticks or clears, with <paramref name=\"text\"/> beside it; pressing either switches it.",
-            "NewCheckBox(isChecked, text, onCheckedChanged)",
+            "NewCheckBox(isChecked, text, onCheckedChanged, style)",
             [
                 new("Binding<bool> isChecked", "Whether it is ticked: a signal binds both ways; a plain value is where it starts."),
                 new("Prop<string>? text = null", "What it is about, shown beside the box; without it, the box alone (give it an accessibilityLabel)."),
                 new("Action<bool>? onCheckedChanged = null", "Called with the new state whenever it changes."),
+                new("Prop<CheckBoxStyle>? style = null", "How it is drawn: <c>Standard</c>, or <c>Round</c> for items in a list of things to do."),
             ]),
         new("TextBox", "TextBox",
             "A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.",

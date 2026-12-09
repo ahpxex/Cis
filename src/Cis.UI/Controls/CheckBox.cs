@@ -25,6 +25,10 @@ public class CheckBox : ButtonBase
     private static readonly Graphics.Path s_mark = new PathBuilder().MoveTo(new Point(4, 8.5f)).LineTo(new Point(7, 11.5f)).LineTo(new Point(12, 5)).Build();
 
     private bool _isChecked;
+    private CheckBoxStyle _style;
+
+    /// <summary>The diameter of a round box.</summary>
+    public const float RoundSize = 20;
 
     public CheckBox()
     {
@@ -53,6 +57,21 @@ public class CheckBox : ButtonBase
     /// <summary>Raised with the new state whenever <see cref="IsChecked"/> changes, by the user or by the app.</summary>
     public event Action<bool>? CheckedChanged;
 
+    /// <summary>How the box is drawn.</summary>
+    public CheckBoxStyle Style
+    {
+        get => _style;
+        set
+        {
+            if (_style == value) return;
+            _style = value;
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+
+    private float MarkSize => _style == CheckBoxStyle.Round ? RoundSize : BoxSize;
+
     /// <summary>Switches <see cref="IsChecked"/>, then raises <see cref="ButtonBase.Click"/>.</summary>
     protected override void OnClick()
     {
@@ -61,12 +80,12 @@ public class CheckBox : ButtonBase
     }
 
     // The box takes the start of the content area.
-    protected override Thickness DefaultPadding => new(Content is null ? BoxSize : BoxSize + Gap, 0, 0, 0);
+    protected override Thickness DefaultPadding => new(Content is null ? MarkSize : MarkSize + Gap, 0, 0, 0);
 
     protected override Size MeasureOverride(Size available)
     {
         var content = base.MeasureOverride(available);
-        return new Size(content.Width, MathF.Max(content.Height, BoxSize));
+        return new Size(content.Width, MathF.Max(content.Height, MarkSize));
     }
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.CheckBox;
@@ -75,6 +94,11 @@ public class CheckBox : ButtonBase
 
     protected override void OnRender(DrawingContext context)
     {
+        if (_style == CheckBoxStyle.Round)
+        {
+            RenderRound(context);
+            return;
+        }
         var theme = Theme;
         var box = new Rect(0, MathF.Round((Bounds.Height - BoxSize) / 2), BoxSize, BoxSize);
         var radius = new CornerRadius(4);
@@ -103,4 +127,39 @@ public class CheckBox : ButtonBase
             context.DrawBorder(box.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
         }
     }
+
+    /// <summary>
+    /// A ring, filled with a dot in the accent once ticked: what a list of things to do ticks off. The ring darkens
+    /// under the pointer and the dot shows faintly while pressed.
+    /// </summary>
+    private void RenderRound(DrawingContext context)
+    {
+        var theme = Theme;
+        const float Radius = RoundSize / 2;
+        var center = new Point(Radius, MathF.Round(Bounds.Height / 2));
+        var enabled = IsEffectivelyEnabled;
+        var pressed = enabled && IsPressed;
+        Brush ring = !enabled ? theme.DisabledForeground
+            : _isChecked ? theme.Accent
+            : IsPointerOver || pressed ? theme.SecondaryForeground
+            : theme.Border;
+        context.DrawCircleOutline(center, Radius - 0.75f, 1.5f, ring);
+        if (_isChecked) context.FillCircle(center, Radius - 4, enabled ? theme.Accent : theme.DisabledForeground);
+        else if (pressed) context.FillCircle(center, Radius - 4, theme.ControlFillPressed);
+        if (IsFocusVisible)
+        {
+            var width = theme.FocusRingWidth;
+            context.DrawCircleOutline(center, Radius + width / 2, width, theme.FocusRing);
+        }
+    }
+}
+
+/// <summary>How a <see cref="CheckBox"/> is drawn.</summary>
+public enum CheckBoxStyle
+{
+    /// <summary>A rounded square, filled with the accent and ticked once checked: options and settings.</summary>
+    Standard,
+
+    /// <summary>A ring, with a dot in the accent once checked: items in a list of things to do.</summary>
+    Round,
 }

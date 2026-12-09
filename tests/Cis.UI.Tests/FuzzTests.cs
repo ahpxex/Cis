@@ -337,6 +337,7 @@ internal sealed class UIFuzzer : IDisposable
     private CheckBox NewCheckBox()
     {
         var box = _random.Next(2) == 0 ? new CheckBox(s_texts[_random.Next(s_texts.Length)]) : new CheckBox { Content = Track(NewLabel()) };
+        box.Style = (CheckBoxStyle)_random.Next(2);
         // Bound both ways to the flag that hides elements, as the CheckBox function binds a signal: a tick can hide the
         // box itself.
         if (_random.Next(2) == 0)

@@ -179,9 +179,10 @@ public static partial class Markup
         return button;
     }
 
-    private static CheckBox NewCheckBox(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged)
+    private static CheckBox NewCheckBox(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged, Prop<CheckBoxStyle>? style)
     {
         var box = new CheckBox();
+        style?.Apply(box, static (b, v) => b.Style = v);
         if (text is { } t)
         {
             var label = new Label();

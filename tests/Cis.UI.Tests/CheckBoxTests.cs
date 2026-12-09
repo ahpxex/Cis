@@ -235,4 +235,42 @@ public class CheckBoxTests
         ui.Frames();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "check-boxes");
     }
+
+    /// <summary>The round style a list of things to do uses, in every state, in a tinted theme as a list's color.</summary>
+    [Fact]
+    public void Round_check_boxes_show_a_ring_and_a_dot_in_every_state()
+    {
+        static CheckBox Round(string text, bool ticked = false) => new(text) { Style = CheckBoxStyle.Round, IsChecked = ticked };
+        var hovered = Round("Hover");
+        var pressed = Round("Pressed");
+        var focused = Round("Focus", ticked: true);
+        var stack = new StackPanel
+        {
+            Round("Clear"),
+            Round("Ticked", ticked: true),
+            hovered,
+            pressed,
+            focused,
+            new CheckBox("Disabled ticked") { Style = CheckBoxStyle.Round, IsChecked = true, IsEnabled = false },
+            new CheckBox("Orange list") { Style = CheckBoxStyle.Round, IsChecked = true, Theme = Theme.Light with { Accent = Color.FromRgb(255, 149, 0) } },
+        };
+        stack.Spacing = 8;
+        stack.Padding = 12;
+        stack.HorizontalAlignment = Alignment.Start;
+        stack.VerticalAlignment = Alignment.Start;
+        using var ui = new UIHarness(stack, new Size(160, 240));
+        ui.Frames();
+        Assert.Equal(CheckBox.RoundSize, hovered.Bounds.Height);
+
+        var p = pressed.BoundsInWindow;
+        ui.Down(p.X + 5, p.Y + 5);
+        focused.Focus();
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        Assert.True(focused.IsFocusVisible);
+        var h = hovered.BoundsInWindow;
+        ui.Move(h.X + 5, h.Y + 5, id: 2, type: PointerType.Pen);
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "round-check-boxes");
+    }
 }
