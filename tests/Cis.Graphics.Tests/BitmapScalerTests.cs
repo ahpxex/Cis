@@ -1,0 +1,144 @@
+namespace Cis.Graphics.Tests;
+
+public sealed class BitmapScalerTests
+{
+    [Fact]
+    public void Halving_takes_the_mean_of_each_two_by_two_square_rounded_to_the_nearest_byte()
+    {
+        // Premultiplied pixels: each channel no more than its alpha.
+        byte[] pixels =
+        [
+            10, 20, 30, 255, 11, 20, 30, 255, 0, 0, 0, 0, 0, 0, 0, 0,
+            10, 21, 30, 255, 10, 20, 31, 255, 200, 100, 0, 200, 0, 0, 0, 0,
+        ];
+        var half = BitmapScaler.Downscale(new Bitmap(4, 2, pixels), 2, 1);
+        // (10 + 11 + 10 + 10) / 4 = 10.25, (20 + 20 + 21 + 20) / 4 = 20.25, (30 + 30 + 30 + 31) / 4 = 30.25;
+        // the other square: 200 / 4 = 50, 100 / 4 = 25, 200 / 4 = 50.
+        Assert.Equal([10, 20, 30, 255, 50, 25, 0, 50], half.Pixels.ToArray());
+
+        // A mean ending in a half rounds up.
+        var two = BitmapScaler.Downscale(new Bitmap(2, 1, [1, 2, 3, 4, 2, 3, 4, 5]), 1, 1);
+        Assert.Equal([2, 3, 4, 5], two.Pixels.ToArray());
+    }
+
+    [Fact]
+    public void Any_shrink_gives_the_mean_of_the_area_each_pixel_covers()
+    {
+        var random = new Random(7);
+        for (var trial = 0; trial < 300; trial++)
+        {
+            var sourceWidth = 1 + random.Next(40);
+            var sourceHeight = 1 + random.Next(40);
+            var width = 1 + random.Next(sourceWidth);
+            var height = 1 + random.Next(sourceHeight);
+            var source = RandomPremultiplied(random, sourceWidth, sourceHeight);
+            var actual = BitmapScaler.Downscale(source, width, height);
+            Assert.Equal((width, height), (actual.Width, actual.Height));
+            var expected = AreaMeans(source, width, height);
+            Assert.True(expected.AsSpan().SequenceEqual(actual.Pixels), $"{sourceWidth} × {sourceHeight} to {width} × {height}");
+        }
+    }
+
+    [Fact]
+    public void A_flat_color_stays_that_color_and_a_transparent_neighbor_dims_nothing_but_alpha()
+    {
+        var random = new Random(3);
+        for (var trial = 0; trial < 50; trial++)
+        {
+            var (w, h) = (1 + random.Next(50), 1 + random.Next(50));
+            var flat = new byte[w * h * 4];
+            for (var i = 0; i < flat.Length; i += 4) (flat[i], flat[i + 1], flat[i + 2], flat[i + 3]) = (40, 90, 160, 200);
+            var shrunk = BitmapScaler.Downscale(new Bitmap(w, h, flat), 1 + random.Next(w), 1 + random.Next(h));
+            for (var i = 0; i < shrunk.Pixels.Length; i += 4)
+                Assert.Equal([40, 90, 160, 200], shrunk.Pixels.Slice(i, 4).ToArray());
+        }
+
+        // Opaque red beside transparent: half-transparent red, not a darker red.
+        var mixed = BitmapScaler.Downscale(new Bitmap(2, 1, [255, 0, 0, 255, 0, 0, 0, 0]), 1, 1);
+        Assert.Equal([128, 0, 0, 128], mixed.Pixels.ToArray());
+    }
+
+    [Fact]
+    public void The_same_size_is_a_copy_and_a_larger_or_empty_one_is_refused()
+    {
+        var source = RandomPremultiplied(new Random(1), 9, 5);
+        var copy = BitmapScaler.Downscale(source, 9, 5);
+        Assert.NotSame(source, copy);
+        Assert.True(source.Pixels.SequenceEqual(copy.Pixels));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 10, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 9, 6));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BitmapScaler.Downscale(source, 0, 5));
+    }
+
+    [Fact]
+    public void Fitting_keeps_the_proportions_to_a_pixel_and_never_enlarges()
+    {
+        Assert.Equal((100, 150), BitmapScaler.Fit(1000, 1500, 100, 200));
+        Assert.Equal((133, 200), BitmapScaler.Fit(1000, 1500, 300, 200));
+        Assert.Equal((300, 200), BitmapScaler.Fit(300, 200, 1000, 1000));
+        Assert.Equal((100, 1), BitmapScaler.Fit(10000, 3, 100, 100));
+        Assert.Equal((1, 100), BitmapScaler.Fit(1, 10000, 100, 100));
+        var random = new Random(5);
+        for (var trial = 0; trial < 1000; trial++)
+        {
+            var (w, h, mw, mh) = (1 + random.Next(5000), 1 + random.Next(5000), 1 + random.Next(800), 1 + random.Next(800));
+            var (fw, fh) = BitmapScaler.Fit(w, h, mw, mh);
+            Assert.InRange(fw, 1, Math.Min(w, mw));
+            Assert.InRange(fh, 1, Math.Min(h, mh));
+            Assert.True(fw == Math.Min(w, mw) || fh == Math.Min(h, mh), $"{w} × {h} in {mw} × {mh} gave {fw} × {fh}, touching neither side");
+            // Each side is within half a pixel of the exact proportion (or clamped to one).
+            var scale = Math.Min(1, Math.Min((double)mw / w, (double)mh / h));
+            Assert.True(Math.Abs(fw - Math.Max(1, w * scale)) <= 0.5 + 1e-9 && Math.Abs(fh - Math.Max(1, h * scale)) <= 0.5 + 1e-9,
+                $"{w} × {h} in {mw} × {mh} gave {fw} × {fh}");
+        }
+    }
+
+    private static Bitmap RandomPremultiplied(Random random, int width, int height)
+    {
+        var pixels = new byte[width * height * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            var alpha = random.Next(4) == 0 ? 0 : random.Next(2) == 0 ? 255 : random.Next(256);
+            pixels[i] = (byte)random.Next(alpha + 1);
+            pixels[i + 1] = (byte)random.Next(alpha + 1);
+            pixels[i + 2] = (byte)random.Next(alpha + 1);
+            pixels[i + 3] = (byte)alpha;
+        }
+        return new Bitmap(width, height, pixels);
+    }
+
+    /// <summary>The reference: each result pixel's area in the source, in exact fractions, its overlap with every source pixel as the weight.</summary>
+    private static byte[] AreaMeans(Bitmap source, int width, int height)
+    {
+        var result = new byte[width * height * 4];
+        var pixels = source.Pixels;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                // In units of 1 / (source size × result size), as fractions with whole numerators.
+                long left = (long)x * source.Width, right = left + source.Width;
+                long top = (long)y * source.Height, bottom = top + source.Height;
+                for (var c = 0; c < 4; c++)
+                {
+                    long sum = 0;
+                    for (var sy = 0; sy < source.Height; sy++)
+                    {
+                        var overlapY = Math.Min(bottom, (long)(sy + 1) * height) - Math.Max(top, (long)sy * height);
+                        if (overlapY <= 0) continue;
+                        for (var sx = 0; sx < source.Width; sx++)
+                        {
+                            var overlapX = Math.Min(right, (long)(sx + 1) * width) - Math.Max(left, (long)sx * width);
+                            if (overlapX <= 0) continue;
+                            sum += overlapX * overlapY * pixels[(sy * source.Stride) + (sx * 4) + c];
+                        }
+                    }
+                    var area = (long)source.Width * source.Height;
+                    // Round half up: floor(sum / area + 1/2).
+                    result[(((y * width) + x) * 4) + c] = (byte)(((2 * sum) + area) / (2 * area));
+                }
+            }
+        }
+        return result;
+    }
+}

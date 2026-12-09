@@ -214,6 +214,11 @@ public sealed class DrawingContext
     }
 
     /// <summary>Draws (part of) a bitmap scaled into <paramref name="destination"/>.</summary>
+    /// <remarks>
+    /// Renderers sample the bitmap bilinearly, which suits drawing it at any size down to about half its pixels; drawn
+    /// smaller than that it skips pixels and aliases. Shrink such a bitmap to the device size it is drawn at first,
+    /// with <see cref="BitmapScaler"/> (which also keeps a smaller bitmap alive).
+    /// </remarks>
     public void DrawBitmap(Bitmap bitmap, Rect destination, Rect? source = null, float opacity = 1f)
     {
         if (destination.IsEmpty || opacity <= 0) return;

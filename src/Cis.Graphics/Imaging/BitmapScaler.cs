@@ -1,0 +1,149 @@
+namespace Cis.Graphics;
+
+/// <summary>
+/// Shrinks bitmaps by area averaging: each pixel of the result is the mean of the source area it covers, partly covered
+/// source pixels weighted by how much of them it covers.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Renderers sample bitmaps bilinearly, which reads four source pixels for each one drawn: a bitmap drawn at less than
+/// about half its size skips pixels and shimmers or loses thin lines. Shrinking it to the device pixels it is drawn
+/// at first (off the UI thread, once) keeps every source pixel in the result, and keeps a much smaller bitmap alive.
+/// </para>
+/// <para>
+/// The mean is taken of the premultiplied, sRGB-encoded bytes, the values renderers sample, so a transparent pixel adds
+/// nothing to its neighbors' color and the result looks like the source drawn smaller. It is exact: weights are whole
+/// numbers (positions are measured in units of 1 / (source size × result size)), and each mean is rounded to the
+/// nearest byte, halves up.
+/// </para>
+/// </remarks>
+public static class BitmapScaler
+{
+    /// <summary>
+    /// <paramref name="source"/> shrunk to <paramref name="width"/> × <paramref name="height"/>, which are no larger
+    /// than it (one side may stay the same); the same size gives a copy.
+    /// </summary>
+    public static Bitmap Downscale(Bitmap source, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (width < 1 || height < 1 || width > source.Width || height > source.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width),
+                $"A {source.Width} × {source.Height} bitmap shrinks to at least 1 × 1 and at most its own size, not {width} × {height}.");
+        }
+        return Bitmap.Create(width, height, (source, width, height), static (pixels, state) => Shrink(state.source, state.width, state.height, pixels));
+    }
+
+    /// <summary>
+    /// The largest size with <paramref name="width"/> × <paramref name="height"/>'s proportions (rounded to whole
+    /// pixels, at least one) that fits in <paramref name="maxWidth"/> × <paramref name="maxHeight"/>, and is no larger
+    /// than the size itself.
+    /// </summary>
+    public static (int Width, int Height) Fit(int width, int height, int maxWidth, int maxHeight)
+    {
+        if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width), $"A size is at least 1 × 1, not {width} × {height}.");
+        if (maxWidth < 1 || maxHeight < 1) throw new ArgumentOutOfRangeException(nameof(maxWidth), $"A size is at least 1 × 1, not {maxWidth} × {maxHeight}.");
+        if (width <= maxWidth && height <= maxHeight) return (width, height);
+        // Whichever side is more constrained sets the scale; the other is rounded, so the proportions hold to a pixel.
+        if ((long)maxWidth * height <= (long)maxHeight * width)
+            return (maxWidth, (int)Math.Clamp(((2L * height * maxWidth) + width) / (2L * width), 1, maxHeight));
+        return ((int)Math.Clamp(((2L * width * maxHeight) + height) / (2L * height), 1, maxWidth), maxHeight);
+    }
+
+    /// <summary>
+    /// Writes the area means into <paramref name="output"/>. Along an axis of source length S and result length D, the
+    /// result's pixel x covers [x·S, (x+1)·S) and the source's pixel i covers [i·D, (i+1)·D), in the same units; their
+    /// overlap is the weight, and the weights of one result pixel add up to S. As D ≤ S, a source pixel overlaps at most
+    /// two result pixels, so the source is read once, row by row.
+    /// </summary>
+    private static void Shrink(Bitmap source, int width, int height, Span<byte> output)
+    {
+        int sourceWidth = source.Width, sourceHeight = source.Height;
+        var pixels = source.Pixels;
+        var stride = source.Stride;
+        // One source row averaged across (unnormalized: each sum's weights add up to sourceWidth), and the sums of the
+        // result row being built (weights add up to sourceWidth × sourceHeight).
+        var across = new long[width * 4];
+        var sums = new long[width * 4];
+        var divisor = (long)sourceWidth * sourceHeight;
+
+        var y = 0;
+        long yEnd = sourceHeight; // Where result row y ends, in the vertical units.
+        for (var row = 0; row < sourceHeight; row++)
+        {
+            Across(pixels.Slice(row * stride, stride), sourceWidth, width, across);
+
+            long rowStart = (long)row * height, rowEnd = rowStart + height;
+            if (rowEnd <= yEnd)
+            {
+                // The row lies within result row y.
+                Add(sums, across, height);
+                if (rowEnd == yEnd) Emit(sums, output.Slice(y++ * width * 4, width * 4), divisor, ref yEnd, sourceHeight);
+            }
+            else
+            {
+                // It straddles the end of result row y: the part before goes to y, the rest starts y + 1.
+                var before = (int)(yEnd - rowStart);
+                Add(sums, across, before);
+                Emit(sums, output.Slice(y++ * width * 4, width * 4), divisor, ref yEnd, sourceHeight);
+                Add(sums, across, height - before);
+            }
+        }
+    }
+
+    /// <summary>Writes the finished result row's means into <paramref name="target"/>, and starts the next row's sums.</summary>
+    private static void Emit(long[] sums, Span<byte> target, long divisor, ref long yEnd, int sourceHeight)
+    {
+        var half = divisor / 2;
+        for (var i = 0; i < target.Length; i++)
+        {
+            target[i] = (byte)((sums[i] + half) / divisor);
+            sums[i] = 0;
+        }
+        yEnd += sourceHeight;
+    }
+
+    /// <summary>One row's horizontal sums: each result pixel's channels weighted by overlap; weights add up to <paramref name="sourceWidth"/>.</summary>
+    private static void Across(ReadOnlySpan<byte> row, int sourceWidth, int width, Span<long> across)
+    {
+        across.Clear();
+        var x = 0;
+        long xEnd = sourceWidth;
+        for (var i = 0; i < sourceWidth; i++)
+        {
+            var p = i * 4;
+            long start = (long)i * width, end = start + width;
+            if (end <= xEnd)
+            {
+                Weigh(across, x, row, p, width);
+                if (end == xEnd)
+                {
+                    x++;
+                    xEnd += sourceWidth;
+                }
+            }
+            else
+            {
+                var before = (int)(xEnd - start);
+                Weigh(across, x, row, p, before);
+                x++;
+                xEnd += sourceWidth;
+                Weigh(across, x, row, p, width - before);
+            }
+        }
+    }
+
+    private static void Weigh(Span<long> across, int x, ReadOnlySpan<byte> row, int p, int weight)
+    {
+        var q = x * 4;
+        across[q] += row[p] * weight;
+        across[q + 1] += row[p + 1] * weight;
+        across[q + 2] += row[p + 2] * weight;
+        across[q + 3] += row[p + 3] * weight;
+    }
+
+    private static void Add(long[] sums, long[] across, int weight)
+    {
+        for (var i = 0; i < sums.Length; i++) sums[i] += across[i] * weight;
+    }
+}
