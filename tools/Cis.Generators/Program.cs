@@ -4,7 +4,8 @@ namespace Cis.Generators;
 
 /// <summary>
 /// Generates the tables the libraries compile in (the <c>*.g.cs</c> files) from the data they derive from: the Unicode
-/// Character Database and HarfBuzz's sources, of the versions each generator names. The output is checked in, so
+/// Character Database and HarfBuzz's sources, of the versions each generator names, and the control functions of
+/// Cis.UI from the list of them in <see cref="MarkupFunctions"/>. The output is checked in, so
 /// building needs none of that data; a generator runs again only when its source moves to a new version. Each one
 /// checks the version of what it reads and stops at anything it doesn't expect, rather than writing a table that
 /// may be wrong.
@@ -31,6 +32,7 @@ internal static class Program
         new("cmap-tables", "<harfbuzz/src>", CmapTables.Run),
         new("language-tag-reference", "<harfbuzz>", LanguageTagReference.Run),
         new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
+        new("markup-functions", "", MarkupFunctions.Run),
     ];
 
     public static int Main(string[] args)

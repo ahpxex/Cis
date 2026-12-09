@@ -1,0 +1,219 @@
+namespace Cis.UI;
+
+/// <summary>
+/// Where the control functions put what they make: the region a <see cref="Content"/> block is building into, for the
+/// block's duration, on the UI thread.
+/// </summary>
+/// <remarks>
+/// A control function makes its element, adds it at the end of the current region, and builds its own block (if it
+/// has one) into a region of its own. Building is single-threaded like the rest of the tree, so the current region is
+/// per thread; it is restored however a block ends.
+/// </remarks>
+internal static class Builder
+{
+    [ThreadStatic] private static Region? s_target;
+
+    /// <summary>The region being built into.</summary>
+    /// <exception cref="InvalidOperationException">No block is being built.</exception>
+    public static Region Target => s_target ?? throw new InvalidOperationException(
+        "A control function (Label, StackPanel, ...) was called outside a content block. Call it inside content: () => { ... }, " +
+        "or in a function that such a block calls; an event handler that wants other elements shown changes state instead.");
+
+    /// <summary>Runs <paramref name="content"/> with <paramref name="region"/> as the region being built into.</summary>
+    public static void Fill(Region region, Content content)
+    {
+        var previous = s_target;
+        s_target = region;
+        try
+        {
+            content();
+        }
+        finally
+        {
+            s_target = previous;
+        }
+    }
+
+    /// <summary>Adds <paramref name="element"/> at the end of the region being built into.</summary>
+    public static T Place<T>(T element)
+        where T : Element
+    {
+        Target.Add(element);
+        return element;
+    }
+
+    /// <summary>Builds <paramref name="content"/> into a panel's children.</summary>
+    public static void FillPanel(Panel panel, Content? content)
+    {
+        if (content is not null) Fill(new Region(new PanelHost(panel)), content);
+    }
+
+    /// <summary>Builds <paramref name="content"/> into a slot that holds one element (a button's content, a window's).</summary>
+    /// <param name="what">What the slot is, for the message when the block makes more than one element: "A button's content".</param>
+    public static void FillSlot(string what, Func<Element?> get, Action<Element> set, Content? content)
+    {
+        if (content is not null) Fill(new Region(new SlotHost(what, get, set)), content);
+    }
+
+    /// <summary>Builds <paramref name="content"/> and returns the one element it made (a list's row).</summary>
+    /// <exception cref="InvalidOperationException">It made none, or more than one.</exception>
+    public static Element BuildOne(Content content, string what)
+    {
+        Element? made = null;
+        var host = new SlotHost(what, () => made, element => made = element);
+        Fill(new Region(host), content);
+        return made ?? throw new InvalidOperationException($"{what} made no element; it has to make exactly one.");
+    }
+}
+
+/// <summary>What a region puts its elements in: a panel's children, or a slot for one element.</summary>
+internal abstract class ChildHost
+{
+    /// <summary>Where <paramref name="child"/> is among the host's children, or -1 if it isn't one (any more).</summary>
+    public abstract int IndexOf(Element child);
+
+    public abstract void Insert(int index, Element child);
+
+    /// <summary>Moves a child to <paramref name="index"/>, keeping whatever places it in the host.</summary>
+    public abstract void Move(Element child, int index);
+}
+
+internal sealed class PanelHost(Panel panel) : ChildHost
+{
+    public Panel Panel => panel;
+
+    public override int IndexOf(Element child) => panel.IndexOfChild(child);
+
+    public override void Insert(int index, Element child) => panel.Insert(index, child);
+
+    public override void Move(Element child, int index)
+    {
+        var cell = panel is Grid grid ? grid.GetCell(child) : default;
+        panel.Remove(child);
+        panel.Insert(index, child);
+        if (panel is Grid g) g.SetCell(child, cell.Row, cell.Column, cell.RowSpan, cell.ColumnSpan);
+    }
+}
+
+/// <param name="what">What the slot is, for the message when a block makes two elements.</param>
+internal sealed class SlotHost(string what, Func<Element?> get, Action<Element> set) : ChildHost
+{
+    public override int IndexOf(Element child) => ReferenceEquals(get(), child) ? 0 : -1;
+
+    public override void Insert(int index, Element child)
+    {
+        if (get() is not null)
+        {
+            throw new InvalidOperationException($"{what} is one element; put several in a panel (StackPanel, Grid, ...).");
+        }
+        set(child);
+    }
+
+    public override void Move(Element child, int index)
+    {
+        // A slot's one element is where it has to be.
+    }
+}
+
+/// <summary>
+/// A run of a host's children that a block builds: a panel's whole content, or the part a <c>Show</c> or <c>For</c>
+/// keeps up to date within it. Regions nest, and each knows where it starts from the children before it, so a part
+/// that becomes empty and then fills again comes back between the same neighbors.
+/// </summary>
+/// <remarks>
+/// Positions are worked out from the host's children as they are, not counted: an element disposed by whatever owns
+/// it leaves its region without telling it, and is skipped.
+/// </remarks>
+internal sealed class Region
+{
+    private readonly ChildHost _host;
+    private readonly Region? _parent;
+    // Elements and regions, in order.
+    private readonly List<object> _items = [];
+
+    public Region(ChildHost host)
+    {
+        _host = host;
+    }
+
+    /// <summary>A region at the end of <paramref name="parent"/>.</summary>
+    public Region(Region parent)
+    {
+        _host = parent._host;
+        _parent = parent;
+        parent._items.Add(this);
+    }
+
+    public ChildHost Host => _host;
+
+    /// <summary>Adds <paramref name="element"/> to the host after this region's other elements.</summary>
+    public void Add(Element element)
+    {
+        _host.Insert(EndIndex(), element);
+        _items.Add(element);
+    }
+
+    /// <summary>Forgets the region's elements and regions (once they were disposed).</summary>
+    public void Clear() => _items.Clear();
+
+    /// <summary>Puts <paramref name="items"/> in the region in this order, moving elements already in the host to match.</summary>
+    public void Reorder(IReadOnlyList<Region> items)
+    {
+        _items.Clear();
+        foreach (var item in items) _items.Add(item);
+        var index = StartIndex();
+        foreach (var item in items) index = item.MoveInto(index);
+    }
+
+    /// <summary>Moves the region's elements to the host's children from <paramref name="index"/> on; returns the index after them.</summary>
+    private int MoveInto(int index)
+    {
+        foreach (var item in _items)
+        {
+            if (item is Region region)
+            {
+                index = region.MoveInto(index);
+                continue;
+            }
+            var element = (Element)item;
+            var at = _host.IndexOf(element);
+            if (at < 0) continue;
+            if (at != index) _host.Move(element, index);
+            index++;
+        }
+        return index;
+    }
+
+    /// <summary>Where the region's next element goes: after its last one, or where it starts.</summary>
+    private int EndIndex()
+    {
+        var last = LastIndex();
+        return last >= 0 ? last + 1 : StartIndex();
+    }
+
+    /// <summary>The index of the region's last element in the host, or -1 if it has none there.</summary>
+    private int LastIndex()
+    {
+        for (var i = _items.Count - 1; i >= 0; i--)
+        {
+            var index = IndexOfItem(_items[i]);
+            if (index >= 0) return index;
+        }
+        return -1;
+    }
+
+    /// <summary>Where the region's first element is, or would go: after the last element before it.</summary>
+    private int StartIndex()
+    {
+        if (_parent is null) return 0;
+        var items = _parent._items;
+        for (var i = items.IndexOf(this) - 1; i >= 0; i--)
+        {
+            var index = IndexOfItem(items[i]);
+            if (index >= 0) return index + 1;
+        }
+        return _parent.StartIndex();
+    }
+
+    private int IndexOfItem(object item) => item is Region region ? region.LastIndex() : _host.IndexOf((Element)item);
+}

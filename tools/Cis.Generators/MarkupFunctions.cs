@@ -1,0 +1,207 @@
+using System.Globalization;
+using System.Text;
+
+namespace Cis.Generators;
+
+/// <summary>
+/// Generates <c>src/Cis.UI/Markup/Markup.g.cs</c>: the control functions of <c>Cis.UI.Markup</c>, each with its own
+/// parameters followed by the parameters every element function takes, written out once here so they stay the same
+/// everywhere. The functions only forward: what each control does with its own parameters is in Markup.Controls.cs,
+/// and what the common ones do is <c>Markup.ApplyCommon</c>.
+/// </summary>
+/// <remarks>
+/// Each function makes its element with the factory given here, adds it to the block being built, applies the common
+/// parameters (after adding, since where the element goes in its parent is the parent's), then builds its own block,
+/// if it has one, with <c>BuildContent</c>. Run it after changing what is here:
+/// <code>dotnet run -c Release --project tools/Cis.Generators -- markup-functions</code>
+/// </remarks>
+internal static class MarkupFunctions
+{
+    private const string Output = "src/Cis.UI/Markup/Markup.g.cs";
+
+    /// <summary>A parameter: its declaration as written in the signature, and what it does.</summary>
+    private sealed record Param(string Declaration, string Doc)
+    {
+        public string Name => Declaration.Split('=')[0].Trim().Split(' ')[^1];
+    }
+
+    /// <summary>
+    /// An element function: what it returns, its own parameters, and the expression that makes the element (from the
+    /// own parameters but <c>content</c>, which <c>BuildContent</c> builds once the element is in place).
+    /// </summary>
+    private sealed record Function(string Name, string Returns, string Summary, string Factory, Param[] Own);
+
+    private static readonly Param[] s_common =
+    [
+        new("float? width = null", "A fixed width; without one, the width the content asks for or the slot gives."),
+        new("float? height = null", "A fixed height; without one, the height the content asks for or the slot gives."),
+        new("float? minWidth = null", "The least width."),
+        new("float? maxWidth = null", "The most width."),
+        new("float? minHeight = null", "The least height."),
+        new("float? maxHeight = null", "The most height."),
+        new("Thickness? margin = null", "Space around the element, outside its bounds: <c>16</c>, <c>new(20, 12)</c> or each side."),
+        new("Thickness? padding = null", "Space between the element's border and its content."),
+        new("Alignment? horizontalAlignment = null", "Where the element sits across the width its parent gives it."),
+        new("Alignment? verticalAlignment = null", "Where the element sits across the height its parent gives it."),
+        new("BrushValue? background = null", "What fills the element's bounds under its content."),
+        new("BrushValue? borderBrush = null", "The border's brush, drawn if <paramref name=\"borderWidth\"/> isn't zero."),
+        new("float? borderWidth = null", "The border's width, inside the bounds."),
+        new("CornerRadius? cornerRadius = null", "The radii of the background's, the border's and the clip's corners."),
+        new("Prop<float>? opacity = null", "How opaque the element and its subtree are, as one group: 0 to 1."),
+        new("bool? clipToBounds = null", "Whether what runs past the element's bounds is cut there."),
+        new("Prop<Theme>? theme = null", "The theme of the element and its subtree."),
+        new("Prop<bool>? visible = null", "Whether the element is shown: hidden, it takes no space, draws nothing and gets no input."),
+        new("Prop<bool>? enabled = null", "Whether the element and its subtree take input; controls draw themselves dimmed when not."),
+        new("bool? focusable = null", "Whether the element takes focus, from Tab or a click."),
+        new("Prop<string>? accessibilityLabel = null", "What assistive technology reads the element as."),
+        new("AccessibilityRole? accessibilityRole = null", "What the element is to assistive technology (a drawing that shows something is an <c>Image</c>)."),
+        new("bool? accessibilityHidden = null", "Hides the element and its subtree from assistive technology: for what only decorates."),
+        new("int? row = null", "In a <c>Grid</c>, the row of the element's cell, from 0."),
+        new("int? column = null", "In a <c>Grid</c>, the column of the element's cell, from 0."),
+        new("int? rowSpan = null", "In a <c>Grid</c>, how many rows the element spans."),
+        new("int? columnSpan = null", "In a <c>Grid</c>, how many columns the element spans."),
+    ];
+
+    private static readonly Param s_content = new("Content? content = null", "The block that builds the element's children.");
+
+    private static readonly Param[] s_labelText =
+    [
+        new("FontDescription? font = null", "The font; the theme's without one."),
+        new("Prop<float>? fontSize = null", "The size of the text, in logical units."),
+        new("Prop<float>? fontWeight = null", "The weight of the text: 400 regular, 700 bold."),
+        new("TextAlignment? textAlignment = null", "Where lines sit between the label's edges."),
+        new("TextWrapping? wrapping = null", "Whether lines break to fit the width."),
+        new("BrushValue? foreground = null", "The text's brush; without one, what the label's ancestors suggest, else the theme's."),
+    ];
+
+    private static readonly Function[] s_functions =
+    [
+        new("Box", "Box",
+            "A panel that draws its children over one another, each placed by its own alignment: a background, border and padding around content, or layers.",
+            "new Box()", [s_content]),
+        new("StackPanel", "StackPanel", "A panel that puts its children one after another, down or across.",
+            "NewStackPanel(orientation, spacing)",
+            [
+                new("Orientation orientation = Orientation.Vertical", "Down (vertical) or across (horizontal)."),
+                new("Prop<float>? spacing = null", "The space between children."),
+                s_content,
+            ]),
+        new("Grid", "Grid",
+            "A panel that puts its children in the cells of rows and columns; each child names its cell with <c>row:</c> and <c>column:</c>.",
+            "NewGrid(columns, rows, columnSpacing, rowSpacing)",
+            [
+                new("IReadOnlyList<GridLength>? columns = null", "The columns' widths: <c>Auto</c> for the content's, <c>Fill()</c> or <c>Fill(2)</c> for a share of what is left, or a number. None is one column that fills."),
+                new("IReadOnlyList<GridLength>? rows = null", "The rows' heights, as <paramref name=\"columns\"/> has widths."),
+                new("float columnSpacing = 0", "The space between columns."),
+                new("float rowSpacing = 0", "The space between rows."),
+                s_content,
+            ]),
+        new("ScrollView", "ScrollView", "Shows one element, scrolling it when it is larger than the view.",
+            "NewScrollView(horizontal, vertical)",
+            [
+                new("bool horizontal = false", "Whether it scrolls across."),
+                new("bool vertical = true", "Whether it scrolls down."),
+                new("Content? content = null", "The block that builds the one element it shows."),
+            ]),
+        new("VirtualList", "VirtualList",
+            "A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes.",
+            "NewVirtualList(count, rowHeight, template)",
+            [
+                new("Prop<int> count", "How many items there are."),
+                new("float rowHeight", "The height of every row."),
+                new("Action<IReadOnlySignal<int>> template", "Builds a row (one element) showing the item whose index the signal holds."),
+            ]),
+        new("Label", "Label", "Text, laid out by the label: lines broken to fit, bidirectional, with fonts falling back.",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, foreground)",
+            [new("Prop<string> text", "The text, or a signal of it."), .. s_labelText]),
+        new("Label", "Label", "Text that follows <paramref name=\"text\"/>: the label shows what it returns, again whenever what it reads changes.",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, foreground)",
+            [new("Func<string> text", "Works out the text."), .. s_labelText]),
+        new("Button", "Button", "A button showing text; clicked with the pointer, or Space or Enter with focus.",
+            "NewButton(text, onClick, accent)",
+            [
+                new("Prop<string> text", "The text, or a signal of it."),
+                new("Action? onClick = null", "What a click does."),
+                new("bool accent = false", "Whether the button stands out in the theme's accent: the default action."),
+            ]),
+        new("Button", "Button", "A button whose text follows <paramref name=\"text\"/>.",
+            "NewButton(text, onClick, accent)",
+            [
+                new("Func<string> text", "Works out the text."),
+                new("Action? onClick = null", "What a click does."),
+                new("bool accent = false", "Whether the button stands out in the theme's accent: the default action."),
+            ]),
+        new("Button", "Button", "A button showing what <paramref name=\"content\"/> builds.",
+            "NewButton(onClick, accent)",
+            [
+                new("Action? onClick = null", "What a click does."),
+                new("bool accent = false", "Whether the button stands out in the theme's accent: the default action."),
+                new("Content? content = null", "The block that builds the one element the button shows."),
+            ]),
+        new("TextBox", "TextBox",
+            "A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.",
+            "NewTextBox(text, placeholder, multiline, password, readOnly, font, fontSize, onTextChanged, onSubmit)",
+            [
+                new("Binding<string> text", "The text: a signal binds both ways; a plain string is where the box starts."),
+                new("string placeholder = \"\"", "What the box shows while empty."),
+                new("bool multiline = false", "Whether Enter starts a new line and lines wrap."),
+                new("bool password = false", "Whether the text shows as dots (and input methods other than Roman ones are off)."),
+                new("Prop<bool>? readOnly = null", "Whether the text can be selected and copied but not changed."),
+                new("FontDescription? font = null", "The font; the theme's without one."),
+                new("Prop<float>? fontSize = null", "The size of the text, in logical units."),
+                new("Action<string>? onTextChanged = null", "Called with the text whenever the user changes it."),
+                new("Action? onSubmit = null", "What Enter does in a box of one line."),
+            ]),
+    ];
+
+    public static string Run(string[] args)
+    {
+        if (args.Length != 0) throw GeneratorException.Usage();
+        var output = new StringBuilder();
+        output.Append("""
+            // <auto-generated>
+            // Generated by tools/Cis.Generators (markup-functions) from the list of control functions there.
+            // </auto-generated>
+
+            #nullable enable
+
+            using Cis.Graphics;
+            using Cis.Platform;
+            using Cis.Reactive;
+            using Cis.Text;
+
+            namespace Cis.UI;
+
+            public static partial class Markup
+            {
+            """);
+        output.Append('\n');
+        for (var i = 0; i < s_functions.Length; i++)
+        {
+            if (i > 0) output.Append('\n');
+            Write(output, s_functions[i]);
+        }
+        output.Append("}\n");
+        Sources.Write(Output, output.ToString());
+        return $"{Output}: {s_functions.Length} functions, {s_common.Length} common parameters";
+    }
+
+    private static void Write(StringBuilder output, Function function)
+    {
+        output.Append(CultureInfo.InvariantCulture, $"    /// <summary>{function.Summary}</summary>\n");
+        foreach (var param in function.Own.Concat(s_common))
+        {
+            output.Append(CultureInfo.InvariantCulture, $"    /// <param name=\"{param.Name}\">{param.Doc}</param>\n");
+        }
+        output.Append(CultureInfo.InvariantCulture, $"    public static {function.Returns} {function.Name}(\n");
+        var declarations = function.Own.Concat(s_common).Select(p => $"        {p.Declaration}");
+        output.Append(string.Join(",\n", declarations));
+        output.Append(")\n    {\n");
+        output.Append(CultureInfo.InvariantCulture, $"        var element = Builder.Place({function.Factory});\n");
+        output.Append("        ApplyCommon(\n            element,\n");
+        output.Append(string.Join(",\n", s_common.Select(p => $"            {p.Name}")));
+        output.Append(");\n");
+        if (function.Own.Any(p => p.Name == "content")) output.Append("        BuildContent(element, content);\n");
+        output.Append("        return element;\n    }\n");
+    }
+}

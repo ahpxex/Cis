@@ -22,13 +22,18 @@ internal sealed class UIHarness : IDisposable
     /// tree was told (which reads the tree, so the window builds it); turn it off only to measure the window's own cost.
     /// </param>
     public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkFrames = true)
+        : this(new Window { InitialSize = size ?? new Size(200, 150), Content = content }, options, checkFrames)
+    {
+    }
+
+    /// <summary>Opens <paramref name="window"/> (one the <c>Window</c> function made, say).</summary>
+    public UIHarness(Window window, HeadlessOptions? options = null, bool checkFrames = true)
     {
         options ??= new HeadlessOptions();
         if (options.Fonts.Count == 0) options = options with { Fonts = [s_sans, s_arabic, s_cjk], InterfaceFont = s_sans, FallbackFonts = [s_arabic, s_cjk] };
         Platform = new HeadlessPlatform(options with { CheckDamage = checkFrames, CheckSceneLifetime = checkFrames, CheckAccessibility = checkFrames });
         Fonts = new FontLibrary(new SystemFontSource(Platform.Fonts));
-        Window = new Window { InitialSize = size ?? new Size(200, 150) };
-        if (content is not null) Window.Content = content;
+        Window = window;
         Window.Open(Platform, Fonts);
         View = Platform.Views[^1];
         View.SetFocus(true);

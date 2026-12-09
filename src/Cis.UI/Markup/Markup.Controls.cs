@@ -1,0 +1,181 @@
+using Cis.Reactive;
+using Cis.Text;
+
+namespace Cis.UI;
+
+// What each control function does with its own parameters. The functions themselves, with the parameters every
+// element takes, are generated (Markup.g.cs).
+public static partial class Markup
+{
+    /// <summary>A row or column of a <c>Grid</c> as tall or wide as what is in it.</summary>
+    public static GridLength Auto => GridLength.Auto;
+
+    /// <summary>
+    /// A row or column of a <c>Grid</c> that takes a share of the space the others leave: <c>Fill()</c> one share,
+    /// <c>Fill(2)</c> two. A number instead is a fixed size.
+    /// </summary>
+    public static GridLength Fill(float weight = 1) => GridLength.Star(weight);
+
+    /// <summary>
+    /// A window showing what <paramref name="content"/> builds; open it with <c>Application</c>
+    /// (<c>new Application(() => Window(...))</c>). What the block builds, and the bindings made for the window, go
+    /// when it closes.
+    /// </summary>
+    /// <param name="title">The title.</param>
+    /// <param name="size">The size it opens at, in logical units.</param>
+    /// <param name="topmost">Whether it stays above other apps' windows.</param>
+    /// <param name="theme">The theme of what it shows, fixed or reactive.</param>
+    /// <param name="onClosed">Called once it closed.</param>
+    /// <param name="content">The block that builds the one element it shows.</param>
+    public static Window Window(
+        string title,
+        Size? size = null,
+        bool topmost = false,
+        Prop<Theme>? theme = null,
+        Action? onClosed = null,
+        Content? content = null)
+    {
+        var window = new Window { Title = title, IsTopmost = topmost };
+        if (size is { } s) window.InitialSize = s;
+        var owner = new Owner();
+        window.Closed += owner.Dispose;
+        if (onClosed is not null) window.Closed += onClosed;
+        using (owner.Enter())
+        {
+            theme?.Apply(owner, value => window.Theme = value);
+            Builder.FillSlot("A window's content", () => window.Content, element => window.Content = element, content);
+        }
+        return window;
+    }
+
+    private static void BuildContent(Panel panel, Content? content) => Builder.FillPanel(panel, content);
+
+    private static void BuildContent(Button button, Content? content) =>
+        Builder.FillSlot("A button's content", () => button.Content, element => button.Content = element, content);
+
+    private static void BuildContent(ScrollView view, Content? content) =>
+        Builder.FillSlot("A scroll view's content", () => view.Content, element => view.Content = element, content);
+
+    private static StackPanel NewStackPanel(Orientation orientation, Prop<float>? spacing)
+    {
+        var panel = new StackPanel(orientation);
+        spacing?.Apply(panel, static (p, v) => p.Spacing = v);
+        return panel;
+    }
+
+    private static Grid NewGrid(IReadOnlyList<GridLength>? columns, IReadOnlyList<GridLength>? rows, float columnSpacing, float rowSpacing)
+    {
+        var grid = new Grid { ColumnSpacing = columnSpacing, RowSpacing = rowSpacing };
+        if (columns is not null) grid.Columns = columns;
+        if (rows is not null) grid.Rows = rows;
+        return grid;
+    }
+
+    private static ScrollView NewScrollView(bool horizontal, bool vertical) =>
+        new() { HorizontalScroll = horizontal, VerticalScroll = vertical };
+
+    private static VirtualList NewVirtualList(Prop<int> count, float rowHeight, Action<IReadOnlySignal<int>> template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row")) { RowHeight = rowHeight };
+        count.Apply(list, static (l, v) => l.Count = v);
+        return list;
+    }
+
+    private static Label NewLabel(
+        Prop<string> text,
+        FontDescription? font,
+        Prop<float>? fontSize,
+        Prop<float>? fontWeight,
+        TextAlignment? textAlignment,
+        TextWrapping? wrapping,
+        BrushValue? foreground)
+    {
+        var label = new Label();
+        text.Apply(label, static (l, v) => l.Text = v);
+        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, foreground);
+        return label;
+    }
+
+    private static Label NewLabel(
+        Func<string> text,
+        FontDescription? font,
+        Prop<float>? fontSize,
+        Prop<float>? fontWeight,
+        TextAlignment? textAlignment,
+        TextWrapping? wrapping,
+        BrushValue? foreground)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var label = new Label();
+        label.Bind(text, value => label.Text = value);
+        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, foreground);
+        return label;
+    }
+
+    private static void SetText(
+        Label label,
+        FontDescription? font,
+        Prop<float>? fontSize,
+        Prop<float>? fontWeight,
+        TextAlignment? textAlignment,
+        TextWrapping? wrapping,
+        BrushValue? foreground)
+    {
+        if (font is not null) label.Font = font;
+        fontSize?.Apply(label, static (l, v) => l.FontSize = v);
+        fontWeight?.Apply(label, static (l, v) => l.FontWeight = v);
+        if (textAlignment is { } alignment) label.TextAlignment = alignment;
+        if (wrapping is { } w) label.Wrapping = w;
+        foreground?.Apply(label, static (l, v) => l.Foreground = v);
+    }
+
+    private static Button NewButton(Prop<string> text, Action? onClick, bool accent)
+    {
+        var label = new Label();
+        text.Apply(label, static (l, v) => l.Text = v);
+        var button = NewButton(onClick, accent);
+        button.Content = label;
+        return button;
+    }
+
+    private static Button NewButton(Func<string> text, Action? onClick, bool accent)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var label = new Label();
+        label.Bind(text, value => label.Text = value);
+        var button = NewButton(onClick, accent);
+        button.Content = label;
+        return button;
+    }
+
+    private static Button NewButton(Action? onClick, bool accent)
+    {
+        var button = new Button { IsAccent = accent };
+        if (onClick is not null) button.Click += onClick;
+        return button;
+    }
+
+    private static TextBox NewTextBox(
+        Binding<string> text,
+        string placeholder,
+        bool multiline,
+        bool password,
+        Prop<bool>? readOnly,
+        FontDescription? font,
+        Prop<float>? fontSize,
+        Action<string>? onTextChanged,
+        Action? onSubmit)
+    {
+        // What the text may be depends on these: set them first.
+        var box = new TextBox { IsMultiline = multiline, IsPassword = password, Placeholder = placeholder };
+        if (font is not null) box.Font = font;
+        fontSize?.Apply(box, static (b, v) => b.FontSize = v);
+        readOnly?.Apply(box, static (b, v) => b.IsReadOnly = v);
+        // The box setting back what it reported changes nothing, so the caret and the undo history stay.
+        if (text.Apply(box, static (b, v) => b.Text = v) is { } write) box.TextChanged += write;
+        if (onTextChanged is not null) box.TextChanged += onTextChanged;
+        if (onSubmit is not null) box.Submitted += onSubmit;
+        return box;
+    }
+}

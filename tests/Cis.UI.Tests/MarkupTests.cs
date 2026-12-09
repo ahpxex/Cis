@@ -1,0 +1,341 @@
+using Cis.Graphics;
+using Cis.Reactive;
+using static Cis.UI.Markup;
+
+namespace Cis.UI.Tests;
+
+/// <summary>How the control functions build trees, and keep the parts that come and go (Show, For) in place.</summary>
+public class MarkupTests
+{
+    /// <summary>Builds <paramref name="content"/> into a window and opens it with every frame checked.</summary>
+    private static UIHarness Open(Content content, Size? size = null) =>
+        new(Window("Test", size: size ?? new Size(300, 200), content: content));
+
+    private static Element[] Children(Element element) => [.. Enumerable.Range(0, element.ChildCount).Select(element.GetChild)];
+
+    private static string[] Texts(Element element) => [.. Children(element).Select(c => ((Label)c).Text)];
+
+    [Fact]
+    public void Control_functions_add_their_elements_in_order_and_build_their_blocks_into_them()
+    {
+        StackPanel? outer = null;
+        Label? first = null;
+        Box? box = null;
+        using var ui = Open(() =>
+        {
+            outer = StackPanel(spacing: 4, content: () =>
+            {
+                first = Label("one");
+                box = Box(padding: 2, content: () => Label("inside"));
+                Label("three");
+            });
+        });
+        ui.Frames();
+
+        Assert.Same(outer, ui.Window.Content);
+        Assert.Equal(4, outer!.Spacing);
+        Assert.Equal([first!, box!, outer.GetChild(2)], Children(outer));
+        Assert.Equal("inside", ((Label)box!.GetChild(0)).Text);
+        Assert.Equal(new Thickness(2), box.Padding);
+    }
+
+    [Fact]
+    public void A_control_function_outside_a_block_says_where_it_has_to_be_called()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Label("nowhere"));
+        Assert.Contains("outside a content block", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_slot_for_one_element_refuses_a_second()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Window("Test", content: () =>
+        {
+            Label("one");
+            Label("two");
+        }));
+        Assert.Contains("one element", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_block_that_throws_leaves_the_next_block_building_where_it_should()
+    {
+        _ = Assert.Throws<FormatException>(() => Window("Test", content: () => StackPanel(content: () => throw new FormatException())));
+        Assert.Throws<InvalidOperationException>(() => Label("nowhere"));
+    }
+
+    [Fact]
+    public void Fixed_values_are_set_once_and_signals_bind()
+    {
+        var fade = new Signal<float>(0.5f);
+        var tint = new Signal<Color>(Colors.Red);
+        var name = new Signal<string>("Ada");
+        Label? fixedLabel = null;
+        Label? bound = null;
+        Label? worked = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            fixedLabel = Label("fixed", opacity: 0.25f, background: Colors.Blue);
+            bound = Label(name, opacity: fade, background: tint);
+            worked = Label(() => $"Hello, {name.Value}!");
+        }));
+        ui.Frames();
+        Assert.Equal(0.25f, fixedLabel!.Opacity);
+        Assert.Equal(Colors.Blue, fixedLabel.Background);
+        Assert.Equal(("Ada", 0.5f, (Brush?)Colors.Red), (bound!.Text, bound.Opacity, bound.Background));
+        Assert.Equal("Hello, Ada!", worked!.Text);
+
+        name.Value = "Grace";
+        fade.Value = 1;
+        tint.Value = Colors.Green;
+        ui.Frames();
+        Assert.Equal(("Grace", 1f, (Brush?)Colors.Green), (bound.Text, bound.Opacity, bound.Background));
+        Assert.Equal("Hello, Grace!", worked.Text);
+    }
+
+    [Fact]
+    public void A_text_box_bound_to_a_signal_shows_it_and_sets_it()
+    {
+        var name = new Signal<string>("Ada");
+        TextBox? bound = null;
+        TextBox? own = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            bound = TextBox(name);
+            own = TextBox("start");
+        }));
+        ui.Frames();
+        Assert.Equal("Ada", bound!.Text);
+        Assert.Equal("start", own!.Text);
+
+        name.Value = "Grace";
+        Assert.Equal("Grace", bound.Text);
+        bound.Text = "Hopper";
+        Assert.Equal("Hopper", name.Value);
+        own.Text = "edited";
+        Assert.Equal("Hopper", name.Value);
+    }
+
+    [Fact]
+    public void A_grid_places_children_in_the_cells_they_name()
+    {
+        Label? a = null;
+        Label? b = null;
+        Grid? grid = null;
+        using var ui = Open(() => grid = Grid(columns: [Auto, Fill(), Fill(2)], rows: [Auto, Auto], content: () =>
+        {
+            a = Label("a", row: 1, column: 2);
+            b = Label("b", row: 0, column: 0, columnSpan: 3);
+        }));
+        ui.Frames();
+        Assert.Equal(new GridCell(1, 2), grid!.GetCell(a!));
+        Assert.Equal(new GridCell(0, 0, ColumnSpan: 3), grid.GetCell(b!));
+        Assert.Equal([GridLength.Auto, GridLength.Star(1), GridLength.Star(2)], grid.Columns);
+    }
+
+    [Fact]
+    public void A_cell_outside_a_grid_is_an_error()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Window("Test", content: () => StackPanel(content: () => Label("a", row: 1))));
+        Assert.Contains("Grid", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Show_puts_its_branch_between_the_same_siblings_however_often_it_empties()
+    {
+        var shown = new Signal<bool>(false);
+        StackPanel? panel = null;
+        using var ui = Open(() => panel = StackPanel(content: () =>
+        {
+            Label("before");
+            Show(() => shown.Value, () =>
+            {
+                Label("a");
+                Label("b");
+            });
+            Label("after");
+        }));
+        ui.Frames();
+        Assert.Equal(["before", "after"], Texts(panel!));
+
+        shown.Value = true;
+        ui.Frames();
+        Assert.Equal(["before", "a", "b", "after"], Texts(panel!));
+
+        shown.Value = false;
+        ui.Frames();
+        Assert.Equal(["before", "after"], Texts(panel!));
+
+        shown.Value = true;
+        ui.Frames();
+        Assert.Equal(["before", "a", "b", "after"], Texts(panel!));
+    }
+
+    [Fact]
+    public void Show_disposes_the_branch_it_leaves_with_the_state_and_bindings_made_in_it()
+    {
+        var loggedIn = new Signal<bool>(true);
+        var name = new Signal<string>("Ada");
+        var cleanups = 0;
+        var reads = 0;
+        Label? greeting = null;
+        using var ui = Open(() => Show(() => loggedIn.Value,
+            then: () =>
+            {
+                Reactive.Reactive.OnCleanup(() => cleanups++);
+                greeting = Label(() =>
+                {
+                    reads++;
+                    return $"Hello, {name.Value}";
+                });
+            },
+            otherwise: () => Label("Signed out")));
+        ui.Frames();
+        Assert.Same(greeting, ui.Window.Content);
+
+        loggedIn.Value = false;
+        ui.Frames();
+        Assert.Equal(1, cleanups);
+        Assert.True(greeting!.IsDisposed);
+        Assert.Equal("Signed out", ((Label)ui.Window.Content!).Text);
+
+        // The disposed branch's binding is gone: changing what it read reads nothing.
+        var before = reads;
+        name.Value = "Grace";
+        Assert.Equal(before, reads);
+    }
+
+    [Fact]
+    public void A_branch_reading_a_signal_while_it_is_built_is_not_rebuilt_when_that_signal_changes()
+    {
+        var shown = new Signal<bool>(true);
+        var start = new Signal<string>("draft");
+        var builds = 0;
+        using var ui = Open(() => Show(() => shown.Value, () =>
+        {
+            builds++;
+            TextBox(start.Value);
+        }));
+        ui.Frames();
+        start.Value = "changed";
+        ui.Frames();
+        Assert.Equal(1, builds);
+    }
+
+    [Fact]
+    public void A_button_can_remove_the_branch_it_is_in()
+    {
+        var open = new Signal<bool>(true);
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            Show(() => open.Value, () => Button("Close", onClick: () => open.Value = false, height: 30));
+            Label("rest");
+        }));
+        ui.Frames();
+        ui.Click(10, 10);
+        ui.Frames();
+        var panel = ui.Window.Content!;
+        Assert.Equal(["rest"], Texts(panel));
+    }
+
+    [Fact]
+    public void Show_in_a_grid_puts_its_branch_in_the_cell_it_names()
+    {
+        var shown = new Signal<bool>(false);
+        Grid? grid = null;
+        using var ui = Open(() => grid = Grid(columns: [Fill(), Fill()], content: () =>
+        {
+            Label("left", column: 0);
+            Show(() => shown.Value, () => Label("right", column: 1));
+        }));
+        shown.Value = true;
+        ui.Frames();
+        Assert.Equal(new GridCell(0, 1), grid!.GetCell(grid.GetChild(1)));
+    }
+
+    private sealed record Item(int Id, string Name);
+
+    [Fact]
+    public void For_keeps_what_it_built_for_items_that_stay_and_moves_it_with_them()
+    {
+        var items = new Signal<IReadOnlyList<Item>>([new(1, "a"), new(2, "b"), new(3, "c")]);
+        var builds = new List<string>();
+        StackPanel? panel = null;
+        using var ui = Open(() => panel = StackPanel(content: () =>
+        {
+            Label("header");
+            For(() => items.Value, item =>
+            {
+                builds.Add(item.Name);
+                Label(item.Name);
+            }, key: item => item.Id);
+            Label("footer");
+        }));
+        ui.Frames();
+        Assert.Equal(["header", "a", "b", "c", "footer"], Texts(panel!));
+        var b = panel!.GetChild(2);
+
+        // Reordered, one gone, one new in the middle.
+        items.Value = [new(3, "c"), new(4, "d"), new(2, "b")];
+        ui.Frames();
+        Assert.Equal(["header", "c", "d", "b", "footer"], Texts(panel));
+        Assert.Same(b, panel.GetChild(3));
+        Assert.Equal(["a", "b", "c", "d"], builds);
+
+        items.Value = [];
+        ui.Frames();
+        Assert.Equal(["header", "footer"], Texts(panel));
+        Assert.True(b.IsDisposed);
+
+        items.Value = [new(5, "e")];
+        ui.Frames();
+        Assert.Equal(["header", "e", "footer"], Texts(panel));
+    }
+
+    [Fact]
+    public void For_refuses_two_items_with_one_key()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Window("Test", content: () => StackPanel(content: () =>
+            For([1, 2, 3], i => Label($"{i}"), key: i => i % 2))));
+        Assert.Contains("key", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_virtual_list_builds_each_row_it_needs_from_its_template()
+    {
+        VirtualList? list = null;
+        using var ui = Open(() => list = VirtualList(1000, rowHeight: 20, template: index => Label(() => $"Item {index.Value}")), new Size(200, 100));
+        ui.Frames();
+        Assert.Equal(1000, list!.Count);
+        Assert.Contains("Item 0", Labels(list));
+        list.ScrollBy(0, 200);
+        ui.Frames();
+        Assert.Contains("Item 10", Labels(list));
+        Assert.DoesNotContain("Item 0", Labels(list));
+
+        static IEnumerable<string> Labels(Element element) =>
+            Children(element).SelectMany(c => c is Label { IsVisible: true } label ? [label.Text] : Labels(c));
+    }
+
+    [Fact]
+    public void A_window_follows_its_theme_and_drops_its_bindings_when_it_closes()
+    {
+        var dark = new Signal<bool>(false);
+        var reads = 0;
+        var window = Window("Test", theme: Bind(() =>
+        {
+            reads++;
+            return dark.Value ? Theme.Dark : Theme.Light;
+        }), content: () => Label("hello"));
+        using var ui = new UIHarness(window);
+        ui.Frames();
+        Assert.Same(Theme.Light, window.Theme);
+        dark.Value = true;
+        Assert.Same(Theme.Dark, window.Theme);
+
+        window.Close();
+        var before = reads;
+        dark.Value = false;
+        Assert.Equal(before, reads);
+    }
+}

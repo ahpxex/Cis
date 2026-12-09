@@ -1,0 +1,104 @@
+using Cis.Reactive;
+
+namespace Cis.UI;
+
+public static partial class Markup
+{
+    /// <summary>
+    /// A value worked out from reactive values, kept up to date: for a parameter that changes
+    /// (<c>enabled: Bind(() => form.IsValid)</c>), or a value several places read.
+    /// </summary>
+    public static Computed<T> Bind<T>(Func<T> compute) => new(compute);
+
+    /// <summary>
+    /// Builds <paramref name="then"/> while <paramref name="when"/> holds and <paramref name="otherwise"/> while it
+    /// doesn't, where this call is among its siblings. Switching disposes what the other side built, with the state and
+    /// bindings it made.
+    /// </summary>
+    /// <param name="when">The condition; it is read again when the reactive values it reads change.</param>
+    /// <remarks>
+    /// A branch is built without tracking: reading a signal while building it (to start a text box with a value) doesn't
+    /// rebuild it when that signal changes. Only the condition changing does.
+    /// </remarks>
+    public static void Show(Func<bool> when, Content then, Content? otherwise = null)
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        ArgumentNullException.ThrowIfNull(then);
+        var region = new Region(Builder.Target);
+        var condition = new Computed<bool>(when);
+        // What a run builds belongs to the run: the next run disposes it first.
+        _ = new Effect(() =>
+        {
+            var content = condition.Value ? then : otherwise;
+            region.Clear();
+            if (content is not null) Reactive.Reactive.Untracked(() => Builder.Fill(region, content));
+        });
+    }
+
+    /// <summary>
+    /// Builds <paramref name="template"/> for each item, where this call is among its siblings, and keeps that up to
+    /// date as <paramref name="items"/> changes: an item that stays keeps what was built for it (moved into its new
+    /// place), one that goes has it disposed, and one that comes is built.
+    /// </summary>
+    /// <param name="items">The items; it is read again when the reactive values it reads change.</param>
+    /// <param name="key">Tells items apart across changes: what was built for an item goes to the next item with the
+    /// same key. Items are their own keys if not given. Keys must be unique.</param>
+    public static void For<T>(Func<IEnumerable<T>> items, Action<T> template, Func<T, object>? key = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(template);
+        var region = new Region(Builder.Target);
+        var owner = Owner.Current;
+        var built = new Dictionary<object, (Owner Owner, Region Region)>();
+        var order = new List<Region>();
+        var keys = new HashSet<object>();
+        _ = new Effect(() =>
+        {
+            var current = items();
+            Reactive.Reactive.Untracked(() =>
+            {
+                keys.Clear();
+                var pending = new List<(T Item, Owner Owner, Region Region)>();
+                order.Clear();
+                foreach (var item in current)
+                {
+                    var itemKey = key is null ? item! : key(item);
+                    if (!keys.Add(itemKey)) throw new InvalidOperationException($"Two items have the key {itemKey}; keys must be unique.");
+                    if (!built.TryGetValue(itemKey, out var entry))
+                    {
+                        entry = (new Owner(owner), new Region(region));
+                        built.Add(itemKey, entry);
+                        pending.Add((item, entry.Owner, entry.Region));
+                    }
+                    order.Add(entry.Region);
+                }
+                // Items that went: what was built for them goes too.
+                List<object>? gone = null;
+                foreach (var (itemKey, entry) in built)
+                {
+                    if (keys.Contains(itemKey)) continue;
+                    entry.Owner.Dispose();
+                    (gone ??= []).Add(itemKey);
+                }
+                if (gone is not null)
+                {
+                    foreach (var itemKey in gone) built.Remove(itemKey);
+                }
+                // Items that stayed move into their new order; new ones are built in their places.
+                region.Reorder(order);
+                foreach (var (item, itemOwner, itemRegion) in pending)
+                {
+                    itemOwner.Run(() => Builder.Fill(itemRegion, () => template(item)));
+                }
+            });
+        });
+        // Items built belong to the scope the list does; going with it, they don't need disposing one by one.
+    }
+
+    /// <inheritdoc cref="For{T}(Func{IEnumerable{T}}, Action{T}, Func{T, object}?)"/>
+    public static void For<T>(IEnumerable<T> items, Action<T> template, Func<T, object>? key = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        For(() => items, template, key);
+    }
+}
