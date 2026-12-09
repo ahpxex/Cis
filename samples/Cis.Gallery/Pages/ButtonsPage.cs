@@ -23,7 +23,7 @@ public static class ButtonsPage
             StackPanel(Orientation.Horizontal, spacing: 8, content: () =>
             {
                 Button("Click me", onClick: () => clicks.Value++);
-                Button("Accent", accent: true, onClick: () => clicks.Value += 10);
+                Button("Accent", style: ButtonStyle.Accent, onClick: () => clicks.Value += 10);
                 Button("Disabled", enabled: false);
                 Button("Reset", enabled: Bind(() => clicks.Value > 0), onClick: () => clicks.Value = 0);
             });

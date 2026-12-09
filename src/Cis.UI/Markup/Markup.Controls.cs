@@ -152,29 +152,29 @@ public static partial class Markup
         if (wrapping is { } w) label.Wrapping = w;
     }
 
-    private static Button NewButton(Prop<string> text, Action? onClick, Prop<bool>? accent)
+    private static Button NewButton(Prop<string> text, Action? onClick, Prop<ButtonStyle>? style)
     {
         var label = new Label();
         text.Apply(label, static (l, v) => l.Text = v);
-        var button = NewButton(onClick, accent);
+        var button = NewButton(onClick, style);
         button.Content = label;
         return button;
     }
 
-    private static Button NewButton(Func<string> text, Action? onClick, Prop<bool>? accent)
+    private static Button NewButton(Func<string> text, Action? onClick, Prop<ButtonStyle>? style)
     {
         ArgumentNullException.ThrowIfNull(text);
         var label = new Label();
         label.Bind(text, value => label.Text = value);
-        var button = NewButton(onClick, accent);
+        var button = NewButton(onClick, style);
         button.Content = label;
         return button;
     }
 
-    private static Button NewButton(Action? onClick, Prop<bool>? accent)
+    private static Button NewButton(Action? onClick, Prop<ButtonStyle>? style)
     {
         var button = new Button();
-        accent?.Apply(button, static (b, v) => b.IsAccent = v);
+        style?.Apply(button, static (b, v) => b.Style = v);
         if (onClick is not null) button.Click += onClick;
         return button;
     }

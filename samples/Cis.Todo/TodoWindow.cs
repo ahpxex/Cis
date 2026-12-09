@@ -38,7 +38,7 @@ public static class TodoWindow
         {
             TextBox(draft, placeholder: "What needs to be done?", autoFocus: true, onSubmit: Add,
                 accessibilityLabel: "New todo");
-            Button("Add", column: 1, onClick: Add, accent: true, enabled: Bind(() => draft.Value.Trim().Length > 0));
+            Button("Add", column: 1, onClick: Add, style: ButtonStyle.Accent, enabled: Bind(() => draft.Value.Trim().Length > 0));
         });
     }
 
@@ -122,7 +122,7 @@ public static class TodoWindow
             {
                 foreach (var shown in Enum.GetValues<TodoFilter>())
                 {
-                    Button(shown.ToString(), onClick: () => filter.Value = shown, accent: Bind(() => filter.Value == shown));
+                    Button(shown.ToString(), onClick: () => filter.Value = shown, style: Bind(() => filter.Value == shown ? ButtonStyle.Accent : ButtonStyle.Standard));
                 }
             });
             Button("Clear completed", column: 2, onClick: list.ClearDone, enabled: Bind(() => list.DoneCount > 0));

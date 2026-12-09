@@ -136,7 +136,7 @@ public class MarkupTests
         {
             inherits = Label("inherits");
             own = Label("own", foreground: Colors.Blue);
-            Button(accent: true, content: () => inAccent = Label("accent"));
+            Button(style: ButtonStyle.Accent, content: () => inAccent = Label("accent"));
             Box(enabled: false, content: () => inDimmed = Label("dimmed"));
         }));
         ui.Frames();
@@ -546,23 +546,23 @@ public class MarkupTests
     }
 
     [Fact]
-    public void A_buttons_accent_can_follow_state()
+    public void A_buttons_style_can_follow_state()
     {
         var chosen = new Signal<int>(0);
         Button? all = null;
         Button? done = null;
         using var ui = Open(() => StackPanel(orientation: Orientation.Horizontal, content: () =>
         {
-            all = Button("All", accent: Bind(() => chosen.Value == 0), onClick: () => chosen.Value = 0);
-            done = Button("Done", accent: Bind(() => chosen.Value == 1), onClick: () => chosen.Value = 1);
+            all = Button("All", style: Bind(() => chosen.Value == 0 ? ButtonStyle.Accent : ButtonStyle.Standard), onClick: () => chosen.Value = 0);
+            done = Button("Done", style: Bind(() => chosen.Value == 1 ? ButtonStyle.Accent : ButtonStyle.Standard), onClick: () => chosen.Value = 1);
         }));
         ui.Frames();
-        Assert.True(all!.IsAccent);
-        Assert.False(done!.IsAccent);
+        Assert.Equal(ButtonStyle.Accent, all!.Style);
+        Assert.Equal(ButtonStyle.Standard, done!.Style);
         var at = done.BoundsInWindow;
         ui.Click(at.X + 5, at.Y + 5);
-        Assert.False(all.IsAccent);
-        Assert.True(done.IsAccent);
+        Assert.Equal(ButtonStyle.Standard, all.Style);
+        Assert.Equal(ButtonStyle.Accent, done.Style);
         ui.Frames();
     }
 

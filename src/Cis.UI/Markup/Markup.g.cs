@@ -1188,7 +1188,7 @@ public static partial class Markup
     /// <summary>A button showing text; clicked with the pointer, or Space or Enter with focus.</summary>
     /// <param name="text">The text, or a signal of it.</param>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="accent">Whether the button stands out in the theme's accent: the default action, or the chosen one of several.</param>
+    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look).</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1230,7 +1230,7 @@ public static partial class Markup
     public static Button Button(
         Prop<string> text,
         Action? onClick = null,
-        Prop<bool>? accent = null,
+        Prop<ButtonStyle>? style = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -1270,7 +1270,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewButton(text, onClick, accent));
+        var element = Builder.Place(NewButton(text, onClick, style));
         ApplyCommon(
             element,
             width,
@@ -1317,7 +1317,7 @@ public static partial class Markup
     /// <summary>A button whose text follows <paramref name="text"/>.</summary>
     /// <param name="text">Works out the text.</param>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="accent">Whether the button stands out in the theme's accent: the default action, or the chosen one of several.</param>
+    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look).</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1359,7 +1359,7 @@ public static partial class Markup
     public static Button Button(
         Func<string> text,
         Action? onClick = null,
-        Prop<bool>? accent = null,
+        Prop<ButtonStyle>? style = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -1399,7 +1399,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewButton(text, onClick, accent));
+        var element = Builder.Place(NewButton(text, onClick, style));
         ApplyCommon(
             element,
             width,
@@ -1445,7 +1445,7 @@ public static partial class Markup
 
     /// <summary>A button showing what <paramref name="content"/> builds.</summary>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="accent">Whether the button stands out in the theme's accent: the default action, or the chosen one of several.</param>
+    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look).</param>
     /// <param name="content">The block that builds the one element the button shows.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
@@ -1487,7 +1487,7 @@ public static partial class Markup
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
     public static Button Button(
         Action? onClick = null,
-        Prop<bool>? accent = null,
+        Prop<ButtonStyle>? style = null,
         Content? content = null,
         float? width = null,
         float? height = null,
@@ -1528,7 +1528,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewButton(onClick, accent));
+        var element = Builder.Place(NewButton(onClick, style));
         ApplyCommon(
             element,
             width,

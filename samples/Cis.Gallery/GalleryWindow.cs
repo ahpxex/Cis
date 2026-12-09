@@ -76,7 +76,7 @@ public static class GalleryWindow
             {
                 foreach (var page in Enum.GetValues<GalleryPage>())
                 {
-                    Button(onClick: () => state.Page.Value = page, accent: Bind(() => state.Page.Value == page),
+                    Button(onClick: () => state.Page.Value = page, style: Bind(() => state.Page.Value == page ? ButtonStyle.Accent : ButtonStyle.Standard),
                         content: () => Label(GalleryState.TitleOf(page), horizontalAlignment: Alignment.Start));
                 }
             });

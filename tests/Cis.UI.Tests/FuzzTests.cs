@@ -329,7 +329,7 @@ internal sealed class UIFuzzer : IDisposable
     private Button NewButton()
     {
         var button = _random.Next(2) == 0 ? new Button(s_texts[_random.Next(s_texts.Length)]) : new Button(Track(NewLabel()));
-        button.IsAccent = _random.Next(3) == 0;
+        button.Style = (ButtonStyle)_random.Next(4);
         button.Click += () => React(button, "click");
         return button;
     }

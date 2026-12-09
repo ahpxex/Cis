@@ -129,7 +129,7 @@ public class ButtonTests
 
         var label = (Label)button.Content!;
         Assert.Equal((Brush)Theme.Light.Foreground, label.InheritedForeground);
-        button.IsAccent = true;
+        button.Style = ButtonStyle.Accent;
         Assert.Equal((Brush)Theme.Light.AccentForeground, label.InheritedForeground);
         // Redrawn for it.
         Assert.Equal(1, ui.Frames());
@@ -148,7 +148,7 @@ public class ButtonTests
             pressed,
             focused,
             new Button("Disabled") { IsEnabled = false },
-            new Button("Accent") { IsAccent = true },
+            new Button("Accent") { Style = ButtonStyle.Accent },
         };
         stack.Spacing = 8;
         stack.Padding = 12;
@@ -167,5 +167,50 @@ public class ButtonTests
         ui.Move(h.X + 5, h.Y + 5, id: 2, type: PointerType.Pen);
         ui.Frames();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "buttons");
+    }
+
+    /// <summary>
+    /// Borderless buttons show nothing but their content until hovered or pressed; plain ones are their content and
+    /// background, darkened a little while pressed, with no padding of their own; both still show focus.
+    /// </summary>
+    [Fact]
+    public void Borderless_and_plain_buttons_draw_only_what_they_must()
+    {
+        var hovered = new Button("Borderless hover") { Style = ButtonStyle.Borderless };
+        var pressed = new Button("Borderless pressed") { Style = ButtonStyle.Borderless };
+        var plainPressed = new Button("Plain pressed") { Style = ButtonStyle.Plain, Background = Color.FromRgb(214, 228, 252), CornerRadius = new CornerRadius(8) };
+        var plainFocused = new Button("Plain focused") { Style = ButtonStyle.Plain, Background = Color.FromRgb(214, 228, 252), CornerRadius = new CornerRadius(8) };
+        var stack = new StackPanel
+        {
+            new Button("Borderless") { Style = ButtonStyle.Borderless },
+            hovered,
+            pressed,
+            new Button("Borderless disabled") { Style = ButtonStyle.Borderless, IsEnabled = false },
+            new Button("Plain") { Style = ButtonStyle.Plain },
+            new Button("Plain background") { Style = ButtonStyle.Plain, Background = Color.FromRgb(214, 228, 252), CornerRadius = new CornerRadius(8) },
+            plainPressed,
+            plainFocused,
+        };
+        stack.Spacing = 8;
+        stack.Padding = 12;
+        stack.HorizontalAlignment = Alignment.Start;
+        stack.VerticalAlignment = Alignment.Start;
+        using var ui = new UIHarness(stack, new Size(180, 330));
+        ui.Frames();
+        Assert.Equal(default, plainFocused.Padding);
+
+        var p = pressed.BoundsInWindow;
+        ui.Down(p.X + 5, p.Y + 5);
+        var q = plainPressed.BoundsInWindow;
+        ui.Down(q.X + 5, q.Y + 5, id: 3, type: PointerType.Touch);
+        plainFocused.Focus();
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        Assert.True(plainFocused.IsFocusVisible);
+        var h = hovered.BoundsInWindow;
+        ui.Move(h.X + 5, h.Y + 5, id: 2, type: PointerType.Pen);
+        ui.Frames();
+        Assert.True(pressed.IsPressed && plainPressed.IsPressed);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "button-styles");
     }
 }

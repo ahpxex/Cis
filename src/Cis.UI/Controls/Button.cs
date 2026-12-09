@@ -13,7 +13,7 @@ namespace Cis.UI;
 /// </remarks>
 public class Button : ButtonBase
 {
-    private bool _isAccent;
+    private ButtonStyle _style;
 
     public Button()
     {
@@ -30,46 +30,58 @@ public class Button : ButtonBase
         Content = content;
     }
 
-    /// <summary>Whether the button stands out in the theme's accent: the default action of a form or a dialog.</summary>
-    public bool IsAccent
+    /// <summary>How the button draws itself around its content.</summary>
+    public ButtonStyle Style
     {
-        get => _isAccent;
+        get => _style;
         set
         {
-            if (_isAccent == value) return;
-            _isAccent = value;
+            if (_style == value) return;
+            var padding = value == ButtonStyle.Plain || _style == ButtonStyle.Plain;
+            _style = value;
+            // The content's foreground follows the accent; a plain button has no padding of its own.
             InvalidateVisualTree();
+            if (padding) InvalidateMeasure();
         }
     }
 
-    protected override Thickness DefaultPadding => Theme.ControlPadding;
+    protected override Thickness DefaultPadding => _style == ButtonStyle.Plain ? default : Theme.ControlPadding;
 
-    protected internal override Brush? ContentForeground => base.ContentForeground ?? (_isAccent ? Theme.AccentForeground : null);
+    protected internal override Brush? ContentForeground =>
+        base.ContentForeground ?? (_style == ButtonStyle.Accent ? Theme.AccentForeground : null);
 
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var radius = new CornerRadius(theme.ControlCornerRadius);
-        if (!IsEffectivelyEnabled)
+        var radius = _style == ButtonStyle.Plain ? CornerRadius : new CornerRadius(theme.ControlCornerRadius);
+        var enabled = IsEffectivelyEnabled;
+        var pressed = enabled && IsPressed;
+        var over = enabled && IsPointerOver;
+        switch (_style)
         {
-            context.FillRectangle(bounds, theme.ControlFillDisabled, radius);
-            context.DrawBorder(bounds, 1, theme.Border, radius);
-            return;
-        }
-        var pressed = IsPressed;
-        var over = IsPointerOver;
-        if (_isAccent)
-        {
-            context.FillRectangle(bounds, theme.Accent, radius);
-            // Lighter under the pointer, darker pressed.
-            if (pressed) context.FillRectangle(bounds, new Color(0, 0, 0, 0.18f), radius);
-            else if (over) context.FillRectangle(bounds, new Color(1, 1, 1, 0.14f), radius);
-        }
-        else
-        {
-            context.FillRectangle(bounds, pressed ? theme.ControlFillPressed : over ? theme.ControlFillHover : theme.ControlFill, radius);
-            context.DrawBorder(bounds, 1, theme.Border, radius);
+            case ButtonStyle.Standard or ButtonStyle.Accent when !enabled:
+                context.FillRectangle(bounds, theme.ControlFillDisabled, radius);
+                context.DrawBorder(bounds, 1, theme.Border, radius);
+                return;
+            case ButtonStyle.Accent:
+                context.FillRectangle(bounds, theme.Accent, radius);
+                // Lighter under the pointer, darker pressed.
+                if (pressed) context.FillRectangle(bounds, new Color(0, 0, 0, 0.18f), radius);
+                else if (over) context.FillRectangle(bounds, new Color(1, 1, 1, 0.14f), radius);
+                break;
+            case ButtonStyle.Borderless:
+                // Nothing at rest: a fill shows it can be pressed once the pointer is on it.
+                if (pressed || over) context.FillRectangle(bounds, pressed ? theme.ControlFillPressed : theme.ControlFillHover, radius);
+                break;
+            case ButtonStyle.Plain:
+                // The content and the element's background are its look; pressing darkens them a little.
+                if (pressed) context.FillRectangle(bounds, new Color(0, 0, 0, 0.08f), radius);
+                break;
+            default:
+                context.FillRectangle(bounds, pressed ? theme.ControlFillPressed : over ? theme.ControlFillHover : theme.ControlFill, radius);
+                context.DrawBorder(bounds, 1, theme.Border, radius);
+                break;
         }
         if (IsFocusVisible)
         {
@@ -78,4 +90,23 @@ public class Button : ButtonBase
             context.DrawBorder(bounds.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
         }
     }
+}
+
+/// <summary>How a <see cref="Button"/> draws itself around its content.</summary>
+public enum ButtonStyle
+{
+    /// <summary>Filled and bordered in the theme's control colors: most actions.</summary>
+    Standard,
+
+    /// <summary>Filled with the theme's accent: the default action of a form, or the chosen one of several.</summary>
+    Accent,
+
+    /// <summary>No fill or border until the pointer is over it or presses it: toolbar actions and links.</summary>
+    Borderless,
+
+    /// <summary>
+    /// Nothing but its focus ring, a slight darkening while pressed, and no padding of its own: what it looks like is
+    /// its content and the element's background (list rows, tiles, a selection that draws itself).
+    /// </summary>
+    Plain,
 }

@@ -4,7 +4,7 @@ namespace Cis.UI;
 
 /// <summary>
 /// The control functions an app builds its interface with: <c>using static Cis.UI.Markup;</c>, then
-/// <c>Button("Save", accent: true, onClick: save)</c>. Each makes its element, adds it to the panel or slot the
+/// <c>Button("Save", style: ButtonStyle.Accent, onClick: save)</c>. Each makes its element, adds it to the panel or slot the
 /// enclosing <see cref="Content"/> block builds, and returns it.
 /// </summary>
 /// <remarks>
