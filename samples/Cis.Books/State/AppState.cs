@@ -461,6 +461,8 @@ public sealed class AppState : IDisposable
     {
         if (Reading.Peek() is not { } session) return;
         Reading.Value = null;
+        // Those closed by now are let go, so a long day's reading doesn't pile them up; a failure is kept for the app's close to report.
+        _closingBooks.RemoveAll(static closing => closing.IsCompletedSuccessfully);
         _closingBooks.Add(session.DisposeAsync().AsTask());
     }
 
