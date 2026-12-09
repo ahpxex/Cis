@@ -1,3 +1,4 @@
+using Cis.Books.Reading;
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Testing;
@@ -15,7 +16,7 @@ internal sealed class BooksHarness : IDisposable
     private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
 
-    public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null)
+    public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
@@ -26,6 +27,7 @@ internal sealed class BooksHarness : IDisposable
             CheckSceneLifetime = true,
             CheckAccessibility = true,
             StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
+            ColorScheme = colorScheme,
         });
         App = new BooksApp(folder, imports);
         Platform.Launch(App);
@@ -91,13 +93,29 @@ internal sealed class BooksHarness : IDisposable
         Assert.Single(Nodes(), node => node.Label == label && (role is null || node.Role == role));
 
     /// <summary>Clicks the middle of the node read as <paramref name="label"/>.</summary>
-    public void Click(string label, AccessibilityRole? role = null)
+    public void Click(string label, AccessibilityRole? role = null) => Click(Find(label, role).Bounds.Center);
+
+    /// <summary>Clicks at <paramref name="point"/>, in the view's logical coordinates.</summary>
+    public void Click(Point point)
     {
-        var center = Find(label, role).Bounds.Center;
-        Pointer(PointerEventKind.Down, center, PointerButtons.Primary);
-        Pointer(PointerEventKind.Up, center, PointerButtons.None);
+        Pointer(PointerEventKind.Down, point, PointerButtons.Primary);
+        Pointer(PointerEventKind.Up, point, PointerButtons.None);
         Frames();
     }
+
+    /// <summary>Clicks the book titled <paramref name="title"/> on the shelf, and waits for its first page.</summary>
+    public ReadingSession OpenFromShelf(string title)
+    {
+        Click(title, AccessibilityRole.ListItem);
+        WaitUntil(() => State.Reading.Peek()?.Shown.Peek() is not null);
+        return State.Reading.Peek()!;
+    }
+
+    /// <summary>The page, as read: the book's text area, labelled with its title.</summary>
+    public IAccessibilityNode Page(string title) => Find(title, AccessibilityRole.TextArea);
+
+    /// <summary>What the footer says, below the page.</summary>
+    public string Footer() => Assert.Single(Nodes(), node => node.Label?.StartsWith("Page ", StringComparison.Ordinal) == true).Label!;
 
     /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>
     public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)

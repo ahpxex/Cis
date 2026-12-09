@@ -26,7 +26,9 @@ public static class ReaderView
     {
         var window = UseWindow();
         var contentsOpen = new Signal<bool>(false);
-        Grid(rows: [Auto, Auto, Fill(), Auto], theme: Themed(Palette.PaperTheme), background: Themed(Palette.Paper), content: () =>
+        // The keyboard stays with the page: a press on the chrome around it, or on one of its buttons, leaves focus be,
+        // as the Mac's toolbars do. Tab still reaches the buttons.
+        Grid(rows: [Auto, Auto, Fill()], theme: Themed(Palette.PaperTheme), background: Themed(Palette.Paper), focusOnPress: false, content: () =>
         {
             // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70 points
             // on macOS, which the platform doesn't report) by as much at each side.
@@ -35,12 +37,13 @@ public static class ReaderView
                 height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
             Toolbar(state, session, contentsOpen);
             FlowDocumentReader? reader = null;
-            Grid(row: 2, columns: [Auto, Fill()], content: () =>
+            // The contents down the side, the whole height; the page, and below it the footer, centered under it.
+            Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
             {
                 Show(() => contentsOpen.Value, () => Contents(session, contentsOpen));
                 reader = Page(state, session);
+                Footer(session, reader);
             });
-            Footer(session, reader!);
         });
     }
 
@@ -48,9 +51,10 @@ public static class ReaderView
     {
         Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
-            Button("‹ Library", style: ButtonStyle.Borderless, foreground: Themed(Palette.Chrome), onClick: state.CloseBook);
+            Button("‹ Library", style: ButtonStyle.Borderless, foreground: Themed(Palette.Chrome), focusOnPress: false, onClick: state.CloseBook);
             Button("Contents", column: 1, style: Bind(() => contentsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless),
-                foreground: Themed(Palette.Chrome), enabled: !session.Toc.IsEmpty, onClick: () => contentsOpen.Value = !contentsOpen.Peek());
+                foreground: Themed(Palette.Chrome), enabled: !session.Toc.IsEmpty, focusOnPress: false,
+                onClick: () => contentsOpen.Value = !contentsOpen.Peek());
             // Where in the book the reader is: the contents' entry they are in.
             Label(() => session.Shown.Value is { } shown ? session.TitleAt(shown, session.Offset.Value) ?? "" : "", column: 2,
                 fontSize: 13, foreground: Themed(Palette.Chrome), horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
@@ -61,19 +65,19 @@ public static class ReaderView
 
     private static void ModeButton(AppState state, string text, ReadingMode mode, int column) =>
         Button(text, column: column, style: Bind(() => state.Mode.Value == mode ? ButtonStyle.Standard : ButtonStyle.Borderless),
-            foreground: Themed(Palette.Chrome), onClick: () => state.Mode.Value = mode);
+            foreground: Themed(Palette.Chrome), focusOnPress: false, onClick: () => state.Mode.Value = mode);
 
     /// <summary>The contents, every level of it, to go to with a click.</summary>
     private static void Contents(ReadingSession session, Signal<bool> contentsOpen)
     {
-        ScrollView(width: ContentsWidth, background: Themed(Palette.Panel), accessibilityLabel: "Contents", content: () =>
+        ScrollView(width: ContentsWidth, rowSpan: 2, background: Themed(Palette.Panel), accessibilityLabel: "Contents", content: () =>
             StackPanel(spacing: 0, padding: new Thickness(8, 8, 8, 16), content: () =>
                 For(Flatten(session.Toc, 0), entry =>
                     Button(onClick: () =>
                     {
                         session.GoTo(entry.Entry);
                         contentsOpen.Value = false;
-                    }, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: entry.Entry.Title,
+                    }, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, accessibilityLabel: entry.Entry.Title,
                     content: () => Label(entry.Entry.Title, wrapping: TextWrapping.Wrap, horizontalAlignment: Alignment.Start,
                         margin: new Thickness(entry.Depth * 14, 0, 0, 0), fontWeight: entry.Depth == 0 ? 500 : 400)))));
     }
@@ -115,7 +119,7 @@ public static class ReaderView
                 1 => $"Page {page + 1} of {count} · 1 page left in this chapter",
                 _ => $"Page {page + 1} of {count} · {left} pages left in this chapter",
             };
-        }, row: 3, fontSize: 12, foreground: Themed(Palette.Chrome), horizontalAlignment: Alignment.Center,
+        }, row: 1, column: 1, fontSize: 12, foreground: Themed(Palette.Chrome), horizontalAlignment: Alignment.Center,
             margin: new Thickness(0, 2, 0, 12));
     }
 
