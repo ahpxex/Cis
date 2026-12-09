@@ -190,7 +190,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - 模糊半径 18 的大面板阴影：160 毫秒 → 3.6 毫秒（几何每帧都变时 8.4 毫秒）。
     - 圆角裁剪下的透明面板：7 毫秒 → 4.7 毫秒。
   - `SoftwareSurface` 每帧复制整张图进 CGImage，实测 1800×1240 只要 0.18 毫秒，保持原样。
-- 基准：Gallery 整窗、上面四个渲染场景和一万项列表的帧时间都有预算测试，CI 的测试步骤用 Release 构建，都会跑。
+- 基准：Gallery 整窗、上面四个渲染场景和一万项列表的帧时间都有预算测试，CI 的测试步骤用 Release 构建，都会跑。Gallery 分页后（1.10）整窗重绘按页计时，每页的预算约为本机最快一次的四倍（与原先单页 4.9 毫秒对 20 毫秒的余量相同）：文字 1.5、按钮 1.1、输入 1.6、布局 1.4、绘图 4.1、列表 3.0 毫秒。
 - NativeAOT：本机（2026-12-08 换的新机器）默认的 .NET SDK 是 Homebrew 的 `dotnet@10`，它从源码构建（运行时包里有 `nonportable.txt`），NativeAOT 链接时要 Homebrew 的 OpenSSL 和 brotli，链接器找不到 `libssl` 而失败；就算链接上，可执行文件也会依赖 `/opt/homebrew` 下的库。现在另装了微软官方的 SDK 10.0.404（`~/.dotnet`，用官方的 `dotnet-install.sh` 装的），本机发布时用它：`DOTNET_ROOT=~/.dotnet PATH=~/.dotnet:$PATH dotnet publish samples/Cis.Gallery -c Release -r osx-arm64`。这样发布出的 Gallery 只链接系统库，冒烟运行在 Metal 和 CPU 渲染器下都以 0 通过。
 - NativeAOT：Gallery 发布为 4 MB 的单个可执行文件，ILC 没有裁剪或 AOT 警告，只链接 /usr/lib 和 /System/Library 下的库。CI 发布后检查链接并做冒烟运行，2026-12-09 在 CI 上首次通过。本机在解锁的屏幕上，JIT 和 NativeAOT 两种 Gallery 的冒烟运行在 Metal 和 CPU 渲染器下都以 0 通过。
 - 压力测试和长时间运行测试：
@@ -224,6 +224,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - 结束应用前后的两处检查。
     - 告知回调抛出的异常不顶替原来的。
   - 只凭检查代码、没有场景覆盖的：内存压力的门（系统的内存压力事件没法在测试里触发）。
+- 已知缺口（2026-12-09 发现）：变换每帧都在变的路径（Gallery 绘图页转动的星形）每帧都错过遮罩缓存，重新展平、描边、光栅化进 atlas，CPU 和 Metal 渲染器共用这条路（`MaskCache.TryGetPath`），每帧都分配（Headless 上每帧约 6 KB；`RasterizeClipped` 的注释本来就写着描边会分配），atlas 里也堆满用不上的遮罩直到重置。原先 Gallery 的零分配测试没覆盖到：单页时绘图在首屏以下，从来没画过。分页后绘图页的动画测试 `Animating_the_drawing_allocates_nothing_once_warm` 先跳过，其余动画（渐变、阴影、裁剪和透明度组）由 `A_clock_driving_a_paint_allocates_nothing_once_warm` 守着零分配。要改的：变换每帧都变的路径不进缓存，直接光栅化进复用的缓冲区（字形已经这样做），`Stroker` 和多边形构建写进复用的缓冲区；改完去掉跳过。
 - 复杂文字的整形器已全部移植，本机对照 HarfBuzz in-house 测试的整形结果全部一致（见上面的整形条目）。
 - 发布预览版挪到 1.10 之后：API 要大改，0.1.0-preview.1 已经打包，但没有发布。
 
@@ -280,6 +281,10 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - 流式修饰方法（`Modifiers.cs`）删除；直接建元素的测试改用对象初始化器。
   - 控件类（`Label`、`VirtualList` 等）保持公开（2026-12-09 定下）：控件函数返回它们，应用能拿到元素调用 `ScrollBy`、`Focus` 这类方法，第三方也能继承 `Element` 写自己的控件。文档和示例只教函数写法。卡片内容的 1 像素缩进保留：边框一律算进内容的内边距。
   - 还没做：分析器（第 1 项最后两条），之后加一条提示应用别直接 `new` 控件；通用参数的转交（组件要接受通用参数时逐个列出）。
+- 第 2 项：`Switch(() => value, v => ...)` 按值建一棵子树，值变了才重建，换掉的连同状态和绑定一起销毁（Gallery 的页面用它）。
+- 第 5 项（部分）：每个控件函数都接 `onPointerDown`、`onPointerMove`、`onPointerUp`、`onGotFocus`、`onLostFocus` 和 `autoFocus`；`TextBox` 有 `onCancel`（Esc），`Button` 的 `accent:` 可以跟着状态变。`Element` 新增 `GotFocus`/`LostFocus` 事件：焦点移动、窗口得失系统焦点时触发；元素因移出树、隐藏、禁用或不再可聚焦而失去焦点时不触发（同网页），所以处理器不会在树改到一半时运行；失去焦点的处理器再移动焦点时以它为准，每个元素收到的“失去”都在“得到”之后。按下时焦点先移动再分发，焦点处理器删掉了按下的元素就不再分发。模糊测试里的焦点处理器随机改树、移动焦点，3000 个种子通过。
+- 新控件 `CheckBox`：与 `Button` 共用 `ButtonBase`（指针、空格松开、回车按下），`CheckBox(signal, text: ...)` 双向绑定；无障碍角色 `CheckBox`，勾选状态是 `Checked`，macOS 上读作 `AXCheckBox`，值是 `NSNumber`，状态变化发 `ValueChanged`。VoiceOver 还没手动听过。
+- Gallery 重组（2026-12-09）：侧栏导航六页（文字、按钮和复选框、文本输入、布局、自绘、一万项列表），只建当前页；每页一个文件（`Pages/`），共用组件在 `Components.cs`，状态在 `GalleryState`，运行脚本在 `Runs/`。冒烟运行先依次显示每页再滚动列表；soak 每个周期轮一遍各页（输入页改 12 次名字并检查名字框显示了、绘图页检查图形在动），然后滚列表，第二个窗口停在绘图页；有一页没做到它那部分以 8 退出。新测试：每一页的每个控件都有无障碍名称、换页后上一页的元素都被回收（逐帧检查打开）。
 
 ## 阶段二：Linux 与 Windows
 
