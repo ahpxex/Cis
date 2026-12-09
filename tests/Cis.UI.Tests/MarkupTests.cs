@@ -859,6 +859,35 @@ public class MarkupTests
     }
 
     [Fact]
+    public void Themed_values_follow_the_theme_of_the_block_and_what_else_they_read()
+    {
+        var chosen = new Signal<bool>(false);
+        Label? plain = null;
+        Box? box = null;
+        Label? inDark = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            plain = Label("Due", foreground: Themed(t => t.SecondaryForeground));
+            box = Box(background: Themed(t => chosen.Value ? t.Accent : t.Surface),
+                // Its own theme is its content's: the box's colors come from the block it is in.
+                theme: Theme.Dark, content: () => inDark = Label("In dark", foreground: Themed(Secondary)));
+        }));
+        ui.Frames();
+        Assert.Equal(Brush.Solid(Theme.Light.SecondaryForeground), plain!.Foreground);
+        Assert.Equal(Brush.Solid(Theme.Light.Surface), box!.Background);
+        Assert.Equal(Brush.Solid(Theme.Dark.SecondaryForeground), inDark!.Foreground);
+
+        chosen.Value = true;
+        Assert.Equal(Brush.Solid(Theme.Light.Accent), box.Background);
+        ui.Window.Theme = Theme.Dark;
+        Assert.Equal(Brush.Solid(Theme.Dark.SecondaryForeground), plain.Foreground);
+        Assert.Equal(Brush.Solid(Theme.Dark.Accent), box.Background);
+        ui.Frames();
+
+        static Color Secondary(Theme theme) => theme.SecondaryForeground;
+    }
+
+    [Fact]
     public void Parts_built_later_are_built_in_the_theme_of_the_block_they_were_declared_in()
     {
         var shown = new Signal<bool>(false);

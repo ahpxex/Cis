@@ -11,9 +11,29 @@ public static partial class Markup
     public static Computed<T> Bind<T>(Func<T> compute) => new(compute);
 
     /// <summary>
+    /// A value worked out from the theme of the block being built, kept up to date as the theme changes (and as any
+    /// other reactive value <paramref name="pick"/> reads does): <c>Label("Due", foreground: Themed(t =&gt; t.SecondaryForeground))</c>,
+    /// <c>Box(background: Themed(t =&gt; chosen.Value ? t.Accent : t.Surface))</c>, or a method of the app's own palette,
+    /// <c>Box(background: Themed(Palette.Sidebar))</c>.
+    /// </summary>
+    /// <remarks>
+    /// It reads the theme where it is called, as <see cref="UseTheme"/> does: the block's, which an element's own
+    /// <c>theme:</c> parameter doesn't change (that one is the theme of the element's content). Call it while the block
+    /// is built, not in a callback that runs later.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    public static Computed<T> Themed<T>(Func<Theme, T> pick)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        var theme = UseTheme();
+        return new Computed<T>(() => pick(theme.Value));
+    }
+
+    /// <summary>
     /// The theme of the block being built, as a signal: the <c>theme:</c> of the nearest enclosing element given one,
-    /// else its window's. A component reads it in what it binds, to follow a change of theme:
-    /// <c>var theme = UseTheme(); Box(background: Bind(() => theme.Value.Surface))</c>.
+    /// else its window's. A component reads it in what it binds, to follow a change of theme (<see cref="Themed{T}"/>
+    /// does that for a single value): <c>var theme = UseTheme(); Paint((context, size) =&gt; context.FillRectangle(...,
+    /// theme.Value.Accent))</c>.
     /// </summary>
     /// <remarks>
     /// It is the theme the control functions passed down, so an element's <see cref="Element.Theme"/> set later by

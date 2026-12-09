@@ -69,8 +69,7 @@ public static class GalleryWindow
     /// <summary>A button for each page; the one shown stands out in the accent.</summary>
     private static void Sidebar(GalleryState state)
     {
-        var theme = UseTheme();
-        Box(width: 184, padding: 12, background: Bind(() => theme.Value.Surface), content: () =>
+        Box(width: 184, padding: 12, background: Themed(t => t.Surface), content: () =>
         {
             StackPanel(spacing: 4, content: () =>
             {

@@ -50,9 +50,8 @@ public static class Components
         int? row = null,
         int? column = null)
     {
-        var theme = UseTheme();
         // What runs past the edge (text that doesn't wrap, a row of buttons in a narrow window) is cut there.
-        Box(background: Bind(() => theme.Value.Surface), borderBrush: Bind(() => theme.Value.Border), borderWidth: 1,
+        Box(background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1,
             cornerRadius: cornerRadius, clipToBounds: true, padding: padding, margin: margin, row: row, column: column,
             content: content);
     }
@@ -60,8 +59,7 @@ public static class Components
     /// <summary>Holds text of less importance: text inside it draws in the theme's secondary color.</summary>
     public static void Caption(Content content)
     {
-        var theme = UseTheme();
-        Box(foreground: Bind(() => theme.Value.SecondaryForeground), content: content);
+        Box(foreground: Themed(t => t.SecondaryForeground), content: content);
     }
 
     /// <summary>A colored tile with white text: what the layout page arranges.</summary>
