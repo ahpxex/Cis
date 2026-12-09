@@ -1,0 +1,316 @@
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using Cis.Books.Data;
+using Cis.Books.Epub;
+using Cis.Reactive;
+using Cis.Threading;
+using static Cis.Reactive.Reactive;
+
+namespace Cis.Books.Library;
+
+/// <summary>
+/// The user's books: their files in the library's folder, and what is known of them in its database. Its
+/// <see cref="Books"/> signal is what the shelves show.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every operation is asynchronous: reading and copying files runs on pool threads, the database on its
+/// <see cref="DatabaseWorker"/>, and the results are applied on the UI thread, by posting to the dispatcher the
+/// library was opened with (not through whatever context the caller awaited in). Its signals are only ever set there,
+/// and every task it returns completes there, failures included (see <see cref="OffThread"/>). Call it from the UI
+/// thread.
+/// </para>
+/// <para>
+/// A file added twice (the same bytes) is one book: adding it again gives the book already there.
+/// </para>
+/// </remarks>
+public sealed class BookLibrary : IAsyncDisposable
+{
+    /// <summary>The largest cover image kept, in bytes; a larger one is left in the book and not shown on the shelf.</summary>
+    public const int MaxCoverBytes = 8 << 20;
+
+    private const string BooksFolder = "Books";
+
+    private readonly DatabaseWorker _db;
+    private readonly Dispatcher _dispatcher;
+    private readonly TimeProvider _time;
+
+    private BookLibrary(string folder, DatabaseWorker db, Dispatcher dispatcher, TimeProvider time, ImmutableArray<Book> books)
+    {
+        Folder = folder;
+        _db = db;
+        _dispatcher = dispatcher;
+        _time = time;
+        Books = new Signal<ImmutableArray<Book>>(books);
+    }
+
+    /// <summary>
+    /// Opens the library in <paramref name="folder"/>, making it (and its database) if it isn't there yet, and
+    /// reads its books.
+    /// </summary>
+    /// <param name="dispatcher">The UI thread's, where results are applied.</param>
+    /// <param name="time">The clock books are dated by; the dispatcher's by default.</param>
+    public static Task<BookLibrary> Open(string folder, Dispatcher dispatcher, TimeProvider? time = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        return OffThread.Run(dispatcher, async () =>
+        {
+            Directory.CreateDirectory(Path.Combine(folder, BooksFolder));
+            var worker = new DatabaseWorker(SqliteConnection.Open(Path.Combine(folder, "Library.sqlite")));
+            try
+            {
+                var rows = await worker.Run(connection =>
+                {
+                    LibrarySchema.Migrate(connection);
+                    return ReadBooks(connection);
+                }).ConfigureAwait(false);
+                return (Worker: worker, Rows: rows);
+            }
+            catch
+            {
+                await worker.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }, opened => new BookLibrary(folder, opened.Worker, dispatcher, time ?? dispatcher.Time,
+            [.. opened.Rows.Select(row => new Book(row.Id, row.Record))]));
+    }
+
+    /// <summary>The folder the library keeps its database and book files in.</summary>
+    public string Folder { get; }
+
+    /// <summary>The books, most recently added first.</summary>
+    public Signal<ImmutableArray<Book>> Books { get; }
+
+    /// <summary>Where <paramref name="book"/>'s file is on disk.</summary>
+    public string PathOf(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        return Path.Combine(Folder, book.FileName);
+    }
+
+    /// <summary>
+    /// Adds the book in the file at <paramref name="path"/>: checks it is a book, copies it into the library, and
+    /// keeps what its package says of it and its cover. Gives the book already there if the same file was added.
+    /// </summary>
+    /// <exception cref="InvalidBookException">The file isn't a book this app can read.</exception>
+    public Task<Book> Import(string path, BookOrigin? origin = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        var added = _time.GetUtcNow();
+        return OffThread.Run(_dispatcher, async () =>
+        {
+            var prepared = Prepare(path, origin, added);
+            if (await _db.Run(connection => FindByHash(connection, prepared.Record.FileHash)).ConfigureAwait(false) is { } existing)
+            {
+                return (Id: existing, New: (Prepared?)null);
+            }
+            CopyIn(path, Path.Combine(Folder, prepared.Record.FileName));
+            var (id, isNew) = await _db.Run(connection => Insert(connection, prepared)).ConfigureAwait(false);
+            return (Id: id, New: isNew ? prepared : null);
+        }, result =>
+        {
+            // Applied in the order the database stored them, so a book found already there was added before.
+            if (result.New is null) return Find(result.Id);
+            var book = new Book(result.Id, result.New.Record);
+            Books.Value = Books.Peek().Insert(0, book);
+            return book;
+        });
+    }
+
+    /// <summary>Removes <paramref name="book"/>: its file, its row, and with it its cover, bookmarks and highlights.</summary>
+    public Task Delete(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        var file = PathOf(book);
+        return OffThread.Run(_dispatcher, async () =>
+        {
+            await _db.Run(connection => connection.Execute("DELETE FROM books WHERE id = ?", book.Id)).ConfigureAwait(false);
+            File.Delete(file);
+            return true;
+        }, _ => Books.Value = Books.Peek().Remove(book));
+    }
+
+    /// <summary>
+    /// Records where the reader is in <paramref name="book"/>, and how much of it that is (0 to 1): the book shows it
+    /// at once, and the task completes once it is stored.
+    /// </summary>
+    public Task SavePosition(Book book, ReadingPosition position, double progress)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        progress = Math.Clamp(double.IsFinite(progress) ? progress : 0, 0, 1);
+        Batch(() =>
+        {
+            book.Position.Value = position;
+            book.Progress.Value = progress;
+        });
+        return OffThread.Run(_dispatcher, () => _db.Run(connection => connection.Execute(
+            "UPDATE books SET position_part = ?, position_offset = ?, progress = ? WHERE id = ?",
+            position.Part, position.Offset, progress, book.Id)));
+    }
+
+    /// <summary>Records that <paramref name="book"/> was opened now.</summary>
+    public Task MarkOpened(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        var now = _time.GetUtcNow();
+        book.Opened.Value = now;
+        return OffThread.Run(_dispatcher, () => _db.Run(connection =>
+            connection.Execute("UPDATE books SET opened_at = ? WHERE id = ?", now.ToUnixTimeMilliseconds(), book.Id)));
+    }
+
+    /// <summary>The cover image <paramref name="book"/> was added with (its bytes as in the book), if it had one.</summary>
+    public Task<byte[]?> Cover(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        return OffThread.Run(_dispatcher, () => _db.Run(connection =>
+            connection.QueryFirst("SELECT data FROM covers WHERE book_id = ?", row => row.GetBlob(0), book.Id)));
+    }
+
+    /// <summary>Marks <paramref name="position"/> in <paramref name="book"/>.</summary>
+    public Task<Bookmark> AddBookmark(Book book, ReadingPosition position, string excerpt)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentNullException.ThrowIfNull(excerpt);
+        var created = _time.GetUtcNow();
+        return OffThread.Run(_dispatcher, () => _db.Run(connection =>
+        {
+            connection.Execute("INSERT INTO bookmarks (book_id, part, part_offset, excerpt, created_at) VALUES (?, ?, ?, ?, ?)",
+                book.Id, position.Part, position.Offset, excerpt, created.ToUnixTimeMilliseconds());
+            return new Bookmark(connection.LastInsertRowId, position, excerpt, created);
+        }));
+    }
+
+    /// <summary>The marks in <paramref name="book"/>, in reading order.</summary>
+    public Task<ImmutableArray<Bookmark>> Bookmarks(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        return OffThread.Run(_dispatcher, () => _db.Run(connection => connection.Query(
+            "SELECT id, part, part_offset, excerpt, created_at FROM bookmarks WHERE book_id = ? ORDER BY part, part_offset",
+            row => new Bookmark(row.GetInt64(0), new ReadingPosition(row.GetInt32(1), row.GetInt32(2)), row.GetString(3),
+                DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(4))),
+            book.Id)), rows => rows.ToImmutableArray());
+    }
+
+    public Task RemoveBookmark(Bookmark bookmark)
+    {
+        ArgumentNullException.ThrowIfNull(bookmark);
+        return OffThread.Run(_dispatcher, () => _db.Run(connection => connection.Execute("DELETE FROM bookmarks WHERE id = ?", bookmark.Id)));
+    }
+
+    /// <summary>Waits for the work given so far, then closes the database; on the UI thread, as the other tasks.</summary>
+    public Task Close() => OffThread.Run(_dispatcher, async () =>
+    {
+        await _db.DisposeAsync().ConfigureAwait(false);
+        return true;
+    });
+
+    public ValueTask DisposeAsync() => _db.DisposeAsync();
+
+    private Book Find(long id) => Books.Peek().First(book => book.Id == id);
+
+    /// <summary>A book ready to add: what goes in its rows, and its cover.</summary>
+    private sealed record Prepared(BookRecord Record, string? Identifier, string? CoverType, byte[]? Cover);
+
+    private static Prepared Prepare(string path, BookOrigin? origin, DateTimeOffset added)
+    {
+        string hash;
+        long size;
+        using (var file = File.OpenRead(path))
+        {
+            size = file.Length;
+            hash = Convert.ToHexStringLower(SHA256.HashData(file));
+        }
+        using var book = EpubBook.Open(path);
+        var metadata = book.Metadata;
+        byte[]? cover = null;
+        if (book.Cover is { } item && book.Contains(item.Path))
+        {
+            try
+            {
+                cover = book.ReadBytes(item.Path, MaxCoverBytes);
+            }
+            catch (InvalidBookException)
+            {
+                // A cover too large or damaged leaves the book without one on the shelf; it still reads.
+            }
+        }
+        var record = new BookRecord(metadata.Title, metadata.Authors, metadata.Language, metadata.Description, metadata.Publisher,
+            metadata.Date, Path.Combine(BooksFolder, hash[..32] + ".epub"), hash, size, origin, added, cover is not null);
+        return new Prepared(record, metadata.Identifier, cover is null ? null : book.Cover!.MediaType, cover);
+    }
+
+    /// <summary>Copies the file in, whole or not at all: to a temporary name first, then into place.</summary>
+    private static void CopyIn(string source, string destination)
+    {
+        if (File.Exists(destination)) return; // The same bytes (its name is their hash), left by an earlier import.
+        var temporary = destination + ".partial";
+        File.Copy(source, temporary, overwrite: true);
+        try
+        {
+            File.Move(temporary, destination, overwrite: false);
+        }
+        catch (IOException) when (File.Exists(destination))
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private static long? FindByHash(SqliteConnection connection, string hash) =>
+        connection.QueryFirst("SELECT id FROM books WHERE file_hash = ?", row => (long?)row.GetInt64(0), hash);
+
+    private static (long Id, bool IsNew) Insert(SqliteConnection connection, Prepared prepared) => connection.InTransaction(() =>
+    {
+        // Another import of the same file may have got here first.
+        if (FindByHash(connection, prepared.Record.FileHash) is { } existing) return (existing, false);
+        var record = prepared.Record;
+        connection.Execute("""
+            INSERT INTO books (title, language, identifier, description, publisher, published, file_name, file_hash, file_size,
+                source, source_id, added_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            record.Title, record.Language, prepared.Identifier, record.Description, record.Publisher, record.Published, record.FileName, record.FileHash,
+            record.FileSize, record.Origin?.Source, record.Origin?.SourceId, record.Added.ToUnixTimeMilliseconds());
+        var id = connection.LastInsertRowId;
+        for (var i = 0; i < record.Authors.Length; i++)
+        {
+            connection.Execute("INSERT INTO authors (name) VALUES (?) ON CONFLICT (name) DO NOTHING", record.Authors[i]);
+            connection.Execute("INSERT INTO book_authors (book_id, position, author_id) SELECT ?, ?, id FROM authors WHERE name = ?",
+                id, i, record.Authors[i]);
+        }
+        if (prepared.Cover is { } cover)
+        {
+            connection.Execute("INSERT INTO covers (book_id, media_type, data) VALUES (?, ?, ?)", id, prepared.CoverType, cover);
+        }
+        return (id, true);
+    });
+
+    private static List<(long Id, BookRecord Record)> ReadBooks(SqliteConnection connection)
+    {
+        var authors = new Dictionary<long, ImmutableArray<string>.Builder>();
+        foreach (var (bookId, name) in connection.Query(
+            "SELECT book_authors.book_id, authors.name FROM book_authors JOIN authors ON authors.id = book_authors.author_id ORDER BY book_authors.book_id, book_authors.position",
+            row => (row.GetInt64(0), row.GetString(1))))
+        {
+            if (!authors.TryGetValue(bookId, out var list)) authors[bookId] = list = ImmutableArray.CreateBuilder<string>();
+            list.Add(name);
+        }
+        return connection.Query("""
+            SELECT id, title, language, description, publisher, published, file_name, file_hash, file_size, source, source_id,
+                added_at, opened_at, position_part, position_offset, progress, EXISTS (SELECT 1 FROM covers WHERE book_id = books.id)
+            FROM books ORDER BY added_at DESC, id DESC
+            """,
+            row =>
+            {
+                var id = row.GetInt64(0);
+                var origin = row.GetNullableString(9) is { } source ? new BookOrigin(source, row.GetString(10)) : null;
+                var position = row.IsNull(13) ? (ReadingPosition?)null : new ReadingPosition(row.GetInt32(13), row.GetInt32(14));
+                var opened = row.GetNullableInt64(12) is { } at ? DateTimeOffset.FromUnixTimeMilliseconds(at) : (DateTimeOffset?)null;
+                var record = new BookRecord(row.GetString(1), authors.TryGetValue(id, out var names) ? names.ToImmutable() : [],
+                    row.GetNullableString(2), row.GetNullableString(3), row.GetNullableString(4), row.GetNullableString(5),
+                    row.GetString(6), row.GetString(7), row.GetInt64(8), origin, DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(11)),
+                    row.GetBoolean(16), opened, position, row.GetDouble(15));
+                return (id, record);
+            });
+    }
+}

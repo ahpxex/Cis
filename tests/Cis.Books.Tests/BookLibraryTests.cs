@@ -1,0 +1,152 @@
+using Cis.Books.Data;
+using Cis.Books.Epub;
+using Cis.Books.Library;
+using Cis.Platform.Headless;
+
+namespace Cis.Books.Tests;
+
+/// <summary>The library: adding, keeping and removing books, and what is kept of the reading.</summary>
+public sealed class BookLibraryTests : IDisposable
+{
+    private static readonly byte[] s_cover = [0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 1, 2, 3];
+
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("cis-books-library-");
+    private readonly HeadlessPlatform _platform = new(new HeadlessOptions { StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero) });
+
+    private string LibraryFolder => Path.Combine(_folder.FullName, "Library");
+
+    /// <summary>Runs the UI thread's work until <paramref name="task"/> is done, and gives its result.</summary>
+    private T Wait<T>(Task<T> task)
+    {
+        _platform.RunUntil(() => task.IsCompleted);
+        return task.GetAwaiter().GetResult();
+    }
+
+    private void Wait(Task task)
+    {
+        _platform.RunUntil(() => task.IsCompleted);
+        task.GetAwaiter().GetResult();
+    }
+
+    private BookLibrary OpenLibrary() => Wait(BookLibrary.Open(LibraryFolder, _platform.Dispatcher));
+
+    private string MakeBook(string title, params string[] authors)
+    {
+        var builder = new EpubBuilder { Title = title, Identifier = title, Cover = (s_cover, "image/png") };
+        builder.Authors.Clear();
+        builder.Authors.AddRange(authors);
+        return builder.BuildFile(_folder.FullName, $"{title}.epub");
+    }
+
+    [Fact]
+    public void A_book_added_is_kept_with_its_authors_and_cover_and_is_there_when_the_library_opens_again()
+    {
+        var library = OpenLibrary();
+        Assert.Empty(library.Books.Peek());
+
+        var moby = Wait(library.Import(MakeBook("Moby Dick", "Herman Melville")));
+        var emma = Wait(library.Import(MakeBook("Emma", "Jane Austen", "A. N. Editor")));
+        Assert.Equal([emma, moby], library.Books.Peek());
+        Assert.Equal("Jane Austen, A. N. Editor", emma.Byline);
+        Assert.Equal(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero), emma.Added);
+        Assert.True(File.Exists(library.PathOf(emma)));
+        Assert.StartsWith(LibraryFolder, library.PathOf(emma), StringComparison.Ordinal);
+        Assert.Equal(s_cover, Wait(library.Cover(emma)));
+        Wait(library.Close());
+
+        var again = OpenLibrary();
+        Assert.Equal([("Emma", "Jane Austen, A. N. Editor"), ("Moby Dick", "Herman Melville")],
+            again.Books.Peek().Select(book => (book.Title, book.Byline)));
+        Assert.True(again.Books.Peek()[0].HasCover);
+        Wait(again.Close());
+    }
+
+    [Fact]
+    public void The_same_file_added_twice_is_one_book()
+    {
+        var library = OpenLibrary();
+        var path = MakeBook("Emma", "Jane Austen");
+        var first = Wait(library.Import(path));
+        var copy = Path.Combine(_folder.FullName, "copy of emma.epub");
+        File.Copy(path, copy);
+        Assert.Same(first, Wait(library.Import(copy)));
+        // Two at once: still one.
+        var other = MakeBook("Persuasion", "Jane Austen");
+        var both = Wait(Task.WhenAll(library.Import(other), library.Import(other)));
+        Assert.Same(both[0], both[1]);
+        Assert.Equal(2, library.Books.Peek().Length);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(LibraryFolder, "Books")).Length);
+        Wait(library.Close());
+    }
+
+    [Fact]
+    public void A_file_that_is_not_a_book_is_refused_and_leaves_nothing_behind()
+    {
+        var library = OpenLibrary();
+        var fake = Path.Combine(_folder.FullName, "fake.epub");
+        File.WriteAllText(fake, "<html>Please log in</html>");
+        Assert.Throws<InvalidBookException>(() => Wait(library.Import(fake)));
+        Assert.Empty(library.Books.Peek());
+        Assert.Empty(Directory.GetFiles(Path.Combine(LibraryFolder, "Books")));
+        Wait(library.Close());
+    }
+
+    [Fact]
+    public void Where_the_reader_got_to_is_kept_with_marks_in_reading_order_and_deleting_a_book_takes_them_too()
+    {
+        var library = OpenLibrary();
+        var book = Wait(library.Import(MakeBook("Emma", "Jane Austen")));
+        Assert.Null(book.Position.Peek());
+
+        var saved = library.SavePosition(book, new ReadingPosition(3, 1200), 0.25);
+        // The book shows it at once; the database catches up.
+        Assert.Equal((new ReadingPosition(3, 1200), 0.25), (book.Position.Peek(), book.Progress.Peek()));
+        Wait(saved);
+        _platform.AdvanceTime(TimeSpan.FromHours(1));
+        Wait(library.MarkOpened(book));
+        var later = Wait(library.AddBookmark(book, new ReadingPosition(5, 10), "Later on"));
+        var earlier = Wait(library.AddBookmark(book, new ReadingPosition(1, 99), "Early on"));
+        Assert.Equal([earlier, later], Wait(library.Bookmarks(book)));
+        Wait(library.RemoveBookmark(later));
+        Wait(library.Close());
+
+        var again = OpenLibrary();
+        var kept = Assert.Single(again.Books.Peek());
+        Assert.Equal((new ReadingPosition(3, 1200), 0.25), (kept.Position.Peek(), kept.Progress.Peek()));
+        Assert.Equal(new DateTimeOffset(2026, 12, 9, 13, 0, 0, TimeSpan.Zero), kept.Opened.Peek());
+        Assert.Equal(["Early on"], Wait(again.Bookmarks(kept)).Select(mark => mark.Excerpt));
+
+        Wait(again.Delete(kept));
+        Assert.Empty(again.Books.Peek());
+        Assert.False(File.Exists(again.PathOf(kept)));
+        Assert.Empty(Wait(again.Bookmarks(kept)));
+        Assert.Null(Wait(again.Cover(kept)));
+        Wait(again.Close());
+    }
+
+    [Fact]
+    public void Positions_order_by_part_then_offset()
+    {
+        Assert.True(new ReadingPosition(1, 900) < new ReadingPosition(2, 0));
+        Assert.True(new ReadingPosition(2, 5) > new ReadingPosition(2, 4));
+        Assert.Equal(ReadingPosition.Start, new ReadingPosition(0, 0));
+    }
+
+    [Fact]
+    public void A_library_from_a_newer_app_is_refused_rather_than_read_wrongly()
+    {
+        Directory.CreateDirectory(LibraryFolder);
+        using (var db = SqliteConnection.Open(Path.Combine(LibraryFolder, "Library.sqlite")))
+        {
+            db.Execute($"PRAGMA user_version = {LibrarySchema.Version + 1}");
+        }
+        var opening = BookLibrary.Open(LibraryFolder, _platform.Dispatcher);
+        Assert.Throws<InvalidOperationException>(() => Wait(opening));
+    }
+
+    public void Dispose()
+    {
+        // The libraries' connections are closed by the tests; their files go with the folder.
+        _folder.Delete(recursive: true);
+    }
+}
