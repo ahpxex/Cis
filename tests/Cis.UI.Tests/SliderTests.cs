@@ -63,6 +63,36 @@ public class SliderTests
         Assert.Equal(0.1, tenths.SmallChange);
     }
 
+    /// <summary>
+    /// Bounds with more decimals than a step (a float widened to a double, 1.6217880249023438) are kept exactly: the
+    /// values worked out from the step are rounded to the decimals the bounds and step are written with, never past the
+    /// bounds.
+    /// </summary>
+    [Fact]
+    public void Values_from_steps_never_fall_outside_bounds_with_many_decimals()
+    {
+        var minimum = (double)1.621788f;
+        var slider = new Slider { Minimum = minimum, Maximum = minimum + 1, Step = 0.1 };
+        Assert.Equal(minimum, slider.Value);
+        Assert.InRange(slider.EffectiveMaximum, minimum, minimum + 1);
+        slider.Value = 99;
+        Assert.Equal(slider.EffectiveMaximum, slider.Value);
+        slider.Value = minimum + 0.3;
+        Assert.InRange(slider.Value, minimum, minimum + 1);
+        // A range shorter than a step holds the minimum alone.
+        slider.Maximum = minimum + 0.05;
+        Assert.Equal(minimum, slider.EffectiveMaximum);
+        Assert.Equal(minimum, slider.Value);
+
+        // A step written with an exponent counts its decimals: a hundred thousandth keeps five.
+        var fine = new Slider { Maximum = 0.001, Step = 1e-5 };
+        var (ui, _, _) = Open(fine);
+        using var _ = ui;
+        ui.Down(At(0.333), Y);
+        Assert.Equal(Math.Round(fine.Value, 5), fine.Value);
+        Assert.Equal(0.00033, fine.Value, 1e-12);
+    }
+
     [Fact]
     public void Changing_the_bounds_or_the_step_moves_the_value_onto_them_and_reports_it()
     {

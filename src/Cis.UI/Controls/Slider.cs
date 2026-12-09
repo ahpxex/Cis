@@ -142,7 +142,9 @@ public class Slider : Element
         {
             var maximum = Math.Max(_minimum, _maximum);
             if (_step <= 0) return maximum;
-            return RoundToDecimals(_minimum + (Math.Floor(((maximum - _minimum) / _step) + 1e-9) * _step));
+            var last = RoundToDecimals(_minimum + (Math.Floor(((maximum - _minimum) / _step) + 1e-9) * _step));
+            // Rounding gives back what it was given at the ends; the bounds hold whatever a step's sum came to.
+            return Math.Clamp(last, _minimum, maximum);
         }
     }
 
@@ -199,20 +201,28 @@ public class Slider : Element
     private double RoundToDecimals(double value) => _decimals >= 0 ? Math.Round(value, _decimals) : value;
 
     /// <summary>
-    /// The decimals of a step and a minimum as written (0.25 has two), which sums of them keep, or -1 with no step or
-    /// with more decimals than a double rounds to.
+    /// The decimals of a step and a minimum as written (0.25 has two, 1E-05 five), which sums of them keep; -1 with no
+    /// step, or with more decimals than a double rounds to.
     /// </summary>
+    /// <remarks>
+    /// As written means in the shortest form that reads back as the same double, so rounding the minimum itself to
+    /// these decimals gives it back unchanged: the values worked out never fall outside the bounds.
+    /// </remarks>
     private static int Decimals(double step, double minimum)
     {
         if (step <= 0) return -1;
         var decimals = Math.Max(DecimalsOf(step), DecimalsOf(minimum));
-        return decimals is < 0 or > 15 ? -1 : decimals;
+        return decimals > 15 ? -1 : decimals;
 
         static int DecimalsOf(double value)
         {
-            // Decimal keeps the 15 significant digits a double is written with; past its range, there are none.
-            if (Math.Abs(value) >= 1e28) return 0;
-            return ((decimal)value).Scale;
+            var written = value.ToString("R", CultureInfo.InvariantCulture);
+            var exponentAt = written.IndexOf('E', StringComparison.Ordinal);
+            var mantissa = exponentAt < 0 ? written : written[..exponentAt];
+            var point = mantissa.IndexOf('.', StringComparison.Ordinal);
+            var decimals = point < 0 ? 0 : mantissa.Length - point - 1;
+            if (exponentAt >= 0) decimals -= int.Parse(written.AsSpan(exponentAt + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            return Math.Max(0, decimals);
         }
     }
 
