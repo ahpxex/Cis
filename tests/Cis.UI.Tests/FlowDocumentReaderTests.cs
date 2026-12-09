@@ -326,6 +326,59 @@ public sealed class FlowDocumentReaderTests
     }
 
     [Fact]
+    public void A_scrolled_column_puts_text_where_it_draws_it()
+    {
+        var (ui, reader) = Open(new Size(400, 300), mode: ReadingMode.Scroll);
+        using var _ = ui;
+        var layout = reader.Layout!;
+        ui.View.Resize(new Size(460, 340));
+        Settle(ui);
+        for (var i = 0; i < 6; i++) Swipe(ui, 0, 137, GesturePhase.Changed);
+        Settle(ui);
+        var children = new List<IAccessibilityNode>();
+        ui.View.Accessibility!.GetChildren(children);
+        var text = Assert.Single(children).Text!;
+        // The position's line starts the column, at the top margin.
+        var position = reader.Position;
+        Assert.True(position > 0);
+        var line = layout.GetLineRange(layout.GetLineIndex(position));
+        var bounds = text.GetBounds(new TextRange(line.Start, line.End));
+        Assert.InRange(bounds.Top, s_margins.Top - layout.GetLineBounds(layout.GetLineIndex(position)).Height, s_margins.Top + 1);
+        // A hit there finds the line's start, and a double click there selects the word there.
+        var x = bounds.X + 1;
+        var y = MathF.Max(bounds.Top, 0) + (bounds.Height / 2);
+        if (bounds.Top >= 0)
+        {
+            Assert.Equal(line.Start, text.GetOffsetAt(new Point(x, y)));
+        }
+        var word = text.GetBounds(new TextRange(line.Start + 1, line.Start + 2));
+        ui.Click(word.X + 1, word.Y + (word.Height / 2));
+        ui.Click(word.X + 1, word.Y + (word.Height / 2), clicks: 2);
+        Settle(ui);
+        Assert.Equal(new TextRange(layout.GetWordRange(line.Start + 1).Start, layout.GetWordRange(line.Start + 1).End), reader.Selection);
+    }
+
+    [Fact]
+    public void A_turn_out_of_the_window_leaves_the_pages_in_place()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        var holder = new Box();
+        ui.Window.Content = holder;
+        Settle(ui);
+        Assert.True(reader.TurnPage(1));
+        holder.Add(reader);
+        Settle(ui);
+        Assert.Equal(1, reader.Page.Value);
+        // As a reader that opened at that page shows it.
+        var (other, otherReader) = Open(new Size(400, 300));
+        using var __ = other;
+        otherReader.Position = reader.Position;
+        Settle(other);
+        Assert.Equal(other.View.Pixels.ToArray(), ui.View.Pixels.ToArray());
+    }
+
+    [Fact]
     public void Dragging_selects_text_a_double_click_a_word_a_triple_a_paragraph_and_copying_takes_what_reads()
     {
         var document = new FlowDocument(

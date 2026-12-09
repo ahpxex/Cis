@@ -440,10 +440,15 @@ public sealed partial class FlowDocumentReader : Element
 
     private void StartSlide(float from)
     {
+        // Out of a window there are no frames to slide in: the pages go straight to their place.
+        if (Window is not { } window)
+        {
+            EndSlide();
+            return;
+        }
         _slideFrom = from;
         _slide = from;
         _slideStart = null;
-        if (Window is not { } window) return;
         if (_renderingWindow is null)
         {
             _renderingWindow = window;
