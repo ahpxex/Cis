@@ -492,6 +492,54 @@ public class MarkupTests
     }
 
     [Fact]
+    public void Switch_builds_for_the_value_between_its_siblings_and_again_only_when_it_changes()
+    {
+        var page = new Signal<int>(0);
+        var shade = new Signal<float>(1);
+        var builds = new List<int>();
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            Label("before");
+            Switch(() => page.Value % 3, p =>
+            {
+                builds.Add(p);
+                switch (p)
+                {
+                    case 0:
+                        Label("zero", opacity: shade);
+                        break;
+                    case 1:
+                        Label("one");
+                        Label("one more");
+                        break;
+                }
+            });
+            Label("after");
+        }));
+        ui.Frames();
+        var panel = ui.Window.Content!;
+        Assert.Equal(["before", "zero", "after"], Texts(panel));
+        var zero = (Label)panel.GetChild(1);
+        Assert.Equal(1, shade.ObserverCount);
+
+        page.Value = 1;
+        Assert.Equal(["before", "one", "one more", "after"], Texts(panel));
+        // What was built for the old value is disposed, with its bindings.
+        Assert.True(zero.IsDisposed);
+        Assert.Equal(0, shade.ObserverCount);
+        // A value the function gives as before builds nothing.
+        page.Value = 4;
+        Assert.Equal([0, 1], builds);
+        // Nothing built is nothing in place, and it comes back between the same siblings.
+        page.Value = 2;
+        Assert.Equal(["before", "after"], Texts(panel));
+        page.Value = 0;
+        Assert.Equal(["before", "zero", "after"], Texts(panel));
+        Assert.Equal([0, 1, 2, 0], builds);
+        ui.Frames();
+    }
+
+    [Fact]
     public void Show_in_a_grid_puts_its_branch_in_the_cell_it_names()
     {
         var shown = new Signal<bool>(false);

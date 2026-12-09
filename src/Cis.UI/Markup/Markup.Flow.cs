@@ -49,6 +49,33 @@ public static partial class Markup
     }
 
     /// <summary>
+    /// Builds <paramref name="build"/> for <paramref name="value"/>, where this call is among its siblings, and builds
+    /// it again when the value changes: a page for each tab, a view for each state. Switching disposes what was built
+    /// for the old value, with the state and bindings it made.
+    /// </summary>
+    /// <param name="value">What to build for; it is read again when the reactive values it reads change, and only a
+    /// different value (by its <see cref="object.Equals(object?)"/>) builds again.</param>
+    /// <param name="build">Builds for a value, typically a <c>switch</c> calling one component per case.</param>
+    /// <remarks>
+    /// Like <see cref="Show"/>'s branches, what is built isn't tracked: reading a signal while building doesn't build
+    /// again when it changes.
+    /// </remarks>
+    public static void Switch<T>(Func<T> value, Action<T> build)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(build);
+        var region = new Region(Builder.Target);
+        var current = new Computed<T>(value);
+        // What a run builds belongs to the run: the next run disposes it first.
+        _ = new Effect(() =>
+        {
+            var shown = current.Value;
+            region.Clear();
+            Reactive.Reactive.Untracked(() => Builder.Fill(region, () => build(shown)));
+        });
+    }
+
+    /// <summary>
     /// Builds <paramref name="template"/> for each item, where this call is among its siblings, and keeps that up to
     /// date as <paramref name="items"/> changes: an item that stays keeps what was built for it (moved into its new
     /// place), one that goes has it disposed, and one that comes is built.
