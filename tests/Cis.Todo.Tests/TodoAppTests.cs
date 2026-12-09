@@ -289,6 +289,29 @@ public class TodoAppTests
     }
 
     [Fact]
+    public void Enter_in_a_list_name_ends_it_and_the_keyboard_goes_back_to_the_chosen_row_or_to_the_window()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.Click(ui.Find("List Name"));
+        // With nothing chosen, nothing keeps the keyboard, so the window's keys work again.
+        ui.Press(Key.Enter);
+        Assert.DoesNotContain(ui.Nodes(), node => node.States.HasFlag(AccessibilityStates.Focused));
+        ui.Press(Key.ArrowDown);
+        Assert.Equal((AccessibilityRole.ListItem, "Oat milk"), (ui.Focused().Role, ui.Focused().Label));
+
+        // With a reminder chosen, its row takes the keyboard back, from Enter and from Escape.
+        ui.Click(ui.Find("List Name"));
+        ui.Press(Key.Enter);
+        Assert.Equal((AccessibilityRole.ListItem, "Oat milk"), (ui.Focused().Role, ui.Focused().Label));
+        ui.Click(ui.Find("List Name"));
+        ui.Press(Key.Escape);
+        Assert.Equal((AccessibilityRole.ListItem, "Oat milk"), (ui.Focused().Role, ui.Focused().Label));
+        ui.Press(Key.N, ui.Shortcut);
+        Assert.Equal(("Title", ""), (ui.Focused().Label, ui.Focused().Value));
+    }
+
+    [Fact]
     public void Completed_reminders_show_on_request_and_clear_after_asking()
     {
         using var ui = new TodoHarness();
