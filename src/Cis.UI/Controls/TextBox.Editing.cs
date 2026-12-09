@@ -118,8 +118,12 @@ public partial class TextBox
                     TextEdited(Told(composing) | TextInputChanges.Text | TextInputChanges.Selection);
                 }
                 return true;
+            case TextCommandKind.Cancel:
+                if (Canceled is null) return false;
+                Canceled();
+                return true;
             default:
-                // Backtab and Cancel mean nothing here: they go on to the system.
+                // Backtab means nothing here: it goes on to the system.
                 return false;
         }
     }

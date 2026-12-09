@@ -165,6 +165,24 @@ public class TextBoxTests
     }
 
     [Fact]
+    public void Escape_cancels_once_something_listens_in_one_line_or_several()
+    {
+        foreach (var multiline in new[] { false, true })
+        {
+            var (ui, box) = Open(new TextBox("keep") { IsMultiline = multiline });
+            using var opened = ui;
+            // It goes on to the system until something listens for it.
+            Assert.False(ui.Press(Key.Escape));
+            var canceled = 0;
+            box.Canceled += () => canceled++;
+            Assert.True(ui.Press(Key.Escape));
+            Assert.Equal(1, canceled);
+            // It changes nothing itself.
+            Assert.Equal("keep", box.Text);
+        }
+    }
+
+    [Fact]
     public void Copy_cut_and_paste_go_through_the_clipboard_except_where_the_box_forbids_them()
     {
         var (ui, box) = Open(new TextBox("copy me"));

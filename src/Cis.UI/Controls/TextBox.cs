@@ -95,6 +95,12 @@ public partial class TextBox : Element
     /// <summary>Raised when Enter is pressed in a single-line box; while nobody listens, Enter goes on to the system.</summary>
     public event Action? Submitted;
 
+    /// <summary>
+    /// Raised when the user cancels (Escape, unless an input method takes it to end a composition); while nobody
+    /// listens, it goes on to the system.
+    /// </summary>
+    public event Action? Canceled;
+
     /// <summary>The text. Setting it (to a different text) clears the undo history and puts the caret at the end.</summary>
     /// <remarks>Reactive: reading it while tracking ties the reader to every change.</remarks>
     public string Text
