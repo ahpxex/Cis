@@ -24,6 +24,9 @@ internal sealed class EpubBuilder
     /// <summary>Chapters: a title (for the table of contents) and the XHTML inside <c>body</c>.</summary>
     public List<(string Title, string Body)> Chapters { get; } = [];
 
+    /// <summary>Markup put in every chapter's <c>head</c>, after its title (stylesheets, for one).</summary>
+    public string Head { get; set; } = "";
+
     /// <summary>A cover image, its bytes and media type.</summary>
     public (byte[] Data, string MediaType)? Cover { get; set; }
 
@@ -59,7 +62,7 @@ internal sealed class EpubBuilder
                 """);
             for (var i = 0; i < Chapters.Count; i++)
             {
-                Write(zip, Path($"text/chapter{i + 1}.xhtml"), Xhtml(Chapters[i].Title, Chapters[i].Body));
+                Write(zip, Path($"text/chapter{i + 1}.xhtml"), Xhtml(Chapters[i].Title, Chapters[i].Body, Head));
             }
             if (Cover is { } cover) Write(zip, Path($"images/cover{Extension(cover.MediaType)}"), cover.Data);
             if (Epub2) Write(zip, Path("toc.ncx"), Ncx());
@@ -159,9 +162,9 @@ internal sealed class EpubBuilder
             """;
     }
 
-    public static string Xhtml(string title, string body) => $"""
+    public static string Xhtml(string title, string body, string head = "") => $"""
         <?xml version="1.0" encoding="utf-8"?>
-        <html xmlns="http://www.w3.org/1999/xhtml"><head><title>{Escape(title)}</title></head><body>{body}</body></html>
+        <html xmlns="http://www.w3.org/1999/xhtml"><head><title>{Escape(title)}</title>{head}</head><body>{body}</body></html>
         """;
 
     private static string Escape(string text) => SecurityElement.Escape(text);

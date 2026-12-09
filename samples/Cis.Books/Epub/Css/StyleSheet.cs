@@ -111,7 +111,7 @@ internal sealed class StyleSheet
     /// Whether a media query list applies to a book read on a screen: a query for all media or screens with no
     /// conditions (a reader's page has no fixed size to test against), or one that excludes a type a screen isn't.
     /// </summary>
-    private static bool MediaApplies(string queries)
+    internal static bool MediaApplies(string queries)
     {
         foreach (var query in CssSyntax.SplitTopLevel(queries.ToLowerInvariant(), ','))
         {

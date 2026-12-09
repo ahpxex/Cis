@@ -2,14 +2,16 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Cis.Books.Epub;
+using Cis.Text;
 
 namespace Cis.Books.Tests;
 
 /// <summary>
 /// Feeds damaged books to the reader: their XML mutated before they are packed (so the parsing of the container, the
-/// package, the contents and the chapters is reached), and their archives' bytes changed or cut short. A book may be
-/// refused, but only with <see cref="InvalidBookException"/>; one that opens must answer everything asked of it (its
-/// metadata, the reading order, the contents, the cover, every file and chapter) the same way, within a time limit.
+/// package, the contents, the chapters and their stylesheets is reached), and their archives' bytes changed or cut
+/// short. A book may be refused, but only with <see cref="InvalidBookException"/>; one that opens must answer everything
+/// asked of it (its metadata, the reading order, the contents, the cover, every file, and every chapter converted to a
+/// document and laid out in pages) the same way, within a time limit.
 /// </summary>
 /// <remarks>
 /// Inputs are seeded, so a failure names the seed that reproduces it. Set <c>CIS_FUZZ_ITERATIONS</c> to run more
@@ -56,6 +58,7 @@ public sealed class EpubFuzzTests
     {
         var iterations = Iterations();
         var opened = 0;
+        var laidOut = 0;
         for (var i = 0; i < iterations; i++)
         {
             var seed = (epub2 ? 0x20000 : 0x30000) + i;
@@ -70,10 +73,11 @@ public sealed class EpubFuzzTests
                 for (var e = 0; e < edits; e++) text = MutateText(text, random, path, description);
                 return text;
             };
-            if (Exercise(builder.Build(), seed, description.ToString())) opened++;
+            if (Exercise(builder.Build(), seed, description.ToString(), ref laidOut)) opened++;
         }
-        // Most mutants should still open, or the fuzzer only ever tests refusing.
+        // Most mutants should still open, and their chapters convert, or the fuzzer only ever tests refusing.
         Assert.True(opened >= iterations / 4, $"Only {opened} of {iterations} mutants opened; the fuzzer barely reaches past the package.");
+        Assert.True(laidOut >= opened, $"Only {laidOut} chapters of {opened} books that opened were laid out; the fuzzer barely reaches the converter.");
     }
 
     [Fact]
@@ -100,23 +104,41 @@ public sealed class EpubFuzzTests
                 for (var c = 0; c < changes; c++) mutant[random.Next(mutant.Length)] = (byte)random.Next(256);
                 description = $"{changes} bytes changed";
             }
-            Exercise(mutant, seed, description);
+            var laidOut = 0;
+            Exercise(mutant, seed, description, ref laidOut);
         }
     }
 
-    /// <summary>A book with a little of everything: chapters that link to each other, nested contents, a cover.</summary>
+    /// <summary>
+    /// A book with a little of everything: chapters that link to each other, nested contents, a cover, a stylesheet,
+    /// and in the chapters what the converter handles (lists, a table, preformatted text, images, hidden parts).
+    /// </summary>
     private static EpubBuilder Sample(bool epub2)
     {
         var builder = new EpubBuilder
         {
             Epub2 = epub2,
             Description = "A book for <testing> & fuzzing.",
-            Cover = ([0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 0, 0, 0, 13], "image/png"),
+            Cover = ([0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 2, 0, 0, 0, 3, 0], "image/png"),
+            Head = """<link rel="stylesheet" type="text/css" href="../styles/book.css"/><style>p + p { text-indent: 1.5em }</style>""",
         };
+        builder.Extra["OEBPS/styles/book.css"] = """
+            @charset "utf-8";
+            @namespace epub "http://www.idpf.org/2007/ops";
+            body { font-size: 1em; margin: 5% }
+            h1, h2 { text-align: center; page-break-before: always; margin: 2em 0 1em }
+            p { margin: 0; text-align: justify }
+            .note { font-size: 0.8em; margin-left: 2em; text-indent: -1em }
+            .hidden, [epub|type~="pagebreak"] { display: none }
+            td:first-child, li:nth-child(2n+1) > em { font-weight: bold; font-style: normal !important }
+            pre { white-space: pre; padding: 0.5em }
+            sup { vertical-align: super; font-size: 0.7em }
+            @media print { p { color: black } }
+            """u8.ToArray();
         builder.Authors.Add("Second Author");
-        builder.Chapter("One", """<h1 id="one">One</h1><p>See <a href="chapter2.xhtml#two">two</a> and <img src="../images/cover.png" alt="cover"/>.</p>""")
-            .Chapter("Two", """<h1 id="two">Two</h1><blockquote><p>Quoted <em>text</em>.</p></blockquote><ol><li>A</li><li>B</li></ol>""")
-            .Chapter("Three", """<section><h2>Three</h2><p>Back to <a href="../text/chapter1.xhtml">one</a>.</p></section>""");
+        builder.Chapter("One", """<h1 id="one">One</h1><p>See <a href="chapter2.xhtml#two">two</a> and <img src="../images/cover.png" alt="cover"/>.</p><p class="note">A note<sup>1</sup>.</p>""")
+            .Chapter("Two", """<h1 id="two">Two</h1><blockquote><p>Quoted <em>text</em>.</p></blockquote><ol start="2"><li>A</li><li value="9"><em>B</em><ul><li>C</li></ul></li></ol><span class="hidden" id="h">gone</span>""")
+            .Chapter("Three", """<section><h2>Three</h2><p>Back to <a href="../text/chapter1.xhtml">one</a>.<br/>Next line.</p><table><caption>Cap</caption><tr><th>a</th><th>b</th></tr><tr><td id="c">c <a href="#c">d</a></td><td><img src="../images/cover.png"/></td></tr></table><pre>  x&#10;  y</pre><hr/><div><svg xmlns="http://www.w3.org/2000/svg"><image href="../images/cover.png"/></svg></div></section>""");
         return builder;
     }
 
@@ -166,10 +188,10 @@ public sealed class EpubFuzzTests
     }
 
     /// <summary>
-    /// Opens the book and asks it everything; true if it opened. Anything thrown other than
+    /// Opens the book and asks it everything, counting the chapters laid out in <paramref name="laidOut"/>; true if it opened. Anything thrown other than
     /// <see cref="InvalidBookException"/>, or taking too long, fails the test.
     /// </summary>
-    private static bool Exercise(byte[] data, int seed, string description)
+    private static bool Exercise(byte[] data, int seed, string description, ref int laidOut)
     {
         var clock = Stopwatch.StartNew();
         try
@@ -181,6 +203,7 @@ public sealed class EpubFuzzTests
                 if (!book.Contains(item.Path)) continue;
                 Survive(() => book.ReadBytes(item.Path, 1 << 20));
             }
+            var converter = new ChapterConverter(book);
             foreach (var spine in book.Spine)
             {
                 Survive(() =>
@@ -191,6 +214,14 @@ public sealed class EpubFuzzTests
                         if ((string?)element.Attribute("href") is { } href) _ = book.Contains(EpubBook.ResolvePath(spine.Item.Path, href));
                     }
                 });
+                try
+                {
+                    LayOut(converter.Convert(spine.Item.Path));
+                    laidOut++;
+                }
+                catch (InvalidBookException)
+                {
+                }
             }
             Walk(book, book.Toc);
             if (book.Cover is { } cover && book.Contains(cover.Path)) Survive(() => book.ReadBytes(cover.Path, 1 << 20));
@@ -208,6 +239,22 @@ public sealed class EpubFuzzTests
         finally
         {
             Assert.True(clock.Elapsed < s_inputTimeout, $"Seed {seed} ({description}) took {clock.Elapsed.TotalSeconds:F1} s.");
+        }
+    }
+
+    /// <summary>Lays a chapter out in pages, and asks it where its ids and links are.</summary>
+    private static void LayOut(Chapter chapter)
+    {
+        var layout = new FlowDocumentLayout(chapter.Document, BookFonts.Library, new FlowSettings(), 300, 400);
+        layout.Prepare();
+        Assert.NotEmpty(layout.Pages);
+        var length = chapter.Document.Text.Length;
+        foreach (var (_, offset) in chapter.Anchors) Assert.InRange(offset, 0, length);
+        foreach (var link in chapter.Links)
+        {
+            Assert.True(link.Start >= 0 && link.Start < link.End && link.End <= length, $"A link from {link.Start} to {link.End} in {length} characters.");
+            Assert.True((link.Path is null) != (link.Url is null), "A link goes into the book or out of it.");
+            _ = layout.PageOf(link.Start);
         }
     }
 
