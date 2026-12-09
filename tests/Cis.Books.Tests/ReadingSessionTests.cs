@@ -134,6 +134,37 @@ public sealed class ReadingSessionTests : IDisposable
     }
 
     [Fact]
+    public void Set_otherwise_the_part_shown_is_laid_out_again_at_the_same_place_and_its_neighbors_made_again()
+    {
+        var (library, book) = LibraryWithBook();
+        var session = Open(library, book);
+        Wait(session.MakingNeighbors);
+        var before = session.Shown.Peek()!;
+        var middle = before.Chapter.Document.Text.Length / 2;
+        Do(() => session.Offset.Value = middle);
+
+        var larger = new FlowSettings { Size = 30 };
+        Do(() => session.Restyle(larger));
+        // Until it is laid out again, the part stays shown as it was.
+        Assert.Same(before, session.Shown.Peek());
+        Wait(session.Moving);
+        var after = session.Shown.Peek()!;
+        Assert.NotSame(before.Layout, after.Layout);
+        Assert.Same(larger, after.Layout.Settings);
+        Assert.Equal(new ReadingPosition(before.Part, middle), session.Position);
+        // The parts either side are set the new way too.
+        Wait(session.MakingNeighbors);
+        Turn(session, 1);
+        Assert.Same(larger, session.Shown.Peek()!.Layout.Settings);
+
+        // Set the same way again, nothing is laid out.
+        var shown = session.Shown.Peek();
+        Do(() => session.Restyle(larger));
+        Assert.Same(shown, session.Shown.Peek());
+        Close(session);
+    }
+
+    [Fact]
     public void The_parts_either_side_are_made_ready_so_turning_into_them_is_immediate_and_a_held_turn_moves_once()
     {
         var (library, book) = LibraryWithBook();

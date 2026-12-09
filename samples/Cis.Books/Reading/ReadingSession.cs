@@ -55,7 +55,7 @@ public sealed class ReadingSession : IAsyncDisposable
     private readonly BookLibrary _library;
     private readonly Dispatcher _dispatcher;
     private readonly FontLibrary _fonts;
-    private readonly FlowSettings _settings;
+    private FlowSettings _settings;
     private readonly Dictionary<string, int> _partAt = new(StringComparer.Ordinal);
     // How much of the book comes before each part, and how much each part is, as fractions of it.
     private readonly double[] _before;
@@ -213,6 +213,20 @@ public sealed class ReadingSession : IAsyncDisposable
             }
         }
         return title;
+    }
+
+    /// <summary>
+    /// Sets the book by <paramref name="settings"/> from now on: the part shown is laid out again and shown at the
+    /// same place in its text (where the reader is when it is ready), and the parts either side are made again. Until
+    /// then the part as it was stays shown.
+    /// </summary>
+    public void Restyle(FlowSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings == _settings || _closed is not null) return;
+        _settings = settings;
+        _ready.Clear();
+        if (Shown.Peek() is { } shown) Moving = Observe(Move(shown.Part, 1, _ => Offset.Peek()));
     }
 
     /// <summary>
@@ -404,6 +418,7 @@ public sealed class ReadingSession : IAsyncDisposable
         var generation = _generation;
         if (_making.TryGetValue(part, out var making) && making.Generation == generation) return making.Task;
         var path = Spine[part].Item.Path;
+        var settings = _settings;
         var task = OffThread.Complete(_dispatcher, _worker.Run(open =>
         {
             if (generation != Volatile.Read(ref _generation)) return Outcome.Superseded;
@@ -412,7 +427,7 @@ public sealed class ReadingSession : IAsyncDisposable
                 var chapter = open.Converter.Convert(path);
                 // A part with nothing to show (a script, an empty page) is passed over like one that can't be read.
                 if (chapter.Document.Blocks.IsEmpty) return Outcome.Nothing;
-                var layout = new FlowDocumentLayout(chapter.Document, _fonts, _settings, NominalWidth, NominalPageHeight);
+                var layout = new FlowDocumentLayout(chapter.Document, _fonts, settings, NominalWidth, NominalPageHeight);
                 layout.Prepare();
                 return new Outcome(new ShownPart(part, chapter, layout), Skipped: false);
             }

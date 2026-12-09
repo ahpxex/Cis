@@ -1,6 +1,7 @@
 using Cis.Books.Epub;
 using Cis.Books.Reading;
 using Cis.Graphics;
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -25,52 +26,138 @@ public static class ReaderView
     public static void Create(AppState state, ReadingSession session)
     {
         var window = UseWindow();
+        var windowTheme = UseTheme();
+        var preferences = state.Preferences;
+        var page = Bind(() => Palette.Page(windowTheme.Value, preferences.Look.Value));
         var contentsOpen = new Signal<bool>(false);
+        var settingsOpen = new Signal<bool>(false);
+        // The book is set as the reader chose, and set again when they choose otherwise (after the change, not inside it).
+        _ = new Effect(() =>
+        {
+            var settings = preferences.Settings();
+            window.Dispatcher.Post(() => session.Restyle(settings));
+        });
         // The keyboard stays with the page: a press on the chrome around it, or on one of its buttons, leaves focus be,
         // as the Mac's toolbars do. Tab still reaches the buttons.
-        Grid(rows: [Auto, Auto, Fill()], theme: Themed(Palette.PaperTheme), background: Themed(Palette.Paper), focusOnPress: false, content: () =>
-        {
-            // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70 points
-            // on macOS, which the platform doesn't report) by as much at each side.
-            Label(session.Book.Title, row: 0, fontSize: 13, fontWeight: 600, foreground: Themed(Palette.Chrome),
-                horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
-                height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
-            Toolbar(state, session, contentsOpen);
-            FlowDocumentReader? reader = null;
-            // The contents down the side, the whole height; the page, and below it the footer, centered under it.
-            Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
+        Grid(rows: [Auto, Auto, Fill()], theme: Bind(() => Palette.PaperTheme(windowTheme.Value, page.Value)), background: Bind(() => page.Value.Ground),
+            focusOnPress: false, content: () =>
             {
-                Show(() => contentsOpen.Value, () => Contents(session, contentsOpen));
-                reader = Page(state, session);
-                Footer(session, reader);
+                // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70 points
+                // on macOS, which the platform doesn't report) by as much at each side.
+                Label(session.Book.Title, row: 0, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
+                    horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
+                    height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
+                Toolbar(state, session, page, contentsOpen, settingsOpen);
+                FlowDocumentReader? reader = null;
+                // The contents down the side, the whole height; the page, and below it the footer, centered under it.
+                Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
+                {
+                    Show(() => contentsOpen.Value, () => Contents(session, page, contentsOpen));
+                    reader = Page(state, session, page);
+                    Footer(session, reader, page);
+                });
+                Show(() => settingsOpen.Value, () => Settings(preferences, windowTheme, page, settingsOpen));
             });
-        });
     }
 
-    private static void Toolbar(AppState state, ReadingSession session, Signal<bool> contentsOpen)
+    private static void Toolbar(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
+        Signal<bool> settingsOpen)
     {
-        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
+        var chrome = Bind(() => page.Value.Chrome);
+        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
-            Button("‹ Library", style: ButtonStyle.Borderless, foreground: Themed(Palette.Chrome), focusOnPress: false, onClick: state.CloseBook);
+            Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onClick: state.CloseBook);
             Button("Contents", column: 1, style: Bind(() => contentsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless),
-                foreground: Themed(Palette.Chrome), enabled: !session.Toc.IsEmpty, focusOnPress: false,
+                foreground: chrome, enabled: !session.Toc.IsEmpty, focusOnPress: false,
                 onClick: () => contentsOpen.Value = !contentsOpen.Peek());
             // Where in the book the reader is: the contents' entry they are in.
             Label(() => session.Shown.Value is { } shown ? session.TitleAt(shown, session.Offset.Value) ?? "" : "", column: 2,
-                fontSize: 13, foreground: Themed(Palette.Chrome), horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
-            ModeButton(state, "Pages", ReadingMode.Paged, column: 3);
-            ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4);
+                fontSize: 13, foreground: chrome, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
+            ModeButton(state, "Pages", ReadingMode.Paged, column: 3, chrome);
+            ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4, chrome);
+            Button("Aa", column: 5, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
+                focusOnPress: false, accessibilityLabel: "Reading Settings", onClick: () => settingsOpen.Value = !settingsOpen.Peek());
         });
     }
 
-    private static void ModeButton(AppState state, string text, ReadingMode mode, int column) =>
+    private static void ModeButton(AppState state, string text, ReadingMode mode, int column, Computed<Color> chrome) =>
         Button(text, column: column, style: Bind(() => state.Mode.Value == mode ? ButtonStyle.Standard : ButtonStyle.Borderless),
-            foreground: Themed(Palette.Chrome), focusOnPress: false, onClick: () => state.Mode.Value = mode);
+            foreground: chrome, focusOnPress: false, onClick: () => state.Mode.Value = mode);
+
+    private const float SettingsWidth = 300;
+
+    /// <summary>
+    /// The reading settings, on a panel under the toolbar: the text's size, the page's look, the face, and justified
+    /// lines; each takes effect at once. A click outside, Escape or the button again puts it away.
+    /// </summary>
+    private static void Settings(ReadingPreferences preferences, IReadOnlySignal<Theme> windowTheme, Computed<Palette.PageColors> page, Signal<bool> open)
+    {
+        // Around the panel: a click there puts it away.
+        Box(rowSpan: 3, background: Colors.Transparent, accessibilityHidden: true, onPointerDown: e =>
+        {
+            open.Value = false;
+            e.Handled = true;
+        });
+        StackPanel(row: 2, width: SettingsWidth, spacing: 14, padding: 16, margin: new Thickness(0, 0, 12, 0), cornerRadius: 12,
+            horizontalAlignment: Alignment.End, verticalAlignment: Alignment.Start, background: Bind(() => page.Value.Panel),
+            borderBrush: Bind(() => page.Value.Border), borderWidth: 1, shadow: new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 8, 24),
+            modal: true, accessibilityLabel: "Reading Settings", onPointerDown: e => e.Handled = true,
+            onKeyDown: e =>
+            {
+                if (e.Key != Key.Escape) return;
+                open.Value = false;
+                e.Handled = true;
+            }, content: () =>
+            {
+                Grid(columns: [Auto, Fill(), Auto], columnSpacing: 10, content: () =>
+                {
+                    Label("A", fontSize: 13, verticalAlignment: Alignment.Center, accessibilityHidden: true);
+                    Slider(preferences.TextSize, minimum: ReadingPreferences.MinTextSize, maximum: ReadingPreferences.MaxTextSize, step: 1,
+                        valueText: v => $"{v:0} points", column: 1, autoFocus: true, accessibilityLabel: "Text size");
+                    Label("A", column: 2, fontSize: 22, verticalAlignment: Alignment.Center, accessibilityHidden: true);
+                });
+                Grid(columns: [Fill(), Fill(), Fill()], columnSpacing: 10, content: () =>
+                {
+                    LookButton(preferences, windowTheme, PageLook.Paper, "Paper", 0);
+                    LookButton(preferences, windowTheme, PageLook.Sepia, "Sepia", 1);
+                    LookButton(preferences, windowTheme, PageLook.Night, "Night", 2);
+                });
+                Grid(columns: [Fill(), Fill()], columnSpacing: 6, content: () =>
+                {
+                    FaceButton(preferences, BookFace.Serif, "Serif", 0);
+                    FaceButton(preferences, BookFace.Sans, "Sans Serif", 1);
+                });
+                CheckBox(preferences.Justify, text: "Justify Lines");
+            });
+    }
+
+    /// <summary>A page's look to pick: a swatch of its paper with "Aa" in its ink, ringed when it is the one.</summary>
+    private static void LookButton(ReadingPreferences preferences, IReadOnlySignal<Theme> windowTheme, PageLook look, string name, int column)
+    {
+        var theme = UseTheme();
+        var colors = Bind(() => Palette.Page(windowTheme.Value, look));
+        var chosen = Bind(() => preferences.Look.Value == look);
+        Button(style: ButtonStyle.Plain, column: column, accessibilityLabel: name, onClick: () => preferences.Look.Value = look,
+            content: () => StackPanel(spacing: 4, content: () =>
+            {
+                Box(height: 40, cornerRadius: 8, background: Bind(() => colors.Value.Ground), borderWidth: Bind(() => chosen.Value ? 2f : 1f),
+                    borderBrush: Bind(() => chosen.Value ? Palette.Accent : colors.Value.Border),
+                    content: () => Label("Aa", fontSize: 15, fontWeight: 600, foreground: Bind(() => colors.Value.Ink),
+                        horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
+                Label(name, fontSize: 11, horizontalAlignment: Alignment.Center,
+                    foreground: Bind(() => chosen.Value ? Palette.Accent : theme.Value.SecondaryForeground));
+            }));
+    }
+
+    private static void FaceButton(ReadingPreferences preferences, BookFace face, string name, int column) =>
+        Button(name, column: column, horizontalAlignment: Alignment.Stretch,
+            style: Bind(() => preferences.Face.Value == face ? ButtonStyle.Standard : ButtonStyle.Borderless),
+            onClick: () => preferences.Face.Value = face);
 
     /// <summary>The contents, every level of it, to go to with a click.</summary>
-    private static void Contents(ReadingSession session, Signal<bool> contentsOpen)
+    private static void Contents(ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
     {
-        ScrollView(width: ContentsWidth, rowSpan: 2, background: Themed(Palette.Panel), accessibilityLabel: "Contents", content: () =>
+        ScrollView(width: ContentsWidth, rowSpan: 2, background: Bind(() => page.Value.Panel), accessibilityLabel: "Contents", content: () =>
             StackPanel(spacing: 0, padding: new Thickness(8, 8, 8, 16), content: () =>
                 For(Flatten(session.Toc, 0), entry =>
                     Button(onClick: () =>
@@ -82,7 +169,7 @@ public static class ReaderView
                         margin: new Thickness(entry.Depth * 14, 0, 0, 0), fontWeight: entry.Depth == 0 ? 500 : 400)))));
     }
 
-    private static FlowDocumentReader Page(AppState state, ReadingSession session)
+    private static FlowDocumentReader Page(AppState state, ReadingSession session, Computed<Palette.PageColors> page)
     {
         var window = UseWindow();
         var reader = FlowDocumentReader(
@@ -98,22 +185,22 @@ public static class ReaderView
             position: session.Offset,
             pageMargins: PageMargins,
             maxColumnWidth: MaxColumnWidth,
-            palette: Themed(theme => (IReadOnlyList<Brush>)[Palette.Ink(theme), Palette.Link(theme)]),
+            palette: Bind(() => (IReadOnlyList<Brush>)[page.Value.Ink, page.Value.Link]),
             onTurnPast: session.TurnPast,
             onTextClicked: offset => session.FollowLinkAt(offset),
             column: 1,
-            foreground: Themed(Palette.Ink),
+            foreground: Bind(() => page.Value.Ink),
             autoFocus: true,
             accessibilityLabel: session.Book.Title);
         // While the first part is made ready, or if none can be: a word where the page will be.
         Show(() => session.Shown.Value is null, () =>
-            Label(() => session.Problem.Value ?? "Opening…", column: 1, wrapping: TextWrapping.Wrap, foreground: Themed(Palette.Chrome),
+            Label(() => session.Problem.Value ?? "Opening…", column: 1, wrapping: TextWrapping.Wrap, foreground: Bind(() => page.Value.Chrome),
                 horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
         return reader;
     }
 
     /// <summary>How far through the chapter the reader is, below the page.</summary>
-    private static void Footer(ReadingSession session, FlowDocumentReader reader)
+    private static void Footer(ReadingSession session, FlowDocumentReader reader, Computed<Palette.PageColors> page)
     {
         Label(() =>
         {
@@ -127,7 +214,7 @@ public static class ReaderView
                 1 => $"Page {page + 1} of {count} · 1 page left in this chapter",
                 _ => $"Page {page + 1} of {count} · {left} pages left in this chapter",
             };
-        }, row: 1, column: 1, fontSize: 12, foreground: Themed(Palette.Chrome), horizontalAlignment: Alignment.Center,
+        }, row: 1, column: 1, fontSize: 12, foreground: Bind(() => page.Value.Chrome), horizontalAlignment: Alignment.Center,
             margin: new Thickness(0, 2, 0, 12));
     }
 

@@ -38,7 +38,7 @@ public enum BookOrder
 /// The app's state, apart from its controls: the library once it is open, the book being read, and what went wrong
 /// if something did. Starts opening the library when made; on the UI thread.
 /// </summary>
-public sealed class AppState
+public sealed class AppState : IDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly FontLibrary _fonts;
@@ -155,14 +155,15 @@ public sealed class AppState
         return Closed is null ? Downloads.Peek()?.Get(book) : null;
     }
 
-    /// <summary>How books are set: in the system's book faces where it has them, at a size for reading.</summary>
-    public static FlowSettings Settings { get; } = new()
-    {
-        BodyFamilies = ["New York", "Iowan Old Style", "Georgia", "Times New Roman"],
-        MonospaceFamilies = ["SF Mono", "Menlo", "Courier New"],
-        Size = 19,
-        LineHeight = 1.45f,
-    };
+    /// <summary>How the reader likes books set; saved in the library a moment after they change (<see cref="PreferenceSaveDelay"/>).</summary>
+    public ReadingPreferences Preferences { get; } = new();
+
+    /// <summary>How long after the reader's last change their choices are saved: a slider dragged is saved once, where it ends.</summary>
+    public static readonly TimeSpan PreferenceSaveDelay = TimeSpan.FromSeconds(0.5);
+
+    // Watches the choices once the library is open, saving them when they change.
+    private Effect? _savePreferences;
+    private IDisposable? _preferenceSave;
 
     /// <summary>The library, once it is open; null until then, or if it couldn't be.</summary>
     public Signal<BookLibrary?> Library { get; } = new(null);
@@ -250,6 +251,8 @@ public sealed class AppState
             Problem.Value = $"The library in “{folder}” couldn't be opened: {ex.Message}";
             return;
         }
+        Preferences.Load(library.Preferences);
+        WatchPreferences(library);
         Covers = new Covers(library, dispatcher);
         try
         {
@@ -263,6 +266,36 @@ public sealed class AppState
         Book? added = null;
         foreach (var path in imports) added = await Import(path);
         if (imports.Count == 1 && added is not null) await Read(added);
+    }
+
+    /// <summary>Saves the reader's choices a moment after they change, those that changed.</summary>
+    private void WatchPreferences(BookLibrary library)
+    {
+        var saved = Preferences.Saved();
+        _savePreferences = new Effect(() =>
+        {
+            var now = Preferences.Saved();
+            _preferenceSave?.Dispose();
+            _preferenceSave = _dispatcher.PostDelayed(PreferenceSaveDelay, () =>
+            {
+                _preferenceSave = null;
+                if (Closed is not null) return;
+                foreach (var (name, value) in now.Except(saved)) _ = OffThread.Observe(_dispatcher, Save(name, value));
+                saved = now;
+            });
+        });
+
+        async Task Save(string name, string value)
+        {
+            try
+            {
+                await library.SavePreference(name, value);
+            }
+            catch (Data.SqliteException ex)
+            {
+                Problem.Value = $"Your reading settings couldn't be saved: {ex.Message}";
+            }
+        }
     }
 
     /// <summary>Adds the book at <paramref name="path"/>, telling the user if it can't be; gives the book, or null if it couldn't be added.</summary>
@@ -375,7 +408,7 @@ public sealed class AppState
         ReadingSession session;
         try
         {
-            session = await ReadingSession.Open(library, book, _fonts, Settings, _dispatcher);
+            session = await ReadingSession.Open(library, book, _fonts, Preferences.Settings(), _dispatcher);
         }
         catch (Exception ex) when (ex is InvalidBookException or IOException or UnauthorizedAccessException)
         {
@@ -412,6 +445,8 @@ public sealed class AppState
     {
         if (Closed is not null) return;
         CloseBook();
+        _savePreferences?.Dispose();
+        _preferenceSave?.Dispose();
         Covers?.Close();
         RemoteCovers.Close();
         foreach (var catalog in Catalogs) catalog.Dispose();
@@ -421,6 +456,9 @@ public sealed class AppState
         var library = Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask;
         Closed = OffThread.Complete(_dispatcher, Task.WhenAll([.. _closingBooks, library]));
     }
+
+    /// <summary>Closes the state, as <see cref="Close"/> does.</summary>
+    public void Dispose() => Close();
 
     /// <summary>
     /// Finishes the library's work and closes it and the book, needing no UI thread: for after the app's loop has

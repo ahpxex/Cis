@@ -75,6 +75,13 @@ public static class LibrarySchema
         );
         CREATE INDEX highlights_book ON highlights (book_id, start_part, start_offset);
         """,
+        // The reader's choices (the text's size, the page's look), each a name and its value as text.
+        """
+        CREATE TABLE preferences (
+            name TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        ) WITHOUT ROWID;
+        """,
     ];
 
     /// <summary>How many steps this build knows: the version a database has once brought up to date.</summary>

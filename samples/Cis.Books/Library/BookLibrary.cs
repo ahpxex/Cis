@@ -44,9 +44,11 @@ public sealed class BookLibrary : IAsyncDisposable
     private readonly HashSet<Task> _pending = new();
     private Task? _closing;
 
-    private BookLibrary(string folder, ExclusiveWorker<SqliteConnection> db, Dispatcher dispatcher, TimeProvider time, ImmutableArray<Book> books)
+    private BookLibrary(string folder, ExclusiveWorker<SqliteConnection> db, Dispatcher dispatcher, TimeProvider time, ImmutableArray<Book> books,
+        ImmutableDictionary<string, string> preferences)
     {
         Folder = folder;
+        Preferences = preferences;
         _db = db;
         _dispatcher = dispatcher;
         _time = time;
@@ -69,12 +71,13 @@ public sealed class BookLibrary : IAsyncDisposable
             var worker = new ExclusiveWorker<SqliteConnection>(SqliteConnection.Open(Path.Combine(folder, "Library.sqlite")));
             try
             {
-                var rows = await worker.Run(connection =>
+                var (rows, preferences) = await worker.Run(connection =>
                 {
                     LibrarySchema.Migrate(connection);
-                    return ReadBooks(connection);
+                    var preferences = connection.Query("SELECT name, value FROM preferences", row => KeyValuePair.Create(row.GetString(0), row.GetString(1)));
+                    return (ReadBooks(connection), preferences.ToImmutableDictionary(StringComparer.Ordinal));
                 }).ConfigureAwait(false);
-                return (Worker: worker, Rows: rows);
+                return (Worker: worker, Rows: rows, Preferences: preferences);
             }
             catch
             {
@@ -82,7 +85,20 @@ public sealed class BookLibrary : IAsyncDisposable
                 throw;
             }
         }), opened => new BookLibrary(folder, opened.Worker, dispatcher, time ?? dispatcher.Time,
-            [.. opened.Rows.Select(row => new Book(row.Id, row.Record))]));
+            [.. opened.Rows.Select(row => new Book(row.Id, row.Record))], opened.Preferences));
+    }
+
+    /// <summary>The reader's choices as they were saved when the library opened, by name (see <see cref="SavePreference"/>).</summary>
+    public ImmutableDictionary<string, string> Preferences { get; }
+
+    /// <summary>Saves the reader's choice <paramref name="name"/> as <paramref name="value"/>, for when the library next opens.</summary>
+    public Task SavePreference(string name, string value)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(value);
+        ThrowIfClosing();
+        return OffThread.Complete(_dispatcher, _db.Run(connection =>
+            connection.Execute("INSERT INTO preferences (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", name, value)));
     }
 
     /// <summary>The folder the library keeps its database and book files in.</summary>

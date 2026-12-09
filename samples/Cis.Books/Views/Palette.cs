@@ -13,41 +13,58 @@ public static class Palette
 
     public static Color Secondary(Theme theme) => theme.SecondaryForeground;
 
-    /// <summary>The page a book is read on: a warm white, or by night a warm near-black that doesn't glare.</summary>
-    public static Color Paper(Theme theme) => IsDark(theme) ? Color.FromRgb(28, 27, 26) : Color.FromRgb(253, 252, 249);
+    /// <summary>The colors of the page a book is read on, and of what is around it.</summary>
+    /// <param name="Ground">The page.</param>
+    /// <param name="Ink">A book's text.</param>
+    /// <param name="Chrome">The text of the reader's own controls and notes around the page: quieter than the book's.</param>
+    /// <param name="Link">A link in a book's text.</param>
+    /// <param name="Panel">The panels beside the page (the contents) and over it (the reading settings).</param>
+    public readonly record struct PageColors(Color Ground, Color Ink, Color Chrome, Color Link, Color Panel,
+        Color Fill, Color FillHover, Color FillPressed, Color Border, bool Dark);
 
-    /// <summary>A book's text: soft black on the paper, or a warm grey on the dark one.</summary>
-    public static Color Ink(Theme theme) => IsDark(theme) ? Color.FromRgb(222, 218, 210) : Color.FromRgb(33, 31, 28);
+    // White paper: a warm white and soft black.
+    private static readonly PageColors s_paper = new(Color.FromRgb(253, 252, 249), Color.FromRgb(33, 31, 28), Color.FromRgb(132, 127, 119),
+        Color.FromRgb(36, 99, 181), Color.FromRgb(244, 242, 237), Color.FromRgb(241, 238, 231), Color.FromRgb(234, 230, 221),
+        Color.FromRgb(226, 221, 210), Color.FromRgb(221, 216, 205), Dark: false);
 
-    /// <summary>The text of the reader's own controls and notes around the page: quieter than the book's.</summary>
-    public static Color Chrome(Theme theme) => IsDark(theme) ? Color.FromRgb(146, 141, 133) : Color.FromRgb(132, 127, 119);
+    // Dark paper: a warm near-black that doesn't glare, and a warm grey.
+    private static readonly PageColors s_darkPaper = new(Color.FromRgb(28, 27, 26), Color.FromRgb(222, 218, 210), Color.FromRgb(146, 141, 133),
+        Color.FromRgb(124, 170, 230), Color.FromRgb(36, 35, 33), Color.FromRgb(42, 40, 38), Color.FromRgb(51, 48, 45),
+        Color.FromRgb(59, 56, 52), Color.FromRgb(62, 58, 53), Dark: true);
 
-    /// <summary>A link in a book's text.</summary>
-    public static Color Link(Theme theme) => IsDark(theme) ? Color.FromRgb(124, 170, 230) : Color.FromRgb(36, 99, 181);
+    // Sepia: cream paper and brown ink.
+    private static readonly PageColors s_sepia = new(Color.FromRgb(248, 240, 223), Color.FromRgb(72, 54, 36), Color.FromRgb(148, 124, 96),
+        Color.FromRgb(146, 82, 30), Color.FromRgb(240, 230, 210), Color.FromRgb(240, 230, 208), Color.FromRgb(233, 221, 196),
+        Color.FromRgb(225, 211, 183), Color.FromRgb(222, 207, 178), Dark: false);
 
-    /// <summary>The panel of the contents beside the page.</summary>
-    public static Color Panel(Theme theme) => IsDark(theme) ? Color.FromRgb(36, 35, 33) : Color.FromRgb(244, 242, 237);
+    // Night: grey text on black.
+    private static readonly PageColors s_night = new(Color.FromRgb(12, 12, 12), Color.FromRgb(176, 176, 176), Color.FromRgb(112, 112, 112),
+        Color.FromRgb(118, 150, 200), Color.FromRgb(26, 26, 26), Color.FromRgb(32, 32, 32), Color.FromRgb(40, 40, 40),
+        Color.FromRgb(48, 48, 48), Color.FromRgb(50, 50, 50), Dark: true);
+
+    /// <summary>The page's colors in <paramref name="look"/>, in a window of <paramref name="theme"/> (paper follows its light or dark).</summary>
+    public static PageColors Page(Theme theme, PageLook look) => look switch
+    {
+        PageLook.Sepia => s_sepia,
+        PageLook.Night => s_night,
+        _ => IsDark(theme) ? s_darkPaper : s_paper,
+    };
 
     /// <summary>
-    /// The theme of the reading area: the system's light or dark one, on paper. What the reader draws from a theme
-    /// (an image not yet decoded, a rule, a button's fill) is then in the paper's tones, not the
-    /// window's whites and greys.
+    /// The theme of the reading area, on its page: what the reader draws from a theme (an image not yet decoded, a
+    /// rule, a button's fill) is then in the page's tones, not the window's whites and greys.
     /// </summary>
-    public static Theme PaperTheme(Theme theme)
+    public static Theme PaperTheme(Theme theme, PageColors page) => theme with
     {
-        var dark = IsDark(theme);
-        return theme with
-        {
-            Background = Paper(theme),
-            Surface = Paper(theme),
-            Foreground = Ink(theme),
-            SecondaryForeground = Chrome(theme),
-            ControlFill = dark ? Color.FromRgb(42, 40, 38) : Color.FromRgb(241, 238, 231),
-            ControlFillHover = dark ? Color.FromRgb(51, 48, 45) : Color.FromRgb(234, 230, 221),
-            ControlFillPressed = dark ? Color.FromRgb(59, 56, 52) : Color.FromRgb(226, 221, 210),
-            Border = dark ? Color.FromRgb(62, 58, 53) : Color.FromRgb(221, 216, 205),
-        };
-    }
+        Background = page.Ground,
+        Surface = page.Ground,
+        Foreground = page.Ink,
+        SecondaryForeground = page.Chrome,
+        ControlFill = page.Fill,
+        ControlFillHover = page.FillHover,
+        ControlFillPressed = page.FillPressed,
+        Border = page.Border,
+    };
 
     /// <summary>The sidebar's ground: a little off the shelf's, as the Mac's sidebars are.</summary>
     public static Color Sidebar(Theme theme) => IsDark(theme) ? Color.FromRgb(38, 37, 36) : Color.FromRgb(240, 238, 234);
