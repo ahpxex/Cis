@@ -99,13 +99,14 @@ public partial class Window
 
     /// <summary>
     /// Whether <paramref name="element"/> is a node changed (shown or hidden, its role, hidden from accessibility): what
-    /// stood for its subtree ends, and its parent's children change.
+    /// stood for its subtree ends, and its parent's children change: the top level's for the active modal, which is read
+    /// as the window's own child.
     /// </summary>
     internal void OnAccessibilityExposureChanged(Element element)
     {
         if (!_accessibilityActive) return;
         RetireAccessibility(element);
-        OnAccessibilityStructureChanged(element.Parent);
+        OnAccessibilityStructureChanged(_modals.Count > 0 && element == ActiveModal ? null : element.Parent);
     }
 
     /// <summary>

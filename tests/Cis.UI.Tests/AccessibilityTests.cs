@@ -412,4 +412,38 @@ public class AccessibilityTests
         Assert.False(buttonNode.IsAlive);
         Assert.Equal("Text 'Other'", Describe(Children(tree)));
     }
+
+    /// <summary>
+    /// The active modal is read as the window's own child: when it reads as another kind of node (a progress bar that
+    /// stops knowing how far along it is, a role set on it), the new node takes the old one's place at the top level.
+    /// </summary>
+    [Fact]
+    public void A_modal_that_reads_as_another_kind_of_node_is_replaced_at_the_top_level()
+    {
+        var bar = new ProgressBar { Value = 0.5, AccessibilityLabel = "Copying", IsModal = true };
+        var box = new TestBox(20, 20) { AccessibilityRole = AccessibilityRole.Group, AccessibilityLabel = "Panel" };
+        var ui = new UIHarness(new StackPanel { new Label("Behind"), bar, box });
+        using var _ = ui;
+        ui.Frames();
+        var tree = ui.View.Accessibility!;
+        var before = Assert.Single(Children(tree));
+        Assert.Equal(AccessibilityRole.ProgressIndicator, before.Role);
+
+        // The harness checks the top level was told.
+        bar.IsIndeterminate = true;
+        ui.Platform.RenderFrames();
+        ui.View.CheckAccessibility();
+        Assert.False(before.IsAlive);
+        Assert.Equal("BusyIndicator 'Copying'", Describe(Children(tree)));
+        bar.IsIndeterminate = false;
+        ui.Frames();
+
+        bar.IsModal = false;
+        box.IsModal = true;
+        ui.Frames();
+        Assert.Equal("Group 'Panel'", Describe(Children(tree)));
+        box.AccessibilityRole = AccessibilityRole.Image;
+        ui.Frames();
+        Assert.Equal("Image 'Panel'", Describe(Children(tree)));
+    }
 }
