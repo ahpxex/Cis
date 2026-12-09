@@ -182,6 +182,39 @@ public class TextBoxTests
         }
     }
 
+    /// <summary>
+    /// Typing pinyin, Enter and Escape belong to the input method while it composes: Enter commits the reading as text
+    /// and Escape drops it, without submitting or canceling the box (or reaching a handler above it).
+    /// </summary>
+    [Fact]
+    public void Enter_and_Escape_while_composing_go_to_the_input_method_not_the_box()
+    {
+        var (ui, box) = Open(new TextBox(""));
+        using var opened = ui;
+        var submitted = 0;
+        var canceled = 0;
+        var keys = 0;
+        box.Submitted += () => submitted++;
+        box.Canceled += () => canceled++;
+        box.Parent!.KeyDown += _ => keys++;
+
+        ui.View.SendComposition("nihao", TextRange.Caret(5));
+        Assert.True(ui.Press(Key.Enter));
+        Assert.Equal("nihao", box.Text);
+        Assert.Null(ui.View.TextInput!.Composition);
+        Assert.Equal((0, 0, 0), (submitted, canceled, keys));
+
+        ui.View.SendComposition("zai", TextRange.Caret(3));
+        Assert.True(ui.Press(Key.Escape));
+        Assert.Equal("nihao", box.Text);
+        Assert.Equal((0, 0, 0), (submitted, canceled, keys));
+
+        // With nothing composing, they are the box's again.
+        Assert.True(ui.Press(Key.Enter));
+        Assert.True(ui.Press(Key.Escape));
+        Assert.Equal((1, 1), (submitted, canceled));
+    }
+
     [Fact]
     public void Copy_cut_and_paste_go_through_the_clipboard_except_where_the_box_forbids_them()
     {

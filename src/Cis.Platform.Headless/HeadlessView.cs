@@ -238,13 +238,23 @@ public sealed class HeadlessView : IPlatformView
     /// Delivers a key event, as if the user pressed or released a key while the view has focus. Keys don't type text
     /// here (there is no keyboard layout): text arrives with <see cref="SendText"/> and <see cref="SendComposition"/>,
     /// as from an input method. While text input is active, a key the handler leaves goes to the client as the editing
-    /// command it is bound to (<see cref="HeadlessOptions.KeyBindings"/>), as on a real backend.
+    /// command it is bound to (<see cref="HeadlessOptions.KeyBindings"/>), as on a real backend. While the client
+    /// has a composition, the input method takes the key instead: Enter commits it, Escape removes it.
     /// </summary>
-    /// <returns>Whether the handler used the key, or else the client its command.</returns>
+    /// <returns>Whether the input method, the handler, or else the client with its command used the key.</returns>
     public bool SendKey(in KeyEvent e)
     {
         ThrowIfClosed();
         if (!IsFocused) throw new InvalidOperationException("Key events go to the focused view; call SetFocus(true) first.");
+        if (TextInput is { Composition: { } composition } composing)
+        {
+            // An input method that is composing text takes every key first, as on a real backend: Enter commits what
+            // it composed, Escape drops it, and the rest (choosing candidates, editing the reading) stay with it. None
+            // reaches the view.
+            if (e.Kind == KeyEventKind.Down && e.Key == Key.Enter) SendText(composing.GetText(composition));
+            else if (e.Kind == KeyEventKind.Down && e.Key == Key.Escape) SendComposition("", default);
+            return true;
+        }
         if (_handler.OnKey(e)) return true;
         if (TextInput is not { } client || TextKeyBindings.Lookup(e, _platform.Options.KeyBindings) is not { } command) return false;
         return client.OnCommand(command);

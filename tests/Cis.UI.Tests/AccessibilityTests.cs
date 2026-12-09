@@ -302,10 +302,11 @@ public class AccessibilityTests
         Assert.Equal(TextRange.Caret(6), text.Selection);
         box.IsReadOnly = false;
 
-        // Deleting forward at the end of the text, where the composition ends, deletes nothing.
+        // Deleting forward at the end of the text, where the composition ends, deletes nothing. (A composing input
+        // method keeps the Delete key itself; the command comes from one that hands it on.)
         box.Selection = TextRange.Caret(box.Text.Length);
         Compose();
-        ui.Press(Key.Delete);
+        Assert.True(ui.View.TextInput!.OnCommand(new TextInputCommand(TextCommandKind.DeleteForward)));
         ui.Frames();
         Assert.Equal(TextRange.Caret(8), text.Selection);
 
