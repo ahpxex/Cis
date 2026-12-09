@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/samples/">
     <Project Path="samples/Cis.Gallery/Cis.Gallery.csproj" />
+    <Project Path="samples/Cis.Books/Cis.Books.csproj" />
     <Project Path="samples/Cis.Todo/Cis.Todo.csproj" />
   </Folder>
   <Folder Name="/src/">
@@ -32,6 +33,7 @@
     <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
     <Project Path="tests/Cis.Testing/Cis.Testing.csproj" />
     <Project Path="tests/Cis.Text.Tests/Cis.Text.Tests.csproj" />
+    <Project Path="tests/Cis.Books.Tests/Cis.Books.Tests.csproj" />
     <Project Path="tests/Cis.Todo.Tests/Cis.Todo.Tests.csproj" />
     <Project Path="tests/Cis.UI.Tests/Cis.UI.Tests.csproj" />
   </Folder>

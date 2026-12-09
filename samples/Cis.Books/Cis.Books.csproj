@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- Published as a native executable (dotnet publish -r osx-arm64): no JIT, no reflection, trimmed. -->
+    <PublishAot>true</PublishAot>
+    <!-- LibraryImport generates the marshalling for the system's SQLite as unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cis.Desktop/Cis.Desktop.csproj" />
+  </ItemGroup>
+
+</Project>
