@@ -1,4 +1,5 @@
 using Cis.Books.Epub;
+using Cis.Books.Library;
 using Cis.Books.Reading;
 using Cis.Graphics;
 using Cis.Platform;
@@ -31,6 +32,9 @@ public static class ReaderView
         var page = Bind(() => Palette.Page(windowTheme.Value, preferences.Look.Value));
         var contentsOpen = new Signal<bool>(false);
         var settingsOpen = new Signal<bool>(false);
+        // The page shown, as a stretch of the part's text, once the page is made (after the toolbar that marks it).
+        var shownReader = new Signal<FlowDocumentReader?>(null);
+        var pageShown = Bind(() => shownReader.Value is { } shown ? PageShown(session, shown) : null);
         // The book is set as the reader chose, and set again when they choose otherwise (after the change, not inside it).
         _ = new Effect(() =>
         {
@@ -40,42 +44,73 @@ public static class ReaderView
         // The keyboard stays with the page: a press on the chrome around it, or on one of its buttons, leaves focus be,
         // as the Mac's toolbars do. Tab still reaches the buttons.
         Grid(rows: [Auto, Auto, Fill()], theme: Bind(() => Palette.PaperTheme(windowTheme.Value, page.Value)), background: Bind(() => page.Value.Ground),
-            focusOnPress: false, content: () =>
+            focusOnPress: false,
+            // Command+D (Control+D elsewhere) marks the page shown, as in Apple Books.
+            onKeyDown: e =>
+            {
+                if (!e.IsShortcut(Key.D) || pageShown.Peek() is not { } shown) return;
+                _ = session.ToggleBookmark(shown.Start, shown.End);
+                e.Handled = true;
+            }, content: () =>
             {
                 // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70 points
                 // on macOS, which the platform doesn't report) by as much at each side.
                 Label(session.Book.Title, row: 0, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
                     horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
                     height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
-                Toolbar(state, session, page, contentsOpen, settingsOpen);
+                Toolbar(state, session, page, contentsOpen, settingsOpen, pageShown);
                 FlowDocumentReader? reader = null;
                 // The contents down the side, the whole height; the page, and below it the footer, centered under it.
                 Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
                 {
                     Show(() => contentsOpen.Value, () => Contents(session, page, contentsOpen));
                     reader = Page(state, session, page);
+                    shownReader.Value = reader;
                     Footer(session, reader, page);
                 });
                 Show(() => settingsOpen.Value, () => Settings(preferences, windowTheme, page, settingsOpen));
             });
     }
 
+    /// <summary>The stretch of the part's text on the page or pages shown, from the first's start up to the next's; null while none is.</summary>
+    private static (int Start, int End)? PageShown(ReadingSession session, FlowDocumentReader reader)
+    {
+        if (session.Shown.Value is not { } shown) return null;
+        var first = reader.Page.Value;
+        var next = first + reader.PagesShown.Value;
+        _ = reader.PageCount.Value; // Laid out again (another size, another setting): the pages are others.
+        var pages = shown.Layout.Pages;
+        if (first >= pages.Length) return null;
+        return (pages[first].Start, next < pages.Length ? pages[next].Start : shown.Chapter.Document.Text.Length + 1);
+    }
+
     private static void Toolbar(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
-        Signal<bool> settingsOpen)
+        Signal<bool> settingsOpen, Computed<(int Start, int End)?> pageShown)
     {
         var chrome = Bind(() => page.Value.Chrome);
-        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
+        var marked = Bind(() => pageShown.Value is { } shown && session.BookmarksIn(shown.Start, shown.End).Any());
+        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
             Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onClick: state.CloseBook);
             Button("Contents", column: 1, style: Bind(() => contentsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless),
-                foreground: chrome, enabled: !session.Toc.IsEmpty, focusOnPress: false,
+                foreground: chrome, enabled: Bind(() => !session.Toc.IsEmpty || !session.Bookmarks.Value.IsEmpty), focusOnPress: false,
                 onClick: () => contentsOpen.Value = !contentsOpen.Peek());
             // Where in the book the reader is: the contents' entry they are in.
             Label(() => session.Shown.Value is { } shown ? session.TitleAt(shown, session.Offset.Value) ?? "" : "", column: 2,
                 fontSize: 13, foreground: chrome, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
             ModeButton(state, "Pages", ReadingMode.Paged, column: 3, chrome);
             ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4, chrome);
-            Button("Aa", column: 5, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
+            // Marks the page shown, or unmarks it: the ribbon filled while it is marked.
+            Button(column: 5, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, padding: new Thickness(8, 4),
+                enabled: Bind(() => pageShown.Value is not null),
+                accessibilityLabel: Bind(() => marked.Value ? "Remove Bookmark" : "Add Bookmark"),
+                onClick: () =>
+                {
+                    if (pageShown.Peek() is { } shown) _ = session.ToggleBookmark(shown.Start, shown.End);
+                },
+                content: () => Switch(() => marked.Value, isMarked => Icons.Draw(isMarked ? Icon.Bookmarked : Icon.Bookmark, 15,
+                    color: isMarked ? Palette.Bookmark : null)));
+            Button("Aa", column: 6, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
                 focusOnPress: false, accessibilityLabel: "Reading Settings", onClick: () => settingsOpen.Value = !settingsOpen.Peek());
         });
     }
@@ -159,6 +194,7 @@ public static class ReaderView
     {
         ScrollView(width: ContentsWidth, rowSpan: 2, background: Bind(() => page.Value.Panel), accessibilityLabel: "Contents", content: () =>
             StackPanel(spacing: 0, padding: new Thickness(8, 8, 8, 16), content: () =>
+            {
                 For(Flatten(session.Toc, 0), entry =>
                     Button(onClick: () =>
                     {
@@ -166,7 +202,38 @@ public static class ReaderView
                         contentsOpen.Value = false;
                     }, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, accessibilityLabel: entry.Entry.Title,
                     content: () => Label(entry.Entry.Title, wrapping: TextWrapping.Wrap, horizontalAlignment: Alignment.Start,
-                        margin: new Thickness(entry.Depth * 14, 0, 0, 0), fontWeight: entry.Depth == 0 ? 500 : 400)))));
+                        margin: new Thickness(entry.Depth * 14, 0, 0, 0), fontWeight: entry.Depth == 0 ? 500 : 400)));
+                Show(() => !session.Bookmarks.Value.IsEmpty, () =>
+                {
+                    Label("Bookmarks", fontSize: 11, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
+                        margin: new Thickness(10, session.Toc.IsEmpty ? 4 : 18, 0, 4));
+                    For(() => session.Bookmarks.Value, mark => BookmarkRow(session, mark, page, contentsOpen), key: mark => mark.Id);
+                });
+            }));
+    }
+
+    /// <summary>A bookmark in the contents: where it is and the words there, going there with a click; and a button that takes it away.</summary>
+    private static void BookmarkRow(ReadingSession session, Bookmark mark, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
+    {
+        var where = session.TitleOfPart(mark.Position.Part);
+        Grid(columns: [Fill(), Auto], content: () =>
+        {
+            Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false,
+                accessibilityLabel: where is null ? mark.Excerpt : $"{where}: {mark.Excerpt}",
+                onClick: () =>
+                {
+                    session.GoTo(mark.Position);
+                    contentsOpen.Value = false;
+                },
+                content: () => StackPanel(spacing: 2, horizontalAlignment: Alignment.Stretch, content: () =>
+                {
+                    if (where is not null) Label(where, fontSize: 11, maxLines: 1, foreground: Bind(() => page.Value.Chrome));
+                    Label(mark.Excerpt, fontSize: 12, maxLines: 2, wrapping: TextWrapping.Wrap);
+                }));
+            Button(column: 1, style: ButtonStyle.Borderless, focusOnPress: false, verticalAlignment: Alignment.Center, padding: new Thickness(6, 4),
+                accessibilityLabel: $"Remove Bookmark: {mark.Excerpt}", onClick: () => _ = session.RemoveBookmark(mark),
+                content: () => Label("×", fontSize: 15, foreground: Bind(() => page.Value.Chrome)));
+        });
     }
 
     private static FlowDocumentReader Page(AppState state, ReadingSession session, Computed<Palette.PageColors> page)

@@ -187,6 +187,12 @@ public sealed class ReadingSession : IAsyncDisposable
     /// <summary>Whether a part is being made ready to show.</summary>
     public Signal<bool> Loading { get; } = new(true);
 
+    /// <summary>The reader's bookmarks in the book, in reading order: none until they are read from the library.</summary>
+    public Signal<ImmutableArray<Bookmark>> Bookmarks { get; } = new([]);
+
+    /// <summary>The most of a bookmark's excerpt kept: the start of the text where it was made.</summary>
+    public const int ExcerptLength = 120;
+
     /// <summary>What the user should hear went wrong (nothing of the book can be shown, the place couldn't be saved); null for nothing.</summary>
     public Signal<string?> Problem { get; } = new(null);
 
@@ -221,6 +227,19 @@ public sealed class ReadingSession : IAsyncDisposable
             {
                 (bestPart, bestOffset, title) = (part, at, entry.Title);
             }
+        }
+        return title;
+    }
+
+    /// <summary>The title of the contents' entry <paramref name="part"/> is in: its first own, or else the last one before it.</summary>
+    public string? TitleOfPart(int part)
+    {
+        string? title = null;
+        foreach (var (entry, at) in _entries)
+        {
+            if (at > part) continue;
+            if (at == part) return entry.Title;
+            title = entry.Title;
         }
         return title;
     }
@@ -269,6 +288,100 @@ public sealed class ReadingSession : IAsyncDisposable
     {
         if (Shown.Peek()?.Chapter.LinkAt(offset) is not { Path: { } path } link) return false;
         return GoTo(path, link.Fragment);
+    }
+
+    /// <summary>Goes to <paramref name="position"/>: a bookmark's, or a match's. A part not in the book goes nowhere.</summary>
+    public void GoTo(ReadingPosition position)
+    {
+        if (_closed is not null || position.Part < 0 || position.Part >= Spine.Length) return;
+        if (Shown.Peek() is { } shown && shown.Part == position.Part)
+        {
+            Interlocked.Increment(ref _generation);
+            Offset.Value = Math.Clamp(position.Offset, 0, shown.Chapter.Document.Text.Length);
+            return;
+        }
+        Moving = Observe(Move(position.Part, 1, _ => position.Offset));
+    }
+
+    /// <summary>The bookmarks in the part shown from <paramref name="start"/> up to <paramref name="end"/>: those on the page shown. Reactive.</summary>
+    public IEnumerable<Bookmark> BookmarksIn(int start, int end)
+    {
+        if (Shown.Value is not { } shown) return [];
+        return Bookmarks.Value.Where(mark => mark.Position.Part == shown.Part && mark.Position.Offset >= start && mark.Position.Offset < end);
+    }
+
+    /// <summary>
+    /// Marks the page shown, from <paramref name="start"/> up to <paramref name="end"/> in the part shown, where the
+    /// reader is; or, if it has marks, takes them away. Done once the library has it.
+    /// </summary>
+    public Task ToggleBookmark(int start, int end)
+    {
+        if (_closed is not null || Shown.Peek() is not { } shown) return Task.CompletedTask;
+        var marks = BookmarksIn(start, end).ToList();
+        if (marks.Count > 0)
+        {
+            Bookmarks.Value = Bookmarks.Peek().RemoveRange(marks);
+            return Observe(Task.WhenAll(marks.Select(_library.RemoveBookmark)));
+        }
+        var at = new ReadingPosition(shown.Part, Math.Clamp(Offset.Peek(), start, Math.Max(start, end - 1)));
+        return Observe(AddBookmark(at, Excerpt(shown.Chapter.Document.Text, at.Offset)));
+    }
+
+    /// <summary>Takes <paramref name="mark"/> away.</summary>
+    public Task RemoveBookmark(Bookmark mark)
+    {
+        ArgumentNullException.ThrowIfNull(mark);
+        if (_closed is not null) return Task.CompletedTask;
+        Bookmarks.Value = Bookmarks.Peek().Remove(mark);
+        return Observe(_library.RemoveBookmark(mark));
+    }
+
+    private async Task AddBookmark(ReadingPosition at, string excerpt)
+    {
+        var mark = await _library.AddBookmark(Book, at, excerpt);
+        // In reading order, the earlier of two at one place first.
+        var marks = Bookmarks.Peek();
+        var index = 0;
+        while (index < marks.Length && marks[index].Position <= at) index++;
+        Bookmarks.Value = marks.Insert(index, mark);
+    }
+
+    private async Task LoadBookmarks()
+    {
+        var marks = await _library.Bookmarks(Book);
+        // Any made while they were read are kept.
+        Bookmarks.Value = [.. marks.Concat(Bookmarks.Peek().Where(made => !marks.Any(mark => mark.Id == made.Id))).OrderBy(mark => mark.Position)];
+    }
+
+    /// <summary>
+    /// The words of <paramref name="text"/> from <paramref name="offset"/> on, as a line: its pictures, breaks and runs
+    /// of spaces as one space, cut at a word near <see cref="ExcerptLength"/> characters.
+    /// </summary>
+    public static string Excerpt(string text, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var excerpt = new System.Text.StringBuilder(ExcerptLength + 1);
+        var space = false;
+        var i = Math.Clamp(offset, 0, text.Length);
+        for (; i < text.Length && excerpt.Length < ExcerptLength; i++)
+        {
+            var c = text[i];
+            if (char.IsWhiteSpace(c) || c == (char)0xFFFC || char.IsControl(c))
+            {
+                space = excerpt.Length > 0;
+                continue;
+            }
+            if (space) excerpt.Append(' ');
+            space = false;
+            excerpt.Append(c);
+        }
+        // More follows: cut at the last word's end, unless that loses much of it.
+        if (!text.AsSpan(i).IsWhiteSpace())
+        {
+            if (excerpt.ToString().LastIndexOf(' ') is var cut and > ExcerptLength / 2) excerpt.Length = cut;
+            excerpt.Append('…');
+        }
+        return excerpt.ToString();
     }
 
     private bool GoTo(string path, string? fragment)
@@ -342,6 +455,7 @@ public sealed class ReadingSession : IAsyncDisposable
     private void Start(ReadingPosition? position)
     {
         _ = _library.MarkOpened(Book);
+        _ = Observe(LoadBookmarks());
         if (position is { } at && at.Part >= 0 && at.Part < Spine.Length)
         {
             Opening = Moving = Observe(Move(at.Part, 1, _ => at.Offset));

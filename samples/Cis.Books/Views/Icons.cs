@@ -28,6 +28,12 @@ public enum Icon
 
     /// <summary>A magnifier: searching.</summary>
     Search,
+
+    /// <summary>A ribbon: a page not marked.</summary>
+    Bookmark,
+
+    /// <summary>A filled ribbon: a page marked.</summary>
+    Bookmarked,
 }
 
 /// <summary>
@@ -57,6 +63,10 @@ public static class Icons
         .Build();
 
     private static readonly Path s_handle = new PathBuilder().MoveTo(10.4f, 10.4f).LineTo(14, 14).Build();
+
+    private static readonly Path s_ribbon = new PathBuilder()
+        .MoveTo(4, 2).LineTo(12, 2).LineTo(12, 14.2f).LineTo(8, 11).LineTo(4, 14.2f).Close()
+        .Build();
 
     private static readonly Path s_plus = new PathBuilder().MoveTo(8, 2.5f).LineTo(8, 13.5f).MoveTo(2.5f, 8).LineTo(13.5f, 8).Build();
 
@@ -99,6 +109,13 @@ public static class Icons
             case Icon.Search:
                 context.DrawCircleOutline(new Point(6.8f, 6.8f), 4.8f, stroke.Width, brush);
                 context.StrokePath(s_handle, stroke, brush);
+                break;
+            case Icon.Bookmark:
+                context.StrokePath(s_ribbon, stroke, brush);
+                break;
+            case Icon.Bookmarked:
+                context.FillPath(s_ribbon, brush);
+                context.StrokePath(s_ribbon, stroke, brush);
                 break;
             case Icon.More:
                 context.FillCircle(new Point(3.5f, 8), 1.4f, brush);

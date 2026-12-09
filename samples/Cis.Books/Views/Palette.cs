@@ -14,6 +14,9 @@ public static class Palette
 
     public static Color Secondary(Theme theme) => theme.SecondaryForeground;
 
+    /// <summary>A page's bookmark ribbon: the system's red, as Apple Books marks one.</summary>
+    public static readonly Color Bookmark = Color.FromRgb(255, 59, 48);
+
     private static readonly Theme s_light = Theme.Light with
     {
         Accent = Color.FromRgb(0, 122, 255),
