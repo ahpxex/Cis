@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Cis.Platform;
-using Cis.Threading;
 using Cis.UI;
 
 namespace Cis.Gallery;
@@ -160,7 +159,7 @@ public sealed class SoakTest : GalleryRun
         if (phase % ResizeEvery == 0)
         {
             var size = s_sizes[phase / ResizeEvery % s_sizes.Length];
-            Dispatcher.UIThread.Post(() => window.View?.TryResize(size));
+            window.Dispatcher.Post(() => window.View?.TryResize(size));
         }
         if (phase % ThemeEvery == 0) state.Dark.Value = !state.Dark.Value;
         if (phase % SecondWindowEvery == SecondWindowOpens) OpenSecondWindow();

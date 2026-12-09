@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Cis.Platform;
-using Cis.Threading;
 using Cis.UI;
 
 namespace Cis.Gallery;
@@ -105,7 +104,7 @@ public abstract class GalleryRun
             PrintError($"Metal is required but the window used {stats.Renderer}.");
             ExitCode = 2;
         }
-        Dispatcher.UIThread.Post(window.Close);
+        window.Dispatcher.Post(window.Close);
     }
 
     /// <summary>

@@ -1,5 +1,4 @@
 using Cis.Platform;
-using Cis.Threading;
 using Cis.UI;
 
 namespace Cis.Gallery;
@@ -39,8 +38,8 @@ public sealed class SmokeTest(bool requireMetal) : GalleryRun("smoke", Frames, r
         State.Page.Value = s_pages[Math.Min((frame - 1) / FramesPerPage, s_pages.Length - 1)];
 
         // Resizing renders a frame of the new size right away: done after this frame, not inside it.
-        if (frame == 20) Dispatcher.UIThread.Post(() => window.View?.TryResize(new Size(640, 480)));
-        if (frame == 40) Dispatcher.UIThread.Post(() => window.View?.TryResize(new Size(1000, 680)));
+        if (frame == 20) window.Dispatcher.Post(() => window.View?.TryResize(new Size(640, 480)));
+        if (frame == 40) window.Dispatcher.Post(() => window.View?.TryResize(new Size(1000, 680)));
 
         // Through the list, a few rows a frame, from the top again at its end.
         if (ShownList(window) is not { } list) return;
