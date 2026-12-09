@@ -57,6 +57,9 @@ internal static class Builder
     /// </summary>
     public static void FocusWhenBuilt(Element element) => s_focus = element;
 
+    /// <summary>Whether a block is being built on this thread.</summary>
+    public static bool IsBuilding => s_target is not null;
+
     /// <summary>Adds <paramref name="element"/> at the end of the region being built into.</summary>
     public static T Place<T>(T element)
         where T : Element

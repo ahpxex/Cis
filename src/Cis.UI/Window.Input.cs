@@ -475,6 +475,7 @@ public partial class Window
         {
             _focused = null;
             old.SetState(InteractionStates.Focused | InteractionStates.FocusVisible, false);
+            old.OnFocusReleased();
             if (_viewFocused)
             {
                 old.OnLostFocus();
@@ -489,6 +490,8 @@ public partial class Window
         {
             element.SetState(InteractionStates.Focused, _viewFocused);
             element.SetState(InteractionStates.FocusVisible, _viewFocused && _focusVisible);
+            element.OnFocusAssigned();
+            if (_focusMoves != move) return;
             if (_viewFocused)
             {
                 element.OnGotFocus();
@@ -520,6 +523,12 @@ public partial class Window
     internal void NotifyTextInputChanged(Element element, TextInputChanges changes)
     {
         if (element == _textInputElement && changes != TextInputChanges.None) _view?.NotifyTextInputChanged(changes);
+    }
+
+    /// <summary>Takes focus from <paramref name="element"/>, if it has it, leaving none.</summary>
+    internal void Unfocus(Element element)
+    {
+        if (_focused == element) SetFocus(null, visible: false);
     }
 
     /// <summary>A press focuses the nearest focusable element at or above what it hit, or takes focus away.</summary>

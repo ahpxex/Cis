@@ -55,6 +55,7 @@ internal static class MarkupFunctions
         new("Prop<bool>? enabled = null", "Whether the element and its subtree take input; controls draw themselves dimmed when not."),
         new("bool? focusable = null", "Whether the element takes focus, from Tab or a click."),
         new("bool autoFocus = false", "Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled)."),
+        new("FocusBinding? focused = null", "Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus."),
         new("Action<PointerEventArgs>? onPointerDown = null", "Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there."),
         new("Action<PointerEventArgs>? onPointerMove = null", "Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture."),
         new("Action<PointerEventArgs>? onPointerUp = null", "Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture."),

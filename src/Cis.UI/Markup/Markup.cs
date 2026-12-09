@@ -57,6 +57,7 @@ public static partial class Markup
         Prop<bool>? enabled,
         bool? focusable,
         bool autoFocus,
+        FocusBinding? focused,
         Action<PointerEventArgs>? onPointerDown,
         Action<PointerEventArgs>? onPointerMove,
         Action<PointerEventArgs>? onPointerUp,
@@ -96,6 +97,7 @@ public static partial class Markup
         enabled?.Apply(element, static (e, v) => e.IsEnabled = v);
         if (focusable is { } f) element.Focusable = f;
         if (autoFocus) Builder.FocusWhenBuilt(element);
+        focused?.Attach(element);
         if (onPointerDown is not null) element.PointerDown += onPointerDown;
         if (onPointerMove is not null) element.PointerMove += onPointerMove;
         if (onPointerUp is not null) element.PointerUp += onPointerUp;

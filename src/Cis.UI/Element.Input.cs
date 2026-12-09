@@ -69,6 +69,22 @@ public abstract partial class Element
         set => _isHitTestVisible = value;
     }
 
+    /// <summary>The binding of the element's <c>focused:</c> parameter, told as the element takes and loses its window's focus.</summary>
+    internal FocusBinding? FocusBinding { get; set; }
+
+    /// <summary>
+    /// Called when the element becomes its window's focused element (by a click, Tab or the app), whether or not the
+    /// window has the platform's focus; <see cref="OnGotFocus"/> follows when it has. Not called when the window
+    /// comes back.
+    /// </summary>
+    internal virtual void OnFocusAssigned() => FocusBinding?.OnAssigned();
+
+    /// <summary>
+    /// Called when the element stops being its window's focused element: focus moved, or the element was hidden,
+    /// disabled or left the tree. Not called when the window stops being the one the user works in.
+    /// </summary>
+    internal virtual void OnFocusReleased() => FocusBinding?.OnReleased();
+
     /// <summary>Gives the element keyboard focus, if it is focusable, shown, enabled and in a window.</summary>
     /// <returns>Whether it has focus now.</returns>
     public bool Focus() => Window?.Focus(this) ?? false;

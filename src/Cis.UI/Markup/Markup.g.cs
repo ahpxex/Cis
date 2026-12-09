@@ -37,6 +37,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -77,6 +78,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -119,6 +121,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -165,6 +168,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -207,6 +211,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -249,6 +254,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -297,6 +303,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -341,6 +348,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -383,6 +391,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -429,6 +438,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -471,6 +481,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -513,6 +524,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -559,6 +571,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -601,6 +614,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -643,6 +657,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -686,6 +701,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -726,6 +742,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -768,6 +785,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -812,6 +830,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -853,6 +872,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -895,6 +915,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -944,6 +965,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -989,6 +1011,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -1031,6 +1054,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -1079,6 +1103,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -1124,6 +1149,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -1166,6 +1192,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -1211,6 +1238,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -1253,6 +1281,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -1295,6 +1324,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -1340,6 +1370,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -1382,6 +1413,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -1424,6 +1456,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -1469,6 +1502,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -1511,6 +1545,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -1553,6 +1588,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -1600,6 +1636,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -1643,6 +1680,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -1685,6 +1723,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
@@ -1739,6 +1778,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
     /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
     /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
@@ -1790,6 +1830,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool autoFocus = false,
+        FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
         Action<PointerEventArgs>? onPointerMove = null,
         Action<PointerEventArgs>? onPointerUp = null,
@@ -1832,6 +1873,7 @@ public static partial class Markup
             enabled,
             focusable,
             autoFocus,
+            focused,
             onPointerDown,
             onPointerMove,
             onPointerUp,
