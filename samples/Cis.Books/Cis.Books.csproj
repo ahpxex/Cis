@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <!-- Published as a native executable (dotnet publish -r osx-arm64): no JIT, no reflection, trimmed. -->
     <PublishAot>true</PublishAot>
