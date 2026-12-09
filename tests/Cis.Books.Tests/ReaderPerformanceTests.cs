@@ -261,9 +261,10 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     /// <remarks>
     /// On an M5 Pro the managed heap after each round, once collected, settles at some 12.2 MB and stays there to the
     /// KB, but where it settles comes in steps (of some 170 KB and 27 KB) at rounds that differ from run to run, up to
-    /// 400 KB over twelve rounds: shared buffers kept per processor, filling as the worker's and the search's work lands
-    /// on one processor or another. Held to one processor (<c>DOTNET_PROCESSOR_COUNT=1</c>), the runtime reaches the
-    /// same level within three rounds, every run. The bound allows that much and no more; a closed book that was kept
+    /// 400 KB over twelve rounds. Held to one processor (<c>DOTNET_PROCESSOR_COUNT=1</c>), the runtime reaches the same
+    /// level within three rounds, every run: as fits shared buffers kept per processor, filling as the worker's and the
+    /// search's work lands on one processor or another (what they are wasn't pinned down: a heap dump's own diagnostics
+    /// outweighed the difference). The bound allows that much and no more; a closed book that was kept
     /// would hold its parts' layouts, megabytes.
     /// </remarks>
     [Fact]
