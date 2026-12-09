@@ -1,5 +1,6 @@
 using Cis.Books.Imaging;
 using Cis.Books.Library;
+using Cis.Graphics;
 using Cis.Reactive;
 using Cis.Text;
 using Cis.UI;
@@ -20,6 +21,9 @@ public static class BookCover
 {
     /// <summary>The faces a made cover's title is set in, as the books are.</summary>
     private static readonly FontDescription s_titleFont = new(["New York", "Iowan Old Style", "Georgia", "Times New Roman"], weight: 600);
+
+    /// <summary>What lifts a cover off the shelf: a soft shadow under it, as a book standing on a shelf has.</summary>
+    private static readonly BoxShadow s_lift = new(new Color(0, 0, 0, 0.22f), 0, 3, 8);
 
     public static void Create(AppState state, IReadOnlySignal<Book?> book, float width, float height,
         int? row = null, int? column = null, Alignment? horizontalAlignment = null, Alignment? verticalAlignment = null)
@@ -44,6 +48,8 @@ public static class BookCover
             Image(Bind(() => cover.Value.Bitmap), stretch: Stretch.Fill, width: Bind(() => size.Value.Width), height: Bind(() => size.Value.Height),
                 horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.End, cornerRadius: 3, clipToBounds: true,
                 background: Themed(t => cover.Value.Status == PictureStatus.Loading ? Palette.CoverBlank(t) : Colors.Transparent),
+                // A blank waiting for its cover lies flat; the cover, once there, stands up.
+                shadow: Bind(() => cover.Value.Bitmap is null ? default : s_lift),
                 visible: Bind(() => cover.Value.Status != PictureStatus.Missing));
             Made(book, width, visible: Bind(() => cover.Value.Status == PictureStatus.Missing));
         });
@@ -54,7 +60,7 @@ public static class BookCover
     {
         // Type scales with the cover: a title of some 16 points on a cover 140 wide.
         var unit = width / 140;
-        Grid(rows: [Auto, Auto, Fill(), Auto], rowSpacing: 8 * unit, cornerRadius: 3, clipToBounds: true, visible: visible,
+        Grid(rows: [Auto, Auto, Fill(), Auto], rowSpacing: 8 * unit, cornerRadius: 3, clipToBounds: true, visible: visible, shadow: s_lift,
             padding: new Thickness(12 * unit, 16 * unit, 12 * unit, 14 * unit),
             background: Bind(() => Palette.Cloth(book.Value?.Title ?? "")), foreground: Colors.White, content: () =>
             {
