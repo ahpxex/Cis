@@ -593,6 +593,28 @@ public class MarkupTests
         Assert.Equal(["header", "e", "footer"], Texts(panel));
     }
 
+    /// <summary>
+    /// A lazy sequence reads its items' signals only as it is enumerated: what it reads then updates the list as much
+    /// as what the function itself reads.
+    /// </summary>
+    [Fact]
+    public void For_follows_what_a_lazy_sequence_reads_as_it_is_enumerated()
+    {
+        var done = new[] { new Signal<bool>(false), new Signal<bool>(true), new Signal<bool>(false) };
+        StackPanel? panel = null;
+        using var ui = Open(() => panel = StackPanel(content: () =>
+            For(() => Enumerable.Range(0, done.Length).Where(i => !done[i].Value), i => Label($"{i}"))));
+        ui.Frames();
+        Assert.Equal(["0", "2"], Texts(panel!));
+
+        done[0].Value = true;
+        ui.Frames();
+        Assert.Equal(["2"], Texts(panel!));
+        done[1].Value = false;
+        ui.Frames();
+        Assert.Equal(["1", "2"], Texts(panel!));
+    }
+
     [Fact]
     public void For_refuses_two_items_with_one_key()
     {

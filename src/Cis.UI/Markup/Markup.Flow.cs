@@ -92,9 +92,13 @@ public static partial class Markup
         var built = new Dictionary<object, (Owner Owner, Region Region)>();
         var order = new List<Region>();
         var keys = new HashSet<object>();
+        var current = new List<T>();
         _ = new Effect(() =>
         {
-            var current = items();
+            // Enumerated while tracking: a lazy sequence (a Where over items' signals) reads as it is enumerated, and
+            // what it reads then must update the list too.
+            current.Clear();
+            current.AddRange(items());
             Reactive.Reactive.Untracked(() =>
             {
                 keys.Clear();
@@ -112,6 +116,8 @@ public static partial class Markup
                     }
                     order.Add(entry.Region);
                 }
+                // The items aren't kept past the run: one that goes isn't held on to.
+                current.Clear();
                 // Items that went: what was built for them goes too.
                 List<object>? gone = null;
                 foreach (var (itemKey, entry) in built)
