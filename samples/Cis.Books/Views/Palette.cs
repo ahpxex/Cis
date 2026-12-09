@@ -55,6 +55,9 @@ public static class Palette
     /// <summary>The shelf the covers stand on.</summary>
     public static Color Shelf(Theme theme) => IsDark(theme) ? Color.FromRgb(28, 28, 27) : Color.FromRgb(252, 251, 249);
 
+    /// <summary>A card on the shelf, a book being read: a shade off the shelf.</summary>
+    public static Color Card(Theme theme) => IsDark(theme) ? Color.FromRgb(40, 39, 37) : Color.FromRgb(243, 241, 236);
+
     /// <summary>The sidebar's row of the shelf shown.</summary>
     public static Color SidebarSelection(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.11f) : new Color(0, 0, 0, 0.08f);
 

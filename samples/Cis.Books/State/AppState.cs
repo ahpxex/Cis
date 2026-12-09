@@ -85,6 +85,9 @@ public sealed class AppState
     /// <summary>The order of the books on the library's shelves.</summary>
     public Signal<BookOrder> Order { get; } = new(BookOrder.Recent);
 
+    /// <summary>The book whose details are shown over the shelf; null for none.</summary>
+    public Signal<Book?> Details { get; } = new(null);
+
     /// <summary>The books' covers, once the library is open.</summary>
     public Covers? Covers { get; private set; }
 
@@ -221,6 +224,31 @@ public sealed class AppState
         finally
         {
             File.Delete(copy);
+        }
+    }
+
+    /// <summary>
+    /// Deletes <paramref name="book"/> from the library (its file, its place, its bookmarks) and puts its details away;
+    /// done once it is gone, or the user was told why it couldn't be.
+    /// </summary>
+    public Task Delete(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        return OffThread.Observe(_dispatcher, Remove(book));
+
+        async Task Remove(Book book)
+        {
+            if (Library.Peek() is not { } library || Closed is not null) return;
+            if (Details.Peek() == book) Details.Value = null;
+            Covers?.Forget(book);
+            try
+            {
+                await library.Delete(book);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Problem.Value = $"“{book.Title}” couldn't be deleted: {ex.Message}";
+            }
         }
     }
 

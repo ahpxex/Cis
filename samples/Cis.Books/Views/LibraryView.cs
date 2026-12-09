@@ -34,6 +34,11 @@ public static class LibraryView
                 if (library is null) Message(state, "Opening your library…");
                 else Switch(() => state.Shelf.Value, shelf => ShelfPage(state, library, shelf));
             });
+            // A book's details, over everything.
+            Switch(() => state.Details.Value, book =>
+            {
+                if (book is not null) BookDetails.Create(state, book, columnSpan: 2);
+            });
         });
     }
 
@@ -100,7 +105,11 @@ public static class LibraryView
                 Show(() => books.Value.IsEmpty,
                     () => Label(Empty(shelf, library), row: 2, wrapping: TextWrapping.Wrap, foreground: Themed(Palette.Secondary),
                         margin: new Thickness(0, 24, 32, 0)),
-                    () => CoverGrid(state, books, row: 2));
+                    () =>
+                    {
+                        if (shelf == Shelf.ReadingNow) Cards(state, books, row: 2);
+                        else CoverGrid(state, books, row: 2);
+                    });
             });
     }
 
@@ -151,26 +160,93 @@ public static class LibraryView
     }
 
     /// <summary>
-    /// A book on the grid, opening it with a click: its cover, its title and authors, and how far it is read. The grid
-    /// makes it an item of its list, read as the book's title.
+    /// A book on the grid: its cover, title and authors (opening it with a click), and under them how far it is read
+    /// and a button for its details. The grid makes it an item of its list, read as the book's title.
     /// </summary>
     private static void Tile(AppState state, Computed<Book?> book)
     {
-        Button(style: ButtonStyle.Plain, width: CoverWidth, horizontalAlignment: Alignment.Center, accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
-            onClick: () =>
+        StackPanel(width: CoverWidth, horizontalAlignment: Alignment.Center, accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
+        {
+            // Read as what it shows: the title and authors.
+            Button(style: ButtonStyle.Plain, onClick: () => Open(state, book),
+                content: () => StackPanel(content: () =>
+                {
+                    BookCover.Create(state, book, CoverWidth, CoverHeight);
+                    Label(() => book.Value?.Title ?? "", fontSize: 13, fontWeight: 600, maxLines: 2, margin: new Thickness(0, 10, 0, 0));
+                    Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
+                }));
+            Grid(columns: [Fill(), Auto], margin: new Thickness(0, 2, 0, 0), content: () =>
             {
-                if (book.Peek() is { } shown) _ = state.OpenBook(shown);
-            }, content: () => StackPanel(spacing: 0, content: () =>
-            {
-                BookCover.Create(state, book, CoverWidth, CoverHeight);
-                Label(() => book.Value?.Title ?? "", fontSize: 13, fontWeight: 600, maxLines: 2, margin: new Thickness(0, 10, 0, 0),
-                    accessibilityHidden: true);
-                // The title is the item's name; its authors and progress are read after it.
-                Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
-                Label(() => Status(book.Value), fontSize: 11, fontWeight: 600, margin: new Thickness(0, 4, 0, 0),
+                Label(() => Status(book.Value), fontSize: 11, fontWeight: 600, verticalAlignment: Alignment.Center,
                     accessibilityLabel: Bind(() => Spoken(Status(book.Value))),
                     foreground: Themed(t => book.Value is { } b && b.Position.Value is null ? Palette.Accent : Palette.Secondary(t)));
-            }));
+                MoreButton(state, book, column: 1);
+            });
+        });
+    }
+
+    /// <summary>The button that shows a book's details.</summary>
+    private static void MoreButton(AppState state, Computed<Book?> book, int column, int? row = null, Thickness? margin = null) =>
+        Button(style: ButtonStyle.Borderless, column: column, row: row, margin: margin, padding: new Thickness(6, 4),
+            verticalAlignment: Alignment.Center, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"),
+            onClick: () => state.Details.Value = book.Peek(), content: () => Icons.Draw(Icon.More, 14, color: Themed(Palette.Secondary)));
+
+    private static void Open(AppState state, Computed<Book?> book)
+    {
+        if (book.Peek() is { } shown) _ = state.OpenBook(shown);
+    }
+
+    /// <summary>The books being read, each on a card with a larger cover, its progress as a bar, and where to go on.</summary>
+    private static void Cards(AppState state, Computed<ImmutableArray<Book>> books, int row)
+    {
+        VirtualList(Bind(() => books.Value.Length), CardHeight + CardSpacing, row: row, itemWidth: CardWidth, columnSpacing: CardSpacing,
+            padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
+            {
+                var book = Bind(() => index.Value < books.Value.Length ? books.Value[index.Value] : null);
+                Card(state, book);
+            });
+    }
+
+    private const float CardWidth = 340, CardHeight = 178, CardSpacing = 20;
+
+    private static void Card(AppState state, Computed<Book?> book)
+    {
+        Grid(columns: [Fill(), Auto], rows: [Fill(), Auto], height: CardHeight, verticalAlignment: Alignment.Start, cornerRadius: 12,
+            background: Themed(Palette.Card), accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
+            {
+                Button(style: ButtonStyle.Plain, rowSpan: 2, columnSpan: 2, cornerRadius: 12,
+                    // Read as the book, its author and how far it is read; what is in it says no more.
+                    accessibilityLabel: Bind(() => book.Value is { } shown ? $"{shown.Title}, {shown.Byline}, {Spoken(Status(shown))}" : ""),
+                    onClick: () => Open(state, book), content: () =>
+                        Grid(columns: [100, Fill()], columnSpacing: 16, padding: 14, content: () =>
+                        {
+                            BookCover.Create(state, book, 100, 150, verticalAlignment: Alignment.Center);
+                            // The title and author at the top; how far it is read at the bottom, clear of the button for its details.
+                            Grid(column: 1, rows: [Auto, Auto, Fill(), Auto, Auto], margin: new Thickness(0, 0, 24, 0), content: () =>
+                            {
+                                Label(() => book.Value?.Title ?? "", fontSize: 15, fontWeight: 650, maxLines: 2);
+                                Label(() => book.Value?.Byline ?? "", row: 1, fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary),
+                                    margin: new Thickness(0, 3, 0, 0));
+                                ProgressBar(book, row: 3, column: 0);
+                                Label(() => $"{Status(book.Value)} · Continue", row: 4, fontSize: 11, fontWeight: 600,
+                                    foreground: Themed(Palette.Secondary), margin: new Thickness(0, 6, 0, 0));
+                            });
+                        }));
+                MoreButton(state, book, column: 1, row: 1, margin: new Thickness(0, 0, 8, 8));
+            });
+    }
+
+    /// <summary>How much of the book is read, as a bar filled that far.</summary>
+    private static void ProgressBar(Computed<Book?> book, int row, int column)
+    {
+        Paint? bar = null;
+        bar = Paint((context, size) =>
+        {
+            var progress = (float)Math.Clamp(book.Value?.Progress.Value ?? 0, 0, 1);
+            var radius = new CornerRadius(size.Height / 2);
+            context.FillRectangle(new Rect(0, 0, size.Width, size.Height), Palette.Track(bar!.Theme), radius);
+            if (progress > 0) context.FillRectangle(new Rect(0, 0, MathF.Max(size.Height, size.Width * progress), size.Height), Palette.Accent, radius);
+        }, row: row, column: column, height: 4);
     }
 
     /// <summary>The status as it is read out: in words, not capitals.</summary>

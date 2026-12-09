@@ -21,7 +21,7 @@ public static class BookCover
     private static readonly FontDescription s_titleFont = new(["New York", "Iowan Old Style", "Georgia", "Times New Roman"], weight: 600);
 
     public static void Create(AppState state, IReadOnlySignal<Book?> book, float width, float height,
-        int? row = null, int? column = null, Alignment? horizontalAlignment = null)
+        int? row = null, int? column = null, Alignment? horizontalAlignment = null, Alignment? verticalAlignment = null)
     {
         var window = UseWindow();
         var cover = Bind(() =>
@@ -37,7 +37,8 @@ public static class BookCover
             var fit = MathF.Min(width / bitmap.Width, height / bitmap.Height);
             return new Size(MathF.Round(bitmap.Width * fit), MathF.Round(bitmap.Height * fit));
         });
-        Box(width: width, height: height, row: row, column: column, horizontalAlignment: horizontalAlignment, accessibilityHidden: true, content: () =>
+        Box(width: width, height: height, row: row, column: column, horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment,
+            accessibilityHidden: true, content: () =>
         {
             Image(Bind(() => cover.Value.Bitmap), stretch: Stretch.Fill, width: Bind(() => size.Value.Width), height: Bind(() => size.Value.Height),
                 horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.End, cornerRadius: 3, clipToBounds: true,

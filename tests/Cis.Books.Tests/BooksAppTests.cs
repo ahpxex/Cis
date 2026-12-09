@@ -28,7 +28,8 @@ public sealed class BooksAppTests : IDisposable
         {
             ui.WaitFor(ui.State.Opening);
             Assert.Equal(["Moby Dick", "Emma"], ui.Books());
-            Assert.True(ui.Has("Herman Melville"));
+            // Each book's button reads its title and authors.
+            Assert.Contains(ui.Nodes(), node => node.Role == AccessibilityRole.Button && node.Label == "Moby Dick Herman Melville");
         }
         // Opened again, the library still has them.
         using var again = new BooksHarness(Library);
