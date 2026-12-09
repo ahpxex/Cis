@@ -170,8 +170,17 @@ internal static unsafe partial class EscapingBlock
     [UnmanagedCallersOnly]
     private static void DisposeHelper(nint block)
     {
-        var context = ((Literal*)block)->Context;
-        if (context != 0) GCHandle.FromIntPtr(context).Free();
+        try
+        {
+            var context = ((Literal*)block)->Context;
+            if (context != 0) GCHandle.FromIntPtr(context).Free();
+        }
+        catch (Exception ex)
+        {
+            // Only a block freed twice could get here, and nothing can be thrown into the blocks runtime: the memory is
+            // corrupt, so the process ends here rather than run on.
+            Environment.FailFast("A block's handle couldn't be freed: the block was freed twice.", ex);
+        }
     }
 
     [LibraryImport("/usr/lib/libSystem.B.dylib")]
