@@ -117,9 +117,24 @@ public sealed class AppState : IDisposable
     /// <summary>The books downloaded from the catalogs, once the library is open (null until then, or if they can't be).</summary>
     public Signal<Downloads?> Downloads { get; } = new(null);
 
+    /// <summary>What the library is searched for, as typed: while it holds a word, the books found are shown in place of a shelf or a catalog.</summary>
+    public Signal<string> Search { get; } = new("");
+
+    /// <summary>Whether the library is being searched: whether <see cref="Search"/> holds a word. Reactive.</summary>
+    public bool Searching => LibrarySearch.Words(Search.Value).Length > 0;
+
+    /// <summary>The books whose title or authors hold every word of <see cref="Search"/>, in the <see cref="Order"/> chosen. Reactive.</summary>
+    public ImmutableArray<Book> Found()
+    {
+        if (Library.Value is not { } library) return [];
+        var words = LibrarySearch.Words(Search.Value);
+        return words.Length == 0 ? [] : Ordered(library.Books.Value.Where(book => LibrarySearch.Matches(book, words)));
+    }
+
     /// <summary>Shows <paramref name="shelf"/> of the library.</summary>
     public void ShowShelf(Shelf shelf)
     {
+        Search.Value = "";
         Browsing.Value = null;
         CatalogDetails.Value = null;
         Shelf.Value = shelf;
@@ -128,11 +143,26 @@ public sealed class AppState : IDisposable
     /// <summary>Shows <paramref name="catalog"/>, with what it features the first time.</summary>
     public void Browse(CatalogBrowser catalog)
     {
+        ShowCatalog(catalog);
+        catalog.Start();
+    }
+
+    /// <summary>Shows <paramref name="catalog"/> searched for <paramref name="query"/>: what the library was searched for, looked for there.</summary>
+    public Task SearchCatalog(CatalogBrowser catalog, string query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ShowCatalog(catalog);
+        catalog.Query.Value = query.Trim();
+        return catalog.Search(query);
+    }
+
+    private void ShowCatalog(CatalogBrowser catalog)
+    {
         ArgumentNullException.ThrowIfNull(catalog);
+        Search.Value = "";
         Details.Value = null;
         CatalogDetails.Value = null;
         Browsing.Value = catalog;
-        catalog.Start();
     }
 
     /// <summary>The book in the library downloaded as <paramref name="book"/>, if it is there. Reactive.</summary>

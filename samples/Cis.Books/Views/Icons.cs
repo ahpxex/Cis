@@ -25,6 +25,9 @@ public enum Icon
 
     /// <summary>A globe: a catalog of books online.</summary>
     Catalog,
+
+    /// <summary>A magnifier: searching.</summary>
+    Search,
 }
 
 /// <summary>
@@ -52,6 +55,8 @@ public static class Icons
         .MoveTo(8, 1.5f).CubicTo(new Point(4.6f, 4.6f), new Point(4.6f, 11.4f), new Point(8, 14.5f))
         .MoveTo(8, 1.5f).CubicTo(new Point(11.4f, 4.6f), new Point(11.4f, 11.4f), new Point(8, 14.5f))
         .Build();
+
+    private static readonly Path s_handle = new PathBuilder().MoveTo(10.4f, 10.4f).LineTo(14, 14).Build();
 
     private static readonly Path s_plus = new PathBuilder().MoveTo(8, 2.5f).LineTo(8, 13.5f).MoveTo(2.5f, 8).LineTo(13.5f, 8).Build();
 
@@ -90,6 +95,10 @@ public static class Icons
             case Icon.Catalog:
                 context.DrawCircleOutline(new Point(8, 8), 6.5f, stroke.Width, brush);
                 context.StrokePath(s_globe, stroke, brush);
+                break;
+            case Icon.Search:
+                context.DrawCircleOutline(new Point(6.8f, 6.8f), 4.8f, stroke.Width, brush);
+                context.StrokePath(s_handle, stroke, brush);
                 break;
             case Icon.More:
                 context.FillCircle(new Point(3.5f, 8), 1.4f, brush);

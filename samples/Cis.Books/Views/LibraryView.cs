@@ -29,7 +29,7 @@ public static class LibraryView
         Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), content: () =>
         {
             Sidebar(state);
-            Switch(() => state.Browsing.Value, catalog =>
+            Switch(() => state.Searching ? null : state.Browsing.Value, catalog =>
             {
                 if (catalog is not null)
                 {
@@ -38,8 +38,16 @@ public static class LibraryView
                 }
                 Switch(() => state.Library.Value, library =>
                 {
-                    if (library is null) Message(state, "Opening your library…");
-                    else Switch(() => state.Shelf.Value, shelf => ShelfPage(state, library, shelf));
+                    if (library is null)
+                    {
+                        Message(state, "Opening your library…");
+                        return;
+                    }
+                    Switch(() => state.Searching, searching =>
+                    {
+                        if (searching) SearchPage(state);
+                        else Switch(() => state.Shelf.Value, shelf => ShelfPage(state, library, shelf));
+                    });
                 });
             });
             // A book's details, over everything.
@@ -58,22 +66,23 @@ public static class LibraryView
     {
         var window = UseWindow();
         // Below the window's buttons, where the title bar is overlaid.
-        Grid(rows: [Auto, Auto, Auto, Auto, Fill(), Auto], rowSpacing: 4, background: Themed(Palette.Sidebar), focusOnPress: false,
+        Grid(rows: [Auto, Auto, Auto, Auto, Auto, Fill(), Auto], rowSpacing: 4, background: Themed(Palette.Sidebar), focusOnPress: false,
             padding: Bind(() => new Thickness(10, MathF.Max(16, window.SafeArea.Top + 10), 10, 12)), content: () =>
             {
-                Label("Library", fontSize: 11, fontWeight: 600, margin: new Thickness(8, 0, 0, 2), foreground: Themed(Palette.Secondary));
-                StackPanel(row: 1, spacing: 2, content: () =>
+                SearchBox(state);
+                Label("Library", row: 1, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 12, 0, 2), foreground: Themed(Palette.Secondary));
+                StackPanel(row: 2, spacing: 2, content: () =>
                 {
                     SidebarRow(state, Shelf.ReadingNow, "Reading Now", Icon.ReadingNow);
                     SidebarRow(state, Shelf.Library, "All Books", Icon.Library);
                     SidebarRow(state, Shelf.Finished, "Finished", Icon.Finished);
                 });
-                Label("Discover", row: 2, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 14, 0, 2), foreground: Themed(Palette.Secondary));
-                StackPanel(row: 3, spacing: 2, content: () =>
+                Label("Discover", row: 3, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 14, 0, 2), foreground: Themed(Palette.Secondary));
+                StackPanel(row: 4, spacing: 2, content: () =>
                 {
                     foreach (var catalog in state.Catalogs) CatalogRow(state, catalog);
                 });
-                Button(row: 5, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
+                Button(row: 6, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
                     focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddBooks(window),
                     content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
                     {
@@ -83,9 +92,19 @@ public static class LibraryView
             });
     }
 
+    /// <summary>The search box: what is typed in it finds books in the library as it is typed; Escape clears it.</summary>
+    private static void SearchBox(AppState state) =>
+        Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), cornerRadius: 7, background: Themed(Palette.SidebarSelection),
+            content: () =>
+            {
+                Icons.Draw(Icon.Search, 13, color: Themed(Palette.Secondary));
+                TextBox(state.Search, placeholder: "Search Library", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true,
+                    enabled: Bind(() => state.Library.Value is not null), onCancel: () => state.Search.Value = "", accessibilityLabel: "Search Library");
+            });
+
     private static void SidebarRow(AppState state, Shelf shelf, string name, Icon icon)
     {
-        var shown = Bind(() => state.Browsing.Value is null && state.Shelf.Value == shelf);
+        var shown = Bind(() => !state.Searching && state.Browsing.Value is null && state.Shelf.Value == shelf);
         Button(style: ButtonStyle.Plain, cornerRadius: 6, accessibilityLabel: name, focusOnPress: false,
             background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent),
             onClick: () => state.ShowShelf(shelf),
@@ -101,7 +120,7 @@ public static class LibraryView
     /// <summary>A catalog in the sidebar: shows it, with how many of its books are coming.</summary>
     private static void CatalogRow(AppState state, CatalogBrowser catalog)
     {
-        var shown = Bind(() => state.Browsing.Value == catalog);
+        var shown = Bind(() => !state.Searching && state.Browsing.Value == catalog);
         var coming = Bind(() => state.Downloads.Value?.All.Value.Count(d => d.Book.Source == catalog.Catalog.Source && d.Active) ?? 0);
         // Read as the catalog, and how many of its books are coming.
         Button(style: ButtonStyle.Plain, cornerRadius: 6, focusOnPress: false,
@@ -151,6 +170,51 @@ public static class LibraryView
                         if (shelf == Shelf.ReadingNow) Cards(state, books, row: 2);
                         else CoverGrid(state, books, row: 2);
                     });
+            });
+    }
+
+    /// <summary>
+    /// The books the search finds, on the grid as on a shelf and in the same order, and under them the catalogs to look in
+    /// for what the library doesn't have.
+    /// </summary>
+    private static void SearchPage(AppState state)
+    {
+        var window = UseWindow();
+        var books = Bind(state.Found);
+        var query = Bind(() => state.Search.Value.Trim());
+        Grid(column: 1, rows: [Auto, Auto, Fill()], rowSpacing: 12,
+            padding: Bind(() => new Thickness(32, MathF.Max(20, window.SafeArea.Top + 6), 0, 0)), content: () =>
+            {
+                Grid(columns: [Auto, Fill(), Auto], columnSpacing: 12, margin: new Thickness(0, 0, 32, 0), content: () =>
+                {
+                    StackPanel(spacing: 2, content: () =>
+                    {
+                        Label(() => $"Results for “{query.Value}”", fontSize: 26, fontWeight: 700, maxLines: 1);
+                        Label(() => books.Value.Length switch { 0 => "No books in your library", 1 => "1 book", var n => $"{n} books" },
+                            fontSize: 12, foreground: Themed(Palette.Secondary));
+                    });
+                    StackPanel(column: 2, orientation: Orientation.Horizontal, spacing: 2, verticalAlignment: Alignment.End, focusOnPress: false, content: () =>
+                    {
+                        OrderButton(state, BookOrder.Recent, "Recent");
+                        OrderButton(state, BookOrder.Title, "Title");
+                        OrderButton(state, BookOrder.Author, "Author");
+                    });
+                });
+                // Where else to look: each catalog, searched for the same words.
+                StackPanel(row: 1, orientation: Orientation.Horizontal, spacing: 8, focusOnPress: false, content: () =>
+                {
+                    foreach (var catalog in state.Catalogs)
+                    {
+                        Button(style: ButtonStyle.Standard, accessibilityLabel: Bind(() => $"Search {catalog.Catalog.Name} for “{query.Value}”"),
+                            onClick: () => _ = state.SearchCatalog(catalog, query.Peek()),
+                            content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
+                            {
+                                Icons.Draw(Icon.Catalog, 13, color: Palette.Accent);
+                                Label($"Search {catalog.Catalog.Name}", fontSize: 12, verticalAlignment: Alignment.Center);
+                            }));
+                    }
+                });
+                Show(() => !books.Value.IsEmpty, () => CoverGrid(state, books, row: 2));
             });
     }
 

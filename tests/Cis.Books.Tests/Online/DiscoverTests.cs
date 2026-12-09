@@ -165,6 +165,28 @@ public sealed class DiscoverTests : IDisposable
     }
 
     [Fact]
+    public void What_the_library_doesnt_have_is_looked_for_in_a_catalog_with_the_same_words()
+    {
+        var catalog = new Catalog();
+        using var ui = Open(Library, catalog);
+        ui.Click("Search Library");
+        ui.View.SendText("persuasion ");
+        ui.Frames();
+        Assert.True(ui.Has("No books in your library"));
+        // Nothing is asked of a catalog while only the library is searched.
+        Assert.Empty(catalog.Asked);
+
+        ui.Click("Search Project Gutenberg for “persuasion”");
+        ui.WaitUntil(() => !ui.State.Catalogs[0].Loading.Peek());
+        Assert.Equal(["Persuasion"], ui.Books());
+        Assert.True(ui.Has("1 book for “persuasion”"));
+        // Searched for at once, not after what the catalog features; the words move to the catalog's own box.
+        Assert.Single(catalog.Asked);
+        Assert.Equal("persuasion", ui.State.Catalogs[0].Query.Peek());
+        Assert.Equal("", ui.State.Search.Peek());
+    }
+
+    [Fact]
     public void A_book_got_from_a_catalog_comes_into_the_library_and_reads()
     {
         var catalog = new Catalog();

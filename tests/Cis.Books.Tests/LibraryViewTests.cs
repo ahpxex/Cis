@@ -143,5 +143,70 @@ public sealed class LibraryViewTests : IDisposable
         }
     }
 
+    [Fact]
+    public void A_search_finds_books_by_title_or_author_whatever_the_case_or_accents_until_it_is_cleared()
+    {
+        using var ui = new BooksHarness(Library,
+        [
+            MakeBook("Emma", "Jane Austen"),
+            MakeBook("Persuasion", "Austen, Jane"),
+            MakeBook("Wuthering Heights", "Emily Brontë"),
+            MakeBook("Moby Dick", "Herman Melville"),
+        ]);
+        ui.WaitFor(ui.State.Opening);
+        ui.Click("Sort by Title");
+
+        ui.Click("Search Library");
+        ui.View.SendText("AUSTEN");
+        ui.Frames();
+        Assert.Equal(["Emma", "Persuasion"], ui.Books());
+        Assert.True(ui.Has("Results for “AUSTEN”"));
+        Assert.True(ui.Has("2 books"));
+
+        ui.Press(Key.Escape);
+        Assert.Equal("", ui.State.Search.Peek());
+        Assert.Equal(["Emma", "Moby Dick", "Persuasion", "Wuthering Heights"], ui.Books());
+
+        // Accents need not be typed; every word must be found, in the title or an author.
+        ui.View.SendText("bronte");
+        ui.Frames();
+        Assert.Equal(["Wuthering Heights"], ui.Books());
+        ui.Press(Key.Escape);
+        ui.View.SendText("jane emma");
+        ui.Frames();
+        Assert.Equal(["Emma"], ui.Books());
+        ui.View.SendText("s");
+        ui.Frames();
+        Assert.Empty(ui.Books());
+        Assert.True(ui.Has("No books in your library"));
+
+        // Choosing a shelf puts the search away.
+        ui.Click("Reading Now");
+        Assert.Equal("", ui.State.Search.Peek());
+        Assert.True(ui.Has("Books you start reading show here."));
+    }
+
+    [Theory]
+    [InlineData("Brontë", "bronte", true)]
+    [InlineData("Ｅｍｍａ", "emma", true)]
+    [InlineData("Emma", "emma austen", false)]
+    [InlineData("Emma", "   ", true)]
+    public void A_book_matches_when_each_word_is_in_its_title_or_an_author(string title, string query, bool matches)
+    {
+        var book = new Book(1, new BookRecord(title, ["Jane Eyre"], null, null, null, null, "file.epub", "hash", 0, null, DateTimeOffset.UnixEpoch, false));
+        Assert.Equal(matches, LibrarySearch.Matches(book, LibrarySearch.Words(query)));
+    }
+
+    [Fact]
+    public void The_search_page_looks_right()
+    {
+        using var ui = new BooksHarness(Library, [MakeBook("Emma", "Jane Austen"), MakeBook("Persuasion", "Jane Austen"), MakeBook("Walden", "Henry David Thoreau")]);
+        ui.WaitFor(ui.State.Opening);
+        ui.Click("Search Library");
+        ui.View.SendText("austen");
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "search-light");
+    }
+
     public void Dispose() => _folder.Delete(recursive: true);
 }
