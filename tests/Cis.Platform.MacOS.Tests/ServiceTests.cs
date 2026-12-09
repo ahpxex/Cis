@@ -177,4 +177,21 @@ public class ServiceTests
         {
         }
     }
+
+    [Fact]
+    public void The_files_an_open_panel_chose_are_its_file_urls_paths_with_their_escapes_decoded()
+    {
+        Frameworks.EnsureAppKitLoaded();
+        using var pool = AutoreleasePool.Push();
+        var urls = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
+        var nsUrl = ObjCRuntime.GetClass("NSURL");
+        Msg.SendVoid(urls, Sel.Get("addObject:"), Msg.Send(nsUrl, Sel.Get("fileURLWithPath:"), NSString.Create("/Users/someone/My Books/西游记 (第一回).epub")));
+        Msg.SendVoid(urls, Sel.Get("addObject:"), Msg.Send(nsUrl, Sel.Get("URLWithString:"), NSString.Create("https://example.com/book.epub")));
+        Msg.SendVoid(urls, Sel.Get("addObject:"), Msg.Send(nsUrl, Sel.Get("URLWithString:"), NSString.Create("file:///tmp/a%20b%25.epub")));
+
+        var files = MacOpenPanel.FilesAt(urls);
+        Assert.Equal(["/Users/someone/My Books/西游记 (第一回).epub", "/tmp/a b%.epub"], files.Select(file => file.Path));
+        Assert.Equal(["西游记 (第一回).epub", "a b%.epub"], files.Select(file => file.Name));
+        Assert.Empty(MacOpenPanel.FilesAt(0));
+    }
 }

@@ -135,13 +135,18 @@ internal sealed unsafe class MacOpenPanel
     private List<PickedFile> ReadChosen()
     {
         using var pool = AutoreleasePool.Push();
-        var urls = Msg.Send(_panel, Sel.Get("URLs"));
+        return FilesAt(Msg.Send(_panel, Sel.Get("URLs")));
+    }
+
+    /// <summary>The files at <paramref name="urls"/>, an <c>NSArray</c> of <c>NSURL</c>s (or nil): each file URL's path.</summary>
+    internal static List<PickedFile> FilesAt(nint urls)
+    {
         var count = urls == 0 ? 0 : Msg.Send(urls, Sel.Get("count"));
         var files = new List<PickedFile>((int)count);
         for (nint i = 0; i < count; i++)
         {
             var url = Msg.Send(urls, Sel.Get("objectAtIndex:"), i);
-            // An open panel only hands out file URLs; their path is the file's full path.
+            // An open panel only hands out file URLs; their path is the file's full path, its escapes decoded.
             if (!Msg.SendBool(url, Sel.Get("isFileURL"))) continue;
             var path = NSString.ToManaged(Msg.Send(url, Sel.Get("path")));
             if (path.Length > 0) files.Add(new PickedFile(path));
