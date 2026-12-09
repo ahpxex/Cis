@@ -243,7 +243,7 @@ internal static class CssSyntax
                 continue;
             }
             var code = int.Parse(text.AsSpan(start, i - start), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            result.Append(code is > 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? char.ConvertFromUtf32(code) : "�");
+            result.Append(code is > 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? char.ConvertFromUtf32(code) : "\uFFFD");
             // One white space after a hexadecimal escape ends it, and is part of it; anything else is the next character.
             if (i >= text.Length || !IsWhite(text[i])) i--;
         }
