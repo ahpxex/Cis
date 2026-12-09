@@ -88,7 +88,7 @@ public static class ReaderView
         Signal<bool> settingsOpen, Computed<(int Start, int End)?> pageShown)
     {
         var chrome = Bind(() => page.Value.Chrome);
-        var marked = Bind(() => pageShown.Value is { } shown && session.BookmarksIn(shown.Start, shown.End).Any());
+        var marked = Bind(() => pageShown.Value is { } shown && session.HasBookmarkIn(shown.Start, shown.End));
         Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
             Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onClick: state.CloseBook);

@@ -310,6 +310,17 @@ public sealed class ReadingSession : IAsyncDisposable
         return Bookmarks.Value.Where(mark => mark.Position.Part == shown.Part && mark.Position.Offset >= start && mark.Position.Offset < end);
     }
 
+    /// <summary>Whether the part shown has a bookmark from <paramref name="start"/> up to <paramref name="end"/>, without allocating: asked at every page turn. Reactive.</summary>
+    public bool HasBookmarkIn(int start, int end)
+    {
+        if (Shown.Value is not { } shown) return false;
+        foreach (var mark in Bookmarks.Value)
+        {
+            if (mark.Position.Part == shown.Part && mark.Position.Offset >= start && mark.Position.Offset < end) return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// Marks the page shown, from <paramref name="start"/> up to <paramref name="end"/> in the part shown, where the
     /// reader is; or, if it has marks, takes them away. Done once the library has it.
