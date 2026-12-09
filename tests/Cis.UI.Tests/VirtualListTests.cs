@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Reactive;
 using Cis.Testing;
 
 namespace Cis.UI.Tests;
@@ -211,5 +212,88 @@ public class VirtualListTests
         using var _ = ui;
         list.Dispose();
         Assert.All(rows, r => Assert.True(r.IsDisposed));
+    }
+
+    /// <summary>A grid of 30-tall tiles at least 40 wide, 10 apart, 300 tall; tiles record the item each shows.</summary>
+    private static (UIHarness Ui, VirtualList List, Dictionary<TestBox, IReadOnlySignal<int>> Tiles) OpenGrid(int count, float width)
+    {
+        var tiles = new Dictionary<TestBox, IReadOnlySignal<int>>();
+        var list = new VirtualList(index =>
+        {
+            var tile = new TestBox(10, 30) { Fill = Colors.Red };
+            tiles.Add(tile, index);
+            return tile;
+        })
+        { Count = count, RowHeight = 30, ItemWidth = 40, ColumnSpacing = 10, Width = width, Height = 300, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var ui = new UIHarness(list, new Size(400, 320));
+        ui.Frames();
+        return (ui, list, tiles);
+    }
+
+    [Fact]
+    public void Given_an_item_width_the_list_puts_as_many_items_in_a_row_as_fit_sharing_the_width_left_over()
+    {
+        var (ui, list, tiles) = OpenGrid(1000, 210);
+        using var _ = ui;
+        // (210 + 10) / (40 + 10) = 4 to a row, each (210 - 3 × 10) / 4 = 45 wide: ten rows in view.
+        Assert.Equal(4, list.Columns);
+        Assert.Equal(new Size(210, 250 * 30), list.Extent);
+        Assert.Equal(40, list.RowCount);
+        foreach (var (tile, index) in tiles)
+        {
+            var i = index.Value;
+            Assert.Equal(new Rect(i % 4 * 55, i / 4 * 30, 45, 30), tile.Bounds);
+        }
+
+        // Scrolled as little as shows the item 401: its row (100) at the bottom, and only whole rows are made.
+        list.ScrollToIndex(401);
+        Assert.Equal(new Point(0, (101 * 30) - 300), list.Offset);
+        ui.Frames();
+        Assert.Equal(Enumerable.Range(400 - (9 * 4), 40), tiles.Where(t => t.Key.IsVisible).Select(t => t.Value.Value).Order());
+        Assert.Equal(40, list.RowCount);
+
+        // The last row, part full.
+        list.Count = 1001;
+        ui.Frames();
+        Assert.Equal(251 * 30, list.Extent.Height);
+        Assert.Same(ui.Window.HitTest(new Point(5, list.Extent.Height - list.Offset.Y - 5)) is TestBox t ? t : null,
+            tiles.Keys.SingleOrDefault(t => t.IsVisible && tiles[t].Value == 1000));
+    }
+
+    [Fact]
+    public void When_the_width_changes_how_many_fit_the_item_at_the_top_stays_at_the_top()
+    {
+        var (ui, list, tiles) = OpenGrid(1000, 200);
+        using var _ = ui;
+        // Item 400's row (100), ten into it.
+        list.Offset = new Point(0, (100 * 30) + 10);
+        ui.Frames();
+        int TopItem() => tiles.Where(t => t.Key.IsVisible).Select(t => t.Value.Value).Min();
+        Assert.Equal(400, TopItem());
+
+        // Two to a row now: item 400 is in row 200, still ten into it.
+        list.Width = 100;
+        ui.Frames();
+        Assert.Equal(2, list.Columns);
+        Assert.Equal(new Point(0, (200 * 30) + 10), list.Offset);
+        Assert.Equal(400, TopItem());
+
+        // Seven to a row: item 400 is in row 57, which starts with item 399; that row is at the top.
+        list.Width = 350;
+        ui.Frames();
+        Assert.Equal(7, list.Columns);
+        Assert.Equal(new Point(0, (57 * 30) + 10), list.Offset);
+        Assert.Equal(399, TopItem());
+        Assert.All(tiles.Where(t => t.Key.IsVisible), t => Assert.Equal(t.Value.Value / 7 * 30, t.Key.Bounds.Y));
+    }
+
+    [Fact]
+    public void A_list_too_narrow_for_one_item_still_shows_one_to_a_row()
+    {
+        var (ui, list, tiles) = OpenGrid(5, 30);
+        using var _ = ui;
+        Assert.Equal(1, list.Columns);
+        Assert.Equal(new Size(30, 150), list.Extent);
+        Assert.All(tiles, t => Assert.Equal(new Rect(0, t.Value.Value * 30, 30, 30), t.Key.Bounds));
     }
 }

@@ -116,13 +116,19 @@ public static partial class Markup
     private static ScrollView NewScrollView(bool horizontal, bool vertical) =>
         new() { HorizontalScroll = horizontal, VerticalScroll = vertical };
 
-    private static VirtualList NewVirtualList(Prop<int> count, float rowHeight, Action<IReadOnlySignal<int>> template, Prop<Theme>? theme)
+    private static VirtualList NewVirtualList(
+        Prop<int> count, float rowHeight, Action<IReadOnlySignal<int>> template, float? itemWidth, float columnSpacing, Prop<Theme>? theme)
     {
         ArgumentNullException.ThrowIfNull(template);
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
         var rowTheme = Builder.ThemeFor(theme);
         var rowWindow = Builder.Target.Window;
-        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme, rowWindow)) { RowHeight = rowHeight };
+        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme, rowWindow))
+        {
+            RowHeight = rowHeight,
+            ItemWidth = itemWidth ?? float.NaN,
+            ColumnSpacing = columnSpacing,
+        };
         count.Apply(list, static (l, v) => l.Count = v);
         return list;
     }

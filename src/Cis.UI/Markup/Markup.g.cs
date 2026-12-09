@@ -557,10 +557,12 @@ public static partial class Markup
         return element;
     }
 
-    /// <summary>A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes.</summary>
+    /// <summary>A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes. With an item width, a grid of tiles, as many to a row as fit.</summary>
     /// <param name="count">How many items there are.</param>
     /// <param name="rowHeight">The height of every row.</param>
     /// <param name="template">Builds a row (one element) showing the item whose index the signal holds.</param>
+    /// <param name="itemWidth">The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row.</param>
+    /// <param name="columnSpacing">The space between the items of a row, when there are several.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -605,6 +607,8 @@ public static partial class Markup
         Prop<int> count,
         float rowHeight,
         Action<IReadOnlySignal<int>> template,
+        float? itemWidth = null,
+        float columnSpacing = 0,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -646,7 +650,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewVirtualList(count, rowHeight, template, theme));
+        var element = Builder.Place(NewVirtualList(count, rowHeight, template, itemWidth, columnSpacing, theme));
         ApplyCommon(
             element,
             width,

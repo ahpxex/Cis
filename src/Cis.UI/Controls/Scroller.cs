@@ -139,6 +139,17 @@ public abstract class Scroller : Element
     }
 
     /// <summary>
+    /// From <see cref="ArrangeContent"/>: moves the offset to <paramref name="offset"/>, kept within
+    /// <paramref name="extent"/>, the extent the content is being arranged to (not the one it had), as a list does
+    /// to keep the same item at the top when its layout changes.
+    /// </summary>
+    private protected void MoveOffsetWhileArranging(Point offset, Size extent)
+    {
+        _extent = extent;
+        SetOffset(offset);
+    }
+
+    /// <summary>
     /// Measures the content in <paramref name="available"/> (unlimited along the axes the scroller scrolls) and
     /// returns what it asks for.
     /// </summary>
