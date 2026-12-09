@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- Test method names use underscores for readability. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The app as it ships, driven through public API only: what the user sees and does goes through the accessibility
+         tree and the view's input, as it would on screen. -->
+    <ProjectReference Include="../../samples/Cis.Todo/Cis.Todo.csproj" />
+    <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
+    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+  </ItemGroup>
+
+</Project>
