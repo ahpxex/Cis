@@ -74,7 +74,7 @@ public static class ReaderView
                 Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
                 {
                     Show(() => contentsOpen.Value, () => Contents(session, page, contentsOpen));
-                    reader = Page(state, session, page);
+                    reader = Page(state, session, page, searchOpen);
                     shownReader.Value = reader;
                     Footer(session, reader, page);
                 });
@@ -232,7 +232,9 @@ public static class ReaderView
                         accessibilityLabel: Bind(() => hit.Value is { } h ? $"{h.Where}: {h.Before}{h.Match}{h.After}" : ""),
                         onClick: () =>
                         {
-                            if (hit.Peek() is { } chosen) session.GoTo(chosen.Position);
+                            if (hit.Peek() is not { } chosen) return;
+                            search.Chosen.Value = chosen;
+                            session.GoTo(chosen.Position);
                         },
                         content: () => StackPanel(spacing: 2, horizontalAlignment: Alignment.Stretch, content: () =>
                         {
@@ -330,7 +332,7 @@ public static class ReaderView
         });
     }
 
-    private static FlowDocumentReader Page(AppState state, ReadingSession session, Computed<Palette.PageColors> page)
+    private static FlowDocumentReader Page(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> searchOpen)
     {
         var window = UseWindow();
         var reader = FlowDocumentReader(
@@ -347,6 +349,7 @@ public static class ReaderView
             pageMargins: PageMargins,
             maxColumnWidth: MaxColumnWidth,
             palette: Bind(() => (IReadOnlyList<Brush>)[page.Value.Ink, page.Value.Link]),
+            highlights: Bind<IReadOnlyList<TextHighlight>>(() => searchOpen.Value ? SearchMarks(session, page.Value) : []),
             onTurnPast: session.TurnPast,
             onTextClicked: offset => session.FollowLinkAt(offset),
             column: 1,
@@ -358,6 +361,24 @@ public static class ReaderView
             Label(() => session.Problem.Value ?? "Opening…", column: 1, wrapping: TextWrapping.Wrap, foreground: Bind(() => page.Value.Chrome),
                 horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
         return reader;
+    }
+
+    /// <summary>The search's places in the part shown, the one gone to last (so it is drawn over any it touches).</summary>
+    private static TextHighlight[] SearchMarks(ReadingSession session, Palette.PageColors page)
+    {
+        if (session.Shown.Value is not { } shown) return [];
+        var search = session.Search;
+        var chosen = search.Chosen.Value;
+        var marks = new List<TextHighlight>();
+        foreach (var hit in search.Hits.Value)
+        {
+            if (hit.Position.Part != shown.Part || hit == chosen) continue;
+            marks.Add(new TextHighlight(Range(hit), Palette.SearchMark(page, chosen: false)));
+        }
+        if (chosen is not null && chosen.Position.Part == shown.Part) marks.Add(new TextHighlight(Range(chosen), Palette.SearchMark(page, chosen: true)));
+        return [.. marks];
+
+        static TextRange Range(SearchHit hit) => new(hit.Position.Offset, hit.Position.Offset + hit.Length);
     }
 
     /// <summary>How far through the chapter the reader is, below the page.</summary>

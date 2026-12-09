@@ -9,11 +9,12 @@ namespace Cis.Books.Reading;
 
 /// <summary>A place a search found: where it is, and the words around it, on one line.</summary>
 /// <param name="Position">Where the match starts.</param>
+/// <param name="Length">How long the match is in the part's text.</param>
 /// <param name="Before">The words just before it, starting with "…" when cut.</param>
 /// <param name="Match">The match as it is in the book.</param>
 /// <param name="After">The words just after it, ending with "…" when cut.</param>
 /// <param name="Where">The title of the contents' entry it is in, if the book has one.</param>
-public sealed record SearchHit(ReadingPosition Position, string Before, string Match, string After, string? Where);
+public sealed record SearchHit(ReadingPosition Position, int Length, string Before, string Match, string After, string? Where);
 
 /// <summary>
 /// Searching an open book's text: as the reader types (once they stop for a moment) or when they ask, for the words as
@@ -35,7 +36,7 @@ public sealed class BookSearch : IDisposable
     private const CompareOptions Loose =
         CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth;
 
-    private const int ContextBefore = 40, ContextAfter = 90;
+    private const int ContextBefore = 20, ContextAfter = 90;
 
     private readonly ReadingSession _session;
     private readonly Dispatcher _dispatcher;
@@ -71,6 +72,9 @@ public sealed class BookSearch : IDisposable
     /// <summary>Whether there were more places than <see cref="Hits"/> holds.</summary>
     public Signal<bool> HasMore { get; } = new(false);
 
+    /// <summary>The place last gone to from the places found, if any: marked more strongly than the rest.</summary>
+    public Signal<SearchHit?> Chosen { get; } = new(null);
+
     /// <summary>Whether a search is running.</summary>
     public Signal<bool> Searching { get; } = new(false);
 
@@ -89,6 +93,7 @@ public sealed class BookSearch : IDisposable
         var generation = ++_generation;
         Searched.Value = query;
         Hits.Value = [];
+        Chosen.Value = null;
         HasMore.Value = false;
         Problem.Value = null;
         if (query.Length == 0 || _session.IsClosed)
@@ -163,27 +168,40 @@ public sealed class BookSearch : IDisposable
                 if (index < 0 || length == 0) break;
                 index += from;
                 if (hits.Count == MaxHits) return (hits.ToImmutable(), true);
-                hits.Add(new SearchHit(new ReadingPosition(part, index), Before(text, index), OneLine(text.AsSpan(index, length)),
-                    ReadingSession.Excerpt(text, index + length, ContextAfter, keepLeadingSpace: true), where));
+                hits.Add(new SearchHit(new ReadingPosition(part, index), length, Before(text, index), OneLine(text.AsSpan(index, length)),
+                    After(text, index + length), where));
                 from = index + length;
             }
         }
         return (hits.ToImmutable(), false);
     }
 
-    /// <summary>The words just before <paramref name="index"/>, on one line: from a word's start, after "…" when cut.</summary>
+    /// <summary>
+    /// The words just before <paramref name="index"/>, on one line, from the start of its block at most (a heading or
+    /// the paragraph before is another passage): from a word's start, after "…" when cut.
+    /// </summary>
     private static string Before(string text, int index)
     {
-        var start = Math.Max(0, index - ContextBefore);
-        var cut = start > 0;
+        var block = index == 0 ? 0 : text.LastIndexOf('\n', index - 1) + 1;
+        var start = Math.Max(block, index - ContextBefore);
+        var cut = start > block;
         if (cut)
         {
             // From the start of a word, unless that loses most of it.
-            var space = text.AsSpan(start, index - start).IndexOfAny(' ', '\n');
+            var space = text.AsSpan(start, index - start).IndexOfAny(' ', '\u2028');
             if (space >= 0 && space < ContextBefore / 2) start += space + 1;
         }
         var before = OneLine(text.AsSpan(start, index - start));
         return cut ? $"…{before}" : before.TrimStart();
+    }
+
+    /// <summary>The words just after a match ending at <paramref name="end"/>, on one line, to the end of its block at most.</summary>
+    private static string After(string text, int end)
+    {
+        var block = text.IndexOf('\n', end);
+        // Enough of the block for the excerpt to cut at a word, without copying the rest of the part.
+        var length = Math.Min(block < 0 ? text.Length - end : block - end, (ContextAfter * 2) + 1);
+        return ReadingSession.Excerpt(text.Substring(end, length), 0, ContextAfter, keepLeadingSpace: true);
     }
 
     /// <summary><paramref name="text"/> as a line: its pictures, breaks and runs of spaces as one space.</summary>

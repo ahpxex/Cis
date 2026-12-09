@@ -134,5 +134,13 @@ public static class Palette
     }
 
     // A theme whose ground is darker than mid grey is a dark one (the system's, or one an app makes like it).
+    /// <summary>
+    /// A search's places on <paramref name="page"/>: a marker's yellow behind the words, stronger for the one gone to,
+    /// and softer on a dark page, where it would glare.
+    /// </summary>
+    public static Color SearchMark(PageColors page, bool chosen) => page.Ground.R + page.Ground.G + page.Ground.B < 1.5f
+        ? new Color(1f, 0.82f, 0.04f, chosen ? 0.45f : 0.22f)
+        : new Color(1f, 0.8f, 0f, chosen ? 0.6f : 0.3f);
+
     private static bool IsDark(Theme theme) => theme.Background.R + theme.Background.G + theme.Background.B < 1.5f;
 }

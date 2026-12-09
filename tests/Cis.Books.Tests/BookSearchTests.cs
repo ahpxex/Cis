@@ -62,10 +62,9 @@ public sealed class BookSearchTests : IDisposable
         var hits = search.Hits.Peek();
         Assert.Equal(2, hits.Length);
         Assert.Equal(("Café", "One"), (hits[0].Match, hits[0].Where));
-        Assert.EndsWith("They met at the ", hits[0].Before, StringComparison.Ordinal);
-        Assert.StartsWith("…", hits[0].Before, StringComparison.Ordinal);
-        Assert.Equal(" de Flore on a grey morning.", hits[0].After);
-        Assert.Equal(("cafe", "Two", "Two Back at the "), (hits[1].Match, hits[1].Where, hits[1].Before));
+        // The words around each, within its paragraph.
+        Assert.Equal(("They met at the ", " de Flore on a grey morning."), (hits[0].Before, hits[0].After));
+        Assert.Equal(("cafe", "Two", "Back at the "), (hits[1].Match, hits[1].Where, hits[1].Before));
         Assert.True(ui.Has("2 matches"));
 
         // A match is gone to, the search staying open for the next.
@@ -155,6 +154,24 @@ public sealed class BookSearchTests : IDisposable
         using var _ = ui;
         TypeAndPause(ui, session.Search, "cafe");
         Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "book-search-light");
+    }
+
+    [Fact]
+    public void The_place_gone_to_is_marked_on_its_page_more_strongly_than_the_others()
+    {
+        var paragraphs = string.Concat(Enumerable.Range(1, 6).Select(i => $"<p>At the cafe, morning {i}: the cafe was quiet.</p>"));
+        var book = new EpubBuilder { Title = "Cafes", Identifier = "cafes" }.Chapter("One", $"<h1>One</h1>{paragraphs}").BuildFile(_folder.FullName, "cafes.epub");
+        var (ui, session) = OpenSearch(Library, book);
+        using var _ = ui;
+        TypeAndPause(ui, session.Search, "cafe");
+        var third = session.Search.Hits.Peek()[2];
+        ui.Click($"One: {third.Before}{third.Match}{third.After}");
+        Assert.Equal(third, session.Search.Chosen.Peek());
+        Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "book-search-marked-light");
+
+        // Put away, the search's marks go with it.
+        ui.Press(Key.Escape);
+        Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "book-search-closed-light");
     }
 
     private static T Wait<T>(BooksHarness ui, Task<T> task)
