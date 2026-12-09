@@ -1,0 +1,861 @@
+using System.Collections.Immutable;
+using Cis.Graphics;
+
+namespace Cis.Text;
+
+/// <summary>
+/// A <see cref="FlowDocument"/> laid out in a column of a given width: its blocks one under another (the flow, which a
+/// scrolling reader shows a window of), and cut into pages of a given height at line boundaries (which a paging reader
+/// shows one or two of). Both are views of the same flow: a page is a list of <see cref="FlowSlice"/>s, stretches of
+/// the flow set one under another, so positions, hit tests and selections are worked out in the flow and mapped.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Making one shapes nothing; <see cref="Prepare"/> shapes all its text, which is the slow part (tens of milliseconds
+/// for a long chapter), so a reader makes and prepares the layout of a chapter off the UI thread, then hands it over.
+/// Changing <see cref="Width"/> afterwards only breaks lines again (a few milliseconds for a long chapter), and
+/// <see cref="PageHeight"/> only cuts the pages again: both are fine on the UI thread as a window is resized. Another
+/// font or size is another layout. Not thread-safe: one thread at a time uses a layout.
+/// </para>
+/// <para>
+/// Pages are cut where a line ends (or a table's row, or around an image), keeping at least two lines of a paragraph
+/// at the foot of a page and two at the head of the next where it has enough, and a heading with what follows it;
+/// a page always takes something, so a page shorter than a line still advances. The space between blocks is left out
+/// at the top of a page.
+/// </para>
+/// </remarks>
+public sealed class FlowDocumentLayout
+{
+    /// <summary>Space between a list item's marker and its text, in ems of the marker's size.</summary>
+    private const float MarkerGap = 0.5f;
+
+    /// <summary>The space inside a table's cells, in ems of the body text: across and down.</summary>
+    private const float CellPaddingX = 0.4f, CellPaddingY = 0.2f;
+
+    private const int Orphans = 2, Widows = 2;
+
+    private readonly Box[] _boxes;
+    private readonly float _em;
+    private readonly List<TextLayout> _drawn = new();
+    private readonly List<Rect> _scratch = new();
+    private float _width;
+    private float _pageHeight;
+    private bool _arranged;
+    private float _height;
+    private ImmutableArray<FlowPage> _pages;
+
+    /// <param name="width">The width of the column, in logical units (see <see cref="Width"/>).</param>
+    /// <param name="pageHeight">The height of a page (see <see cref="PageHeight"/>).</param>
+    public FlowDocumentLayout(FlowDocument document, FontLibrary fonts, FlowSettings settings, float width, float pageHeight)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(fonts);
+        ArgumentNullException.ThrowIfNull(settings);
+        Document = document;
+        Settings = settings;
+        _em = settings.Size;
+        Width = width;
+        PageHeight = pageHeight;
+        var styles = new StyleCache(fonts, settings, document.Language);
+        _boxes = new Box[document.Blocks.Length];
+        for (var i = 0; i < _boxes.Length; i++)
+        {
+            _boxes[i] = document.Blocks[i] switch
+            {
+                TextBlock text => new TextBox(text, styles, settings, fonts),
+                ImageBlock image => new ImageBox(image.Image),
+                RuleBlock rule => new RuleBox(rule.Width),
+                TableBlock table => new TableBox(table, styles, settings, fonts),
+                var other => throw new ArgumentException($"{other.GetType().Name} isn't a block this layout knows.", nameof(document)),
+            };
+        }
+    }
+
+    public FlowDocument Document { get; }
+
+    public FlowSettings Settings { get; }
+
+    /// <summary>The width of the column the blocks are set in, in logical units.</summary>
+    public float Width
+    {
+        get => _width;
+        set
+        {
+            if (!(value >= 0) || !float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "A width is finite and not negative.");
+            if (value == _width) return;
+            _width = value;
+            _arranged = false;
+        }
+    }
+
+    /// <summary>
+    /// The height of a page, in logical units: what <see cref="Pages"/> are cut to, and what an image is scaled down to
+    /// fit within, in the flow too (a scrolling reader gives its viewport's height).
+    /// </summary>
+    public float PageHeight
+    {
+        get => _pageHeight;
+        set
+        {
+            if (!(value > 0) || !float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "A page's height is positive and finite.");
+            if (value == _pageHeight) return;
+            _pageHeight = value;
+            _arranged = false;
+        }
+    }
+
+    /// <summary>The height of the flow: all the blocks, one under another.</summary>
+    public float Height
+    {
+        get
+        {
+            Arrange();
+            return _height;
+        }
+    }
+
+    /// <summary>The pages, cut from the flow at the current width and page height.</summary>
+    public ImmutableArray<FlowPage> Pages
+    {
+        get
+        {
+            Arrange();
+            if (_pages.IsDefault) _pages = Paginate();
+            return _pages;
+        }
+    }
+
+    /// <summary>Shapes and lays out all the text now, rather than when it is first needed: for a layout made off the UI thread.</summary>
+    public void Prepare() => _ = Pages;
+
+    /// <summary>Where block <paramref name="index"/> is in the flow: its box, without the space around it.</summary>
+    public Rect GetBlockBounds(int index)
+    {
+        Arrange();
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _boxes.Length);
+        var box = _boxes[index];
+        return new Rect(box.Left, box.Top, box.ContentWidth, box.Height);
+    }
+
+    /// <summary>The page the text at <paramref name="offset"/> is on (a position the reader was at, a bookmark).</summary>
+    public int PageOf(int offset)
+    {
+        var pages = Pages;
+        offset = Math.Clamp(offset, 0, Document.Text.Length);
+        for (var i = pages.Length - 1; i > 0; i--)
+        {
+            if (pages[i].Start <= offset) return i;
+        }
+        return 0;
+    }
+
+    // ---- Laying out ----
+
+    private void Arrange()
+    {
+        if (_arranged) return;
+        var top = 0f;
+        var below = 0f;
+        for (var i = 0; i < _boxes.Length; i++)
+        {
+            var box = _boxes[i];
+            var spacing = Document.Blocks[i].Spacing;
+            if (i > 0) top += Math.Max(below, spacing.Above * _em);
+            box.Left = spacing.Left * _em;
+            box.ContentWidth = Math.Max(0, _width - ((spacing.Left + spacing.Right) * _em));
+            box.Arrange(this);
+            box.Top = top;
+            top += box.Height;
+            below = spacing.Below * _em;
+        }
+        _height = top;
+        _pages = default;
+        _arranged = true;
+    }
+
+    // ---- Cutting pages ----
+
+    private ImmutableArray<FlowPage> Paginate()
+    {
+        var pages = ImmutableArray.CreateBuilder<FlowPage>();
+        var slices = ImmutableArray.CreateBuilder<FlowSlice>();
+        // The flow's y that the page's top is at.
+        var anchor = 0f;
+        var height = _pageHeight;
+
+        void NewPage()
+        {
+            if (slices.Count == 0) return;
+            pages.Add(new FlowPage(pages.Count, StartOf(slices[0]), slices.ToImmutable()));
+            slices.Clear();
+        }
+
+        void Place(int block, int first, int count)
+        {
+            var box = _boxes[block];
+            var top = box.Top + box.PieceTop(first);
+            var bottom = box.Top + box.PieceBottom(first + count - 1);
+            if (slices.Count == 0) anchor = top;
+            slices.Add(new FlowSlice(block, first, count, top, bottom, top - anchor));
+        }
+
+        // Whether the flow from top (where an empty page would start) down to bottom fits on the page started.
+        bool Fits(float top, float bottom) => bottom - (slices.Count == 0 ? top : anchor) <= height + 0.01f;
+
+        for (var b = 0; b < _boxes.Length; b++)
+        {
+            var box = _boxes[b];
+            var block = Document.Blocks[b];
+            if (block.Spacing.PageBreakBefore) NewPage();
+            var pieces = box.PieceCount;
+            // A heading goes over with what follows it, when the two don't fit together.
+            if (block.Spacing.KeepWithNext && slices.Count > 0 && pieces > 0 && !Fits(box.Top, KeptBottom(b, 0)) && FitsOnEmptyPage(b)) NewPage();
+            for (var first = 0; first < pieces;)
+            {
+                // How many pieces from first fit on this page.
+                var count = 0;
+                var top = box.Top + box.PieceTop(first);
+                while (first + count < pieces && Fits(top, box.Top + box.PieceBottom(first + count))) count++;
+                if (first + count == pieces)
+                {
+                    Place(b, first, count);
+                    break;
+                }
+                if (box.KeepsLinesTogether)
+                {
+                    // At least two lines at the foot of a page, and two at the head of the next.
+                    var remaining = pieces - first;
+                    if (count > 0 && remaining - count < Widows && remaining >= Orphans + Widows) count = remaining - Widows;
+                    if (count > 0 && count < Orphans && remaining >= Orphans) count = 0;
+                }
+                if (count == 0 && slices.Count == 0) count = 1; // A page always takes something.
+                if (count > 0) Place(b, first, count);
+                first += count;
+                NewPage();
+            }
+        }
+        NewPage();
+        if (pages.Count == 0) pages.Add(new FlowPage(0, 0, []));
+        return pages.ToImmutable();
+    }
+
+    /// <summary>
+    /// The flow's y down to which block <paramref name="block"/> must fit to be kept with the next: the end of its first
+    /// pieces from <paramref name="depth"/> on, and, for a block kept with the next, all of it and the next's start.
+    /// </summary>
+    private float KeptBottom(int block, int depth)
+    {
+        var box = _boxes[block];
+        // A block that starts a page of its own is never on one with what is before it.
+        var keep = Document.Blocks[block].Spacing.KeepWithNext && depth < 4 && block + 1 < _boxes.Length &&
+            !Document.Blocks[block + 1].Spacing.PageBreakBefore;
+        if (keep && box.PieceCount > 0) return KeptBottom(block + 1, depth + 1);
+        if (box.PieceCount == 0) return box.Top;
+        var lines = box.KeepsLinesTogether ? Math.Min(Orphans, box.PieceCount) : 1;
+        return box.Top + box.PieceBottom(lines - 1);
+    }
+
+    /// <summary>Whether a block kept with the next fits with its start on a page of its own: if not, moving it gains nothing.</summary>
+    private bool FitsOnEmptyPage(int block) => KeptBottom(block, 0) - _boxes[block].Top <= _pageHeight;
+
+    private int StartOf(FlowSlice slice) => Document.BlockStart(slice.Block) + _boxes[slice.Block].PieceStart(slice.First);
+
+    // ---- Drawing ----
+
+    /// <summary>
+    /// Draws the part of the flow from <paramref name="top"/> to <paramref name="bottom"/> (as a scrolling reader shows
+    /// it), with the flow's top left at <paramref name="origin"/>. Call <see cref="FinishDrawing"/> once the frame's
+    /// drawing is done.
+    /// </summary>
+    public void Draw(DrawingContext context, Point origin, float top, float bottom, FlowPaint paint)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(paint);
+        Arrange();
+        for (var b = FirstBlockBelow(top); b < _boxes.Length && _boxes[b].Top < bottom; b++)
+        {
+            var box = _boxes[b];
+            var first = 0;
+            while (first < box.PieceCount - 1 && box.Top + box.PieceBottom(first) <= top) first++;
+            var last = first;
+            while (last < box.PieceCount - 1 && box.Top + box.PieceTop(last + 1) < bottom) last++;
+            if (box.PieceCount > 0) box.Draw(this, context, new Point(origin.X + box.Left, origin.Y + box.Top), first, last - first + 1, paint);
+        }
+    }
+
+    /// <summary>Draws <paramref name="page"/> with its top left at <paramref name="origin"/>. Call <see cref="FinishDrawing"/> once the frame's drawing is done.</summary>
+    public void DrawPage(DrawingContext context, Point origin, FlowPage page, FlowPaint paint)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(paint);
+        Arrange();
+        foreach (var slice in page.Slices)
+        {
+            var box = _boxes[slice.Block];
+            var y = origin.Y + slice.PageTop - slice.FlowTop + box.Top;
+            box.Draw(this, context, new Point(origin.X + box.Left, y), slice.First, slice.Count, paint);
+        }
+    }
+
+    /// <summary>
+    /// Ends a frame's drawing: releases, to the context's recycler, the glyph runs of text broken again that the frame
+    /// didn't draw (see <see cref="TextLayout.FinishDrawing"/>).
+    /// </summary>
+    public void FinishDrawing(DrawingContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        foreach (var layout in _drawn) layout.FinishDrawing(context);
+        _drawn.Clear();
+        foreach (var box in _boxes) box.Drawn = false;
+    }
+
+    /// <summary>Notes that a box drew its text this frame, for <see cref="FinishDrawing"/>.</summary>
+    private void Drew(Box box)
+    {
+        if (box.Drawn) return;
+        box.Drawn = true;
+        box.AddLayouts(_drawn);
+    }
+
+    private int FirstBlockBelow(float y)
+    {
+        var low = 0;
+        var high = _boxes.Length;
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            if (_boxes[middle].Top + _boxes[middle].Height <= y) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    }
+
+    // ---- Positions ----
+
+    /// <summary>The offset in the document nearest <paramref name="point"/>, in the flow.</summary>
+    public int HitTest(Point point)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return 0;
+        var b = Math.Min(FirstBlockBelow(point.Y), _boxes.Length - 1);
+        // In the space between two blocks, the nearer.
+        if (b > 0 && point.Y < _boxes[b].Top && _boxes[b].Top - point.Y > point.Y - (_boxes[b - 1].Top + _boxes[b - 1].Height)) b--;
+        var box = _boxes[b];
+        var local = new Point(point.X - box.Left, Math.Clamp(point.Y - box.Top, 0, Math.Max(box.Height - 0.01f, 0)));
+        return Document.BlockStart(b) + box.HitTest(local);
+    }
+
+    /// <summary>The offset nearest <paramref name="point"/> on <paramref name="page"/>, from its top left.</summary>
+    public int HitTest(FlowPage page, Point point)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (page.Slices.IsEmpty) return page.Start;
+        var slice = page.Slices[0];
+        foreach (var candidate in page.Slices)
+        {
+            if (point.Y >= candidate.PageTop) slice = candidate;
+        }
+        var flowY = Math.Clamp(point.Y - slice.PageTop + slice.FlowTop, slice.FlowTop, Math.Max(slice.FlowTop, slice.FlowBottom - 0.01f));
+        return HitTest(new Point(point.X, flowY));
+    }
+
+    /// <summary>The caret at <paramref name="offset"/>, in the flow.</summary>
+    public Rect GetCaretBounds(int offset)
+    {
+        Arrange();
+        if (_boxes.Length == 0) return new Rect(0, 0, 0, _em);
+        offset = Math.Clamp(offset, 0, Document.Text.Length);
+        var b = Document.BlockAt(offset);
+        var box = _boxes[b];
+        var caret = box.Caret(offset - Document.BlockStart(b));
+        return new Rect(caret.X + box.Left, caret.Y + box.Top, caret.Width, caret.Height);
+    }
+
+    /// <summary>
+    /// The caret at <paramref name="offset"/> on <paramref name="page"/>, from its top left; null if it isn't on it.
+    /// </summary>
+    public Rect? GetCaretBounds(FlowPage page, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var caret = GetCaretBounds(offset);
+        foreach (var slice in page.Slices)
+        {
+            var middle = caret.Y + (caret.Height / 2);
+            if (middle >= slice.FlowTop && middle <= slice.FlowBottom) return caret with { Y = caret.Y - slice.FlowTop + slice.PageTop };
+        }
+        return null;
+    }
+
+    /// <summary>Adds to <paramref name="bounds"/> rectangles covering the text from <paramref name="start"/> to <paramref name="end"/>, in the flow.</summary>
+    public void GetSelectionBounds(int start, int end, List<Rect> bounds)
+    {
+        ArgumentNullException.ThrowIfNull(bounds);
+        Arrange();
+        start = Math.Clamp(start, 0, Document.Text.Length);
+        end = Math.Clamp(end, start, Document.Text.Length);
+        if (start == end || _boxes.Length == 0) return;
+        for (var b = Document.BlockAt(start); b < _boxes.Length && Document.BlockStart(b) < end; b++)
+        {
+            var box = _boxes[b];
+            var blockStart = Document.BlockStart(b);
+            _scratch.Clear();
+            box.Selection(Math.Max(start - blockStart, 0), end - blockStart, _scratch);
+            foreach (var rect in _scratch) bounds.Add(new Rect(rect.X + box.Left, rect.Y + box.Top, rect.Width, rect.Height));
+        }
+    }
+
+    /// <summary>As <see cref="GetSelectionBounds(int, int, List{Rect})"/>, the parts on <paramref name="page"/>, from its top left.</summary>
+    public void GetSelectionBounds(FlowPage page, int start, int end, List<Rect> bounds)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(bounds);
+        if (end <= page.Start && page.Index > 0) return;
+        var flow = new List<Rect>();
+        GetSelectionBounds(start, end, flow);
+        foreach (var rect in flow)
+        {
+            foreach (var slice in page.Slices)
+            {
+                var top = Math.Max(rect.Top, slice.FlowTop);
+                var bottom = Math.Min(rect.Bottom, slice.FlowBottom);
+                if (bottom <= top) continue;
+                bounds.Add(new Rect(rect.X, top - slice.FlowTop + slice.PageTop, rect.Width, bottom - top));
+            }
+        }
+    }
+
+    // ---- Boxes ----
+
+    /// <summary>Text styles for spans, made once per distinct style, size and font, and shared.</summary>
+    private sealed class StyleCache(FontLibrary fonts, FlowSettings settings, string language)
+    {
+        private readonly Dictionary<(SpanStyle Span, float Size, FontRole Font), TextStyle> _styles = new();
+
+        public FontLibrary Fonts => fonts;
+
+        public TextStyle Get(SpanStyle span, float blockScale, FontRole blockFont)
+        {
+            var font = span.Font == FontRole.Body ? blockFont : span.Font;
+            var size = settings.Size * blockScale * span.Scale;
+            if (_styles.TryGetValue((span, size, font), out var style)) return style;
+            var description = new FontDescription(settings.FamiliesOf(font), span.Weight, style: span.Italic ? FontStyle.Italic : FontStyle.Normal);
+            style = new TextStyle(description, size, span.Language ?? language, span.SmallCaps ? [new FontFeature("smcp")] : null);
+            _styles[(span, size, font)] = style;
+            return style;
+        }
+
+        /// <summary>The style runs of a block's text, with the shifts of its raised and lowered spans in its size.</summary>
+        public TextStyleRun[] Runs(TextBlock block, FontRole blockFont)
+        {
+            var size = settings.Size * block.Scale;
+            if (block.Spans.IsEmpty) return [new TextStyleRun(0, Get(SpanStyle.Plain, block.Scale, blockFont))];
+            var runs = new TextStyleRun[block.Spans.Length];
+            for (var i = 0; i < runs.Length; i++)
+            {
+                var span = block.Spans[i];
+                runs[i] = new TextStyleRun(span.Start, Get(span.Style, block.Scale, blockFont), span.Style.Paint, span.Style.Decoration,
+                    span.Style.BaselineShift * size);
+            }
+            return runs;
+        }
+    }
+
+    private abstract class Box
+    {
+        /// <summary>Where the box is in the flow, and how wide its content is (the column less its margins).</summary>
+        public float Left, Top, ContentWidth, Height;
+
+        /// <summary>Whether it drew text since the frame's drawing was last finished.</summary>
+        public bool Drawn;
+
+        /// <summary>The pieces pages are cut between: lines, a table's rows, or the box whole.</summary>
+        public abstract int PieceCount { get; }
+
+        /// <summary>Whether the pieces are lines, which pages keep a few of together.</summary>
+        public virtual bool KeepsLinesTogether => false;
+
+        public abstract void Arrange(FlowDocumentLayout layout);
+
+        public abstract float PieceTop(int piece);
+
+        public abstract float PieceBottom(int piece);
+
+        /// <summary>The offset in the block's text that a piece starts at.</summary>
+        public abstract int PieceStart(int piece);
+
+        public abstract void Draw(FlowDocumentLayout layout, DrawingContext context, Point origin, int first, int count, FlowPaint paint);
+
+        public virtual void AddLayouts(List<TextLayout> layouts)
+        {
+        }
+
+        /// <summary>The offset in the block's text nearest <paramref name="point"/>, from the box's top left.</summary>
+        public abstract int HitTest(Point point);
+
+        public abstract Rect Caret(int offset);
+
+        public abstract void Selection(int start, int end, List<Rect> bounds);
+    }
+
+    private sealed class TextBox : Box
+    {
+        private readonly TextBlock _block;
+        private readonly TextLayout _layout;
+        private readonly TextLayout? _marker;
+        private readonly float _indent;
+
+        public TextBox(TextBlock block, StyleCache styles, FlowSettings settings, FontLibrary fonts)
+        {
+            _block = block;
+            var font = block.Role switch
+            {
+                BlockRole.Heading => FontRole.Heading,
+                BlockRole.Preformatted => FontRole.Monospace,
+                _ => FontRole.Body,
+            };
+            var runs = styles.Runs(block, font);
+            _layout = new TextLayout(fonts)
+            {
+                Alignment = settings.Justify && block.Role == BlockRole.Paragraph && block.Alignment == TextAlignment.Start ? TextAlignment.Justify : block.Alignment,
+                LineHeight = block.LineHeight > 0 ? block.LineHeight : settings.LineHeight,
+            };
+            _indent = block.FirstLineIndent * settings.Size;
+            var objects = new InlineObject[block.Images.Length];
+            for (var i = 0; i < objects.Length; i++)
+            {
+                var image = block.Images[i];
+                objects[i] = new InlineObject(image.Offset, image.Image.PixelWidth, image.Image.PixelHeight);
+            }
+            _layout.SetText(block.Text, runs, objects);
+            _layout.FirstLineIndent = _indent;
+            if (block.Marker is { Length: > 0 } marker)
+            {
+                _marker = new TextLayout(fonts) { LineHeight = _layout.LineHeight };
+                _marker.SetText(marker, runs[0].Style);
+            }
+        }
+
+        public override int PieceCount => _layout.Lines.Length;
+
+        public override bool KeepsLinesTogether => true;
+
+        public override void Arrange(FlowDocumentLayout layout)
+        {
+            _layout.MaxWidth = ContentWidth;
+            if (_block.Images.Length > 0) FitImages(layout);
+            Height = _layout.Height;
+        }
+
+        /// <summary>Sets each inline image no wider than the column and no taller than a page.</summary>
+        private void FitImages(FlowDocumentLayout layout)
+        {
+            var objects = new InlineObject[_block.Images.Length];
+            var changed = false;
+            for (var i = 0; i < objects.Length; i++)
+            {
+                var image = _block.Images[i].Image;
+                var scale = Math.Min(1, Math.Min(ContentWidth / image.PixelWidth, layout._pageHeight / image.PixelHeight));
+                objects[i] = new InlineObject(_block.Images[i].Offset, image.PixelWidth * scale, image.PixelHeight * scale);
+                changed |= objects[i] != _layout.Objects[i];
+            }
+            if (!changed) return;
+            _layout.SetText(_block.Text, _layout.Styles, objects);
+        }
+
+        public override float PieceTop(int piece) => _layout.Lines[piece].Top;
+
+        public override float PieceBottom(int piece) => _layout.Lines[piece].Top + _layout.Lines[piece].Height;
+
+        public override int PieceStart(int piece) => _layout.Lines[piece].Start;
+
+        public override void Draw(FlowDocumentLayout layout, DrawingContext context, Point origin, int first, int count, FlowPaint paint)
+        {
+            _layout.Draw(context, origin, paint.Palette, first, count);
+            layout.Drew(this);
+            if (_marker is not null && first == 0) DrawMarker(context, origin, paint);
+            foreach (var placement in _layout.ObjectPlacements)
+            {
+                if (placement.Line < first || placement.Line >= first + count) continue;
+                var bounds = placement.Bounds;
+                paint.DrawImage(context, _block.Images[placement.Index].Image,
+                    new Rect(origin.X + bounds.X, origin.Y + bounds.Y, bounds.Width, bounds.Height));
+            }
+        }
+
+        /// <summary>Sets the marker before the first line, on its baseline, in the margin on the side the line starts at.</summary>
+        private void DrawMarker(DrawingContext context, Point origin, FlowPaint paint)
+        {
+            var line = _layout.Lines[0];
+            var marker = _marker!;
+            var gap = MarkerGap * marker.Styles[0].Style.Size;
+            var x = line.IsRightToLeft ? line.Left + line.Width + gap : line.Left - gap - marker.Width;
+            marker.Draw(context, new Point(origin.X + x, origin.Y + line.Baseline - marker.Lines[0].Baseline), paint.Palette);
+        }
+
+        public override void AddLayouts(List<TextLayout> layouts) => layouts.Add(_layout);
+
+        public override int HitTest(Point point) => _layout.HitTest(point).Offset;
+
+        public override Rect Caret(int offset) => _layout.GetCaretBounds(new TextPosition(Math.Min(offset, _block.Text.Length)));
+
+        public override void Selection(int start, int end, List<Rect> bounds) =>
+            _layout.GetSelectionBounds(start, Math.Min(end, _block.Text.Length), bounds);
+    }
+
+    private sealed class ImageBox(ImageSource image) : Box
+    {
+        private Rect _bounds;
+
+        public override int PieceCount => 1;
+
+        public override void Arrange(FlowDocumentLayout layout)
+        {
+            var scale = Math.Min(1, Math.Min(ContentWidth / image.PixelWidth, layout._pageHeight / image.PixelHeight));
+            var width = image.PixelWidth * scale;
+            _bounds = new Rect((ContentWidth - width) / 2, 0, width, image.PixelHeight * scale);
+            Height = _bounds.Height;
+        }
+
+        public override float PieceTop(int piece) => 0;
+
+        public override float PieceBottom(int piece) => Height;
+
+        public override int PieceStart(int piece) => 0;
+
+        public override void Draw(FlowDocumentLayout layout, DrawingContext context, Point origin, int first, int count, FlowPaint paint) =>
+            paint.DrawImage(context, image, new Rect(origin.X + _bounds.X, origin.Y + _bounds.Y, _bounds.Width, _bounds.Height));
+
+        public override int HitTest(Point point) => point.X < _bounds.X + (_bounds.Width / 2) ? 0 : 1;
+
+        public override Rect Caret(int offset) => new(offset == 0 ? _bounds.X : _bounds.Right, 0, 0, Height);
+
+        public override void Selection(int start, int end, List<Rect> bounds)
+        {
+            if (start < 1 && end > 0) bounds.Add(_bounds);
+        }
+    }
+
+    private sealed class RuleBox(float fraction) : Box
+    {
+        public override int PieceCount => 1;
+
+        public override void Arrange(FlowDocumentLayout layout) => Height = Math.Max(1, layout._em / 16);
+
+        public override float PieceTop(int piece) => 0;
+
+        public override float PieceBottom(int piece) => Height;
+
+        public override int PieceStart(int piece) => 0;
+
+        public override void Draw(FlowDocumentLayout layout, DrawingContext context, Point origin, int first, int count, FlowPaint paint)
+        {
+            var width = ContentWidth * fraction;
+            context.FillRectangle(new Rect(origin.X + ((ContentWidth - width) / 2), origin.Y, width, Height), paint.Rule);
+        }
+
+        public override int HitTest(Point point) => 0;
+
+        public override Rect Caret(int offset) => new(0, 0, 0, Height);
+
+        public override void Selection(int start, int end, List<Rect> bounds)
+        {
+        }
+    }
+
+    private sealed class TableBox : Box
+    {
+        private readonly TableBlock _table;
+        private readonly TextLayout[][] _cells;
+        private readonly float[] _natural;
+        private readonly float[] _columns;
+        private readonly float[] _rowTops;
+        private readonly float _padX, _padY;
+        private bool _measured;
+
+        public TableBox(TableBlock table, StyleCache styles, FlowSettings settings, FontLibrary fonts)
+        {
+            _table = table;
+            _padX = CellPaddingX * settings.Size;
+            _padY = CellPaddingY * settings.Size;
+            _cells = new TextLayout[table.Rows.Length][];
+            for (var r = 0; r < _cells.Length; r++)
+            {
+                var row = table.Rows[r];
+                _cells[r] = new TextLayout[row.Length];
+                for (var c = 0; c < row.Length; c++)
+                {
+                    var cell = row[c];
+                    var layout = new TextLayout(fonts)
+                    {
+                        Alignment = cell.Alignment,
+                        LineHeight = cell.LineHeight > 0 ? cell.LineHeight : settings.LineHeight,
+                    };
+                    layout.SetText(cell.Text, styles.Runs(cell, cell.Role == BlockRole.Heading ? FontRole.Heading : FontRole.Body));
+                    _cells[r][c] = layout;
+                }
+            }
+            _natural = new float[table.Columns];
+            _columns = new float[table.Columns];
+            _rowTops = new float[table.Rows.Length + 1];
+        }
+
+        public override int PieceCount => _cells.Length;
+
+        public override void Arrange(FlowDocumentLayout layout)
+        {
+            // Each column as wide as its widest cell's text on one line; if they don't all fit, the width is shared in
+            // proportion to that.
+            if (!_measured)
+            {
+                _measured = true;
+                foreach (var row in _cells)
+                {
+                    for (var c = 0; c < row.Length; c++)
+                    {
+                        row[c].MaxWidth = float.PositiveInfinity;
+                        _natural[c] = Math.Max(_natural[c], row[c].Width + (2 * _padX));
+                    }
+                }
+            }
+            var total = _natural.Sum();
+            for (var c = 0; c < _columns.Length; c++)
+            {
+                _columns[c] = total <= ContentWidth || total == 0 ? _natural[c] : _natural[c] * ContentWidth / total;
+            }
+            var top = 0f;
+            for (var r = 0; r < _cells.Length; r++)
+            {
+                _rowTops[r] = top;
+                var height = 0f;
+                for (var c = 0; c < _cells[r].Length; c++)
+                {
+                    _cells[r][c].MaxWidth = Math.Max(0, _columns[c] - (2 * _padX));
+                    height = Math.Max(height, _cells[r][c].Height);
+                }
+                top += height + (2 * _padY);
+            }
+            _rowTops[_cells.Length] = top;
+            Height = top;
+        }
+
+        public override float PieceTop(int piece) => _rowTops[piece];
+
+        public override float PieceBottom(int piece) => _rowTops[piece + 1];
+
+        public override int PieceStart(int piece) => _table.CellStart(piece, 0);
+
+        private float ColumnLeft(int column)
+        {
+            var x = 0f;
+            for (var c = 0; c < column; c++) x += _columns[c];
+            return x;
+        }
+
+        public override void Draw(FlowDocumentLayout layout, DrawingContext context, Point origin, int first, int count, FlowPaint paint)
+        {
+            for (var r = first; r < first + count; r++)
+            {
+                var x = 0f;
+                for (var c = 0; c < _cells[r].Length; c++)
+                {
+                    _cells[r][c].Draw(context, new Point(origin.X + x + _padX, origin.Y + _rowTops[r] + _padY), paint.Palette);
+                    x += _columns[c];
+                }
+            }
+        }
+
+        public override int HitTest(Point point)
+        {
+            var r = 0;
+            while (r < _cells.Length - 1 && point.Y >= _rowTops[r + 1]) r++;
+            var c = 0;
+            while (c < _cells[r].Length - 1 && point.X >= ColumnLeft(c + 1)) c++;
+            var cell = _cells[r][c];
+            return _table.CellStart(r, c) + cell.HitTest(new Point(point.X - ColumnLeft(c) - _padX, point.Y - _rowTops[r] - _padY)).Offset;
+        }
+
+        /// <summary>The cell the offset is in, and the offset in it.</summary>
+        private (int Row, int Column, int Offset) CellAt(int offset)
+        {
+            for (var r = 0; r < _cells.Length; r++)
+            {
+                for (var c = 0; c < _cells[r].Length; c++)
+                {
+                    var start = _table.CellStart(r, c);
+                    if (offset <= start + _table.Rows[r][c].Text.Length) return (r, c, Math.Max(offset - start, 0));
+                }
+            }
+            var last = _cells.Length - 1;
+            return (last, _cells[last].Length - 1, _table.Rows[last][^1].Text.Length);
+        }
+
+        public override Rect Caret(int offset)
+        {
+            var (r, c, local) = CellAt(offset);
+            var caret = _cells[r][c].GetCaretBounds(new TextPosition(local));
+            return caret with { X = caret.X + ColumnLeft(c) + _padX, Y = caret.Y + _rowTops[r] + _padY };
+        }
+
+        public override void Selection(int start, int end, List<Rect> bounds)
+        {
+            var cell = new List<Rect>();
+            for (var r = 0; r < _cells.Length; r++)
+            {
+                for (var c = 0; c < _cells[r].Length; c++)
+                {
+                    var cellStart = _table.CellStart(r, c);
+                    var length = _table.Rows[r][c].Text.Length;
+                    if (end <= cellStart || start > cellStart + length) continue;
+                    cell.Clear();
+                    _cells[r][c].GetSelectionBounds(Math.Max(start - cellStart, 0), Math.Min(end - cellStart, length), cell);
+                    foreach (var rect in cell) bounds.Add(new Rect(rect.X + ColumnLeft(c) + _padX, rect.Y + _rowTops[r] + _padY, rect.Width, rect.Height));
+                }
+            }
+        }
+    }
+}
+
+/// <summary>
+/// A stretch of the flow set on a page: pieces <see cref="First"/> to <see cref="First"/> + <see cref="Count"/> of
+/// block <see cref="Block"/> (lines, a table's rows, or the block whole), which run from <see cref="FlowTop"/> to
+/// <see cref="FlowBottom"/> in the flow, set from <see cref="PageTop"/> on the page.
+/// </summary>
+public readonly record struct FlowSlice(int Block, int First, int Count, float FlowTop, float FlowBottom, float PageTop);
+
+/// <summary>A page of a <see cref="FlowDocumentLayout"/>: the slices of the flow on it, and the offset its text starts at.</summary>
+public sealed class FlowPage(int index, int start, ImmutableArray<FlowSlice> slices)
+{
+    public int Index { get; } = index;
+
+    /// <summary>The offset in the document of the first text on the page.</summary>
+    public int Start { get; } = start;
+
+    public ImmutableArray<FlowSlice> Slices { get; } = slices;
+}
+
+/// <summary>
+/// How a <see cref="FlowDocumentLayout"/> is drawn: the brushes its spans' paints pick, the brush of its rules, and
+/// the images, which the caller decodes (only those to be seen) and keeps.
+/// </summary>
+/// <param name="palette">The brushes, by paint; at least as many as the document's spans use.</param>
+/// <param name="rule">The brush rules are drawn with.</param>
+/// <param name="placeholder">What an image not yet decoded is drawn as.</param>
+/// <param name="images">The decoded image for a source, or null while it isn't (yet).</param>
+public sealed class FlowPaint(Brush[] palette, Brush rule, Brush placeholder, Func<ImageSource, Bitmap?> images)
+{
+    private readonly Func<ImageSource, Bitmap?> _images = images ?? throw new ArgumentNullException(nameof(images));
+
+    public Brush[] Palette { get; } = palette ?? throw new ArgumentNullException(nameof(palette));
+
+    public Brush Rule { get; } = rule;
+
+    public Brush Placeholder { get; } = placeholder;
+
+    internal void DrawImage(DrawingContext context, ImageSource image, Rect bounds)
+    {
+        if (_images(image) is { } bitmap) context.DrawBitmap(bitmap, bounds);
+        else context.FillRectangle(bounds, Placeholder);
+    }
+}
