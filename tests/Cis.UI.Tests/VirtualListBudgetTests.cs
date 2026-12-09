@@ -59,6 +59,11 @@ public class VirtualListBudgetTests(ITestOutputHelper output)
         var median = frames[frames.Count / 2];
         var slow = frames[frames.Count * 95 / 100];
         output.WriteLine($"Frame: median {median:F3} ms, 95th percentile {slow:F3} ms, slowest {frames[^1]:F3} ms");
+#if DEBUG
+        // Unoptimized code takes several times as long and varies with the machine's load: the work above is checked,
+        // its time only in optimized builds.
+        Assert.Skip("Frame budgets are timed in optimized builds: dotnet test -c Release.");
+#endif
         Assert.True(median < MedianBudgetMs, $"Median frame {median:F3} ms is over {MedianBudgetMs} ms.");
         Assert.True(slow < SlowBudgetMs, $"95th percentile frame {slow:F3} ms is over {SlowBudgetMs} ms.");
     }
