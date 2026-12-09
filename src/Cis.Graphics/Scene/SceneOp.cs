@@ -29,7 +29,9 @@ public enum SceneOpKind : byte
     /// <summary>Strokes the inside of a (rounded) rectangle with width <see cref="SceneOp.Value"/> (a border).</summary>
     StrokeRect,
 
-    /// <summary>A blurred box shadow behind <see cref="SceneOp.Rect"/>.</summary>
+    /// <summary>
+    /// A blurred box shadow behind <see cref="SceneOp.Rect"/>, left out inside it when <see cref="SceneOp.OutsideOnly"/>.
+    /// </summary>
     BoxShadow,
 
     /// <summary>A straight line from <see cref="SceneOp.Rect"/>.TopLeft to <see cref="SceneOp.LineEnd"/>.</summary>
@@ -80,6 +82,12 @@ public readonly struct SceneOp
 
     /// <summary>For <see cref="SceneOpKind.PushOpacity"/>: whether the group needs an offscreen layer.</summary>
     public bool RequiresLayer { get; init; }
+
+    /// <summary>
+    /// For <see cref="SceneOpKind.BoxShadow"/>: whether the shadow is drawn only outside <see cref="Rect"/> (rounded by
+    /// <see cref="Radius"/>), multiplied by one minus the coverage a fill of that shape has.
+    /// </summary>
+    public bool OutsideOnly { get; init; }
 
     /// <summary><see cref="Path"/>, <see cref="Graphics.GlyphRun"/>, <see cref="Graphics.Bitmap"/> or <see cref="DisplayList"/>.</summary>
     public object? Payload { get; init; }

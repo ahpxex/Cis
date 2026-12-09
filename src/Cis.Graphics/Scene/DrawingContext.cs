@@ -146,11 +146,14 @@ public sealed class DrawingContext
     /// Draws the shadow cast by a (rounded) rectangle. Draw it before the shape itself. The blur is a Gaussian with
     /// a standard deviation of half the blur radius (as in CSS); renderers draw it within three standard deviations.
     /// </summary>
-    public void DrawBoxShadow(Rect rect, CornerRadius radius, BoxShadow shadow)
+    /// <param name="outsideOnly">
+    /// Whether to leave out the part of the shadow inside <paramref name="rect"/> (rounded by <paramref name="radius"/>),
+    /// as CSS does with an outer shadow: a translucent shape drawn over it, or none, then shows what is behind rather
+    /// than the shadow. The shadow is cut by the shape's own antialiased coverage, the same a fill of it has.
+    /// </param>
+    public void DrawBoxShadow(Rect rect, CornerRadius radius, BoxShadow shadow, bool outsideOnly = false)
     {
         if (!shadow.IsVisible || rect.IsEmpty) return;
-        var blur = MathF.Max(0, shadow.Blur);
-        var offset = new Point(shadow.OffsetX, shadow.OffsetY);
         AddPrimitive(
             new SceneOp
             {
@@ -158,11 +161,12 @@ public sealed class DrawingContext
                 Rect = rect,
                 Radius = radius.ClampTo(rect.Size),
                 Brush = shadow.Color,
-                Value = blur,
+                Value = MathF.Max(0, shadow.Blur),
                 Spread = shadow.Spread,
-                Offset = offset,
+                Offset = new Point(shadow.OffsetX, shadow.OffsetY),
+                OutsideOnly = outsideOnly,
             },
-            rect.Offset(offset).Inflate(MathF.Max(0, shadow.Spread) + blur * 1.5f));
+            shadow.Extent(rect));
     }
 
     /// <summary>Draws a straight line segment. A zero-length line draws a dot with round and square caps.</summary>

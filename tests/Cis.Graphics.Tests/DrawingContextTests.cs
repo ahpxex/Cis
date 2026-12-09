@@ -87,6 +87,24 @@ public class DrawingContextTests
     }
 
     [Fact]
+    public void A_shadow_records_whether_it_is_left_out_inside_its_box_and_reaches_its_extent_either_way()
+    {
+        var ctx = new DrawingContext();
+        var box = new Rect(4, 6, 20, 10);
+        var shadow = new BoxShadow(Colors.Black, -3, 2, Blur: 6, Spread: -1);
+        ctx.DrawBoxShadow(box, 4, shadow);
+        ctx.DrawBoxShadow(box, 4, shadow, outsideOnly: true);
+        var list = ctx.FinishDisplayList();
+        Assert.False(list.Ops[0].OutsideOnly);
+        Assert.True(list.Ops[1].OutsideOnly);
+        Assert.Equal(box, list.Ops[1].Rect);
+        Assert.Equal(new CornerRadius(4), list.Ops[1].Radius);
+        // A negative spread is not counted: the shadow may still reach as far as the blur takes the box.
+        Assert.Equal(Rect.FromLTRB(-8, -1, 30, 27), shadow.Extent(box));
+        Assert.Equal(shadow.Extent(box), list.Bounds);
+    }
+
+    [Fact]
     public void Single_primitive_opacity_group_needs_no_layer()
     {
         var ctx = new DrawingContext();
