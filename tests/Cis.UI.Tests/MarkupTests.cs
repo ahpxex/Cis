@@ -470,6 +470,40 @@ public class MarkupTests
         ui.Frames();
     }
 
+    /// <summary>A row that shows its button while the pointer is over it, the way a list shows a row's actions.</summary>
+    [Fact]
+    public void A_row_shows_a_button_while_the_pointer_is_over_it()
+    {
+        var hovered = new Signal<bool>(false);
+        Button? delete = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            Grid(height: 40, columns: [Fill(), Auto], onPointerEnter: () => hovered.Value = true, onPointerLeave: () => hovered.Value = false,
+                content: () =>
+                {
+                    Label("Milk", verticalAlignment: Alignment.Center);
+                    delete = Button("Delete", column: 1, visible: hovered);
+                });
+            Label("Below", height: 40);
+        }));
+        ui.Frames();
+        Assert.False(delete!.IsVisible);
+
+        // Anywhere in the row, even where nothing is drawn.
+        ui.Move(100, 20);
+        Assert.True(hovered.Value);
+        ui.Frames();
+        Assert.True(delete.IsVisible);
+        var center = delete.BoundsInWindow.Center;
+        ui.Move(center.X, center.Y);
+        Assert.True(delete.IsPointerOver);
+        Assert.True(hovered.Value);
+        ui.Move(10, 60);
+        Assert.False(hovered.Value);
+        ui.Frames();
+        Assert.False(delete.IsVisible);
+    }
+
     [Fact]
     public void A_buttons_accent_can_follow_state()
     {

@@ -6,6 +6,12 @@ public partial class Window
 {
     private readonly Dictionary<long, PointerCapture> _captures = new();
     private readonly Dictionary<long, Element> _hovered = new();
+
+    /// <summary>Elements whose hover changed since their handlers were last told, in the order it changed.</summary>
+    private readonly List<Element> _hoverChanges = new();
+
+    /// <summary>The changes being raised (reused).</summary>
+    private readonly List<Element> _hoverRaising = new();
     // Where each pointer in the view (not lifted, not gone) is, to hover again where it is when elements move under it.
     private readonly Dictionary<long, Point> _pointers = new();
     private bool _elementsMoved;
@@ -82,11 +88,13 @@ public partial class Window
         {
             case PointerEventKind.Enter:
                 SetHovered(id, HitTest(e.Position));
+                RaiseHoverChanges();
                 break;
             case PointerEventKind.Move:
                 {
                     var hit = HitTest(e.Position);
                     SetHovered(id, hit);
+                    RaiseHoverChanges();
                     Route(captured ?? hit, e);
                     break;
                 }
@@ -94,6 +102,7 @@ public partial class Window
                 {
                     var hit = HitTest(e.Position);
                     SetHovered(id, hit);
+                    RaiseHoverChanges();
                     if (captured is null && hit is not null) _captures[id] = new PointerCapture(hit, e);
                     if (e.ChangedButton == PointerButtons.Primary) FocusFromPointer(hit);
                     Route(captured ?? hit, e);
@@ -106,15 +115,18 @@ public partial class Window
                     // A finger that lifts hovers nowhere; a mouse or pen still hovers where it is, over the tree as
                     // the handlers left it: a click may have removed what was under the pointer, or closed the window.
                     SetHovered(id, e.Type == PointerType.Touch ? null : HitTest(e.Position));
+                    RaiseHoverChanges();
                     break;
                 }
             case PointerEventKind.Cancel:
                 _captures.Remove(id);
                 if (captured is not null) Cancel(captured, e);
                 SetHovered(id, null);
+                RaiseHoverChanges();
                 break;
             case PointerEventKind.Leave:
                 SetHovered(id, null);
+                RaiseHoverChanges();
                 break;
         }
     }
@@ -209,13 +221,65 @@ public partial class Window
         // Count the new path first, so ancestors both paths share never flicker out.
         for (var element = hit; element is not null; element = element.Parent)
         {
-            if (element.HoverCount++ == 0) element.SetState(InteractionStates.PointerOver, true);
+            if (element.HoverCount++ != 0) continue;
+            element.SetState(InteractionStates.PointerOver, true);
+            if (element.TracksHover) _hoverChanges.Add(element);
         }
         for (var element = old; element is not null; element = element.Parent)
         {
-            if (--element.HoverCount == 0) element.SetState(InteractionStates.PointerOver, false);
+            if (--element.HoverCount != 0) continue;
+            element.SetState(InteractionStates.PointerOver, false);
+            if (element.TracksHover) _hoverChanges.Add(element);
         }
     }
+
+    /// <summary>
+    /// Raises <see cref="Element.PointerEnter"/> and <see cref="Element.PointerLeave"/> for what hover changed since
+    /// last time: once the bookkeeping is done, so handlers never run with it half done or the tree half changed.
+    /// Leaves come first, from the innermost element out, then enters from the outermost in, as on the web; an element
+    /// whose hover came and went again since is told nothing, and one that left the window is told nothing either.
+    /// </summary>
+    private void RaiseHoverChanges()
+    {
+        // Handlers may move the hover again (by changing the tree under the pointer): what that changes is raised too.
+        for (var round = 0; _hoverChanges.Count > 0; round++)
+        {
+            if (round == MaxHoverRounds) throw new InvalidOperationException("Pointer enter and leave handlers kept changing what the pointer is over.");
+            // Taken out first: handlers may add changes, or close the window, which forgets them.
+            _hoverRaising.AddRange(_hoverChanges);
+            _hoverChanges.Clear();
+            try
+            {
+                foreach (var element in _hoverRaising)
+                {
+                    if (element.Window != this || !IsOpen)
+                    {
+                        if (element.HoverCount == 0 || element.Window != this) element.HoverRaised = false;
+                    }
+                    else if (element.HoverRaised && element.HoverCount == 0)
+                    {
+                        element.HoverRaised = false;
+                        element.RaisePointerLeave();
+                    }
+                }
+                for (var i = _hoverRaising.Count - 1; i >= 0; i--)
+                {
+                    var element = _hoverRaising[i];
+                    if (IsOpen && element.Window == this && !element.HoverRaised && element.HoverCount > 0)
+                    {
+                        element.HoverRaised = true;
+                        element.RaisePointerEnter();
+                    }
+                }
+            }
+            finally
+            {
+                _hoverRaising.Clear();
+            }
+        }
+    }
+
+    private const int MaxHoverRounds = 8;
 
     /// <summary>Elements moved (laid out again, or scrolled): what a still pointer is over may have changed.</summary>
     internal void OnElementsMoved()
@@ -553,8 +617,12 @@ public partial class Window
     private void ReleaseInput(Element element)
     {
         ReleaseFocusAndCaptures(element);
-        // The pointers hover again where they are at their next move.
-        while (FindHover(element) is { } id) SetHovered(id, null);
+        // The pointers hover again where they are, over the tree as it is, once the frame is laid out.
+        while (FindHover(element) is { } id)
+        {
+            SetHovered(id, null);
+            _elementsMoved = true;
+        }
     }
 
     private void ReleaseFocusAndCaptures(Element element)
@@ -598,6 +666,12 @@ public partial class Window
         if (_content is { } content) ReleaseInput(content);
         _captures.Clear();
         _pointers.Clear();
+        // A closed view hovers nowhere, and tells no one.
+        foreach (var element in _hoverChanges)
+        {
+            if (element.HoverCount == 0) element.HoverRaised = false;
+        }
+        _hoverChanges.Clear();
         _focused = null;
         _viewFocused = false;
         SyncTextInput();

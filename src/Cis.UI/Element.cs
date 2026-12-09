@@ -127,7 +127,12 @@ public abstract partial class Element : Owner
         _children[index] = child;
         _childCount++;
         child.Parent = this;
-        if (Window is { } window) child.Attach(window);
+        if (Window is { } window)
+        {
+            child.Attach(window);
+            // It may have come under a still pointer.
+            window.OnElementsMoved();
+        }
         OnChildAdded(index, child);
         InvalidateMeasure();
         Window?.OnAccessibilityStructureChanged(this);
@@ -364,6 +369,8 @@ public abstract partial class Element : Owner
             _isVisible = value;
             InvalidateMeasure();
             if (!value) Window?.OnHidden(this);
+            // Shown where it was, it may be under a still pointer without moving.
+            else Window?.OnElementsMoved();
             Window?.OnAccessibilityExposureChanged(this);
         }
     }

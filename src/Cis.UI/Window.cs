@@ -344,6 +344,13 @@ public partial class Window : IViewHandler
                 Reactive.Reactive.Batch(this, static window => window.HoverAgain());
                 UpdateLayout();
             }
+            if (_hoverChanges.Count > 0)
+            {
+                // Hover that changed with the tree (what was under the pointer left it), or just now: handlers are told
+                // with the frame laid out, and what they change is laid out too.
+                Reactive.Reactive.Batch(this, static window => window.RaiseHoverChanges());
+                UpdateLayout();
+            }
             FlushAccessibilityLayout();
             _phase = FramePhase.Composition;
             return Compose(target);

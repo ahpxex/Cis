@@ -58,6 +58,8 @@ internal static class MarkupFunctions
         new("Action<PointerEventArgs>? onPointerDown = null", "Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there."),
         new("Action<PointerEventArgs>? onPointerMove = null", "Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture."),
         new("Action<PointerEventArgs>? onPointerUp = null", "Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture."),
+        new("Action? onPointerEnter = null", "Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds."),
+        new("Action? onPointerLeave = null", "Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree."),
         new("Action? onGotFocus = null", "Called when the element gets keyboard focus."),
         new("Action? onLostFocus = null", "Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree."),
         new("Prop<string>? accessibilityLabel = null", "What assistive technology reads the element as."),

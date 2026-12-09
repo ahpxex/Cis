@@ -291,6 +291,121 @@ public class InputTests
         Assert.False(root.IsPointerOver);
     }
 
+    private static TestBox Hovering(TestBox box, List<string> log, string name)
+    {
+        box.PointerEnter += () => log.Add($"{name} enter");
+        box.PointerLeave += () => log.Add($"{name} leave");
+        return box;
+    }
+
+    [Fact]
+    public void Enter_and_leave_come_once_per_visit_outermost_in_and_innermost_out()
+    {
+        var log = new List<string>();
+        // The row draws nothing: listening is what makes it take the pointer across its bounds.
+        var row = Hovering(At(0, 0, 100, 40), log, "row");
+        var child = Hovering(At(0, 0, 40, 40), log, "child");
+        child.Background = Colors.Red;
+        row.AddChild(child);
+        var root = new TestBox();
+        root.AddChild(row);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Move(80, 20);
+        Assert.Equal(["row enter"], log);
+        ui.Move(90, 30);
+        ui.Move(20, 20);
+        Assert.Equal(["row enter", "child enter"], log);
+        ui.Move(120, 20);
+        Assert.Equal(["row enter", "child enter", "child leave", "row leave"], log);
+        log.Clear();
+
+        // Coming straight onto the child: the row first.
+        ui.Move(20, 20);
+        Assert.Equal(["row enter", "child enter"], log);
+        ui.Pointer(PointerEventKind.Leave, 20, 20);
+        Assert.Equal(["row enter", "child enter", "child leave", "row leave"], log);
+        log.Clear();
+
+        // A second pointer over the row doesn't enter it again, and it leaves with the last one.
+        ui.Move(80, 20, id: 1);
+        ui.Move(85, 20, id: 2, type: PointerType.Pen);
+        ui.Pointer(PointerEventKind.Leave, 80, 20, id: 1);
+        Assert.Equal(["row enter"], log);
+        ui.Pointer(PointerEventKind.Leave, 85, 20, id: 2, type: PointerType.Pen);
+        Assert.Equal(["row enter", "row leave"], log);
+    }
+
+    [Fact]
+    public void Enter_and_leave_follow_the_tree_changing_under_a_still_pointer_and_skip_what_leaves_it()
+    {
+        var log = new List<string>();
+        var row = Hovering(At(0, 0, 100, 40), log, "row");
+        var child = Hovering(At(0, 0, 40, 40), log, "child");
+        child.Background = Colors.Red;
+        row.AddChild(child);
+        var root = new TestBox();
+        root.AddChild(row);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+        ui.Move(20, 20);
+        log.Clear();
+
+        // What leaves the tree is told nothing, and the row the pointer is still over doesn't flicker.
+        row.RemoveChild(child);
+        ui.Frames();
+        Assert.Empty(log);
+        Assert.True(row.IsPointerOver);
+
+        // Put back under the still pointer, the child is entered once laid out.
+        row.AddChild(child);
+        ui.Frames();
+        Assert.Equal(["child enter"], log);
+        log.Clear();
+
+        // Moved away from a still pointer, an element is left once laid out.
+        child.Margin = new Thickness(60, 0, 0, 0);
+        ui.Frames();
+        Assert.Equal(["child leave"], log);
+        log.Clear();
+
+        // The row itself leaving and coming back: nothing on the way out, and entered again on the way in.
+        root.RemoveChild(row);
+        ui.Frames();
+        Assert.Empty(log);
+        root.AddChild(row);
+        ui.Frames();
+        Assert.Equal(["row enter"], log);
+    }
+
+    /// <summary>A row that shows a button while the pointer is over it: the button appearing under the pointer is part of the row.</summary>
+    [Fact]
+    public void A_handler_showing_a_child_under_the_pointer_keeps_the_hover_and_hides_it_on_leave()
+    {
+        var log = new List<string>();
+        var row = Hovering(At(0, 0, 100, 40), log, "row");
+        var button = Hovering(At(60, 0, 40, 40), log, "button");
+        button.Background = Colors.Blue;
+        button.IsVisible = false;
+        row.AddChild(button);
+        row.PointerEnter += () => button.IsVisible = true;
+        row.PointerLeave += () => button.IsVisible = false;
+        var root = new TestBox();
+        root.AddChild(row);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Move(80, 20);
+        Assert.True(button.IsVisible);
+        ui.Frames();
+        Assert.Equal(["row enter", "button enter"], log);
+        Assert.True(button.IsPointerOver);
+        ui.Move(150, 20);
+        Assert.Equal(["row enter", "button enter", "button leave", "row leave"], log);
+        Assert.False(button.IsVisible);
+    }
+
     [Fact]
     public void Drawing_that_reads_interaction_states_is_redrawn_when_they_change()
     {

@@ -79,7 +79,8 @@ public abstract partial class Element
     /// element has a background or someone handles its pointer events.
     /// </summary>
     protected internal virtual bool HitTestCore(Point point) =>
-        _background is not null || PointerDown is not null || PointerMove is not null || PointerUp is not null;
+        _background is not null || PointerDown is not null || PointerMove is not null || PointerUp is not null ||
+        PointerEnter is not null || PointerLeave is not null;
 
     /// <summary>A pointer went down on the element or a descendant (bubbling up from the element hit).</summary>
     public event Action<PointerEventArgs>? PointerDown;
@@ -89,6 +90,30 @@ public abstract partial class Element
 
     /// <summary>A pointer went up over the element or a descendant, or anywhere while the element holds its capture.</summary>
     public event Action<PointerEventArgs>? PointerUp;
+
+    /// <summary>
+    /// A pointer came over the element or a descendant, where none was. Raised once the event that moved it is
+    /// handled (or, when the tree moved under a still pointer, once the frame is laid out), and only for an element in
+    /// a window; <see cref="PointerLeave"/> follows before it is raised again.
+    /// </summary>
+    /// <remarks>Listening makes the element hit-testable, so the pointer is over it anywhere in its bounds.</remarks>
+    public event Action? PointerEnter;
+
+    /// <summary>
+    /// The last pointer over the element and its descendants left them. Raised after <see cref="PointerEnter"/>, as it
+    /// is; an element that leaves the tree is told nothing, as with focus.
+    /// </summary>
+    public event Action? PointerLeave;
+
+    /// <summary>Whether <see cref="PointerEnter"/> was raised and <see cref="PointerLeave"/> hasn't been since.</summary>
+    internal bool HoverRaised;
+
+    /// <summary>Whether anything listens for the pointer coming and going, or was told it came.</summary>
+    internal bool TracksHover => PointerEnter is not null || PointerLeave is not null || HoverRaised;
+
+    internal void RaisePointerEnter() => PointerEnter?.Invoke();
+
+    internal void RaisePointerLeave() => PointerLeave?.Invoke();
 
     /// <summary>A key went down while the element or a descendant has focus.</summary>
     public event Action<KeyEventArgs>? KeyDown;

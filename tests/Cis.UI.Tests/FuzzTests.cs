@@ -282,7 +282,28 @@ internal sealed class UIFuzzer : IDisposable
         // Focus handlers that change the tree or move focus again, as an editor committing when focus leaves it.
         if (element.Focusable && _random.Next(3) == 0) element.LostFocus += () => React(element, "lost focus");
         if (element.Focusable && _random.Next(5) == 0) element.GotFocus += () => React(element, "got focus");
+        // Hover handlers that change the tree under the pointer, as a row showing its buttons while hovered.
+        if (_random.Next(6) == 0) TrackHover(element);
         return Track(element);
+    }
+
+    /// <summary>
+    /// Listens for the pointer coming and going, reacting to either, and checks each comes only to an element in the
+    /// open window whose hover matches it. (That they alternate is the window's own bookkeeping; the input tests pin
+    /// it down, here it only has to hold up under handlers changing the tree.)
+    /// </summary>
+    private void TrackHover(Element element)
+    {
+        element.PointerEnter += () =>
+        {
+            Assert.True(element.Window == Window && Window.IsOpen && element.IsPointerOver, $"{Name(element)} was entered while not hovered in the open window.");
+            if (_random.Next(3) == 0) React(element, "pointer enter");
+        };
+        element.PointerLeave += () =>
+        {
+            Assert.True(element.Window == Window && Window.IsOpen && !element.IsPointerOver, $"{Name(element)} was left while hovered or out of the open window.");
+            if (_random.Next(3) == 0) React(element, "pointer leave");
+        };
     }
 
     private StackPanel NewScrollContent(int depth)
@@ -496,7 +517,9 @@ internal sealed class UIFuzzer : IDisposable
 
     private void PressOrRelease()
     {
+        // Moving first runs hover handlers, which may close the window.
         if (_random.Next(3) == 0) Move();
+        if (_ui.View.IsClosed) return;
         Note($"{(_down ? "up" : "down")} at {_pointer} on {Name(Window.HitTest(_pointer))}");
         if (_down)
         {
@@ -513,6 +536,7 @@ internal sealed class UIFuzzer : IDisposable
     private void Scroll()
     {
         if (_random.Next(2) == 0) Move();
+        if (_ui.View.IsClosed) return;
         var delta = new System.Numerics.Vector2(Next(-3, 3), Next(-5, 5));
         _ui.View.SendScroll(new ScrollEvent(_pointer, delta, ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, _ui.Platform.Time));
     }
