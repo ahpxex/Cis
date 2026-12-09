@@ -10,7 +10,9 @@ namespace Cis.UI;
 /// <remarks>
 /// C# can't convert a lambda to a type like this one, so a function is passed through <c>Bind</c>. Values that convert
 /// to <typeparamref name="T"/> through a conversion of their own (a float to a <see cref="Thickness"/>) don't convert to
-/// a <see cref="Prop{T}"/>, as C# allows one user-defined conversion per argument: such parameters take plain values.
+/// a <see cref="Prop{T}"/>, as C# allows one user-defined conversion per argument: parameters of such types take a type
+/// of their own that converts from both (<see cref="BrushValue"/>, <see cref="ThicknessValue"/>,
+/// <see cref="CornerRadiusValue"/>).
 /// </remarks>
 public readonly struct Prop<T>
 {

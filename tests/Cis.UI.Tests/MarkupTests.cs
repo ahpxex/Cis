@@ -95,6 +95,37 @@ public class MarkupTests
     }
 
     [Fact]
+    public void Layout_parameters_take_numbers_and_follow_signals_too()
+    {
+        var inset = new Signal<float>(4);
+        var wide = new Signal<bool>(false);
+        Box? box = null;
+        Box? fixedBox = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            fixedBox = Box(width: 30, height: 10, margin: 2, padding: new Thickness(1, 2), cornerRadius: 3, borderWidth: 1,
+                horizontalAlignment: Alignment.Start, clipToBounds: true);
+            box = Box(
+                width: Bind(() => wide.Value ? 120f : 60f), height: 20,
+                padding: Bind(() => new Thickness(inset.Value, 0)),
+                margin: Bind(() => new Thickness(0, inset.Value, 0, 0)),
+                cornerRadius: Bind(() => new CornerRadius(inset.Value)),
+                horizontalAlignment: Bind(() => wide.Value ? Alignment.Stretch : Alignment.End));
+        }));
+        ui.Frames();
+        Assert.Equal((30f, new Thickness(2), new Thickness(1, 2), new CornerRadius(3), 1f, Alignment.Start, true),
+            (fixedBox!.Width, fixedBox.Margin, fixedBox.Padding, fixedBox.CornerRadius, fixedBox.BorderWidth, fixedBox.HorizontalAlignment, fixedBox.ClipToBounds));
+        Assert.Equal((60f, new Thickness(4, 0), new Thickness(0, 4, 0, 0), Alignment.End), (box!.Width, box.Padding, box.Margin, box.HorizontalAlignment));
+        var top = box.Bounds.Y;
+
+        inset.Value = 10;
+        wide.Value = true;
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal((120f, new Thickness(10, 0), new CornerRadius(10), Alignment.Stretch), (box.Width, box.Padding, box.CornerRadius, box.HorizontalAlignment));
+        Assert.Equal(top + 6, box.Bounds.Y);
+    }
+
+    [Fact]
     public void A_bound_change_is_laid_out_in_one_frame_and_the_bindings_go_with_their_element()
     {
         var count = new Signal<int>(1);

@@ -27,23 +27,23 @@ public static partial class Markup
     /// </summary>
     internal static void ApplyCommon(
         Element element,
-        float? width,
-        float? height,
-        float? minWidth,
-        float? maxWidth,
-        float? minHeight,
-        float? maxHeight,
-        Thickness? margin,
-        Thickness? padding,
-        Alignment? horizontalAlignment,
-        Alignment? verticalAlignment,
+        Prop<float>? width,
+        Prop<float>? height,
+        Prop<float>? minWidth,
+        Prop<float>? maxWidth,
+        Prop<float>? minHeight,
+        Prop<float>? maxHeight,
+        ThicknessValue? margin,
+        ThicknessValue? padding,
+        Prop<Alignment>? horizontalAlignment,
+        Prop<Alignment>? verticalAlignment,
         BrushValue? foreground,
         BrushValue? background,
         BrushValue? borderBrush,
-        float? borderWidth,
-        CornerRadius? cornerRadius,
+        Prop<float>? borderWidth,
+        CornerRadiusValue? cornerRadius,
         Prop<float>? opacity,
-        bool? clipToBounds,
+        Prop<bool>? clipToBounds,
         Prop<Theme>? theme,
         Prop<bool>? visible,
         Prop<bool>? enabled,
@@ -66,23 +66,23 @@ public static partial class Markup
         int? rowSpan,
         int? columnSpan)
     {
-        if (width is { } w) element.Width = w;
-        if (height is { } h) element.Height = h;
-        if (minWidth is { } minW) element.MinWidth = minW;
-        if (maxWidth is { } maxW) element.MaxWidth = maxW;
-        if (minHeight is { } minH) element.MinHeight = minH;
-        if (maxHeight is { } maxH) element.MaxHeight = maxH;
-        if (margin is { } m) element.Margin = m;
-        if (padding is { } p) element.Padding = p;
-        if (horizontalAlignment is { } ha) element.HorizontalAlignment = ha;
-        if (verticalAlignment is { } va) element.VerticalAlignment = va;
+        width?.Apply(element, static (e, v) => e.Width = v);
+        height?.Apply(element, static (e, v) => e.Height = v);
+        minWidth?.Apply(element, static (e, v) => e.MinWidth = v);
+        maxWidth?.Apply(element, static (e, v) => e.MaxWidth = v);
+        minHeight?.Apply(element, static (e, v) => e.MinHeight = v);
+        maxHeight?.Apply(element, static (e, v) => e.MaxHeight = v);
+        margin?.Apply(element, static (e, v) => e.Margin = v);
+        padding?.Apply(element, static (e, v) => e.Padding = v);
+        horizontalAlignment?.Apply(element, static (e, v) => e.HorizontalAlignment = v);
+        verticalAlignment?.Apply(element, static (e, v) => e.VerticalAlignment = v);
         foreground?.Apply(element, static (e, v) => e.Foreground = v);
         background?.Apply(element, static (e, v) => e.Background = v);
         borderBrush?.Apply(element, static (e, v) => e.BorderBrush = v);
-        if (borderWidth is { } bw) element.BorderWidth = bw;
-        if (cornerRadius is { } cr) element.CornerRadius = cr;
+        borderWidth?.Apply(element, static (e, v) => e.BorderWidth = v);
+        cornerRadius?.Apply(element, static (e, v) => e.CornerRadius = v);
         opacity?.Apply(element, static (e, v) => e.Opacity = v);
-        if (clipToBounds is { } clip) element.ClipToBounds = clip;
+        clipToBounds?.Apply(element, static (e, v) => e.ClipToBounds = v);
         theme?.Apply(element, static (e, v) => e.Theme = v);
         visible?.Apply(element, static (e, v) => e.IsVisible = v);
         enabled?.Apply(element, static (e, v) => e.IsEnabled = v);
