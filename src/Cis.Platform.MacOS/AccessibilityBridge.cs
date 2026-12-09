@@ -153,6 +153,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         var text = node.Role == AccessibilityRole.Text;
         if ((changes & AccessibilityChanges.Label) != 0) host.Post(element, text ? AccessibilityNotification.ValueChanged : AccessibilityNotification.TitleChanged);
         if ((changes & AccessibilityChanges.Value) != 0 && !text) host.Post(element, AccessibilityNotification.ValueChanged);
+        // A check box's value is whether it is ticked.
+        if ((changes & AccessibilityChanges.States) != 0 && node.Role == AccessibilityRole.CheckBox) host.Post(element, AccessibilityNotification.ValueChanged);
         if ((changes & AccessibilityChanges.Selection) != 0) host.Post(element, AccessibilityNotification.SelectedTextChanged);
         if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(element, AccessibilityNotification.LayoutChanged);
         if ((changes & AccessibilityChanges.Children) != 0 && node.Role == AccessibilityRole.List) host.Post(element, AccessibilityNotification.RowCountChanged);
@@ -200,6 +202,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.ScrollArea => "NSAccessibilityScrollAreaRole",
         AccessibilityRole.List => "NSAccessibilityListRole",
         AccessibilityRole.ListItem => "NSAccessibilityRowRole",
+        AccessibilityRole.CheckBox => "NSAccessibilityCheckBoxRole",
         _ => "NSAccessibilityGroupRole",
     };
 
@@ -225,8 +228,15 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// </summary>
     public static string? LabelOf(IAccessibilityNode node) => node.Role == AccessibilityRole.Text ? null : node.Label;
 
-    /// <summary>What AppKit reads as the node's value (<c>accessibilityValue</c>): its value, or static text's words.</summary>
+    /// <summary>
+    /// What AppKit reads as the node's value (<c>accessibilityValue</c>) when it is text: its value, or static text's
+    /// words. A check box's value is a number instead (<see cref="CheckedOf"/>).
+    /// </summary>
     public static string? ValueOf(IAccessibilityNode node) => node.Role == AccessibilityRole.Text ? node.Label : node.Value;
+
+    /// <summary>A check box's value as AppKit reads it, an <c>NSNumber</c>: 1 ticked, 0 not; null for other nodes.</summary>
+    public static bool? CheckedOf(IAccessibilityNode node) =>
+        node.Role == AccessibilityRole.CheckBox ? (node.States & AccessibilityStates.Checked) != 0 : null;
 
     /// <summary>
     /// The action names an element lists (<c>accessibilityActionNames</c>) and performs (<c>accessibilityPerformAction:</c>)
@@ -254,7 +264,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         return selector switch
         {
             "accessibilityPerformPress" => (node.Actions & AccessibilityActions.Press) != 0,
-            "accessibilityValue" => ValueOf(node) is not null,
+            "accessibilityValue" => ValueOf(node) is not null || CheckedOf(node) is not null,
             "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" => role == AccessibilityRole.List,
             "accessibilityIndex" => role == AccessibilityRole.ListItem,
             "accessibilityNumberOfCharacters" or "accessibilitySelectedText" or "accessibilitySelectedTextRange" or

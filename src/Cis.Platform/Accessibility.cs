@@ -32,6 +32,12 @@ public enum AccessibilityRole : byte
 
     /// <summary>An item of a <see cref="List"/>, at <see cref="IAccessibilityNode.ItemIndex"/>.</summary>
     ListItem,
+
+    /// <summary>
+    /// Something to tick or clear: whether it is ticked is its <see cref="AccessibilityStates.Checked"/> state, and
+    /// pressing it switches that. A leaf: what it contains is read as its label.
+    /// </summary>
+    CheckBox,
 }
 
 /// <summary>The states of an accessible node.</summary>
@@ -57,6 +63,9 @@ public enum AccessibilityStates : byte
     /// offsets stay the text's), and never what was typed.
     /// </summary>
     Protected = 1 << 4,
+
+    /// <summary>It is ticked (a <see cref="AccessibilityRole.CheckBox"/>).</summary>
+    Checked = 1 << 5,
 }
 
 /// <summary>What assistive technology can do with a node, through <see cref="IAccessibilityNode.Perform"/>.</summary>

@@ -213,6 +213,15 @@ public class AccessibilityBridgeTests
             (listElement, AccessibilityNotification.LayoutChanged),
             (listElement, AccessibilityNotification.RowCountChanged),
         ], host.Posted);
+        host.Posted.Clear();
+
+        // A check box's value is whether it is ticked, so a change of its states is a new value; other nodes' states
+        // are read when asked.
+        var box = new Node(AccessibilityRole.CheckBox);
+        var boxElement = bridge.ElementOf(box);
+        bridge.Notify(box, AccessibilityChanges.States);
+        bridge.Notify(met, AccessibilityChanges.States);
+        Assert.Equal([(boxElement, AccessibilityNotification.ValueChanged)], host.Posted);
     }
 
     [Fact]
@@ -257,6 +266,52 @@ public class AccessibilityBridgeTests
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.ListItem), "accessibilityIndex"));
         Assert.False(AccessibilityBridge.Allows(button, "isAccessibilityProtectedContent"));
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.TextField) { States = AccessibilityStates.Protected }, "isAccessibilityProtectedContent"));
+        // A check box always has a value, ticked or not.
+        Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.CheckBox), "accessibilityValue"));
+        Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.CheckBox) { States = AccessibilityStates.Checked }, "accessibilityValue"));
+    }
+
+    [Fact]
+    public void A_check_box_reads_whether_it_is_ticked_as_its_value()
+    {
+        Assert.False(AccessibilityBridge.CheckedOf(new Node(AccessibilityRole.CheckBox)));
+        Assert.True(AccessibilityBridge.CheckedOf(new Node(AccessibilityRole.CheckBox) { States = AccessibilityStates.Checked | AccessibilityStates.Focused }));
+        Assert.Null(AccessibilityBridge.CheckedOf(new Node { States = AccessibilityStates.Checked }));
+        // Its label is its own, not its value.
+        var box = new Node(AccessibilityRole.CheckBox) { Label = "Done" };
+        Assert.Equal("Done", AccessibilityBridge.LabelOf(box));
+        Assert.Null(AccessibilityBridge.ValueOf(box));
+    }
+
+    /// <summary>A real element of a check box answers AppKit with its role, label and an <c>NSNumber</c> value.</summary>
+    [Fact]
+    public void A_check_box_element_answers_its_role_and_a_number_for_its_value()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var box = new Node(AccessibilityRole.CheckBox) { Label = "Done", Actions = AccessibilityActions.Press };
+        tree.Top.Add(box);
+        try
+        {
+            var element = Assert.Single(Items(bridge.ChildrenOf(null)));
+            Assert.Equal("AXCheckBox", Read(Msg.Send(element, Sel.Get("accessibilityRole"))));
+            Assert.Equal("Done", Read(Msg.Send(element, Sel.Get("accessibilityLabel"))));
+            Assert.True(Allowed(element, "accessibilityValue"));
+            var value = Msg.Send(element, Sel.Get("accessibilityValue"));
+            Assert.True(Msg.SendBool(value, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSNumber")));
+            Assert.False(Msg.SendBool(value, Sel.Get("boolValue")));
+            box.States = AccessibilityStates.Checked;
+            Assert.True(Msg.SendBool(Msg.Send(element, Sel.Get("accessibilityValue")), Sel.Get("boolValue")));
+            Assert.True(Msg.SendBool(element, Sel.Get("accessibilityPerformPress")));
+            Assert.Equal([AccessibilityActions.Press], box.Performed);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
     }
 
     [Fact]

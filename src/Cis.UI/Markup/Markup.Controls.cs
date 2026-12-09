@@ -178,6 +178,21 @@ public static partial class Markup
         return button;
     }
 
+    private static CheckBox NewCheckBox(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged)
+    {
+        var box = new CheckBox();
+        if (text is { } t)
+        {
+            var label = new Label();
+            t.Apply(label, static (l, v) => l.Text = v);
+            box.Content = label;
+        }
+        // The box setting back what it reported changes nothing.
+        if (isChecked.Apply(box, static (b, v) => b.IsChecked = v) is { } write) box.CheckedChanged += write;
+        if (onCheckedChanged is not null) box.CheckedChanged += onCheckedChanged;
+        return box;
+    }
+
     private static TextBox NewTextBox(
         Binding<string> text,
         string placeholder,

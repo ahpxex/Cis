@@ -266,7 +266,7 @@ internal sealed class UIFuzzer : IDisposable
         Element element = (depth >= 3 ? _random.Next(5) : _random.Next(10)) switch
         {
             0 => NewLabel(),
-            1 => NewButton(),
+            1 => _random.Next(3) == 0 ? NewCheckBox() : NewButton(),
             2 => NewTextBox(),
             3 => new Box { Width = Next(4, 60), Height = Next(4, 40) }
                 .With(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255)), static (b, v) => b.Background = v),
@@ -310,6 +310,20 @@ internal sealed class UIFuzzer : IDisposable
         return button;
     }
 
+    private CheckBox NewCheckBox()
+    {
+        var box = _random.Next(2) == 0 ? new CheckBox(s_texts[_random.Next(s_texts.Length)]) : new CheckBox { Content = Track(NewLabel()) };
+        // Bound both ways to the flag that hides elements, as the CheckBox function binds a signal: a tick can hide the
+        // box itself.
+        if (_random.Next(2) == 0)
+        {
+            box.With(() => _flag.Value, static (b, v) => b.IsChecked = v);
+            box.CheckedChanged += value => _flag.Value = value;
+        }
+        box.Click += () => OnClick(box);
+        return box;
+    }
+
     private TextBox NewTextBox()
     {
         var box = new TextBox(s_texts[_random.Next(s_texts.Length)])
@@ -344,7 +358,7 @@ internal sealed class UIFuzzer : IDisposable
     }
 
     /// <summary>A click does what a handler might: change state, dispose its button or more, swap the content or close.</summary>
-    private void OnClick(Button button)
+    private void OnClick(ButtonBase button)
     {
         Log($"{_step}: click handler on {Name(button)}");
         switch (_random.Next(10))

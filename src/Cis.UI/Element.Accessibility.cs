@@ -116,9 +116,10 @@ public abstract partial class Element
 
     /// <summary>Whether a role ends the tree: what is inside is read as the node's label, not visited.</summary>
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or
-        Platform.AccessibilityRole.TextField or Platform.AccessibilityRole.TextArea or Platform.AccessibilityRole.Image;
+        Platform.AccessibilityRole.TextField or Platform.AccessibilityRole.TextArea or Platform.AccessibilityRole.Image or
+        Platform.AccessibilityRole.CheckBox;
 
-    /// <summary>The label read out: the one set, the element's own, or (for a button or image) the text inside it.</summary>
+    /// <summary>The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it.</summary>
     internal string? ResolveAccessibilityLabel()
     {
         if (_accessibilityLabel is { } label) return label;

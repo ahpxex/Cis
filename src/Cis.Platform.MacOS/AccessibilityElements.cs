@@ -136,7 +136,9 @@ internal static unsafe class AccessibilityElements
     {
         try
         {
-            return Resolve(self, out var node, out _) ? String(AccessibilityBridge.ValueOf(node)) : 0;
+            if (!Resolve(self, out var node, out _)) return 0;
+            if (AccessibilityBridge.CheckedOf(node) is { } ticked) return Msg.Send(ObjCRuntime.GetClass("NSNumber"), Sel.Get("numberWithBool:"), ticked);
+            return String(AccessibilityBridge.ValueOf(node));
         }
         catch (Exception ex)
         {
