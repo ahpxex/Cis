@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Reactive;
 using Cis.Rendering.Software;
 using Cis.Testing;
 using Cis.Text;
@@ -75,9 +76,8 @@ public class RenderBudgetTests(ITestOutputHelper output)
             FallbackFonts = [s_arabic, s_cjk],
             Scale = scale,
         });
-        var window = new Window { InitialSize = size };
-        var page = new GalleryPage(window);
-        window.Content = page.Root;
+        // Still: the drawing is at the start of its animation.
+        var window = Pages.GalleryWindow(animating: new Signal<bool>(false), size: size);
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         Scene? produced = null;
         platform.Views[^1].FrameProduced += (scene, _) => produced = scene;

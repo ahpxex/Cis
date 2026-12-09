@@ -23,22 +23,22 @@ public sealed class SmokeTest(bool requireMetal) : GalleryRun("smoke", Frames, r
 
     private float _scrolled;
 
-    protected override void Drive(Window window, GalleryPage page, int frame)
+    protected override void Drive(Window window, int frame)
     {
         // Resizing renders a frame of the new size right away: done after this frame, not inside it.
         if (frame == 20) Dispatcher.UIThread.Post(() => window.View?.TryResize(new Size(640, 480)));
         if (frame == 40) Dispatcher.UIThread.Post(() => window.View?.TryResize(new Size(1000, 680)));
         // Through the list, a few rows a frame, from the top again at its end.
-        var before = page.List.Offset.Y;
-        if (page.List.ScrollBy(0, ScrollStep)) _scrolled += page.List.Offset.Y - before;
-        else page.List.Offset = Point.Zero;
+        var before = List.Offset.Y;
+        if (List.ScrollBy(0, ScrollStep)) _scrolled += List.Offset.Y - before;
+        else List.Offset = Point.Zero;
     }
 
-    protected override int Check(Window window, GalleryPage page, ViewStatistics stats)
+    protected override int Check(Window window, ViewStatistics stats)
     {
-        Print($"the list scrolled {_scrolled:F0} units with {page.List.RowCount} rows made");
-        if (page.List.Offset.Y > 0 && page.List.RowCount is > 0 and <= MaxRows) return 0;
-        PrintError($"the list is at {page.List.Offset.Y} with {page.List.RowCount} rows made.");
+        Print($"the list scrolled {_scrolled:F0} units with {List.RowCount} rows made");
+        if (List.Offset.Y > 0 && List.RowCount is > 0 and <= MaxRows) return 0;
+        PrintError($"the list is at {List.Offset.Y} with {List.RowCount} rows made.");
         return 5;
     }
 }

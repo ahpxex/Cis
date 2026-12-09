@@ -37,6 +37,7 @@ public abstract class GalleryRun
     private readonly string _name;
     private readonly bool _requireMetal;
     private IPlatformView? _view;
+    private VirtualList? _list;
     private int _frames;
     private int _done;
 
@@ -67,11 +68,19 @@ public abstract class GalleryRun
     /// <summary>The app, once started.</summary>
     protected GalleryApp? App { get; private set; }
 
+    /// <summary>The gallery's list of <see cref="Pages.ItemCount"/> items.</summary>
+    /// <exception cref="InvalidOperationException">The app hasn't started.</exception>
+    protected VirtualList List => _list ?? throw new InvalidOperationException("The run hasn't started.");
+
     /// <summary>Called on the UI thread once the app opened its window.</summary>
-    public void OnStarted(GalleryApp app) => App = app;
+    public void OnStarted(GalleryApp app, Window window)
+    {
+        App = app;
+        _list = ElementSearch.Find<VirtualList>(window);
+    }
 
     /// <summary>Called on the UI thread at the start of each frame of the gallery's window.</summary>
-    public void OnFrame(Window window, GalleryPage page)
+    public void OnFrame(Window window)
     {
         if (window.View is not { } view || Volatile.Read(ref _done) != 0) return;
         Volatile.Write(ref _view, view);
@@ -79,7 +88,7 @@ public abstract class GalleryRun
         Volatile.Write(ref _frames, frame);
         // Producing the required frames is progress; after that, only reaching the display (which ends the run) is.
         if (frame <= FrameCount) Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
-        Drive(window, page, frame);
+        Drive(window, frame);
         window.RequestFrame();
         if (frame < FrameCount) return;
         var stats = view.Statistics;
@@ -88,7 +97,7 @@ public abstract class GalleryRun
         if (Interlocked.Exchange(ref _done, 1) != 0) return;
 
         Print(Describe(stats));
-        ExitCode = Check(window, page, stats);
+        ExitCode = Check(window, stats);
         if (_requireMetal && stats.Renderer != "Metal")
         {
             PrintError($"Metal is required but the window used {stats.Renderer}.");
@@ -102,10 +111,10 @@ public abstract class GalleryRun
     /// out. Called for every frame until the run ends, including those after <see cref="FrameCount"/> while it waits
     /// for one to reach the display.
     /// </summary>
-    protected abstract void Drive(Window window, GalleryPage page, int frame);
+    protected abstract void Drive(Window window, int frame);
 
     /// <summary>Checks the run once its frames were produced and one reached the display; returns its exit code.</summary>
-    protected abstract int Check(Window window, GalleryPage page, ViewStatistics stats);
+    protected abstract int Check(Window window, ViewStatistics stats);
 
     /// <summary>Called on the UI thread when the window is hidden or shown again.</summary>
     public void OnVisibilityChanged(bool visible)

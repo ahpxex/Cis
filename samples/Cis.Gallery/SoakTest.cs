@@ -106,15 +106,15 @@ public sealed class SoakTest : GalleryRun
     /// <summary>The samples taken so far, one per cycle.</summary>
     public IReadOnlyList<Sample> Samples => _samples;
 
-    protected override void Drive(Window window, GalleryPage page, int frame)
+    protected override void Drive(Window window, int frame)
     {
         if (frame > FrameCount) return;
         var phase = frame % CycleFrames;
 
         // Down the whole list in the first half of the cycle and back up in the second, eight rows or so a frame.
-        var step = GalleryPage.ItemCount * page.List.RowHeight / (CycleFrames / 2);
-        page.List.ScrollBy(0, phase is > 0 and <= CycleFrames / 2 ? step : -step);
-        _maxRows = Math.Max(_maxRows, page.List.RowCount);
+        var step = Pages.ItemCount * List.RowHeight / (CycleFrames / 2);
+        List.ScrollBy(0, phase is > 0 and <= CycleFrames / 2 ? step : -step);
+        _maxRows = Math.Max(_maxRows, List.RowCount);
 
         // Resizing renders a frame of the new size right away: done after this frame, not inside it.
         if (phase % ResizeEvery == 0)
@@ -122,8 +122,11 @@ public sealed class SoakTest : GalleryRun
             var size = s_sizes[phase / ResizeEvery % s_sizes.Length];
             Dispatcher.UIThread.Post(() => window.View?.TryResize(size));
         }
-        if (phase % ThemeEvery == 0) window.Theme = window.Theme == Theme.Dark ? Theme.Light : Theme.Dark;
-        if (phase % NameEvery == 0) page.Name.Value = s_names[phase / NameEvery % s_names.Length];
+        if (App is { } app)
+        {
+            if (phase % ThemeEvery == 0) app.Dark.Value = !app.Dark.Value;
+            if (phase % NameEvery == 0) app.Name.Value = s_names[phase / NameEvery % s_names.Length];
+        }
         if (phase % SecondWindowEvery == SecondWindowOpens) OpenSecondWindow();
         if (phase % SecondWindowEvery == SecondWindowCloses) CloseSecondWindow(countUnseen: true);
 
@@ -131,20 +134,15 @@ public sealed class SoakTest : GalleryRun
     }
 
     /// <summary>
-    /// A second gallery window, animating, as an app opening a window for a while and closing it. It is smaller than
-    /// the gallery's window in every size of the run, so it never covers it whole: a covered window produces no frames,
-    /// and the run counts the gallery window's.
+    /// A second gallery window, animating, as an app opening a window for a while and closing it: with its own state,
+    /// which goes with the bindings and elements built for it when it closes. It is smaller than the gallery's window in
+    /// every size of the run, so it never covers it whole: a covered window produces no frames, and the run counts the
+    /// gallery window's.
     /// </summary>
     private void OpenSecondWindow()
     {
         if (App is not { } app) return;
-        var window = new Window { Title = "Cis Gallery (soak)", InitialSize = new Size(400, 300), IsTopmost = true };
-        var page = new GalleryPage(window);
-        window.Content = page.Root;
-        window.Rendering += timing =>
-        {
-            if (page.Advance(timing.TargetTime)) window.RequestFrame();
-        };
+        var window = Pages.GalleryWindow(title: "Cis Gallery (soak)", size: new Size(400, 300), topmost: true);
         window.Open(app);
         _second = window;
         _secondWindows++;
@@ -172,7 +170,7 @@ public sealed class SoakTest : GalleryRun
         Print($"cycle {_samples.Count}/{Cycles} in {seconds:F0} s: " + string.Join(", ", s_measures.Select(m => $"{m.Name} {m.Format(m.Read(sample))}")));
     }
 
-    protected override int Check(Window window, GalleryPage page, ViewStatistics stats)
+    protected override int Check(Window window, ViewStatistics stats)
     {
         CloseSecondWindow(countUnseen: false);
         Print($"{Cycles} cycles in {Stopwatch.GetElapsedTime(_start).TotalMinutes:F1} min; {_secondWindows} second windows opened and closed " +

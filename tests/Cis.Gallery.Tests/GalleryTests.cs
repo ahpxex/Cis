@@ -1,5 +1,6 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Reactive;
 using Cis.Testing;
 using Cis.Text;
 using Cis.Threading;
@@ -106,38 +107,33 @@ public class GalleryTests
     {
         // At scale 1: rendering, which isn't what is measured, takes most of the time.
         var platform = Platform(checkFrames: false, scale: 1);
-        var window = new Window { InitialSize = new Size(1000, 680) };
-        var page = new GalleryPage(window);
-        window.Content = page.Root;
-        var animate = false;
-        window.Rendering += timing =>
-        {
-            if (animate && page.Advance(timing.TargetTime)) window.RequestFrame();
-        };
+        var animating = new Signal<bool>(false);
+        var window = Pages.GalleryWindow(animating: animating);
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         var view = platform.Views[^1];
+        var list = ElementSearch.Find<VirtualList>(window);
+        var clock = ElementSearch.Find<Clock>(window);
         var told = 0;
         view.AccessibilityChanged += (_, _) => told++;
         // Laid out once, the list knows how far it can scroll.
         Frame(platform);
 
-        animate = true;
-        window.RequestFrame();
+        animating.Value = true;
         for (var i = 0; i < 200; i++) Frame(platform);
-        var time = page.Canvas.Time.Value;
+        var time = clock.Time.Value;
         Assert.Equal(0, Allocations.Measure(() =>
         {
             for (var i = 0; i < 120; i++) Frame(platform);
         }));
-        Assert.True(page.Canvas.Time.Value > time);
-        animate = false;
+        Assert.True(clock.Time.Value > time);
+        animating.Value = false;
 
         // Rows take other items as the list scrolls, a few rows at a time and a screen at a time.
         void Scroll(int frames)
         {
             for (var i = 0; i < frames; i++)
             {
-                if (!page.List.ScrollBy(0, i % 3 == 0 ? 600 : 37)) throw new InvalidOperationException("The list didn't scroll.");
+                if (!list.ScrollBy(0, i % 3 == 0 ? 600 : 37)) throw new InvalidOperationException("The list didn't scroll.");
                 Frame(platform);
             }
         }
@@ -152,16 +148,14 @@ public class GalleryTests
         var frameCount = view.FrameCount;
         Assert.Equal(0, Allocations.Measure(() => Scroll(120)));
         Assert.True(view.FrameCount >= frameCount + 120);
-        Assert.InRange(page.List.RowCount, 1, 20);
+        Assert.InRange(list.RowCount, 1, 20);
     }
 
     [Fact]
     public void Every_part_of_the_page_reads_to_assistive_technology()
     {
         var platform = Platform(checkFrames: true, scale: 1);
-        var window = new Window { InitialSize = new Size(1000, 680) };
-        var page = new GalleryPage(window);
-        window.Content = page.Root;
+        var window = Pages.GalleryWindow();
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         var view = platform.Views[^1];
         // The first frame lays out; the check reads the tree after it.
@@ -185,7 +179,7 @@ public class GalleryTests
         Assert.All(nodes.Where(n => n.Role is AccessibilityRole.Button or AccessibilityRole.TextField or AccessibilityRole.TextArea or AccessibilityRole.List),
             n => Assert.False(string.IsNullOrEmpty(n.Label), $"a {n.Role} without a label"));
         var list = Assert.Single(nodes, n => n.Role == AccessibilityRole.List);
-        Assert.Equal(GalleryPage.ItemCount, list.ItemCount);
+        Assert.Equal(Pages.ItemCount, list.ItemCount);
         Assert.InRange(nodes.Count(n => n.Role == AccessibilityRole.ListItem), 1, 20);
 
         // Pressed through assistive technology, the theme button switches the theme and reads its new label.
