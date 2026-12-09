@@ -802,6 +802,40 @@ public class MarkupTests
     }
 
     [Fact]
+    public void Use_window_is_the_window_a_block_is_built_for_also_in_parts_built_later()
+    {
+        var shown = new Signal<bool>(false);
+        Window? top = null;
+        Window? inBox = null;
+        Window? inBranch = null;
+        var rowWindows = new List<Window>();
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            top = UseWindow();
+            Box(content: () => inBox = UseWindow());
+            Show(() => shown.Value, () => inBranch = UseWindow());
+            VirtualList(3, rowHeight: 20, template: index =>
+            {
+                rowWindows.Add(UseWindow());
+                Label("row");
+            });
+        }), new Size(200, 100));
+        ui.Frames();
+        Assert.Same(ui.Window, top);
+        Assert.Same(ui.Window, inBox);
+        Assert.NotEmpty(rowWindows);
+        Assert.All(rowWindows, window => Assert.Same(ui.Window, window));
+        shown.Value = true;
+        Assert.Same(ui.Window, inBranch);
+
+        // Content built straight into an element made apart isn't built for a window.
+        var apart = new StackPanel();
+        var error = Assert.Throws<InvalidOperationException>(() => Builder.FillPanel(apart, () => UseWindow(), new Signal<Theme>(Theme.Light)));
+        Assert.Contains("isn't built for a window", error.Message);
+        Assert.Throws<InvalidOperationException>(() => UseWindow());
+    }
+
+    [Fact]
     public void Use_theme_outside_a_block_says_where_it_has_to_be_called()
     {
         var error = Assert.Throws<InvalidOperationException>(() => UseTheme());

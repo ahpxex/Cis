@@ -22,6 +22,12 @@ public sealed record HeadlessOptions
     public ColorScheme ColorScheme { get; init; }
 
     /// <summary>
+    /// The height of the strip a <see cref="TitleBarStyle.Overlay"/> title bar's buttons sit in: added to the top of
+    /// such a view's safe area, as on macOS.
+    /// </summary>
+    public float OverlayTitleBarHeight { get; init; } = 28;
+
+    /// <summary>
     /// Whether to check every frame's damage: the frame is also drawn in full by a second renderer, and a pixel that
     /// differs from the image drawn with only the damage repainted (something changed outside the damage the handler
     /// reported) fails the frame with an <see cref="InvalidOperationException"/>. It doubles the cost of a frame.
@@ -137,7 +143,12 @@ public sealed class HeadlessPlatform : IPlatform
         if (!SupportsMultipleViews && _views.Count > 0)
             throw new NotSupportedException("This platform shows one view at a time.");
         var size = !SupportsMultipleViews && Options.ScreenSize is { } screen ? screen : options.Size;
-        var view = new HeadlessView(this, options.Title, handler, new ViewMetrics(size, Options.Scale, Options.SafeArea, default));
+        var safeArea = Options.SafeArea;
+        if (options.TitleBar == TitleBarStyle.Overlay && SupportsMultipleViews)
+        {
+            safeArea = safeArea with { Top = MathF.Max(safeArea.Top, Options.OverlayTitleBarHeight) };
+        }
+        var view = new HeadlessView(this, options, handler, new ViewMetrics(size, Options.Scale, safeArea, default));
         _views.Add(view);
         return view;
     }

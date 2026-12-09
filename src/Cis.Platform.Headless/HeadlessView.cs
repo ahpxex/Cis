@@ -25,10 +25,11 @@ public sealed class HeadlessView : IPlatformView
     private int _nextScene;
     private ViewMetrics _metrics;
 
-    internal HeadlessView(HeadlessPlatform platform, string title, IViewHandler handler, ViewMetrics metrics)
+    internal HeadlessView(HeadlessPlatform platform, ViewOptions options, IViewHandler handler, ViewMetrics metrics)
     {
         _platform = platform;
-        Title = title;
+        Title = options.Title;
+        TitleBar = options.TitleBar;
         _handler = handler;
         _metrics = metrics;
         ColorScheme = platform.Options.ColorScheme;
@@ -37,6 +38,9 @@ public sealed class HeadlessView : IPlatformView
     }
 
     public string Title { get; }
+
+    /// <summary>The title bar the view was opened with (an overlaid one adds to the top of its safe area).</summary>
+    public TitleBarStyle TitleBar { get; }
 
     public ViewMetrics Metrics => _metrics;
 

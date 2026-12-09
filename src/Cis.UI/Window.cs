@@ -37,6 +37,8 @@ public partial class Window : IViewHandler
     // A signal so the control functions' theme context (UseTheme) follows it; the tree reads it without tracking.
     private readonly Signal<Theme> _theme = new(Theme.Light, ReferenceEqualityComparer.Instance);
     private readonly Signal<ColorScheme> _colorScheme = new(ColorScheme.Light);
+    private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
+    private bool _extendsIntoSafeArea;
     private bool _themeFollowsSystem = true;
     private IPlatformView? _view;
     private bool _isTopmost;
@@ -81,6 +83,35 @@ public partial class Window : IViewHandler
 
     /// <summary>The size of the window's content in logical units, asked of the platform when it opens.</summary>
     public Size InitialSize { get; set; } = new(800, 600);
+
+    /// <summary>
+    /// How the window's title bar looks, given to the platform when it opens. With <see cref="TitleBarStyle.Overlay"/>
+    /// the window's buttons sit over the content, in the top of its <see cref="SafeArea"/>.
+    /// </summary>
+    public TitleBarStyle TitleBar { get; set; }
+
+    /// <summary>
+    /// Whether the content is laid out over the whole window, its safe area included, rather than inside it: for
+    /// backgrounds that run under an overlaid title bar (or a phone's status bar) while the content pads itself by
+    /// <see cref="SafeArea"/> where it has to. An on-screen keyboard is kept clear of either way.
+    /// </summary>
+    public bool ExtendsIntoSafeArea
+    {
+        get => _extendsIntoSafeArea;
+        set
+        {
+            if (_extendsIntoSafeArea == value) return;
+            _extendsIntoSafeArea = value;
+            _content?.InvalidateArrange();
+            RequestFrame();
+        }
+    }
+
+    /// <summary>
+    /// The insets from the window's edges that its title bar's buttons, a display's cutouts or a phone's system bars
+    /// cover. Reading it while tracking follows it, so content can pad itself by it.
+    /// </summary>
+    public Thickness SafeArea => _safeArea.Value;
 
     /// <summary>
     /// Whether the window stays above the windows of every app, also while another app is active
@@ -245,8 +276,9 @@ public partial class Window : IViewHandler
         _fullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;
-        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize }, this);
+        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize, TitleBar = TitleBar }, this);
         _metrics = _view.Metrics;
+        _safeArea.Value = _metrics.SafeArea;
         SetColorScheme(_view.ColorScheme);
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         _content?.InvalidateMeasure();
@@ -316,6 +348,7 @@ public partial class Window : IViewHandler
         if (metrics.Size != _metrics.Size || metrics.Scale != _metrics.Scale) _fullDamage = true;
         var rescaled = metrics.Scale != _metrics.Scale;
         _metrics = metrics;
+        Reactive.Reactive.Batch(this, static window => window._safeArea.Value = window._metrics.SafeArea);
         // The platform requests a frame itself; the content gets a new size to measure in, or new insets. Elements
         // are placed on device pixels, so a new scale places all of them again.
         if (rescaled) _content?.InvalidateArrangeTree();
@@ -407,12 +440,15 @@ public partial class Window : IViewHandler
         }
     }
 
-    /// <summary>The area the content is laid out in: the view inside its safe area and above an on-screen keyboard.</summary>
+    /// <summary>
+    /// The area the content is laid out in: the view inside its safe area (unless <see cref="ExtendsIntoSafeArea"/>)
+    /// and above an on-screen keyboard.
+    /// </summary>
     public Rect ContentArea
     {
         get
         {
-            var safe = _metrics.SafeArea;
+            var safe = _extendsIntoSafeArea ? Thickness.Zero : _metrics.SafeArea;
             var keyboard = _metrics.Keyboard;
             var insets = new Thickness(
                 MathF.Max(safe.Left, keyboard.Left), MathF.Max(safe.Top, keyboard.Top),

@@ -116,6 +116,22 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void An_overlaid_title_bar_adds_its_strip_to_the_top_of_a_windows_safe_area()
+    {
+        var (platform, standard, _) = Open(new HeadlessOptions { SafeArea = new Thickness(0, 4, 0, 6) });
+        Assert.Equal(TitleBarStyle.Standard, standard.TitleBar);
+        var overlaid = (HeadlessView)platform.CreateView(new ViewOptions { TitleBar = TitleBarStyle.Overlay }, new RecordingHandler());
+        Assert.Equal(TitleBarStyle.Overlay, overlaid.TitleBar);
+        Assert.Equal(new Thickness(0, 28, 0, 6), overlaid.Metrics.SafeArea);
+        Assert.Equal(new Thickness(0, 4, 0, 6), standard.Metrics.SafeArea);
+
+        // A view filling a phone's screen has no title bar to overlay.
+        var single = new HeadlessPlatform(new HeadlessOptions { SupportsMultipleViews = false, ScreenSize = new Size(40, 80) });
+        var view = (HeadlessView)single.CreateView(new ViewOptions { TitleBar = TitleBarStyle.Overlay }, new RecordingHandler());
+        Assert.Equal(Thickness.Zero, view.Metrics.SafeArea);
+    }
+
+    [Fact]
     public void Frame_requests_coalesce()
     {
         var (platform, view, _) = Open();

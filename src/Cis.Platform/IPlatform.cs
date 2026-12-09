@@ -84,4 +84,21 @@ public sealed record ViewOptions
 
     /// <summary>Initial content size in logical units.</summary>
     public Size Size { get; init; } = new(800, 600);
+
+    /// <summary>How a desktop window's title bar looks; ignored where views have none (a phone's app screen).</summary>
+    public TitleBarStyle TitleBar { get; init; }
+}
+
+/// <summary>How a desktop window's title bar looks.</summary>
+public enum TitleBarStyle : byte
+{
+    /// <summary>The system's title bar, with the title, above the content.</summary>
+    Standard,
+
+    /// <summary>
+    /// None drawn: the view fills the window, and the window's buttons (on macOS, at the top left) sit over it. The
+    /// strip they are in still moves the window when dragged and is covered by the view's top safe-area inset, so
+    /// content kept inside the safe area stays clear of it.
+    /// </summary>
+    Overlay,
 }

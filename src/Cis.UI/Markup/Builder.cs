@@ -73,20 +73,25 @@ internal static class Builder
 
     /// <summary>Builds <paramref name="content"/> into a panel's children, in <paramref name="theme"/>.</summary>
     public static void FillPanel(Panel panel, Content content, IReadOnlySignal<Theme> theme) =>
-        Fill(new Region(new PanelHost(panel), theme), content);
+        Fill(new Region(new PanelHost(panel), theme, s_target?.Window), content);
 
     /// <summary>Builds <paramref name="content"/> into a slot that holds one element (a button's content, a window's), in <paramref name="theme"/>.</summary>
     /// <param name="what">What the slot is, for the message when the block makes more than one element: "A button's content".</param>
-    public static void FillSlot(string what, Func<Element?> get, Action<Element> set, Content content, IReadOnlySignal<Theme> theme) =>
-        Fill(new Region(new SlotHost(what, get, set), theme), content);
+    /// <param name="window">The window the content is for, when the slot is a window's; else the block's.</param>
+    public static void FillSlot(string what, Func<Element?> get, Action<Element> set, Content content, IReadOnlySignal<Theme> theme,
+        Window? window = null) =>
+        Fill(new Region(new SlotHost(what, get, set), theme, window ?? s_target?.Window), content);
 
-    /// <summary>Builds <paramref name="content"/> in <paramref name="theme"/> and returns the one element it made (a list's row).</summary>
+    /// <summary>
+    /// Builds <paramref name="content"/> in <paramref name="theme"/>, for <paramref name="window"/>, and returns the one
+    /// element it made (a list's row).
+    /// </summary>
     /// <exception cref="InvalidOperationException">It made none, or more than one.</exception>
-    public static Element BuildOne(Content content, string what, IReadOnlySignal<Theme> theme)
+    public static Element BuildOne(Content content, string what, IReadOnlySignal<Theme> theme, Window? window)
     {
         Element? made = null;
         var host = new SlotHost(what, () => made, element => made = element);
-        Fill(new Region(host, theme), content);
+        Fill(new Region(host, theme, window), content);
         return made ?? throw new InvalidOperationException($"{what} made no element; it has to make exactly one.");
     }
 }
@@ -151,7 +156,8 @@ internal sealed class SlotHost(string what, Func<Element?> get, Action<Element> 
 /// it leaves its region without telling it, and is skipped.
 /// </para>
 /// <para>
-/// A region also carries what its blocks are built in, as context passed down to what they build: the theme. Parts
+/// A region also carries what its blocks are built in, as context passed down to what they build: the theme and the
+/// window. Parts
 /// built later (a <c>Show</c>'s branch, a list's row) are built in the context of the block they were declared in.
 /// </para>
 /// </remarks>
@@ -162,10 +168,11 @@ internal sealed class Region
     // Elements and regions, in order.
     private readonly List<object> _items = [];
 
-    public Region(ChildHost host, IReadOnlySignal<Theme> theme)
+    public Region(ChildHost host, IReadOnlySignal<Theme> theme, Window? window)
     {
         _host = host;
         Theme = theme;
+        Window = window;
     }
 
     /// <summary>A region at the end of <paramref name="parent"/>, in its context.</summary>
@@ -174,6 +181,7 @@ internal sealed class Region
         _host = parent._host;
         _parent = parent;
         Theme = parent.Theme;
+        Window = parent.Window;
         parent._items.Add(this);
     }
 
@@ -181,6 +189,9 @@ internal sealed class Region
 
     /// <summary>The theme the region's blocks are built in.</summary>
     public IReadOnlySignal<Theme> Theme { get; }
+
+    /// <summary>The window the region's blocks are built for, if they are built in one's content.</summary>
+    public Window? Window { get; }
 
     /// <summary>Adds <paramref name="element"/> to the host after this region's other elements.</summary>
     public void Add(Element element)

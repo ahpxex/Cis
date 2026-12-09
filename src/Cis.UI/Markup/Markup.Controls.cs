@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.Text;
 
@@ -25,6 +26,11 @@ public static partial class Markup
     /// <param name="size">The size it opens at, in logical units.</param>
     /// <param name="topmost">Whether it stays above other apps' windows.</param>
     /// <param name="theme">The theme of what it shows, fixed or reactive.</param>
+    /// <param name="titleBar">How its title bar is drawn; see <see cref="Cis.UI.Window.TitleBar"/>.</param>
+    /// <param name="extendsIntoSafeArea">
+    /// Whether what it shows fills the whole window, under an overlay title bar; see
+    /// <see cref="Cis.UI.Window.ExtendsIntoSafeArea"/>.
+    /// </param>
     /// <param name="onClosed">Called once it closed.</param>
     /// <param name="content">The block that builds the one element it shows.</param>
     public static Window Window(
@@ -32,10 +38,12 @@ public static partial class Markup
         Size? size = null,
         bool topmost = false,
         Prop<Theme>? theme = null,
+        TitleBarStyle titleBar = TitleBarStyle.Standard,
+        bool extendsIntoSafeArea = false,
         Action? onClosed = null,
         Content? content = null)
     {
-        var window = new Window { Title = title, IsTopmost = topmost };
+        var window = new Window { Title = title, IsTopmost = topmost, TitleBar = titleBar, ExtendsIntoSafeArea = extendsIntoSafeArea };
         if (size is { } s) window.InitialSize = s;
         var owner = new Owner();
         window.Closed += owner.Dispose;
@@ -45,7 +53,7 @@ public static partial class Markup
             theme?.Apply(owner, value => window.Theme = value);
             if (content is not null)
             {
-                Builder.FillSlot("A window's content", () => window.Content, element => window.Content = element, content, window.ThemeSource);
+                Builder.FillSlot("A window's content", () => window.Content, element => window.Content = element, content, window.ThemeSource, window);
             }
         }
         return window;
@@ -103,7 +111,8 @@ public static partial class Markup
         ArgumentNullException.ThrowIfNull(template);
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
         var rowTheme = Builder.ThemeFor(theme);
-        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme)) { RowHeight = rowHeight };
+        var rowWindow = Builder.Target.Window;
+        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme, rowWindow)) { RowHeight = rowHeight };
         count.Apply(list, static (l, v) => l.Count = v);
         return list;
     }

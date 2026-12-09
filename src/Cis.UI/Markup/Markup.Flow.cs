@@ -24,6 +24,18 @@ public static partial class Markup
     public static IReadOnlySignal<Theme> UseTheme() => Builder.Target.Theme;
 
     /// <summary>
+    /// The window the block is built for: to read its <see cref="Window.SafeArea"/> or <see cref="Window.ColorScheme"/>
+    /// while tracking, or to act on it. Parts built later (a <see cref="Show"/>'s branch, a list's row) see the window
+    /// of the block they were declared in.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Called outside a content block, or in one that isn't built for a window (content built straight into an
+    /// element made apart).
+    /// </exception>
+    public static Window UseWindow() => Builder.Target.Window ??
+        throw new InvalidOperationException("This block isn't built for a window: UseWindow works in what a Window(content: ...) block builds.");
+
+    /// <summary>
     /// Builds <paramref name="then"/> while <paramref name="when"/> holds and <paramref name="otherwise"/> while it
     /// doesn't, where this call is among its siblings. Switching disposes what the other side built, with the state and
     /// bindings it made.

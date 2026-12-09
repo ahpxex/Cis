@@ -11,6 +11,10 @@ internal static class NS
     public const nint WindowStyleClosable = 1 << 1;
     public const nint WindowStyleMiniaturizable = 1 << 2;
     public const nint WindowStyleResizable = 1 << 3;
+    public const nint WindowStyleFullSizeContentView = 1 << 15;
+
+    // NSWindowTitleVisibility
+    public const nint WindowTitleHidden = 1;
 
     public const nint BackingStoreBuffered = 2;
     public const nint ApplicationActivationPolicyRegular = 0;

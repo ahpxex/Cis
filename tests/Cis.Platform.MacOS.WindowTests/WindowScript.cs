@@ -40,6 +40,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private readonly List<ScrollEvent> _scrolls = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DrawingContext _context = new();
+    private IPlatform? _platform;
     private MacView? _view;
     private TaskCompletionSource? _frame;
     private int _frames;
@@ -67,6 +68,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnLaunched(IPlatform platform)
     {
+        _platform = platform;
         _view = (MacView)platform.CreateView(new ViewOptions { Title = "Cis window tests", Size = new Size(400, 300) }, this);
         _ = RunAsync();
     }
@@ -172,6 +174,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(view.ColorScheme == opened && _schemes.Count == 2 && _schemes[1] == opened,
             $"back to the system's, the window reads {opened} again: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
 
+        await OverlaidTitleBar();
+
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.
         PostWorkspaceNotification("NSWorkspaceScreensDidSleepNotification");
@@ -190,6 +194,34 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(Environment.GetEnvironmentVariable("CIS_REQUIRE_METAL") != "1" || stats.Renderer == "Metal",
             $"Metal is required (CIS_REQUIRE_METAL=1) but the window used {stats.Renderer}");
         Console.WriteLine($"window tests: {stats.Produced} frames produced, {stats.Presented} presented, renderer {stats.Renderer}, {stats.GpuMemory / 1048576.0:F1} MB of GPU memory");
+    }
+
+    /// <summary>
+    /// A second window opened with an overlaid title bar: its view fills the window, the title isn't drawn, and the
+    /// strip the window's buttons sit in is the top of the view's safe area.
+    /// </summary>
+    private async Task OverlaidTitleBar()
+    {
+        Step("overlaid title bar");
+        var handler = new RecordingApp(_ => { });
+        var overlaid = (MacView)_platform!.CreateView(
+            new ViewOptions { Title = "Cis window tests (overlaid title bar)", Size = new Size(240, 160), TitleBar = TitleBarStyle.Overlay }, handler);
+        try
+        {
+            await Frames(2);
+            const nint FullSizeContentView = 1 << 15;
+            var mask = Msg.Send(overlaid.Window, Sel.Get("styleMask"));
+            Check((mask & FullSizeContentView) != 0, $"the window's content view takes the whole window: style mask {mask:X}");
+            Check(Msg.Send(overlaid.Window, Sel.Get("titleVisibility")) == 1, "the title isn't drawn");
+            var top = overlaid.Metrics.SafeArea.Top;
+            Check(top is > 10 and < 60, $"the title bar's strip is the top of the safe area: {overlaid.Metrics.SafeArea}");
+            Check(overlaid.Metrics.Size == new Size(240, 160), $"the view is the size asked for, the strip included: {overlaid.Metrics.Size}");
+            Check(_view!.Metrics.SafeArea.Top == 0, $"a window with the standard title bar has none over its view: {_view.Metrics.SafeArea}");
+        }
+        finally
+        {
+            overlaid.Dispose();
+        }
     }
 
     /// <summary>

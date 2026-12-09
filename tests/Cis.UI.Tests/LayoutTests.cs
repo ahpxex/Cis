@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.Testing;
 
@@ -218,6 +219,32 @@ public class LayoutTests
         ui.View.SetMetrics(ui.View.Metrics with { Keyboard = new Thickness(0, 0, 0, 40) });
         ui.Frames();
         Assert.Equal(new Rect(5, 20, 190, 40), content.Bounds);
+    }
+
+    [Fact]
+    public void Content_extending_into_the_safe_area_fills_the_window_and_pads_itself_by_the_tracked_safe_area()
+    {
+        var content = new TestBox(10, 10);
+        var window = new Window { InitialSize = new Size(200, 100), Content = content, TitleBar = TitleBarStyle.Overlay };
+        using var ui = new UIHarness(window, new Platform.Headless.HeadlessOptions { SafeArea = new Thickness(5, 0, 5, 10) });
+        ui.Frames();
+        Assert.Equal(TitleBarStyle.Overlay, ui.View.TitleBar);
+        // Inside the safe area by default, which the overlaid title bar's strip is part of.
+        Assert.Equal(new Thickness(5, 28, 5, 10), window.SafeArea);
+        Assert.Equal(new Rect(5, 28, 190, 62), content.Bounds);
+
+        var heard = new List<Thickness>();
+        using var watch = new Effect(() => heard.Add(window.SafeArea));
+        window.ExtendsIntoSafeArea = true;
+        Assert.True(ui.View.IsFrameRequested);
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 200, 100), content.Bounds);
+
+        // An on-screen keyboard is kept clear of all the same; the safe area is told to those reading it.
+        ui.View.SetMetrics(ui.View.Metrics with { SafeArea = new Thickness(0, 30, 0, 0), Keyboard = new Thickness(0, 0, 0, 40) });
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 200, 60), content.Bounds);
+        Assert.Equal([new Thickness(5, 28, 5, 10), new Thickness(0, 30, 0, 0)], heard);
     }
 
     [Fact]

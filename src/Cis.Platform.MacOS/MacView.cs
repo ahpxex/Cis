@@ -64,6 +64,8 @@ internal sealed partial class MacView : IPlatformView
 
         using var pool = AutoreleasePool.Push();
         var style = NS.WindowStyleTitled | NS.WindowStyleClosable | NS.WindowStyleMiniaturizable | NS.WindowStyleResizable;
+        // An overlaid title bar: the content view takes the whole window, the title bar draws nothing but its buttons.
+        if (options.TitleBar == TitleBarStyle.Overlay) style |= NS.WindowStyleFullSizeContentView;
         var size = options.Size;
         _window = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSWindow"), Sel.Get("alloc")),
             Sel.Get("initWithContentRect:styleMask:backing:defer:"),
@@ -71,6 +73,12 @@ internal sealed partial class MacView : IPlatformView
         // The view owns the window: it is released after closing, once AppKit is done with it.
         Msg.SendVoid(_window, Sel.Get("setReleasedWhenClosed:"), false);
         Msg.SendVoid(_window, Sel.Get("setTitle:"), NSString.Create(options.Title));
+        if (options.TitleBar == TitleBarStyle.Overlay)
+        {
+            // The title still names the window (the Window menu, Mission Control); it just isn't drawn.
+            Msg.SendVoid(_window, Sel.Get("setTitlebarAppearsTransparent:"), true);
+            Msg.SendVoid(_window, Sel.Get("setTitleVisibility:"), NS.WindowTitleHidden);
+        }
 
         _view = CocoaClasses.View.CreateInstance(this);
         _metalLayer = useMetal;
