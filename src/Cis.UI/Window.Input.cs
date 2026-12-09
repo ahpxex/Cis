@@ -534,11 +534,15 @@ public partial class Window
         if (_focused == element) SetFocus(null, visible: false);
     }
 
-    /// <summary>A press focuses the nearest focusable element at or above what it hit, or takes focus away.</summary>
+    /// <summary>
+    /// A press focuses the nearest focusable element at or above what it hit, or takes focus away; unless an element on
+    /// the way says a press leaves focus be (<see cref="Element.FocusOnPress"/>).
+    /// </summary>
     private void FocusFromPointer(Element? hit)
     {
         for (var element = hit; element is not null; element = element.Parent)
         {
+            if (!element.FocusOnPress) return;
             if (CanFocus(element))
             {
                 SetFocus(element, visible: false);

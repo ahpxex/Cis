@@ -8,6 +8,7 @@ public abstract partial class Element
     private InteractionStates _states;
     private Signal<InteractionStates>? _statesSignal;
     private bool _focusable;
+    private bool _focusOnPress = true;
     private bool _isHitTestVisible = true;
 
     /// <summary>How many pointers hover over the element or one of its descendants.</summary>
@@ -57,6 +58,18 @@ public abstract partial class Element
             if (!value) Window?.OnFocusLost(this);
             NotifyAccessibilityChanged(AccessibilityChanges.States);
         }
+    }
+
+    /// <summary>
+    /// Whether a press moves keyboard focus when this is the nearest element, at or above what the press hit, that can
+    /// take focus or says not to: true focuses it if it can take focus, else takes focus away; false leaves focus where
+    /// it is. The Mac's toolbars work so: a click on one of their buttons, or between them, leaves the keyboard with the
+    /// document. Tab still reaches a focusable element either way, and a text box inside still takes focus when pressed.
+    /// </summary>
+    public bool FocusOnPress
+    {
+        get => _focusOnPress;
+        set => _focusOnPress = value;
     }
 
     /// <summary>

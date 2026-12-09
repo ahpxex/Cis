@@ -533,6 +533,51 @@ public class InputTests
     }
 
     [Fact]
+    public void A_press_on_what_leaves_focus_be_keeps_it_where_it_is_and_tab_still_reaches_it()
+    {
+        // A page with the keyboard, and a toolbar beside it: a button that leaves focus be, a field that takes it, and
+        // space between them.
+        var page = At(0, 0, 100, 100);
+        page.Background = Colors.Red;
+        page.Focusable = true;
+        var button = At(110, 0, 20, 20);
+        button.Background = Colors.Green;
+        button.Focusable = true;
+        button.FocusOnPress = false;
+        var field = At(140, 0, 20, 20);
+        field.Background = Colors.Blue;
+        field.Focusable = true;
+        var toolbar = At(100, 0, 100, 30);
+        toolbar.Background = Colors.Gray;
+        toolbar.FocusOnPress = false;
+        var root = new TestBox { Background = Colors.White };
+        root.AddChild(page);
+        root.AddChild(toolbar);
+        root.AddChild(button);
+        root.AddChild(field);
+        using var ui = new UIHarness(root);
+        ui.Frames();
+
+        ui.Click(50, 50);
+        Assert.Same(page, ui.Window.FocusedElement);
+        ui.Click(115, 5);
+        Assert.Same(page, ui.Window.FocusedElement);
+        ui.Click(180, 20);
+        Assert.Same(page, ui.Window.FocusedElement);
+
+        // What takes focus still does, and Tab reaches the button.
+        ui.Click(145, 5);
+        Assert.Same(field, ui.Window.FocusedElement);
+        ui.Click(50, 50);
+        ui.Press(Key.Tab);
+        Assert.Same(button, ui.Window.FocusedElement);
+
+        // A press elsewhere, on what has no say, still takes focus away.
+        ui.Click(50, 150);
+        Assert.Null(ui.Window.FocusedElement);
+    }
+
+    [Fact]
     public void Keys_go_to_the_focused_element_and_up_and_the_window_says_whether_they_were_used()
     {
         var log = new List<string>();

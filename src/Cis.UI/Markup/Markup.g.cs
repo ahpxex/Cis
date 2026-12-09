@@ -36,6 +36,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -77,6 +78,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -120,6 +122,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -167,6 +170,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -210,6 +214,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -253,6 +258,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -302,6 +308,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -347,6 +354,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -390,6 +398,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -437,6 +446,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -480,6 +490,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -523,6 +534,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -570,6 +582,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -613,6 +626,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -656,6 +670,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -700,6 +715,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -741,6 +757,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -784,6 +801,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -829,6 +847,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -871,6 +890,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -914,6 +934,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -964,6 +985,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1010,6 +1032,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -1053,6 +1076,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -1102,6 +1126,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1148,6 +1173,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -1191,6 +1217,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -1237,6 +1264,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1280,6 +1308,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -1323,6 +1352,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -1369,6 +1399,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1412,6 +1443,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -1455,6 +1487,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -1501,6 +1534,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1544,6 +1578,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -1587,6 +1622,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -1635,6 +1671,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1679,6 +1716,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -1722,6 +1760,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -1776,6 +1815,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1827,6 +1867,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -1870,6 +1911,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
@@ -1926,6 +1968,7 @@ public static partial class Markup
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
     /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
@@ -1979,6 +2022,7 @@ public static partial class Markup
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
         bool? focusable = null,
+        bool? focusOnPress = null,
         bool autoFocus = false,
         FocusBinding? focused = null,
         Action<PointerEventArgs>? onPointerDown = null,
@@ -2022,6 +2066,7 @@ public static partial class Markup
             visible,
             enabled,
             focusable,
+            focusOnPress,
             autoFocus,
             focused,
             onPointerDown,
