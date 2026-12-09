@@ -8,9 +8,12 @@ public sealed partial class FlowDocumentReader
 {
     private readonly Client _client;
 
-    // The selection: where it was started, and its end that moves.
+    // The selection: where it was started, and its end that moves, with the side of a wrap that end is on (a line's
+    // end, moved to by the keys, sticks to its line). Moving it up or down keeps the x it had when it began to.
     private int _selectionAnchor;
     private int _selectionActive;
+    private CaretAffinity _activeAffinity;
+    private float? _goalX;
     // A press selecting by drag: which pointer, by what unit (1 a character, 2 a word, 3 a paragraph), and the unit
     // first selected, which a drag by words or paragraphs keeps selected.
     private bool _selecting;
@@ -75,12 +78,16 @@ public sealed partial class FlowDocumentReader
 
     public void SelectAll() => SetSelection(0, TextLength, reveal: false);
 
-    private void SetSelection(int anchor, int active, bool reveal)
+    /// <param name="affinity">The side of a wrap the moving end is on; only the keys move it to a line's end.</param>
+    /// <param name="keepGoal">Whether the x a move up or down keeps stays: the next move is up or down too.</param>
+    private void SetSelection(int anchor, int active, bool reveal, CaretAffinity affinity = CaretAffinity.Downstream, bool keepGoal = false)
     {
         var length = TextLength;
         anchor = Math.Clamp(anchor, 0, length);
         active = Math.Clamp(active, 0, length);
-        if (reveal) Reveal(active);
+        _activeAffinity = affinity;
+        if (!keepGoal) _goalX = null;
+        if (reveal) Reveal(new TextPosition(active, affinity));
         if (anchor == _selectionAnchor && active == _selectionActive) return;
         var hadSelection = _selectionAnchor != _selectionActive;
         _selectionAnchor = anchor;
@@ -91,19 +98,21 @@ public sealed partial class FlowDocumentReader
         SelectionChanged?.Invoke(Selection);
     }
 
-    /// <summary>Shows the page or line holding <paramref name="offset"/>, as little moved as can be.</summary>
-    private void Reveal(int offset)
+    /// <summary>Shows the page or line holding <paramref name="position"/>, as little moved as can be.</summary>
+    private void Reveal(TextPosition position)
     {
         if (_layout is not { } layout || _restore) return;
+        // The line, not the offset, finds the page: a line's end sticks to it, though its offset may start the next.
+        var line = layout.GetLineIndex(position);
         if (_mode == ReadingMode.Paged)
         {
-            var spread = layout.PageOf(offset) / _pagesPerSpread;
+            var spread = layout.PageOf(layout.GetLineRange(line).Start) / _pagesPerSpread;
             if (spread != _spreadIndex) GoToSpread(spread, animate: false);
         }
         else
         {
-            var line = layout.GetLineBounds(layout.GetLineIndex(offset));
-            _scroller.ScrollIntoView(new Rect(0, line.Y + _pageMargins.Top, 1, line.Height));
+            var bounds = layout.GetLineBounds(line);
+            _scroller.ScrollIntoView(new Rect(0, bounds.Y + _pageMargins.Top, 1, bounds.Height));
         }
     }
 
@@ -150,7 +159,8 @@ public sealed partial class FlowDocumentReader
 
     /// <summary>
     /// Turns pages, or scrolls: the arrows, Page Up and Down, Space (Shift+Space back), Home and End. Keys with other
-    /// modifiers are left for shortcuts and the editing commands (select all, copy).
+    /// modifiers, Shift with the arrows among them, are left for shortcuts and the editing commands (select all, copy,
+    /// and the movements that extend the selection).
     /// </summary>
     protected internal override void OnKeyDown(KeyEventArgs e)
     {
@@ -571,8 +581,155 @@ public sealed partial class FlowDocumentReader
                 SetSelection(_selectionActive, _selectionActive, reveal: false);
                 return true;
             default:
-                return false;
+                // Only the movements that extend the selection: there is no caret to move on its own, and the keys
+                // that would move one turn pages or scroll.
+                return command.IsMovement && command.Extend && Extend(command.Kind);
         }
+    }
+
+    /// <summary>
+    /// Moves the selection's moving end as <paramref name="kind"/> moves a caret in text (the keys with Shift), keeping
+    /// the other end, and shows where it went.
+    /// </summary>
+    private bool Extend(TextCommandKind kind)
+    {
+        if (_layout is not { } layout) return false;
+        var document = layout.Document;
+        var (anchor, active) = ExtensionStart(layout);
+        var line = layout.GetLineIndex(active);
+        var keepGoal = false;
+        TextPosition target;
+        switch (kind)
+        {
+            case TextCommandKind.MoveLeft:
+            case TextCommandKind.MoveRight:
+                target = layout.MoveVisually(active, kind == TextCommandKind.MoveRight);
+                break;
+            case TextCommandKind.MoveBackward:
+                target = new TextPosition(layout.GetPreviousCharacterBoundary(active.Offset));
+                break;
+            case TextCommandKind.MoveForward:
+                target = new TextPosition(layout.GetNextCharacterBoundary(active.Offset));
+                break;
+            case TextCommandKind.MoveWordLeft:
+            case TextCommandKind.MoveWordRight:
+                var forward = (kind == TextCommandKind.MoveWordRight) != layout.IsLineRightToLeft(line);
+                target = new TextPosition(forward ? layout.GetNextWordEnd(active.Offset) : layout.GetPreviousWordStart(active.Offset));
+                break;
+            case TextCommandKind.MoveWordBackward:
+                target = new TextPosition(layout.GetPreviousWordStart(active.Offset));
+                break;
+            case TextCommandKind.MoveWordForward:
+                target = new TextPosition(layout.GetNextWordEnd(active.Offset));
+                break;
+            case TextCommandKind.MoveUp:
+            case TextCommandKind.MoveDown:
+                target = LineAway(layout, active, kind == TextCommandKind.MoveDown);
+                keepGoal = true;
+                break;
+            case TextCommandKind.MovePageUp:
+            case TextCommandKind.MovePageDown:
+                target = PageAway(layout, active, kind == TextCommandKind.MovePageDown);
+                keepGoal = true;
+                break;
+            case TextCommandKind.MoveLineLeft:
+                target = layout.GetLineLeft(line);
+                break;
+            case TextCommandKind.MoveLineRight:
+                target = layout.GetLineRight(line);
+                break;
+            case TextCommandKind.MoveLineStart:
+                target = layout.GetLineStart(line);
+                break;
+            case TextCommandKind.MoveLineEnd:
+                target = layout.GetLineEnd(line);
+                break;
+            case TextCommandKind.MoveParagraphStart:
+                target = new TextPosition(document.BlockStart(document.BlockAt(active.Offset)));
+                break;
+            case TextCommandKind.MoveParagraphEnd:
+                // Before the line feed ending the block, as a paragraph's end in a text box is before its separator.
+                target = new TextPosition(document.BlockStart(document.BlockAt(active.Offset) + 1) - 1, CaretAffinity.Upstream);
+                break;
+            case TextCommandKind.MoveDocumentStart:
+                target = new TextPosition(0);
+                break;
+            default:
+                target = new TextPosition(document.Text.Length);
+                break;
+        }
+        SetSelection(anchor, target.Offset, reveal: true, target.Affinity, keepGoal);
+        return true;
+    }
+
+    /// <summary>
+    /// The selection's ends to extend from: as they are, unless nothing is selected and the caret (where the last
+    /// press left it, while pages turned or the column scrolled) is out of sight; then from where the text shown starts,
+    /// so the first key extends what is read rather than going back to the caret.
+    /// </summary>
+    private (int Anchor, TextPosition Active) ExtensionStart(FlowDocumentLayout layout)
+    {
+        var active = new TextPosition(_selectionActive, _activeAffinity);
+        if (_selectionAnchor != _selectionActive || IsShown(layout, active)) return (_selectionAnchor, active);
+        var start = ShownStart(layout);
+        return (start, new TextPosition(start));
+    }
+
+    /// <summary>Whether the line <paramref name="position"/> is on is shown: on the spread shown, or in the column's view.</summary>
+    private bool IsShown(FlowDocumentLayout layout, TextPosition position)
+    {
+        var line = layout.GetLineIndex(position);
+        if (_mode == ReadingMode.Paged) return layout.PageOf(layout.GetLineRange(line).Start) / _pagesPerSpread == _spreadIndex;
+        var bounds = layout.GetLineBounds(line);
+        var top = _scroller.Offset.Y - _pageMargins.Top;
+        return bounds.Bottom > top && bounds.Top < top + _scroller.ViewportSize.Height;
+    }
+
+    /// <summary>Where the text shown starts: the spread's first page, or the line at the top of the column's view.</summary>
+    private int ShownStart(FlowDocumentLayout layout)
+    {
+        if (_mode == ReadingMode.Paged)
+        {
+            var pages = layout.Pages;
+            return pages.IsEmpty ? 0 : pages[Math.Min(_spreadIndex * _pagesPerSpread, pages.Length - 1)].Start;
+        }
+        return layout.GetLineRange(layout.GetLineAt(MathF.Max(0, _scroller.Offset.Y - _pageMargins.Top))).Start;
+    }
+
+    /// <summary>The position a line up or down, at the x the moving end had when it began moving up or down; past the first or last line, the text's start or end.</summary>
+    private TextPosition LineAway(FlowDocumentLayout layout, TextPosition from, bool down)
+    {
+        var x = _goalX ??= layout.GetCaretBounds(from).X;
+        var target = layout.GetLineIndex(from) + (down ? 1 : -1);
+        if (target < 0) return new TextPosition(0);
+        if (target >= layout.LineCount) return new TextPosition(layout.Document.Text.Length);
+        return layout.HitTestLine(target, x);
+    }
+
+    /// <summary>
+    /// The position a page up or down: the same place on the page before or after, or in a column, a view's height
+    /// less a line away; past the first or last page, the text's start or end.
+    /// </summary>
+    private TextPosition PageAway(FlowDocumentLayout layout, TextPosition from, bool down)
+    {
+        var x = _goalX ??= layout.GetCaretBounds(from).X;
+        var line = layout.GetLineIndex(from);
+        var bounds = layout.GetLineBounds(line);
+        var end = new TextPosition(down ? layout.Document.Text.Length : 0);
+        if (_mode == ReadingMode.Paged)
+        {
+            var pages = layout.Pages;
+            var start = layout.GetLineRange(line).Start;
+            var page = layout.PageOf(start);
+            var target = page + (down ? 1 : -1);
+            if (target < 0 || target >= pages.Length) return end;
+            var onPage = layout.GetCaretBounds(pages[page], start) ?? bounds;
+            return new TextPosition(layout.HitTest(pages[target], new Point(x, onPage.Y + (onPage.Height / 2))));
+        }
+        var away = MathF.Max(bounds.Height, _scroller.ViewportSize.Height - bounds.Height);
+        var y = bounds.Y + (bounds.Height / 2) + (down ? away : -away);
+        if (y < 0 || y >= layout.Height) return end;
+        return layout.HitTestLine(layout.GetLineAt(y), x);
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Testing;
 using Cis.Text;
 using static Cis.UI.Markup;
@@ -45,10 +46,10 @@ public sealed class FlowDocumentReaderTests
     }
 
     private static (UIHarness Ui, FlowDocumentReader Reader) Open(Size size, FlowDocument? document = null, bool checkFrames = true,
-        ReadingMode mode = ReadingMode.Paged)
+        ReadingMode mode = ReadingMode.Paged, KeyBindingStyle keys = KeyBindingStyle.Pc)
     {
         var reader = new FlowDocumentReader { PageMargins = s_margins, Mode = mode };
-        var ui = new UIHarness(reader, size, checkFrames: checkFrames);
+        var ui = new UIHarness(reader, size, new HeadlessOptions { KeyBindings = keys }, checkFrames);
         reader.Layout = new FlowDocumentLayout(document ?? Book(), ui.Fonts, s_settings, 300, 300);
         Settle(ui);
         Assert.True(reader.Focus());
@@ -215,6 +216,149 @@ public sealed class FlowDocumentReaderTests
         Assert.Equal(1, reader.PagesShown.Value);
         Assert.Equal(position, reader.Position);
         Assert.Equal(reader.Layout.PageOf(position), reader.Page.Value);
+    }
+
+    [Fact]
+    public void Shift_with_the_arrows_extends_the_selection_by_character_word_and_line_and_keeps_its_x_up_and_down()
+    {
+        var (ui, reader) = Open(new Size(400, 900));
+        using var _ = ui;
+        var layout = reader.Layout!;
+        var anchor = layout.Document.BlockStart(1) + 3;
+        reader.Select(new TextRange(anchor, anchor));
+        var shift = KeyModifiers.Shift;
+
+        for (var i = 0; i < 3; i++) ui.Press(Key.ArrowRight, shift);
+        Assert.Equal(new TextRange(anchor, anchor + 3), reader.Selection);
+        ui.Press(Key.ArrowLeft, shift);
+        Assert.Equal(new TextRange(anchor, anchor + 2), reader.Selection);
+        ui.Press(Key.ArrowRight, shift | KeyModifiers.Control);
+        Assert.Equal(layout.GetNextWordEnd(anchor + 2), reader.Selection.End);
+
+        // Down through the paragraph's short last line into the next, and back up: the x it had when it began moving
+        // is kept, so it lands back at the end of the long line it started from rather than the short line's x.
+        var last = layout.GetLineIndex(layout.Document.BlockStart(2) - 1);
+        var start = layout.GetLineStart(last - 1).Offset;
+        Assert.Equal(0, layout.PageOf(layout.Document.BlockStart(3)));
+        reader.Select(new TextRange(start, start));
+        ui.Press(Key.End, shift);
+        var longEnd = reader.Selection.End;
+        Assert.True(layout.GetCaretBounds(layout.GetLineEnd(last)).X < layout.GetCaretBounds(layout.GetLineEnd(last - 1)).X - 40, "The last line should be short.");
+        // Each lands at or before its line's end, so reading the line back takes the end as the line's own.
+        ui.Press(Key.ArrowDown, shift);
+        Assert.Equal(last, layout.GetLineIndex(new TextPosition(reader.Selection.End, CaretAffinity.Upstream)));
+        ui.Press(Key.ArrowDown, shift);
+        Assert.Equal(last + 1, layout.GetLineIndex(new TextPosition(reader.Selection.End, CaretAffinity.Upstream)));
+        ui.Press(Key.ArrowUp, shift);
+        ui.Press(Key.ArrowUp, shift);
+        Assert.Equal(new TextRange(start, longEnd), reader.Selection);
+        reader.Select(new TextRange(anchor, anchor));
+
+        // Home and End: the line's ends, back past the anchor and on again.
+        ui.Press(Key.Home, shift);
+        Assert.Equal(new TextRange(layout.GetLineStart(layout.GetLineIndex(anchor)).Offset, anchor), reader.Selection);
+        ui.Press(Key.End, shift);
+        Assert.Equal(new TextRange(anchor, layout.GetLineEnd(layout.GetLineIndex(anchor)).Offset), reader.Selection);
+        Assert.Equal(0, reader.Page.Value);
+        Assert.Equal(reader.SelectedText, layout.Document.Text[reader.Selection.Start..reader.Selection.End]);
+    }
+
+    [Fact]
+    public void Extending_with_nothing_selected_starts_from_the_page_shown_and_turns_pages_as_the_selection_goes_on()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        var layout = reader.Layout!;
+        reader.Select(new TextRange(layout.Document.BlockStart(1), layout.Document.BlockStart(1)));
+        for (var i = 0; i < 3; i++)
+        {
+            ui.Press(Key.ArrowRight);
+            Settle(ui);
+        }
+        var page = reader.Page.Value;
+        Assert.True(page > 0);
+
+        // The caret was left on the first page: the selection starts where this page does, and the page stays.
+        ui.Press(Key.ArrowRight, KeyModifiers.Shift);
+        Settle(ui);
+        var start = layout.Pages[page].Start;
+        Assert.Equal(page, reader.Page.Value);
+        Assert.Equal(start, reader.Selection.Start);
+        Assert.Equal(layout.GetNextCharacterBoundary(start), reader.Selection.End);
+
+        // A page on: the same place on the next page, which is shown.
+        ui.Press(Key.PageDown, KeyModifiers.Shift);
+        Settle(ui);
+        Assert.Equal(page + 1, reader.Page.Value);
+        Assert.Equal(page + 1, layout.PageOf(reader.Selection.End));
+        Assert.Equal(start, reader.Selection.Start);
+        // And back.
+        ui.Press(Key.PageUp, KeyModifiers.Shift);
+        Settle(ui);
+        Assert.Equal(page, reader.Page.Value);
+        Assert.Equal(start, reader.Selection.Start);
+    }
+
+    [Fact]
+    public void With_Apple_keys_Option_Command_and_Home_and_End_extend_by_word_line_and_document()
+    {
+        var (ui, reader) = Open(new Size(400, 300), keys: KeyBindingStyle.Apple);
+        using var _ = ui;
+        var layout = reader.Layout!;
+        var text = layout.Document.Text;
+        var anchor = layout.Document.BlockStart(1) + 3;
+        reader.Select(new TextRange(anchor, anchor));
+        var shift = KeyModifiers.Shift;
+
+        ui.Press(Key.ArrowRight, shift | KeyModifiers.Alt);
+        Assert.Equal(new TextRange(anchor, layout.GetNextWordEnd(anchor)), reader.Selection);
+        // To the line's right end, and again: it stays at the end of the same line.
+        ui.Press(Key.ArrowRight, shift | KeyModifiers.Meta);
+        var end = layout.GetLineEnd(layout.GetLineIndex(anchor)).Offset;
+        Assert.Equal(new TextRange(anchor, end), reader.Selection);
+        ui.Press(Key.ArrowRight, shift | KeyModifiers.Meta);
+        Assert.Equal(new TextRange(anchor, end), reader.Selection);
+        // The paragraph's end, before the line feed after it.
+        ui.Press(Key.ArrowDown, shift | KeyModifiers.Alt);
+        Assert.Equal(new TextRange(anchor, layout.Document.BlockStart(2) - 1), reader.Selection);
+
+        // To the end of the book, which is shown; then to its start, past the anchor.
+        ui.Press(Key.End, shift);
+        Settle(ui);
+        Assert.Equal(new TextRange(anchor, text.Length), reader.Selection);
+        Assert.Equal(reader.PageCount.Value - 1, reader.Page.Value);
+        ui.Press(Key.ArrowUp, shift | KeyModifiers.Meta);
+        Settle(ui);
+        Assert.Equal(new TextRange(0, anchor), reader.Selection);
+        Assert.Equal(0, reader.Page.Value);
+    }
+
+    [Fact]
+    public void In_a_scrolled_column_extending_down_scrolls_the_moving_end_into_view()
+    {
+        var (ui, reader) = Open(new Size(400, 300), mode: ReadingMode.Scroll);
+        using var _ = ui;
+        var layout = reader.Layout!;
+        var anchor = layout.Document.BlockStart(1);
+        reader.Select(new TextRange(anchor, anchor));
+        Assert.Equal(0, reader.Position);
+        for (var i = 0; i < 30; i++)
+        {
+            ui.Press(Key.ArrowDown, KeyModifiers.Shift);
+            Settle(ui);
+        }
+        var active = reader.Selection.End;
+        Assert.Equal(layout.GetLineIndex(anchor) + 30, layout.GetLineIndex(active));
+        Assert.True(reader.Position > 0);
+        Assert.True(reader.Position <= active);
+        // Back up as far: the column scrolls back with it.
+        for (var i = 0; i < 30; i++)
+        {
+            ui.Press(Key.ArrowUp, KeyModifiers.Shift);
+            Settle(ui);
+        }
+        Assert.Equal(new TextRange(anchor, anchor), reader.Selection);
+        Assert.True(reader.Position <= anchor);
     }
 
     /// <summary>
