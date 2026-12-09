@@ -316,6 +316,52 @@ public class MarkupTests
     }
 
     [Fact]
+    public void OnCleanup_runs_when_what_the_block_built_goes_wherever_it_was_built()
+    {
+        var items = new Signal<int[]>([1, 2, 3]);
+        var page = new Signal<string>("a");
+        var log = new List<string>();
+        var ui = Open(() => StackPanel(content: () =>
+        {
+            OnCleanup(() => log.Add("window"));
+            For(() => items.Value, item =>
+            {
+                OnCleanup(() => log.Add($"item {item}"));
+                Label($"{item}");
+            });
+            Switch(() => page.Value, p =>
+            {
+                OnCleanup(() => log.Add($"page {p}"));
+                Label(p);
+            });
+            Box(content: () => OnCleanup(() => log.Add("box")));
+        }));
+        ui.Frames();
+        Assert.Empty(log);
+
+        items.Value = [1, 3];
+        Assert.Equal(["item 2"], log);
+        page.Value = "b";
+        Assert.Equal(["item 2", "page a"], log);
+        ui.Frames();
+
+        // Closing the window disposes everything built in it.
+        ui.Dispose();
+        Assert.Equal(7, log.Count);
+        Assert.Equal(["box", "item 1", "item 3", "page b", "window"], log[2..].Order());
+    }
+
+    [Fact]
+    public void OnCleanup_outside_a_block_throws_rather_than_tie_the_cleanup_to_another_scope()
+    {
+        Assert.Throws<InvalidOperationException>(() => OnCleanup(() => { }));
+        Action? handler = null;
+        using var ui = Open(() => handler = () => OnCleanup(() => { }));
+        ui.Frames();
+        Assert.Throws<InvalidOperationException>(handler!);
+    }
+
+    [Fact]
     public void Show_disposes_the_branch_it_leaves_with_the_state_and_bindings_made_in_it()
     {
         var loggedIn = new Signal<bool>(true);

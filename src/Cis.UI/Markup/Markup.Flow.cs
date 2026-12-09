@@ -56,6 +56,22 @@ public static partial class Markup
         throw new InvalidOperationException("This block isn't built for a window: UseWindow works in what a Window(content: ...) block builds.");
 
     /// <summary>
+    /// Runs <paramref name="cleanup"/> when what the block being built goes: when the <see cref="Show"/> branch or the
+    /// <see cref="Switch"/> case it is in is replaced, the <see cref="For{T}(Func{IEnumerable{T}}, Action{T}, Func{T, object}?)"/> item it was built for goes, the element it
+    /// is built into is disposed, or its window closes. For what a component starts that isn't an element or a binding,
+    /// which go by themselves: a timer, a subscription to something outside the tree, a file it holds open.
+    /// </summary>
+    /// <remarks>Call it while the block is built, not in a callback that runs later (an event handler has no block).</remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    public static void OnCleanup(Action cleanup)
+    {
+        ArgumentNullException.ThrowIfNull(cleanup);
+        // Outside a block this throws, rather than tie the cleanup to whatever scope happens to be current.
+        _ = Builder.Target;
+        Reactive.Reactive.OnCleanup(cleanup);
+    }
+
+    /// <summary>
     /// Builds <paramref name="then"/> while <paramref name="when"/> holds and <paramref name="otherwise"/> while it
     /// doesn't, where this call is among its siblings. Switching disposes what the other side built, with the state and
     /// bindings it made.
