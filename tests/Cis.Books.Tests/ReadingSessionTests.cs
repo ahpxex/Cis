@@ -74,6 +74,13 @@ public sealed class ReadingSessionTests : IDisposable
 
     private T Do<T>(Func<T> func) => Wait(_platform.Dispatcher.InvokeAsync(func));
 
+    /// <summary>
+    /// Closes <paramref name="session"/> on the UI thread, as the app does, and waits for it. Called from the test
+    /// thread outside the dispatcher instead, the save it starts would carry on after its <c>await</c> on the test
+    /// framework's context, finishing where the dispatcher can't see it.
+    /// </summary>
+    private void Close(ReadingSession session) => Wait(Do(session.Close));
+
     /// <summary>Turns past the end of the part shown (or before its start), and waits for the move.</summary>
     private void Turn(ReadingSession session, int direction)
     {
@@ -121,7 +128,7 @@ public sealed class ReadingSessionTests : IDisposable
         Turn(session, -1);
         Assert.Equal(0, session.Position!.Value.Part);
         Assert.Null(session.Problem.Peek());
-        Wait(session.Close());
+        Close(session);
     }
 
     [Fact]
@@ -154,7 +161,7 @@ public sealed class ReadingSessionTests : IDisposable
             Assert.True(session.Moving.IsCompleted);
         });
         Assert.Equal(4, session.Position!.Value.Part);
-        Wait(session.Close());
+        Close(session);
     }
 
     [Fact]
@@ -178,14 +185,14 @@ public sealed class ReadingSessionTests : IDisposable
         // Turning on from the notes goes on in the reading order after them.
         Turn(session, 1);
         Assert.Equal(4, session.Position!.Value.Part);
-        session.Offset.Value = 0;
+        Do(() => session.Offset.Value = 0);
 
         GoTo(session, session.Toc[0]);
         Assert.True(Follow(session, At("later")));
         var five = session.Shown.Peek()!.Chapter;
         Assert.Equal(new ReadingPosition(4, five.OffsetOf("later")!.Value), session.Position);
         Assert.Equal("Five", session.TitleAt(session.Shown.Peek()!, session.Offset.Peek()));
-        Wait(session.Close());
+        Close(session);
     }
 
     [Fact]
@@ -202,7 +209,7 @@ public sealed class ReadingSessionTests : IDisposable
         });
         Wait(session.Moving);
         Assert.Equal(new ReadingPosition(0, 0), session.Position);
-        Wait(session.Close());
+        Close(session);
     }
 
     [Fact]
@@ -215,9 +222,9 @@ public sealed class ReadingSessionTests : IDisposable
         Assert.Null(book.Position.Peek());
 
         Turn(session, 1);
-        session.Offset.Value = 1200;
+        Do(() => session.Offset.Value = 1200);
         _platform.AdvanceTime(ReadingSession.SaveDelay / 2);
-        session.Offset.Value = 1500;
+        Do(() => session.Offset.Value = 1500);
         _platform.AdvanceTime(ReadingSession.SaveDelay / 2);
         Assert.Null(book.Position.Peek());
         _platform.AdvanceTime(ReadingSession.SaveDelay / 2);
@@ -225,8 +232,8 @@ public sealed class ReadingSessionTests : IDisposable
         Assert.Equal(new ReadingPosition(4, 1500), book.Position.Peek());
         Assert.InRange(book.Progress.Peek(), 0.2, 1);
 
-        session.Offset.Value = 1800;
-        Wait(session.Close());
+        Do(() => session.Offset.Value = 1800);
+        Close(session);
         Wait(session.LastSave);
         Assert.Equal(new ReadingPosition(4, 1800), book.Position.Peek());
         Wait(library.Close());
@@ -237,7 +244,7 @@ public sealed class ReadingSessionTests : IDisposable
         Assert.Equal(new ReadingPosition(4, 1800), stored.Position.Peek());
         var reopened = Open(again, stored);
         Assert.Equal(new ReadingPosition(4, 1800), reopened.Position);
-        Wait(reopened.Close());
+        Close(reopened);
     }
 
     [Fact]
@@ -246,7 +253,7 @@ public sealed class ReadingSessionTests : IDisposable
         var (library, book) = LibraryWithBook();
         Wait(library.SavePosition(book, new ReadingPosition(0, 1_000_000), 0.1));
         var session = Wait(ReadingSession.Open(library, book, BookFonts.Library, new FlowSettings(), _platform.Dispatcher));
-        Wait(session.Close());
+        Close(session);
         _platform.AdvanceTime(ReadingSession.SaveDelay * 2);
         _platform.RunPending();
         Assert.Equal(new ReadingPosition(0, 1_000_000), book.Position.Peek());
@@ -254,7 +261,7 @@ public sealed class ReadingSessionTests : IDisposable
 
         var opened = Open(library, book);
         Assert.Equal(new ReadingPosition(0, opened.Shown.Peek()!.Chapter.Document.Text.Length), opened.Position);
-        Wait(opened.Close());
+        Close(opened);
     }
 
     [Fact]
@@ -269,7 +276,7 @@ public sealed class ReadingSessionTests : IDisposable
         Assert.False(session.Loading.Peek());
         Do(() => session.TurnPast(1));
         Assert.Null(session.Position);
-        Wait(session.Close());
+        Close(session);
     }
 
     /// <summary>
@@ -301,7 +308,7 @@ public sealed class ReadingSessionTests : IDisposable
             Assert.Null(session.Problem.Peek());
             for (var turns = 0; turns < parts.Count - 1; turns++) Turn(session, -1);
             Assert.Equal(parts[0], session.Position!.Value.Part);
-            Wait(session.Close());
+            Close(session);
         }
     }
 
