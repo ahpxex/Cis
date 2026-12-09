@@ -1,0 +1,453 @@
+using System.Collections.Immutable;
+using Cis.Books.Epub;
+using Cis.Books.Library;
+using Cis.Reactive;
+using Cis.Text;
+using Cis.Threading;
+using static Cis.Reactive.Reactive;
+
+namespace Cis.Books.Reading;
+
+/// <summary>A part of a book ready to show: converted, and laid out with its text shaped.</summary>
+/// <param name="Part">Its index in the book's reading order (the spine), as a <see cref="ReadingPosition"/> names it.</param>
+public sealed record ShownPart(int Part, Chapter Chapter, FlowDocumentLayout Layout);
+
+/// <summary>
+/// A book open to read: the part shown and where in it the reader is, moving from part to part, following links and
+/// the contents, and keeping the reader's place in the library. Made and used on the UI thread; references no
+/// elements, so it is tested without a window.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The book's file is read, its parts converted and their text shaped off the UI thread, on one worker that owns the
+/// open book (which one thread uses at a time). A part is handed to the UI thread only once it is ready, and from then
+/// on its layout is the reader's: the worker never touches it again. The parts either side of the one shown are made
+/// ready after it is shown, so turning into them is immediate; others are let go, as laid-out text takes memory.
+/// </para>
+/// <para>
+/// Each move (turning past the end of a part, the contents, a link) supersedes the one before: work queued for an
+/// earlier one is skipped when its turn comes, and what it would have shown is dropped. A part that can't be shown
+/// (it is damaged, or has nothing in it) is passed over in the direction of travel; turning goes through the parts in
+/// the reading order (<see cref="SpineItem.Linear"/>), and stays put at either end of the book.
+/// </para>
+/// <para>
+/// Where the reader is is saved a moment after they stop moving (<see cref="SaveDelay"/>), and at once when the book
+/// is closed; nothing is saved before the first part is shown, so closing while it opens keeps the place it had.
+/// </para>
+/// </remarks>
+public sealed class ReadingSession : IAsyncDisposable
+{
+    /// <summary>How long after the reader last moved their place is saved.</summary>
+    public static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(1);
+
+    // The size a part is laid out at before a reader gives it its own: that only breaks its lines again, which is
+    // cheap; shaping, the costly part, isn't done again.
+    private const float NominalWidth = 600, NominalPageHeight = 800;
+
+    private readonly ExclusiveWorker<OpenBook> _worker;
+    private readonly BookLibrary _library;
+    private readonly Dispatcher _dispatcher;
+    private readonly FontLibrary _fonts;
+    private readonly FlowSettings _settings;
+    private readonly Dictionary<string, int> _partAt = new(StringComparer.Ordinal);
+    // How much of the book comes before each part, and how much each part is, as fractions of it.
+    private readonly double[] _before;
+    private readonly double[] _share;
+    // Parts made ready (null where a part can't be shown), and those being made, by the move they were asked for in.
+    private readonly Dictionary<int, ShownPart?> _ready = new();
+    private readonly Dictionary<int, (Task<Outcome> Task, int Generation)> _making = new();
+    private readonly Effect _watch;
+    private readonly Action _flush;
+    // Read on the worker: work asked for in an earlier move is skipped.
+    private int _generation;
+    private bool _turning;
+    private bool _started;
+    private (ReadingPosition Position, double Progress)? _pending;
+    private IDisposable? _timer;
+    private Task? _closed;
+
+    private ReadingSession(BookLibrary library, Book book, ExclusiveWorker<OpenBook> worker, Contents contents, FontLibrary fonts,
+        FlowSettings settings, Dispatcher dispatcher)
+    {
+        _library = library;
+        Book = book;
+        _worker = worker;
+        _fonts = fonts;
+        _settings = settings;
+        _dispatcher = dispatcher;
+        Spine = contents.Spine;
+        Toc = contents.Toc;
+        for (var i = 0; i < Spine.Length; i++) _partAt.TryAdd(Spine[i].Item.Path, i);
+        var total = contents.Lengths.Sum();
+        _before = new double[Spine.Length];
+        _share = new double[Spine.Length];
+        var sum = 0L;
+        for (var i = 0; i < Spine.Length; i++)
+        {
+            _before[i] = (double)sum / total;
+            _share[i] = (double)contents.Lengths[i] / total;
+            sum += contents.Lengths[i];
+        }
+        _flush = Flush;
+        _watch = new Effect(() =>
+        {
+            if (Shown.Value is not { } shown) return;
+            var offset = Offset.Value;
+            // The first part shown is where the book opened: nothing has moved yet.
+            if (!_started)
+            {
+                _started = true;
+                return;
+            }
+            var length = shown.Chapter.Document.Text.Length;
+            var progress = _before[shown.Part] + (_share[shown.Part] * (length == 0 ? 0 : (double)offset / length));
+            _pending = (new ReadingPosition(shown.Part, offset), progress);
+            _timer?.Dispose();
+            _timer = _dispatcher.PostDelayed(SaveDelay, _flush);
+        });
+    }
+
+    /// <summary>
+    /// Opens <paramref name="book"/>'s file and shows where the reader was in it (or its start); the session is given
+    /// as soon as the file is open, and <see cref="Opening"/> completes once a part is shown.
+    /// </summary>
+    /// <param name="fonts">The fonts the text is set in (the window's).</param>
+    /// <exception cref="InvalidBookException">The file isn't a book that can be read (any more).</exception>
+    /// <exception cref="IOException">The file can't be read.</exception>
+    public static Task<ReadingSession> Open(BookLibrary library, Book book, FontLibrary fonts, FlowSettings settings, Dispatcher dispatcher)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentNullException.ThrowIfNull(fonts);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        var path = library.PathOf(book);
+        return OffThread.Complete(dispatcher, Task.Run(() =>
+        {
+            var epub = EpubBook.Open(path);
+            try
+            {
+                // Each part weighs what its file does (at least something), for how much of the book is read.
+                var lengths = epub.Spine.Select(part => Math.Max(1, epub.LengthOf(part.Item.Path))).ToImmutableArray();
+                return (Worker: new ExclusiveWorker<OpenBook>(new OpenBook(epub)), Contents: new Contents(epub.Spine, epub.Toc, lengths));
+            }
+            catch
+            {
+                epub.Dispose();
+                throw;
+            }
+        }), opened =>
+        {
+            var session = new ReadingSession(library, book, opened.Worker, opened.Contents, fonts, settings, dispatcher);
+            session.Start(book.Position.Peek());
+            return session;
+        });
+    }
+
+    public Book Book { get; }
+
+    /// <summary>The book's parts in reading order.</summary>
+    public ImmutableArray<SpineItem> Spine { get; }
+
+    /// <summary>The book's table of contents.</summary>
+    public ImmutableArray<TocEntry> Toc { get; }
+
+    /// <summary>The part shown; null until the first is ready (or if none of the book can be shown).</summary>
+    public Signal<ShownPart?> Shown { get; } = new(null);
+
+    /// <summary>Where the reader is in the part shown: an offset in its text, which the reader moves and the session sets.</summary>
+    public Signal<int> Offset { get; } = new(0);
+
+    /// <summary>Whether a part is being made ready to show.</summary>
+    public Signal<bool> Loading { get; } = new(true);
+
+    /// <summary>What the user should hear went wrong (nothing of the book can be shown, the place couldn't be saved); null for nothing.</summary>
+    public Signal<string?> Problem { get; } = new(null);
+
+    /// <summary>Showing the first part: done once it is shown (or none can be).</summary>
+    public Task Opening { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Saving the reader's place, the last time it was: done once it is stored.</summary>
+    public Task LastSave { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The last move: done once its part is shown (or none could be). For tests, which wait for moves.</summary>
+    public Task Moving { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Making ready the parts either side of the one shown: done once they are (or a move came first).</summary>
+    public Task MakingNeighbors { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Where the reader is in the book.</summary>
+    public ReadingPosition? Position => Shown.Peek() is { } shown ? new ReadingPosition(shown.Part, Offset.Peek()) : null;
+
+    /// <summary>The title of the contents' entry the reader is in: the last one that starts at or before where they are.</summary>
+    public string? TitleAt(ShownPart shown, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        string? title = null;
+        var bestPart = -1;
+        var bestOffset = -1;
+        foreach (var entry in Entries(Toc))
+        {
+            if (!_partAt.TryGetValue(entry.Path, out var part) || part > shown.Part) continue;
+            var at = part < shown.Part ? 0 : shown.Chapter.OffsetOf(entry.Fragment) ?? 0;
+            if (part == shown.Part && at > offset) continue;
+            if (part > bestPart || (part == bestPart && at >= bestOffset))
+            {
+                (bestPart, bestOffset, title) = (part, at, entry.Title);
+            }
+        }
+        return title;
+    }
+
+    /// <summary>
+    /// Goes on to the next part the reading order has (<paramref name="direction"/> 1), at its start, or back to the one
+    /// before (-1), at its end: what a reader does on turning past the last page or before the first. Ignored while a
+    /// turn is still being made, so a held key doesn't skip parts.
+    /// </summary>
+    public void TurnPast(int direction)
+    {
+        if (direction == 0 || _turning || _closed is not null || Shown.Peek() is not { } shown) return;
+        direction = Math.Sign(direction);
+        var next = Step(shown.Part, direction);
+        if (next < 0 || next >= Spine.Length) return;
+        _turning = true;
+        Moving = Observe(Move(next, direction, direction > 0 ? static _ => 0 : static chapter => chapter.Document.Text.Length));
+    }
+
+    /// <summary>Goes to where an entry of the contents is.</summary>
+    public void GoTo(TocEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        GoTo(entry.Path, entry.Fragment);
+    }
+
+    /// <summary>
+    /// Follows the link at <paramref name="offset"/> in the part shown, if there is one there into the book; returns
+    /// whether there was. Links out of the book are left alone: they come from the book, which isn't trusted.
+    /// </summary>
+    public bool FollowLinkAt(int offset)
+    {
+        if (Shown.Peek()?.Chapter.LinkAt(offset) is not { Path: { } path } link) return false;
+        return GoTo(path, link.Fragment);
+    }
+
+    private bool GoTo(string path, string? fragment)
+    {
+        if (_closed is not null || !_partAt.TryGetValue(path, out var part)) return false;
+        if (Shown.Peek() is { } shown && shown.Part == part)
+        {
+            Interlocked.Increment(ref _generation);
+            Offset.Value = Math.Clamp(shown.Chapter.OffsetOf(fragment) ?? 0, 0, shown.Chapter.Document.Text.Length);
+            return true;
+        }
+        Moving = Observe(Move(part, 1, chapter => chapter.OffsetOf(fragment) ?? 0));
+        return true;
+    }
+
+    /// <summary>
+    /// Stops reading: saves the reader's place now, skips the work still queued, and closes the book's file; the task
+    /// completes on the UI thread once the file is closed. Call it on the UI thread, before the library closes.
+    /// </summary>
+    public Task Close() => OffThread.Complete(_dispatcher, Closing());
+
+    /// <summary>
+    /// Closes the session as <see cref="Close"/> does, but completes wherever the closing ends, needing no UI thread
+    /// after it is called: for closing the app, which waits for it once its loop has ended.
+    /// </summary>
+    public ValueTask DisposeAsync() => new(Closing());
+
+    private Task Closing()
+    {
+        if (_closed is not null) return _closed;
+        _watch.Dispose();
+        Interlocked.Increment(ref _generation);
+        Flush();
+        _closed = _worker.DisposeAsync().AsTask();
+        return _closed;
+    }
+
+    /// <summary>Saves the reader's place now, if it moved since it was last saved.</summary>
+    public void Flush()
+    {
+        _timer?.Dispose();
+        _timer = null;
+        if (_pending is not var (position, progress)) return;
+        _pending = null;
+        LastSave = Save(position, progress);
+    }
+
+    private async Task Save(ReadingPosition position, double progress)
+    {
+        try
+        {
+            await _library.SavePosition(Book, position, progress);
+        }
+        catch (Data.SqliteException ex)
+        {
+            Problem.Value = $"Your place in “{Book.Title}” couldn't be saved: {ex.Message}";
+        }
+    }
+
+    private void Start(ReadingPosition? position)
+    {
+        _ = _library.MarkOpened(Book);
+        if (position is { } at && at.Part >= 0 && at.Part < Spine.Length)
+        {
+            Opening = Moving = Observe(Move(at.Part, 1, _ => at.Offset));
+            return;
+        }
+        // The first part in the reading order; the first of all if none is in it.
+        var first = Step(-1, 1);
+        Opening = Moving = Observe(Move(first < Spine.Length ? first : 0, 1, static _ => 0));
+    }
+
+    /// <summary>
+    /// Shows <paramref name="part"/>, at the offset <paramref name="landing"/> gives in it; or, if it can't be shown,
+    /// the next part in <paramref name="direction"/> that can (in reading order).
+    /// </summary>
+    private async Task Move(int part, int direction, Func<Chapter, int> landing)
+    {
+        var generation = Interlocked.Increment(ref _generation);
+        Loading.Value = true;
+        try
+        {
+            for (var tries = 0; part >= 0 && part < Spine.Length && tries < Spine.Length; tries++, part = Step(part, direction))
+            {
+                if (!_ready.TryGetValue(part, out var ready))
+                {
+                    var outcome = await Make(part);
+                    if (generation != _generation || _closed is not null) return;
+                    ready = outcome.Part;
+                }
+                if (ready is not null)
+                {
+                    Show(ready, landing(ready.Chapter));
+                    return;
+                }
+            }
+            // Nothing that way can be shown: the reader stays where they are, or, opening, is told.
+            if (Shown.Peek() is null) Problem.Value = $"Nothing in “{Book.Title}” can be shown.";
+        }
+        finally
+        {
+            if (generation == _generation)
+            {
+                Loading.Value = false;
+                _turning = false;
+            }
+        }
+    }
+
+    private void Show(ShownPart shown, int offset)
+    {
+        Batch(() =>
+        {
+            Shown.Value = shown;
+            Offset.Value = Math.Clamp(offset, 0, shown.Chapter.Document.Text.Length);
+        });
+        // Keep the parts a turn either way would show, and let the other laid-out ones go (what can't be shown is
+        // remembered: it costs nothing, and saves reading it again).
+        var after = Nearest(shown.Part, 1);
+        var before = Nearest(shown.Part, -1);
+        foreach (var (part, ready) in _ready.ToList())
+        {
+            if (ready is not null && part != shown.Part && part != after && part != before) _ready.Remove(part);
+        }
+        MakingNeighbors = Task.WhenAll(Observe(MakeReady(shown.Part, 1)), Observe(MakeReady(shown.Part, -1)));
+    }
+
+    /// <summary>The first part from <paramref name="part"/> in <paramref name="direction"/> not known to be one that can't be shown.</summary>
+    private int Nearest(int part, int direction)
+    {
+        do part = Step(part, direction);
+        while (_ready.TryGetValue(part, out var ready) && ready is null);
+        return part;
+    }
+
+    /// <summary>Makes ready the part a turn from <paramref name="from"/> in <paramref name="direction"/> would show, unless a move comes first.</summary>
+    private async Task MakeReady(int from, int direction)
+    {
+        var generation = _generation;
+        var part = Step(from, direction);
+        for (var tries = 0; part >= 0 && part < Spine.Length && tries < Spine.Length; tries++, part = Step(part, direction))
+        {
+            if (!_ready.TryGetValue(part, out var ready))
+            {
+                var outcome = await Make(part);
+                if (outcome.Skipped || generation != _generation || _closed is not null) return;
+                ready = outcome.Part;
+            }
+            if (ready is not null) return;
+        }
+    }
+
+    /// <summary>Makes <paramref name="part"/> ready on the worker, unless another move comes first.</summary>
+    private Task<Outcome> Make(int part)
+    {
+        var generation = _generation;
+        if (_making.TryGetValue(part, out var making) && making.Generation == generation) return making.Task;
+        var path = Spine[part].Item.Path;
+        var task = OffThread.Complete(_dispatcher, _worker.Run(open =>
+        {
+            if (generation != Volatile.Read(ref _generation)) return Outcome.Superseded;
+            try
+            {
+                var chapter = open.Converter.Convert(path);
+                // A part with nothing to show (a script, an empty page) is passed over like one that can't be read.
+                if (chapter.Document.Blocks.IsEmpty) return Outcome.Nothing;
+                var layout = new FlowDocumentLayout(chapter.Document, _fonts, _settings, NominalWidth, NominalPageHeight);
+                layout.Prepare();
+                return new Outcome(new ShownPart(part, chapter, layout), Skipped: false);
+            }
+            catch (InvalidBookException)
+            {
+                return Outcome.Nothing;
+            }
+        }), outcome =>
+        {
+            if (_making.TryGetValue(part, out var current) && current.Generation == generation) _making.Remove(part);
+            if (!outcome.Skipped && _closed is null) _ready[part] = outcome.Part;
+            return outcome;
+        });
+        _making[part] = (task, generation);
+        return task;
+    }
+
+    /// <summary>The next part from <paramref name="part"/> in <paramref name="direction"/> that the reading order has; past the ends, -1 or the spine's length.</summary>
+    private int Step(int part, int direction)
+    {
+        do part += direction;
+        while (part >= 0 && part < Spine.Length && !Spine[part].Linear);
+        return part;
+    }
+
+    private T Observe<T>(T task)
+        where T : Task => OffThread.Observe(_dispatcher, task);
+
+    private static IEnumerable<TocEntry> Entries(IEnumerable<TocEntry> entries)
+    {
+        foreach (var entry in entries)
+        {
+            yield return entry;
+            foreach (var child in Entries(entry.Children)) yield return child;
+        }
+    }
+
+    /// <summary>What making a part ready gave: the part, or null if it can't be shown; or nothing, skipped for a later move.</summary>
+    private sealed record Outcome(ShownPart? Part, bool Skipped)
+    {
+        public static Outcome Nothing { get; } = new(null, Skipped: false);
+
+        public static Outcome Superseded { get; } = new(null, Skipped: true);
+    }
+
+    private sealed record Contents(ImmutableArray<SpineItem> Spine, ImmutableArray<TocEntry> Toc, ImmutableArray<long> Lengths);
+
+    /// <summary>The open book and its converter: what the worker owns.</summary>
+    private sealed class OpenBook(EpubBook book) : IDisposable
+    {
+        public ChapterConverter Converter { get; } = new(book);
+
+        public void Dispose() => book.Dispose();
+    }
+}

@@ -37,6 +37,20 @@ internal static class OffThread
     /// <summary>As the other overload, with the work's result as it is.</summary>
     public static Task<TResult> Complete<TResult>(Dispatcher dispatcher, Task<TResult> work) => Complete(dispatcher, work, static result => result);
 
+    /// <summary>
+    /// Lets a task nobody waits on fail loudly: a failure it doesn't handle itself is a bug, so it is thrown on the UI
+    /// thread, where the app's failures go. Returns the task.
+    /// </summary>
+    public static T Observe<T>(Dispatcher dispatcher, T task)
+        where T : Task
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(task);
+        _ = task.ContinueWith(failed => dispatcher.Post(() => failed.GetAwaiter().GetResult()), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return task;
+    }
+
     /// <summary>As the other overloads, for work without a result.</summary>
     public static Task Complete(Dispatcher dispatcher, Task work)
     {

@@ -183,6 +183,12 @@ public sealed class EpubBook : IDisposable
     /// <summary>Whether the archive has a file at <paramref name="path"/>.</summary>
     public bool Contains(string path) => _entries.ContainsKey(path);
 
+    /// <summary>
+    /// How long the file at <paramref name="path"/> is, as the archive says (which can't be trusted for reading it, but
+    /// does to weigh the parts of a book against each other); 0 if there is no such file.
+    /// </summary>
+    public long LengthOf(string path) => _entries.TryGetValue(path, out var entry) ? Math.Max(0, entry.Length) : 0;
+
     /// <summary>The bytes of the file at <paramref name="path"/> in the archive, at most <paramref name="limit"/> of them.</summary>
     public byte[] ReadBytes(string path, long limit = MaxFileBytes)
     {
