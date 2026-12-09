@@ -50,16 +50,23 @@ it; nothing else is rebuilt.
 Controls are functions (`Label`, `Button`, `TextBox`, `StackPanel`, `Grid`, ...) that take named arguments and add
 their element to the `content` block they are called in. Every one takes the same common parameters after its own:
 size, margin and padding, alignment, foreground, background and border, opacity, theme, visibility, enabled state,
-accessibility, and its `row` and `column` in a `Grid`. A value that changes is passed as a signal or
-`Bind(() => ...)`; parts that come and go are `Show` and `For`. Drawing your own is `Paint(draw: (context, size) =>
+accessibility, focus and pointer callbacks (`onPointerDown`, `onLostFocus`, ...), and its `row` and `column` in a
+`Grid`. A value that changes is passed as a signal or `Bind(() => ...)`; parts that come and go are `Show`, `Switch`
+and `For`. Drawing your own is `Paint(draw: (context, size) =>
 ...)`, animating it is `Clock`, and `UseTheme()` gives a component the theme it is built in.
 
 Apps can be published with NativeAOT (`<PublishAot>true</PublishAot>`, then
 `dotnet publish -c Release -r osx-arm64`): the libraries use no reflection and are trimming- and AOT-safe.
 
-The [Gallery sample](https://github.com/ahpxex/Cis/tree/master/samples/Cis.Gallery) shows every control: text in
-many scripts, buttons, text boxes (two-way binding, password, multi-line), panels and grids, custom drawing,
-light and dark themes, and a virtualized list of ten thousand items.
+Two samples show it in use:
+
+- The [Gallery](https://github.com/ahpxex/Cis/tree/master/samples/Cis.Gallery) shows every control, a page each
+  behind a sidebar: text in many scripts, buttons and check boxes, text boxes (two-way binding, password,
+  multi-line), panels and grids, custom drawing, and a virtualized list of ten thousand items, in light and dark
+  themes.
+- [Todos](https://github.com/ahpxex/Cis/tree/master/samples/Cis.Todo) is a small app in about 200 lines: add items
+  with Enter, tick them off, edit one in place with a double click, delete, filter by what is left or done, and clear
+  what is done. Its tests drive it as a user would, through what assistive technology reads.
 
 ## What's in the package
 
@@ -71,7 +78,7 @@ The `Cis` package contains these assemblies:
 | `Cis.Graphics` | Scene display list and `DrawingContext`, paths and stroking, an anti-aliasing coverage rasterizer, mask atlas, color glyphs, PNG decoding. |
 | `Cis.Text` | OpenType parsing (TrueType and CFF outlines, variations, COLR and sbix), shaping ported from HarfBuzz for every script, font matching and fallback, Unicode segmentation, line breaking and bidi, paragraph layout. |
 | `Cis.Platform` | The platform abstraction: windows, pointer and keyboard input, text input (IME), accessibility, clipboard, system fonts. |
-| `Cis.UI` | `Application` and `Window`, the element tree, layout, input routing, focus, theming, accessibility, the control functions (`Cis.UI.Markup`), and controls: `Label`, `Button`, `TextBox`, `ScrollView`, `VirtualList`, `StackPanel`, `Grid`, `Box`, `Paint`, `Clock`. |
+| `Cis.UI` | `Application` and `Window`, the element tree, layout, input routing, focus, theming, accessibility, the control functions (`Cis.UI.Markup`), and controls: `Label`, `Button`, `CheckBox`, `TextBox`, `ScrollView`, `VirtualList`, `StackPanel`, `Grid`, `Box`, `Paint`, `Clock`. |
 | `Cis.Desktop` | `DesktopApp.Run`, which runs an app on the backend of the operating system it starts on. |
 | `Cis.Platform.MacOS` | The AppKit backend: windows with a render thread each, input, IME, VoiceOver, clipboard. |
 | `Cis.Rendering.Metal` | The Metal renderer. |
