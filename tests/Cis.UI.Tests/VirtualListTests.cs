@@ -144,10 +144,11 @@ public class VirtualListTests
     {
         // The strings are the app's: made once, so what is measured is the list's and the labels' own work.
         var texts = Enumerable.Range(0, 1000).Select(i => $"Item {i}: {new string('x', i % 23)} and some more words").ToArray();
-        var list = new VirtualList(index => new Box
+        var list = new VirtualList(index => new Box(
+            new Label { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Center }.With(() => texts[index.Value], static (l, v) => l.Text = v))
         {
-            new Label().Text(() => texts[index.Value]).Align(Alignment.Start, Alignment.Center),
-        }.Padding(12, 0))
+            Padding = new Thickness(12, 0),
+        })
         { Count = texts.Length, RowHeight = 32 };
         using var ui = new UIHarness(list, new Size(300, 400), checkFrames: false);
         ui.Frames();

@@ -1,4 +1,5 @@
 using System.Text;
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 
@@ -267,16 +268,17 @@ internal sealed class UIFuzzer : IDisposable
             0 => NewLabel(),
             1 => NewButton(),
             2 => NewTextBox(),
-            3 => new Box().Size(Next(4, 60), Next(4, 40)).Background(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255))),
-            4 => new Box().Margin(Next(0, 6)).Opacity(() => 0.4f + (_shade.Value * 0.6f)),
+            3 => new Box { Width = Next(4, 60), Height = Next(4, 40) }
+                .With(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255)), static (b, v) => b.Background = v),
+            4 => new Box { Margin = Next(0, 6) }.With(() => 0.4f + (_shade.Value * 0.6f), static (b, v) => b.Opacity = v),
             5 => Fill(new StackPanel { Orientation = _random.Next(2) == 0 ? Orientation.Vertical : Orientation.Horizontal, Spacing = Next(0, 8) }, depth),
             6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Fill(), 30], Columns = [GridLength.Fill(), GridLength.Auto] }, depth),
-            7 => Fill(new Box().Padding(Next(0, 10)).Background(Colors.Gray).CornerRadius(new CornerRadius(4, 4, 4, 4)), depth),
-            8 => new ScrollView(NewScrollContent(depth)).Height(Next(40, 160)),
+            7 => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
+            8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
             _ => NewList(),
         };
-        if (_random.Next(8) == 0) element.Visible(() => !_flag.Value);
-        if (_random.Next(10) == 0) element.Enabled(() => _count.Value % 3 != 0);
+        if (_random.Next(8) == 0) element.With(() => !_flag.Value, static (e, v) => e.IsVisible = v);
+        if (_random.Next(10) == 0) element.With(() => _count.Value % 3 != 0, static (e, v) => e.IsEnabled = v);
         return Track(element);
     }
 
@@ -294,10 +296,11 @@ internal sealed class UIFuzzer : IDisposable
     }
 
     private Label NewLabel() =>
-        new Label()
-            .Text(() => $"{_text.Value} {_count.Value}")
-            .Wrapping(_random.Next(2) == 0 ? TextWrapping.Wrap : TextWrapping.NoWrap)
-            .FontSize(_random.Next(3) == 0 ? 9 : 14);
+        new Label
+        {
+            Wrapping = _random.Next(2) == 0 ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            FontSize = _random.Next(3) == 0 ? 9 : 14,
+        }.With(() => $"{_text.Value} {_count.Value}", static (l, v) => l.Text = v);
 
     private Button NewButton()
     {
@@ -314,21 +317,30 @@ internal sealed class UIFuzzer : IDisposable
             IsMultiline = _random.Next(3) == 0,
             IsPassword = _random.Next(5) == 0,
         };
-        if (_random.Next(2) == 0) box.Text(_text);
-        if (_random.Next(4) == 0) box.ReadOnly(() => _readOnly.Value);
-        return box.Width(Next(40, 200));
+        if (_random.Next(2) == 0) BindBothWays(box, _text);
+        if (_random.Next(4) == 0) box.With(() => _readOnly.Value, static (b, v) => b.IsReadOnly = v);
+        box.Width = Next(40, 200);
+        return box;
+    }
+
+    /// <summary>Binds the box's text to <paramref name="text"/> both ways, as the <c>TextBox</c> function binds a signal.</summary>
+    private static void BindBothWays(TextBox box, Signal<string> text)
+    {
+        box.With(() => text.Value, static (b, v) => b.Text = v);
+        box.TextChanged += value => text.Value = value;
     }
 
     private VirtualList NewList()
     {
         // Rows belong to the list; they are only watched, to check they are collected once the list is gone.
-        var list = new VirtualList(index => Watch(new Box(new Label().Text(() => $"{index.Value}: {_text.Value}"))
-            .Background(() => index.Value % 2 == _count.Value % 2 ? Color.FromRgba(210, 210, 210, 255) : null)))
+        var list = new VirtualList(index => Watch(new Box(new Label().With(() => $"{index.Value}: {_text.Value}", static (l, v) => l.Text = v))
+            .With(() => index.Value % 2 == _count.Value % 2 ? Color.FromRgba(210, 210, 210, 255) : (Brush?)null, static (b, v) => b.Background = v)))
         {
             Count = _random.Next(0, 3) == 0 ? 0 : _random.Next(1, 500),
             RowHeight = Next(12, 40),
         };
-        return list.Height(Next(40, 160));
+        list.Height = Next(40, 160);
+        return list;
     }
 
     /// <summary>A click does what a handler might: change state, dispose its button or more, swap the content or close.</summary>
@@ -655,8 +667,8 @@ internal sealed class UIFuzzer : IDisposable
                 {
                     case 0: element.IsVisible = !element.IsVisible; Note($"visible {element.IsVisible}"); break;
                     case 1: element.IsEnabled = !element.IsEnabled; Note($"enabled {element.IsEnabled}"); break;
-                    case 2: element.Margin(Next(0, 12)); Note($"margin {element.Margin}"); break;
-                    default: element.Width(_random.Next(3) == 0 ? float.NaN : Next(10, 300)); Note($"width {element.Width}"); break;
+                    case 2: element.Margin = Next(0, 12); Note($"margin {element.Margin}"); break;
+                    default: element.Width = _random.Next(3) == 0 ? float.NaN : Next(10, 300); Note($"width {element.Width}"); break;
                 }
                 break;
         }
@@ -676,7 +688,7 @@ internal sealed class UIFuzzer : IDisposable
             var element = elements[_random.Next(elements.Count)];
             var dark = _random.Next(2) == 0;
             Note($"{Name(element)} {(dark ? "dark" : "light")}");
-            element.Theme(dark ? Theme.Dark : Theme.Light);
+            element.Theme = dark ? Theme.Dark : Theme.Light;
         }
     }
 

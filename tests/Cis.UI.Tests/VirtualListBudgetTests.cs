@@ -24,9 +24,10 @@ public class VirtualListBudgetTests(ITestOutputHelper output)
         var labels = new List<Label>();
         var list = new VirtualList(index =>
         {
-            var label = new Label().Text(() => $"Item {index.Value}: some text for the row").Align(Alignment.Start, Alignment.Center);
+            var label = new Label { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Center }
+                .With(() => $"Item {index.Value}: some text for the row", static (l, v) => l.Text = v);
             labels.Add(label);
-            return new Box { label }.Padding(12, 0);
+            return new Box(label) { Padding = new Thickness(12, 0) };
         })
         { Count = 10_000, RowHeight = 32 };
         using var ui = new UIHarness(list, new Size(400, 700), checkFrames: false);

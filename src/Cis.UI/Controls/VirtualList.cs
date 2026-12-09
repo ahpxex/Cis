@@ -10,7 +10,7 @@ namespace Cis.UI;
 /// <remarks>
 /// <para>
 /// A row is made once by the function given to the list, with a signal holding the index of the item it shows; the
-/// row reads the signal in its bindings (<c>new Label().Text(() => items[index.Value].Name)</c>). As the list scrolls,
+/// row reads the signal in its bindings (<c>Label(() => items[index.Value].Name)</c>). As the list scrolls,
 /// rows that leave the view are given the indices coming into it, and their bindings follow: rows are recycled, never
 /// made or destroyed while scrolling. Rows belong to the list and are disposed with it.
 /// </para>

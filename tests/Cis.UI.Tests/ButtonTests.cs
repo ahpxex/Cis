@@ -15,7 +15,7 @@ public class ButtonTests
         button.HorizontalAlignment = Alignment.Start;
         button.VerticalAlignment = Alignment.Start;
         button.Margin = new Thickness(10);
-        var ui = new UIHarness(new Box { button }.Background(Colors.White));
+        var ui = new UIHarness(new Box(button) { Background = Colors.White });
         ui.Frames();
         return (ui, button, clicks);
     }
@@ -56,7 +56,7 @@ public class ButtonTests
     [Fact]
     public void A_button_pressed_through_its_content_is_let_go_when_it_loses_the_pointer()
     {
-        var icon = new Box().Size(8, 8).Background(Colors.Blue);
+        var icon = new Box { Width = 8, Height = 8, Background = Colors.Blue };
         var (ui, button, clicks) = Open(new Button(icon));
         using var _ = ui;
         // The press lands on the icon, which has a background; the button takes the pointer.
@@ -149,7 +149,11 @@ public class ButtonTests
             focused,
             new Button("Disabled") { IsEnabled = false },
             new Button("Accent") { IsAccent = true },
-        }.Spacing(8).Padding(12).Align(Alignment.Start, Alignment.Start);
+        };
+        stack.Spacing = 8;
+        stack.Padding = 12;
+        stack.HorizontalAlignment = Alignment.Start;
+        stack.VerticalAlignment = Alignment.Start;
         using var ui = new UIHarness(stack, new Size(140, 300));
         ui.Frames();
 

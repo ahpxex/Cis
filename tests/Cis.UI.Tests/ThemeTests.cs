@@ -48,7 +48,7 @@ public class ThemeTests
     public void An_element_moved_under_a_themed_one_takes_its_theme_and_moved_out_leaves_it()
     {
         var label = new Label("Text");
-        var themed = new Box().Theme(s_large);
+        var themed = new Box { Theme = s_large };
         var plain = new Box { label };
         using var ui = new UIHarness(new StackPanel { themed, plain }, new Size(300, 300));
         ui.Frames();
@@ -78,7 +78,7 @@ public class ThemeTests
     [Fact]
     public void A_theme_set_before_the_element_joins_a_window_is_used_from_its_first_frame()
     {
-        var label = new Label("Text").Theme(s_large);
+        var label = new Label("Text") { Theme = s_large };
         var reference = new Label("Text");
         using var ui = new UIHarness(new StackPanel { label, reference }, new Size(300, 300));
         ui.Frames();

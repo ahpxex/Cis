@@ -27,18 +27,18 @@ public class AccessibilityTests
     [Fact]
     public void Elements_with_roles_are_nodes_panels_give_way_to_their_children_and_a_button_reads_its_content()
     {
-        var decoration = new TestBox(10, 10).AccessibilityHidden();
-        var drawing = new TestBox(20, 20).Accessible(AccessibilityRole.Image, "A chart");
+        var decoration = new TestBox(10, 10) { IsAccessibilityHidden = true };
+        var drawing = new TestBox(20, 20) { AccessibilityRole = AccessibilityRole.Image, AccessibilityLabel = "A chart" };
         var when = new Label("now");
         var ui = new UIHarness(new StackPanel
         {
             new Label("Name"),
             new Box { new StackPanel { new Label("Inner") } },
             new Button(new StackPanel { new Label("Save"), when }),
-            new TextBox().Placeholder("Email"),
+            new TextBox { Placeholder = "Email" },
             decoration,
             drawing,
-            new Label("Gone").Visible(false),
+            new Label("Gone") { IsVisible = false },
         }, new Size(200, 300));
         using var _ = ui;
         ui.Frames();
@@ -120,7 +120,7 @@ public class AccessibilityTests
     [Fact]
     public void A_list_row_showing_another_item_is_another_node_and_paging_reaches_items_out_of_view()
     {
-        var list = new VirtualList(index => new Box { new Label().Text(() => $"Item {index.Value}") }) { Count = 1000, RowHeight = 20 };
+        var list = new VirtualList(index => new Box { new Label().With(() => $"Item {index.Value}", static (l, v) => l.Text = v) }) { Count = 1000, RowHeight = 20 };
         var ui = new UIHarness(list, new Size(200, 100));
         using var _ = ui;
         ui.Frames();
@@ -168,7 +168,9 @@ public class AccessibilityTests
     [Fact]
     public void Leaving_the_tree_ends_a_subtree_with_one_notice()
     {
-        var group = new StackPanel { new Button("A"), new Button("B") }.Accessible(AccessibilityRole.Group, "Pair");
+        var group = new StackPanel { new Button("A"), new Button("B") };
+        group.AccessibilityRole = AccessibilityRole.Group;
+        group.AccessibilityLabel = "Pair";
         var panel = new StackPanel { group };
         var ui = new UIHarness(panel);
         using var _ = ui;
@@ -204,7 +206,7 @@ public class AccessibilityTests
     public void Scrolling_a_hidden_view_tells_the_bounds_that_moved()
     {
         var content = new StackPanel();
-        for (var i = 0; i < 30; i++) content.Add(new Label($"Row {i}").Height(20));
+        for (var i = 0; i < 30; i++) content.Add(new Label($"Row {i}") { Height = 20 });
         var scroll = new ScrollView(content);
         var ui = new UIHarness(scroll, new Size(200, 100));
         using var _ = ui;
@@ -239,7 +241,7 @@ public class AccessibilityTests
     [Fact]
     public void A_text_box_reads_its_text_and_selection_and_a_password_only_bullets()
     {
-        var box = new TextBox("hello world").Placeholder("Greeting");
+        var box = new TextBox("hello world") { Placeholder = "Greeting" };
         var ui = new UIHarness(new StackPanel { box }, new Size(300, 100));
         using var _ = ui;
         ui.Frames();
@@ -319,9 +321,9 @@ public class AccessibilityTests
     [Fact]
     public void The_node_at_a_point_is_the_deepest_one_there_within_what_clips_it()
     {
-        var button = new Button(new Label("Inside")).Align(Alignment.Start, Alignment.Start);
+        var button = new Button(new Label("Inside")) { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
         var inList = new Label("Row");
-        var scroll = new ScrollView { Content = new StackPanel { inList, new TestBox(10, 400) } }.Height(60);
+        var scroll = new ScrollView { Content = new StackPanel { inList, new TestBox(10, 400) }, Height = 60 };
         var ui = new UIHarness(new StackPanel { button, scroll }, new Size(200, 200));
         using var _ = ui;
         ui.Frames();
@@ -354,8 +356,8 @@ public class AccessibilityTests
     {
         var inButton = new StackPanel { new Label("Save") };
         var button = new Button(inButton);
-        var box = new TextBox().Placeholder("Email");
-        var scroll = new ScrollView { Content = new TestBox(10, 400) }.Height(40);
+        var box = new TextBox { Placeholder = "Email" };
+        var scroll = new ScrollView { Content = new TestBox(10, 400), Height = 40 };
         var drawing = new TestBox(20, 20);
         drawing.AccessibilityLabel = "A chart";
         var ui = new UIHarness(new StackPanel { button, box, scroll, drawing }, new Size(200, 300));
@@ -366,7 +368,7 @@ public class AccessibilityTests
         Assert.Equal("Button 'Save', TextField 'Email', ScrollArea ''", Describe(top));
         var (buttonNode, boxNode, scrollNode) = (top[0], top[1], top[2]);
 
-        box.Placeholder("Mail");
+        box.Placeholder = "Mail";
         ui.Frames();
         Assert.Equal("Mail", boxNode.Label);
 

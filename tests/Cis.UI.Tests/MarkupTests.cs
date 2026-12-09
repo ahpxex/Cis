@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Platform;
 using Cis.Reactive;
 using static Cis.UI.Markup;
 
@@ -94,6 +95,37 @@ public class MarkupTests
     }
 
     [Fact]
+    public void A_bound_change_is_laid_out_in_one_frame_and_the_bindings_go_with_their_element()
+    {
+        var count = new Signal<int>(1);
+        StackPanel? stack = null;
+        Label? counter = null;
+        Label? extra = null;
+        using var ui = Open(() => stack = StackPanel(content: () =>
+        {
+            counter = Label(() => $"{count.Value} clicks", foreground: Bind(() => count.Value > 2 ? Colors.Red : Colors.Black));
+            extra = Label("Shown above two", visible: Bind(() => count.Value > 2));
+        }));
+        ui.Frames();
+        Assert.Equal("1 clicks", counter!.Text);
+        Assert.Equal((Brush?)Colors.Black, counter.Foreground);
+        Assert.False(extra!.IsVisible);
+        var width = counter.DesiredSize.Width;
+
+        count.Value = 30;
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal("30 clicks", counter.Text);
+        Assert.True(counter.DesiredSize.Width > width);
+        Assert.Equal((Brush?)Colors.Red, counter.Foreground);
+        Assert.True(extra.IsVisible);
+
+        stack!.Remove(counter);
+        counter.Dispose();
+        count.Value = 1;
+        Assert.Equal("30 clicks", counter.Text);
+    }
+
+    [Fact]
     public void A_foreground_reaches_the_text_in_the_subtree_that_has_none_of_its_own()
     {
         Label? inherits = null;
@@ -136,6 +168,40 @@ public class MarkupTests
         Assert.Equal("Hopper", name.Value);
         own.Text = "edited";
         Assert.Equal("Hopper", name.Value);
+    }
+
+    [Fact]
+    public void A_text_box_setting_back_what_the_user_typed_keeps_the_caret_and_the_history()
+    {
+        var name = new Signal<string>("Ada");
+        var submitted = new List<string>();
+        TextBox? box = null;
+        Label? shown = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            box = TextBox(name, placeholder: "Name", onSubmit: () => submitted.Add(name.Value));
+            shown = Label(() => $"Hello, {name.Value}");
+        }));
+        ui.Frames();
+        Assert.Equal(("Ada", "Name"), (box!.Text, box.Placeholder));
+
+        box.Focus();
+        ui.Press(Key.ArrowLeft);
+        ui.View.SendText("n");
+        Assert.Equal("Adna", name.Value);
+        Assert.Equal(TextRange.Caret(3), box.Selection);
+        ui.View.SendText("!");
+        ui.Press(Key.Z, KeyModifiers.Control);
+        Assert.Equal("Ada", name.Value);
+        ui.Press(Key.Enter);
+        Assert.Equal(["Ada"], submitted);
+        ui.Frames();
+        Assert.Equal("Hello, Ada", shown!.Text);
+
+        // The app setting the signal sets the box, as a new text with no history.
+        name.Value = "Grace";
+        Assert.Equal("Grace", box.Text);
+        Assert.False(box.CanUndo);
     }
 
     [Fact]
