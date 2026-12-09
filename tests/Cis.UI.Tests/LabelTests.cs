@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Testing;
 using Cis.Text;
 
@@ -106,5 +107,109 @@ public class LabelTests
         using var ui = new UIHarness(stack, new Size(220, 270));
         ui.Frames();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "labels");
+    }
+
+    private const string Long = "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.";
+
+    [Fact]
+    public void A_label_keeps_to_its_lines_with_as_much_of_its_text_as_fits_and_an_ellipsis()
+    {
+        var label = new Label(Long) { MaxLines = 2, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start, MaxWidth = 150 };
+        using var ui = new UIHarness(label, new Size(400, 200));
+        ui.Frames();
+        var layout = label.Layout!;
+        Assert.True(label.IsTruncated);
+        Assert.Equal(2, layout.Lines.Length);
+        var shown = layout.Text;
+        Assert.EndsWith("\u2026", shown, StringComparison.Ordinal);
+        var kept = shown[..^1];
+        Assert.StartsWith(kept, Long, StringComparison.Ordinal);
+        Assert.Equal(kept.TrimEnd(), kept);
+        // As much as fits: one grapheme more, and it would take a third line.
+        var more = new TextLayout(ui.Fonts) { MaxWidth = layout.MaxWidth };
+        var next = Long.Length > kept.Length && Long[kept.Length] == ' ' ? kept.Length + 2 : kept.Length + 1;
+        more.SetText(Long[..next] + "\u2026", label.Layout!.Styles[0].Style);
+        Assert.True(more.Lines.Length > 2, $"'{Long[..next]}…' still fits in two lines.");
+        Assert.Equal(MathF.Ceiling(layout.Height), label.DesiredSize.Height);
+
+        // Assistive technology reads all of it.
+        var children = new List<IAccessibilityNode>();
+        ui.View.Accessibility!.GetChildren(children);
+        Assert.Equal(Long, Assert.Single(children).Label);
+
+        // Drawn again as it is, nothing is laid out again.
+        label.Foreground = Colors.Red;
+        ui.Frames();
+        Assert.Same(shown, label.Layout!.Text);
+
+        // Wide enough, or allowed every line, it shows all of it.
+        label.MaxWidth = float.PositiveInfinity;
+        ui.Frames();
+        Assert.False(label.IsTruncated);
+        Assert.Same(Long, label.Layout!.Text);
+        label.MaxWidth = 150;
+        ui.Frames();
+        Assert.True(label.IsTruncated);
+        label.MaxLines = 0;
+        ui.Frames();
+        Assert.False(label.IsTruncated);
+        Assert.True(label.Layout!.Lines.Length > 2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => label.MaxLines = -1);
+    }
+
+    [Fact]
+    public void A_label_cut_at_a_line_break_ends_its_last_line_in_an_ellipsis_and_one_line_of_unbroken_text_is_cut_short()
+    {
+        var lines = new Label("First\nSecond\nThird") { MaxLines = 2, HorizontalAlignment = Alignment.Start };
+        var word = new Label("Incomprehensibilities") { MaxLines = 1, Width = 60, HorizontalAlignment = Alignment.Start };
+        using var ui = new UIHarness(new StackPanel { lines, word }, new Size(300, 200));
+        ui.Frames();
+        Assert.Equal("First\nSecond\u2026", lines.Layout!.Text);
+        var cut = word.Layout!.Text;
+        Assert.Single(word.Layout.Lines.ToArray());
+        Assert.True(cut.Length > 1 && cut.EndsWith('\u2026') && "Incomprehensibilities".StartsWith(cut[..^1], StringComparison.Ordinal), cut);
+        Assert.True(word.Layout.Width <= 60);
+    }
+
+    [Fact]
+    public void Right_to_left_text_cut_short_ends_in_an_ellipsis_at_its_left()
+    {
+        var label = new Label("مرحبا بالعالم مرحبا بالعالم مرحبا بالعالم مرحبا بالعالم") { MaxLines = 1, Width = 120, HorizontalAlignment = Alignment.Start };
+        using var ui = new UIHarness(label, new Size(300, 100));
+        ui.Frames();
+        var layout = label.Layout!;
+        Assert.True(label.IsTruncated);
+        var line = Assert.Single(layout.Lines.ToArray());
+        Assert.True(line.IsRightToLeft);
+        // The ellipsis's glyph is the line's leftmost.
+        var ellipsis = layout.Text.Length - 1;
+        var leftmost = float.PositiveInfinity;
+        var ellipsisX = float.NaN;
+        foreach (var run in layout.Runs[line.RunStart..(line.RunStart + line.RunCount)])
+        {
+            for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
+            {
+                var x = run.X + layout.Glyphs[g].X;
+                leftmost = MathF.Min(leftmost, x);
+                if (layout.GlyphClusters[g] == ellipsis) ellipsisX = x;
+            }
+        }
+        Assert.Equal(leftmost, ellipsisX);
+    }
+
+    [Fact]
+    public void Labels_cut_short_draw_their_ellipses()
+    {
+        var stack = new StackPanel
+        {
+            new Label(Long) { MaxLines = 2 },
+            new Label(Long) { MaxLines = 1, TextAlignment = TextAlignment.Center },
+            new Label("مرحبا بالعالم مرحبا بالعالم مرحبا بالعالم مرحبا بالعالم") { MaxLines = 1 },
+        };
+        stack.Padding = new Thickness(8);
+        stack.Spacing = 4;
+        using var ui = new UIHarness(stack, new Size(160, 110));
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "labels-cut-short");
     }
 }

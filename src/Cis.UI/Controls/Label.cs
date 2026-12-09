@@ -30,9 +30,14 @@ public class Label : Element
     private string _language = "";
     private TextAlignment _textAlignment;
     private TextWrapping _wrapping;
+    private int _maxLines;
 
     private TextLayout? _layout;
     private bool _textChanged = true;
+    // What the layout holds: the text, or as much of it as fits in the lines allowed, with an ellipsis; and the width
+    // its lines were last fitted to (NaN when they have to be fitted again).
+    private string _shown = "";
+    private float _fittedWidth = float.NaN;
     // The style the layout was set in, and what it was made from, so that it is made again only when they change.
     private TextStyle? _style;
     private FontDescription? _styleFont;
@@ -150,16 +155,41 @@ public class Label : Element
     }
 
     /// <summary>
+    /// The most lines the label shows; 0 (the default) for all of them. Text that needs more is cut at the end of the
+    /// last line allowed, at a grapheme boundary, and ends in an ellipsis ("…") where the line ends, which is its left
+    /// end in right-to-left text. Assistive technology still reads the whole text.
+    /// </summary>
+    public int MaxLines
+    {
+        get => _maxLines;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_maxLines == value) return;
+            _maxLines = value;
+            _fittedWidth = float.NaN;
+            InvalidateText();
+        }
+    }
+
+    /// <summary>
     /// The laid-out text, once the label has been measured in an open window: its lines, runs and glyphs, for hit
-    /// testing characters, carets and selection. Don't change it; set the label's properties.
+    /// testing characters, carets and selection. Its text is <see cref="Text"/>, or what of it fits in
+    /// <see cref="MaxLines"/> with an ellipsis. Don't change it; set the label's properties.
     /// </summary>
     public TextLayout? Layout => _layout;
+
+    /// <summary>
+    /// Whether the label, as last laid out, shows less than all its text, ending in an ellipsis, to keep to
+    /// <see cref="MaxLines"/>.
+    /// </summary>
+    public bool IsTruncated { get; private set; }
 
     protected override Size MeasureOverride(Size available)
     {
         if (Prepare() is not { } layout) return Size.Zero;
         var wrap = _wrapping == TextWrapping.Wrap && float.IsFinite(available.Width);
-        layout.MaxWidth = wrap ? available.Width : float.PositiveInfinity;
+        Fit(layout, wrap ? available.Width : float.PositiveInfinity);
         if (!wrap) _naturalWidth = layout.Width;
         return new Size(layout.Width, layout.Height);
     }
@@ -171,7 +201,7 @@ public class Label : Element
         // Lines sit between the content's edges: wrapped text breaks at its width (lines that fit what was measured
         // fit it), and unwrapped text that fits is aligned in it; unwrapped text that doesn't runs past it.
         var fits = _wrapping == TextWrapping.Wrap || content.Width >= _naturalWidth;
-        layout.MaxWidth = fits ? content.Width : float.PositiveInfinity;
+        Fit(layout, fits ? content.Width : float.PositiveInfinity);
         layout.Alignment = _textAlignment;
         var brush = Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
         layout.Draw(context, content.Position, brush);
@@ -195,11 +225,56 @@ public class Label : Element
         var style = Style();
         if (_textChanged || !ReferenceEquals(style, _style))
         {
-            _layout.SetText(_text, style);
             _style = style;
+            SetShown(_layout, _text);
             _textChanged = false;
+            _fittedWidth = float.NaN;
         }
         return _layout;
+    }
+
+    /// <summary>
+    /// Breaks the lines at <paramref name="width"/>, and keeps to <see cref="MaxLines"/>: when the text needs more, the
+    /// layout holds as much of it as fits with an ellipsis after it. Done again only when the width, the text or its
+    /// style changed, so drawing the same label again costs nothing.
+    /// </summary>
+    private void Fit(TextLayout layout, float width)
+    {
+        if (_fittedWidth.Equals(width)) return;
+        _fittedWidth = width;
+        layout.MaxWidth = width;
+        if (!ReferenceEquals(_shown, _text)) SetShown(layout, _text);
+        if (_maxLines == 0 || layout.Lines.Length <= _maxLines) return;
+
+        // Where the last line allowed may be cut: after each grapheme in it (its end included), the cuts before the
+        // first as one more, which leaves the ellipsis alone at the end of the line before.
+        var last = layout.Lines[_maxLines - 1];
+        var cuts = new List<int> { last.Start };
+        for (var cut = layout.GetNextGraphemeBoundary(last.Start); cut <= last.End && cut > cuts[^1]; cut = layout.GetNextGraphemeBoundary(cut))
+        {
+            cuts.Add(cut);
+        }
+        // The longest that fits, found by halving: the more of the text it holds, the more lines it takes.
+        var low = 0;
+        var high = cuts.Count - 1;
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            SetShown(layout, Shortened(cuts[middle]));
+            if (layout.Lines.Length <= _maxLines) low = middle;
+            else high = middle - 1;
+        }
+        SetShown(layout, Shortened(cuts[low]));
+    }
+
+    /// <summary>The text up to <paramref name="cut"/>, without the spaces or line breaks before it, and an ellipsis.</summary>
+    private string Shortened(int cut) => string.Concat(_text.AsSpan(0, cut).TrimEnd(), "\u2026");
+
+    private void SetShown(TextLayout layout, string text)
+    {
+        _shown = text;
+        IsTruncated = !ReferenceEquals(text, _text);
+        layout.SetText(text, _style!);
     }
 
     private TextStyle Style()
