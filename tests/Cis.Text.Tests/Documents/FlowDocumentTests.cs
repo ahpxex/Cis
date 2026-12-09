@@ -415,7 +415,7 @@ public sealed class FlowDocumentTests
         })
         };
         var paint = new FlowPaint([Colors.Black, new Color(0f, 0.35f, 0.8f)], new Color(0.6f, 0.6f, 0.6f), new Color(0.88f, 0.88f, 0.86f),
-            source => images.GetValueOrDefault(source.Source));
+            (source, _) => images.GetValueOrDefault(source.Source));
         using var renderer = new SoftwareRenderer();
         var scene = TestScenes.Record(context =>
         {
@@ -445,10 +445,10 @@ public sealed class FlowDocumentTests
         Assert.True(bounds.Height >= (bounds.Width / 3) - 0.01f);
         Assert.Equal(cellStart, layout.GetCharacterAt(new Point(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2))));
 
-        var asked = new List<ImageSource>();
-        var paint = new FlowPaint([Colors.Black], Colors.Gray, new Color(0.9f, 0.9f, 0.9f), source =>
+        var asked = new List<(ImageSource Source, Size Size)>();
+        var paint = new FlowPaint([Colors.Black], Colors.Gray, new Color(0.9f, 0.9f, 0.9f), (source, size) =>
         {
-            asked.Add(source);
+            asked.Add((source, size));
             return null;
         });
         TestScenes.Record(context =>
@@ -456,7 +456,11 @@ public sealed class FlowDocumentTests
             layout.DrawPage(context, default, layout.Pages[0], paint);
             layout.FinishDrawing(context);
         }, Colors.White);
-        Assert.Equal([wide], asked);
+        // Asked for at the size it is drawn: scaled down to the cell, in its own proportions.
+        var (source, size) = Assert.Single(asked);
+        Assert.Equal(wide, source);
+        Assert.Equal(bounds.Width, size.Width, 0.01f);
+        Assert.Equal(size.Width * wide.PixelHeight / wide.PixelWidth, size.Height, 0.01f);
     }
 
     [Fact]
@@ -466,7 +470,7 @@ public sealed class FlowDocumentTests
         var recycler = new Recycler();
         var context = new DrawingContext(recycler);
         var scene = new Scene();
-        var paint = new FlowPaint([Colors.Black, Colors.Blue], Colors.Gray, new Color(0.9f, 0.9f, 0.9f), _ => null);
+        var paint = new FlowPaint([Colors.Black, Colors.Blue], Colors.Gray, new Color(0.9f, 0.9f, 0.9f), static (_, _) => null);
         var selection = new List<Rect>();
         void Frame(float top)
         {

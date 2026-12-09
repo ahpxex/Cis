@@ -1975,7 +1975,7 @@ public static partial class Markup
     /// <param name="pageMargins">The space around the text on each page, or around the scrolled column.</param>
     /// <param name="maxColumnWidth">The widest the column of text gets; it is centered in the room it has.</param>
     /// <param name="palette">The brushes the document's paints pick; the foreground for each without it.</param>
-    /// <param name="images">The decoded image for a source, or null while there is none; signals it reads draw the page again when they change.</param>
+    /// <param name="images">The decoded image for a source to draw at a size (in logical units), or null while there is none; signals it reads draw the page again when they change.</param>
     /// <param name="onTurnPast">Called with +1 when the user turns on past the last page, and -1 back before the first: to go on to the next part of a book, or back.</param>
     /// <param name="onSelectionChanged">Called with the selection whenever it changes.</param>
     /// <param name="onTextClicked">Called with the offset in the document of the character a click (a press and release that selected nothing) was on, and not for a click off the text: to follow a link there.</param>
@@ -2028,7 +2028,7 @@ public static partial class Markup
         Prop<Thickness>? pageMargins = null,
         Prop<float>? maxColumnWidth = null,
         Prop<IReadOnlyList<Brush>>? palette = null,
-        Func<ImageSource, Bitmap?>? images = null,
+        Func<ImageSource, Size, Bitmap?>? images = null,
         Action<int>? onTurnPast = null,
         Action<TextRange>? onSelectionChanged = null,
         Action<int>? onTextClicked = null,

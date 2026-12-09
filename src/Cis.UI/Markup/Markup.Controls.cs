@@ -232,7 +232,7 @@ public static partial class Markup
         Prop<Thickness>? pageMargins,
         Prop<float>? maxColumnWidth,
         Prop<IReadOnlyList<Brush>>? palette,
-        Func<ImageSource, Bitmap?>? images,
+        Func<ImageSource, Size, Bitmap?>? images,
         Action<int>? onTurnPast,
         Action<TextRange>? onSelectionChanged,
         Action<int>? onTextClicked)

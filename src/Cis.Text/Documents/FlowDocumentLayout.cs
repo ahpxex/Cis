@@ -1046,10 +1046,14 @@ public sealed class FlowPage(int index, int start, ImmutableArray<FlowSlice> sli
 /// <param name="palette">The brushes, by paint; at least as many as the document's spans use.</param>
 /// <param name="rule">The brush rules are drawn with.</param>
 /// <param name="placeholder">What an image not yet decoded is drawn as.</param>
-/// <param name="images">The decoded image for a source, or null while it isn't (yet).</param>
-public sealed class FlowPaint(Brush[] palette, Brush rule, Brush placeholder, Func<ImageSource, Bitmap?> images)
+/// <param name="images">
+/// The decoded image for a source to draw at a size (in the layout's units, before any scale the drawing has), or null
+/// while it isn't (yet). Knowing the size, the app can give the image at the pixels it shows at: one much larger is
+/// sampled down by the renderer, which aliases it.
+/// </param>
+public sealed class FlowPaint(Brush[] palette, Brush rule, Brush placeholder, Func<ImageSource, Size, Bitmap?> images)
 {
-    private readonly Func<ImageSource, Bitmap?> _images = images ?? throw new ArgumentNullException(nameof(images));
+    private readonly Func<ImageSource, Size, Bitmap?> _images = images ?? throw new ArgumentNullException(nameof(images));
 
     public Brush[] Palette { get; } = palette ?? throw new ArgumentNullException(nameof(palette));
 
@@ -1059,7 +1063,7 @@ public sealed class FlowPaint(Brush[] palette, Brush rule, Brush placeholder, Fu
 
     internal void DrawImage(DrawingContext context, ImageSource image, Rect bounds)
     {
-        if (_images(image) is { } bitmap) context.DrawBitmap(bitmap, bounds);
+        if (_images(image, bounds.Size) is { } bitmap) context.DrawBitmap(bitmap, bounds);
         else context.FillRectangle(bounds, Placeholder);
     }
 }

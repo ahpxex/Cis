@@ -193,7 +193,7 @@ internal static class MarkupFunctions
                 new("Prop<Thickness>? pageMargins = null", "The space around the text on each page, or around the scrolled column."),
                 new("Prop<float>? maxColumnWidth = null", "The widest the column of text gets; it is centered in the room it has."),
                 new("Prop<IReadOnlyList<Brush>>? palette = null", "The brushes the document's paints pick; the foreground for each without it."),
-                new("Func<ImageSource, Bitmap?>? images = null", "The decoded image for a source, or null while there is none; signals it reads draw the page again when they change."),
+                new("Func<ImageSource, Size, Bitmap?>? images = null", "The decoded image for a source to draw at a size (in logical units), or null while there is none; signals it reads draw the page again when they change."),
                 new("Action<int>? onTurnPast = null", "Called with +1 when the user turns on past the last page, and -1 back before the first: to go on to the next part of a book, or back."),
                 new("Action<TextRange>? onSelectionChanged = null", "Called with the selection whenever it changes."),
                 new("Action<int>? onTextClicked = null", "Called with the offset in the document of the character a click (a press and release that selected nothing) was on, and not for a click off the text: to follow a link there."),

@@ -56,7 +56,7 @@ public sealed partial class FlowDocumentReader : Element
     /// <summary>How long a page takes to slide into place after a turn.</summary>
     public static readonly TimeSpan TurnDuration = TimeSpan.FromMilliseconds(280);
 
-    private static readonly Func<ImageSource, Bitmap?> s_noImages = static _ => null;
+    private static readonly Func<ImageSource, Size, Bitmap?> s_noImages = static (_, _) => null;
 
     private readonly PageStrip _strip;
     private readonly ColumnScroller _scroller;
@@ -73,7 +73,7 @@ public sealed partial class FlowDocumentReader : Element
     private Thickness _pageMargins = new(48, 40);
     private float _maxColumnWidth = float.PositiveInfinity;
     private Brush[]? _palette;
-    private Func<ImageSource, Bitmap?> _images = s_noImages;
+    private Func<ImageSource, Size, Bitmap?> _images = s_noImages;
     private int _position;
 
     // Set out by the last arrange: how many pages a spread has, each page's box, the column in it, and the layout's
@@ -225,11 +225,12 @@ public sealed partial class FlowDocumentReader : Element
     }
 
     /// <summary>
-    /// The decoded image for a source, or null while there is none (a placeholder shows): the app decodes the images
-    /// the reader asks for, and keeps a few. Reactive values it reads have the pages that asked drawn again when they
-    /// change, so an image decoded later shows once it is ready.
+    /// The decoded image for a source to draw at a size (in logical units), or null while there is none (a placeholder
+    /// shows): the app decodes the images the reader asks for, shrunk to the pixels they show at (the size times the
+    /// window's <see cref="Window.Scale"/>), and keeps a few. Reactive values it reads have the pages that asked drawn
+    /// again when they change, so an image decoded later shows once it is ready.
     /// </summary>
-    public Func<ImageSource, Bitmap?> Images
+    public Func<ImageSource, Size, Bitmap?> Images
     {
         get => _images;
         set
