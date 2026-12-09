@@ -224,6 +224,27 @@ public class HeadlessTests
     }
 
     [Fact]
+    public void Running_until_a_condition_waits_for_work_other_threads_post_and_fails_after_the_timeout()
+    {
+        var platform = new HeadlessPlatform();
+        var done = false;
+        // Posted work starts work elsewhere, which posts its result back.
+        platform.Dispatcher.Post(() => _ = Task.Run(() => platform.Dispatcher.Post(() => done = true)));
+        platform.RunUntil(() => done);
+        Assert.True(done);
+        // It neither moves the clock nor waits for a condition that already holds.
+        Assert.Equal(TimeSpan.Zero, platform.Time);
+        platform.RunUntil(() => true, TimeSpan.Zero);
+
+        var timeout = Assert.Throws<TimeoutException>(() => platform.RunUntil(() => !done, TimeSpan.FromMilliseconds(20)));
+        Assert.Contains("() => !done", timeout.Message, StringComparison.Ordinal);
+
+        platform.Dispatcher.Post(() => throw new InvalidOperationException("posted work failed"));
+        var failure = Assert.Throws<InvalidOperationException>(() => platform.RunUntil(() => false));
+        Assert.Equal("posted work failed", failure.Message);
+    }
+
+    [Fact]
     public void Posted_work_runs_when_the_platform_moves_on_and_each_platform_keeps_its_own()
     {
         var first = new HeadlessPlatform();

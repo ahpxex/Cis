@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Cis.Threading;
 
 namespace Cis.Platform.Headless;
@@ -99,7 +101,8 @@ public sealed record HeadlessOptions
 /// <para>
 /// While app code runs (posted work, a frame, input, a lifecycle call), the thread's synchronization context is the
 /// platform's <see cref="Dispatcher"/>, as a real backend's UI thread has it: an <c>await</c> in a handler resumes as
-/// posted work, so code after it runs on the UI thread, here when the test next pumps (<see cref="RunPending"/>). Between calls the caller's own context is back.
+/// posted work, so code after it runs on the UI thread, here when the test next pumps (<see cref="RunPending"/>,
+/// <see cref="RunUntil"/>). Between calls the caller's own context is back.
 /// </para>
 /// <para>
 /// An exception a handler or the application throws comes out of the call that ran it (<see cref="RenderFrames"/>, an
@@ -114,6 +117,9 @@ public sealed class HeadlessPlatform : IPlatform
     private readonly HeadlessClock _clock;
     private readonly Action _runPending;
     private readonly DispatcherSynchronizationContext _context;
+    // An object, not a Lock: RunUntil waits on it with Monitor.Wait.
+    private readonly object _wakeLock = new();
+    private bool _woken;
     private IApplication? _application;
 
     public HeadlessPlatform(HeadlessOptions? options = null)
@@ -122,9 +128,9 @@ public sealed class HeadlessPlatform : IPlatform
         if (!(Options.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(options), "Scale must be positive.");
         Fonts = new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont, [.. Options.FallbackFonts]);
         _clock = new HeadlessClock(Options.StartTime);
-        // No event loop to wake: posted work runs when the test moves the platform on (RunPending, AdvanceTime,
-        // RenderFrames).
-        Dispatcher = new Dispatcher(static () => { }, _clock);
+        // Posted work runs when the test moves the platform on (RunPending, AdvanceTime, RenderFrames); a post wakes
+        // only a test waiting for work from other threads (RunUntil).
+        Dispatcher = new Dispatcher(WakeUp, _clock);
         _context = new DispatcherSynchronizationContext(Dispatcher);
         _runPending = () => Dispatcher.RunPending();
     }
@@ -198,6 +204,54 @@ public sealed class HeadlessPlatform : IPlatform
     {
         using var app = EnterAppCode();
         return Dispatcher.RunPending();
+    }
+
+    /// <summary>
+    /// Runs posted work until <paramref name="condition"/> holds, waiting for work that other threads post (a download,
+    /// a decode, a query finishing) as an event loop sleeps until it is woken. The condition is checked after each pass
+    /// and before each wait, so one that already holds returns at once. Only posted work runs: frames aren't produced
+    /// (<see cref="RenderFrames"/>) and the clock doesn't move (<see cref="AdvanceTime"/>), so work that waits on a
+    /// dispatcher timer needs the clock moved instead. An exception posted work throws comes out of this call.
+    /// </summary>
+    /// <param name="timeout">
+    /// How long to wait in real time before giving up, which fails: 10 seconds unless given. It only bounds a test that
+    /// would otherwise hang; nothing here measures or waits for time.
+    /// </param>
+    /// <exception cref="TimeoutException">The condition didn't hold within <paramref name="timeout"/>.</exception>
+    public void RunUntil(Func<bool> condition, TimeSpan? timeout = null,
+        [CallerArgumentExpression(nameof(condition))] string? expression = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        var limit = timeout ?? TimeSpan.FromSeconds(10);
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            RunPending();
+            if (condition()) return;
+            var left = limit - waited.Elapsed;
+            lock (_wakeLock)
+            {
+                while (!_woken)
+                {
+                    if (left <= TimeSpan.Zero || !Monitor.Wait(_wakeLock, left))
+                    {
+                        throw new TimeoutException($"Waited {limit.TotalSeconds:0.#} s for {expression ?? "a condition"}, which never held.");
+                    }
+                    left = limit - waited.Elapsed;
+                }
+                _woken = false;
+            }
+        }
+    }
+
+    // Called from any thread when work is posted.
+    private void WakeUp()
+    {
+        lock (_wakeLock)
+        {
+            _woken = true;
+            Monitor.PulseAll(_wakeLock);
+        }
     }
 
     /// <summary>Makes the platform's dispatcher the thread's synchronization context until disposed (see the remarks).</summary>
