@@ -140,6 +140,47 @@ public unsafe class RuntimeTests
         Assert.Equal(50.0, sum);
     }
 
+    [UnmanagedCallersOnly]
+    private static void CountRun(nint block)
+    {
+        try
+        {
+            Interlocked.Increment(ref ((Counter)EscapingBlock.GetTarget(block)).Value);
+        }
+        catch
+        {
+            // Nothing may cross into the caller; the count shows the failure.
+        }
+    }
+
+    [Fact]
+    public void Escaping_blocks_live_while_a_callee_keeps_them_and_let_their_target_go_after()
+    {
+        var target = HandOver();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        // The queue copied the block, ran it on its thread and released it; with the caller's reference released too,
+        // the runtime freed the block and its handle to the target.
+        Assert.False(target.IsAlive);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference HandOver()
+        {
+            var counter = new Counter();
+            using var pool = AutoreleasePool.Push();
+            var queue = Msg.Send(ObjCRuntime.GetClass("NSOperationQueue"), Sel.Get("new"));
+            var block = EscapingBlock.Create((nint)(delegate* unmanaged<nint, void>)&CountRun, counter);
+            Msg.SendVoid(queue, Sel.Get("addOperationWithBlock:"), block);
+            // Handed over: the queue holds it now, whether or not it already ran.
+            EscapingBlock.Release(block);
+            Msg.SendVoid(queue, Sel.Get("waitUntilAllOperationsAreFinished"));
+            ObjCRuntime.objc_release(queue);
+            Assert.Equal(1, Volatile.Read(ref counter.Value));
+            return new WeakReference(counter);
+        }
+    }
+
     // ---- run loop sources ------------------------------------------------------------------------------------
 
     [UnmanagedCallersOnly]
