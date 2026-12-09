@@ -39,13 +39,14 @@ internal sealed class TodoHarness : IDisposable
     /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility); off for tests
     /// that measure allocations, as checking allocates and reading the accessibility tree makes its nodes.</param>
     public TodoHarness(TodoStore? store = null, Size? size = null, Func<TimeSpan, Action, IDisposable>? schedule = null,
-        TodoStorage? storage = null, bool checkFrames = true)
+        TodoStorage? storage = null, bool checkFrames = true, ColorScheme colorScheme = ColorScheme.Light)
     {
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
             Fonts = [s_sans, s_arabic, s_cjk],
             InterfaceFont = s_sans,
             FallbackFonts = [s_arabic, s_cjk],
+            ColorScheme = colorScheme,
             CheckDamage = checkFrames,
             CheckSceneLifetime = checkFrames,
             CheckAccessibility = checkFrames,

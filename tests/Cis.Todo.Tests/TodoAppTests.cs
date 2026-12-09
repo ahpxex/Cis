@@ -329,5 +329,19 @@ public class TodoAppTests
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"reminders-{name}");
     }
 
+    [Fact]
+    public void Follows_the_system_into_dark()
+    {
+        using var ui = new TodoHarness(colorScheme: ColorScheme.Dark);
+        ui.Click("Work", AccessibilityRole.Button);
+        ui.Click(ui.TitleField("Write the release notes"));
+        ui.Press(Key.Escape);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "reminders-dark");
+        // And back, as the system switches at sunrise.
+        ui.View.SetColorScheme(ColorScheme.Light);
+        ui.Frames();
+        Assert.Equal(ColorScheme.Light, ui.App.MainWindow!.ColorScheme);
+    }
+
     private static Reminder Reminder(TodoHarness ui, string title) => ui.Store.Reminders.Value.Single(r => r.Title.Value == title);
 }
