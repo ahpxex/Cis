@@ -21,7 +21,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
 
     private static Window CreateWindow(Dispatcher dispatcher, TodoStore store, TodoStorage? storage, bool followClock)
     {
-        var view = new TodoView(store);
+        var view = new ViewState(store);
         var saver = storage is null ? null : new Saver(store, storage, SaveDelay, dispatcher);
         IDisposable? clock = null;
         if (followClock)

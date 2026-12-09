@@ -27,7 +27,7 @@ public static class SampleData
 
         Add(work, "Review the layout pull request", due: today, priority: Priority.Medium, flagged: true);
         Add(work, "Write the release notes", due: today.AddDays(2), notes: "Cover the new check box styles and hover events.");
-        Add(work, "Plan next sprint", due: ReminderRow.NextMonday(today));
+        Add(work, "Plan next sprint", due: Words.NextMonday(today));
         Add(work, "Reply to the design feedback", due: today.AddDays(-1));
         Add(work, "Update the roadmap", done: true);
 

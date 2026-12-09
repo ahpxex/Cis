@@ -17,11 +17,11 @@ public static class TodoWindow
     /// Opens the window. Its title bar is overlaid, as in Apple's apps: the sidebar's color runs up behind the window's
     /// buttons, and both columns keep what they show clear of the strip the buttons sit in.
     /// </summary>
-    public static Window Create(TodoView view, Prop<Theme>? theme = null, Size? size = null, Action? onClosed = null) =>
+    public static Window Create(ViewState view, Prop<Theme>? theme = null, Size? size = null, Action? onClosed = null) =>
         Window("Reminders", size: size ?? DefaultSize, theme: theme, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
             onClosed: onClosed, content: () => Content(view));
 
-    private static void Content(TodoView view)
+    private static void Content(ViewState view)
     {
         Grid(columns: [GridLength.Pixels(Sidebar.Width), Fill()], onKeyDown: e => OnKey(view, e), content: () =>
         {
@@ -30,17 +30,16 @@ public static class TodoWindow
         });
     }
 
-    private static void OnKey(TodoView view, KeyEventArgs e)
+    private static void OnKey(ViewState view, KeyEventArgs e)
     {
         if (e.Kind != KeyEventKind.Down) return;
         if (e.IsShortcut(Key.N))
         {
             view.Add(view.Selected.Peek());
         }
-        else if (e.IsShortcut(Key.F) && view.SearchBox is { } search)
+        else if (e.IsShortcut(Key.F))
         {
-            search.Focus();
-            search.SelectAll();
+            view.StartSearch();
         }
         else if (e.Modifiers == KeyModifiers.None && !e.IsTextInputActive && e.Key is Key.ArrowUp or Key.ArrowDown)
         {

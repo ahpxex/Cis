@@ -1,9 +1,11 @@
-using System.Globalization;
 using Cis.UI;
 
 namespace Cis.Todo;
 
-/// <summary>The app's colors, from the theme where it has them, and the words it shows for days.</summary>
+/// <summary>
+/// The app's colors and icons. The colors that depend on the theme are methods of it, for <c>Themed</c>:
+/// <c>background: Themed(Palette.Sidebar)</c>.
+/// </summary>
 public static class Palette
 {
     public static Color Of(ListColor color) => color switch
@@ -35,12 +37,13 @@ public static class Palette
         _ => Icon.Checkmark,
     };
 
-    public static string NameOf(SmartList list) => list.ToString();
-
     /// <summary>The color of a date that has passed, and of a flag.</summary>
     public static readonly Color Overdue = Color.FromRgb(255, 59, 48);
 
     public static readonly Color FlagColor = Color.FromRgb(255, 149, 0);
+
+    /// <summary>Text of less importance, from the theme.</summary>
+    public static Color Secondary(Theme theme) => theme.SecondaryForeground;
 
     public static bool IsDark(Theme theme) => theme.Background.R + theme.Background.G + theme.Background.B < 1.5f;
 
@@ -61,36 +64,4 @@ public static class Palette
 
     /// <summary>The lines between reminders.</summary>
     public static Color Separator(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.10f) : new Color(0, 0, 0, 0.09f);
-
-    /// <summary>A day as a list says it: Today, Tomorrow, Yesterday, a weekday within the week, else the date.</summary>
-    public static string Day(DateOnly day, DateOnly today)
-    {
-        var days = day.DayNumber - today.DayNumber;
-        return days switch
-        {
-            0 => "Today",
-            1 => "Tomorrow",
-            -1 => "Yesterday",
-            > 1 and < 7 => day.ToString("dddd", CultureInfo.InvariantCulture),
-            _ when day.Year == today.Year => day.ToString("ddd, MMM d", CultureInfo.InvariantCulture),
-            _ => day.ToString("MMM d, yyyy", CultureInfo.InvariantCulture),
-        };
-    }
-
-    /// <summary>A day as a heading says it: in full, after Today and Tomorrow.</summary>
-    public static string DayHeading(DateOnly day, DateOnly today) => (day.DayNumber - today.DayNumber) switch
-    {
-        0 => "Today",
-        1 => "Tomorrow",
-        _ => day.ToString(day.Year == today.Year ? "dddd, MMMM d" : "dddd, MMMM d, yyyy", CultureInfo.InvariantCulture),
-    };
-
-    /// <summary>The marks before a title: one to three exclamation marks.</summary>
-    public static string Marks(Priority priority) => priority switch
-    {
-        Priority.Low => "!",
-        Priority.Medium => "!!",
-        Priority.High => "!!!",
-        _ => "",
-    };
 }

@@ -62,39 +62,37 @@ public static class Icons
 
     private static readonly Path s_infoStem = new PathBuilder().MoveTo(8, 7.5f).LineTo(8, 11.5f).Build();
 
-    /// <summary>
-    /// An icon <paramref name="size"/> across, in what <paramref name="color"/> works out (it is drawn again when what
-    /// that reads changes), or else in the foreground around it.
-    /// </summary>
-    public static Paint Draw(Icon icon, float size, Func<Color>? color = null, Thickness? margin = null,
+    /// <summary>An icon <paramref name="size"/> across, in <paramref name="color"/>, or else in the foreground around it.</summary>
+    public static Paint Draw(Icon icon, float size, BrushValue? color = null, Thickness? margin = null,
         Alignment? horizontalAlignment = null, Alignment? verticalAlignment = null, Prop<bool>? visible = null, int? column = null, int? row = null)
     {
         Paint? paint = null;
-        paint = Paint((context, area) => Draw(context, icon, area.Width, color is null ? paint!.InheritedForeground : color()),
-            width: size, height: size, margin: margin, horizontalAlignment: horizontalAlignment,
+        paint = Paint((context, area) => Draw(context, icon, area.Width, paint!.InheritedForeground),
+            width: size, height: size, foreground: color, margin: margin, horizontalAlignment: horizontalAlignment,
             verticalAlignment: verticalAlignment ?? Alignment.Center, visible: visible, column: column, row: row,
             accessibilityHidden: true);
         return paint;
     }
 
     /// <summary>
-    /// <paramref name="icon"/> on a disc in what <paramref name="disc"/> works out, as the sidebar shows each list: in
-    /// white, or in what <paramref name="glyph"/> works out.
+    /// <paramref name="icon"/> on a disc in <paramref name="disc"/>, as the sidebar shows each list: in white, or in
+    /// <paramref name="glyph"/>.
     /// </summary>
-    public static Paint Disc(Icon icon, float size, Func<Color> disc, Func<Color>? glyph = null, Thickness? margin = null,
-        Alignment? horizontalAlignment = null, Alignment? verticalAlignment = null, int? column = null, int? row = null) =>
-        Paint((context, area) =>
+    public static Paint Disc(Icon icon, float size, BrushValue disc, BrushValue? glyph = null, Alignment? horizontalAlignment = null)
+    {
+        Paint? paint = null;
+        paint = Paint((context, area) =>
         {
-            var radius = area.Width / 2;
-            context.FillCircle(new Point(radius, radius), radius, disc());
             // The glyph fills about the middle three fifths of the disc.
             var inner = area.Width * 0.6f;
             using (context.PushTransform(Matrix3x2.CreateTranslation((area.Width - inner) / 2, (area.Width - inner) / 2)))
             {
-                Draw(context, icon, inner, glyph?.Invoke() ?? Colors.White);
+                Draw(context, icon, inner, paint!.InheritedForeground);
             }
-        }, width: size, height: size, margin: margin, horizontalAlignment: horizontalAlignment,
-            verticalAlignment: verticalAlignment ?? Alignment.Center, column: column, row: row, accessibilityHidden: true);
+        }, width: size, height: size, background: disc, cornerRadius: size / 2, foreground: glyph ?? Colors.White,
+            horizontalAlignment: horizontalAlignment, verticalAlignment: Alignment.Center, accessibilityHidden: true);
+        return paint;
+    }
 
     /// <summary>Draws <paramref name="icon"/> at the origin, <paramref name="size"/> across.</summary>
     public static void Draw(DrawingContext context, Icon icon, float size, Brush brush)

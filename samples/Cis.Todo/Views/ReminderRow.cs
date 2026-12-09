@@ -1,6 +1,7 @@
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
+using static Cis.Reactive.Reactive;
 using static Cis.UI.Markup;
 
 namespace Cis.Todo;
@@ -19,129 +20,111 @@ public static class ReminderRow
     /// <summary>How far the title is from the row's left edge: where the line under it starts.</summary>
     private const float TextIndent = 40;
 
-    public static void Build(TodoView view, Reminder reminder)
+    public static void Build(ViewState view, Reminder reminder)
     {
-        var theme = UseTheme();
-        var store = view.Store;
         var chosen = Bind(() => view.Selected.Value == reminder);
         var hovered = new Signal<bool>(false);
-        var tint = Bind(() => theme.Value with { Accent = Palette.Of(reminder.List.Color.Value) });
-        var label = Bind(() => reminder.Title.Value.Trim().Length == 0 ? "New Reminder" : reminder.Title.Value);
-        TextBox? title = null;
-        Grid? row = null;
-
-        bool IsThere() => store.Reminders.Peek().Contains(reminder);
-
-        // A reminder whose title is left blank was never meant: it goes.
-        void DropIfBlank()
-        {
-            if (IsThere() && reminder.Title.Peek().Trim().Length == 0) view.Remove(reminder);
-        }
-
-        // Focus leaving for another app (the window losing it) isn't leaving the title: it comes back with the window.
-        void OnTitleLostFocus()
-        {
-            if (title?.Window is { HasFocus: true }) DropIfBlank();
-        }
-
-        // Keys the row itself takes when it has the keyboard; those for its boxes and buttons are theirs (Backspace in
-        // a check box doesn't delete the reminder).
-        void OnKey(KeyEventArgs e)
-        {
-            if (e.Kind != KeyEventKind.Down || e.Source != row || e.Modifiers != KeyModifiers.None) return;
-            switch (e.Key)
-            {
-                case Key.ArrowUp:
-                    view.MoveSelection(-1);
-                    break;
-                case Key.ArrowDown:
-                    view.MoveSelection(1);
-                    break;
-                case Key.Enter:
-                    title?.Focus();
-                    title?.SelectAll();
-                    break;
-                case Key.Space:
-                    view.SetDone(reminder, !reminder.IsDone);
-                    break;
-                case Key.Delete or Key.Backspace:
-                    view.Remove(reminder);
-                    view.FocusSelected();
-                    break;
-                case Key.Escape:
-                    view.Selected.Value = null;
-                    break;
-                default:
-                    return;
-            }
-            e.Handled = true;
-        }
-
+        var label = Bind(() => reminder.IsBlank ? "New Reminder" : reminder.Title.Value);
         StackPanel(content: () =>
         {
-            row = Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 10, padding: new Thickness(8, 7, 8, 7), cornerRadius: 8,
-                focusable: true, background: Bind(() => chosen.Value ? Palette.RowSelection(theme.Value) : Colors.Transparent),
+            Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 10, padding: new Thickness(8, 7, 8, 7), cornerRadius: 8,
+                focusable: true, focused: view.Focus.Is(new Focus.Row(reminder)),
+                background: Themed(t => chosen.Value ? Palette.RowSelection(t) : Colors.Transparent),
                 // The row takes the keyboard, so assistive technology reads it: as an item of the list, by its title.
                 accessibilityRole: AccessibilityRole.ListItem, accessibilityLabel: label,
                 onPointerEnter: () => hovered.Value = true, onPointerLeave: () => hovered.Value = false,
-                onKeyDown: OnKey,
+                onKeyDown: e => OnKey(view, reminder, e),
+                // A click on the row itself (not its boxes and buttons) chooses it; a double click edits the title.
                 onPointerDown: e =>
                 {
-                    view.Selected.Value = reminder;
-                    // A click on the row itself (not its boxes and buttons) takes the keyboard to the row; a double
-                    // click edits the title.
-                    if (e.ClickCount == 2) title?.Focus();
-                    else row!.Focus();
+                    view.Choose(reminder, edit: e.ClickCount == 2);
                     e.Handled = true;
                 },
                 content: () =>
                 {
                     CheckBox(new Binding<bool>(() => reminder.IsDone, done => view.SetDone(reminder, done)), style: CheckBoxStyle.Round,
-                        theme: tint, verticalAlignment: Alignment.Start, accessibilityLabel: label);
+                        theme: Themed(t => t with { Accent = Palette.Of(reminder.List.Color.Value) }), verticalAlignment: Alignment.Start,
+                        accessibilityLabel: label);
                     StackPanel(column: 1, spacing: 3, content: () =>
                     {
-                        Grid(columns: [Auto, Fill()], content: () =>
-                        {
-                            Label(() => Palette.Marks(reminder.Priority.Value) + " ", fontWeight: 700,
-                                foreground: Bind(() => Palette.Of(reminder.List.Color.Value)),
-                                visible: Bind(() => reminder.Priority.Value != Priority.None));
-                            title = TextBox(reminder.Title, column: 1, style: TextBoxStyle.Plain, wrapping: TextWrapping.Wrap,
-                                autoFocus: view.TakeFocusRequest(reminder), accessibilityLabel: "Title",
-                                foreground: Bind(() => reminder.IsDone ? theme.Value.SecondaryForeground : theme.Value.Foreground),
-                                onGotFocus: () => view.Selected.Value = reminder,
-                                onSubmit: () =>
-                                {
-                                    if (reminder.Title.Peek().Trim().Length == 0) DropIfBlank();
-                                    else view.Add(after: reminder);
-                                },
-                                onCancel: () =>
-                                {
-                                    if (reminder.Title.Peek().Trim().Length == 0) DropIfBlank();
-                                    else row!.Focus();
-                                },
-                                onLostFocus: OnTitleLostFocus);
-                        });
+                        Title(view, reminder);
                         TextBox(reminder.Notes, multiline: true, style: TextBoxStyle.Plain, placeholder: "Notes", fontSize: 12.5f,
-                            accessibilityLabel: "Notes", foreground: Bind(() => theme.Value.SecondaryForeground),
-                            visible: Bind(() => reminder.Notes.Value.Length > 0 || chosen.Value),
-                            onGotFocus: () => view.Selected.Value = reminder);
+                            accessibilityLabel: "Notes", foreground: Themed(Palette.Secondary),
+                            visible: Bind(() => reminder.Notes.Value.Length > 0 || chosen.Value), onGotFocus: () => view.Selected.Value = reminder);
                         Facts(view, reminder);
                         Show(() => chosen.Value, () => Details(view, reminder));
                     });
-                    Icons.Draw(Icon.Flag, 14, () => Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
-                        margin: new Thickness(0, 2, 0, 0), visible: Bind(() => reminder.Flagged.Value));
+                    Icons.Draw(Icon.Flag, 14, color: Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
+                        margin: new Thickness(0, 2, 0, 0), visible: reminder.Flagged);
                     Button(column: 3, style: ButtonStyle.Borderless, verticalAlignment: Alignment.Start, padding: new Thickness(2),
-                        visible: Bind(() => hovered.Value || chosen.Value),
-                        accessibilityLabel: Bind(() => $"Details of {reminder.Title.Value}"),
-                        onClick: () =>
-                        {
-                            view.Selected.Value = view.Selected.Peek() == reminder ? null : reminder;
-                            row!.Focus();
-                        },
-                        content: () => Icons.Draw(Icon.Info, 16, () => Palette.Of(reminder.List.Color.Value)));
+                        visible: Bind(() => hovered.Value || chosen.Value), accessibilityLabel: Bind(() => $"Details of {reminder.Title.Value}"),
+                        onClick: () => view.ToggleChosen(reminder),
+                        content: () => Icons.Draw(Icon.Info, 16, color: Bind(() => Palette.Of(reminder.List.Color.Value))));
                 });
-            view.Register(reminder, row);
-            Box(height: 1, margin: new Thickness(TextIndent, 0, 0, 0), background: Bind(() => Palette.Separator(theme.Value)));
+            Box(height: 1, margin: new Thickness(TextIndent, 0, 0, 0), background: Themed(Palette.Separator));
+        });
+    }
+
+    /// <summary>
+    /// The keys the row takes while it has the keyboard itself; those for its boxes and buttons are theirs (Backspace
+    /// in a check box doesn't delete the reminder).
+    /// </summary>
+    private static void OnKey(ViewState view, Reminder reminder, KeyEventArgs e)
+    {
+        if (e.Kind != KeyEventKind.Down || e.Modifiers != KeyModifiers.None || view.Focus.Peek() != new Focus.Row(reminder)) return;
+        switch (e.Key)
+        {
+            case Key.ArrowUp:
+                view.MoveSelection(-1);
+                break;
+            case Key.ArrowDown:
+                view.MoveSelection(1);
+                break;
+            case Key.Enter:
+                view.Choose(reminder, edit: true);
+                break;
+            case Key.Space:
+                view.SetDone(reminder, !reminder.IsDone);
+                break;
+            case Key.Delete or Key.Backspace:
+                view.Delete(reminder);
+                break;
+            case Key.Escape:
+                view.Selected.Value = null;
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    /// <summary>The title, typed in place, after the marks of its priority.</summary>
+    private static void Title(ViewState view, Reminder reminder)
+    {
+        var window = UseWindow();
+        Grid(columns: [Auto, Fill()], content: () =>
+        {
+            Label(() => Words.Marks(reminder.Priority.Value) + " ", fontWeight: 700, foreground: Bind(() => Palette.Of(reminder.List.Color.Value)),
+                visible: Bind(() => reminder.Priority.Value != Priority.None));
+            TextBox(reminder.Title, column: 1, style: TextBoxStyle.Plain, wrapping: TextWrapping.Wrap, selectAllOnFocus: true,
+                focused: view.Focus.Is(new Focus.Title(reminder)), accessibilityLabel: "Title",
+                foreground: Themed(t => reminder.IsDone ? t.SecondaryForeground : t.Foreground),
+                onGotFocus: () => view.Selected.Value = reminder,
+                onSubmit: () =>
+                {
+                    if (reminder.IsBlank) view.DropIfBlank(reminder);
+                    else view.Add(after: reminder);
+                },
+                onCancel: () =>
+                {
+                    if (reminder.IsBlank) view.DropIfBlank(reminder);
+                    else view.Choose(reminder);
+                },
+                // Focus leaving for another app (the window losing it) isn't leaving the title: it comes back with the window.
+                onLostFocus: () =>
+                {
+                    if (window.HasFocus) view.DropIfBlank(reminder);
+                });
         });
     }
 
@@ -149,39 +132,35 @@ public static class ReminderRow
     /// The line under the title: the day it is due (in red once past; not said where the heading over it says it,
     /// as Today does of what is due today and Scheduled of each day to come) and, outside its own list, the list.
     /// </summary>
-    private static void Facts(TodoView view, Reminder reminder)
+    private static void Facts(ViewState view, Reminder reminder)
     {
-        var theme = UseTheme();
+        var today = view.Store.Today;
         var showsList = Bind(() => view.IsSearching || view.Shown.Value is Showing.Smart);
         var showsDay = Bind(() => reminder.Due.Value is { } due && (view.IsSearching || view.Shown.Value switch
         {
-            Showing.Smart { List: SmartList.Today } => due != view.Store.Today.Value,
-            Showing.Smart { List: SmartList.Scheduled } => due < view.Store.Today.Value,
+            Showing.Smart { List: SmartList.Today } => due != today.Value,
+            Showing.Smart { List: SmartList.Scheduled } => due < today.Value,
             _ => true,
         }));
-        StackPanel(orientation: Orientation.Horizontal, spacing: 8,
-            visible: Bind(() => showsDay.Value || showsList.Value), content: () =>
-            {
-                Label(() => reminder.Due.Value is { } due ? Palette.Day(due, view.Store.Today.Value) : "", fontSize: 12.5f,
-                    visible: showsDay,
-                    foreground: Bind(() => reminder.IsOverdue(view.Store.Today.Value) ? Palette.Overdue : theme.Value.SecondaryForeground));
-                Label(() => reminder.List.Name.Value, fontSize: 12.5f, visible: showsList,
-                    foreground: Bind(() => theme.Value.SecondaryForeground));
-            });
+        StackPanel(orientation: Orientation.Horizontal, spacing: 8, visible: Bind(() => showsDay.Value || showsList.Value), content: () =>
+        {
+            Label(() => reminder.Due.Value is { } due ? Words.Day(due, today.Value) : "", fontSize: 12.5f, visible: showsDay,
+                foreground: Themed(t => reminder.IsOverdue(today.Value) ? Palette.Overdue : t.SecondaryForeground));
+            Label(() => reminder.List.Name.Value, fontSize: 12.5f, visible: showsList, foreground: Themed(Palette.Secondary));
+        });
     }
 
     /// <summary>What a chosen reminder offers: a day, a flag, a priority, and deleting it.</summary>
-    private static void Details(TodoView view, Reminder reminder)
+    private static void Details(ViewState view, Reminder reminder)
     {
-        var store = view.Store;
-        var theme = UseTheme();
+        var today = view.Store.Today;
         Grid(rows: [Auto, Auto], rowSpacing: 6, margin: new Thickness(0, 6, 0, 2), content: () =>
         {
             StackPanel(orientation: Orientation.Horizontal, spacing: 6, accessibilityLabel: "Due", content: () =>
             {
-                DayButton("Today", () => store.Today.Value);
-                DayButton("Tomorrow", () => store.Today.Value.AddDays(1));
-                DayButton("Next Week", () => NextMonday(store.Today.Value));
+                DayButton("Today", () => today.Value);
+                DayButton("Tomorrow", () => today.Value.AddDays(1));
+                DayButton("Next Week", () => Words.NextMonday(today.Value));
                 Button("No Date", style: ButtonStyle.Borderless, onClick: () => reminder.Due.Value = null,
                     visible: Bind(() => reminder.Due.Value is not null));
             });
@@ -189,27 +168,16 @@ public static class ReminderRow
             {
                 Button(() => reminder.Flagged.Value ? "Flagged" : "Flag", onClick: () => reminder.Flagged.Value = !reminder.Flagged.Peek(),
                     style: Bind(() => reminder.Flagged.Value ? ButtonStyle.Accent : ButtonStyle.Standard),
-                    theme: Bind(() => theme.Value with { Accent = Palette.FlagColor }));
-                Button(() => reminder.Priority.Value == Priority.None ? "Priority" : $"Priority {Palette.Marks(reminder.Priority.Value)}",
+                    theme: Themed(t => t with { Accent = Palette.FlagColor }));
+                Button(() => reminder.Priority.Value == Priority.None ? "Priority" : $"Priority {Words.Marks(reminder.Priority.Value)}",
                     onClick: () => reminder.Priority.Value = (Priority)(((int)reminder.Priority.Peek() + 1) % 4),
                     accessibilityLabel: Bind(() => $"Priority: {reminder.Priority.Value}"));
-                Button("Delete", style: ButtonStyle.Borderless, foreground: Palette.Overdue, onClick: () =>
-                {
-                    view.Remove(reminder);
-                    view.FocusSelected();
-                });
+                Button("Delete", style: ButtonStyle.Borderless, foreground: Palette.Overdue, onClick: () => view.Delete(reminder));
             });
         });
 
         void DayButton(string text, Func<DateOnly> day) =>
-            Button(text, onClick: () => reminder.Due.Value = Reactive.Reactive.Untracked(day),
+            Button(text, onClick: () => reminder.Due.Value = Untracked(day),
                 style: Bind(() => reminder.Due.Value == day() ? ButtonStyle.Accent : ButtonStyle.Standard));
-    }
-
-    /// <summary>The Monday after <paramref name="today"/> (a week on, on a Monday).</summary>
-    public static DateOnly NextMonday(DateOnly today)
-    {
-        var days = ((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7;
-        return today.AddDays(days == 0 ? 7 : days);
     }
 }

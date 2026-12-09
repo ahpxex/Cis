@@ -47,6 +47,9 @@ public sealed class Reminder
     /// <summary>When it was ticked off, or null while it is still to do (set through <see cref="TodoStore.SetDone"/>).</summary>
     public Signal<DateTimeOffset?> Completed { get; } = new(null);
 
+    /// <summary>Whether its title is empty or only spaces: a reminder not yet written.</summary>
+    public bool IsBlank => string.IsNullOrWhiteSpace(Title.Value);
+
     /// <summary>Whether it is done.</summary>
     public bool IsDone => Completed.Value is not null;
 
