@@ -66,8 +66,9 @@ Two samples show it in use:
   themes.
 - [Todos](https://github.com/ahpxex/Cis/tree/master/samples/Cis.Todo) is a reminders app after Apple's: smart lists
   (Today, Scheduled, All, Flagged, Completed) with their counts, lists of your own in colors, reminders with notes,
-  due days, flags and priorities typed and set in place, search, keyboard control, and data kept in a file. Its tests
-  drive it as a user would, through what assistive technology reads.
+  due days, flags and priorities typed and set in place, search, keyboard control, and data kept in a file. It
+  follows the system into dark mode, and its sidebar runs up under the window's buttons. Its tests drive it as a user
+  would, through what assistive technology reads.
 
 ## What's in the package
 
