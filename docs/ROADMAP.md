@@ -297,7 +297,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - 没有跨平台的“快捷键修饰键”（Mac 上是 Command，别处是 Control），应用要自己判断操作系统。现在平台报告 `IPlatform.KeyBindings`，`KeyEventArgs.IsShortcut(Key.N)` 按它判断；`KeyEventArgs.IsTextInputActive` 说明按键是否送往正在接收文字的元素，窗口级的处理器据此把方向键留给文本框，不必判断元素类型。Todo 改用这两个，测试在两种按键约定下都跑。
     - `using static Cis.UI.Markup` 后，`e.Source is TextBox` 里的 `TextBox` 被解析成控件函数。这是 C# 的名称查找规则（`is not X`、`or` 模式、switch 分支和 `case X:` 报 CS0428，`is X`、`is X x`、`as`、强制转换和 `typeof` 不受影响），框架改不了；规则写在 `Markup` 的文档注释里，`IsTextInputActive` 让应用不再需要这种类型判断。
     - 窗口端到端测试偶尔无声地挂住：叠加标题栏的窗口取得键盘焦点时，之前“鼠标”一步里的按下被取消，关窗口那一步的松开因为没有对应的按下被丢弃，视图没关、一直出帧，看门狗看到有进展就不报卡住。关窗口那一步改为先按下再松开，脚本跑完视图还开着就失败并关掉它。
-    - CI 上计时测试偶尔超预算（Metal 整帧 42 ms 对 12 ms 预算，Gallery 页面的 CPU 整窗重绘最快一次 19 ms 对 17 ms）：`dotnet test` 让各测试程序集并行，`Timed` 集合只挡住同一程序集里的测试，CI 机器核少，旁边跑着的文字测试让计时量到的是等 CPU 的时间。计时测试标上 `Category=Timed`，CI 先跑其余测试，再在单独一步里一次一个程序集地跑它们。
+    - CI 上计时测试超预算（2026-12-09 两次运行：Metal 整帧 42 ms 对 12 ms 预算；Gallery 页面的 CPU 整窗重绘最快一次 19 ms 对 17 ms）：`dotnet test` 让各测试程序集并行，`Timed` 集合只挡住同一程序集里的测试，CI 机器核少，旁边跑着的程序集（文字测试，和新加的 Todo 测试）跟计时测试抢 CPU。计时测试标上 `Category=Timed`，CI 先跑其余测试，再在单独一步里一次一个程序集地跑它们。还没在 CI 上验证；那两次运行的机器本身也偏慢（文字测试 2 分 32 秒，之前两次通过的是 1 分 52 秒和 2 分 13 秒），通过的运行不输出计时，所以预算在 CI 上留了多少余量不知道，分开跑之后仍超预算就要看机器本身。
 
 ## 阶段二：Linux 与 Windows
 
