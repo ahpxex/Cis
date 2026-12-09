@@ -1,3 +1,5 @@
+using Cis.Reactive;
+
 namespace Cis.UI;
 
 /// <summary>
@@ -42,26 +44,28 @@ internal static class Builder
         return element;
     }
 
-    /// <summary>Builds <paramref name="content"/> into a panel's children.</summary>
-    public static void FillPanel(Panel panel, Content? content)
-    {
-        if (content is not null) Fill(new Region(new PanelHost(panel)), content);
-    }
+    /// <summary>
+    /// The theme the children of an element being made are built in: the element's own <paramref name="theme"/>
+    /// parameter if it was given one, else the theme of the block making the element.
+    /// </summary>
+    public static IReadOnlySignal<Theme> ThemeFor(Prop<Theme>? theme) => theme is { } own ? own.ToSignal() : Target.Theme;
 
-    /// <summary>Builds <paramref name="content"/> into a slot that holds one element (a button's content, a window's).</summary>
+    /// <summary>Builds <paramref name="content"/> into a panel's children, in <paramref name="theme"/>.</summary>
+    public static void FillPanel(Panel panel, Content content, IReadOnlySignal<Theme> theme) =>
+        Fill(new Region(new PanelHost(panel), theme), content);
+
+    /// <summary>Builds <paramref name="content"/> into a slot that holds one element (a button's content, a window's), in <paramref name="theme"/>.</summary>
     /// <param name="what">What the slot is, for the message when the block makes more than one element: "A button's content".</param>
-    public static void FillSlot(string what, Func<Element?> get, Action<Element> set, Content? content)
-    {
-        if (content is not null) Fill(new Region(new SlotHost(what, get, set)), content);
-    }
+    public static void FillSlot(string what, Func<Element?> get, Action<Element> set, Content content, IReadOnlySignal<Theme> theme) =>
+        Fill(new Region(new SlotHost(what, get, set), theme), content);
 
-    /// <summary>Builds <paramref name="content"/> and returns the one element it made (a list's row).</summary>
+    /// <summary>Builds <paramref name="content"/> in <paramref name="theme"/> and returns the one element it made (a list's row).</summary>
     /// <exception cref="InvalidOperationException">It made none, or more than one.</exception>
-    public static Element BuildOne(Content content, string what)
+    public static Element BuildOne(Content content, string what, IReadOnlySignal<Theme> theme)
     {
         Element? made = null;
         var host = new SlotHost(what, () => made, element => made = element);
-        Fill(new Region(host), content);
+        Fill(new Region(host, theme), content);
         return made ?? throw new InvalidOperationException($"{what} made no element; it has to make exactly one.");
     }
 }
@@ -121,8 +125,14 @@ internal sealed class SlotHost(string what, Func<Element?> get, Action<Element> 
 /// that becomes empty and then fills again comes back between the same neighbors.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Positions are worked out from the host's children as they are, not counted: an element disposed by whatever owns
 /// it leaves its region without telling it, and is skipped.
+/// </para>
+/// <para>
+/// A region also carries what its blocks are built in, as context passed down to what they build: the theme. Parts
+/// built later (a <c>Show</c>'s branch, a list's row) are built in the context of the block they were declared in.
+/// </para>
 /// </remarks>
 internal sealed class Region
 {
@@ -131,20 +141,25 @@ internal sealed class Region
     // Elements and regions, in order.
     private readonly List<object> _items = [];
 
-    public Region(ChildHost host)
+    public Region(ChildHost host, IReadOnlySignal<Theme> theme)
     {
         _host = host;
+        Theme = theme;
     }
 
-    /// <summary>A region at the end of <paramref name="parent"/>.</summary>
+    /// <summary>A region at the end of <paramref name="parent"/>, in its context.</summary>
     public Region(Region parent)
     {
         _host = parent._host;
         _parent = parent;
+        Theme = parent.Theme;
         parent._items.Add(this);
     }
 
     public ChildHost Host => _host;
+
+    /// <summary>The theme the region's blocks are built in.</summary>
+    public IReadOnlySignal<Theme> Theme { get; }
 
     /// <summary>Adds <paramref name="element"/> to the host after this region's other elements.</summary>
     public void Add(Element element)

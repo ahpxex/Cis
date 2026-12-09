@@ -38,6 +38,9 @@ public readonly struct Prop<T>
 
     public static implicit operator Prop<T>(Computed<T> computed) => new(computed);
 
+    /// <summary>The value as a signal: the one it follows if it's reactive, else one that keeps the fixed value.</summary>
+    internal IReadOnlySignal<T> ToSignal() => _source ?? new Signal<T>(_value);
+
     /// <summary>Sets the value on <paramref name="element"/> with <paramref name="set"/>: once if it's fixed, and whenever it changes if it's reactive.</summary>
     internal void Apply<TElement>(TElement element, Action<TElement, T> set)
         where TElement : Element

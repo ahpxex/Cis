@@ -105,7 +105,7 @@ public static partial class Markup
             column,
             rowSpan,
             columnSpan);
-        BuildContent(element, content);
+        BuildContent(element, content, theme);
         return element;
     }
 
@@ -205,7 +205,7 @@ public static partial class Markup
             column,
             rowSpan,
             columnSpan);
-        BuildContent(element, content);
+        BuildContent(element, content, theme);
         return element;
     }
 
@@ -309,7 +309,7 @@ public static partial class Markup
             column,
             rowSpan,
             columnSpan);
-        BuildContent(element, content);
+        BuildContent(element, content, theme);
         return element;
     }
 
@@ -409,7 +409,7 @@ public static partial class Markup
             column,
             rowSpan,
             columnSpan);
-        BuildContent(element, content);
+        BuildContent(element, content, theme);
         return element;
     }
 
@@ -478,7 +478,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewVirtualList(count, rowHeight, template));
+        var element = Builder.Place(NewVirtualList(count, rowHeight, template, theme));
         ApplyCommon(
             element,
             width,
@@ -1016,7 +1016,7 @@ public static partial class Markup
             column,
             rowSpan,
             columnSpan);
-        BuildContent(element, content);
+        BuildContent(element, content, theme);
         return element;
     }
 

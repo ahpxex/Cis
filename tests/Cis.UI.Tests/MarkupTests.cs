@@ -360,4 +360,61 @@ public class MarkupTests
         dark.Value = false;
         Assert.Equal(before, reads);
     }
+
+    [Fact]
+    public void Use_theme_is_the_theme_of_the_block_and_follows_the_window_and_the_nearest_theme_parameter()
+    {
+        IReadOnlySignal<Theme>? top = null;
+        IReadOnlySignal<Theme>? inDark = null;
+        IReadOnlySignal<Theme>? afterDark = null;
+        var nested = new Signal<Theme>(Theme.Dark);
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            top = UseTheme();
+            Box(theme: nested, content: () => inDark = UseTheme());
+            afterDark = UseTheme();
+        }));
+        ui.Frames();
+        Assert.Same(Theme.Light, top!.Value);
+        Assert.Same(Theme.Dark, inDark!.Value);
+        Assert.Same(Theme.Light, afterDark!.Value);
+
+        // The window's theme set by assignment reaches the blocks that inherit it, as a signal they can bind to.
+        var surfaces = new List<Color>();
+        using var effect = new Effect(() => surfaces.Add(top.Value.Surface));
+        ui.Window.Theme = Theme.Dark;
+        Assert.Same(Theme.Dark, top.Value);
+        Assert.Equal([Theme.Light.Surface, Theme.Dark.Surface], surfaces);
+        nested.Value = Theme.Light;
+        Assert.Same(Theme.Light, inDark.Value);
+    }
+
+    [Fact]
+    public void Parts_built_later_are_built_in_the_theme_of_the_block_they_were_declared_in()
+    {
+        var shown = new Signal<bool>(false);
+        IReadOnlySignal<Theme>? inBranch = null;
+        var rowThemes = new List<Theme>();
+        using var ui = Open(() => StackPanel(theme: Theme.Dark, content: () =>
+        {
+            Show(() => shown.Value, () => inBranch = UseTheme());
+            VirtualList(3, rowHeight: 20, template: index =>
+            {
+                rowThemes.Add(UseTheme().Value);
+                Label("row");
+            });
+        }), new Size(200, 100));
+        ui.Frames();
+        Assert.NotEmpty(rowThemes);
+        Assert.All(rowThemes, theme => Assert.Same(Theme.Dark, theme));
+        shown.Value = true;
+        Assert.Same(Theme.Dark, inBranch!.Value);
+    }
+
+    [Fact]
+    public void Use_theme_outside_a_block_says_where_it_has_to_be_called()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => UseTheme());
+        Assert.Contains("content block", error.Message);
+    }
 }

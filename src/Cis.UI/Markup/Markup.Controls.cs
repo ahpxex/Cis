@@ -43,18 +43,30 @@ public static partial class Markup
         using (owner.Enter())
         {
             theme?.Apply(owner, value => window.Theme = value);
-            Builder.FillSlot("A window's content", () => window.Content, element => window.Content = element, content);
+            if (content is not null)
+            {
+                Builder.FillSlot("A window's content", () => window.Content, element => window.Content = element, content, window.ThemeSource);
+            }
         }
         return window;
     }
 
-    private static void BuildContent(Panel panel, Content? content) => Builder.FillPanel(panel, content);
+    private static void BuildContent(Panel panel, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(panel, content, Builder.ThemeFor(theme));
+    }
 
-    private static void BuildContent(Button button, Content? content) =>
-        Builder.FillSlot("A button's content", () => button.Content, element => button.Content = element, content);
+    private static void BuildContent(Button button, Content? content, Prop<Theme>? theme)
+    {
+        if (content is null) return;
+        Builder.FillSlot("A button's content", () => button.Content, element => button.Content = element, content, Builder.ThemeFor(theme));
+    }
 
-    private static void BuildContent(ScrollView view, Content? content) =>
-        Builder.FillSlot("A scroll view's content", () => view.Content, element => view.Content = element, content);
+    private static void BuildContent(ScrollView view, Content? content, Prop<Theme>? theme)
+    {
+        if (content is null) return;
+        Builder.FillSlot("A scroll view's content", () => view.Content, element => view.Content = element, content, Builder.ThemeFor(theme));
+    }
 
     private static StackPanel NewStackPanel(Orientation orientation, Prop<float>? spacing)
     {
@@ -74,10 +86,12 @@ public static partial class Markup
     private static ScrollView NewScrollView(bool horizontal, bool vertical) =>
         new() { HorizontalScroll = horizontal, VerticalScroll = vertical };
 
-    private static VirtualList NewVirtualList(Prop<int> count, float rowHeight, Action<IReadOnlySignal<int>> template)
+    private static VirtualList NewVirtualList(Prop<int> count, float rowHeight, Action<IReadOnlySignal<int>> template, Prop<Theme>? theme)
     {
         ArgumentNullException.ThrowIfNull(template);
-        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row")) { RowHeight = rowHeight };
+        // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
+        var rowTheme = Builder.ThemeFor(theme);
+        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme)) { RowHeight = rowHeight };
         count.Apply(list, static (l, v) => l.Count = v);
         return list;
     }

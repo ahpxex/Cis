@@ -11,6 +11,19 @@ public static partial class Markup
     public static Computed<T> Bind<T>(Func<T> compute) => new(compute);
 
     /// <summary>
+    /// The theme of the block being built, as a signal: the <c>theme:</c> of the nearest enclosing element given one,
+    /// else its window's. A component reads it in what it binds, to follow a change of theme:
+    /// <c>var theme = UseTheme(); Box(background: Bind(() => theme.Value.Surface))</c>.
+    /// </summary>
+    /// <remarks>
+    /// It is the theme the control functions passed down, so an element's <see cref="Element.Theme"/> set later by
+    /// assignment, rather than through <c>theme:</c>, isn't in it. Parts built later (a <see cref="Show"/>'s branch, a
+    /// list's row) see the theme of the block they were declared in.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    public static IReadOnlySignal<Theme> UseTheme() => Builder.Target.Theme;
+
+    /// <summary>
     /// Builds <paramref name="then"/> while <paramref name="when"/> holds and <paramref name="otherwise"/> while it
     /// doesn't, where this call is among its siblings. Switching disposes what the other side built, with the state and
     /// bindings it made.

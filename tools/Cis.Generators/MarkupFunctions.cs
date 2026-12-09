@@ -12,7 +12,7 @@ namespace Cis.Generators;
 /// <remarks>
 /// Each function makes its element with the factory given here, adds it to the block being built, applies the common
 /// parameters (after adding, since where the element goes in its parent is the parent's), then builds its own block,
-/// if it has one, with <c>BuildContent</c>. Run it after changing what is here:
+/// if it has one, with <c>BuildContent</c>, in the element's theme (its own <c>theme:</c>, else the enclosing block's). Run it after changing what is here:
 /// <code>dotnet run -c Release --project tools/Cis.Generators -- markup-functions</code>
 /// </remarks>
 internal static class MarkupFunctions
@@ -105,7 +105,7 @@ internal static class MarkupFunctions
             ]),
         new("VirtualList", "VirtualList",
             "A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes.",
-            "NewVirtualList(count, rowHeight, template)",
+            "NewVirtualList(count, rowHeight, template, theme)",
             [
                 new("Prop<int> count", "How many items there are."),
                 new("float rowHeight", "The height of every row."),
@@ -201,7 +201,7 @@ internal static class MarkupFunctions
         output.Append("        ApplyCommon(\n            element,\n");
         output.Append(string.Join(",\n", s_common.Select(p => $"            {p.Name}")));
         output.Append(");\n");
-        if (function.Own.Any(p => p.Name == "content")) output.Append("        BuildContent(element, content);\n");
+        if (function.Own.Any(p => p.Name == "content")) output.Append("        BuildContent(element, content, theme);\n");
         output.Append("        return element;\n    }\n");
     }
 }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Reactive;
 using Cis.Text;
 
 namespace Cis.UI;
@@ -33,7 +34,8 @@ public partial class Window : IViewHandler
     private readonly DrawingContext _recorder;
     private readonly DrawingContext _composer = new();
     private Element? _content;
-    private Theme _theme = Theme.Light;
+    // A signal so the control functions' theme context (UseTheme) follows it; the tree reads it without tracking.
+    private readonly Signal<Theme> _theme = new(Theme.Light, ReferenceEqualityComparer.Instance);
     private IPlatformView? _view;
     private bool _isTopmost;
     private FontLibrary? _fonts;
@@ -126,16 +128,19 @@ public partial class Window : IViewHandler
     /// <summary>The theme of the window's elements, unless they are given their own.</summary>
     public Theme Theme
     {
-        get => _theme;
+        get => _theme.Peek();
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (ReferenceEquals(_theme, value)) return;
-            _theme = value;
+            if (ReferenceEquals(_theme.Peek(), value)) return;
+            _theme.Value = value;
             _content?.InvalidateTheme();
             RequestFrame();
         }
     }
+
+    /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
+    internal IReadOnlySignal<Theme> ThemeSource => _theme;
 
     /// <summary>The platform view the window is shown in, while it is open.</summary>
     public IPlatformView? View => _view;
@@ -390,7 +395,7 @@ public partial class Window : IViewHandler
         (_drawn, _drawnBefore) = (_drawnBefore, _drawn);
         (_drawnCount, _drawnBeforeCount) = (0, _drawnCount);
 
-        var background = _theme.Background;
+        var background = _theme.Peek().Background;
         if (background != _lastBackground) _fullDamage = true;
         _lastBackground = background;
         if (_content is { } content)
