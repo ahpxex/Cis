@@ -18,7 +18,10 @@ public enum PictureStatus
     /// <summary>Being read, or waiting its turn. <see cref="Picture.Bitmap"/> is the picture at another size if one is kept, or null.</summary>
     Loading,
 
-    /// <summary>There is no picture the app can show: none, one too large, or one in a format it doesn't read.</summary>
+    /// <summary>
+    /// There is no picture the app can show: none, one too large, or one in a format it doesn't read; or it couldn't be
+    /// read just now (see <see cref="ScaledBitmaps{TKey, TSource}"/>).
+    /// </summary>
     Missing,
 
     /// <summary>Decoded and shrunk to the size asked for.</summary>
@@ -40,8 +43,10 @@ public enum PictureStatus
 /// </para>
 /// <para>
 /// A picture is kept for each size asked for (a cover shows at several); while one size is read, another kept stands
-/// in for it, so a picture shown larger after a resize is never blank in between. A picture that can't be read or
-/// decoded is missing at every size, and isn't read again. Call it on the UI thread.
+/// in for it, so a picture shown larger after a resize is never blank in between. A picture there is none of, or that
+/// can't be decoded, is missing at every size, and isn't read again. One whose read failed (a lost connection, a file
+/// that couldn't be opened) is missing too, at every size, but only for a while (<c>retryAfter</c>): asked for after
+/// that, it is read again. Call it on the UI thread.
 /// </para>
 /// </remarks>
 /// <typeparam name="TKey">What a picture is known by.</typeparam>
@@ -58,6 +63,9 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
     // Each key's entries, for stand-ins and forgetting.
     private readonly Dictionary<TKey, List<Entry>> _sizes = new();
     private readonly HashSet<TKey> _missing = new();
+    // Those whose read failed, and when: missing until the retry time has passed.
+    private readonly Dictionary<TKey, DateTimeOffset> _failed = new();
+    private readonly TimeSpan _retryAfter;
     // Asked for and not yet started, the newest last (taken from the end).
     private readonly List<Entry> _waiting = new();
     private int _running;
@@ -67,13 +75,16 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
 
     /// <param name="read">
     /// Reads a picture's file, off the UI thread or completing later; null for none. An <see cref="ObjectDisposedException"/>
-    /// means what it read from has closed (the picture is dropped, not missing); any other failure means it is missing.
+    /// means what it read from has closed (the picture is dropped, not missing); any other failure means it couldn't be
+    /// read now, and is missing until <paramref name="retryAfter"/> has passed.
     /// </param>
     /// <param name="maxPixels">The most pixels a picture may have; a larger one is missing (it would take too long and too much to decode).</param>
     /// <param name="concurrency">How many pictures are read and decoded at once.</param>
     /// <param name="maxWaiting">How many may wait their turn; past that, the ones asked for longest ago are dropped.</param>
     /// <param name="budget">How many bytes of shrunk pictures are kept.</param>
-    public ScaledBitmaps(Func<TSource, Task<byte[]?>> read, Dispatcher dispatcher, int maxPixels, int concurrency, int maxWaiting, long budget)
+    /// <param name="retryAfter">How long a picture whose read failed is missing before it is read again (by the dispatcher's clock): <see cref="DefaultRetryAfter"/> unless given.</param>
+    public ScaledBitmaps(Func<TSource, Task<byte[]?>> read, Dispatcher dispatcher, int maxPixels, int concurrency, int maxWaiting, long budget,
+        TimeSpan? retryAfter = null)
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -87,7 +98,12 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
         _concurrency = concurrency;
         _maxWaiting = maxWaiting;
         _budget = budget;
+        _retryAfter = retryAfter ?? DefaultRetryAfter;
+        ArgumentOutOfRangeException.ThrowIfLessThan(_retryAfter, TimeSpan.Zero, nameof(retryAfter));
     }
+
+    /// <summary>How long a picture whose read failed is missing before it is read again, unless told otherwise.</summary>
+    public static readonly TimeSpan DefaultRetryAfter = TimeSpan.FromSeconds(30);
 
     /// <summary>How many pictures are being read or decoded now.</summary>
     public int Running => _running;
@@ -114,6 +130,12 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
         if (_missing.Contains(key)) return Picture.Missing;
         if (!_entries.TryGetValue((key, width, height), out var entry))
         {
+            // Not read again until a while after a read of it failed.
+            if (_failed.TryGetValue(key, out var failed))
+            {
+                if (_dispatcher.Time.GetUtcNow() - failed < _retryAfter) return Picture.Missing;
+                _failed.Remove(key);
+            }
             entry = new Entry(key, width, height, source);
             _entries.Add((key, width, height), entry);
             if (!_sizes.TryGetValue(key, out var sizes)) _sizes.Add(key, sizes = new List<Entry>(1));
@@ -131,6 +153,7 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(key);
         _missing.Remove(key);
+        _failed.Remove(key);
         if (!_sizes.TryGetValue(key, out var sizes)) return;
         foreach (var entry in sizes.ToArray()) Remove(entry);
     }
@@ -200,7 +223,14 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                data = null;
+                // Missing for now at the sizes not yet read; asked for again later, it is read again.
+                if (_closed || !_entries.TryGetValue((entry.Key, entry.Width, entry.Height), out var asked) || asked != entry) return;
+                _failed[entry.Key] = _dispatcher.Time.GetUtcNow();
+                foreach (var size in _sizes[entry.Key].ToArray())
+                {
+                    if (size.State.Peek().Status == PictureStatus.Loading) Remove(size, Picture.Missing);
+                }
+                return;
             }
             var (width, height, maxPixels) = (entry.Width, entry.Height, _maxPixels);
             var bitmap = data is null ? null : await OffThread.Complete(_dispatcher, Task.Run(() => Decode(data, width, height, maxPixels)));

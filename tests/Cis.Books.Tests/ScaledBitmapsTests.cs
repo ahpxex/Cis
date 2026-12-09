@@ -79,6 +79,34 @@ public sealed class ScaledBitmapsTests
     }
 
     [Fact]
+    public void A_picture_whose_read_failed_is_missing_for_a_while_then_read_again()
+    {
+        var reads = 0;
+        var fail = true;
+        var data = Solid(40, 40, 3, 4, 5);
+        var pictures = new ScaledBitmaps<string, string>(_ =>
+        {
+            reads++;
+            return Task.Run<byte[]?>(() => fail ? throw new HttpRequestException("The connection was lost.") : data);
+        }, _platform.Dispatcher, maxPixels: 1 << 20, concurrency: 1, maxWaiting: 8, budget: 1 << 20, retryAfter: TimeSpan.FromSeconds(30));
+        var seen = new List<PictureStatus>();
+        using var watch = new Effect(() => seen.Add(pictures.Get("cover", "cover", 20, 20).Status));
+        _platform.RunUntil(() => seen[^1] != PictureStatus.Loading);
+        _platform.RunPending();
+        // Told it is missing, the reader asks again at once and isn't read again: no loop of reads.
+        Assert.Equal(PictureStatus.Missing, seen[^1]);
+        Assert.Equal(1, reads);
+        Assert.Equal(PictureStatus.Missing, pictures.Get("cover", "cover", 30, 30).Status);
+        Assert.Equal(1, reads);
+
+        // A while later the connection is back: asked for again, it is read again.
+        fail = false;
+        _platform.AdvanceTime(TimeSpan.FromSeconds(31));
+        Assert.Equal(PictureStatus.Ready, Loaded(pictures, "cover", 30, 30).Status);
+        Assert.Equal(2, reads);
+    }
+
+    [Fact]
     public void Sizes_asked_for_once_while_others_wait_are_dropped_and_forgotten()
     {
         var reads = new List<string>();
