@@ -43,6 +43,7 @@ internal static class MarkupFunctions
         new("Thickness? padding = null", "Space between the element's border and its content."),
         new("Alignment? horizontalAlignment = null", "Where the element sits across the width its parent gives it."),
         new("Alignment? verticalAlignment = null", "Where the element sits across the height its parent gives it."),
+        new("BrushValue? foreground = null", "The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's."),
         new("BrushValue? background = null", "What fills the element's bounds under its content."),
         new("BrushValue? borderBrush = null", "The border's brush, drawn if <paramref name=\"borderWidth\"/> isn't zero."),
         new("float? borderWidth = null", "The border's width, inside the bounds."),
@@ -71,7 +72,6 @@ internal static class MarkupFunctions
         new("Prop<float>? fontWeight = null", "The weight of the text: 400 regular, 700 bold."),
         new("TextAlignment? textAlignment = null", "Where lines sit between the label's edges."),
         new("TextWrapping? wrapping = null", "Whether lines break to fit the width."),
-        new("BrushValue? foreground = null", "The text's brush; without one, what the label's ancestors suggest, else the theme's."),
     ];
 
     private static readonly Function[] s_functions =
@@ -112,10 +112,10 @@ internal static class MarkupFunctions
                 new("Action<IReadOnlySignal<int>> template", "Builds a row (one element) showing the item whose index the signal holds."),
             ]),
         new("Label", "Label", "Text, laid out by the label: lines broken to fit, bidirectional, with fonts falling back.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, foreground)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping)",
             [new("Prop<string> text", "The text, or a signal of it."), .. s_labelText]),
         new("Label", "Label", "Text that follows <paramref name=\"text\"/>: the label shows what it returns, again whenever what it reads changes.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, foreground)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping)",
             [new("Func<string> text", "Works out the text."), .. s_labelText]),
         new("Button", "Button", "A button showing text; clicked with the pointer, or Space or Enter with focus.",
             "NewButton(text, onClick, accent)",

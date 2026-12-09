@@ -281,7 +281,7 @@ public partial class TextBox : Element
             {
                 FillRanges(context, layout, origin, selection, focused ? theme.Selection : theme.InactiveSelection);
             }
-            var foreground = enabled ? InheritedForeground : theme.DisabledForeground;
+            var foreground = Foreground ?? (enabled ? InheritedForeground : theme.DisabledForeground);
             if (_buffer.Length == 0 && _placeholder.Length > 0 && PlaceholderLayout() is { } placeholder)
             {
                 placeholder.Draw(context, Origin(placeholder), theme.SecondaryForeground);

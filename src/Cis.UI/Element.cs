@@ -42,6 +42,7 @@ public abstract partial class Element : Owner
     private Alignment _verticalAlignment;
     private bool _isVisible = true;
     private bool _isEnabled = true;
+    private Brush? _foreground;
     private Brush? _background;
     private Brush? _borderBrush;
     private float _borderWidth;
@@ -255,11 +256,28 @@ public abstract partial class Element : Owner
     protected virtual Thickness DefaultPadding => default;
 
     /// <summary>
-    /// The brush the element suggests for text and icons drawn inside it that weren't given their own (a label in an
-    /// accent button draws in <see cref="UI.Theme.AccentForeground"/>), or null to leave it to its ancestors; at the
-    /// root, the theme's foreground. Call <see cref="InvalidateVisualTree"/> when it changes.
+    /// The brush for text and icons drawn in the element and its subtree (labels, a text box's text); null (the
+    /// default) leaves it to the ancestors, and at the root to the theme. An element's own is used even while it is
+    /// disabled; one inherited gives way to the theme's disabled foreground there.
     /// </summary>
-    protected internal virtual Brush? ContentForeground => null;
+    public Brush? Foreground
+    {
+        get => _foreground;
+        set
+        {
+            if (_foreground == value) return;
+            _foreground = value;
+            InvalidateVisualTree();
+        }
+    }
+
+    /// <summary>
+    /// The brush the element suggests for text and icons drawn inside it that weren't given their own: its
+    /// <see cref="Foreground"/>, else what a control picks (a label in an accent button draws in
+    /// <see cref="UI.Theme.AccentForeground"/>), or null to leave it to its ancestors; at the root, the theme's
+    /// foreground. An override calls <see cref="InvalidateVisualTree"/> when what it picks changes.
+    /// </summary>
+    protected internal virtual Brush? ContentForeground => _foreground;
 
     /// <summary>The foreground for text and icons in the element: the nearest suggestion at or above it, else the theme's.</summary>
     public Brush InheritedForeground

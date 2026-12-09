@@ -37,6 +37,7 @@ public static partial class Markup
         Thickness? padding,
         Alignment? horizontalAlignment,
         Alignment? verticalAlignment,
+        BrushValue? foreground,
         BrushValue? background,
         BrushValue? borderBrush,
         float? borderWidth,
@@ -65,6 +66,7 @@ public static partial class Markup
         if (padding is { } p) element.Padding = p;
         if (horizontalAlignment is { } ha) element.HorizontalAlignment = ha;
         if (verticalAlignment is { } va) element.VerticalAlignment = va;
+        foreground?.Apply(element, static (e, v) => e.Foreground = v);
         background?.Apply(element, static (e, v) => e.Background = v);
         borderBrush?.Apply(element, static (e, v) => e.BorderBrush = v);
         if (borderWidth is { } bw) element.BorderWidth = bw;

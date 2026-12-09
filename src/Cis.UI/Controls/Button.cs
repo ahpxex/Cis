@@ -73,7 +73,7 @@ public class Button : Element
 
     protected override Thickness DefaultPadding => Theme.ControlPadding;
 
-    protected internal override Brush? ContentForeground => _isAccent ? Theme.AccentForeground : null;
+    protected internal override Brush? ContentForeground => base.ContentForeground ?? (_isAccent ? Theme.AccentForeground : null);
 
     /// <summary>Raises <see cref="Click"/>.</summary>
     protected virtual void OnClick() => Click?.Invoke();

@@ -94,6 +94,28 @@ public class MarkupTests
     }
 
     [Fact]
+    public void A_foreground_reaches_the_text_in_the_subtree_that_has_none_of_its_own()
+    {
+        Label? inherits = null;
+        Label? own = null;
+        Label? inAccent = null;
+        Label? inDimmed = null;
+        using var ui = Open(() => StackPanel(foreground: Colors.Red, content: () =>
+        {
+            inherits = Label("inherits");
+            own = Label("own", foreground: Colors.Blue);
+            Button(accent: true, content: () => inAccent = Label("accent"));
+            Box(enabled: false, content: () => inDimmed = Label("dimmed"));
+        }));
+        ui.Frames();
+        Assert.Equal(Colors.Red, inherits!.InheritedForeground);
+        Assert.Equal(Colors.Blue, own!.InheritedForeground);
+        // A control's pick for its content is nearer than the panel's foreground.
+        Assert.Equal(ui.Window.Theme.AccentForeground, inAccent!.InheritedForeground);
+        Assert.Equal(Colors.Red, inDimmed!.InheritedForeground);
+    }
+
+    [Fact]
     public void A_text_box_bound_to_a_signal_shows_it_and_sets_it()
     {
         var name = new Signal<string>("Ada");

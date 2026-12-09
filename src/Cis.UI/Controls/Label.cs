@@ -28,7 +28,6 @@ public class Label : Element
     private float _fontSize = float.NaN;
     private float _fontWeight = float.NaN;
     private string _language = "";
-    private Brush? _foreground;
     private TextAlignment _textAlignment;
     private TextWrapping _wrapping;
 
@@ -127,21 +126,6 @@ public class Label : Element
         }
     }
 
-    /// <summary>
-    /// The text's brush; null (the default) for the foreground the label inherits (<see cref="Element.InheritedForeground"/>),
-    /// or the theme's disabled foreground while disabled.
-    /// </summary>
-    public Brush? Foreground
-    {
-        get => _foreground;
-        set
-        {
-            if (_foreground == value) return;
-            _foreground = value;
-            InvalidateVisual();
-        }
-    }
-
     /// <summary>Where lines sit between the edges of the label's content.</summary>
     public TextAlignment TextAlignment
     {
@@ -189,7 +173,7 @@ public class Label : Element
         var fits = _wrapping == TextWrapping.Wrap || content.Width >= _naturalWidth;
         layout.MaxWidth = fits ? content.Width : float.PositiveInfinity;
         layout.Alignment = _textAlignment;
-        var brush = _foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
+        var brush = Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
         layout.Draw(context, content.Position, brush);
     }
 

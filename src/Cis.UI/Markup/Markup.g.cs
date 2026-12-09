@@ -25,6 +25,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -54,6 +55,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -85,6 +87,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -120,6 +123,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -151,6 +155,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -182,6 +187,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -219,6 +225,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -252,6 +259,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -283,6 +291,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -318,6 +327,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -349,6 +359,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -380,6 +391,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -415,6 +427,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -446,6 +459,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -477,6 +491,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -504,7 +519,6 @@ public static partial class Markup
     /// <param name="fontWeight">The weight of the text: 400 regular, 700 bold.</param>
     /// <param name="textAlignment">Where lines sit between the label's edges.</param>
     /// <param name="wrapping">Whether lines break to fit the width.</param>
-    /// <param name="foreground">The text's brush; without one, what the label's ancestors suggest, else the theme's.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -515,6 +529,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -539,7 +554,6 @@ public static partial class Markup
         Prop<float>? fontWeight = null,
         TextAlignment? textAlignment = null,
         TextWrapping? wrapping = null,
-        BrushValue? foreground = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -550,6 +564,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -568,7 +583,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, foreground));
+        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping));
         ApplyCommon(
             element,
             width,
@@ -581,6 +596,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -608,7 +624,6 @@ public static partial class Markup
     /// <param name="fontWeight">The weight of the text: 400 regular, 700 bold.</param>
     /// <param name="textAlignment">Where lines sit between the label's edges.</param>
     /// <param name="wrapping">Whether lines break to fit the width.</param>
-    /// <param name="foreground">The text's brush; without one, what the label's ancestors suggest, else the theme's.</param>
     /// <param name="width">A fixed width; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A fixed height; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -619,6 +634,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -643,7 +659,6 @@ public static partial class Markup
         Prop<float>? fontWeight = null,
         TextAlignment? textAlignment = null,
         TextWrapping? wrapping = null,
-        BrushValue? foreground = null,
         float? width = null,
         float? height = null,
         float? minWidth = null,
@@ -654,6 +669,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -672,7 +688,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, foreground));
+        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping));
         ApplyCommon(
             element,
             width,
@@ -685,6 +701,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -719,6 +736,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -750,6 +768,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -781,6 +800,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -815,6 +835,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -846,6 +867,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -877,6 +899,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -911,6 +934,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -942,6 +966,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -973,6 +998,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
@@ -1014,6 +1040,7 @@ public static partial class Markup
     /// <param name="padding">Space between the element's border and its content.</param>
     /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
     /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
     /// <param name="background">What fills the element's bounds under its content.</param>
     /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
     /// <param name="borderWidth">The border's width, inside the bounds.</param>
@@ -1051,6 +1078,7 @@ public static partial class Markup
         Thickness? padding = null,
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
+        BrushValue? foreground = null,
         BrushValue? background = null,
         BrushValue? borderBrush = null,
         float? borderWidth = null,
@@ -1082,6 +1110,7 @@ public static partial class Markup
             padding,
             horizontalAlignment,
             verticalAlignment,
+            foreground,
             background,
             borderBrush,
             borderWidth,
