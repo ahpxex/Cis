@@ -641,7 +641,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 **退出条件**：上面每项的退出条件都满足；全部测试、计时测试、冒烟运行和 soak 通过，零分配的测试不受影响（没有客户端时一切照旧）。
 
 进度：
-- 第 1 项已完成（热更新完成的事件随第 2 项加）。元素 id 在服务端的弱表里，`windows` 也给窗口 id；`elements`、`element` 和各控件报告的详情（`Element.AddDetails`），绑定的名字来自 `Element.Bind`、`Prop.Apply` 的调用表达式，测量和绘制的计算标成 “Measuring”、“Drawing”。事件：`Application.Watcher` 只在有连接订阅时设上，`Window.OnFrame` 只在那时计时；焦点在移动处告知（移动焦点不一定重绘，按帧比较会漏掉）；每个连接一个 256 行的队列，满了丢最旧的、下一行先告诉丢了几个，由各连接自己的后台任务写，与回复不交错。路上修了 `AutomationClient.Dispose` 第二次调用会抛异常。在真实的 Gallery 上用 `cis-automate events` 看到点侧栏时的焦点、树和帧批次。
+- 第 1 项已完成（`reload` 事件随第 2 项加了）。元素 id 在服务端的弱表里，`windows` 也给窗口 id；`elements`、`element` 和各控件报告的详情（`Element.AddDetails`），绑定的名字来自 `Element.Bind`、`Prop.Apply` 的调用表达式，测量和绘制的计算标成 “Measuring”、“Drawing”。事件：`Application.Watcher` 只在有连接订阅时设上，`Window.OnFrame` 只在那时计时；焦点在移动处告知（移动焦点不一定重绘，按帧比较会漏掉）；每个连接一个 256 行的队列，满了丢最旧的、下一行先告诉丢了几个，由各连接自己的后台任务写，与回复不交错。路上修了 `AutomationClient.Dispose` 第二次调用会抛异常。在真实的 Gallery 上用 `cis-automate events` 看到点侧栏时的焦点、树和帧批次。
+- 第 2 项已完成。`Window(...)` 记住内容块（`WindowContentBlock`），`Window.Reload` 先拿掉旧内容、销毁它的 owner（同 `Switch` 换分支，组件的 `OnCleanup` 先于新内容运行，测试里有组件建时占用、清理时归还外部状态的例子），再在新 owner 里建；接着立即排版，从外到内恢复滚动（每恢复一个排一次版，列表的行这时才建出来，行里的元素也找得到），最后恢复焦点，正在输入的文本框光标不动（不因取得焦点而全选）。新代码抛异常（包括排版时列表行的模板）时窗口显示异常，不结束应用；焦点和滚动的位置留给修好后的那次。`HotReloadApps` 弱引用地列出 `MetadataUpdater.IsSupported` 时启动的应用，各自投递到自己的调度器。`cis-automate events until=reload after=N` 等第 N 次之后的热更新，不会因为订阅晚了而错过（`windows` 报告次数）。在 `dotnet watch --non-interactive` 下三个示例都验证过：Gallery 改页面说明和列表行（停在第 101 项）、Todo 改侧栏（`--sample`，搜索词、焦点和结果都在）、Books 改页脚（临时书库加 `--offline`，停在第二章第 2 页），截图看过；改类型的可见性按设计重启，自动操作的 socket 重新接上，Books 回到保存的那页。Gallery 的 NativeAOT 发布零警告，冒烟通过。
 
 ## 阶段二：Linux 与 Windows
 
