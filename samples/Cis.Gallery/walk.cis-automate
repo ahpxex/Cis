@@ -1,0 +1,89 @@
+# A walk through the gallery: every page, what each control does when used, the layout checked at the sizes the
+# gallery is meant for, and a screenshot of each page in ${OUT}. Run it against a real window:
+#
+#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll &
+#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Gallery/walk.cis-automate
+#
+# Cis.Gallery.Tests runs it on the headless platform, so it stays true to the gallery.
+
+wait label="Cis Gallery" role=Text
+audit
+screenshot path=${OUT}/gallery-text.png
+
+# Buttons and check boxes.
+click label=Buttons role=Button
+click "label=Click me"
+click "label=Click me"
+wait "label=2 clicks" role=Text
+click label=Reset
+wait "label=Click a button, or Tab to one and press Space." role=Text
+click label=Eggs role=CheckBox
+wait label=Eggs checked=true
+wait "label=2 of 3 on the list." role=Text
+press key=Space                        # the check box clicked has the keyboard
+wait label=Eggs checked=false
+audit
+screenshot path=${OUT}/gallery-buttons.png
+
+# Sliders and the progress bar that follows the level.
+click label=Sliders role=Button
+click label=Level role=Slider
+press key=End
+wait label=Level role=Slider value=100
+wait "label=Level reached" role=ProgressIndicator value=100%
+press key=Home
+wait label=Level role=Slider value=0
+perform label=Level role=Slider action=Increment
+wait "label=Level reached" role=ProgressIndicator value=1%
+# The bar below spans the slider's width: its middle is the slider's.
+drag from.label=Level from.role=Slider "to.label=Level reached" to.role=ProgressIndicator
+wait label=Level role=Slider value=50
+audit
+screenshot path=${OUT}/gallery-sliders.png
+
+# Text input: typing, editing keys, and a password that reads as bullets.
+click "label=Text input" role=Button
+click "label=Your name"
+type "text=Ada Lovelace"
+wait "label=Your name" value="Ada Lovelace"
+press key=Shortcut+A
+type text=Grace
+wait "label=Your name" value=Grace
+press key=Backspace
+wait "label=Your name" value=Grac
+click label=Password
+type text=secret
+wait label=Password value=••••••
+audit
+screenshot path=${OUT}/gallery-input.png
+
+click label=Layout role=Button
+audit
+screenshot path=${OUT}/gallery-layout.png
+
+click label=Drawing role=Button
+click "label=Pause animation"
+wait "label=Resume animation" role=Button
+screenshot path=${OUT}/gallery-drawing.png
+click "label=Resume animation"
+wait "label=Pause animation" role=Button
+
+# The long list makes only the rows in view.
+click "label=Long list" role=Button
+wait "label=Item 1" role=Text
+scroll "label=10,000 items" dy=4000
+wait "label=Item 101" role=Text
+wait "label=Item 1" role=Text gone=true
+audit
+screenshot path=${OUT}/gallery-list.png
+
+# The dark theme, and a smaller window.
+click "label=Dark theme"
+wait "label=Light theme" role=Button
+click label=Text role=Button
+screenshot path=${OUT}/gallery-dark.png
+resize width=640 height=480
+audit
+screenshot path=${OUT}/gallery-small.png
+resize width=1000 height=680
+close

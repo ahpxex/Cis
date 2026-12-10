@@ -25,4 +25,9 @@
     <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The gallery's walk script, which the tests run as an agent runs it against a real window. -->
+    <None Include="../../samples/Cis.Gallery/walk.cis-automate" Link="walk.cis-automate" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
