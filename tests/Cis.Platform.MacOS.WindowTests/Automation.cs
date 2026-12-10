@@ -36,15 +36,16 @@ internal sealed partial class WindowScript
         input.SendMouse(PointerEventKind.Down, new Point(80, 90), PointerButtons.Secondary, KeyModifiers.None, 1);
         input.SendMouse(PointerEventKind.Up, new Point(80, 90), PointerButtons.Secondary, KeyModifiers.None, 1);
         var sent = _pointers.Where(p => p.Kind is not (PointerEventKind.Enter or PointerEventKind.Leave)).ToList();
-        Check(Describe(sent) == "Move@40,50 Down@40,50 Move@60,70 Up@60,70 Down@60,70 Up@60,70 Move@80,90 Down@80,90 Up@80,90",
+        // Nothing is made up between them: the right click is pressed where it was sent, with no move to it first.
+        Check(Describe(sent) == "Move@40,50 Down@40,50 Move@60,70 Up@60,70 Down@60,70 Up@60,70 Down@80,90 Up@80,90",
             $"moves, a drag, a double click and a right click arrive once each, where they were sent: {Describe(sent)}");
-        if (sent.Count == 9)
+        if (sent.Count == 8)
         {
             Check(sent[1] is { Buttons: PointerButtons.Primary, ChangedButton: PointerButtons.Primary, Modifiers: KeyModifiers.Shift, ClickCount: 1 },
                 $"the press holds the primary button, with Shift: {sent[1]}");
             Check(sent[2] is { Buttons: PointerButtons.Primary }, $"the move between drags: {sent[2]}");
             Check(sent[4] is { ClickCount: 2 }, $"the second press is a double click's: {sent[4]}");
-            Check(sent[7] is { ChangedButton: PointerButtons.Secondary }, $"the right button: {sent[7]}");
+            Check(sent[6] is { ChangedButton: PointerButtons.Secondary, Buttons: PointerButtons.Secondary }, $"the right button: {sent[6]}");
         }
 
         Step("automation: scroll");
@@ -68,10 +69,11 @@ internal sealed partial class WindowScript
         _keys.Clear();
         var used = input.SendKey(KeyEventKind.Down, Key.A, KeyModifiers.None);
         input.SendKey(KeyEventKind.Up, Key.A, KeyModifiers.None);
-        Check(_keys.Count == 2 && _keys[0] is { Kind: KeyEventKind.Down, Key: Key.A } && _keys[1] is { Kind: KeyEventKind.Up, Key: Key.A },
-            $"the handler had A going down and up, from where the layout has it: {string.Join(", ", _keys)}");
         // What the key types is the input source's: a letter on a Latin layout, the start of a composition with an
-        // input method.
+        // input method. Text the input context typed or composed ends the key (see TextInputRouter), so the handler
+        // has only the release.
+        Check(_keys is [{ Kind: KeyEventKind.Up, Key: Key.A }],
+            $"the handler had A going up, the input context having typed with its press: {string.Join(", ", _keys)}");
         Check(used && editable.Text.ToString().Contains('a', StringComparison.OrdinalIgnoreCase),
             $"the input context took the key and the editable has its letter: used {used}, '{editable.Text}' (composing: {editable.Composition is not null})");
         if (editable.Composition is not null) using (AutoreleasePool.Push()) Msg.SendVoid(view.ContentView, Sel.Get("unmarkText"));
