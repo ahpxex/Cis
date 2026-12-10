@@ -93,6 +93,14 @@ internal sealed class TodoHarness : IDisposable
             if (++count > 20) throw new InvalidOperationException("The window kept asking for frames.");
         }
         View.CheckAccessibility();
+        if (!View.IsClosed) CheckLayout();
+    }
+
+    /// <summary>Fails if the window, as last laid out, has layout problems (see <see cref="UI.Window.AuditLayout"/>), describing it.</summary>
+    public void CheckLayout()
+    {
+        var window = App.MainWindow!;
+        if (window.AuditLayout().Count > 0) Assert.Fail($"The window's layout has problems:\n{window.DescribeLayout()}");
     }
 
     /// <summary>Produces one frame, a refresh interval on, without checking anything (it runs inside allocation measurements).</summary>

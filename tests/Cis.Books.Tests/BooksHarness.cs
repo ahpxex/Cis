@@ -75,6 +75,14 @@ internal sealed class BooksHarness : IDisposable
             Platform.AdvanceTime(Platform.Options.RefreshInterval);
         }
         View.CheckAccessibility();
+        if (Platform.Options.CheckAccessibility && !View.IsClosed) CheckLayout();
+    }
+
+    /// <summary>Fails if the window, as last laid out, has layout problems (see <see cref="UI.Window.AuditLayout"/>), describing it.</summary>
+    public void CheckLayout()
+    {
+        var window = App.MainWindow!;
+        if (window.AuditLayout().Count > 0) Assert.Fail($"The window's layout has problems:\n{window.DescribeLayout()}");
     }
 
     /// <summary>

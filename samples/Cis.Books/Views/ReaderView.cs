@@ -323,7 +323,8 @@ public static class ReaderView
                 Label(() => Status(search), row: 1, fontSize: 12, wrapping: TextWrapping.Wrap, margin: new Thickness(4, 0, 8, 0),
                     foreground: Bind(() => search.Problem.Value is null ? page.Value.Chrome : Palette.Problem),
                     visible: Bind(() => Status(search).Length > 0));
-                VirtualList(Bind(() => search.Hits.Value.Length), 58, row: 2, accessibilityLabel: "Matches", template: index =>
+                // A row holds where the match is, in one line, and two lines around it, with the button's padding.
+                VirtualList(Bind(() => search.Hits.Value.Length), 64, row: 2, accessibilityLabel: "Matches", template: index =>
                 {
                     var hit = Bind(() => index.Value < search.Hits.Value.Length ? search.Hits.Value[index.Value] : null);
                     Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, margin: new Thickness(0, 0, 8, 0),
