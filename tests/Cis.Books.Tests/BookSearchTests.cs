@@ -21,9 +21,9 @@ public sealed class BookSearchTests : IDisposable
     }
 
     /// <summary>The app given <paramref name="book"/> to open, as from the command line, with its search open.</summary>
-    private static (BooksHarness Ui, ReadingSession Session) OpenSearch(string library, string book)
+    private static (BooksHarness Ui, ReadingSession Session) OpenSearch(string library, string book, bool weights = false)
     {
-        var ui = new BooksHarness(library, [book]);
+        var ui = new BooksHarness(library, [book], weights: weights);
         ui.WaitFor(ui.State.Opening);
         ui.WaitUntil(() => ui.State.Reading.Peek()?.Shown.Peek() is not null);
         ui.Click("Search Book", AccessibilityRole.Button);
@@ -177,6 +177,16 @@ public sealed class BookSearchTests : IDisposable
         using var _ = ui;
         TypeAndPause(ui, session.Search, "cafe");
         Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "book-search-light");
+    }
+
+    /// <summary>Set in a face with every weight, the words found stand out in bold among those around them.</summary>
+    [Fact]
+    public void The_words_found_are_bold_in_the_list_of_places()
+    {
+        var (ui, session) = OpenSearch(Library, MakeBook(), weights: true);
+        using var _ = ui;
+        TypeAndPause(ui, session.Search, "cafe");
+        Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "book-search-bold-light");
     }
 
     [Fact]

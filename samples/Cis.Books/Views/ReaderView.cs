@@ -271,7 +271,14 @@ public static class ReaderView
                         content: () => StackPanel(spacing: 2, horizontalAlignment: Alignment.Stretch, content: () =>
                         {
                             Label(() => hit.Value?.Where ?? "", fontSize: 11, maxLines: 1, foreground: Bind(() => page.Value.Chrome));
-                            Label(() => hit.Value is { } h ? $"{h.Before}{h.Match}{h.After}" : "", fontSize: 12, maxLines: 2, wrapping: TextWrapping.Wrap);
+                            // The words found in bold, among those around them.
+                            Label(text =>
+                            {
+                                if (hit.Value is not { } h) return;
+                                text.Append(h.Before);
+                                text.Append(h.Match, fontWeight: 700);
+                                text.Append(h.After);
+                            }, fontSize: 12, maxLines: 2, wrapping: TextWrapping.Wrap);
                         }));
                 });
             });

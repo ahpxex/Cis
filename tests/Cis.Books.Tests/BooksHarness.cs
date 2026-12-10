@@ -16,17 +16,21 @@ internal sealed class BooksHarness : IDisposable
 {
     private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
     private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
+    // Every weight, in fewer characters (ASCII and Latin-1): for tests that show text of more than one weight.
+    private static readonly SystemFont s_sansWeights = Font("NotoSans-VF-Subset.ttf", "Noto Sans");
 
     /// <param name="http">The servers the app reaches, in memory: by default none answers, so a test never reaches the network.</param>
     /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility); off for tests
     /// that measure time or allocations, as checking takes both and reading the accessibility tree makes its nodes.</param>
+    /// <param name="weights">Whether the sans-serif face is the variable one, with every weight (the default has one).</param>
     public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light,
-        HttpMessageHandler? http = null, bool checkFrames = true)
+        HttpMessageHandler? http = null, bool checkFrames = true, bool weights = false)
     {
+        var sans = weights ? s_sansWeights : s_sans;
         Platform = new HeadlessPlatform(new HeadlessOptions
         {
-            Fonts = [s_sans, s_cjk],
-            InterfaceFont = s_sans,
+            Fonts = [sans, s_cjk],
+            InterfaceFont = sans,
             FallbackFonts = [s_cjk],
             CheckDamage = checkFrames,
             CheckSceneLifetime = checkFrames,
