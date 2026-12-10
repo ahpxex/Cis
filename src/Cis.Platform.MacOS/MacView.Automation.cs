@@ -71,11 +71,12 @@ internal sealed partial class MacView : IViewInput, IViewCapture
     /// <summary>Tells the handler whether the view has the keyboard, from AppKit's key window or a hold.</summary>
     private void UpdateFocus()
     {
+        // The keyboard is guarded exactly while the window really has it (see UpdateSecureInput), which can change
+        // while the handler's focus doesn't: a hold that AppKit's focus replaces, or the other way round.
+        UpdateSecureInput();
         var focused = !_closed && (_keyWindow || _heldFocus);
         if (focused == _focused) return;
         _focused = focused;
-        // The keyboard is guarded only while the window really has it (see UpdateSecureInput).
-        UpdateSecureInput();
         _handler.OnFocusChanged(focused);
     }
 
