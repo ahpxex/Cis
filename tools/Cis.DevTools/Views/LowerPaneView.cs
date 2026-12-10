@@ -88,7 +88,7 @@ public static class LowerPaneView
             {
                 Label(() => frames.Count switch
                 {
-                    0 => "No frames since the timeline opened: the app makes them as its window changes.",
+                    0 => "No frames yet: the app makes them as its window changes.",
                     1 => "1 frame",
                     var n => $"{n} frames",
                 }, fontSize: Palette.SmallSize, maxLines: 1);
