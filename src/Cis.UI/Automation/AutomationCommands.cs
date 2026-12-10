@@ -15,9 +15,10 @@ namespace Cis.UI.Automation;
 /// <para>
 /// Requests name a <c>"command"</c>; an <c>"id"</c> is echoed in the reply. Most commands act on one window: the one
 /// <c>"window"</c> names (its index in <c>windows</c>, or its title), else the window with the keyboard, else the first.
-/// Things in a window are found by what assistive technology reads them as: <c>"label"</c>, and <c>"role"</c>
-/// (<see cref="AccessibilityRole"/>) when the label alone is ambiguous; or a point, <c>"x"</c> and <c>"y"</c> in logical
-/// units from the window's top left.
+/// Things in a window are found by what assistive technology reads them as: <c>"label"</c> (exactly, or with
+/// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous <c>"role"</c>
+/// (<see cref="AccessibilityRole"/>), <c>"value"</c> and <c>"checked"</c>; or a point, <c>"x"</c> and <c>"y"</c> in
+/// logical units from the window's top left.
 /// </para>
 /// <list type="table">
 /// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard.</description></item>
@@ -35,7 +36,7 @@ namespace Cis.UI.Automation;
 /// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
 /// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
 /// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute); covered or hidden windows too.</description></item>
-/// <item><term>wait</term><description>Waits until a node read as <c>label</c> (and <c>role</c>) is there, reading as <c>value</c> (its text, or a slider's number as the tree writes it) and <c>checked</c> (true or false) if they're given, or with <c>gone</c> true until no such node is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
+/// <item><term>wait</term><description>Waits until a node is there as sought (<c>value</c>: its text, or a slider's number as the tree writes it; <c>checked</c>: true or false), or with <c>gone</c> true until none is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
 /// <item><term>settle</term><description>Waits until the window has shown everything it was told, for up to <c>timeout</c> seconds (5).</description></item>
 /// <item><term>close</term><description>Closes the window, as its close button does, once the reply is sent (closing the last window ends the app).</description></item>
 /// </list>
@@ -341,57 +342,94 @@ internal sealed class AutomationCommands
 
     private async Task WaitAsync(JsonElement request, Reply reply, CancellationToken cancellation)
     {
-        var label = String(request, "label") ?? throw new AutomationException("Say what to wait for: \"label\" (and \"role\").");
-        var role = Role(request);
-        var value = String(request, "value");
-        var isChecked = Bool(request, "checked");
+        var query = NodeQuery.From(request, "wait for");
         var gone = Bool(request, "gone") ?? false;
         var timeout = Seconds(request, "timeout", 10);
-        var sought = Sought(label, role, value, isChecked);
         var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
         var clock = Stopwatch.StartNew();
         while (true)
         {
             await SettleAsync(window, timeout - clock.Elapsed, reply, cancellation).ConfigureAwait(false);
             var found = await Ui(() => window.IsOpen
-                    ? new WindowDriver(Current(window)).FindAll(label, role).Where(n => HasState(n, value, isChecked)).Select(WindowDriver.DescribeNode).ToList()
+                    ? new WindowDriver(Current(window)).FindAll().Where(query.Accepts).Select(WindowDriver.DescribeNode).ToList()
                     : [],
                 cancellation).ConfigureAwait(false);
             if (gone ? found.Count == 0 : found.Count > 0)
             {
-                reply.Text = gone ? $"Nothing is {sought}." : string.Join("\n", found);
+                reply.Text = gone ? $"Nothing is {query.Sought}." : string.Join("\n", found);
                 return;
             }
             if (clock.Elapsed >= timeout)
             {
                 var tree = await Ui(() => window.IsOpen ? new WindowDriver(Current(window)).DescribeTree() : "(the window closed)", cancellation).ConfigureAwait(false);
                 throw new AutomationException(string.Create(CultureInfo.InvariantCulture,
-                    $"After {timeout.TotalSeconds:0.#} s, {(gone ? "something is still" : "nothing is")} {sought}. The window has:\n{tree}"));
+                    $"After {timeout.TotalSeconds:0.#} s, {(gone ? "something is still" : "nothing is")} {query.Sought}. The window has:\n{tree}"));
             }
             await Task.Delay(50, cancellation).ConfigureAwait(false);
         }
     }
 
     /// <summary>
-    /// Whether <paramref name="node"/> reads as <paramref name="value"/> (its text, or for a slider or progress bar its
-    /// number, written as the tree writes it) and is checked or not as <paramref name="isChecked"/> says; null asks nothing.
+    /// What a request seeks in the accessibility tree: a node read as <c>label</c> (exactly, or as <c>match</c> says:
+    /// "prefix" or "contains"), with <c>role</c>, reading as <c>value</c> (its text, or a slider's number as the tree
+    /// writes it), and checked or not as <c>checked</c> says; each but the label only if given.
     /// </summary>
-    private static bool HasState(IAccessibilityNode node, string? value, bool? isChecked)
+    private sealed class NodeQuery
     {
-        if (isChecked is { } c && ((node.States & AccessibilityStates.Checked) != 0) != c) return false;
-        if (value is null) return true;
-        if (node.Value == value) return true;
-        return node.Range is { } range && range.Value.ToString("0.###", CultureInfo.InvariantCulture) == value;
-    }
+        private readonly string _label;
+        private readonly string _match;
+        private readonly AccessibilityRole? _role;
+        private readonly string? _value;
+        private readonly bool? _checked;
 
-    private static string Sought(string label, AccessibilityRole? role, string? value, bool? isChecked)
-    {
-        var text = new StringBuilder();
-        text.Append("read as \"").Append(label).Append('"');
-        if (role is { } r) text.Append(" with role ").Append(r);
-        if (value is not null) text.Append(" valued \"").Append(value).Append('"');
-        if (isChecked is { } c) text.Append(c ? ", checked" : ", not checked");
-        return text.ToString();
+        private NodeQuery(string label, string match, AccessibilityRole? role, string? value, bool? isChecked)
+        {
+            _label = label;
+            _match = match;
+            _role = role;
+            _value = value;
+            _checked = isChecked;
+        }
+
+        public static NodeQuery From(JsonElement request, string verb)
+        {
+            var label = String(request, "label") ?? throw new AutomationException($"Say what to {verb}: \"label\" (and \"role\").");
+            var match = String(request, "match") ?? "exact";
+            if (match is not ("exact" or "prefix" or "contains"))
+                throw new AutomationException($"A label matches \"exact\", \"prefix\" or \"contains\", not \"{match}\".");
+            return new NodeQuery(label, match, Role(request), String(request, "value"), Bool(request, "checked"));
+        }
+
+        public bool Accepts(IAccessibilityNode node)
+        {
+            if (_role is { } role && node.Role != role) return false;
+            var label = node.Label ?? "";
+            var matches = _match switch
+            {
+                "prefix" => label.StartsWith(_label, StringComparison.Ordinal),
+                "contains" => label.Contains(_label, StringComparison.Ordinal),
+                _ => label == _label,
+            };
+            if (!matches) return false;
+            if (_checked is { } c && ((node.States & AccessibilityStates.Checked) != 0) != c) return false;
+            if (_value is null || node.Value == _value) return true;
+            return node.Range is { } range && range.Value.ToString("0.###", CultureInfo.InvariantCulture) == _value;
+        }
+
+        /// <summary>What is sought, in words: "read as "Save" with role Button".</summary>
+        public string Sought
+        {
+            get
+            {
+                var text = new StringBuilder("read as ");
+                text.Append(_match switch { "prefix" => "starting with ", "contains" => "containing ", _ => "" });
+                text.Append('"').Append(_label).Append('"');
+                if (_role is { } r) text.Append(" with role ").Append(r);
+                if (_value is not null) text.Append(" valued \"").Append(_value).Append('"');
+                if (_checked is { } c) text.Append(c ? ", checked" : ", not checked");
+                return text.ToString();
+            }
+        }
     }
 
     /// <summary>
@@ -506,12 +544,10 @@ internal sealed class AutomationCommands
 
     private static IAccessibilityNode FindNode(Window window, JsonElement request)
     {
-        var label = String(request, "label") ?? throw new AutomationException("Say what to find: \"label\" (and \"role\").");
-        var role = Role(request);
-        var driver = new WindowDriver(window);
+        var query = NodeQuery.From(request, "find");
         try
         {
-            return driver.Find(label, role);
+            return new WindowDriver(window).Find(query.Accepts, query.Sought);
         }
         catch (InvalidOperationException ex)
         {

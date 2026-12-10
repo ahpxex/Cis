@@ -22,6 +22,7 @@ using Cis.UI.Automation;
 //   drag from.label=Volume to.x=300 to.y=80 perform label=Volume action=Increment
 //   wait label=Saved timeout=5              wait label=Loading gone=true
 //   wait label=Name value="Ada Lovelace"    wait label=Volume value=40   wait label=Notify checked=true
+//   click label=Autumn: match=prefix       click label=Title role=TextField value="Buy milk"
 //   screenshot path=/tmp/window.png         resize width=800 height=600  close
 //
 // A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside

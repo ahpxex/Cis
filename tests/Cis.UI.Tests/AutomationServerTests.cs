@@ -70,6 +70,15 @@ public sealed class AutomationServerTests : IDisposable
         Assert.Equal(1, _added);
         Assert.StartsWith("Text \"1 added\" (", Text(Send(client, """{"command": "find", "label": "1 added"}""")), StringComparison.Ordinal);
 
+        // A label can be matched by its start or a part of it; a role or value narrows what is sought.
+        Assert.StartsWith("Text \"1 added\"", Text(Send(client, """{"command": "find", "label": "1 a", "match": "prefix"}""")), StringComparison.Ordinal);
+        Assert.StartsWith("Text \"1 added\"", Text(Send(client, """{"command": "find", "label": "added", "match": "contains"}""")), StringComparison.Ordinal);
+        Assert.StartsWith("Slider \"Volume\"", Text(Send(client, """{"command": "find", "label": "Vol", "match": "prefix", "value": "3"}""")), StringComparison.Ordinal);
+        Assert.StartsWith("Nothing in the window is read as starting with \"Vol\" valued \"9\". It has:\n",
+            Send(client, """{"command": "find", "label": "Vol", "match": "prefix", "value": "9"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal("A label matches \"exact\", \"prefix\" or \"contains\", not \"regex\".",
+            Send(client, """{"command": "find", "label": "V", "match": "regex"}""").GetProperty("error").GetString());
+
         var missing = Send(client, """{"command": "click", "label": "Remove"}""");
         Assert.False(missing.GetProperty("ok").GetBoolean());
         Assert.StartsWith("Nothing in the window is read as \"Remove\". It has:\n", missing.GetProperty("error").GetString(), StringComparison.Ordinal);
