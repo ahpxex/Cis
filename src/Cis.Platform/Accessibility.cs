@@ -15,7 +15,10 @@ public enum AccessibilityRole : byte
     /// <summary>An editable line of text (<see cref="IAccessibilityNode.Text"/>). A leaf.</summary>
     TextField,
 
-    /// <summary>Editable text of many lines (<see cref="IAccessibilityNode.Text"/>). A leaf.</summary>
+    /// <summary>
+    /// Editable text of many lines (<see cref="IAccessibilityNode.Text"/>). A leaf, but for the <see cref="Link"/>s in
+    /// its text, which are its children.
+    /// </summary>
     TextArea,
 
     /// <summary>A picture, read by its label. A leaf.</summary>
@@ -64,6 +67,12 @@ public enum AccessibilityRole : byte
     /// one takes its place.
     /// </summary>
     BusyIndicator,
+
+    /// <summary>
+    /// Words in a text that take the reader somewhere else when pressed (<see cref="AccessibilityActions.Press"/>), as a
+    /// link in a book's chapter does: a child of the <see cref="TextArea"/> they are in. A leaf: its label is its words.
+    /// </summary>
+    Link,
 }
 
 /// <summary>

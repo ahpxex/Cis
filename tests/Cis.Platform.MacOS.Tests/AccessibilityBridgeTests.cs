@@ -326,6 +326,47 @@ public class AccessibilityBridgeTests
         Assert.Null(AccessibilityBridge.ValueOf(box));
     }
 
+    /// <summary>
+    /// A link in a text area is a real element of AppKit's link role, a child of the text area's, read by its words and
+    /// pressed or scrolled to by method and by name.
+    /// </summary>
+    [Fact]
+    public void A_link_in_text_is_a_child_of_its_text_area_pressed_as_a_button_is()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var area = new Node(AccessibilityRole.TextArea) { Label = "Chapter", Text = new Text("Read on to what the lamps were made of.") };
+        var link = area.Add(new Node(AccessibilityRole.Link)
+        {
+            Label = "what the lamps were made of",
+            Actions = AccessibilityActions.Press | AccessibilityActions.ScrollIntoView,
+            Bounds = new Rect(110, 0, 270, 20),
+        });
+        tree.Top.Add(area);
+        try
+        {
+            var areaElement = Assert.Single(Items(bridge.ChildrenOf(null)));
+            var linkElement = Assert.Single(Items(Msg.Send(areaElement, Sel.Get("accessibilityChildren"))));
+            Assert.Equal("AXLink", Read(Msg.Send(linkElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("what the lamps were made of", Read(Msg.Send(linkElement, Sel.Get("accessibilityLabel"))));
+            Assert.Equal(areaElement, Msg.Send(linkElement, Sel.Get("accessibilityParent")));
+            // Not text: no characters of its own.
+            Assert.False(Allowed(linkElement, "accessibilityNumberOfCharacters"));
+            Assert.True(Allowed(linkElement, "accessibilityPerformPress"));
+            Assert.True(Msg.SendBool(linkElement, Sel.Get("accessibilityPerformPress")));
+            Assert.Equal(["AXPress", "AXScrollToVisible"], Items(Msg.Send(linkElement, Sel.Get("accessibilityActionNames"))).Select(Read));
+            Msg.SendVoid(linkElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXScrollToVisible"));
+            Assert.Equal([AccessibilityActions.Press, AccessibilityActions.ScrollIntoView], link.Performed);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
     /// <summary>A real element of a check box answers AppKit with its role, label and an <c>NSNumber</c> value.</summary>
     [Fact]
     public void A_check_box_element_answers_its_role_and_a_number_for_its_value()

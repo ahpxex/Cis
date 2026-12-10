@@ -227,6 +227,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.Slider => "NSAccessibilitySliderRole",
         AccessibilityRole.ProgressIndicator => "NSAccessibilityProgressIndicatorRole",
         AccessibilityRole.BusyIndicator => "NSAccessibilityBusyIndicatorRole",
+        AccessibilityRole.Link => "NSAccessibilityLinkRole",
         _ => "NSAccessibilityGroupRole",
     };
 
