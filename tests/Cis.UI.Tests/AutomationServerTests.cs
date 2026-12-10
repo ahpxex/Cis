@@ -169,6 +169,104 @@ public sealed class AutomationServerTests : IDisposable
     }
 
     [Fact]
+    public void A_subscribed_connection_gets_the_events_it_asked_for_between_its_replies_and_others_get_none()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var watching = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        using var other = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        Assert.Null(_app.Watcher);
+
+        Assert.True(Pump(watching.SendAsync("""{"command": "subscribe", "events": "frames,tree,focus,windows"}""", Cancel)).Ok);
+        Assert.NotNull(_app.Watcher);
+        var windowId = JsonDocument.Parse(Pump(watching.SendAsync("""{"command": "windows"}""", Cancel)).Json)
+            .RootElement.GetProperty("windows")[0].GetProperty("id").GetInt64();
+
+        // Elements joining the window: a tree event, with the frame that shows them.
+        ((StackPanel)_window.Content!).Add(new Label("New"));
+        _platform.RenderFrames();
+        var tree = NextEvent(watching, "tree");
+        Assert.Equal(windowId, tree.GetProperty("windowId").GetInt64());
+
+        // The keyboard moving: a focus event naming the element.
+        _name.Focus();
+        _platform.RenderFrames();
+        var focus = NextEvent(watching, "focus");
+        Assert.Equal("Name", focus.GetProperty("name").GetString());
+        Assert.Equal("TextBox", focus.GetProperty("type").GetString());
+
+        // Frames come in batches, each frame with how long its parts took.
+        var frames = NextEvent(watching, "frames").GetProperty("frames");
+        var frame = frames[frames.GetArrayLength() - 1];
+        Assert.Equal(windowId, frame.GetProperty("windowId").GetInt64());
+        Assert.True(frame.GetProperty("total").GetDouble() >= frame.GetProperty("layout").GetDouble());
+        Assert.Equal(4, frame.GetProperty("damage").GetArrayLength());
+
+        // A window opening.
+        var second = new Window { Title = "Second", Content = new Label("Two") };
+        second.Open(_app);
+        Assert.Equal("windows", NextEvent(watching, "windows").GetProperty("event").GetString());
+        second.Close();
+
+        // Replies still come in order between events, and a connection that didn't subscribe gets none.
+        Assert.StartsWith("0: \"Main\"", Pump(watching.SendAsync("""{"command": "windows"}""", Cancel)).Text, StringComparison.Ordinal);
+        Assert.StartsWith("0: \"Main\"", Pump(other.SendAsync("""{"command": "windows"}""", Cancel)).Text, StringComparison.Ordinal);
+        using (var quiet = CancellationTokenSource.CreateLinkedTokenSource(Cancel))
+        {
+            quiet.CancelAfter(TimeSpan.FromMilliseconds(300));
+            var none = other.ReadEventAsync(quiet.Token);
+            Assert.ThrowsAny<OperationCanceledException>(() => Pump(none));
+        }
+
+        Assert.Equal("There is no event \"clicks\": frames, tree, focus, windows, or all.",
+            Pump(watching.SendAsync("""{"command": "subscribe", "events": ["clicks"]}""", Cancel)).Error);
+
+        // Unsubscribed, or gone, the app isn't watched any more.
+        Assert.True(Pump(watching.SendAsync("""{"command": "unsubscribe"}""", Cancel)).Ok);
+        Assert.Null(_app.Watcher);
+        Assert.True(Pump(watching.SendAsync("""{"command": "subscribe", "events": "all"}""", Cancel)).Ok);
+        Assert.NotNull(_app.Watcher);
+        watching.Dispose();
+        _platform.RunUntil(() => _app.Watcher is null, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task A_connection_that_doesnt_keep_up_loses_its_oldest_events_and_is_told_how_many()
+    {
+        var connection = new AutomationConnection();
+        for (var i = 0; i < 300; i++) connection.Post(AutomationEvents.Line("tree", json => json.WriteNumber("n", i)));
+        var first = Encoding.UTF8.GetString(await connection.NextAsync(Cancel));
+        Assert.Equal("{\"event\":\"dropped\",\"count\":44}\n", first);
+        var next = Encoding.UTF8.GetString(await connection.NextAsync(Cancel));
+        Assert.Equal("{\"event\":\"tree\",\"n\":44}\n", next);
+    }
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    /// Waits for <paramref name="task"/>, running the app's UI thread meanwhile (where the server's commands run). The
+    /// task finishes on another thread, so finishing posts an empty callback: that is what wakes the waiting loop.
+    /// </summary>
+    private T Pump<T>(Task<T> task)
+    {
+        var dispatcher = _platform.Dispatcher;
+        _ = task.ContinueWith(_ => dispatcher.Post(static () => { }), CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _platform.RunUntil(() => task.IsCompleted, TimeSpan.FromSeconds(20));
+        return task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>The next event named <paramref name="name"/> on <paramref name="client"/>, skipping others.</summary>
+    private JsonElement NextEvent(AutomationClient client, string name)
+    {
+        while (true)
+        {
+            var received = Pump(client.ReadEventAsync(Cancel))
+                ?? throw new InvalidOperationException("The connection closed.");
+            if (received.Name == name) return JsonDocument.Parse(received.Json).RootElement.Clone();
+        }
+    }
+
+    [Fact]
     public void Typing_takes_the_keyboard_and_goes_to_the_focused_box_and_a_password_is_read_as_bullets()
     {
         using var server = AutomationServer.Start(_app, SocketPath);

@@ -501,8 +501,15 @@ public partial class Window : IViewHandler
 
     // ---- Frames ----------------------------------------------------------------------------------------------
 
+    /// <summary>Changes whenever an element joins or leaves the window, for tools that show the tree (see <see cref="IAppWatcher"/>).</summary>
+    internal int StructureVersion;
+
     Rect? IViewHandler.OnFrame(Scene target, in FrameTiming timing)
     {
+        // Timed only while a tool listens: otherwise nothing here costs a thing.
+        var watcher = Application?.Watcher;
+        var start = watcher is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
+        var layoutStart = 0L;
         // Renderers are done with every scene but the last one produced (see IViewHandler.OnFrame): what elements
         // released while producing it is free now.
         _recycler.NextFrame();
@@ -525,6 +532,7 @@ public partial class Window : IViewHandler
                     static state => state.Item1._rendering.Raise(state.timing, static (handler, timing) => handler(timing)));
             }
             _phase = FramePhase.Layout;
+            if (watcher is not null) layoutStart = System.Diagnostics.Stopwatch.GetTimestamp();
             UpdateLayout();
             ShowAskedFor();
             // What needs the new layout may scroll (to show a caret), which lays out again; it sees that layout too.
@@ -552,7 +560,11 @@ public partial class Window : IViewHandler
             }
             FlushAccessibilityLayout();
             _phase = FramePhase.Composition;
-            return Compose(target);
+            if (watcher is null) return Compose(target);
+            var composeStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            var damage = Compose(target);
+            watcher.OnFrame(this, new FrameReport(_frame, timing.TargetTime, start, layoutStart, composeStart, System.Diagnostics.Stopwatch.GetTimestamp(), damage, StructureVersion));
+            return damage;
         }
         finally
         {
@@ -766,6 +778,7 @@ public partial class Window : IViewHandler
     /// <summary><paramref name="element"/> and its subtree are leaving the tree.</summary>
     internal void OnDetaching(Element element)
     {
+        StructureVersion++;
         ReleaseInput(element);
         RetireAccessibility(element);
         ForgetComposition(element);

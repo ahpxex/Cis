@@ -198,6 +198,7 @@ public abstract partial class Element : Owner
     internal void Attach(Window window)
     {
         Window = window;
+        window.StructureVersion++;
         // Laid out and drawn afresh in the new place, whose theme may differ.
         _dirty |= Dirty.Measure | Dirty.Arrange | Dirty.Render;
         for (var i = 0; i < _childCount; i++) _children[i].Attach(window);

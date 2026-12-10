@@ -28,6 +28,12 @@ using Cis.UI.Automation;
 //   element x=40 y=120 (what is drawn there)  click element=12
 //   frames (why the window keeps asking for frames, when settle doesn't)
 //
+// events prints the events the app sends, one JSON object a line, after subscribing to them (frames, tree, focus,
+// windows, or all; default all but frames): until the event named by until= comes, or count= of them, or for timeout=
+// seconds, or until interrupted. It exits 1 if until= doesn't come in time.
+//
+//   events                                  events kinds=frames timeout=2    events kinds=tree until=tree timeout=30
+//
 // A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside
 // '…' is the environment variable NAME, so a script can write its screenshots where it's told. It stops at the first
 // command that fails. The reply's text is printed (the JSON reply when it has none); a failure goes to stderr and the
@@ -85,6 +91,8 @@ catch (Exception ex) when (ex is FormatException or IOException)
     return 2;
 }
 
+if (script is null && rest[0] == "events") return await Events(socket, wait, rest);
+
 using var client = await AutomationClient.ConnectAsync(socket, wait);
 if (client is null)
 {
@@ -117,3 +125,70 @@ foreach (var (line, words, request) in commands)
     }
 }
 return 0;
+
+// Subscribes to events and prints them as they come (see the top of this file).
+static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
+{
+    var kinds = "tree,focus,windows";
+    string? until = null;
+    int? count = null;
+    TimeSpan? timeout = null;
+    foreach (var word in words.Skip(1))
+    {
+        var equals = word.IndexOf('=', StringComparison.Ordinal);
+        var (name, value) = equals > 0 ? (word[..equals], word[(equals + 1)..]) : (word, "");
+        switch (name)
+        {
+            case "kinds":
+                kinds = value;
+                break;
+            case "until":
+                until = value;
+                break;
+            case "count" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0:
+                count = n;
+                break;
+            case "timeout" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds > 0:
+                timeout = TimeSpan.FromSeconds(seconds);
+                break;
+            default:
+                Console.Error.WriteLine($"cis-automate: events takes kinds=, until=, count= and timeout=, not '{word}'.");
+                return 2;
+        }
+    }
+    using var client = await AutomationClient.ConnectAsync(socket, wait);
+    if (client is null)
+    {
+        Console.Error.WriteLine($"cis-automate: nothing serves automation at {socket} (waited {wait.TotalSeconds:0} s).");
+        return 2;
+    }
+    var subscribed = await client.SendAsync(AutomationScript.Request(["subscribe", $"events={kinds}"]));
+    if (!subscribed.Ok)
+    {
+        Console.Error.WriteLine(subscribed.Error);
+        return 1;
+    }
+    using var stop = timeout is { } limit ? new CancellationTokenSource(limit) : new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;
+        stop.Cancel();
+    };
+    var seen = 0;
+    try
+    {
+        while (await client.ReadEventAsync(stop.Token) is { } received)
+        {
+            Console.WriteLine(received.Json);
+            if (received.Name == until || ++seen == count) return 0;
+        }
+        Console.Error.WriteLine("cis-automate: the app closed the connection.");
+        return 1;
+    }
+    catch (OperationCanceledException)
+    {
+        if (until is null) return 0;
+        Console.Error.WriteLine($"cis-automate: no \"{until}\" event came in {timeout?.TotalSeconds:0.#} s.");
+        return 1;
+    }
+}

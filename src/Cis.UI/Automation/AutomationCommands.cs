@@ -27,6 +27,8 @@ namespace Cis.UI.Automation;
 /// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard; with ids in <c>"windows"</c>.</description></item>
 /// <item><term>elements</term><description>The window's element tree as JSON (<c>"elements"</c>): each element's id, type, name, bounds, flags and children; from <c>element</c> down (else the window's content), <c>depth</c> levels deep (else all).</description></item>
 /// <item><term>element</term><description>One element (<c>element</c>, or the innermost drawn at <c>x</c>, <c>y</c>, whether or not it takes the pointer) in detail: its own properties, layout, look, state, accessibility and bindings, as text and as JSON (<c>"element"</c>). A password field's text is never read out.</description></item>
+/// <item><term>subscribe</term><description>Sends <c>events</c> (frames, tree, focus, windows, or all; a list or a string separated by commas) on this connection from now on, as lines with <c>"event"</c> between the replies (see <see cref="AutomationEventKinds"/>); again to change them.</description></item>
+/// <item><term>unsubscribe</term><description>Sends no more events on this connection.</description></item>
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
 /// <item><term>layout</term><description>The window's element tree and the layout problems found (<see cref="Window.DescribeLayout"/>).</description></item>
 /// <item><term>audit</term><description>Fails, listing them, if the window's layout has problems (<see cref="Window.AuditLayout"/>): a script's check.</description></item>
@@ -52,21 +54,40 @@ namespace Cis.UI.Automation;
 /// reads from the window laid out for everything it was told before.
 /// </para>
 /// </remarks>
-internal sealed class AutomationCommands
+internal sealed class AutomationCommands : IDisposable
 {
     private static readonly TimeSpan s_uiPatience = TimeSpan.FromSeconds(30);
 
     private readonly Application _app;
     // The ids given to elements and windows reported, used on the UI thread.
     private readonly AutomationIds _ids = new();
+    private readonly AutomationEvents _events;
 
-    public AutomationCommands(Application app) => _app = app;
+    public AutomationCommands(Application app)
+    {
+        _app = app;
+        _events = new AutomationEvents(app, _ids);
+    }
+
+    public void Dispose() => _events.Dispose();
+
+    /// <summary>A connection ended: what it subscribed to ends with it.</summary>
+    public void Disconnected(AutomationConnection connection)
+    {
+        var dispatcher = _app.Dispatcher;
+        if (dispatcher.HasShutDown)
+        {
+            connection.Complete();
+            return;
+        }
+        dispatcher.Post(() => _events.Remove(connection));
+    }
 
     /// <summary>
     /// Runs the request on one line and returns the reply, a JSON object on one line, line break included; and what
     /// to do once the reply is sent, if anything (closing a window, which may end the app).
     /// </summary>
-    public async Task<(byte[] Reply, Action? AfterReply)> RunAsync(string line, CancellationToken cancellation)
+    public async Task<(byte[] Reply, Action? AfterReply)> RunAsync(string line, AutomationConnection connection, CancellationToken cancellation)
     {
         var reply = new Reply();
         try
@@ -76,7 +97,7 @@ internal sealed class AutomationCommands
             if (root.ValueKind != JsonValueKind.Object) throw new AutomationException("A request is a JSON object.");
             if (root.TryGetProperty("id", out var id)) reply.Id = id.Clone();
             var command = String(root, "command") ?? throw new AutomationException("The request names no \"command\".");
-            await RunAsync(command, root, reply, cancellation).ConfigureAwait(false);
+            await RunAsync(command, root, connection, reply, cancellation).ConfigureAwait(false);
         }
         catch (JsonException ex)
         {
@@ -98,10 +119,31 @@ internal sealed class AutomationCommands
         return (reply.ToJsonLine(), reply.AfterReply);
     }
 
-    private async Task RunAsync(string command, JsonElement request, Reply reply, CancellationToken cancellation)
+    private async Task RunAsync(string command, JsonElement request, AutomationConnection connection, Reply reply, CancellationToken cancellation)
     {
         switch (command)
         {
+            case "subscribe":
+                {
+                    var kinds = request.TryGetProperty("events", out var events)
+                        ? AutomationEvents.Parse(events)
+                        : throw new AutomationException("Say which events: \"events\", as [\"frames\", \"tree\"] or \"frames,tree\" (frames, tree, focus, windows, all).");
+                    await Ui(() =>
+                    {
+                        _events.Subscribe(connection, kinds);
+                        return 0;
+                    }, cancellation).ConfigureAwait(false);
+                    reply.Text = kinds == AutomationEventKinds.None ? "Subscribed to no events." : $"Subscribed to {kinds.ToString().ToLowerInvariant()}: they come as lines with \"event\".";
+                    return;
+                }
+            case "unsubscribe":
+                await Ui(() =>
+                {
+                    _events.Subscribe(connection, AutomationEventKinds.None);
+                    return 0;
+                }, cancellation).ConfigureAwait(false);
+                reply.Text = "Unsubscribed: no more events.";
+                return;
             case "windows":
                 reply.Text = await Ui(() =>
                 {
@@ -248,7 +290,7 @@ internal sealed class AutomationCommands
                 }
             default:
                 throw new AutomationException(
-                    $"There is no command \"{command}\". The commands: windows, elements, element, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
+                    $"There is no command \"{command}\". The commands: windows, elements, element, subscribe, unsubscribe, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
         }
     }
 

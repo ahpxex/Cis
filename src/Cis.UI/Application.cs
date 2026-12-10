@@ -74,9 +74,20 @@ public class Application : IApplication
     /// </summary>
     public IReadOnlyList<Window> Windows => _windows;
 
-    internal void OnWindowOpened(Window window) => _windows.Add(window);
+    /// <summary>What a development tool listening to the app is told (see <see cref="IAppWatcher"/>); null while none listens.</summary>
+    internal IAppWatcher? Watcher { get; set; }
 
-    internal void OnWindowClosed(Window window) => _windows.Remove(window);
+    internal void OnWindowOpened(Window window)
+    {
+        _windows.Add(window);
+        Watcher?.OnWindowsChanged();
+    }
+
+    internal void OnWindowClosed(Window window)
+    {
+        _windows.Remove(window);
+        Watcher?.OnWindowsChanged();
+    }
 
     /// <summary>Takes the platform and opens the main window: override <see cref="OnStarted"/> rather than this.</summary>
     public void OnLaunched(IPlatform platform)

@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.Channels;
 
 namespace Cis.UI.Automation;
 
@@ -142,15 +143,29 @@ public sealed class AutomationServer : IDisposable
 
     private async Task ServeAsync(Socket client)
     {
+        var connection = new AutomationConnection();
+        // Replies and events go out on the same stream, one whole line at a time.
+        using var writing = new SemaphoreSlim(1, 1);
+        using var ended = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        Task? events = null;
         try
         {
             using var stream = new NetworkStream(client, ownsSocket: true);
             using var reader = new StreamReader(stream, new UTF8Encoding(false));
+            events = Task.Run(() => SendEventsAsync(connection, stream, writing, ended.Token));
             while (await reader.ReadLineAsync(_stop.Token).ConfigureAwait(false) is { } line)
             {
                 if (line.Length == 0) continue;
-                var (reply, afterReply) = await _commands.RunAsync(line, _stop.Token).ConfigureAwait(false);
-                await stream.WriteAsync(reply, _stop.Token).ConfigureAwait(false);
+                var (reply, afterReply) = await _commands.RunAsync(line, connection, _stop.Token).ConfigureAwait(false);
+                await writing.WaitAsync(_stop.Token).ConfigureAwait(false);
+                try
+                {
+                    await stream.WriteAsync(reply, _stop.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    writing.Release();
+                }
                 afterReply?.Invoke();
             }
         }
@@ -160,8 +175,36 @@ public sealed class AutomationServer : IDisposable
         }
         finally
         {
+            _commands.Disconnected(connection);
+            await ended.CancelAsync().ConfigureAwait(false);
+            if (events is not null) await events.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             lock (_clients) _clients.Remove(client);
             client.Dispose();
+        }
+    }
+
+    /// <summary>Writes the events queued for <paramref name="connection"/> as they come, until it ends.</summary>
+    private static async Task SendEventsAsync(AutomationConnection connection, NetworkStream stream, SemaphoreSlim writing, CancellationToken ended)
+    {
+        try
+        {
+            while (true)
+            {
+                var line = await connection.NextAsync(ended).ConfigureAwait(false);
+                await writing.WaitAsync(ended).ConfigureAwait(false);
+                try
+                {
+                    await stream.WriteAsync(line, ended).ConfigureAwait(false);
+                }
+                finally
+                {
+                    writing.Release();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException or ChannelClosedException)
+        {
+            // The connection ended.
         }
     }
 
@@ -177,6 +220,7 @@ public sealed class AutomationServer : IDisposable
         }
         _stop.Cancel();
         _listener.Dispose();
+        _commands.Dispose();
         try
         {
             _accepting.Wait(TimeSpan.FromSeconds(5));

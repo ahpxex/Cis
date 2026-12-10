@@ -523,6 +523,7 @@ public partial class Window
         }
         SyncTextInput();
         NotifyAccessibilityFocus();
+        Application?.Watcher?.OnFocusChanged(this);
     }
 
     /// <summary>
