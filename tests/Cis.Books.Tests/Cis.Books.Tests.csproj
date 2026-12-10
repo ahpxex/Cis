@@ -29,4 +29,10 @@
     <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The app's walk script and its book, which the tests run as an agent runs them against a real window. -->
+    <None Include="../../samples/Cis.Books/walk.cis-automate" Link="walk.cis-automate" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/Cis.Books/walk.epub" Link="walk.epub" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

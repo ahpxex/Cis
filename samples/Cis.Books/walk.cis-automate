@@ -1,0 +1,83 @@
+# A walk through the books app with its walk book (walk.epub, written by `tools/Cis.Generators walk-book`): reading,
+# turning pages into the next chapter, the contents, a bookmark, the reading settings, searching the book, the
+# library, and a book source while offline; the layout checked and screenshots in ${OUT}. Run it on a scratch library,
+# offline, so it touches neither your books nor the book sources:
+#
+#   dir=$(mktemp -d); mkdir $dir/library
+#   CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Books/release/Cis.Books.dll --library $dir/library --offline samples/Cis.Books/walk.epub &
+#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Books/walk.cis-automate
+#
+# Cis.Books.Tests runs it on the headless platform, so it stays true to the app.
+
+# One book given opens to read.
+wait "label=The Lamplighter's Almanac" role=TextArea timeout=20
+wait label=Winter role=Text
+wait "label=Page 1 of " match=prefix role=Text
+audit
+screenshot path=${OUT}/books-reader.png
+
+# Pages turn with the keys, and before a chapter's first page back into the one before.
+press key=Right
+wait "label=Page 2 of " match=prefix role=Text
+click label=Contents role=Button
+click label=Spring role=Button        # choosing closes the contents
+wait label=Spring role=Text
+press key=Left
+wait label=Winter role=Text
+wait "label=Last page in this chapter" match=contains role=Text
+press key=Right
+wait label=Spring role=Text
+
+# The contents go to a chapter; a bookmark is listed under them.
+click label=Contents role=Button
+click label=Summer role=Button
+wait label=Summer role=Text
+click "label=Add Bookmark"
+wait "label=Remove Bookmark" role=Button
+click label=Contents role=Button
+wait "label=Bookmarks" role=Text
+wait "label=Summer: Summer — " match=prefix role=Button
+screenshot path=${OUT}/books-contents.png
+click label=Contents role=Button
+wait "label=Bookmarks" role=Text gone=true
+
+# Reading settings: the night paper, and a larger size.
+click "label=Reading Settings"
+wait "label=Reading Settings" role=Dialog
+click label=Night role=Button
+perform "label=Text size" action=Increment
+wait "label=Text size" value=20
+screenshot path=${OUT}/books-night.png
+press key=Escape
+wait "label=Reading Settings" role=Dialog gone=true
+
+# Searching the book: the matches come after a pause in typing, and one goes to its page.
+click "label=Search Book"
+type text=fox
+wait "label=2 matches" role=Text
+click "label=Autumn: " match=prefix role=ListItem
+wait label=Autumn role=Text
+screenshot path=${OUT}/books-search.png
+press key=Escape
+wait "label=Search Book" role=Dialog gone=true
+
+# The library has the book, a little read.
+click "label=‹ Library"
+wait "label=All Books" role=Text
+wait "label=1 book" role=Text
+wait "label=The Lamplighter's Almanac" match=prefix role=Button
+audit
+screenshot path=${OUT}/books-library.png
+
+# A book source can't be reached offline, and says so.
+click "label=Project Gutenberg" role=Button
+wait "label=Project Gutenberg couldn't be reached. Check the connection." role=Text
+click "label=Try Again"
+wait "label=Project Gutenberg couldn't be reached. Check the connection." role=Text
+audit
+
+resize width=760 height=560
+click "label=Reading Now" role=Button
+audit
+screenshot path=${OUT}/books-small.png
+close
