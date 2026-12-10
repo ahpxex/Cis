@@ -112,6 +112,46 @@ public sealed class ReaderChromeTests : IDisposable
         Assert.True(ToolbarShows(ui));
     }
 
+    /// <summary>
+    /// The reader runs up under the window's overlaid title bar, and a press there, on the book's title or the paper
+    /// beside it, moves the window whether the toolbar shows or has faded; the toolbar just below takes its presses. The
+    /// library's top moves it as well.
+    /// </summary>
+    [Fact]
+    public void The_top_of_the_reader_moves_the_window()
+    {
+        var builder = new EpubBuilder { Title = "Parts", Identifier = "parts" }
+            .Chapter("One", "<h1>One</h1><p>A paragraph.</p>");
+        using var ui = new BooksHarness(Library, [builder.BuildFile(_folder.FullName, "parts.epub")]);
+        ui.WaitFor(ui.State.Opening);
+        var top = ui.View.Metrics.SafeArea.Top;
+        Assert.True(top > 0);
+        var title = ui.Find("Parts", AccessibilityRole.Text).Bounds;
+        Assert.True(title.Bottom <= top + 1);
+
+        ui.Click(title.Center);
+        ui.Click(new Point(ui.View.Metrics.Size.Width - 40, top / 2));
+        Assert.Equal(2, ui.View.TitleBarPresses);
+
+        // Over the page, the toolbar fades; the title bar is there all the same.
+        ui.MovePointer(ui.Page("Parts").Bounds.Center);
+        ui.Platform.AdvanceTime(ReaderChrome.IdleDelay);
+        ui.Frames();
+        Assert.False(ToolbarShows(ui));
+        ui.Click(title.Center);
+        Assert.Equal(3, ui.View.TitleBarPresses);
+
+        ui.Click("‹ Library", AccessibilityRole.Button);
+        Assert.Equal(3, ui.View.TitleBarPresses);
+        Assert.Null(ui.State.Reading.Peek());
+
+        // Back in the library, the top of the sidebar and of the shelf move it too.
+        ui.Frames();
+        ui.Click(new Point(60, top / 2));
+        ui.Click(new Point(ui.View.Metrics.Size.Width - 40, top / 2));
+        Assert.Equal(5, ui.View.TitleBarPresses);
+    }
+
     /// <summary>Whether anything shows over the paper in the toolbar's rows, the window's top 90 points.</summary>
     private static bool ToolbarShows(BooksHarness ui)
     {
