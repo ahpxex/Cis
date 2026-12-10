@@ -14,14 +14,19 @@ namespace Cis.UI.Automation;
 /// <remarks>
 /// <para>
 /// Requests name a <c>"command"</c>; an <c>"id"</c> is echoed in the reply. Most commands act on one window: the one
-/// <c>"window"</c> names (its index in <c>windows</c>, or its title), else the window with the keyboard, else the first.
+/// <c>"window"</c> names (its index in <c>windows</c>, or its title) or <c>"windowId"</c> does (the id <c>windows</c> gives it),
+/// else the window of the element <c>"element"</c> names, else the window with the keyboard, else the first.
 /// Things in a window are found by what assistive technology reads them as: <c>"label"</c> (exactly, or with
 /// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous <c>"role"</c>
 /// (<see cref="AccessibilityRole"/>), <c>"value"</c>, <c>"checked"</c> and <c>"selected"</c>; or a point, <c>"x"</c> and <c>"y"</c> in
-/// logical units from the window's top left.
+/// logical units from the window's top left; or an element, <c>"element"</c>, by the id <c>elements</c> and <c>element</c>
+/// gave it (ids are the channel's own: an element gets one when first reported and keeps it while it lives, and ids are
+/// never used again).
 /// </para>
 /// <list type="table">
-/// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard.</description></item>
+/// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard; with ids in <c>"windows"</c>.</description></item>
+/// <item><term>elements</term><description>The window's element tree as JSON (<c>"elements"</c>): each element's id, type, name, bounds, flags and children; from <c>element</c> down (else the window's content), <c>depth</c> levels deep (else all).</description></item>
+/// <item><term>element</term><description>One element (<c>element</c>, or the innermost drawn at <c>x</c>, <c>y</c>, whether or not it takes the pointer) in detail: its own properties, layout, look, state, accessibility and bindings, as text and as JSON (<c>"element"</c>). A password field's text is never read out.</description></item>
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
 /// <item><term>layout</term><description>The window's element tree and the layout problems found (<see cref="Window.DescribeLayout"/>).</description></item>
 /// <item><term>audit</term><description>Fails, listing them, if the window's layout has problems (<see cref="Window.AuditLayout"/>): a script's check.</description></item>
@@ -52,6 +57,8 @@ internal sealed class AutomationCommands
     private static readonly TimeSpan s_uiPatience = TimeSpan.FromSeconds(30);
 
     private readonly Application _app;
+    // The ids given to elements and windows reported, used on the UI thread.
+    private readonly AutomationIds _ids = new();
 
     public AutomationCommands(Application app) => _app = app;
 
@@ -96,8 +103,51 @@ internal sealed class AutomationCommands
         switch (command)
         {
             case "windows":
-                reply.Text = await Ui(DescribeWindows, cancellation).ConfigureAwait(false);
+                reply.Text = await Ui(() =>
+                {
+                    reply.Json("windows", WriteWindows);
+                    return DescribeWindows();
+                }, cancellation).ConfigureAwait(false);
                 return;
+            case "elements":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    var depth = Int(request, "depth") ?? -1;
+                    await Ui(() =>
+                    {
+                        var root = Int(request, "element") is not null ? ElementNamed(Current(window), request) : Current(window).Content;
+                        var count = 0;
+                        reply.Json("elements", json =>
+                        {
+                            if (root is null) json.WriteNullValue();
+                            else ElementInspector.WriteTree(json, root, window, _ids, depth, ref count);
+                        });
+                        reply.Number("count", count);
+                        return 0;
+                    }, cancellation).ConfigureAwait(false);
+                    return;
+                }
+            case "element":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    reply.Text = await Ui(() =>
+                    {
+                        var element = Double(request, "x") is { } x && Double(request, "y") is { } y && Int(request, "element") is null
+                            ? ElementInspector.ElementAt(Current(window), new Point((float)x, (float)y))
+                                ?? throw new AutomationException(string.Create(CultureInfo.InvariantCulture, $"Nothing is drawn at ({x:0.##}, {y:0.##})."))
+                            : ElementNamed(Current(window), request);
+                        reply.Json("element", json =>
+                        {
+                            json.WriteStartObject();
+                            ElementInspector.WriteDetails(json, element, window, _ids);
+                            json.WriteEndObject();
+                        });
+                        return ElementInspector.DescribeDetails(element, window, _ids);
+                    }, cancellation).ConfigureAwait(false);
+                    return;
+                }
             case "tree":
                 {
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
@@ -198,7 +248,7 @@ internal sealed class AutomationCommands
                 }
             default:
                 throw new AutomationException(
-                    $"There is no command \"{command}\". The commands: windows, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
+                    $"There is no command \"{command}\". The commands: windows, elements, element, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
         }
     }
 
@@ -535,6 +585,18 @@ internal sealed class AutomationCommands
     {
         var windows = _app.Windows;
         if (windows.Count == 0) throw new AutomationException("No windows are open.");
+        if (Int(request, "windowId") is { } windowId)
+        {
+            return _ids.Find(windowId) is Window { IsOpen: true } byId && windows.Contains(byId)
+                ? byId
+                : throw new AutomationException($"No open window has id {windowId}:\n{DescribeWindows()}");
+        }
+        if (!request.TryGetProperty("window", out _) && Int(request, "element") is { } elementId)
+        {
+            return _ids.Find(elementId) is Element { Window: { IsOpen: true } owner } && windows.Contains(owner)
+                ? owner
+                : throw new AutomationException($"No element in an open window has id {elementId}: it is gone, or no id like it was given. \"elements\" lists them.");
+        }
         if (request.TryGetProperty("window", out var which))
         {
             if (which.ValueKind == JsonValueKind.Number && which.TryGetInt32(out var index))
@@ -556,6 +618,61 @@ internal sealed class AutomationCommands
         return windows.FirstOrDefault(w => w.View is IViewInput { Focus: not InputFocus.None }) ?? windows[0];
     }
 
+    /// <summary>The element <c>"element"</c> names by its id, which must be in <paramref name="window"/>.</summary>
+    private Element ElementNamed(Window window, JsonElement request)
+    {
+        var id = Int(request, "element") ?? throw new AutomationException("Say which element: \"element\", an id \"elements\" gave.");
+        return _ids.Find(id) switch
+        {
+            Element element when ReferenceEquals(element.Window, window) => element,
+            Element { Window: not null } => throw new AutomationException($"Element {id} is in another window."),
+            _ => throw new AutomationException($"No element in the window has id {id}: it is gone, or no id like it was given. \"elements\" lists them."),
+        };
+    }
+
+    /// <summary>
+    /// The point at the middle of what of <paramref name="element"/> is visible, which must take the pointer there
+    /// itself or through what it holds: one scrolled away, hidden or covered is refused, as a node is.
+    /// </summary>
+    private static Point PointOn(Window window, Element element)
+    {
+        var bounds = element.BoundsInWindow;
+        var visible = element.VisibleInWindow(bounds);
+        if (!element.IsVisible || visible.IsEmpty)
+        {
+            throw new AutomationException($"{LayoutDescription.NameOf(element)} is not shown: it is hidden or scrolled out of sight. Bring it into view first.");
+        }
+        var center = visible.Center;
+        var there = window.HitTest(center);
+        for (var at = there; at is not null; at = at.Parent)
+        {
+            if (ReferenceEquals(at, element)) return center;
+        }
+        throw new AutomationException(string.Create(CultureInfo.InvariantCulture,
+            $"{LayoutDescription.NameOf(element)} is not what takes the pointer at its middle, ({center.X:0.#}, {center.Y:0.#}): {(there is null ? "nothing does" : $"{LayoutDescription.NameOf(there)} does")}. It is covered, or doesn't take the pointer."));
+    }
+
+    private void WriteWindows(Utf8JsonWriter json)
+    {
+        json.WriteStartArray();
+        var windows = _app.Windows;
+        for (var i = 0; i < windows.Count; i++)
+        {
+            var window = windows[i];
+            var size = window.Metrics.Size;
+            json.WriteStartObject();
+            json.WriteNumber("id", _ids.IdOf(window));
+            json.WriteNumber("index", i);
+            json.WriteString("title", window.Title);
+            json.WriteNumber("width", Math.Round(size.Width, 2));
+            json.WriteNumber("height", Math.Round(size.Height, 2));
+            json.WriteNumber("scale", window.Scale);
+            json.WriteBoolean("keyboard", window.View is IViewInput { Focus: not InputFocus.None });
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+    }
+
     private static IAccessibilityNode FindNode(Window window, JsonElement request)
     {
         var query = NodeQuery.From(request, "find");
@@ -570,8 +687,13 @@ internal sealed class AutomationCommands
     }
 
     /// <summary>The point a request aims at: the middle of a node it names, or its point.</summary>
-    private static (Point Point, string What) Target(Window window, JsonElement target)
+    private (Point Point, string What) Target(Window window, JsonElement target)
     {
+        if (Int(target, "element") is not null)
+        {
+            var element = ElementNamed(window, target);
+            return (PointOn(window, element), $"{LayoutDescription.NameOf(element)} #{_ids.IdOf(element)}");
+        }
         if (String(target, "label") is not null)
         {
             var node = FindNode(window, target);
@@ -588,7 +710,7 @@ internal sealed class AutomationCommands
         {
             return (new Point((float)x, (float)y), string.Create(CultureInfo.InvariantCulture, $"({x:0.##}, {y:0.##})"));
         }
-        throw new AutomationException("Say where: a \"label\" (and \"role\"), or \"x\" and \"y\".");
+        throw new AutomationException("Say where: a \"label\" (and \"role\"), an \"element\", or \"x\" and \"y\".");
     }
 
     private static AccessibilityRole? Role(JsonElement request)
@@ -698,7 +820,7 @@ internal sealed class AutomationCommands
     private static JsonElement Object(JsonElement e, string name) =>
         e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object
             ? value
-            : throw new AutomationException($"\"{name}\" is an object: a \"label\" (and \"role\"), or \"x\" and \"y\".");
+            : throw new AutomationException($"\"{name}\" is an object: a \"label\" (and \"role\"), an \"element\", or \"x\" and \"y\".");
 
     private static TimeSpan Seconds(JsonElement e, string name, double fallback)
     {
@@ -711,6 +833,7 @@ internal sealed class AutomationCommands
     private sealed class Reply
     {
         private readonly List<(string Name, double Value)> _numbers = new();
+        private readonly List<(string Name, byte[] Json)> _json = new();
         private string? _error;
 
         public JsonElement? Id { get; set; }
@@ -722,6 +845,14 @@ internal sealed class AutomationCommands
         public Action? AfterReply { get; set; }
 
         public void Number(string name, double value) => _numbers.Add((name, value));
+
+        /// <summary>Adds a field whose value <paramref name="write"/> writes now (on the UI thread, where what it reads lives).</summary>
+        public void Json(string name, Action<Utf8JsonWriter> write)
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var json = new Utf8JsonWriter(buffer)) write(json);
+            _json.Add((name, buffer.WrittenSpan.ToArray()));
+        }
 
         public void Fail(string error) => _error = error;
 
@@ -745,6 +876,11 @@ internal sealed class AutomationCommands
                 {
                     if (Text is not null) json.WriteString("text", Text);
                     foreach (var (name, value) in _numbers) json.WriteNumber(name, value);
+                    foreach (var (name, value) in _json)
+                    {
+                        json.WritePropertyName(name);
+                        json.WriteRawValue(value, skipInputValidation: true);
+                    }
                 }
                 if (Settled is { } settled) json.WriteBoolean("settled", settled);
                 if (Animating) json.WriteBoolean("animating", true);

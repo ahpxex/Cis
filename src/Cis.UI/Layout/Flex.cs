@@ -536,6 +536,16 @@ public class Flex : Panel
     private const float Epsilon = 1e-3f;
 
     private record struct Item(float Grow, float Shrink);
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Orientation", Orientation.ToString());
+        details.Add("Wrap", ElementDetails.Bool(Wrap));
+        details.Add("Justify", Justify.ToString());
+        details.Add("AlignItems", AlignItems.ToString());
+        details.Add("Spacing", ElementDetails.Number(Spacing));
+        if (Wrap) details.Add("LineSpacing", ElementDetails.Number(LineSpacing));
+    }
 }
 
 /// <summary>

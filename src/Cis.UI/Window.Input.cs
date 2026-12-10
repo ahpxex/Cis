@@ -41,6 +41,19 @@ public partial class Window
     /// <summary>Whether text typed now goes somewhere: an element that takes text has focus in a window that has the keyboard.</summary>
     internal bool IsTextInputActive => _textInputClient is not null;
 
+    /// <summary>Whether a pointer is over <paramref name="element"/> or something in it, as hover last found it.</summary>
+    internal bool IsUnderPointer(Element element)
+    {
+        foreach (var hit in _hovered.Values)
+        {
+            for (var at = hit; at is not null; at = at.Parent)
+            {
+                if (ReferenceEquals(at, element)) return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>
     /// The element a pointer at <paramref name="point"/> (in window coordinates) would hit: the topmost shown element
     /// that hit-tests there, as last arranged; null for none.

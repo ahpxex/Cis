@@ -942,4 +942,13 @@ public sealed partial class FlowDocumentReader : Element
         _position = position;
         PositionChanged?.Invoke(_position);
     }
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Mode", Mode.ToString());
+        details.Add("Spread", Spread.ToString());
+        details.Add("PageProgression", PageProgression.ToString());
+        details.Add("Position", ElementDetails.Number(Position));
+        details.Add("Page", $"{ElementDetails.Number(_page.Peek() + 1)} of {ElementDetails.Number(_pageCount.Peek())}");
+    }
 }

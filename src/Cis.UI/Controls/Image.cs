@@ -149,4 +149,11 @@ public sealed class Image : Element
 
     private static Rect Centered(Rect area, Size size) =>
         new(area.X + ((area.Width - size.Width) / 2), area.Y + ((area.Height - size.Height) / 2), size.Width, size.Height);
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Source", Source is { } source ? $"{source.Width}×{source.Height} pixels" : "none");
+        details.Add("Stretch", Stretch.ToString());
+        details.Add("Density", ElementDetails.Number(Density));
+    }
 }

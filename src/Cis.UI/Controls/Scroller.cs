@@ -542,6 +542,14 @@ public abstract class Scroller : Element
             Hold();
         }
     }
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Offset", ElementDetails.Point(Offset));
+        details.Add("Extent", ElementDetails.Size(Extent));
+        details.Add("Viewport", ElementDetails.Size(ViewportSize));
+        details.Add("Scrolls", HorizontalScroll && VerticalScroll ? "both ways" : HorizontalScroll ? "horizontally" : VerticalScroll ? "vertically" : "no");
+    }
 }
 
 /// <summary>Shows one element, scrolled when it is larger than the scroll view: up and down by default, or across.</summary>

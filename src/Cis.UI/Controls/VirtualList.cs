@@ -328,4 +328,12 @@ public class VirtualList : Scroller
     }
 
     private readonly record struct Row(Element Element, Signal<int> Index);
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Count", ElementDetails.Number(Count));
+        details.Add("RowHeight", float.IsNaN(RowHeight) || RowHeight <= 0 ? "measured" : ElementDetails.Number(RowHeight));
+        details.Add("Rows", ElementDetails.Number(RowCount));
+        base.AddDetails(details);
+    }
 }

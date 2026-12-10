@@ -609,6 +609,18 @@ public partial class TextBox : Element
         }
         TellGeometry(layout);
     }
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        // A password field's text, and where in it the caret is, are the user's secret: neither is read out.
+        details.Add("Text", IsPassword ? "(a password, not shown)" : ElementDetails.Quote(Text));
+        if (!IsPassword) details.Add("Selection", $"{ElementDetails.Number(Selection.Start)}–{ElementDetails.Number(Selection.End)}");
+        details.Add("Placeholder", ElementDetails.Quote(Placeholder));
+        details.Add("FontSize", ElementDetails.Number(FontSize));
+        details.Add("Multiline", ElementDetails.Bool(IsMultiline));
+        details.Add("Password", ElementDetails.Bool(IsPassword));
+        details.Add("ReadOnly", ElementDetails.Bool(IsReadOnly));
+    }
 }
 
 /// <summary>How a <see cref="TextBox"/> draws itself around its text.</summary>

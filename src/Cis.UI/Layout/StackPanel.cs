@@ -93,4 +93,10 @@ public class StackPanel : Panel
             }
         }
     }
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Orientation", Orientation.ToString());
+        details.Add("Spacing", ElementDetails.Number(Spacing));
+    }
 }

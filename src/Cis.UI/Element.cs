@@ -641,7 +641,7 @@ public abstract partial class Element : Owner
     {
         if (_measureReaction is null)
         {
-            using (Enter()) _measureReaction = new Reaction(InvalidateMeasure);
+            using (Enter()) _measureReaction = new Reaction(InvalidateMeasure, "Measuring");
             _runMeasure = RunMeasure;
         }
         _measureInput = available;
@@ -925,7 +925,7 @@ public abstract partial class Element : Owner
         if (_background is { } background) recorder.FillRectangle(bounds, background, _cornerRadius);
         if (_renderReaction is null)
         {
-            using (Enter()) _renderReaction = new Reaction(InvalidateVisual);
+            using (Enter()) _renderReaction = new Reaction(InvalidateVisual, "Drawing");
             _runRender = RunRender;
         }
         _recorder = recorder;

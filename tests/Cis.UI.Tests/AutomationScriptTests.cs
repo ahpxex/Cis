@@ -38,6 +38,8 @@ public class AutomationScriptTests
         Assert.Equal("""{"command":"tree","window":1}""", AutomationScript.Request(["tree", "window=1"]));
         Assert.Equal("""{"command":"tree","window":"Settings"}""", AutomationScript.Request(["tree", "window=Settings"]));
         Assert.Equal("""{"command":"wait","label":"Volume","value":"40"}""", AutomationScript.Request(["wait", "label=Volume", "value=40"]));
+        Assert.Equal("""{"command":"click","element":12}""", AutomationScript.Request(["click", "element=12"]));
+        Assert.Equal("""{"command":"elements","depth":2,"windowId":3}""", AutomationScript.Request(["elements", "windowId=3", "depth=2"]));
         Assert.Throws<FormatException>(() => AutomationScript.Request(["click", "x=left"]));
         Assert.Throws<FormatException>(() => AutomationScript.Request(["wait", "label=A", "checked=yes"]));
         Assert.Throws<FormatException>(() => AutomationScript.Request(["click", "Save"]));

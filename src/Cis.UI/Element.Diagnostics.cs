@@ -37,4 +37,13 @@ public abstract partial class Element
 
     /// <summary>What to do about content that doesn't fit, after a semicolon, or nothing.</summary>
     internal virtual string AuditedContentAdvice => "";
+
+    /// <summary>
+    /// Adds what is particular to this kind of element (a label's text and font, a slider's range) to the details the
+    /// automation channel reports about it, as the element has it now. Text a user wouldn't want read out (a password)
+    /// is left out.
+    /// </summary>
+    internal virtual void AddDetails(ElementDetails details)
+    {
+    }
 }

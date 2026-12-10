@@ -136,4 +136,7 @@ public class ProgressBar : Element
         _isIndeterminate ? null : _valueText is { } text ? text(_value) : _value.ToString("P0", CultureInfo.CurrentCulture);
 
     protected internal override AccessibilityRange? AccessibilityRange => _isIndeterminate ? null : new(_value, 0, 1);
+
+    internal override void AddDetails(ElementDetails details) =>
+        details.Add("Value", IsIndeterminate ? "indeterminate" : ElementDetails.Number(Value));
 }

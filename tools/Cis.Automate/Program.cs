@@ -24,6 +24,8 @@ using Cis.UI.Automation;
 //   wait label=Name value="Ada Lovelace"    wait label=Volume value=40   wait label=Notify checked=true
 //   click label=Autumn: match=prefix       click label=Title role=TextField value="Buy milk"
 //   screenshot path=/tmp/window.png         resize width=800 height=600  close
+//   elements depth=2 (the element tree as JSON, with ids)              element element=12 (one in detail)
+//   element x=40 y=120 (what is drawn there)  click element=12
 //   frames (why the window keeps asking for frames, when settle doesn't)
 //
 // A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside

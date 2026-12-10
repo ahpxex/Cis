@@ -22,9 +22,16 @@ public sealed class Reaction : Computation
 
     /// <param name="invalidated">Called when a value the last run read changes; once until the reaction runs again.</param>
     public Reaction(Action invalidated)
+        : this(invalidated, null)
+    {
+    }
+
+    /// <param name="label">What the reaction follows, for tools to name it (<see cref="Computation.Label"/>).</param>
+    internal Reaction(Action invalidated, string? label)
     {
         ArgumentNullException.ThrowIfNull(invalidated);
         _invalidated = invalidated;
+        Label = label;
     }
 
     /// <summary>Whether a value read by the last run has changed since (or the reaction hasn't run yet).</summary>

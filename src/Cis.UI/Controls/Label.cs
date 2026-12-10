@@ -451,4 +451,16 @@ public class Label : Element
         _styleWeight = weight;
         return new TextStyle(weighted, size, _language);
     }
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Text", ElementDetails.Quote(Text));
+        details.Add("FontSize", ElementDetails.Number(FontSize));
+        details.Add("FontWeight", ElementDetails.Number(FontWeight));
+        details.Add("Wrapping", Wrapping.ToString());
+        details.Add("TextAlignment", TextAlignment.ToString());
+        details.Add("MaxLines", MaxLines == 0 ? "no limit" : ElementDetails.Number(MaxLines));
+        if (MinLines > 0) details.Add("MinLines", ElementDetails.Number(MinLines));
+        details.Add("Truncated", ElementDetails.Bool(IsTruncated));
+    }
 }

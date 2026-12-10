@@ -424,4 +424,13 @@ public class Slider : Element
                 return false;
         }
     }
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Value", ElementDetails.Number(Value));
+        details.Add("Minimum", ElementDetails.Number(Minimum));
+        details.Add("Maximum", ElementDetails.Number(Maximum));
+        details.Add("Step", ElementDetails.Number(Step));
+        details.Add("Dragging", ElementDetails.Bool(IsDragging));
+    }
 }

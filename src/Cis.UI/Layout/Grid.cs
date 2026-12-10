@@ -513,4 +513,12 @@ public class Grid : Panel
             return length;
         }
     }
+
+    internal override void AddDetails(ElementDetails details)
+    {
+        details.Add("Columns", string.Join(", ", Columns.Select(ElementDetails.Length)));
+        details.Add("Rows", string.Join(", ", Rows.Select(ElementDetails.Length)));
+        details.Add("ColumnSpacing", ElementDetails.Number(ColumnSpacing));
+        details.Add("RowSpacing", ElementDetails.Number(RowSpacing));
+    }
 }

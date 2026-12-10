@@ -19,7 +19,7 @@ namespace Cis.UI.Automation;
 /// <para>
 /// An argument whose name has dots sets a field of an object: <c>from.label=Books to.x=40</c>. Arguments the
 /// commands read as numbers (<c>x</c>, <c>y</c>, <c>dx</c>, <c>dy</c>, <c>width</c>, <c>height</c>, <c>count</c>,
-/// <c>steps</c>, <c>timeout</c>, <c>settle</c>) or as true and false (<c>gone</c>, <c>checked</c>, <c>selected</c>) are sent as such;
+/// <c>steps</c>, <c>timeout</c>, <c>settle</c>, <c>element</c>, <c>windowId</c>, <c>depth</c>) or as true and false (<c>gone</c>, <c>checked</c>, <c>selected</c>) are sent as such;
 /// <c>window</c> is a number if it is one (an index) and a title otherwise; everything else is text.
 /// </para>
 /// </remarks>
@@ -172,7 +172,7 @@ public static class AutomationScript
     {
         switch (name)
         {
-            case "x" or "y" or "dx" or "dy" or "width" or "height" or "count" or "steps" or "timeout" or "settle":
+            case "x" or "y" or "dx" or "dy" or "width" or "height" or "count" or "steps" or "timeout" or "settle" or "element" or "windowId" or "depth":
                 return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
                     ? number
                     : throw new FormatException($"{name} is a number, not '{value}'.");

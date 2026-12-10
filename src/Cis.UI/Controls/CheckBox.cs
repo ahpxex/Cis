@@ -152,6 +152,8 @@ public class CheckBox : ButtonBase
             context.DrawCircleOutline(center, Radius + width / 2, width, theme.FocusRing);
         }
     }
+
+    internal override void AddDetails(ElementDetails details) => details.Add("Checked", ElementDetails.Bool(IsChecked));
 }
 
 /// <summary>How a <see cref="CheckBox"/> is drawn.</summary>

@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Cis.Platform.Headless;
+using Cis.Reactive;
 using Cis.UI.Automation;
 using Cis.UI.Testing;
 
@@ -82,6 +83,89 @@ public sealed class AutomationServerTests : IDisposable
         var missing = Send(client, """{"command": "click", "label": "Remove"}""");
         Assert.False(missing.GetProperty("ok").GetBoolean());
         Assert.StartsWith("Nothing in the window is read as \"Remove\". It has:\n", missing.GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Elements_get_ids_that_later_requests_name_and_one_elements_details_say_how_it_is_laid_out_and_bound()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+        var level = new Signal<double>(3);
+        _volume.Bind(() => level.Value, v => _volume.Value = v);
+        level.Value = 4;
+        level.Value = 5;
+
+        var windows = Send(client, """{"command": "windows"}""");
+        var listed = Assert.Single(windows.GetProperty("windows").EnumerateArray().ToList());
+        Assert.Equal("Main", listed.GetProperty("title").GetString());
+        var windowId = listed.GetProperty("id").GetInt64();
+
+        var reply = Send(client, $$"""{"command": "elements", "windowId": {{windowId}}}""");
+        Assert.True(reply.GetProperty("ok").GetBoolean());
+        // The panel, the button and the label in it, the label, two text boxes and the slider.
+        Assert.Equal(7, reply.GetProperty("count").GetInt32());
+        var root = reply.GetProperty("elements");
+        Assert.Equal("StackPanel", root.GetProperty("type").GetString());
+        var children = root.GetProperty("children").EnumerateArray().ToList();
+        Assert.Equal(["Button", "Label", "TextBox", "TextBox", "Slider"], children.Select(c => c.GetProperty("type").GetString()));
+        Assert.Equal("Add", children[0].GetProperty("name").GetString());
+        // A password field is named for what it is, never for what it holds.
+        Assert.Equal("Password", children[3].GetProperty("name").GetString());
+        var ids = children.Select(c => c.GetProperty("id").GetInt64()).ToList();
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        Assert.Equal(4, children[0].GetProperty("bounds").GetArrayLength());
+
+        // Read again, the same elements have the same ids; below the depth asked, children are only counted.
+        var shallow = Send(client, """{"command": "elements", "depth": 0}""").GetProperty("elements");
+        Assert.Equal(root.GetProperty("id").GetInt64(), shallow.GetProperty("id").GetInt64());
+        Assert.Equal(5, shallow.GetProperty("childCount").GetInt32());
+
+        // An element named by its id takes a click, as one named by its label does.
+        Send(client, $$"""{"command": "click", "element": {{ids[0]}}}""");
+        Assert.Equal(1, _added);
+
+        var details = Send(client, $$"""{"command": "element", "element": {{ids[1]}}}""");
+        var text = Text(details);
+        Assert.StartsWith($"Label \"1 added\" #{ids[1]}\n", text, StringComparison.Ordinal);
+        Assert.Contains("Label\n  Text: \"1 added\"\n", text, StringComparison.Ordinal);
+        Assert.Contains("Layout\n  Bounds: (", text, StringComparison.Ordinal);
+        Assert.Contains("  Width: auto\n", text, StringComparison.Ordinal);
+        var properties = details.GetProperty("element").GetProperty("properties").EnumerateArray()
+            .ToDictionary(p => p.GetProperty("group").GetString() + "." + p.GetProperty("name").GetString(), p => p.GetProperty("value").GetString());
+        Assert.Equal("\"1 added\"", properties["Label.Text"]);
+        Assert.Equal("yes", properties["State.Visible"]);
+        Assert.Equal(root.GetProperty("id").GetInt64(), details.GetProperty("element").GetProperty("parent").GetInt64());
+
+        // A binding is named for what it sets and says how often it ran and how much it reads.
+        var slider = Send(client, $$"""{"command": "element", "element": {{ids[4]}}}""");
+        // So are the reactions to what measuring and drawing it read.
+        Assert.Contains("  Value: ran 3 times, reads 1 value\n", Text(slider), StringComparison.Ordinal);
+        Assert.Contains("  Measuring: ran ", Text(slider), StringComparison.Ordinal);
+        Assert.Contains("  Drawing: ran ", Text(slider), StringComparison.Ordinal);
+        var binding = Assert.Single(slider.GetProperty("element").GetProperty("bindings").EnumerateArray(), b => b.GetProperty("sets").GetString() == "Value");
+        Assert.Equal("Value", binding.GetProperty("sets").GetString());
+        Assert.Equal(3, binding.GetProperty("runs").GetInt32());
+
+        // The element at a point, as the pointer finds it.
+        var bounds = children[1].GetProperty("bounds").EnumerateArray().Select(v => v.GetDouble()).ToList();
+        var at = Send(client, $$"""{"command": "element", "x": {{bounds[0] + 2}}, "y": {{bounds[1] + 2}}}""");
+        Assert.Equal(ids[1], at.GetProperty("element").GetProperty("id").GetInt64());
+
+        // A password field's text, and where its caret is, are never read out.
+        _password.Text = "secret";
+        var password = Send(client, $$"""{"command": "element", "element": {{ids[3]}}}""");
+        Assert.DoesNotContain("secret", password.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Selection", Text(password), StringComparison.Ordinal);
+        Assert.Contains("  Text: (a password, not shown)\n", Text(password), StringComparison.Ordinal);
+
+        // What isn't shown takes no click; what is gone is named by nothing.
+        _name.IsVisible = false;
+        Assert.StartsWith("TextBox \"Name\" is not shown",
+            Send(client, $$"""{"command": "click", "element": {{ids[2]}}}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        ((StackPanel)_window.Content!).Remove(_count);
+        _count.Dispose();
+        Assert.StartsWith($"No element in an open window has id {ids[1]}: it is gone",
+            Send(client, $$"""{"command": "element", "element": {{ids[1]}}}""").GetProperty("error").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
