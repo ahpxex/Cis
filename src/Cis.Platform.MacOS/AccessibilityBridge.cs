@@ -227,6 +227,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.Slider => "NSAccessibilitySliderRole",
         AccessibilityRole.ProgressIndicator => "NSAccessibilityProgressIndicatorRole",
         AccessibilityRole.BusyIndicator => "NSAccessibilityBusyIndicatorRole",
+        AccessibilityRole.Splitter => "NSAccessibilitySplitterRole",
         AccessibilityRole.Link => "NSAccessibilityLinkRole",
         _ => "NSAccessibilityGroupRole",
     };
@@ -264,33 +265,39 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
 
     /// <summary>
     /// What AppKit reads as the node's value (<c>accessibilityValue</c>) when it is text: its value, or static text's
-    /// words. A check box's and a busy indicator's value is a boolean instead (<see cref="BooleanOf"/>), and a slider's
-    /// and a progress indicator's a number (<see cref="NumberOf"/>), whose text is its description.
+    /// words. A check box's and a busy indicator's value is a boolean instead (<see cref="BooleanOf"/>), and a slider's,
+    /// a progress indicator's and a splitter's a number (<see cref="NumberOf"/>), whose text is its description.
     /// </summary>
     public static string? ValueOf(IAccessibilityNode node) => node.Role switch
     {
         AccessibilityRole.Text => node.Label,
-        AccessibilityRole.CheckBox or AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.BusyIndicator => null,
+        AccessibilityRole.CheckBox or AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter or
+            AccessibilityRole.BusyIndicator => null,
         _ => node.Value,
     };
 
+    /// <summary>Whether AppKit reads the node's value as a number within bounds: a slider's, a progress indicator's, a splitter's.</summary>
+    private static bool IsNumeric(IAccessibilityNode node) =>
+        node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter;
+
     /// <summary>
-    /// A slider's or progress indicator's value as AppKit reads it, an <c>NSNumber</c> of its number
+    /// A slider's, progress indicator's or splitter's value as AppKit reads it, an <c>NSNumber</c> of its number
     /// (<see cref="IAccessibilityNode.Range"/>), as its own controls answer; null for other nodes.
     /// </summary>
     public static double? NumberOf(IAccessibilityNode node) =>
-        node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator ? node.Range?.Value : null;
+        IsNumeric(node) ? node.Range?.Value : null;
 
     /// <summary>
-    /// What AppKit reads as the description of a numeric value (<c>accessibilityValueDescription</c>): a slider's or
-    /// progress indicator's number as read out ("16 pt", "40%"); null for other nodes, whose value is its own words.
+    /// What AppKit reads as the description of a numeric value (<c>accessibilityValueDescription</c>): a slider's,
+    /// progress indicator's or splitter's number as read out ("16 pt", "40%"); null for other nodes, whose value is its
+    /// own words.
     /// </summary>
     public static string? ValueDescriptionOf(IAccessibilityNode node) =>
-        node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator ? node.Value : null;
+        IsNumeric(node) ? node.Value : null;
 
-    /// <summary>The bounds of a slider's or progress indicator's number, for <c>accessibilityMinValue</c> and <c>accessibilityMaxValue</c>; null otherwise.</summary>
+    /// <summary>The bounds of a slider's, progress indicator's or splitter's number, for <c>accessibilityMinValue</c> and <c>accessibilityMaxValue</c>; null otherwise.</summary>
     public static AccessibilityRange? RangeOf(IAccessibilityNode node) =>
-        node.Role is AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator ? node.Range : null;
+        IsNumeric(node) ? node.Range : null;
 
     /// <summary>
     /// The value AppKit reads as a boolean <c>NSNumber</c>, as its own controls answer: a check box's 1 ticked, 0 not;

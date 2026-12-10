@@ -399,6 +399,45 @@ public class AccessibilityBridgeTests
     }
 
     /// <summary>
+    /// A real element of a splitter answers as an AppKit split view's divider does: its position as a number within its
+    /// bounds, read out by its description, moved by its actions.
+    /// </summary>
+    [Fact]
+    public void A_splitter_element_answers_its_position_bounds_and_steps()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var splitter = new Node(AccessibilityRole.Splitter)
+        {
+            Label = "Sidebar width",
+            Value = "240",
+            Range = new AccessibilityRange(240, 120, 600),
+            Actions = AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus,
+        };
+        tree.Top.Add(splitter);
+        try
+        {
+            var element = Assert.Single(Items(bridge.ChildrenOf(null)));
+            Assert.Equal("AXSplitter", Read(Msg.Send(element, Sel.Get("accessibilityRole"))));
+            Assert.Equal("Sidebar width", Read(Msg.Send(element, Sel.Get("accessibilityLabel"))));
+            Assert.Equal(240, Number(element, "accessibilityValue"));
+            Assert.Equal(120, Number(element, "accessibilityMinValue"));
+            Assert.Equal(600, Number(element, "accessibilityMaxValue"));
+            Assert.Equal("240", Read(Msg.Send(element, Sel.Get("accessibilityValueDescription"))));
+            Assert.True(Msg.SendBool(element, Sel.Get("accessibilityPerformIncrement")));
+            Msg.SendVoid(element, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXDecrement"));
+            Assert.Equal([AccessibilityActions.Increment, AccessibilityActions.Decrement], splitter.Performed);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    /// <summary>
     /// Real elements of a slider, a progress indicator and a busy indicator answer as AppKit's own controls do: the
     /// number as an <c>NSNumber</c> within its bounds, read out by its description, stepped by the slider's actions
     /// (by method and by name); a busy indicator's value is a boolean, and it has no bounds. Every method the element

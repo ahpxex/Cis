@@ -69,6 +69,14 @@ public enum AccessibilityRole : byte
     BusyIndicator,
 
     /// <summary>
+    /// The divider between two panes the user drags to share the room between them, as a slider's number: its
+    /// <see cref="IAccessibilityNode.Range"/> is the first pane's length within its bounds, its
+    /// <see cref="IAccessibilityNode.Value"/> reads that out, and <see cref="AccessibilityActions.Increment"/> and
+    /// <see cref="AccessibilityActions.Decrement"/> move it. A leaf. Its panes are its siblings.
+    /// </summary>
+    Splitter,
+
+    /// <summary>
     /// Words in a text that take the reader somewhere else when pressed (<see cref="AccessibilityActions.Press"/>), as a
     /// link in a book's chapter does: a child of the <see cref="TextArea"/> they are in. A leaf: its label is its words.
     /// </summary>
@@ -76,7 +84,8 @@ public enum AccessibilityRole : byte
 }
 
 /// <summary>
-/// The number of a <see cref="AccessibilityRole.Slider"/> or <see cref="AccessibilityRole.ProgressIndicator"/>, and
+/// The number of a <see cref="AccessibilityRole.Slider"/>, <see cref="AccessibilityRole.ProgressIndicator"/> or
+/// <see cref="AccessibilityRole.Splitter"/>, and
 /// the bounds it lies within (<paramref name="Minimum"/> ≤ <paramref name="Value"/> ≤ <paramref name="Maximum"/>).
 /// </summary>
 public readonly record struct AccessibilityRange(double Value, double Minimum, double Maximum);
@@ -136,10 +145,10 @@ public enum AccessibilityActions : byte
     /// <summary>Scrolls a <see cref="AccessibilityRole.ScrollArea"/> or <see cref="AccessibilityRole.List"/> a page back (up).</summary>
     ScrollBackward = 1 << 4,
 
-    /// <summary>Steps a <see cref="AccessibilityRole.Slider"/>'s number up, as the Up or Right arrow does.</summary>
+    /// <summary>Steps a <see cref="AccessibilityRole.Slider"/>'s number up, as the Up or Right arrow does (a <see cref="AccessibilityRole.Splitter"/>'s: gives its first pane more room).</summary>
     Increment = 1 << 5,
 
-    /// <summary>Steps a <see cref="AccessibilityRole.Slider"/>'s number down, as the Down or Left arrow does.</summary>
+    /// <summary>Steps a <see cref="AccessibilityRole.Slider"/>'s number down, as the Down or Left arrow does (a <see cref="AccessibilityRole.Splitter"/>'s: gives its first pane less room).</summary>
     Decrement = 1 << 6,
 }
 
@@ -256,8 +265,8 @@ public interface IAccessibilityNode
     int ItemCount { get; }
 
     /// <summary>
-    /// For a <see cref="AccessibilityRole.Slider"/> or <see cref="AccessibilityRole.ProgressIndicator"/>, its number
-    /// and bounds; null otherwise.
+    /// For a <see cref="AccessibilityRole.Slider"/>, <see cref="AccessibilityRole.ProgressIndicator"/> or
+    /// <see cref="AccessibilityRole.Splitter"/>, its number and bounds; null otherwise.
     /// </summary>
     AccessibilityRange? Range { get; }
 
