@@ -83,10 +83,11 @@
            the executable, where the .NET host looks for them. codesign takes whatever is in Contents/MacOS for code
            that must be signed before the bundle is; a file that isn't Mach-O keeps its signature in extended
            attributes, which zip and git drop, so such a bundle is moved with Finder or ditto. NativeAOT publishes one
-           Mach-O executable and has none of these. -->
+           Mach-O executable and has none of these. A file already validly signed (the runtime's libraries, by
+           Microsoft) keeps its signature. -->
       <_CisBundledCode Include="$(_CisBundle)/Contents/MacOS/**/*" Exclude="$(_CisBundle)/Contents/MacOS/$(_CisExecutable)" />
     </ItemGroup>
-    <Exec Command="codesign --force --sign - @(_CisBundledCode->'&quot;%(FullPath)&quot;', ' ')"
+    <Exec Command="for f in @(_CisBundledCode->'&quot;%(FullPath)&quot;', ' '); do codesign --verify &quot;$f&quot; 2&gt;/dev/null || codesign --sign - &quot;$f&quot; || exit 1; done"
           Condition="$([MSBuild]::IsOSPlatform('OSX')) and '@(_CisBundledCode)' != ''" />
     <!-- Copying kept the executable's own signature; signing the bundle seals Info.plist and the resources with it. -->
     <Exec Command="codesign --force --sign - &quot;$(_CisBundle)&quot;" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
