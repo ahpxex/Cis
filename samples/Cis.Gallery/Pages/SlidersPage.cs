@@ -70,7 +70,7 @@ public static class SlidersPage
     /// A control's row: its name, the control (taking what is left, up to its widest) and what it shows, centered on
     /// one line. In a window too narrow for them all, the control and then what it shows go on to the next lines.
     /// </summary>
-    private static void Row(string name, Action control, Action? shows = null) =>
+    private static void Row(string name, Content control, Content? shows = null) =>
         Flex(wrap: true, spacing: 12, lineSpacing: 8, alignItems: Alignment.Center, content: () =>
         {
             Label(name, width: NameWidth);

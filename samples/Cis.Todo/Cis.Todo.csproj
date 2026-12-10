@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Desktop/Cis.Desktop.csproj" />
+    <!-- The analyzers an app gets from the Cis package, run on this sample as they would on an app. -->
+    <ProjectReference Include="../../src/Cis.Analyzers/Cis.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

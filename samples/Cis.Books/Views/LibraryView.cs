@@ -301,7 +301,7 @@ public static class LibraryView
     /// A tile's cover (made by <paramref name="cover"/>), title (up to two lines) and authors (one), for a book on the
     /// shelf or in a catalog: as tall whatever the book.
     /// </summary>
-    public static void TileText(Action cover, Func<string> title, Func<string> byline) =>
+    public static void TileText(Content cover, Func<string> title, Func<string> byline) =>
         StackPanel(content: () =>
         {
             cover();
