@@ -40,6 +40,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         _handler = handler;
         _metrics = metrics;
         ColorScheme = platform.Options.ColorScheme;
+        ScrollBarStyle = platform.Options.ScrollBarStyle;
         // A new view asks for its first frame itself (see IPlatform.CreateView).
         IsFrameRequested = true;
     }
@@ -248,6 +249,18 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (scheme == ColorScheme) return;
         ColorScheme = scheme;
         _handler.OnColorSchemeChanged(scheme);
+    }
+
+    public ScrollBarStyle ScrollBarStyle { get; private set; }
+
+    /// <summary>Switches how the system shows scroll bars, as the user does in the system's settings, and tells the handler.</summary>
+    public void SetScrollBarStyle(ScrollBarStyle style)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (style == ScrollBarStyle) return;
+        ScrollBarStyle = style;
+        _handler.OnScrollBarStyleChanged(style);
     }
 
     /// <inheritdoc/>

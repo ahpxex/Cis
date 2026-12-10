@@ -117,6 +117,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("cisSessionActivated:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScreenLocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScreenUnlocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
+            .AddMethod("cisScrollerStyleChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollerStyleChanged, VoidObject)
             .Register();
     }
 
@@ -778,6 +779,19 @@ internal static unsafe class CocoaClasses
         try
         {
             PlatformPeer(self)?.OnScreenNotification(cmd);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void ScrollerStyleChanged(nint self, nint cmd, nint notification)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnScrollerStyleChanged();
         }
         catch (Exception ex)
         {

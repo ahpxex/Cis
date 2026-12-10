@@ -580,6 +580,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnColorSchemeChanged(ColorScheme scheme) => _schemes.Add(scheme);
 
+    public void OnScrollBarStyleChanged(ScrollBarStyle style)
+    {
+    }
+
     public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
 
     public bool OnCloseRequested() => true;

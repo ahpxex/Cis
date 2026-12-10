@@ -38,6 +38,7 @@ public partial class Window : IViewHandler
     // A signal so the control functions' theme context (UseTheme) follows it; the tree reads it without tracking.
     private readonly Signal<Theme> _theme = new(Theme.Light, ReferenceEqualityComparer.Instance);
     private readonly Signal<ColorScheme> _colorScheme = new(ColorScheme.Light);
+    private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
     private bool _extendsIntoSafeArea;
@@ -245,6 +246,18 @@ public partial class Window : IViewHandler
     void IViewHandler.OnColorSchemeChanged(ColorScheme scheme) =>
         Reactive.Reactive.Batch((this, scheme), static state => state.Item1.SetColorScheme(state.scheme));
 
+    /// <summary>
+    /// How the system shows scroll bars (overlaid until the window opens): scrollers lay out and draw theirs by it, and
+    /// follow it when it changes.
+    /// </summary>
+    public ScrollBarStyle ScrollBarStyle => _scrollBarStyle.Value;
+
+    void IViewHandler.OnScrollBarStyleChanged(ScrollBarStyle style)
+    {
+        _scrollBarStyle.Value = style;
+        RequestFrame();
+    }
+
     /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
     internal IReadOnlySignal<Theme> ThemeSource => _theme;
 
@@ -333,6 +346,7 @@ public partial class Window : IViewHandler
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
         SetColorScheme(_view.ColorScheme);
+        _scrollBarStyle.Value = _view.ScrollBarStyle;
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         _content?.InvalidateMeasure();
     }

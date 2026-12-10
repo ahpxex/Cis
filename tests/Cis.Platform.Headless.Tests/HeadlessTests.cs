@@ -25,6 +25,8 @@ public partial class HeadlessTests
 
         public void OnColorSchemeChanged(ColorScheme scheme) => Calls.Add($"scheme {scheme}");
 
+        public void OnScrollBarStyleChanged(ScrollBarStyle style) => Calls.Add($"scroll bars {style}");
+
         /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>
         public Func<Point, bool> IsTitleBar { get; set; } = _ => false;
 
@@ -121,6 +123,24 @@ public partial class HeadlessTests
         Assert.Equal(["scheme Light"], handler.Calls);
         Assert.Equal(ColorScheme.Light, view.ColorScheme);
         // No frame of its own: the handler asks for one if what it shows follows the appearance.
+        Assert.Equal(0, platform.RenderFrames());
+    }
+
+    [Fact]
+    public void A_view_shows_scroll_bars_as_the_system_does_and_hears_when_that_changes()
+    {
+        var (_, overlaid, _) = Open();
+        Assert.Equal(ScrollBarStyle.Overlay, overlaid.ScrollBarStyle);
+        var (platform, view, handler) = Open(new HeadlessOptions { ScrollBarStyle = ScrollBarStyle.Always });
+        Assert.Equal(ScrollBarStyle.Always, view.ScrollBarStyle);
+        platform.RenderFrames();
+        handler.Calls.Clear();
+
+        view.SetScrollBarStyle(ScrollBarStyle.Always);
+        Assert.Empty(handler.Calls);
+        view.SetScrollBarStyle(ScrollBarStyle.Overlay);
+        Assert.Equal(["scroll bars Overlay"], handler.Calls);
+        Assert.Equal(ScrollBarStyle.Overlay, view.ScrollBarStyle);
         Assert.Equal(0, platform.RenderFrames());
     }
 

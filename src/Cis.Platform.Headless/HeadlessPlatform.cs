@@ -25,6 +25,9 @@ public sealed record HeadlessOptions
     /// <summary>The appearance new views open in; <see cref="HeadlessView.SetColorScheme"/> switches it for one.</summary>
     public ColorScheme ColorScheme { get; init; }
 
+    /// <summary>How scroll bars show in new views (overlaid, as with a trackpad, unless set); <see cref="HeadlessView.SetScrollBarStyle"/> switches it for one.</summary>
+    public ScrollBarStyle ScrollBarStyle { get; init; }
+
     /// <summary>
     /// The height of the strip a <see cref="TitleBarStyle.Overlay"/> title bar's buttons sit in: added to the top of
     /// such a view's safe area, as on macOS.

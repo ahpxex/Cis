@@ -50,6 +50,10 @@ public class SceneLifetimeTests
         {
         }
 
+        public void OnScrollBarStyleChanged(ScrollBarStyle style)
+        {
+        }
+
         public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
 
         public void OnPointer(in PointerEvent e)

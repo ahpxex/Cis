@@ -120,6 +120,8 @@ internal sealed partial class MacView : IPlatformView
 
     public ColorScheme ColorScheme => _colorScheme;
 
+    public ScrollBarStyle ScrollBarStyle => _platform.ScrollBarStyle;
+
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
 
@@ -332,6 +334,12 @@ internal sealed partial class MacView : IPlatformView
         if (scheme == _colorScheme) return;
         _colorScheme = scheme;
         _handler.OnColorSchemeChanged(scheme);
+    }
+
+    /// <summary>The system shows scroll bars another way now (see <see cref="MacPlatform.OnScrollerStyleChanged"/>).</summary>
+    internal void OnScrollBarStyleChanged(ScrollBarStyle style)
+    {
+        if (_ready && !_closed) _handler.OnScrollBarStyleChanged(style);
     }
 
     /// <summary>

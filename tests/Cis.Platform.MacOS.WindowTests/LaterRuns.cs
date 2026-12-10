@@ -292,6 +292,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnScrollBarStyleChanged(ScrollBarStyle style)
+    {
+    }
+
     /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>
     public Func<Point, bool> IsTitleBar { get; set; } = _ => false;
 

@@ -39,6 +39,19 @@ public enum ColorScheme : byte
     Dark,
 }
 
+/// <summary>
+/// How the system shows scroll bars: the user's setting (on macOS, "Show scroll bars" in Appearance settings, which
+/// when automatic follows the pointing device: overlaid for a trackpad, always for a mouse).
+/// </summary>
+public enum ScrollBarStyle : byte
+{
+    /// <summary>Over the content, shown while it scrolls (or the pointer is on them) and faded out after.</summary>
+    Overlay,
+
+    /// <summary>Always shown where the content scrolls, in a track of their own beside it.</summary>
+    Always,
+}
+
 /// <summary>A surface the platform shows and renders into: a window on desktop, the app's screen on mobile.</summary>
 /// <remarks>Members must be called on the UI thread.</remarks>
 public interface IPlatformView : IDisposable
@@ -50,6 +63,9 @@ public interface IPlatformView : IDisposable
     /// own APIs set over it for the app or the window. Changes arrive through <see cref="IViewHandler.OnColorSchemeChanged"/>.
     /// </summary>
     ColorScheme ColorScheme { get; }
+
+    /// <summary>How the system shows scroll bars. Changes arrive through <see cref="IViewHandler.OnScrollBarStyleChanged"/>.</summary>
+    ScrollBarStyle ScrollBarStyle { get; }
 
     /// <summary>
     /// Asks for <see cref="IViewHandler.OnFrame"/> at the next display refresh. Requests coalesce; frames are only
@@ -146,6 +162,13 @@ public interface IViewHandler
     /// follows it.
     /// </summary>
     void OnColorSchemeChanged(ColorScheme scheme);
+
+    /// <summary>
+    /// The system now shows scroll bars as <paramref name="style"/> (<see cref="IPlatformView.ScrollBarStyle"/>): the
+    /// user changed the setting, or (where it follows the pointing device) plugged in a mouse or took it away. No frame
+    /// is requested: request one if what is shown follows it.
+    /// </summary>
+    void OnScrollBarStyleChanged(ScrollBarStyle style);
 
     void OnPointer(in PointerEvent e);
 

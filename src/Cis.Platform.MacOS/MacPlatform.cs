@@ -47,6 +47,7 @@ public sealed class MacPlatform : IPlatform
     private ExceptionDispatchInfo? _failure;
     private bool _stopping;
     private bool _screensAsleep;
+    private ScrollBarStyle _scrollBarStyle;
     private bool _screenLocked;
     private bool _sessionInactive;
 
@@ -254,12 +255,36 @@ public sealed class MacPlatform : IPlatform
         var distributed = DistributedCenter();
         foreach (var (selector, name) in s_lockNotifications)
             Msg.SendVoid(distributed, Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get(selector), NSString.Create(name), 0);
+
+        // How scroll bars show: the user's setting, which when automatic changes as a mouse comes and goes.
+        _scrollBarStyle = ReadScrollBarStyle();
+        Msg.SendVoid(DefaultCenter(), Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisScrollerStyleChanged:"),
+            Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSPreferredScrollerStyleDidChangeNotification"), 0);
     }
 
     private void StopObservingScreens()
     {
         Msg.SendVoid(WorkspaceCenter(), Sel.Get("removeObserver:"), _delegate);
         Msg.SendVoid(DistributedCenter(), Sel.Get("removeObserver:"), _delegate);
+        Msg.SendVoid(DefaultCenter(), Sel.Get("removeObserver:"), _delegate);
+    }
+
+    private static nint DefaultCenter() => Msg.Send(ObjCRuntime.GetClass("NSNotificationCenter"), Sel.Get("defaultCenter"));
+
+    /// <summary>How the system shows scroll bars now, as the views report it (<see cref="IPlatformView.ScrollBarStyle"/>).</summary>
+    internal ScrollBarStyle ScrollBarStyle => _scrollBarStyle;
+
+    /// <summary><c>+[NSScroller preferredScrollerStyle]</c>: NSScrollerStyleOverlay (1), or legacy scrollers (0), always shown.</summary>
+    private static ScrollBarStyle ReadScrollBarStyle() =>
+        Msg.Send(ObjCRuntime.GetClass("NSScroller"), Sel.Get("preferredScrollerStyle")) == 1 ? ScrollBarStyle.Overlay : ScrollBarStyle.Always;
+
+    /// <summary>The user changed how scroll bars show, or a mouse came or went: each view tells its handler.</summary>
+    internal void OnScrollerStyleChanged()
+    {
+        var style = ReadScrollBarStyle();
+        if (style == _scrollBarStyle) return;
+        _scrollBarStyle = style;
+        foreach (var view in _views.ToArray()) view.OnScrollBarStyleChanged(style);
     }
 
     private static nint WorkspaceCenter() =>
