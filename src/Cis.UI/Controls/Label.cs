@@ -38,6 +38,8 @@ public class Label : Element
     private string? _string;
     // What the layout holds when the text is cut short to keep to MaxLines: as much as fits, and an ellipsis.
     private readonly TextBuilder _cut = new();
+    // Where the text may be cut to keep to MaxLines, reused from one fitting to the next.
+    private readonly List<int> _cuts = new();
     private bool _showingCut;
     private TextStyleRun[] _styleRuns = new TextStyleRun[1];
     // The styles of the weights parts of the text have, made from the current style.
@@ -338,7 +340,9 @@ public class Label : Element
         var lines = layout.Lines;
         var first = lines[_maxLines - 1].Start;
         var end = lines[_maxLines].End;
-        var cuts = new List<int> { first };
+        var cuts = _cuts;
+        cuts.Clear();
+        cuts.Add(first);
         for (var cut = layout.GetNextGraphemeBoundary(first); cut <= end && cut > cuts[^1]; cut = layout.GetNextGraphemeBoundary(cut))
         {
             cuts.Add(cut);
