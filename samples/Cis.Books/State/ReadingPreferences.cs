@@ -44,8 +44,11 @@ public sealed class ReadingPreferences
 
     public Signal<PageLook> Look { get; } = new(PageLook.Paper);
 
-    /// <summary>Whether paragraphs are justified, as printed books' are.</summary>
-    public Signal<bool> Justify { get; } = new(false);
+    /// <summary>
+    /// Whether paragraphs are justified, as printed books' are: at first, since their words are hyphenated (see
+    /// <see cref="Settings"/>), which keeps the spaces of a narrow column even.
+    /// </summary>
+    public Signal<bool> Justify { get; } = new(true);
 
     public Signal<BookFace> Face { get; } = new(BookFace.Serif);
 

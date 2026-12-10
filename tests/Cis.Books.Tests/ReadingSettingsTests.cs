@@ -54,8 +54,10 @@ public sealed class ReadingSettingsTests : IDisposable
 
             ui.Click("Sepia");
             ui.Click("Sans Serif");
+            // Lines are justified at first; the box sets them ragged.
+            Assert.True(ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings.Justify);
             ui.Click("Justify Lines");
-            ui.WaitUntil(() => ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings.Justify);
+            ui.WaitUntil(() => !ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings.Justify);
             var settings = ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings;
             Assert.Equal("SF Pro Text", settings.BodyFamilies[0]);
             Assert.Equal(PageLook.Sepia, ui.State.Preferences.Look.Peek());
@@ -75,7 +77,7 @@ public sealed class ReadingSettingsTests : IDisposable
             var preferences = again.State.Preferences;
             Assert.Equal(PageLook.Sepia, preferences.Look.Peek());
             Assert.Equal(BookFace.Sans, preferences.Face.Peek());
-            Assert.True(preferences.Justify.Peek());
+            Assert.False(preferences.Justify.Peek());
         }
     }
 
@@ -92,7 +94,7 @@ public sealed class ReadingSettingsTests : IDisposable
         });
         Assert.Equal(ReadingPreferences.DefaultTextSize, preferences.TextSize.Peek());
         Assert.Equal(PageLook.Paper, preferences.Look.Peek());
-        Assert.False(preferences.Justify.Peek());
+        Assert.True(preferences.Justify.Peek());
         Assert.Equal(BookFace.Serif, preferences.Face.Peek());
 
         // A size out of bounds is brought within them.
