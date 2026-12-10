@@ -180,13 +180,13 @@ public partial class Window : IViewHandler
                     throw new InvalidOperationException("The element is already in a tree; remove it from there first.");
                 }
             }
+            // The content changes before the old one leaves, as a child leaves its parent's children first: a handler
+            // run as it leaves (a press cut short) finds the new content, and may set another, which then stands, or
+            // close the window, which then disposes the new content (see IViewHandler.OnClosed).
             var old = _content;
-            if (old is not null)
-            {
-                old.Detach();
-                _content = null;
-            }
             _content = value;
+            if (old is { Window: not null }) old.Detach();
+            if (!ReferenceEquals(_content, value)) return;
             value?.Attach(this);
             OnAccessibilityStructureChanged(null);
             RequestFrame();
@@ -725,7 +725,6 @@ public partial class Window : IViewHandler
         if (HoldsModalState) ForgetModalsWithin(element);
         if (!IsShown) ForgetDrawnThatLeft();
         if (_animatedCount > 0) ForgetAnimatedThatLeft();
-        if (element == _content) _content = null;
     }
 
     /// <summary>

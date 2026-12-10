@@ -788,6 +788,47 @@ public class InputTests
     }
 
     [Fact]
+    public void A_holder_told_it_lost_the_pointer_as_the_content_is_replaced_may_set_the_content_again()
+    {
+        // As a slider whose value handler, run as its drag is cut short, puts something else in the window.
+        var log = new List<string>();
+        var holder = new TestBox(40, 20) { Background = Colors.Blue }.Listen(log, "holder");
+        var replacement = new TestBox(30, 30) { Background = Colors.Gray };
+        var later = new TestBox(30, 30) { Background = Colors.Red };
+        using (var ui = new UIHarness(holder))
+        {
+            ui.Frames();
+            holder.Canceled = () => ui.Window.Content = later;
+            ui.Down(5, 5);
+            ui.Window.Content = replacement;
+            // The handler's content stands; the one it replaced never joined the window.
+            Assert.Equal(["holder down", "holder cancel"], log);
+            Assert.Same(later, ui.Window.Content);
+            Assert.Same(ui.Window, later.Window);
+            Assert.Null(replacement.Window);
+            Assert.Null(holder.Window);
+            ui.Up(5, 5);
+            ui.Frames();
+            Assert.Same(later, ui.Window.HitTest(new Point(5, 5)));
+        }
+
+        // Or it closes the window: the content set is disposed with it.
+        var other = new TestBox(40, 20) { Background = Colors.Blue };
+        var next = new TestBox(30, 30);
+        using (var ui = new UIHarness(other))
+        {
+            ui.Frames();
+            other.Canceled = ui.Window.Close;
+            ui.Down(5, 5);
+            ui.Window.Content = next;
+            Assert.True(ui.View.IsClosed);
+            Assert.Null(ui.Window.Content);
+            Assert.True(next.IsDisposed);
+            Assert.Null(other.Window);
+        }
+    }
+
+    [Fact]
     public void A_press_whose_focus_handlers_remove_what_was_pressed_ends_there()
     {
         var log = new List<string>();
