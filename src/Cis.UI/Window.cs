@@ -58,6 +58,12 @@ public partial class Window : IViewHandler
     private readonly FrameHandlers<Action<FrameTiming>> _rendering = new();
     private readonly FrameHandlers<Action> _layoutUpdated = new();
     private bool _nextFrameRequested;
+    // Why the frame asked for since the last one began was asked for, the last reason given (see
+    // DescribeFrameRequests): the window's own change, RequestFrame, or an element invalidated (_invalidatedBy).
+    private string? _askedBecause;
+    private Element? _invalidatedBy;
+    // Whether the last frame's layout kept invalidating itself, so the frame after it lays out again.
+    private bool _layoutUnsettled;
 
     private int _frame = 1;
     private bool _fullDamage = true;
@@ -132,7 +138,7 @@ public partial class Window : IViewHandler
             if (_extendsIntoSafeArea == value) return;
             _extendsIntoSafeArea = value;
             _content?.InvalidateArrange();
-            RequestFrame();
+            Ask("its safe area changed");
         }
     }
 
@@ -190,7 +196,7 @@ public partial class Window : IViewHandler
             if (!ReferenceEquals(_content, value)) return;
             value?.Attach(this);
             OnAccessibilityStructureChanged(null);
-            RequestFrame();
+            Ask("its content changed");
         }
     }
 
@@ -234,7 +240,7 @@ public partial class Window : IViewHandler
         if (ReferenceEquals(_theme.Peek(), theme)) return;
         _theme.Value = theme;
         _content?.InvalidateTheme();
-        RequestFrame();
+        Ask("its theme changed");
     }
 
     private void SetColorScheme(ColorScheme scheme)
@@ -255,7 +261,7 @@ public partial class Window : IViewHandler
     void IViewHandler.OnScrollBarStyleChanged(ScrollBarStyle style)
     {
         _scrollBarStyle.Value = style;
-        RequestFrame();
+        Ask("the system's scroll bar style changed");
     }
 
     /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
@@ -388,8 +394,14 @@ public partial class Window : IViewHandler
     /// <summary>Whether something in the window animates (<see cref="Element.IsAnimating"/>, or a <see cref="Rendering"/> handler): it asks for every frame.</summary>
     internal bool IsAnimating => _animatedCount > 0 || !_rendering.IsEmpty;
 
-    public void RequestFrame()
+    public void RequestFrame() => Ask("RequestFrame was called");
+
+    /// <summary>Asks for a frame as <see cref="RequestFrame"/> does, keeping why for <see cref="DescribeFrameRequests"/>.</summary>
+    private void Ask(string reason)
     {
+        _askedBecause = reason;
+        // Named again by OnElementInvalidated when an element is the reason.
+        _invalidatedBy = null;
         if (_phase != FramePhase.None)
         {
             _nextFrameRequested = true;
@@ -404,7 +416,7 @@ public partial class Window : IViewHandler
     /// An element must be laid out or drawn again: in the frame being produced if it hasn't got that far (an element
     /// changed from <see cref="Rendering"/>, or by layout), else in the next one.
     /// </summary>
-    internal void OnElementInvalidated()
+    internal void OnElementInvalidated(Element element)
     {
         switch (_phase)
         {
@@ -412,7 +424,8 @@ public partial class Window : IViewHandler
             case FramePhase.Layout:
                 return;
             default:
-                RequestFrame();
+                Ask(ElementInvalidated);
+                _invalidatedBy = element;
                 return;
         }
     }
@@ -495,6 +508,9 @@ public partial class Window : IViewHandler
         _recycler.NextFrame();
         _frameRequested = false;
         _nextFrameRequested = false;
+        _askedBecause = null;
+        _invalidatedBy = null;
+        _layoutUnsettled = false;
         try
         {
             if (_animatedCount > 0)
@@ -570,7 +586,7 @@ public partial class Window : IViewHandler
     internal void BringIntoView(Element element)
     {
         _bringIntoView = element;
-        RequestFrame();
+        Ask("an element asked to be brought into view");
     }
 
     /// <summary>Scrolls to show the element last asked for, if it is still here and shown, and lays out what that moved.</summary>
@@ -595,6 +611,7 @@ public partial class Window : IViewHandler
         }
         // Layout keeps invalidating itself: show it as it is, and carry on in the next frame.
         _nextFrameRequested = true;
+        _layoutUnsettled = true;
     }
 
     /// <summary>Moves on the animated elements the last frame drew that still animate here; they ask again as they are drawn.</summary>
@@ -755,6 +772,21 @@ public partial class Window : IViewHandler
         if (HoldsModalState) ForgetModalsWithin(element);
         if (!IsShown) ForgetDrawnThatLeft();
         if (_animatedCount > 0) ForgetAnimatedThatLeft();
+        if (_invalidatedBy is not null) ForgetInvalidatedByIfWithin(element);
+    }
+
+    /// <summary>
+    /// Lets go of the element named as asking for the next frame if it is leaving: a hidden window has no frames to
+    /// clear it, and would keep it alive meanwhile.
+    /// </summary>
+    private void ForgetInvalidatedByIfWithin(Element leaving)
+    {
+        for (var at = _invalidatedBy; at is not null; at = at.Parent)
+        {
+            if (!ReferenceEquals(at, leaving)) continue;
+            _invalidatedBy = null;
+            return;
+        }
     }
 
     /// <summary>

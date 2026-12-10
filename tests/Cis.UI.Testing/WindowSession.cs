@@ -72,7 +72,10 @@ public sealed class WindowSession
         var count = 0;
         while (Platform.RenderFrames() > 0)
         {
-            if (++count > _frameLimit) throw new InvalidOperationException($"The window kept asking for frames: {count} in a row.");
+            if (++count > _frameLimit)
+            {
+                throw new InvalidOperationException($"The window kept asking for frames: {count} in a row.\n{Window.DescribeFrameRequests()}");
+            }
             if (Pacing == FramePacing.RefreshInterval) Platform.AdvanceTime(Platform.Options.RefreshInterval);
         }
         CheckIdle();
@@ -106,7 +109,8 @@ public sealed class WindowSession
             }
             Platform.AdvanceTime(interval);
         }
-        throw new InvalidOperationException($"The window kept asking for frames: {limit} of them, {interval.TotalMilliseconds:0.#} ms apart.");
+        throw new InvalidOperationException(
+            $"The window kept asking for frames: {limit} of them, {interval.TotalMilliseconds:0.#} ms apart.\n{Window.DescribeFrameRequests()}");
     }
 
     /// <summary>

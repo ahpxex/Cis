@@ -22,6 +22,9 @@ internal sealed class FrameHandlers<THandler>
 
     public bool IsEmpty => _count == 0;
 
+    /// <summary>The handlers there are, in the order they run.</summary>
+    public ReadOnlySpan<THandler> Handlers => _handlers.AsSpan(0, _count);
+
     public void Add(THandler? handler)
     {
         if (handler is null) return;

@@ -754,7 +754,7 @@ public abstract partial class Element : Owner
             if (Window is { } window)
             {
                 window.OnElementsMoved();
-                window.OnElementInvalidated();
+                window.OnElementInvalidated(this);
             }
         }
     }
@@ -828,7 +828,7 @@ public abstract partial class Element : Owner
                 parent.InvalidateArrange();
                 return;
             }
-            if (element.Parent is null) element.Window?.OnElementInvalidated();
+            if (element.Parent is null) element.Window?.OnElementInvalidated(this);
         }
     }
 
@@ -846,7 +846,7 @@ public abstract partial class Element : Owner
         {
             if ((element._dirty & Dirty.Arrange) != 0) return;
             element._dirty |= Dirty.Arrange;
-            if (element.Parent is null) element.Window?.OnElementInvalidated();
+            if (element.Parent is null) element.Window?.OnElementInvalidated(this);
         }
     }
 
@@ -858,13 +858,13 @@ public abstract partial class Element : Owner
     {
         if ((_dirty & Dirty.Render) != 0) return;
         _dirty |= Dirty.Render;
-        Window?.OnElementInvalidated();
+        Window?.OnElementInvalidated(this);
     }
 
     private void InvalidateComposition()
     {
         _dirty |= Dirty.Composition;
-        Window?.OnElementInvalidated();
+        Window?.OnElementInvalidated(this);
     }
 
     /// <summary>Draws the element and its whole subtree again in the next frame.</summary>
