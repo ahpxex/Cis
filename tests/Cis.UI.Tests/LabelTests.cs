@@ -355,4 +355,29 @@ public class LabelTests
         ui.Frames();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "labels-cut-short");
     }
+
+    [Fact]
+    public void A_label_with_fewer_lines_than_its_least_keeps_room_for_the_rest_so_it_stands_as_tall_as_a_longer_one()
+    {
+        const string Two = "A title long enough to take two lines here";
+        var full = new Label(Two) { MaxLines = 2, Width = 150, VerticalAlignment = Alignment.Start };
+        var one = new Label("Short") { MinLines = 2, MaxLines = 2, Width = 150, VerticalAlignment = Alignment.Start };
+        var empty = new Label("") { MinLines = 2, Width = 150, VerticalAlignment = Alignment.Start };
+        var fewer = new Label(Two) { MinLines = 1, Width = 150, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(new StackPanel(Orientation.Horizontal) { full, one, empty, fewer }, new Size(700, 100));
+        ui.Frames();
+        Assert.Equal(2, full.Layout!.Lines.Length);
+        Assert.Equal(full.DesiredSize.Height, one.DesiredSize.Height);
+        Assert.Equal(full.DesiredSize.Height, empty.DesiredSize.Height);
+        // More lines than the least: as tall as they are.
+        Assert.Equal(full.DesiredSize.Height, fewer.DesiredSize.Height);
+
+        // Given its second line, it takes no more room.
+        one.Text = Two;
+        ui.Frames();
+        Assert.Equal(full.DesiredSize.Height, one.DesiredSize.Height);
+        one.MinLines = 3;
+        ui.Frames();
+        Assert.Equal(MathF.Ceiling(full.Layout.Height * 3 / 2), one.DesiredSize.Height, 1);
+    }
 }

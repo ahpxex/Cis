@@ -1557,6 +1557,7 @@ public static partial class Markup
     /// <param name="textAlignment">Where lines sit between the label's edges.</param>
     /// <param name="wrapping">Whether lines break to fit the width.</param>
     /// <param name="maxLines">The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one.</param>
+    /// <param name="minLines">The fewest lines the label takes room for, so labels with less text stand as tall as those with more: two-line titles over tiles keep what is under them level.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1611,6 +1612,7 @@ public static partial class Markup
         TextAlignment? textAlignment = null,
         TextWrapping? wrapping = null,
         Prop<int>? maxLines = null,
+        Prop<int>? minLines = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1658,7 +1660,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines));
+        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines));
         ApplyCommon(
             element,
             width,
@@ -1718,6 +1720,7 @@ public static partial class Markup
     /// <param name="textAlignment">Where lines sit between the label's edges.</param>
     /// <param name="wrapping">Whether lines break to fit the width.</param>
     /// <param name="maxLines">The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one.</param>
+    /// <param name="minLines">The fewest lines the label takes room for, so labels with less text stand as tall as those with more: two-line titles over tiles keep what is under them level.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1772,6 +1775,7 @@ public static partial class Markup
         TextAlignment? textAlignment = null,
         TextWrapping? wrapping = null,
         Prop<int>? maxLines = null,
+        Prop<int>? minLines = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1819,7 +1823,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines));
+        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines));
         ApplyCommon(
             element,
             width,
@@ -1879,6 +1883,7 @@ public static partial class Markup
     /// <param name="textAlignment">Where lines sit between the label's edges.</param>
     /// <param name="wrapping">Whether lines break to fit the width.</param>
     /// <param name="maxLines">The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one.</param>
+    /// <param name="minLines">The fewest lines the label takes room for, so labels with less text stand as tall as those with more: two-line titles over tiles keep what is under them level.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1933,6 +1938,7 @@ public static partial class Markup
         TextAlignment? textAlignment = null,
         TextWrapping? wrapping = null,
         Prop<int>? maxLines = null,
+        Prop<int>? minLines = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1980,7 +1986,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines));
+        var element = Builder.Place(NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines));
         ApplyCommon(
             element,
             width,

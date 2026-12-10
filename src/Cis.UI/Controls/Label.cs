@@ -52,6 +52,7 @@ public class Label : Element
     private TextAlignment _textAlignment;
     private TextWrapping _wrapping;
     private int _maxLines;
+    private int _minLines;
 
     private TextLayout? _layout;
     private bool _textChanged = true;
@@ -244,6 +245,23 @@ public class Label : Element
     }
 
     /// <summary>
+    /// The fewest lines the label takes room for; 0 (the default) for as many as its text has. Text with fewer lines
+    /// keeps the room of the rest below it, each as tall as its last line, so labels with one, two or no lines of text
+    /// stand as tall as each other: two-line titles over a grid of tiles keep what is under them level.
+    /// </summary>
+    public int MinLines
+    {
+        get => _minLines;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_minLines == value) return;
+            _minLines = value;
+            InvalidateMeasure();
+        }
+    }
+
+    /// <summary>
     /// The laid-out text, once the label has been measured in an open window: its lines, runs and glyphs, for hit
     /// testing characters, carets and selection. Its text is <see cref="Text"/>, or what of it fits in
     /// <see cref="MaxLines"/> with an ellipsis. Don't change it; set the label's properties.
@@ -262,7 +280,10 @@ public class Label : Element
         var wrap = _wrapping == TextWrapping.Wrap && float.IsFinite(available.Width);
         Fit(layout, wrap ? available.Width : float.PositiveInfinity);
         if (!wrap) _naturalWidth = layout.Width;
-        return new Size(layout.Width, layout.Height);
+        var height = layout.Height;
+        var lines = layout.Lines;
+        if (_minLines > lines.Length && lines.Length > 0) height += (_minLines - lines.Length) * lines[^1].Height;
+        return new Size(layout.Width, height);
     }
 
     protected override void OnRender(DrawingContext context)

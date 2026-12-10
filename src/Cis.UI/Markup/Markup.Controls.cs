@@ -151,11 +151,12 @@ public static partial class Markup
         Prop<float>? fontWeight,
         TextAlignment? textAlignment,
         TextWrapping? wrapping,
-        Prop<int>? maxLines)
+        Prop<int>? maxLines,
+        Prop<int>? minLines)
     {
         var label = new Label();
         text.Apply(label, static (l, v) => l.Text = v);
-        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, maxLines);
+        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines);
         return label;
     }
 
@@ -166,12 +167,13 @@ public static partial class Markup
         Prop<float>? fontWeight,
         TextAlignment? textAlignment,
         TextWrapping? wrapping,
-        Prop<int>? maxLines)
+        Prop<int>? maxLines,
+        Prop<int>? minLines)
     {
         ArgumentNullException.ThrowIfNull(text);
         var label = new Label();
         label.Bind(text, value => label.Text = value);
-        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, maxLines);
+        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines);
         return label;
     }
 
@@ -182,7 +184,8 @@ public static partial class Markup
         Prop<float>? fontWeight,
         TextAlignment? textAlignment,
         TextWrapping? wrapping,
-        Prop<int>? maxLines)
+        Prop<int>? maxLines,
+        Prop<int>? minLines)
     {
         ArgumentNullException.ThrowIfNull(text);
         var label = new Label();
@@ -198,7 +201,7 @@ public static partial class Markup
                 Reactive.Reactive.Detached((label, builder), static state => state.label.SetText(state.builder));
             });
         }
-        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, maxLines);
+        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines);
         return label;
     }
 
@@ -209,7 +212,8 @@ public static partial class Markup
         Prop<float>? fontWeight,
         TextAlignment? textAlignment,
         TextWrapping? wrapping,
-        Prop<int>? maxLines)
+        Prop<int>? maxLines,
+        Prop<int>? minLines)
     {
         if (font is not null) label.Font = font;
         fontSize?.Apply(label, static (l, v) => l.FontSize = v);
@@ -217,6 +221,7 @@ public static partial class Markup
         if (textAlignment is { } alignment) label.TextAlignment = alignment;
         if (wrapping is { } w) label.Wrapping = w;
         maxLines?.Apply(label, static (l, v) => l.MaxLines = v);
+        minLines?.Apply(label, static (l, v) => l.MinLines = v);
     }
 
     private static Button NewButton(Prop<string> text, Action? onClick, Prop<ButtonStyle>? style)

@@ -91,6 +91,7 @@ internal static class MarkupFunctions
         new("TextAlignment? textAlignment = null", "Where lines sit between the label's edges."),
         new("TextWrapping? wrapping = null", "Whether lines break to fit the width."),
         new("Prop<int>? maxLines = null", "The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one."),
+        new("Prop<int>? minLines = null", "The fewest lines the label takes room for, so labels with less text stand as tall as those with more: two-line titles over tiles keep what is under them level."),
     ];
 
     private static readonly Function[] s_functions =
@@ -167,14 +168,14 @@ internal static class MarkupFunctions
                 new("Action<IReadOnlySignal<float>>? content = null", "The block that builds what the clock holds, given its time in seconds."),
             ]),
         new("Label", "Label", "Text, laid out by the label: lines broken to fit, bidirectional, with fonts falling back.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines)",
             [new("Prop<string> text", "The text, or a signal of it."), .. s_labelText]),
         new("Label", "Label", "Text that follows <paramref name=\"text\"/>: the label shows what it returns, again whenever what it reads changes.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines)",
             [new("Func<string> text", "Works out the text."), .. s_labelText]),
         new("Label", "Label",
             "Text that <paramref name=\"text\"/> writes into a buffer the label keeps, again whenever what it reads changes: for text that changes often (a page number), as showing a new value makes no string. Parts may be given weights of their own.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines)",
             [new("Action<TextBuilder> text", "Writes the text: <c>text =&gt; text.Append($\"Page {page} of {count}\")</c>."), .. s_labelText]),
         new("Button", "Button", "A button showing text; clicked with the pointer, or Space or Enter with focus.",
             "NewButton(text, onClick, style)",
