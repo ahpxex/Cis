@@ -87,6 +87,14 @@ public class VirtualList : Scroller
         }
     }
 
+    /// <summary>
+    /// How many items there are, read so that what reads it runs again when it changes: a row that asks about its item
+    /// while the items change runs again once the list knows how many there are. The signal is made when first read.
+    /// </summary>
+    internal int TrackedCount => (_countSignal ??= new Signal<int>(_count)).Value;
+
+    private Signal<int>? _countSignal;
+
     /// <summary>How many items there are.</summary>
     public int Count
     {
@@ -96,6 +104,7 @@ public class VirtualList : Scroller
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             if (_count == value) return;
             _count = value;
+            _countSignal?.Value = value;
             InvalidateContentMeasure();
             Window?.OnAccessibilityStructureChanged(this);
         }

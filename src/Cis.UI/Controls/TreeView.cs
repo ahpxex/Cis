@@ -136,13 +136,15 @@ public class TreeView : VirtualList
     internal int LevelOf(int index)
     {
         _ = _functions.Value;
-        return index >= 0 && index < Count && _level is { } level ? Math.Max(0, level(index)) : 0;
+        // How many items there are is followed too: a row asked while the items change, before the tree knows how many
+        // there are now, answers again when it does.
+        return index >= 0 && index < TrackedCount && _level is { } level ? Math.Max(0, level(index)) : 0;
     }
 
     internal bool? ExpandedOf(int index)
     {
         _ = _functions.Value;
-        return index >= 0 && index < Count && _expanded is { } expanded ? expanded(index) : null;
+        return index >= 0 && index < TrackedCount && _expanded is { } expanded ? expanded(index) : null;
     }
 
     private protected override Element CreateRow(IReadOnlySignal<int> index) => new TreeViewRow(this, index, _createContent(index));

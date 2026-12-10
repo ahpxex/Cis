@@ -164,6 +164,15 @@ public class TreeViewTests
         ui.Click(Triangle(rows[0]).X, Triangle(rows[0]).Y);
         ui.Frames();
         Assert.Equal(["Window", "Toolbar", "Menu"], Shown(tree).Select(Text));
+
+        // Shown again by the app, the rows kept aside for the items past the three show them at their levels, though
+        // their indices are those they had (so only the items changing, and how many there are, tells them).
+        outline.Open("Window");
+        ui.Frames();
+        rows = Shown(tree);
+        Assert.Equal(["Window", "Sidebar", "Search", "Lists", "Content", "Toolbar", "Menu"], rows.Select(Text));
+        Assert.Equal([0, 1, 2, 2, 1, 0, 0], rows.Select(r => r.ItemLevel));
+        Assert.Equal([true, true, null, null, null, null, false], rows.Select(r => r.IsExpanded));
     }
 
     [Fact]
