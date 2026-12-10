@@ -6,7 +6,7 @@ using Cis.Rendering.Software;
 namespace Cis.Generators;
 
 /// <summary>
-/// Draws the samples' app icons and writes, for each, <c>Assets/AppIcon.png</c> (512 pixels, set as the app's icon
+/// Draws the app icons of the samples and of DevTools and writes, for each, <c>Assets/AppIcon.png</c> (512 pixels, set as the app's icon
 /// while it runs) and <c>Assets/AppIcon.icns</c> (every size macOS asks a bundle's icon for, 16 to 1024 pixels). Each
 /// size is drawn from the shapes rather than scaled from the largest, with the framework's own drawing and CPU
 /// renderer, so the files are the same byte for byte each time they are written.
@@ -36,11 +36,13 @@ internal static class AppIcons
         ("ic13", 256, true), ("ic08", 256, true), ("ic14", 512, true), ("ic09", 512, true), ("ic10", 1024, true),
     ];
 
-    private static readonly (string Sample, Action<DrawingContext> Draw)[] s_icons =
+    /// <summary>Each app's project folder, from the repository's root, and its artwork.</summary>
+    private static readonly (string Project, Action<DrawingContext> Draw)[] s_icons =
     [
-        ("Cis.Gallery", Gallery),
-        ("Cis.Todo", Todo),
-        ("Cis.Books", Books),
+        ("samples/Cis.Gallery", Gallery),
+        ("samples/Cis.Todo", Todo),
+        ("samples/Cis.Books", Books),
+        ("tools/Cis.DevTools", DevTools),
     ];
 
     public static string Run(string[] args)
@@ -48,9 +50,9 @@ internal static class AppIcons
         if (args.Length != 0) throw GeneratorException.Usage();
         using var renderer = new SoftwareRenderer();
         var written = new List<string>();
-        foreach (var (sample, draw) in s_icons)
+        foreach (var (project, draw) in s_icons)
         {
-            var folder = Sources.InRepository($"samples/{sample}/Assets");
+            var folder = Sources.InRepository($"{project}/Assets");
             Directory.CreateDirectory(folder);
             var scene = Record(draw);
             var images = new Dictionary<int, byte[]>();
@@ -60,7 +62,7 @@ internal static class AppIcons
             File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.png"), Png(RuntimeSize));
             var icns = Icns.Write(s_icnsEntries.Select(e => (e.Type, e.Png ? Png(e.Pixels) : Icns.Argb(Image(e.Pixels)))));
             File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.icns"), icns);
-            written.Add($"{sample} ({icns.Length} bytes of icns)");
+            written.Add($"{System.IO.Path.GetFileName(project)} ({icns.Length} bytes of icns)");
         }
         return $"wrote the app icons of {string.Join(", ", written)}";
     }
@@ -152,6 +154,29 @@ internal static class AppIcons
         var ribbon = new PathBuilder().MoveTo(652, 190).LineTo(712, 190).LineTo(712, 470).LineTo(682, 440).LineTo(652, 470).Close().Build();
         context.FillPath(ribbon, Brush.LinearGradient(new Point(652, 190), new Point(712, 470),
             Color.FromRgb(0xF2, 0x6B, 0x4F), Color.FromRgb(0xD2, 0x3F, 0x2C)));
+    }
+
+    /// <summary>
+    /// DevTools: an element's box as it shows it (margin, border, padding and content, one in another) on a graphite
+    /// tile, and the pointer that picks it.
+    /// </summary>
+    private static void DevTools(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0x3A, 0x3E, 0x48), Color.FromRgb(0x18, 0x1A, 0x20)), s_tileCorners);
+        Color[] layers = [Color.FromRgb(0xF9, 0xB7, 0x7A), Color.FromRgb(0xFD, 0xD8, 0x86), Color.FromRgb(0xB5, 0xCC, 0x74), Color.FromRgb(0x6F, 0xB1, 0xD6)];
+        var box = new Rect(252, 252, 520, 520);
+        context.DrawBoxShadow(box, new CornerRadius(72), new BoxShadow(Color.FromRgba(0, 0, 0, 110), 0, 14, 30));
+        for (var i = 0; i < layers.Length; i++)
+        {
+            var inset = i * 58f;
+            context.FillRectangle(new Rect(box.X + inset, box.Y + inset, box.Width - (2 * inset), box.Height - (2 * inset)),
+                Brush.Solid(layers[i]), new CornerRadius(MathF.Max(18, 72 - (i * 16))));
+        }
+        // The pointer, its tip in the content, white with a dark edge as the system's is.
+        var pointer = new PathBuilder().MoveTo(560, 560).LineTo(560, 790).LineTo(618, 736).LineTo(660, 826).LineTo(702, 808)
+            .LineTo(661, 720).LineTo(740, 720).Close().Build();
+        context.StrokePath(pointer, new StrokeStyle(26, LineCap.Round, LineJoin.Round), Brush.Solid(Color.FromRgb(0x14, 0x15, 0x1A)));
+        context.FillPath(pointer, Brush.Solid(Colors.White));
     }
 
     /// <summary>Apple's icon container: a header, then each image with its four-letter type and length, big-endian.</summary>

@@ -17,6 +17,12 @@ public sealed class DevToolsApp(string targetSocket) : Application(app => ((DevT
     /// <summary>How the window is arranged; null until the window is made.</summary>
     public ViewState? View { get; private set; }
 
+    protected override void OnStarted()
+    {
+        Icon = AppIcon.Load();
+        base.OnStarted();
+    }
+
     private Window CreateWindow()
     {
         var inspector = new Inspector(_targetSocket, Dispatcher);
