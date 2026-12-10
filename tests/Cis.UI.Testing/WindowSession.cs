@@ -109,10 +109,14 @@ public sealed class WindowSession
         throw new InvalidOperationException($"The window kept asking for frames: {limit} of them, {interval.TotalMilliseconds:0.#} ms apart.");
     }
 
-    /// <summary>Runs the app's work until <paramref name="condition"/> holds, then produces the frames it asks for.</summary>
+    /// <summary>
+    /// Runs the app's work, and the frames it asks for after each pass as an event loop does, until
+    /// <paramref name="condition"/> holds (so one on what the window shows sees what work from other threads changed);
+    /// then produces the frames it still asks for.
+    /// </summary>
     public void WaitUntil(Func<bool> condition, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? expression = null)
     {
-        Platform.RunUntil(condition, expression: expression);
+        Platform.RunUntil(condition, frames: true, expression: expression);
         Frames();
     }
 
@@ -120,7 +124,7 @@ public sealed class WindowSession
     public void WaitFor(Task task)
     {
         ArgumentNullException.ThrowIfNull(task);
-        Platform.RunUntil(() => task.IsCompleted);
+        Platform.RunUntil(() => task.IsCompleted, frames: true);
         task.GetAwaiter().GetResult();
         Frames();
     }

@@ -146,4 +146,28 @@ public class WindowDriverTests
         ui.Frames();
         Assert.Equal(200, list.Offset.Y);
     }
+
+    [Fact]
+    public void Waiting_for_what_the_window_shows_lets_it_lay_out_what_another_thread_posted_after_its_last_frame()
+    {
+        // A list makes its rows only when laid out, as a catalog's tiles are.
+        var list = new VirtualList(index =>
+        {
+            var row = new Label();
+            row.Bind(() => index.Value, i => row.Text = $"Item {i}");
+            return row;
+        })
+        { RowHeight = 20 };
+        using var ui = new UIHarness(list, new Size(200, 150));
+        ui.Frames();
+        Assert.False(ui.Driver.Has("Item 0"));
+
+        // As a page of a catalog arriving does: posted from another thread once the window is idle, so only a frame
+        // after the posted work runs shows what it changed.
+        var dispatcher = ui.Window.Dispatcher;
+        var thread = new Thread(() => dispatcher.Post(() => list.Count = 3));
+        thread.Start();
+        thread.Join();
+        ui.Session.WaitUntil(() => ui.Driver.Has("Item 0"));
+    }
 }

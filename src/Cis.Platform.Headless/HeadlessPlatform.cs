@@ -212,25 +212,30 @@ public sealed class HeadlessPlatform : IPlatform
     /// <summary>
     /// Runs posted work until <paramref name="condition"/> holds, waiting for work that other threads post (a download,
     /// a decode, a query finishing) as an event loop sleeps until it is woken. The condition is checked after each pass
-    /// and before each wait, so one that already holds returns at once. Only posted work runs: frames aren't produced
-    /// (<see cref="RenderFrames"/>) and the clock doesn't move (<see cref="AdvanceTime"/>), so work that waits on a
-    /// dispatcher timer needs the clock moved instead (or <see cref="RunInRealTime"/>). An exception posted work throws
-    /// comes out of this call.
+    /// and before each wait, so one that already holds returns at once. The clock doesn't move
+    /// (<see cref="AdvanceTime"/>), so work that waits on a dispatcher timer needs the clock moved instead (or
+    /// <see cref="RunInRealTime"/>). An exception posted work throws comes out of this call.
     /// </summary>
     /// <param name="timeout">
-    /// How long to wait in real time before giving up, which fails: 10 seconds unless given. It only bounds a test that
-    /// would otherwise hang; nothing here measures or waits for time.
+    /// How long to wait in real time before giving up, which fails: <see cref="DefaultWait"/> unless given. It only
+    /// bounds a test that would otherwise hang; nothing here measures or waits for time.
+    /// </param>
+    /// <param name="frames">
+    /// Whether each pass also produces the frames the views asked for (<see cref="RenderFrames"/>), as an event loop
+    /// does after the work it ran: for a condition on what a window shows (its layout, its accessibility tree), which
+    /// work posted from another thread changes only once a frame lays it out. Without, only posted work runs.
     /// </param>
     /// <exception cref="TimeoutException">The condition didn't hold within <paramref name="timeout"/>.</exception>
-    public void RunUntil(Func<bool> condition, TimeSpan? timeout = null,
+    public void RunUntil(Func<bool> condition, TimeSpan? timeout = null, bool frames = false,
         [CallerArgumentExpression(nameof(condition))] string? expression = null)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        var limit = timeout ?? TimeSpan.FromSeconds(10);
+        var limit = timeout ?? DefaultWait;
         var waited = Stopwatch.StartNew();
         while (true)
         {
-            RunPending();
+            if (frames) RenderFrames();
+            else RunPending();
             if (condition()) return;
             var left = limit - waited.Elapsed;
             lock (_wakeLock)
@@ -239,7 +244,9 @@ public sealed class HeadlessPlatform : IPlatform
                 {
                     if (left <= TimeSpan.Zero || !Monitor.Wait(_wakeLock, left))
                     {
-                        throw new TimeoutException($"Waited {limit.TotalSeconds:0.#} s for {expression ?? "a condition"}, which never held.");
+                        throw new TimeoutException($"Waited {limit.TotalSeconds:0.#} s for {expression ?? "a condition"}, which never held"
+                            + (frames ? "." : " (no frames were produced while waiting: a condition on what a window shows needs them).")
+                            + $" On a busy machine, give waits longer with {WaitScaleVariable}.");
                     }
                     left = limit - waited.Elapsed;
                 }
@@ -256,13 +263,13 @@ public sealed class HeadlessPlatform : IPlatform
     /// Frames aren't produced (<see cref="RenderFrames"/>). An exception posted work or a timer throws comes out of
     /// this call.
     /// </summary>
-    /// <param name="timeout">How long to run before giving up, which fails: 10 seconds unless given.</param>
+    /// <param name="timeout">How long to run before giving up, which fails: <see cref="DefaultWait"/> unless given.</param>
     /// <exception cref="TimeoutException">The condition didn't hold within <paramref name="timeout"/>.</exception>
     public void RunInRealTime(Func<bool> condition, TimeSpan? timeout = null,
         [CallerArgumentExpression(nameof(condition))] string? expression = null)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        var limit = timeout ?? TimeSpan.FromSeconds(10);
+        var limit = timeout ?? DefaultWait;
         var real = Stopwatch.StartNew();
         var start = _clock.Now;
         while (true)
@@ -272,7 +279,11 @@ public sealed class HeadlessPlatform : IPlatform
             AdvanceTime(now > _clock.Now ? now - _clock.Now : TimeSpan.Zero);
             if (condition()) return;
             var left = limit - real.Elapsed;
-            if (left <= TimeSpan.Zero) throw new TimeoutException($"Ran {limit.TotalSeconds:0.#} s in real time for {expression ?? "a condition"}, which never held.");
+            if (left <= TimeSpan.Zero)
+            {
+                throw new TimeoutException($"Ran {limit.TotalSeconds:0.#} s in real time for {expression ?? "a condition"}, which never held."
+                    + $" On a busy machine, give waits longer with {WaitScaleVariable}.");
+            }
             // Sleep until work is posted, the next timer is due, or the time is up.
             var sleep = _clock.NextDue is { } due ? Min(left, due - _clock.Now) : left;
             lock (_wakeLock)
@@ -284,6 +295,20 @@ public sealed class HeadlessPlatform : IPlatform
 
         static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
+
+    /// <summary>The environment variable that multiplies <see cref="DefaultWait"/>: <c>CIS_WAIT_SCALE=3</c> on a slow or busy machine.</summary>
+    public const string WaitScaleVariable = "CIS_WAIT_SCALE";
+
+    /// <summary>
+    /// How long <see cref="RunUntil"/> and <see cref="RunInRealTime"/> wait unless told: 10 seconds, times
+    /// <see cref="WaitScaleVariable"/> when that is set to a positive number. Waits only bound tests that would otherwise
+    /// hang, so a longer one changes no result, only how soon a hang is reported.
+    /// </summary>
+    public static TimeSpan DefaultWait { get; } = TimeSpan.FromSeconds(10 * WaitScale());
+
+    private static double WaitScale() =>
+        double.TryParse(Environment.GetEnvironmentVariable(WaitScaleVariable), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var scale) && scale > 0 && double.IsFinite(scale) ? scale : 1;
 
     // Called from any thread when work is posted.
     private void WakeUp()
