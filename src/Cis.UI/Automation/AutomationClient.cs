@@ -70,8 +70,9 @@ public sealed class AutomationClient : IDisposable
 /// <summary>A reply of <see cref="AutomationServer"/>.</summary>
 public sealed class AutomationReply
 {
-    private AutomationReply(string json, bool ok, string? text, string? error, bool? settled)
+    private AutomationReply(string json, bool ok, string? text, string? error, bool? settled, string? frames)
     {
+        FrameRequests = frames;
         Json = json;
         Ok = ok;
         Text = text;
@@ -94,6 +95,12 @@ public sealed class AutomationReply
     /// <summary>For a command that waits for the window to settle, whether it did in the time given.</summary>
     public bool? Settled { get; }
 
+    /// <summary>
+    /// When the window didn't settle, why it kept asking for frames (see <see cref="Window.DescribeFrameRequests"/>):
+    /// what animates, the per-frame handlers, and what asked last.
+    /// </summary>
+    public string? FrameRequests { get; }
+
     internal static AutomationReply Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -103,7 +110,8 @@ public sealed class AutomationReply
             root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True,
             root.TryGetProperty("text", out var text) ? text.GetString() : null,
             root.TryGetProperty("error", out var error) ? error.GetString() : null,
-            root.TryGetProperty("settled", out var settled) ? settled.ValueKind == JsonValueKind.True : null);
+            root.TryGetProperty("settled", out var settled) ? settled.ValueKind == JsonValueKind.True : null,
+            root.TryGetProperty("frames", out var frames) ? frames.GetString() : null);
     }
 
     public override string ToString() => Ok ? Text ?? Json : $"error: {Error}";

@@ -185,12 +185,20 @@ internal sealed class AutomationCommands
                 {
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
                     await SettleAsync(window, Seconds(request, "timeout", 5), reply, cancellation).ConfigureAwait(false);
-                    reply.Text = reply.Settled == false ? "The window still asks for frames after the time given." : reply.Animating ? "Settled; something animates." : "Settled.";
+                    reply.Text = reply.Settled == false
+                        ? "The window still asks for frames after the time given.\n" + reply.FrameRequests
+                        : reply.Animating ? "Settled; something animates." : "Settled.";
+                    return;
+                }
+            case "frames":
+                {
+                    // Not drawn first, as other reads are: a frame would answer the requests asked about.
+                    reply.Text = await Ui(() => SelectWindow(request).DescribeFrameRequests(), cancellation).ConfigureAwait(false);
                     return;
                 }
             default:
                 throw new AutomationException(
-                    $"There is no command \"{command}\". The commands: windows, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, close.");
+                    $"There is no command \"{command}\". The commands: windows, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
         }
     }
 
@@ -473,6 +481,7 @@ internal sealed class AutomationCommands
             await Task.Delay(15, cancellation).ConfigureAwait(false);
         }
         reply.Settled = false;
+        reply.FrameRequests = await Ui(() => window.IsOpen ? window.DescribeFrameRequests() : null, cancellation).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -708,6 +717,8 @@ internal sealed class AutomationCommands
         public string? Text { get; set; }
         public bool? Settled { get; set; }
         public bool Animating { get; set; }
+        // Why the window kept asking for frames, when it didn't settle.
+        public string? FrameRequests { get; set; }
         public Action? AfterReply { get; set; }
 
         public void Number(string name, double value) => _numbers.Add((name, value));
@@ -737,6 +748,7 @@ internal sealed class AutomationCommands
                 }
                 if (Settled is { } settled) json.WriteBoolean("settled", settled);
                 if (Animating) json.WriteBoolean("animating", true);
+                if (FrameRequests is not null) json.WriteString("frames", FrameRequests);
                 json.WriteEndObject();
             }
             buffer.Write("\n"u8);

@@ -24,6 +24,7 @@ using Cis.UI.Automation;
 //   wait label=Name value="Ada Lovelace"    wait label=Volume value=40   wait label=Notify checked=true
 //   click label=Autumn: match=prefix       click label=Title role=TextField value="Buy milk"
 //   screenshot path=/tmp/window.png         resize width=800 height=600  close
+//   frames (why the window keeps asking for frames, when settle doesn't)
 //
 // A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside
 // '…' is the environment variable NAME, so a script can write its screenshots where it's told. It stops at the first
@@ -107,6 +108,10 @@ foreach (var (line, words, request) in commands)
         return 1;
     }
     Console.WriteLine((reply.Text ?? reply.Json).TrimEnd('\n'));
-    if (reply.Settled == false) Console.Error.WriteLine("(the window hasn't settled in the time given: it still asks for frames)");
+    if (reply.Settled == false)
+    {
+        Console.Error.WriteLine("(the window hasn't settled in the time given: it still asks for frames)");
+        if (reply.FrameRequests is { } frames) Console.Error.WriteLine(frames.TrimEnd('\n'));
+    }
 }
 return 0;

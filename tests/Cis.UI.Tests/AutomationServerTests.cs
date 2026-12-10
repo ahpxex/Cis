@@ -175,6 +175,37 @@ public sealed class AutomationServerTests : IDisposable
     }
 
     [Fact]
+    public void A_window_that_doesnt_settle_says_why()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+        Assert.Equal("The window asks for no frame.\n", Text(Send(client, """{"command": "frames"}""")));
+
+        var restless = new TestBox(10, 10) { AccessibilityLabel = "Restless" };
+        restless.MeasureWith = () =>
+        {
+            restless.InvalidateMeasure();
+            return new Size(10, 10);
+        };
+        ((StackPanel)_window.Content!).Add(restless);
+
+        var settle = Send(client, """{"command": "settle", "timeout": 0.3}""");
+        Assert.False(settle.GetProperty("settled").GetBoolean());
+        const string Why = "The last frame's layout kept invalidating itself for 8 passes; still to lay out: StackPanel > TestBox \"Restless\"[5].";
+        Assert.StartsWith("The window still asks for frames after the time given.\nThe window asks for a frame.\n", Text(settle), StringComparison.Ordinal);
+        Assert.Contains(Why, Text(settle), StringComparison.Ordinal);
+        Assert.Contains(Why, settle.GetProperty("frames").GetString(), StringComparison.Ordinal);
+        Assert.Contains(Why, Text(Send(client, """{"command": "frames"}""")), StringComparison.Ordinal);
+        // And a command that settles first says so too.
+        var click = Send(client, """{"command": "click", "label": "Add", "settle": 0.2}""");
+        Assert.False(click.GetProperty("settled").GetBoolean());
+        Assert.Contains(Why, click.GetProperty("frames").GetString(), StringComparison.Ordinal);
+
+        _window.Content = new Label("Calm");
+        Assert.True(Send(client, """{"command": "settle", "timeout": 2}""").GetProperty("settled").GetBoolean());
+    }
+
+    [Fact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void The_socket_is_the_users_alone_and_goes_away_with_the_server()
     {
