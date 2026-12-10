@@ -18,7 +18,12 @@ internal enum AutomationEventKinds
     /// </summary>
     Frames = 1,
 
-    /// <summary>Elements joined or left a window (<c>{"event": "tree", "windowId": 3}</c>), told with the frame that shows it.</summary>
+    /// <summary>
+    /// What <c>elements</c> lists of a window changed (<c>{"event": "tree", "windowId": 3}</c>): elements joined or left,
+    /// a label's text or an accessibility label changed (a list's row showing another item), an element was shown,
+    /// hidden, enabled or disabled; told with the frame that shows it. Bounds and other things layout or animation
+    /// change aren't told.
+    /// </summary>
     Tree = 2,
 
     /// <summary>The keyboard focus moved to another element, or none (<c>{"event": "focus", "windowId": 3, "element": 12}</c>).</summary>
@@ -151,7 +156,7 @@ internal sealed class AutomationEvents : IDisposable
         {
             // What the windows show now is where changes are counted from.
             _seen.Clear();
-            foreach (var window in _app.Windows) _seen[window] = window.StructureVersion;
+            foreach (var window in _app.Windows) _seen[window] = window.ListingVersion;
         }
         _app.Watcher = any ? _watcher : null;
     }
@@ -191,9 +196,9 @@ internal sealed class AutomationEvents : IDisposable
             if (_frameCount < FrameBuffer) _frames[_frameCount++] = new FrameRecord(windowId, report);
             else _framesLeftOut++;
         }
-        // Elements join and leave between frames; the frame that shows the change tells of it, once.
-        if (_seen.TryGetValue(window, out var seen) && seen == report.StructureVersion) return;
-        _seen[window] = report.StructureVersion;
+        // Elements join, leave and change between frames; the frame that shows the change tells of it, once.
+        if (_seen.TryGetValue(window, out var seen) && seen == report.ListingVersion) return;
+        _seen[window] = report.ListingVersion;
         Send(AutomationEventKinds.Tree, Line("tree", json => json.WriteNumber("windowId", windowId)));
     }
 

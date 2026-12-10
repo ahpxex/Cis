@@ -199,6 +199,10 @@ public sealed class AutomationServerTests : IDisposable
         _platform.RenderFrames();
         var tree = NextEvent(watching, "tree");
         Assert.Equal(windowId, tree.GetProperty("windowId").GetInt64());
+        // A label's text changing (a list's recycled row showing another item) changes what elements lists too.
+        _count.Text = "Renamed";
+        _platform.RenderFrames();
+        Assert.Equal(windowId, NextEvent(watching, "tree").GetProperty("windowId").GetInt64());
 
         // The keyboard moving: a focus event naming the element.
         _name.Focus();

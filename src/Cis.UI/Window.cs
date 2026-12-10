@@ -506,8 +506,13 @@ public partial class Window : IViewHandler
 
     // ---- Frames ----------------------------------------------------------------------------------------------
 
-    /// <summary>Changes whenever an element joins or leaves the window, for tools that show the tree (see <see cref="IAppWatcher"/>).</summary>
-    internal int StructureVersion;
+    /// <summary>
+    /// Changes whenever what a tool showing the window's elements lists changes (see <see cref="IAppWatcher"/>): an
+    /// element joins or leaves, a label's text or an element's accessibility label changes (a list's recycled row
+    /// showing another item), an element is shown, hidden, enabled or disabled. What changes with layout or animation
+    /// (bounds, truncation, scrolling) doesn't count.
+    /// </summary>
+    internal int ListingVersion;
 
     Rect? IViewHandler.OnFrame(Scene target, in FrameTiming timing)
     {
@@ -569,7 +574,7 @@ public partial class Window : IViewHandler
             if (watcher is null) return Compose(target);
             var composeStart = System.Diagnostics.Stopwatch.GetTimestamp();
             var damage = Compose(target);
-            watcher.OnFrame(this, new FrameReport(_frame, timing.TargetTime, start, layoutStart, composeStart, System.Diagnostics.Stopwatch.GetTimestamp(), damage, StructureVersion));
+            watcher.OnFrame(this, new FrameReport(_frame, timing.TargetTime, start, layoutStart, composeStart, System.Diagnostics.Stopwatch.GetTimestamp(), damage, ListingVersion));
             return damage;
         }
         finally
@@ -782,7 +787,7 @@ public partial class Window : IViewHandler
     /// <summary><paramref name="element"/> and its subtree are leaving the tree.</summary>
     internal void OnDetaching(Element element)
     {
-        StructureVersion++;
+        ListingVersion++;
         ReleaseInput(element);
         RetireAccessibility(element);
         ForgetComposition(element);

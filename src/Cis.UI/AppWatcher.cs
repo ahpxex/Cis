@@ -24,6 +24,7 @@ internal interface IAppWatcher
 /// How a frame went, for a watcher: its number in its window, the time it is for, when each part of producing it
 /// began (<see cref="System.Diagnostics.Stopwatch"/> timestamps: what ran before layout (animations and per-frame
 /// handlers), layout with what needed it, composition), when it ended, the area it redrew, and the window's
-/// structure version (it changes when elements join or leave the window).
+/// listing version (<see cref="Window.ListingVersion"/>: it changes when elements join or leave the window, or what
+/// names or shows them changes).
 /// </summary>
-internal readonly record struct FrameReport(long Frame, TimeSpan TargetTime, long Start, long LayoutStart, long ComposeStart, long End, Rect? Damage, int StructureVersion);
+internal readonly record struct FrameReport(long Frame, TimeSpan TargetTime, long Start, long LayoutStart, long ComposeStart, long End, Rect? Damage, int ListingVersion);

@@ -43,6 +43,7 @@ public abstract partial class Element
         {
             if (_accessibilityLabel == value) return;
             _accessibilityLabel = value;
+            if (Window is { } window) window.ListingVersion++;
             NotifyAccessibilityChanged(AccessibilityChanges.Label);
         }
     }

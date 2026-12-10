@@ -198,7 +198,7 @@ public abstract partial class Element : Owner
     internal void Attach(Window window)
     {
         Window = window;
-        window.StructureVersion++;
+        window.ListingVersion++;
         // Laid out and drawn afresh in the new place, whose theme may differ.
         _dirty |= Dirty.Measure | Dirty.Arrange | Dirty.Render;
         for (var i = 0; i < _childCount; i++) _children[i].Attach(window);
@@ -382,6 +382,7 @@ public abstract partial class Element : Owner
         {
             if (_isVisible == value) return;
             _isVisible = value;
+            if (Window is { } listing) listing.ListingVersion++;
             InvalidateMeasure();
             if (!value) Window?.OnHidden(this);
             // Shown where it was, it may be under a still pointer without moving.
@@ -532,6 +533,7 @@ public abstract partial class Element : Owner
         {
             if (_isEnabled == value) return;
             _isEnabled = value;
+            if (Window is { } window) window.ListingVersion++;
             InvalidateVisualTree();
             Window?.OnEnabledChanged(this);
         }

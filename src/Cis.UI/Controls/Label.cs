@@ -125,6 +125,7 @@ public class Label : Element
     {
         _textChanged = true;
         InvalidateText();
+        if (Window is { } window) window.ListingVersion++;
         // Becoming empty or no longer empty, the label leaves the accessibility tree or joins it.
         if ((_content.Length == 0) != _exposedEmpty)
         {
