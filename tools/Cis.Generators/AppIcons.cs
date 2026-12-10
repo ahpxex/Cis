@@ -1,0 +1,230 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using Cis.Graphics;
+using Cis.Rendering.Software;
+
+namespace Cis.Generators;
+
+/// <summary>
+/// Draws the samples' app icons and writes, for each, <c>Assets/AppIcon.png</c> (512 pixels, set as the app's icon
+/// while it runs) and <c>Assets/AppIcon.icns</c> (every size macOS asks a bundle's icon for, 16 to 1024 pixels). Each
+/// size is drawn from the shapes rather than scaled from the largest, with the framework's own drawing and CPU
+/// renderer, so the files are the same byte for byte each time they are written.
+/// </summary>
+/// <remarks>
+/// The artwork follows macOS's icon grid: the tile is 824 points square in the 1024 canvas, with corners of 185 and a
+/// shadow below. An icon set at run time gets no mask from the system, so the tile's shape and shadow are in the picture.
+/// </remarks>
+internal static class AppIcons
+{
+    private const float Canvas = 1024;
+
+    /// <summary>The size of the picture an app sets as its icon while it runs: the Dock shows it at up to 256 points.</summary>
+    private const int RuntimeSize = 512;
+
+    private static readonly Rect s_tile = new(100, 100, 824, 824);
+    private static readonly CornerRadius s_tileCorners = new(185);
+
+    /// <summary>
+    /// The images of an <c>.icns</c>, as <c>iconutil</c> writes them: 16 and 32 points at one and two pixels to the
+    /// point, then 128, 256 and 512. macOS reads the two smallest only as uncompressed ARGB (<c>ic04</c>, <c>ic05</c>),
+    /// so they are; the rest are PNG.
+    /// </summary>
+    private static readonly (string Type, int Pixels, bool Png)[] s_icnsEntries =
+    [
+        ("ic04", 16, false), ("ic11", 32, true), ("ic05", 32, false), ("ic12", 64, true), ("ic07", 128, true),
+        ("ic13", 256, true), ("ic08", 256, true), ("ic14", 512, true), ("ic09", 512, true), ("ic10", 1024, true),
+    ];
+
+    private static readonly (string Sample, Action<DrawingContext> Draw)[] s_icons =
+    [
+        ("Cis.Gallery", Gallery),
+        ("Cis.Todo", Todo),
+        ("Cis.Books", Books),
+    ];
+
+    public static string Run(string[] args)
+    {
+        if (args.Length != 0) throw GeneratorException.Usage();
+        using var renderer = new SoftwareRenderer();
+        var written = new List<string>();
+        foreach (var (sample, draw) in s_icons)
+        {
+            var folder = Sources.InRepository($"samples/{sample}/Assets");
+            Directory.CreateDirectory(folder);
+            var scene = Record(draw);
+            var images = new Dictionary<int, byte[]>();
+            byte[] Image(int pixels) => images.TryGetValue(pixels, out var rgba) ? rgba : images[pixels] = Render(renderer, scene, pixels);
+            byte[] Png(int pixels) => PngEncoder.Encode(pixels, pixels, Image(pixels), CompressionLevel.SmallestSize);
+
+            File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.png"), Png(RuntimeSize));
+            var icns = Icns.Write(s_icnsEntries.Select(e => (e.Type, e.Png ? Png(e.Pixels) : Icns.Argb(Image(e.Pixels)))));
+            File.WriteAllBytes(System.IO.Path.Combine(folder, "AppIcon.icns"), icns);
+            written.Add($"{sample} ({icns.Length} bytes of icns)");
+        }
+        return $"wrote the app icons of {string.Join(", ", written)}";
+    }
+
+    private static Scene Record(Action<DrawingContext> draw)
+    {
+        var context = new DrawingContext();
+        // The tile's shadow, then the tile itself; the artwork draws on it.
+        context.DrawBoxShadow(s_tile, s_tileCorners, new BoxShadow(Color.FromRgba(0, 0, 0, 77), 0, 10, 20), outsideOnly: true);
+        draw(context);
+        var scene = new Scene();
+        context.FinishScene(scene, Colors.Transparent);
+        return scene;
+    }
+
+    /// <summary>The icon at <paramref name="pixels"/> pixels square, straight-alpha RGBA.</summary>
+    private static byte[] Render(SoftwareRenderer renderer, Scene scene, int pixels)
+    {
+        var result = renderer.Render(scene, new Size(Canvas, Canvas), pixels / Canvas, damage: null);
+        if (result != RenderResult.Presented || renderer.PixelWidth != pixels || renderer.PixelHeight != pixels)
+            throw new GeneratorException($"rendering at {pixels} pixels gave {result}, {renderer.PixelWidth}×{renderer.PixelHeight}");
+        var rgba = new byte[pixels * pixels * 4];
+        PngEncoder.StraightRgba(renderer.Pixels, rgba);
+        return rgba;
+    }
+
+    private static Brush Vertical(Color top, Color bottom) =>
+        Brush.LinearGradient(new Point(0, s_tile.Y), new Point(0, s_tile.Bottom), top, bottom);
+
+    /// <summary>The gallery: what the framework draws, three shapes overlapping on a dark tile.</summary>
+    private static void Gallery(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0x2C, 0x30, 0x40), Color.FromRgb(0x14, 0x16, 0x1F)), s_tileCorners);
+        var shadow = new BoxShadow(Color.FromRgba(0, 0, 0, 90), 0, 10, 24);
+        // A rounded square, low and to the right.
+        var square = new Rect(470, 450, 300, 300);
+        context.DrawBoxShadow(square, new CornerRadius(64), shadow);
+        context.FillRectangle(square, Brush.LinearGradient(new Point(470, 450), new Point(770, 750),
+            Color.FromRgb(0xF4, 0x5C, 0xA6), Color.FromRgb(0xD9, 0x30, 0x7F)), new CornerRadius(64));
+        // A circle over it, high and to the left, letting it show through.
+        using (context.PushOpacity(0.92f))
+        {
+            context.FillCircle(new Point(420, 420), 170, Brush.RadialGradient(new Point(370, 360), 260,
+                Color.FromRgb(0x8A, 0x97, 0xFF), Color.FromRgb(0x4F, 0x5B, 0xE8)));
+        }
+        // A triangle at the bottom left, over both.
+        var triangle = new PathBuilder().MoveTo(250, 790).LineTo(420, 520).LineTo(590, 790).Close().Build();
+        using (context.PushOpacity(0.9f))
+        {
+            context.FillPath(triangle, Brush.LinearGradient(new Point(420, 520), new Point(420, 790),
+                Color.FromRgb(0xFF, 0xC2, 0x4B), Color.FromRgb(0xFF, 0x8A, 0x00)));
+        }
+    }
+
+    /// <summary>The to-do list: a check box, ticked, on a green tile.</summary>
+    private static void Todo(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0x3F, 0xD1, 0x8C), Color.FromRgb(0x0E, 0x9A, 0x8A)), s_tileCorners);
+        var box = new Rect(287, 287, 450, 450);
+        var corners = new CornerRadius(104);
+        context.DrawBoxShadow(box, corners, new BoxShadow(Color.FromRgba(0, 0x40, 0x30, 80), 0, 16, 36));
+        context.FillRectangle(box, Vertical(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xEE, 0xF6, 0xF2)), corners);
+        var tick = new PathBuilder().MoveTo(392, 526).LineTo(484, 616).LineTo(648, 418).Build();
+        context.StrokePath(tick, new StrokeStyle(70, LineCap.Round, LineJoin.Round), Brush.Solid(Color.FromRgb(0x12, 0xA5, 0x80)));
+    }
+
+    /// <summary>The books: a page of text, a ribbon marking the place, on an ink-blue tile.</summary>
+    private static void Books(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0x2F, 0x55, 0x8C), Color.FromRgb(0x16, 0x2A, 0x4C)), s_tileCorners);
+        var corners = new CornerRadius(26);
+        // The page under it, and the page.
+        var page = new Rect(262, 214, 480, 600);
+        var under = page.Offset(22, 22);
+        var shadow = new BoxShadow(Color.FromRgba(0, 0x0A, 0x20, 110), 0, 14, 30);
+        context.DrawBoxShadow(under, corners, shadow);
+        context.FillRectangle(under, Brush.Solid(Color.FromRgb(0xD9, 0xCC, 0xB0)), corners);
+        context.FillRectangle(page, Vertical(Color.FromRgb(0xFB, 0xF5, 0xE7), Color.FromRgb(0xF0, 0xE6, 0xCF)), corners);
+        // Its lines: a heading, then text, the last line of the paragraph short.
+        var ink = Brush.Solid(Color.FromRgb(0x9A, 0x8C, 0x70));
+        context.FillRectangle(new Rect(322, 300, 220, 30), Brush.Solid(Color.FromRgb(0x6E, 0x60, 0x48)), new CornerRadius(15));
+        // The lines stop short of the ribbon.
+        float[] widths = [296, 280, 292, 250, 288, 150];
+        for (var i = 0; i < widths.Length; i++)
+        {
+            context.FillRectangle(new Rect(322, 384 + (i * 60), widths[i], 22), ink, new CornerRadius(11));
+        }
+        // The ribbon, coming from above the page and ending in a notch.
+        var ribbon = new PathBuilder().MoveTo(652, 190).LineTo(712, 190).LineTo(712, 470).LineTo(682, 440).LineTo(652, 470).Close().Build();
+        context.FillPath(ribbon, Brush.LinearGradient(new Point(652, 190), new Point(712, 470),
+            Color.FromRgb(0xF2, 0x6B, 0x4F), Color.FromRgb(0xD2, 0x3F, 0x2C)));
+    }
+
+    /// <summary>Apple's icon container: a header, then each image with its four-letter type and length, big-endian.</summary>
+    private static class Icns
+    {
+        /// <summary>
+        /// An image of the ARGB kind: "ARGB", then the alpha, red, green and blue planes one after another, straight
+        /// alpha, each run-length encoded: a byte below 128 is followed by that many plus one bytes as they are; one of
+        /// 128 or more by a single byte repeated that many less 125 times.
+        /// </summary>
+        public static byte[] Argb(ReadOnlySpan<byte> rgba)
+        {
+            var output = new List<byte>(rgba.Length) { (byte)'A', (byte)'R', (byte)'G', (byte)'B' };
+            var plane = new byte[rgba.Length / 4];
+            foreach (var channel in (ReadOnlySpan<int>)[3, 0, 1, 2])
+            {
+                for (var i = 0; i < plane.Length; i++) plane[i] = rgba[(i * 4) + channel];
+                Encode(plane, output);
+            }
+            return [.. output];
+        }
+
+        private static void Encode(ReadOnlySpan<byte> plane, List<byte> output)
+        {
+            var literalStart = 0;
+            var i = 0;
+            while (i < plane.Length)
+            {
+                var run = 1;
+                while (i + run < plane.Length && run < 130 && plane[i + run] == plane[i]) run++;
+                if (run >= 3)
+                {
+                    Literals(plane[literalStart..i], output);
+                    output.Add((byte)(0x80 + run - 3));
+                    output.Add(plane[i]);
+                    i += run;
+                    literalStart = i;
+                }
+                else
+                {
+                    i++;
+                }
+            }
+            Literals(plane[literalStart..], output);
+        }
+
+        private static void Literals(ReadOnlySpan<byte> bytes, List<byte> output)
+        {
+            for (var start = 0; start < bytes.Length; start += 128)
+            {
+                var chunk = bytes.Slice(start, Math.Min(128, bytes.Length - start));
+                output.Add((byte)(chunk.Length - 1));
+                foreach (var b in chunk) output.Add(b);
+            }
+        }
+
+        public static byte[] Write(IEnumerable<(string Type, byte[] Png)> entries)
+        {
+            var list = entries.ToList();
+            var length = 8 + list.Sum(e => 8 + e.Png.Length);
+            var bytes = new byte[length];
+            "icns"u8.CopyTo(bytes);
+            BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(4), length);
+            var at = 8;
+            foreach (var (type, png) in list)
+            {
+                if (type.Length != 4) throw new GeneratorException($"'{type}' is not an icns type");
+                for (var i = 0; i < 4; i++) bytes[at + i] = (byte)type[i];
+                BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(at + 4), 8 + png.Length);
+                png.CopyTo(bytes, at + 8);
+                at += 8 + png.Length;
+            }
+            return bytes;
+        }
+    }
+}

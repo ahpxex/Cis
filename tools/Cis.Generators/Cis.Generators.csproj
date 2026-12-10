@@ -9,8 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- walk-book draws its cover and writes it with the framework's PNG encoder. -->
+    <!-- walk-book draws its cover and writes it with the framework's PNG encoder; app-icons draws with the framework
+         and renders with its CPU renderer. -->
     <ProjectReference Include="../../src/Cis.Graphics/Cis.Graphics.csproj" />
+    <ProjectReference Include="../../src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
   </ItemGroup>
 
 </Project>

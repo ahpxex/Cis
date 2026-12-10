@@ -16,7 +16,7 @@ namespace Cis.Generators;
 /// HarfBuzz's sources are its release tarball, unpacked (<c>&lt;harfbuzz&gt;</c>), or the <c>src</c> directory in it; the UCD is
 /// UCD.zip, unpacked. Two commands make test data rather than tables: <c>language-tag-reference</c> asks the HarfBuzz
 /// library, and <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for make_shaping_reference.py. <c>walk-book</c>
-/// writes the book the books app's walk script reads.
+/// writes the book the books app's walk script reads, and <c>app-icons</c> draws the samples' app icons.
 /// </remarks>
 internal static class Program
 {
@@ -37,6 +37,7 @@ internal static class Program
         new("xhtml-entities", "<directory of xhtml-lat1.ent, xhtml-symbol.ent, xhtml-special.ent>", XhtmlEntities.Run),
         new("hyphenation-patterns", "<directory of hyph-en-us.tex>", HyphenationPatterns.Run),
         new("walk-book", "", WalkBook.Run),
+        new("app-icons", "", AppIcons.Run),
     ];
 
     public static int Main(string[] args)
