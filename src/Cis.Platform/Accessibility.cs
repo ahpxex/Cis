@@ -37,6 +37,22 @@ public enum AccessibilityRole : byte
     ListItem,
 
     /// <summary>
+    /// Items in a hierarchy shown as an outline: each item's children show under it, indented, while it is expanded.
+    /// As a <see cref="List"/>, its children are the items made, in a column, of the items showing
+    /// (<see cref="IAccessibilityNode.ItemCount"/>); an item's place in the hierarchy is its
+    /// <see cref="IAccessibilityNode.Level"/>, and the item it is under the nearest one before it a level up.
+    /// </summary>
+    Tree,
+
+    /// <summary>
+    /// An item of a <see cref="Tree"/>, at <see cref="IAccessibilityNode.ItemIndex"/> among those showing and
+    /// <see cref="IAccessibilityNode.Level"/> deep: with children, it is <see cref="AccessibilityStates.Expandable"/>,
+    /// and shows them while <see cref="AccessibilityStates.Expanded"/>, which <see cref="AccessibilityActions.Expand"/>
+    /// and <see cref="AccessibilityActions.Collapse"/> switch.
+    /// </summary>
+    TreeItem,
+
+    /// <summary>
     /// Something to tick or clear: whether it is ticked is its <see cref="AccessibilityStates.Checked"/> state, and
     /// pressing it switches that. A leaf: what it contains is read as its label.
     /// </summary>
@@ -92,7 +108,7 @@ public readonly record struct AccessibilityRange(double Value, double Minimum, d
 
 /// <summary>The states of an accessible node.</summary>
 [Flags]
-public enum AccessibilityStates : byte
+public enum AccessibilityStates : ushort
 {
     None = 0,
 
@@ -122,11 +138,17 @@ public enum AccessibilityStates : byte
     /// selected. Among buttons it reads as a tab or radio button does.
     /// </summary>
     Selected = 1 << 6,
+
+    /// <summary>It has items under it to show or hide (a <see cref="AccessibilityRole.TreeItem"/> with children).</summary>
+    Expandable = 1 << 7,
+
+    /// <summary>The items under it show (an <see cref="Expandable"/> <see cref="AccessibilityRole.TreeItem"/>).</summary>
+    Expanded = 1 << 8,
 }
 
 /// <summary>What assistive technology can do with a node, through <see cref="IAccessibilityNode.Perform"/>.</summary>
 [Flags]
-public enum AccessibilityActions : byte
+public enum AccessibilityActions : ushort
 {
     None = 0,
 
@@ -150,6 +172,12 @@ public enum AccessibilityActions : byte
 
     /// <summary>Steps a <see cref="AccessibilityRole.Slider"/>'s number down, as the Down or Left arrow does (a <see cref="AccessibilityRole.Splitter"/>'s: gives its first pane less room).</summary>
     Decrement = 1 << 6,
+
+    /// <summary>Shows the items under an <see cref="AccessibilityStates.Expandable"/> <see cref="AccessibilityRole.TreeItem"/>.</summary>
+    Expand = 1 << 7,
+
+    /// <summary>Hides the items under an <see cref="AccessibilityStates.Expanded"/> <see cref="AccessibilityRole.TreeItem"/>.</summary>
+    Collapse = 1 << 8,
 }
 
 /// <summary>What changed in an accessible node, told through <see cref="IPlatformView.NotifyAccessibilityChanged"/>.</summary>
@@ -173,7 +201,10 @@ public enum AccessibilityChanges : byte
     /// </summary>
     Value = 1 << 2,
 
-    /// <summary><see cref="IAccessibilityNode.States"/> other than focus, and <see cref="IAccessibilityNode.Actions"/>.</summary>
+    /// <summary>
+    /// <see cref="IAccessibilityNode.States"/> other than focus, <see cref="IAccessibilityNode.Actions"/>, and
+    /// <see cref="IAccessibilityNode.Level"/>.
+    /// </summary>
     States = 1 << 3,
 
     /// <summary>The selection in <see cref="IAccessibilityNode.Text"/>.</summary>
@@ -258,11 +289,20 @@ public interface IAccessibilityNode
     /// <summary>Adds the node's children, in reading order, to <paramref name="children"/>.</summary>
     void GetChildren(List<IAccessibilityNode> children);
 
-    /// <summary>For a <see cref="AccessibilityRole.ListItem"/>, the index of its item in the list; -1 otherwise.</summary>
+    /// <summary>
+    /// For a <see cref="AccessibilityRole.ListItem"/> or <see cref="AccessibilityRole.TreeItem"/>, the index of its item
+    /// in the list (among the items of a tree showing); -1 otherwise.
+    /// </summary>
     int ItemIndex { get; }
 
-    /// <summary>For a <see cref="AccessibilityRole.List"/>, how many items it has, made or not; -1 otherwise.</summary>
+    /// <summary>
+    /// For a <see cref="AccessibilityRole.List"/>, how many items it has, made or not (for a <see cref="AccessibilityRole.Tree"/>,
+    /// how many show: those at the top, and those under items expanded); -1 otherwise.
+    /// </summary>
     int ItemCount { get; }
+
+    /// <summary>For a <see cref="AccessibilityRole.TreeItem"/>, how deep its item lies: 0 at the top; -1 otherwise.</summary>
+    int Level { get; }
 
     /// <summary>
     /// For a <see cref="AccessibilityRole.Slider"/>, <see cref="AccessibilityRole.ProgressIndicator"/> or

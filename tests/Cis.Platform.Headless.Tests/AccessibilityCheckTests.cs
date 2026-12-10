@@ -21,6 +21,8 @@ public class AccessibilityCheckTests
         public List<Node> Children { get; } = [];
         public int ItemIndex => -1;
         public int ItemCount => -1;
+
+        public int Level => -1;
         public AccessibilityRange? Range { get; set; }
         public IAccessibilityText? Text => null;
 

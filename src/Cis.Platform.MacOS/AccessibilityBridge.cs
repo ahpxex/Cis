@@ -31,6 +31,12 @@ internal enum AccessibilityNotification
 
     /// <summary><c>NSAccessibilitySelectedRowsChangedNotification</c>.</summary>
     SelectedRowsChanged,
+
+    /// <summary><c>NSAccessibilityRowExpandedNotification</c>.</summary>
+    RowExpanded,
+
+    /// <summary><c>NSAccessibilityRowCollapsedNotification</c>.</summary>
+    RowCollapsed,
 }
 
 /// <summary>
@@ -85,6 +91,9 @@ internal sealed class AccessibilityPeer(AccessibilityBridge bridge, IAccessibili
     /// <summary>Whether the node was selected when AppKit last heard: a change of it is told to its parent.</summary>
     public bool WasSelected { get; set; }
 
+    /// <summary>Whether the node (an item of a tree) was expanded when AppKit last heard.</summary>
+    public bool WasExpanded { get; set; }
+
     internal void Kill() => Node = null;
 }
 
@@ -112,7 +121,11 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     {
         if (node is not { IsAlive: true }) return 0;
         if (_peers.TryGetValue(node, out var peer)) return peer.Element;
-        peer = new AccessibilityPeer(this, node) { WasSelected = (node.States & AccessibilityStates.Selected) != 0 };
+        peer = new AccessibilityPeer(this, node)
+        {
+            WasSelected = (node.States & AccessibilityStates.Selected) != 0,
+            WasExpanded = (node.States & AccessibilityStates.Expanded) != 0,
+        };
         peer.Element = host.CreateElement(peer);
         _peers.Add(node, peer);
         return peer.Element;
@@ -138,6 +151,70 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             if (ElementOf(child) is var element && element != 0) Msg.SendVoid(array, Sel.Get("addObject:"), element);
         }
         return array;
+    }
+
+    /// <summary>
+    /// The elements of the items a tree's item shows under it, as an autoreleased array: those made, after it among its
+    /// siblings, a level deeper, up to the next one at its level or above; 0 without a tree.
+    /// </summary>
+    public nint DisclosedRowsOf(IAccessibilityNode node)
+    {
+        if (host.Tree is null) return 0;
+        var siblings = SiblingsOf(node);
+        var rows = new List<IAccessibilityNode>();
+        DisclosedRows(node, siblings, rows);
+        var array = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("arrayWithCapacity:"), rows.Count);
+        foreach (var row in rows)
+        {
+            if (ElementOf(row) is var element && element != 0) Msg.SendVoid(array, Sel.Get("addObject:"), element);
+        }
+        return array;
+    }
+
+    /// <summary>The element of the item a tree's item is under (the nearest made before it a level up), or 0 at the top.</summary>
+    public nint DisclosedByRowOf(IAccessibilityNode node) => host.Tree is null ? 0 : ElementOf(DisclosingRow(node, SiblingsOf(node)));
+
+    private static List<IAccessibilityNode> SiblingsOf(IAccessibilityNode node)
+    {
+        var siblings = new List<IAccessibilityNode>();
+        node.Parent?.GetChildren(siblings);
+        return siblings;
+    }
+
+    /// <summary>Adds the items among <paramref name="siblings"/> that <paramref name="node"/> shows under it, directly.</summary>
+    public static void DisclosedRows(IAccessibilityNode node, List<IAccessibilityNode> siblings, List<IAccessibilityNode> rows)
+    {
+        var level = node.Level;
+        var at = siblings.IndexOf(node);
+        if (level < 0 || at < 0) return;
+        for (var i = at + 1; i < siblings.Count; i++)
+        {
+            var sibling = siblings[i].Level;
+            if (sibling <= level) break;
+            if (sibling == level + 1) rows.Add(siblings[i]);
+        }
+    }
+
+    /// <summary>The item among <paramref name="siblings"/> that <paramref name="node"/> is directly under, or null.</summary>
+    public static IAccessibilityNode? DisclosingRow(IAccessibilityNode node, List<IAccessibilityNode> siblings)
+    {
+        var level = node.Level;
+        var at = siblings.IndexOf(node);
+        if (level <= 0 || at < 0) return null;
+        for (var i = at - 1; i >= 0; i--)
+        {
+            var sibling = siblings[i].Level;
+            if (sibling == level - 1) return siblings[i];
+            if (sibling < level - 1) return null;
+        }
+        return null;
+    }
+
+    /// <summary>Shows or hides the items under a tree's item, as AppKit's setter of the disclosing attribute asks.</summary>
+    public static void SetDisclosed(IAccessibilityNode node, bool disclosed)
+    {
+        var expanded = (node.States & AccessibilityStates.Expanded) != 0;
+        if (expanded != disclosed) node.Perform(disclosed ? AccessibilityActions.Expand : AccessibilityActions.Collapse);
     }
 
     /// <summary>The element of the deepest node at a point on the screen, or 0.</summary>
@@ -174,11 +251,20 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             peer.WasSelected = !peer.WasSelected;
             var parent = ParentOf(node);
             host.Post(parent, AccessibilityNotification.SelectedChildrenChanged);
-            if (node.Parent?.Role == AccessibilityRole.List) host.Post(parent, AccessibilityNotification.SelectedRowsChanged);
+            if (node.Parent?.Role is AccessibilityRole.List or AccessibilityRole.Tree) host.Post(parent, AccessibilityNotification.SelectedRowsChanged);
+        }
+        // An item of a tree showing or hiding the items under it tells it of itself, as an outline view's rows do.
+        if ((changes & AccessibilityChanges.States) != 0 && ((node.States & AccessibilityStates.Expanded) != 0) != peer.WasExpanded)
+        {
+            peer.WasExpanded = !peer.WasExpanded;
+            host.Post(element, peer.WasExpanded ? AccessibilityNotification.RowExpanded : AccessibilityNotification.RowCollapsed);
         }
         if ((changes & AccessibilityChanges.Selection) != 0) host.Post(element, AccessibilityNotification.SelectedTextChanged);
         if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(element, AccessibilityNotification.LayoutChanged);
-        if ((changes & AccessibilityChanges.Children) != 0 && node.Role == AccessibilityRole.List) host.Post(element, AccessibilityNotification.RowCountChanged);
+        if ((changes & AccessibilityChanges.Children) != 0 && node.Role is AccessibilityRole.List or AccessibilityRole.Tree)
+        {
+            host.Post(element, AccessibilityNotification.RowCountChanged);
+        }
     }
 
     /// <summary>Releases every element whose node died, telling AppKit each is gone.</summary>
@@ -223,6 +309,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.ScrollArea => "NSAccessibilityScrollAreaRole",
         AccessibilityRole.List => "NSAccessibilityListRole",
         AccessibilityRole.ListItem => "NSAccessibilityRowRole",
+        AccessibilityRole.Tree => "NSAccessibilityOutlineRole",
+        AccessibilityRole.TreeItem => "NSAccessibilityRowRole",
         AccessibilityRole.CheckBox => "NSAccessibilityCheckBoxRole",
         AccessibilityRole.Slider => "NSAccessibilitySliderRole",
         AccessibilityRole.ProgressIndicator => "NSAccessibilityProgressIndicatorRole",
@@ -240,6 +328,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     {
         AccessibilityRole.TextField when (node.States & AccessibilityStates.Protected) != 0 => "NSAccessibilitySecureTextFieldSubrole",
         AccessibilityRole.Dialog => "NSAccessibilityDialogSubrole",
+        AccessibilityRole.TreeItem => "NSAccessibilityOutlineRowSubrole",
         _ => null,
     };
 
@@ -254,6 +343,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityNotification.RowCountChanged => "NSAccessibilityRowCountChangedNotification",
         AccessibilityNotification.SelectedChildrenChanged => "NSAccessibilitySelectedChildrenChangedNotification",
         AccessibilityNotification.SelectedRowsChanged => "NSAccessibilitySelectedRowsChangedNotification",
+        AccessibilityNotification.RowExpanded => "NSAccessibilityRowExpandedNotification",
+        AccessibilityNotification.RowCollapsed => "NSAccessibilityRowCollapsedNotification",
         _ => "NSAccessibilityFocusedUIElementChangedNotification",
     };
 
@@ -344,8 +435,12 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             "accessibilityValue" => ValueOf(node) is not null || BooleanOf(node) is not null || NumberOf(node) is not null,
             "accessibilityValueDescription" => ValueDescriptionOf(node) is not null,
             "accessibilityMinValue" or "accessibilityMaxValue" => RangeOf(node) is not null,
-            "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" or "accessibilitySelectedRows" => role == AccessibilityRole.List,
-            "accessibilityIndex" => role == AccessibilityRole.ListItem,
+            "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" or "accessibilitySelectedRows" =>
+                role is AccessibilityRole.List or AccessibilityRole.Tree,
+            "accessibilityIndex" => role is AccessibilityRole.ListItem or AccessibilityRole.TreeItem,
+            "accessibilityDisclosureLevel" or "isAccessibilityDisclosed" or "accessibilityDisclosedRows" or "accessibilityDisclosedByRow" =>
+                role == AccessibilityRole.TreeItem,
+            "setAccessibilityDisclosed:" => role == AccessibilityRole.TreeItem && (node.Actions & (AccessibilityActions.Expand | AccessibilityActions.Collapse)) != 0,
             "accessibilityNumberOfCharacters" or "accessibilitySelectedText" or "accessibilitySelectedTextRange" or
                 "setAccessibilitySelectedTextRange:" or "accessibilityVisibleCharacterRange" or "accessibilityInsertionPointLineNumber" or
                 "accessibilityStringForRange:" or "accessibilityLineForIndex:" or "accessibilityRangeForLine:" or

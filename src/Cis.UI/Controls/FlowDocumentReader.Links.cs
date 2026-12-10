@@ -203,6 +203,8 @@ public sealed partial class FlowDocumentReader
 
         public int ItemCount => -1;
 
+        public int Level => -1;
+
         public AccessibilityRange? Range => null;
 
         public IAccessibilityText? Text => null;

@@ -19,6 +19,8 @@ internal sealed class ScriptTree : IAccessibilityTree
         public List<Node> Children { get; } = [];
         public int ItemIndex => -1;
         public int ItemCount => -1;
+
+        public int Level => -1;
         public AccessibilityRange? Range => null;
         public IAccessibilityText? Text => null;
         public int Presses { get; private set; }

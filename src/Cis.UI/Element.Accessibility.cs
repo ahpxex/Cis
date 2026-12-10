@@ -29,8 +29,10 @@ public abstract partial class Element
     // The node standing for the element, from when the platform first read it until it is retired.
     internal ElementAccessibilityNode? AccessibilityNode;
 
-    // For a row of a list (set by VirtualList): the index of the item it shows.
+    // For a row of a list (set by VirtualList): the index of the item it shows, and what it reads as (an item of a list
+    // or of a tree).
     internal IReadOnlySignal<int>? ListItemIndex;
+    internal AccessibilityRole ListItemRole = Platform.AccessibilityRole.ListItem;
 
     /// <summary>
     /// What assistive technology reads the element as, instead of what it would say itself (a label's text, a button's
@@ -131,6 +133,9 @@ public abstract partial class Element
     /// <summary>For a list, how many items it has, made into rows or not; -1 otherwise.</summary>
     protected internal virtual int AccessibilityItemCount => -1;
 
+    /// <summary>For an item of a tree, how deep its item lies (0 at the top); -1 otherwise.</summary>
+    protected internal virtual int AccessibilityLevel => -1;
+
     /// <summary>Carries out one of <see cref="DefaultAccessibilityActions"/>; returns whether it did.</summary>
     protected internal virtual bool OnAccessibilityAction(AccessibilityActions action) => false;
 
@@ -143,7 +148,7 @@ public abstract partial class Element
     /// <summary>The element's role as a node, or null when it has none (it is left out, or hidden).</summary>
     internal AccessibilityRole? EffectiveAccessibilityRole =>
         _isAccessibilityHidden ? null
-        : _accessibilityRole ?? (ListItemIndex is not null ? Platform.AccessibilityRole.ListItem : DefaultAccessibilityRole ?? (_isModal ? Platform.AccessibilityRole.Dialog : null));
+        : _accessibilityRole ?? (ListItemIndex is not null ? ListItemRole : DefaultAccessibilityRole ?? (_isModal ? Platform.AccessibilityRole.Dialog : null));
 
     /// <summary>Whether a role ends the tree: what is inside is read as the node's label, not visited.</summary>
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or
@@ -310,9 +315,12 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
         else e.CollectAccessibleChildren(children);
     }
 
-    public int ItemIndex => _element is { ListItemIndex: { } index, EffectiveAccessibilityRole: AccessibilityRole.ListItem } ? index.Peek() : -1;
+    public int ItemIndex =>
+        _element is { ListItemIndex: { } index, EffectiveAccessibilityRole: AccessibilityRole.ListItem or AccessibilityRole.TreeItem } ? index.Peek() : -1;
 
-    public int ItemCount => _element is { EffectiveAccessibilityRole: AccessibilityRole.List } e ? e.AccessibilityItemCount : -1;
+    public int ItemCount => _element is { EffectiveAccessibilityRole: AccessibilityRole.List or AccessibilityRole.Tree } e ? e.AccessibilityItemCount : -1;
+
+    public int Level => _element is { EffectiveAccessibilityRole: AccessibilityRole.TreeItem } e ? e.AccessibilityLevel : -1;
 
     public AccessibilityRange? Range => _element?.AccessibilityRange;
 

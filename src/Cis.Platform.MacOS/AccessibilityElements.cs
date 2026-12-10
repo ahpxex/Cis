@@ -58,6 +58,11 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
             .AddMethod("accessibilityIndex", (nint)(delegate* unmanaged<nint, nint, nint>)&Index, Integer)
             .AddMethod("accessibilityRowCount", (nint)(delegate* unmanaged<nint, nint, nint>)&RowCount, Integer)
+            .AddMethod("accessibilityDisclosureLevel", (nint)(delegate* unmanaged<nint, nint, nint>)&DisclosureLevel, Integer)
+            .AddMethod("isAccessibilityDisclosed", (nint)(delegate* unmanaged<nint, nint, byte>)&IsDisclosed, Bool)
+            .AddMethod("setAccessibilityDisclosed:", (nint)(delegate* unmanaged<nint, nint, byte, void>)&SetDisclosed, "v@:c")
+            .AddMethod("accessibilityDisclosedRows", (nint)(delegate* unmanaged<nint, nint, nint>)&DisclosedRows, Object)
+            .AddMethod("accessibilityDisclosedByRow", (nint)(delegate* unmanaged<nint, nint, nint>)&DisclosedByRow, Object)
             .AddMethod("isAccessibilityProtectedContent", (nint)(delegate* unmanaged<nint, nint, byte>)&IsProtected, Bool)
             .AddMethod("accessibilityNumberOfCharacters", (nint)(delegate* unmanaged<nint, nint, nint>)&CharacterCount, Integer)
             .AddMethod("accessibilitySelectedText", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedText, Object)
@@ -407,6 +412,75 @@ internal static unsafe class AccessibilityElements
         {
             MacPlatform.ReportFailure(ex);
             return -1;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint DisclosureLevel(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? Math.Max(0, node.Level) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte IsDisclosed(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && (node.States & AccessibilityStates.Expanded) != 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SetDisclosed(nint self, nint cmd, byte disclosed)
+    {
+        try
+        {
+            if (Resolve(self, out var node, out _)) AccessibilityBridge.SetDisclosed(node, disclosed != 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint DisclosedRows(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var bridge) ? bridge.DisclosedRowsOf(node) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint DisclosedByRow(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var bridge) ? bridge.DisclosedByRowOf(node) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
         }
     }
 

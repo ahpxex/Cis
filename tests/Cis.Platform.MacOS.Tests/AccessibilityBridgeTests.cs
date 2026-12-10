@@ -25,6 +25,8 @@ public class AccessibilityBridgeTests
         public List<Node> Children { get; } = [];
         public int ItemIndex { get; set; } = -1;
         public int ItemCount { get; set; } = -1;
+
+        public int Level { get; set; } = -1;
         public AccessibilityRange? Range { get; set; }
         public IAccessibilityText? Text { get; set; }
         public List<AccessibilityActions> Performed { get; } = [];
@@ -522,6 +524,117 @@ public class AccessibilityBridgeTests
             Assert.False(Msg.SendBool(sliderElement, Sel.Get("accessibilityPerformIncrement")));
             Assert.False(Msg.SendBool(sliderElement, Sel.Get("accessibilityPerformDecrement")));
             Assert.Equal(4, slider.Performed.Count);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    /// <summary>
+    /// A tree reads as an outline and its items as outline rows: each its level, whether it shows the items under it
+    /// (which setting the disclosing attribute switches, as VoiceOver does), the made rows it shows directly and the
+    /// row it is under; expanding and collapsing are told by the row, and the rows showing by the outline. Every method
+    /// is allowed only where the node has what it reads, and a dead row answers nothing.
+    /// </summary>
+    [Fact]
+    public void Tree_elements_read_as_an_outline_of_rows_that_disclose_the_rows_under_them()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var outline = new Node(AccessibilityRole.Tree) { Label = "Elements", ItemCount = 4 };
+        const AccessibilityActions Toggle = AccessibilityActions.Expand | AccessibilityActions.Collapse;
+        var window = outline.Add(new Node(AccessibilityRole.TreeItem)
+        {
+            Label = "Window",
+            ItemIndex = 0,
+            Level = 0,
+            States = AccessibilityStates.Expandable | AccessibilityStates.Expanded,
+            Actions = Toggle,
+        });
+        var panel = outline.Add(new Node(AccessibilityRole.TreeItem)
+        {
+            Label = "Panel",
+            ItemIndex = 1,
+            Level = 1,
+            States = AccessibilityStates.Expandable,
+            Actions = Toggle,
+        });
+        var label = outline.Add(new Node(AccessibilityRole.TreeItem) { Label = "Label", ItemIndex = 2, Level = 1 });
+        var other = outline.Add(new Node(AccessibilityRole.TreeItem) { Label = "Other", ItemIndex = 3, Level = 0 });
+        tree.Top.Add(outline);
+        try
+        {
+            var outlineElement = Assert.Single(Items(bridge.ChildrenOf(null)));
+            Assert.Equal("AXOutline", Read(Msg.Send(outlineElement, Sel.Get("accessibilityRole"))));
+            var rows = Items(Msg.Send(outlineElement, Sel.Get("accessibilityRows")));
+            Assert.Equal(4, rows.Count);
+            Assert.Equal(4, Msg.Send(outlineElement, Sel.Get("accessibilityRowCount")));
+            var (windowRow, panelRow, labelRow, otherRow) = (rows[0], rows[1], rows[2], rows[3]);
+            Assert.Equal("AXRow", Read(Msg.Send(panelRow, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXOutlineRow", Read(Msg.Send(panelRow, Sel.Get("accessibilitySubrole"))));
+            Assert.Equal(1, Msg.Send(panelRow, Sel.Get("accessibilityIndex")));
+            Assert.Equal(0, Msg.Send(windowRow, Sel.Get("accessibilityDisclosureLevel")));
+            Assert.Equal(1, Msg.Send(labelRow, Sel.Get("accessibilityDisclosureLevel")));
+            Assert.True(Msg.SendBool(windowRow, Sel.Get("isAccessibilityDisclosed")));
+            Assert.False(Msg.SendBool(panelRow, Sel.Get("isAccessibilityDisclosed")));
+            Assert.Equal([panelRow, labelRow], Items(Msg.Send(windowRow, Sel.Get("accessibilityDisclosedRows"))));
+            Assert.Empty(Items(Msg.Send(otherRow, Sel.Get("accessibilityDisclosedRows"))));
+            Assert.Equal(windowRow, Msg.Send(labelRow, Sel.Get("accessibilityDisclosedByRow")));
+            Assert.Equal(0, Msg.Send(otherRow, Sel.Get("accessibilityDisclosedByRow")));
+
+            // Disclosing: only a change is asked of the node.
+            Msg.SendVoid(panelRow, Sel.Get("setAccessibilityDisclosed:"), true);
+            Msg.SendVoid(windowRow, Sel.Get("setAccessibilityDisclosed:"), true);
+            Msg.SendVoid(windowRow, Sel.Get("setAccessibilityDisclosed:"), false);
+            Assert.Equal([AccessibilityActions.Expand], panel.Performed);
+            Assert.Equal([AccessibilityActions.Collapse], window.Performed);
+
+            // The row tells of its expanding and collapsing; the outline of its rows.
+            panel.States |= AccessibilityStates.Expanded;
+            bridge.Notify(panel, AccessibilityChanges.States);
+            window.States &= ~AccessibilityStates.Expanded;
+            bridge.Notify(window, AccessibilityChanges.States);
+            bridge.Notify(window, AccessibilityChanges.States);
+            bridge.Notify(outline, AccessibilityChanges.Children);
+            Assert.Equal(
+                [
+                    (panelRow, AccessibilityNotification.RowExpanded),
+                    (windowRow, AccessibilityNotification.RowCollapsed),
+                    (outlineElement, AccessibilityNotification.LayoutChanged),
+                    (outlineElement, AccessibilityNotification.RowCountChanged),
+                ],
+                host.Posted);
+            // A row selected is the outline's selected rows changing.
+            host.Posted.Clear();
+            label.States |= AccessibilityStates.Selected;
+            bridge.Notify(label, AccessibilityChanges.States);
+            Assert.Equal([(outlineElement, AccessibilityNotification.SelectedChildrenChanged), (outlineElement, AccessibilityNotification.SelectedRowsChanged)], host.Posted);
+            Assert.Equal([labelRow], Items(Msg.Send(outlineElement, Sel.Get("accessibilitySelectedRows"))));
+
+            var methods = ObjCRuntime.GetMethodNames(AccessibilityElements.Class.Handle);
+            Assert.Contains("accessibilityDisclosedByRow", methods);
+            foreach (var (element, node) in new (nint, IAccessibilityNode)[] { (outlineElement, outline), (panelRow, panel), (labelRow, label) })
+            {
+                foreach (var method in methods)
+                {
+                    Assert.True(Allowed(element, method) == (AccessibilityBridge.Allows(node, method) ?? true), $"{node.Role} {method}");
+                }
+            }
+            Assert.True(Allowed(panelRow, "setAccessibilityDisclosed:"));
+            Assert.False(Allowed(labelRow, "setAccessibilityDisclosed:"));
+            Assert.False(Allowed(outlineElement, "accessibilityDisclosureLevel"));
+
+            panel.IsAlive = false;
+            Assert.Equal(0, Msg.Send(panelRow, Sel.Get("accessibilityDisclosureLevel")));
+            Assert.False(Msg.SendBool(panelRow, Sel.Get("isAccessibilityDisclosed")));
+            Assert.Equal(0, Msg.Send(panelRow, Sel.Get("accessibilityDisclosedRows")));
+            Assert.Equal(0, Msg.Send(panelRow, Sel.Get("accessibilityDisclosedByRow")));
+            Msg.SendVoid(panelRow, Sel.Get("setAccessibilityDisclosed:"), false);
+            Assert.Single(panel.Performed);
         }
         finally
         {
