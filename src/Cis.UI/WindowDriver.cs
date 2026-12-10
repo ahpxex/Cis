@@ -166,7 +166,7 @@ public sealed class WindowDriver
         if (node.Label is { } label) text.Append(" \"").Append(label).Append('"');
         if (node.Value is { Length: > 0 } value) text.Append(" = \"").Append(value).Append('"');
         if (node.Range is { } range) text.Append(invariant, $" ({range.Value:0.###} in {range.Minimum:0.###}…{range.Maximum:0.###})");
-        if (node.ItemCount > 0) text.Append(invariant, $" ({node.ItemCount} items)");
+        if (node.ItemCount > 0) text.Append(invariant, $" ({node.ItemCount} item{(node.ItemCount == 1 ? "" : "s")})");
         if (node.ItemIndex >= 0) text.Append(invariant, $" (item {node.ItemIndex})");
         var flags = new List<string>();
         foreach (var state in (ReadOnlySpan<AccessibilityStates>)[AccessibilityStates.Disabled, AccessibilityStates.Focused, AccessibilityStates.ReadOnly,
