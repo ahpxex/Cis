@@ -655,12 +655,17 @@ public sealed partial class FlowDocumentReader
             case TextCommandKind.MoveLineEnd:
                 target = layout.GetLineEnd(line);
                 break;
+            // A document of no blocks has no text: its paragraph's ends are where it starts.
             case TextCommandKind.MoveParagraphStart:
-                target = new TextPosition(document.BlockStart(document.BlockAt(active.Offset)));
+                target = document.BlockAt(active.Offset) is >= 0 and var block
+                    ? new TextPosition(document.BlockStart(block))
+                    : new TextPosition(0);
                 break;
             case TextCommandKind.MoveParagraphEnd:
                 // Before the line feed ending the block, as a paragraph's end in a text box is before its separator.
-                target = new TextPosition(document.BlockStart(document.BlockAt(active.Offset) + 1) - 1, CaretAffinity.Upstream);
+                target = document.BlockAt(active.Offset) is >= 0 and var last
+                    ? new TextPosition(document.BlockStart(last + 1) - 1, CaretAffinity.Upstream)
+                    : new TextPosition(0);
                 break;
             case TextCommandKind.MoveDocumentStart:
                 target = new TextPosition(0);

@@ -333,6 +333,25 @@ public sealed partial class FlowDocumentReaderTests
         Assert.Equal(0, reader.Page.Value);
     }
 
+    [Theory]
+    [InlineData(KeyBindingStyle.Apple)]
+    [InlineData(KeyBindingStyle.Pc)]
+    public void In_a_document_of_no_blocks_every_extending_key_selects_nothing(KeyBindingStyle keys)
+    {
+        var (ui, reader) = Open(new Size(400, 300), new FlowDocument([], "en"), keys: keys);
+        using var _ = ui;
+        var modifiers = keys == KeyBindingStyle.Apple
+            ? new[] { KeyModifiers.Alt, KeyModifiers.Meta }
+            : [KeyModifiers.Control];
+        foreach (var key in new[] { Key.ArrowLeft, Key.ArrowRight, Key.ArrowUp, Key.ArrowDown, Key.PageUp, Key.PageDown, Key.Home, Key.End })
+        {
+            ui.Press(key, KeyModifiers.Shift);
+            foreach (var modifier in modifiers) ui.Press(key, KeyModifiers.Shift | modifier);
+        }
+        Settle(ui);
+        Assert.Equal(new TextRange(0, 0), reader.Selection);
+    }
+
     [Fact]
     public void In_a_scrolled_column_extending_down_scrolls_the_moving_end_into_view()
     {
