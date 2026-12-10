@@ -2559,9 +2559,11 @@ public static partial class Markup
     /// <param name="palette">The brushes the document's paints pick; the foreground for each without it.</param>
     /// <param name="images">The decoded image for a source to draw at a size (in logical units), or null while there is none; signals it reads draw the page again when they change.</param>
     /// <param name="highlights">Ranges of the text marked with a brush behind it (a search's hits, passages marked), under the selection; another list draws again only where what is marked changed.</param>
+    /// <param name="links">The links in the text the app can follow: a click on one calls <c>onLinkActivated</c>, and assistive technology reads each as a link it can press. Draw them as links with the document's own paints.</param>
     /// <param name="onTurnPast">Called with +1 when the user turns on past the last page, and -1 back before the first: to go on to the next part of a book, or back.</param>
     /// <param name="onSelectionChanged">Called with the selection whenever it changes.</param>
-    /// <param name="onTextClicked">Called with the offset in the document of the character a click (a press and release that selected nothing) was on, and not for a click off the text: to follow a link there.</param>
+    /// <param name="onTextClicked">Called with the offset in the document of the character a click (a press and release that selected nothing) was on, and not for a click off the text or on a link: to show what is marked there.</param>
+    /// <param name="onLinkActivated">Called with the link the user followed, by a click or with assistive technology: to go where it leads.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -2617,9 +2619,11 @@ public static partial class Markup
         Prop<IReadOnlyList<Brush>>? palette = null,
         Func<ImageSource, Size, Bitmap?>? images = null,
         Prop<IReadOnlyList<TextHighlight>>? highlights = null,
+        Prop<IReadOnlyList<TextLink>>? links = null,
         Action<int>? onTurnPast = null,
         Action<TextRange>? onSelectionChanged = null,
         Action<int>? onTextClicked = null,
+        Action<TextLink>? onLinkActivated = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -2665,7 +2669,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewFlowDocumentReader(layout, mode, spread, pageProgression, position, pageMargins, maxColumnWidth, palette, images, highlights, onTurnPast, onSelectionChanged, onTextClicked));
+        var element = Builder.Place(NewFlowDocumentReader(layout, mode, spread, pageProgression, position, pageMargins, maxColumnWidth, palette, images, highlights, links, onTurnPast, onSelectionChanged, onTextClicked, onLinkActivated));
         ApplyCommon(
             element,
             width,

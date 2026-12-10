@@ -175,6 +175,32 @@ public abstract partial class Element
         for (var i = 0; i < _childCount; i++) _children[i].CollectAccessible(nodes);
     }
 
+    /// <summary>
+    /// Adds the nodes the element makes itself inside its node, which has a leaf role, so its descendants are read as
+    /// its label rather than visited: the links in a reader's text. None by default. They answer for themselves, end
+    /// with the element's node (<see cref="OnAccessibilityNodeRetired"/>), and are told through
+    /// <see cref="Window.NotifyOwnAccessibilityChanged"/>.
+    /// </summary>
+    internal virtual void CollectOwnAccessibilityNodes(List<IAccessibilityNode> nodes)
+    {
+    }
+
+    /// <summary>The node the element made itself (see <see cref="CollectOwnAccessibilityNodes"/>) at <paramref name="point"/> in the window, or null.</summary>
+    internal virtual IAccessibilityNode? OwnAccessibilityNodeAt(Point point) => null;
+
+    /// <summary>Tells <paramref name="changes"/> of each node the element made itself, as when it is enabled or disabled.</summary>
+    internal virtual void NotifyOwnAccessibilityNodes(AccessibilityChanges changes)
+    {
+    }
+
+    /// <summary>
+    /// The element's node ended (it left the tree, was hidden, changed role): the nodes it made itself end with it,
+    /// their subtree's notice covering them.
+    /// </summary>
+    internal virtual void OnAccessibilityNodeRetired()
+    {
+    }
+
     /// <summary>Adds the element's node if it has one, or else its accessible descendants'.</summary>
     internal void CollectAccessible(List<IAccessibilityNode> nodes)
     {
@@ -272,7 +298,9 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
     public void GetChildren(List<IAccessibilityNode> children)
     {
         ArgumentNullException.ThrowIfNull(children);
-        if (_element is { EffectiveAccessibilityRole: { } role } e && !Element.IsLeaf(role)) e.CollectAccessibleChildren(children);
+        if (_element is not { EffectiveAccessibilityRole: { } role } e) return;
+        if (Element.IsLeaf(role)) e.CollectOwnAccessibilityNodes(children);
+        else e.CollectAccessibleChildren(children);
     }
 
     public int ItemIndex => _element is { ListItemIndex: { } index, EffectiveAccessibilityRole: AccessibilityRole.ListItem } ? index.Peek() : -1;

@@ -299,9 +299,11 @@ public static partial class Markup
         Prop<IReadOnlyList<Brush>>? palette,
         Func<ImageSource, Size, Bitmap?>? images,
         Prop<IReadOnlyList<TextHighlight>>? highlights,
+        Prop<IReadOnlyList<TextLink>>? links,
         Action<int>? onTurnPast,
         Action<TextRange>? onSelectionChanged,
-        Action<int>? onTextClicked)
+        Action<int>? onTextClicked,
+        Action<TextLink>? onLinkActivated)
     {
         var reader = new FlowDocumentReader();
         mode?.Apply(reader, static (r, v) => r.Mode = v);
@@ -312,12 +314,14 @@ public static partial class Markup
         palette?.Apply(reader, static (r, v) => r.Palette = v);
         if (images is not null) reader.Images = images;
         highlights?.Apply(reader, static (r, v) => r.Highlights = v);
+        links?.Apply(reader, static (r, v) => r.Links = v);
         // The position before the layout, so that a document opens where it is to, not at the start first.
         if (position is { } where && where.Apply(reader, static (r, v) => r.Position = v) is { } write) reader.PositionChanged += write;
         layout.Apply(reader, static (r, v) => r.Layout = v);
         if (onTurnPast is not null) reader.TurnedPast += onTurnPast;
         if (onSelectionChanged is not null) reader.SelectionChanged += onSelectionChanged;
         if (onTextClicked is not null) reader.TextClicked += onTextClicked;
+        if (onLinkActivated is not null) reader.LinkActivated += onLinkActivated;
         return reader;
     }
 

@@ -148,7 +148,10 @@ public sealed partial class FlowDocumentReader : Element
         set
         {
             if (ReferenceEquals(_layout, value)) return;
+            var document = _layout?.Document;
             _layout = value;
+            // Laid out again (another font, another size), the document's links are the same ones.
+            if (!ReferenceEquals(document, value?.Document)) RetireLinkNodes();
             EndSlide();
             _selecting = false;
             StopEdgeDrag();

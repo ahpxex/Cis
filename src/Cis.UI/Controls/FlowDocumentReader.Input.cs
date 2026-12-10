@@ -40,8 +40,8 @@ public sealed partial class FlowDocumentReader
 
     /// <summary>
     /// Raised when a press goes up without having selected anything, with the offset in the document of the character
-    /// (or image) it went up on: where an app follows a link. Not raised for a click on no text (a margin, the space
-    /// past a line's end).
+    /// (or image) it went up on: where an app shows what it marked there. Not raised for a click on no text (a margin,
+    /// the space past a line's end), nor on a link in <see cref="Links"/>, which raises <see cref="LinkActivated"/>.
     /// </summary>
     public event Action<int>? TextClicked;
 
@@ -461,7 +461,8 @@ public sealed partial class FlowDocumentReader
         // A click: a single press that selected nothing, on text.
         if (_clickUnit == 1 && _selectionAnchor == _selectionActive && CharacterAt(e.GetPosition(this)) is >= 0 and var character)
         {
-            TextClicked?.Invoke(character);
+            if (LinkAt(character) is { } link) LinkActivated?.Invoke(link);
+            else TextClicked?.Invoke(character);
         }
     }
 

@@ -71,6 +71,15 @@ public partial class Window
         _view.NotifyAccessibilityChanged(node, ReferenceEquals(self, element) ? changes : AccessibilityChanges.Label);
     }
 
+    /// <summary>
+    /// Tells what changed in a node an element made itself (see <see cref="Element.CollectOwnAccessibilityNodes"/>):
+    /// one that ended, told <see cref="AccessibilityChanges.Removed"/>.
+    /// </summary>
+    internal void NotifyOwnAccessibilityChanged(IAccessibilityNode node, AccessibilityChanges changes)
+    {
+        if (_accessibilityActive) _view?.NotifyAccessibilityChanged(node, changes);
+    }
+
     /// <summary>Which elements are children of <paramref name="parent"/> (the window's when null) changed.</summary>
     internal void OnAccessibilityStructureChanged(Element? parent)
     {
@@ -132,6 +141,7 @@ public partial class Window
             {
                 node.Retire();
                 each.AccessibilityNode = null;
+                each.OnAccessibilityNodeRetired();
                 if (!covered) _retiredNodes.Add(node);
                 covered = true;
             }
@@ -149,7 +159,11 @@ public partial class Window
     private void NotifyAccessibilityEnabled(Element element)
     {
         if (!_accessibilityActive || _view is null) return;
-        if (element.AccessibilityNode is { } node) _view.NotifyAccessibilityChanged(node, AccessibilityChanges.States);
+        if (element.AccessibilityNode is { } node)
+        {
+            _view.NotifyAccessibilityChanged(node, AccessibilityChanges.States);
+            element.NotifyOwnAccessibilityNodes(AccessibilityChanges.States);
+        }
         foreach (var child in element.Children) NotifyAccessibilityEnabled(child);
     }
 
@@ -202,9 +216,9 @@ public partial class Window
         public IAccessibilityNode? NodeAt(Point point)
         {
             window._accessibilityActive = true;
-            return (window.ActiveModal ?? window._content) is { } content && AccessibleAt(content, point, Rect.Infinite) is { } element
-                ? window.AccessibilityNodeOf(element)
-                : null;
+            if ((window.ActiveModal ?? window._content) is not { } content || AccessibleAt(content, point, Rect.Infinite) is not { } element) return null;
+            // Within a leaf, a node it made itself there (a link in a reader's text).
+            return element.OwnAccessibilityNodeAt(point) ?? window.AccessibilityNodeOf(element);
         }
 
         public IAccessibilityNode? Focused
