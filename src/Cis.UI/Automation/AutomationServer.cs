@@ -153,10 +153,21 @@ public sealed class AutomationServer : IDisposable
             using var stream = new NetworkStream(client, ownsSocket: true);
             using var reader = new StreamReader(stream, new UTF8Encoding(false));
             events = Task.Run(() => SendEventsAsync(connection, stream, writing, ended.Token));
-            while (await reader.ReadLineAsync(_stop.Token).ConfigureAwait(false) is { } line)
+            // The next line is read while a command runs: a client that goes away mid-command (during a pick, a long
+            // wait) ends it then, and one that sends its next request early has it run after this one's reply.
+            var next = reader.ReadLineAsync(_stop.Token).AsTask();
+            while (await next.ConfigureAwait(false) is { } line)
             {
+                next = reader.ReadLineAsync(_stop.Token).AsTask();
                 if (line.Length == 0) continue;
-                var (reply, afterReply) = await _commands.RunAsync(line, connection, _stop.Token).ConfigureAwait(false);
+                using var running = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+                var command = _commands.RunAsync(line, connection, running.Token);
+                if (await Task.WhenAny(command, next).ConfigureAwait(false) == next && !command.IsCompleted &&
+                    (next.IsFaulted || next.IsCanceled || next.Result is null))
+                {
+                    await running.CancelAsync().ConfigureAwait(false);
+                }
+                var (reply, afterReply) = await command.ConfigureAwait(false);
                 await writing.WaitAsync(_stop.Token).ConfigureAwait(false);
                 try
                 {
