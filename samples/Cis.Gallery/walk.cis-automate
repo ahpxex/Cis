@@ -59,7 +59,15 @@ wait label=Password value=••••••
 audit
 screenshot path=${OUT}/gallery-input.png
 
+# Layout, and a split view's divider moved by the keys and by assistive technology, kept to its panes' least sizes.
 click label=Layout role=Button
+perform "label=Sidebar and content" role=Splitter action=Focus
+press key=Home
+wait "label=Sidebar and content" role=Splitter value=100
+perform "label=Sidebar and content" role=Splitter action=Increment
+wait "label=Sidebar and content" role=Splitter value=110
+press key=ArrowLeft
+wait "label=Sidebar and content" role=Splitter value=100
 audit
 screenshot path=${OUT}/gallery-layout.png
 

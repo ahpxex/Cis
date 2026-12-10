@@ -4,13 +4,17 @@ using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>The panels: grids with sized and shared columns, stacks, flexible rows that wrap and grow, and boxes that layer their children.</summary>
+/// <summary>
+/// The panels: grids with sized and shared columns, stacks, flexible rows that wrap and grow, boxes that layer their
+/// children, and split views whose divider the user drags.
+/// </summary>
 public static class LayoutPage
 {
     private static readonly Color s_blue = Color.FromRgb(88, 101, 242);
     private static readonly Color s_green = Color.FromRgb(46, 160, 67);
     private static readonly Color s_pink = Color.FromRgb(235, 69, 158);
     private static readonly Color s_orange = Color.FromRgb(255, 140, 0);
+    private static readonly Color s_pane = Color.FromRgba(128, 128, 128, 30);
 
     public static void Build() =>
         Page("Layout", "Panels that place their children: resize the window to see them share the room.", () =>
@@ -73,5 +77,18 @@ public static class LayoutPage
                         Swatch("Center", s_orange, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
                     });
                 }));
+            Section("Split view", () =>
+                StackPanel(spacing: 10, content: () =>
+                {
+                    Label("Two panes and a divider between them: drag it, or Tab to it and move it with the arrow keys. Each pane keeps a least size.");
+                    SplitView(position: 180, minFirst: 100, minSecond: 140, height: 150, accessibilityLabel: "Sidebar and content",
+                        first: () => Pane("Sidebar"),
+                        second: () => SplitView(Orientation.Vertical, minFirst: 40, minSecond: 40, accessibilityLabel: "Content and details",
+                            first: () => Pane("Content"),
+                            second: () => Pane("Details")));
+                }));
         });
+
+    private static void Pane(string name) =>
+        Box(background: s_pane, content: () => Label(name, margin: 10, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start));
 }
