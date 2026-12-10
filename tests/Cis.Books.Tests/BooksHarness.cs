@@ -107,8 +107,17 @@ internal sealed class BooksHarness : IDisposable
     /// <summary>Clicks at <paramref name="point"/>, in the view's logical coordinates.</summary>
     public void Click(Point point)
     {
+        // As a mouse does: it comes to the place, then presses.
+        Pointer(PointerEventKind.Move, point, PointerButtons.None);
         Pointer(PointerEventKind.Down, point, PointerButtons.Primary);
         Pointer(PointerEventKind.Up, point, PointerButtons.None);
+        Frames();
+    }
+
+    /// <summary>Moves the mouse to <paramref name="point"/>, in the view's logical coordinates, pressing nothing.</summary>
+    public void MovePointer(Point point)
+    {
+        Pointer(PointerEventKind.Move, point, PointerButtons.None);
         Frames();
     }
 
@@ -135,8 +144,12 @@ internal sealed class BooksHarness : IDisposable
         return used;
     }
 
-    private void Pointer(PointerEventKind kind, Point at, PointerButtons buttons) =>
-        View.SendPointer(new PointerEvent(kind, PointerType.Mouse, 1, at, buttons, PointerButtons.Primary, KeyModifiers.None, 0.5f, Platform.Time, 1));
+    private void Pointer(PointerEventKind kind, Point at, PointerButtons buttons)
+    {
+        var move = kind == PointerEventKind.Move;
+        View.SendPointer(new PointerEvent(kind, PointerType.Mouse, 1, at, buttons, move ? PointerButtons.None : PointerButtons.Primary, KeyModifiers.None,
+            move ? 0 : 0.5f, Platform.Time, move ? 0 : 1));
+    }
 
     /// <summary>Every node in the window's accessibility tree, parents before their children.</summary>
     public List<IAccessibilityNode> Nodes()
