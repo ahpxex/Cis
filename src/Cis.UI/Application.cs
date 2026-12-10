@@ -46,10 +46,12 @@ public class Application : IApplication
     public FontLibrary Fonts => _fonts ?? throw new InvalidOperationException("The app hasn't launched yet.");
 
     /// <summary>
-    /// The picture the system shows for the app while it runs: the Dock and the app switcher on macOS
-    /// (<see cref="IPlatform.SetApplicationIcon"/>). Set before launch, it shows from the start. Null, the default, leaves
-    /// the picture the app was installed with: the bundle's icon on macOS, or a generic one for an app run outside a
-    /// bundle (<c>dotnet run</c>, a bare executable).
+    /// The picture the system shows for the app while it runs if the app wasn't installed with an icon of its own: the
+    /// Dock and the app switcher on macOS (<see cref="IPlatform.SetApplicationIcon"/>), for an app run outside a bundle
+    /// (<c>dotnet run</c>, a bare executable), which would otherwise show a generic icon. Set before launch, it shows
+    /// from the start. An app installed with an icon (<see cref="IPlatform.HasInstalledIcon"/>, a bundle's on macOS)
+    /// keeps that one, which the system draws as it draws other apps' icons, so the app looks the same running as it
+    /// does in Finder and in the Dock before it starts. Null, the default, leaves the installed or generic icon.
     /// </summary>
     /// <remarks>A square picture, drawn as it is to be shown, 512 or 1024 pixels on a side: the system scales it down.</remarks>
     public Bitmap? Icon
@@ -59,7 +61,7 @@ public class Application : IApplication
         {
             if (ReferenceEquals(_icon, value)) return;
             _icon = value;
-            _platform?.SetApplicationIcon(value);
+            if (_platform is { HasInstalledIcon: false }) _platform.SetApplicationIcon(value);
         }
     }
 
@@ -82,7 +84,7 @@ public class Application : IApplication
         ArgumentNullException.ThrowIfNull(platform);
         _platform = platform;
         _fonts = new FontLibrary(new SystemFontSource(platform.Fonts));
-        if (_icon is not null) platform.SetApplicationIcon(_icon);
+        if (_icon is not null && !platform.HasInstalledIcon) platform.SetApplicationIcon(_icon);
         OnStarted();
     }
 

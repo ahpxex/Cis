@@ -94,6 +94,13 @@ public interface IPlatform
     Dispatcher Dispatcher { get; }
 
     /// <summary>
+    /// Whether the app was installed with an icon of its own, which the system draws as it draws every installed app's
+    /// (on macOS 26, with a glass edge): on macOS, a bundle whose Info.plist names one (<c>CFBundleIconFile</c> or
+    /// <c>CFBundleIconName</c>). False for an app run outside a bundle (<c>dotnet run</c>, a bare executable).
+    /// </summary>
+    bool HasInstalledIcon { get; }
+
+    /// <summary>
     /// Sets the picture shown for the app while it runs, where the system shows one: the Dock and the app switcher on
     /// macOS, the taskbar and the windows' corners on desktops that put it there. Null goes back to the picture the
     /// app was installed with, or the system's default for an app without one. Platforms that show only the

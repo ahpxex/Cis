@@ -106,6 +106,27 @@ public sealed class MacPlatform : IPlatform
     public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
 
     /// <inheritdoc/>
+    public bool HasInstalledIcon => BundleNamesIcon(Msg.Send(ObjCRuntime.GetClass("NSBundle"), Sel.Get("mainBundle")));
+
+    /// <summary>Whether a bundle's Info.plist names an icon (<c>CFBundleIconFile</c> or <c>CFBundleIconName</c>).</summary>
+    internal static bool BundleNamesIcon(nint bundle)
+    {
+        if (bundle == 0) return false;
+        foreach (var key in (ReadOnlySpan<string>)["CFBundleIconFile", "CFBundleIconName"])
+        {
+            if (InfoString(bundle, key) is { Length: > 0 }) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A string from a bundle's Info.plist, or null when it has none there under the key.</summary>
+    private static string? InfoString(nint bundle, string key)
+    {
+        var value = Msg.Send(bundle, Sel.Get("objectForInfoDictionaryKey:"), NSString.Create(key));
+        return value != 0 && Msg.SendBool(value, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSString")) ? NSString.ToManaged(value) : null;
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// The Dock and the app switcher show it while the app runs; null goes back to the bundle's icon, or the generic
     /// one of an app run outside a bundle. A run that ends puts the default back, so a later run starts from it.
@@ -427,12 +448,7 @@ public sealed class MacPlatform : IPlatform
         var bundle = Msg.Send(ObjCRuntime.GetClass("NSBundle"), Sel.Get("mainBundle"));
         foreach (var key in (ReadOnlySpan<string>)["CFBundleDisplayName", "CFBundleName"])
         {
-            var value = bundle == 0 ? 0 : Msg.Send(bundle, Sel.Get("objectForInfoDictionaryKey:"), NSString.Create(key));
-            if (value != 0 && Msg.SendBool(value, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSString"))
-                && NSString.ToManaged(value) is { Length: > 0 } name)
-            {
-                return name;
-            }
+            if (bundle != 0 && InfoString(bundle, key) is { Length: > 0 } name) return name;
         }
         return NSString.ToManaged(Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")), Sel.Get("processName")));
     }

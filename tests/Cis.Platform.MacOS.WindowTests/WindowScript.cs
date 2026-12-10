@@ -105,6 +105,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         // Run outside a bundle (by dotnet), the app is named as its process is; in one, as the bundle is.
         var processName = NSString.ToManaged(Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")), Sel.Get("processName")));
         Check(MacPlatform.ApplicationName() == processName, $"the app outside a bundle is named for its process: '{MacPlatform.ApplicationName()}', not '{processName}'");
+        Check(!_platform!.HasInstalledIcon, "the app outside a bundle has no icon of its own, so the one it sets shows");
+        CheckBundleIcons();
 
         Step("keys");
         Send(KeyEvent(KeyDown, 0x00, 0, "a"));
@@ -713,6 +715,36 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         _platform.SetApplicationIcon(null);
         var back = AppIcon.Read(AppIcon.Current());
         Check(back.Width == generic.Width && back.Pixels.SequenceEqual(generic.Pixels), "setting no icon puts the default back");
+    }
+
+    /// <summary>A bundle whose Info.plist names an icon, by either key, has one of its own; one that names none doesn't.</summary>
+    private void CheckBundleIcons()
+    {
+        var root = Directory.CreateTempSubdirectory("cis-bundle-icons-").FullName;
+        try
+        {
+            foreach (var (name, entry, hasIcon) in (ReadOnlySpan<(string, string, bool)>)[
+                ("File", "<key>CFBundleIconFile</key><string>AppIcon</string>", true),
+                ("Name", "<key>CFBundleIconName</key><string>AppIcon</string>", true),
+                ("Empty", "<key>CFBundleIconFile</key><string></string>", false),
+                ("None", "", false),
+            ])
+            {
+                var contents = System.IO.Path.Combine(root, name + ".app", "Contents");
+                Directory.CreateDirectory(contents);
+                File.WriteAllText(System.IO.Path.Combine(contents, "Info.plist"), $$"""
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+                    <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.example.{{name}}</string>{{entry}}</dict></plist>
+                    """);
+                var bundle = Msg.Send(ObjCRuntime.GetClass("NSBundle"), Sel.Get("bundleWithPath:"), NSString.Create(System.IO.Path.Combine(root, name + ".app")));
+                Check(bundle != 0 && MacPlatform.BundleNamesIcon(bundle) == hasIcon, $"a bundle with '{entry}' in its Info.plist {(hasIcon ? "has" : "has no")} icon of its own");
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private nint WindowNumber => Msg.Send(_view!.Window, Sel.Get("windowNumber"));

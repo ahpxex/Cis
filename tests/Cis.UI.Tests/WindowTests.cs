@@ -356,4 +356,16 @@ public class WindowTests
         Assert.Null(platform.ApplicationIcon);
         app.MainWindow!.Close();
     }
+
+    [Fact]
+    public void An_app_installed_with_an_icon_keeps_it_whatever_icon_it_sets()
+    {
+        var platform = new Platform.Headless.HeadlessPlatform(new Platform.Headless.HeadlessOptions { HasInstalledIcon = true });
+        var app = new Application(() => new Window()) { Icon = new Bitmap(2, 2, new byte[16]) };
+        platform.Launch(app);
+        Assert.Null(platform.ApplicationIcon);
+        app.Icon = new Bitmap(4, 4, new byte[64]);
+        Assert.Null(platform.ApplicationIcon);
+        app.MainWindow!.Close();
+    }
 }

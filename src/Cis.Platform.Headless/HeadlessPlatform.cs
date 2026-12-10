@@ -11,6 +11,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether views behave like desktop windows (true) or like a phone's single app screen (false).</summary>
     public bool SupportsMultipleViews { get; init; } = true;
 
+    /// <summary>Whether the app is taken to have been installed with an icon of its own (<see cref="IPlatform.HasInstalledIcon"/>).</summary>
+    public bool HasInstalledIcon { get; init; }
+
     /// <summary>Device pixels per logical unit of every new view.</summary>
     public float Scale { get; init; } = 1;
 
@@ -152,6 +155,8 @@ public sealed class HeadlessPlatform : IPlatform
     public bool SupportsMultipleViews => Options.SupportsMultipleViews;
 
     public KeyBindingStyle KeyBindings => Options.KeyBindings;
+
+    public bool HasInstalledIcon => Options.HasInstalledIcon;
 
     /// <summary>The picture the app last set for itself (<see cref="IPlatform.SetApplicationIcon"/>); null for the default.</summary>
     public Bitmap? ApplicationIcon { get; private set; }
