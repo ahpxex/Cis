@@ -109,6 +109,141 @@ public class LabelTests
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "labels");
     }
 
+    [Fact]
+    public void Text_given_as_characters_shows_as_the_same_string_does_and_changes_only_when_it_differs()
+    {
+        var label = new Label("Page 1 of 9") { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var twin = new Label("Page 1 of 9") { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(new StackPanel { label, twin });
+        ui.Frames();
+        var text = new TextBuilder();
+        text.Append($"Page {1} of {9}");
+        label.SetText(text);
+        // The same text: nothing to lay out or draw again, and the string given is still the text.
+        Assert.Equal(0, ui.Frames());
+
+        text.Clear();
+        text.Append($"Page {12} of {97}");
+        label.SetText(text);
+        twin.Text = "Page 12 of 97";
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal(twin.DesiredSize, label.DesiredSize);
+        Assert.Equal(twin.Layout!.Glyphs.ToArray(), label.Layout!.Glyphs.ToArray());
+        // The builder is the caller's again: changing it changes nothing shown.
+        text.Clear();
+        text.Append("Something else");
+        Assert.Equal(0, ui.Frames());
+        Assert.Equal("Page 12 of 97", label.Text);
+        Assert.Equal("Page 12 of 97", new string(label.Layout!.TextSpan));
+
+        // Characters, then the same as a string, then the same characters again: no change after the first.
+        label.SetText("Page 13 of 97");
+        Assert.Equal(1, ui.Frames());
+        label.Text = "Page 13 of 97";
+        label.SetText("Page 13 of 97".AsSpan());
+        Assert.Equal(0, ui.Frames());
+
+        // Assistive technology reads it (the harness checks each change was told).
+        var children = new List<Cis.Platform.IAccessibilityNode>();
+        ui.View.Accessibility!.GetChildren(children);
+        Assert.Equal("Page 13 of 97", children[0].Label);
+        label.SetText("Page 14 of 97".AsSpan());
+        ui.Frames();
+        children.Clear();
+        ui.View.Accessibility!.GetChildren(children);
+        Assert.Equal("Page 14 of 97", children[0].Label);
+    }
+
+    [Fact]
+    public void Text_given_as_characters_again_and_again_allocates_nothing_while_nobody_reads_the_label()
+    {
+        var label = new Label("Page 1 of 97") { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        // Reading the accessibility tree would make the label's string: nobody does here.
+        using var ui = new UIHarness(label, checkFrames: false);
+        var text = new TextBuilder();
+        var pages = new[] { 11, 12, 13, 14 };
+        void Turn(int round)
+        {
+            foreach (var page in pages)
+            {
+                text.Clear();
+                text.Append($"Page {page + round} of {97} · {97 - page - round} pages left");
+                label.SetText(text);
+                ui.Frames();
+            }
+        }
+        Turn(0);
+        Turn(1);
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            Turn(0);
+            Turn(1);
+        }));
+    }
+
+    [Fact]
+    public void Parts_of_a_labels_text_given_weights_are_set_in_them_and_cut_short_keep_them()
+    {
+        var label = new Label { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start, FontSize = 13 };
+        using var ui = new UIHarness(label, new Size(400, 100));
+        var text = new TextBuilder().Append("before the ").Append("match", 700).Append(" and after it");
+        label.SetText(text);
+        ui.Frames();
+        var styles = label.Layout!.Styles.ToArray();
+        Assert.Equal([0, 11, 16], styles.Select(s => s.Start));
+        Assert.Equal(700, styles[1].Style.Font.Weight);
+        Assert.Same(styles[0].Style, styles[2].Style);
+        Assert.Equal(label.Layout.Styles[0].Style.Font.Weight, styles[0].Style.Font.Weight);
+        Assert.Equal("before the match and after it", label.Text);
+
+        // The label's own weight bold too: the weighted part is no part apart.
+        label.FontWeight = 700;
+        ui.Frames();
+        Assert.Single(label.Layout!.Styles.ToArray());
+
+        // Cut short inside the weighted part, the ellipsis is in its weight.
+        label.FontWeight = float.NaN;
+        label.MaxLines = 1;
+        label.Width = 105;
+        ui.Frames();
+        Assert.True(label.IsTruncated);
+        var shown = label.Layout!.Text;
+        Assert.EndsWith("\u2026", shown, StringComparison.Ordinal);
+        Assert.InRange(shown.Length, 13, 16);
+        var last = label.Layout.Styles[^1];
+        Assert.Equal(11, last.Start);
+        Assert.Equal(700, last.Style.Font.Weight);
+        // Given plain text again, it is one style.
+        label.MaxLines = 0;
+        label.Width = float.NaN;
+        label.Text = "plain";
+        ui.Frames();
+        Assert.Single(label.Layout!.Styles.ToArray());
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "label-plain-after-weights");
+    }
+
+    [Fact]
+    public void Labels_draw_parts_in_their_own_weights()
+    {
+        var stack = new StackPanel
+        {
+            new Label { FontSize = 14 },
+            new Label { FontSize = 14, MaxLines = 1, Width = 150 },
+        };
+        ((Label)stack.GetChild(0)).SetText(new TextBuilder().Append("A ").Append("bold", 700).Append(" word, and a ").Append("light", 300).Append(" one"));
+        ((Label)stack.GetChild(1)).SetText(new TextBuilder().Append("cut short within ").Append("the bold part of it", 700));
+        stack.Padding = new Thickness(8);
+        stack.Spacing = 4;
+        // The variable face, whose weight axis shows the weights (the harness's own face has one weight).
+        var file = TestFonts.Font("NotoSans-VF-Subset.ttf");
+        var variable = new Cis.Platform.SystemFont(file, FontFile.Load(file).Faces[0].PostScriptName, "Noto Sans");
+        using var ui = new UIHarness(stack, new Size(240, 70),
+            new Cis.Platform.Headless.HeadlessOptions { Fonts = [variable], InterfaceFont = variable });
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "labels-weighted");
+    }
+
     private const string Long = "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.";
 
     [Fact]

@@ -153,6 +153,10 @@ internal static class MarkupFunctions
         new("Label", "Label", "Text that follows <paramref name=\"text\"/>: the label shows what it returns, again whenever what it reads changes.",
             "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines)",
             [new("Func<string> text", "Works out the text."), .. s_labelText]),
+        new("Label", "Label",
+            "Text that <paramref name=\"text\"/> writes into a buffer the label keeps, again whenever what it reads changes: for text that changes often (a page number), as showing a new value makes no string. Parts may be given weights of their own.",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines)",
+            [new("Action<TextBuilder> text", "Writes the text: <c>text =&gt; text.Append($\"Page {page} of {count}\")</c>."), .. s_labelText]),
         new("Button", "Button", "A button showing text; clicked with the pointer, or Space or Enter with focus.",
             "NewButton(text, onClick, style)",
             [

@@ -19,11 +19,28 @@ public enum TextWrapping
 /// bidirectional text, set in the theme's font unless given its own.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Text needs the window's fonts, so a label outside an open window measures as empty and draws nothing.
+/// </para>
+/// <para>
+/// Text that changes often (a page number) can be given as characters (<see cref="SetText(TextBuilder)"/>), kept in
+/// a buffer of the label's own: showing a new value then makes no string, unless something asks for
+/// <see cref="Text"/> (assistive technology reading the label, once it does). Given that way, parts of the text may
+/// have weights of their own.
+/// </para>
 /// </remarks>
 public class Label : Element
 {
-    private string _text;
+    // The text: always in the buffer, and as a string while there is one (given as one, or made when asked for).
+    private readonly TextBuilder _content = new();
+    private string? _string;
+    // What the layout holds when the text is cut short to keep to MaxLines: as much as fits, and an ellipsis.
+    private readonly TextBuilder _cut = new();
+    private bool _showingCut;
+    private TextStyleRun[] _styleRuns = new TextStyleRun[1];
+    // The styles of the weights parts of the text have, made from the current style.
+    private (float Weight, TextStyle Style)[] _weighted = [];
+    private int _weightedCount;
     private FontDescription? _font;
     private float _fontSize = float.NaN;
     private float _fontWeight = float.NaN;
@@ -34,9 +51,7 @@ public class Label : Element
 
     private TextLayout? _layout;
     private bool _textChanged = true;
-    // What the layout holds: the text, or as much of it as fits in the lines allowed, with an ellipsis; and the width
-    // its lines were last fitted to (NaN when they have to be fitted again).
-    private string _shown = "";
+    // The width the layout's lines were last fitted to (NaN when they have to be fitted again).
     private float _fittedWidth = float.NaN;
     // The style the layout was set in, and what it was made from, so that it is made again only when they change.
     private TextStyle? _style;
@@ -52,27 +67,65 @@ public class Label : Element
     public Label(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        _text = text;
+        _content.Append(text);
+        _string = text;
     }
 
+    /// <summary>
+    /// The text. Given as characters (<see cref="SetText(TextBuilder)"/>), it is made into a string the first time it
+    /// is asked for after each change.
+    /// </summary>
     public string Text
     {
-        get => _text;
+        get => _string ??= new string(_content.Span);
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            if (_text == value) return;
-            _text = value;
-            _textChanged = true;
-            InvalidateText();
-            NotifyAccessibilityChanged(AccessibilityChanges.Label);
+            if (_string is not null ? _string == value : !_content.HasWeights && _content.Span.SequenceEqual(value)) return;
+            _content.Clear();
+            _content.Append(value);
+            _string = value;
+            TextChanged();
         }
+    }
+
+    /// <summary>
+    /// Shows <paramref name="text"/>, copied into the label's own buffer, in the label's weight: nothing changes if it
+    /// is the text shown, and showing another makes no string.
+    /// </summary>
+    public void SetText(ReadOnlySpan<char> text)
+    {
+        if (!_content.HasWeights && _content.Span.SequenceEqual(text)) return;
+        _content.Clear();
+        _content.Append(text);
+        _string = null;
+        TextChanged();
+    }
+
+    /// <summary>
+    /// Shows what <paramref name="text"/> holds, copied into the label's own buffer, with the weights its parts were
+    /// given: nothing changes if it is what is shown, and showing another makes no string. The builder may be reused.
+    /// </summary>
+    public void SetText(TextBuilder text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (_content.ContentEquals(text)) return;
+        _content.CopyFrom(text, text.Length);
+        _string = null;
+        TextChanged();
+    }
+
+    private void TextChanged()
+    {
+        _textChanged = true;
+        InvalidateText();
+        NotifyAccessibilityChanged(AccessibilityChanges.Label);
     }
 
     /// <summary>A label reads as text: its own.</summary>
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Text;
 
-    protected internal override string? DefaultAccessibilityLabel => _text;
+    protected internal override string? DefaultAccessibilityLabel => Text;
 
     /// <summary>The families and style of the text; null (the default) for the theme's.</summary>
     public FontDescription? Font
@@ -225,8 +278,9 @@ public class Label : Element
         var style = Style();
         if (_textChanged || !ReferenceEquals(style, _style))
         {
+            if (!ReferenceEquals(style, _style)) _weightedCount = 0;
             _style = style;
-            SetShown(_layout, _text);
+            Show(_layout, _content, cut: false);
             _textChanged = false;
             _fittedWidth = float.NaN;
         }
@@ -243,7 +297,7 @@ public class Label : Element
         if (_fittedWidth.Equals(width)) return;
         _fittedWidth = width;
         layout.MaxWidth = width;
-        if (!ReferenceEquals(_shown, _text)) SetShown(layout, _text);
+        if (_showingCut) Show(layout, _content, cut: false);
         if (_maxLines == 0 || layout.Lines.Length <= _maxLines) return;
 
         // Where the text may be cut: at each grapheme boundary from the start of the last line allowed to the end of
@@ -263,21 +317,64 @@ public class Label : Element
         while (low < high)
         {
             var middle = (low + high + 1) / 2;
-            SetShown(layout, Shortened(cuts[middle]));
+            Show(layout, Shortened(cuts[middle]), cut: true);
             if (layout.Lines.Length <= _maxLines) low = middle;
             else high = middle - 1;
         }
-        SetShown(layout, Shortened(cuts[low]));
+        Show(layout, Shortened(cuts[low]), cut: true);
     }
 
-    /// <summary>The text up to <paramref name="cut"/>, without the spaces or line breaks before it, and an ellipsis.</summary>
-    private string Shortened(int cut) => string.Concat(_text.AsSpan(0, cut).TrimEnd(), "\u2026");
-
-    private void SetShown(TextLayout layout, string text)
+    /// <summary>
+    /// The text up to <paramref name="cut"/>, without the spaces or line breaks before it, and an ellipsis in the
+    /// weight of what it follows.
+    /// </summary>
+    private TextBuilder Shortened(int cut)
     {
-        _shown = text;
-        IsTruncated = !ReferenceEquals(text, _text);
-        layout.SetText(text, _style!);
+        _cut.CopyFrom(_content, _content.Span[..cut].TrimEnd().Length);
+        _cut.AppendInSameWeight('\u2026');
+        return _cut;
+    }
+
+    /// <summary>Puts <paramref name="text"/> in the layout: the whole text, or (<paramref name="cut"/>) a shortened one.</summary>
+    private void Show(TextLayout layout, TextBuilder text, bool cut)
+    {
+        _showingCut = cut;
+        IsTruncated = cut;
+        var style = _style!;
+        if (!text.HasWeights)
+        {
+            // A string given is laid out as it is; characters are copied into the layout's buffer.
+            if (!cut && _string is not null) layout.SetText(_string, style);
+            else layout.SetText(text.Span, style);
+            return;
+        }
+        var weights = text.Weights;
+        if (_styleRuns.Length < weights.Length) _styleRuns = new TextStyleRun[weights.Length];
+        var count = 0;
+        foreach (var weight in weights)
+        {
+            if (weight.Start >= text.Length) break;
+            var runStyle = float.IsNaN(weight.Weight) ? style : Weighted(style, weight.Weight);
+            if (count > 0 && ReferenceEquals(_styleRuns[count - 1].Style, runStyle)) continue;
+            _styleRuns[count++] = new TextStyleRun(weight.Start, runStyle);
+        }
+        layout.SetText(text.Span, _styleRuns.AsSpan(0, count), default);
+    }
+
+    /// <summary>The label's style in <paramref name="weight"/>: made once for each weight while the style stays the same.</summary>
+    private TextStyle Weighted(TextStyle style, float weight)
+    {
+        if (weight == style.Font.Weight) return style;
+        for (var i = 0; i < _weightedCount; i++)
+        {
+            if (_weighted[i].Weight == weight) return _weighted[i].Style;
+        }
+        var font = style.Font;
+        var weighted = new TextStyle(new FontDescription(font.Families, weight, font.Width, font.Style, font.ObliqueAngle, font.OpticalSizing, font.Variations),
+            style.Size, style.Language);
+        if (_weightedCount == _weighted.Length) Array.Resize(ref _weighted, Math.Max(2, _weighted.Length * 2));
+        _weighted[_weightedCount++] = (weight, weighted);
+        return weighted;
     }
 
     private TextStyle Style()

@@ -41,6 +41,38 @@ public class MarkupTests
     }
 
     [Fact]
+    public void A_label_written_into_a_builder_follows_what_it_reads_and_one_returning_a_string_still_binds_to_the_string_overload()
+    {
+        var page = new Signal<int>(1);
+        var match = new Signal<string>("whale");
+        Label? written = null, returned = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            written = Label(text =>
+            {
+                text.Append($"Page {page.Value} of {97} · ");
+                text.Append(match.Value, 700);
+            });
+            returned = Label(() => $"Page {page.Value}");
+        }));
+        ui.Frames();
+        Assert.Equal("Page 1 of 97 · whale", written!.Text);
+        Assert.Equal(700, written.Layout!.Styles[^1].Style.Font.Weight);
+        Assert.Equal("Page 1", returned!.Text);
+
+        page.Value = 2;
+        ui.Frames();
+        Assert.Equal("Page 2 of 97 · whale", written.Text);
+        Assert.Equal("Page 2", returned.Text);
+        match.Value = "sea";
+        ui.Frames();
+        Assert.Equal("Page 2 of 97 · sea", written.Text);
+        // A value that writes the same text changes nothing.
+        page.Value = 2;
+        Assert.Equal(0, ui.Frames());
+    }
+
+    [Fact]
     public void A_control_function_outside_a_block_says_where_it_has_to_be_called()
     {
         var error = Assert.Throws<InvalidOperationException>(() => Label("nowhere"));

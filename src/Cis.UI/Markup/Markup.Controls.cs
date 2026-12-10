@@ -164,6 +164,33 @@ public static partial class Markup
         return label;
     }
 
+    private static Label NewLabel(
+        Action<TextBuilder> text,
+        FontDescription? font,
+        Prop<float>? fontSize,
+        Prop<float>? fontWeight,
+        TextAlignment? textAlignment,
+        TextWrapping? wrapping,
+        Prop<int>? maxLines)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var label = new Label();
+        // Written into a builder kept for the label: only the writing is tracked; the label takes a copy, and changes
+        // only if it differs.
+        var builder = new TextBuilder();
+        using (label.Enter())
+        {
+            _ = new Effect(() =>
+            {
+                builder.Clear();
+                text(builder);
+                Reactive.Reactive.Detached((label, builder), static state => state.label.SetText(state.builder));
+            });
+        }
+        SetText(label, font, fontSize, fontWeight, textAlignment, wrapping, maxLines);
+        return label;
+    }
+
     private static void SetText(
         Label label,
         FontDescription? font,
