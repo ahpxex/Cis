@@ -327,6 +327,32 @@ public sealed class AutomationServerTests : IDisposable
     }
 
     [Fact]
+    public void Overlapping_requests_each_get_their_own_reply_and_one_whose_caller_stopped_waiting_answers_no_one()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+
+        // Sent together from different callers: each reply goes to its own request.
+        var tree = client.SendAsync("""{"command": "find", "label": "Name"}""", Cancel);
+        var windows = client.SendAsync("""{"command": "windows"}""", Cancel);
+        var volume = client.SendAsync("""{"command": "find", "label": "Volume"}""", Cancel);
+        Assert.Contains("\"Name\"", Pump(tree).Text, StringComparison.Ordinal);
+        Assert.StartsWith("0: \"Main\"", Pump(windows).Text, StringComparison.Ordinal);
+        Assert.Contains("\"Volume\"", Pump(volume).Text, StringComparison.Ordinal);
+
+        // One given up on before its reply came: the next request doesn't take that reply for its own.
+        using (var impatient = CancellationTokenSource.CreateLinkedTokenSource(Cancel))
+        {
+            var waiting = client.SendAsync("""{"command": "wait", "label": "Nowhere", "timeout": 0.3}""", impatient.Token);
+            impatient.Cancel();
+            Assert.ThrowsAny<OperationCanceledException>(() => Pump(waiting));
+        }
+        Assert.StartsWith("0: \"Main\"", Pump(client.SendAsync("""{"command": "windows"}""", Cancel)).Text, StringComparison.Ordinal);
+        // A request with its own id keeps it.
+        Assert.Contains("\"id\":\"mine\"", Pump(client.SendAsync("""{"id": "mine", "command": "windows"}""", Cancel)).Json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_connection_that_doesnt_keep_up_loses_its_oldest_events_and_is_told_how_many()
     {
         var connection = new AutomationConnection();

@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -24,6 +26,9 @@ public sealed class AutomationClient : IDisposable
         new BoundedChannelOptions(EventCapacity) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true });
     private readonly CancellationTokenSource _closing = new();
     private readonly Task _reading;
+    // One request at a time on the connection; the ids added to requests that have none.
+    private readonly SemaphoreSlim _sending = new(1, 1);
+    private long _lastId;
     private int _disposed;
 
     private AutomationClient(Socket socket)
@@ -81,20 +86,82 @@ public sealed class AutomationClient : IDisposable
         }
     }
 
-    /// <summary>Sends a request (a JSON object, on one line) and reads its reply.</summary>
+    /// <summary>
+    /// Sends a request (a JSON object, on one line) and reads its reply. Callers may overlap: requests go one at a
+    /// time, in the order they come. Each carries an <c>"id"</c> (one is added if it has none) and is answered by
+    /// the reply with the same one, so a reply to a request whose caller stopped waiting (cancelled) is no one's.
+    /// </summary>
     /// <exception cref="IOException">The app closed the connection: it quit or failed.</exception>
     public async Task<AutomationReply> SendAsync(string request, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Contains('\n', StringComparison.Ordinal)) throw new ArgumentException("A request is one line.", nameof(request));
-        await _stream.WriteAsync(Encoding.UTF8.GetBytes(request + "\n"), cancellation).ConfigureAwait(false);
+        var (line, id) = WithId(request, Interlocked.Increment(ref _lastId));
+        await _sending.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            return AutomationReply.Parse(await _replies.Reader.ReadAsync(cancellation).ConfigureAwait(false));
+            await _stream.WriteAsync(line, cancellation).ConfigureAwait(false);
+            while (true)
+            {
+                var reply = await _replies.Reader.ReadAsync(cancellation).ConfigureAwait(false);
+                if (IdOf(reply) == id) return AutomationReply.Parse(reply);
+                // The reply to an earlier request whose caller stopped waiting for it.
+            }
         }
         catch (ChannelClosedException)
         {
             throw new IOException("The app closed the connection: it quit, or failed (see its output).");
+        }
+        finally
+        {
+            _sending.Release();
+        }
+    }
+
+    /// <summary>
+    /// The request as a line to send, with an id: its own, or <paramref name="next"/> added; and that id, as JSON text.
+    /// A request that isn't a JSON object goes as it is (the server says what is wrong with it, in a reply with no id).
+    /// </summary>
+    private static (byte[] Line, string? Id) WithId(string request, long next)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(request);
+        }
+        catch (JsonException)
+        {
+            return (Encoding.UTF8.GetBytes(request + "\n"), null);
+        }
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return (Encoding.UTF8.GetBytes(request + "\n"), null);
+            if (root.TryGetProperty("id", out var own)) return (Encoding.UTF8.GetBytes(request + "\n"), own.GetRawText());
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var json = new Utf8JsonWriter(buffer))
+            {
+                json.WriteStartObject();
+                json.WriteNumber("id", next);
+                foreach (var property in root.EnumerateObject()) property.WriteTo(json);
+                json.WriteEndObject();
+            }
+            buffer.Write("\n"u8);
+            return (buffer.WrittenSpan.ToArray(), next.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>A reply's id, as JSON text; null if it has none.</summary>
+    private static string? IdOf(string reply)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(reply);
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("id", out var id) ? id.GetRawText() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -130,6 +197,8 @@ public sealed class AutomationClient : IDisposable
         _reader.Dispose();
         _stream.Dispose();
         _socket.Dispose();
+        // _sending isn't disposed: a send still under way releases it as it fails, and a SemaphoreSlim whose wait
+        // handle was never asked for holds nothing to free.
         _ = _reading.ContinueWith(static (_, closing) => ((CancellationTokenSource)closing!).Dispose(), _closing, TaskScheduler.Default);
     }
 }
@@ -143,7 +212,10 @@ public sealed class AutomationEvent
         Json = json;
     }
 
-    /// <summary>What happened: "frames", "tree", "focus", "windows", or "dropped" (events lost, the client being slow).</summary>
+    /// <summary>
+    /// What happened: "frames", "tree", "focus", "windows", "reload", "pick" (the element a <c>pick</c> got), or
+    /// "dropped" (events lost, the client being slow).
+    /// </summary>
     public string Name { get; }
 
     /// <summary>The event as it came: a JSON object with <c>"event"</c> and what it says.</summary>
