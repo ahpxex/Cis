@@ -132,6 +132,35 @@ public sealed class BooksAppTests : IDisposable
     }
 
     [Fact]
+    public void A_book_bound_right_to_left_turns_on_with_the_left_arrow_and_shows_its_first_page_on_the_right()
+    {
+        var paragraphs = string.Concat(Enumerable.Range(1, 80).Select(i => $"<p>Paragraph {i} of the first part, which goes on for a while.</p>"));
+        var file = new EpubBuilder
+        {
+            Title = "Bound",
+            Identifier = "bound",
+            EditPackage = package => package.Replace("<spine>", "<spine page-progression-direction=\"rtl\">", StringComparison.Ordinal),
+        }.Chapter("One", $"<h1>One</h1>{paragraphs}").Chapter("Two", "<h1>Two</h1><p>Second part.</p>").BuildFile(_folder.FullName, "bound.epub");
+        using var ui = new BooksHarness(Library, [file], size: new Size(1400, 800));
+        ui.WaitFor(ui.State.Opening);
+        var session = ui.State.Reading.Peek()!;
+        Assert.Equal(Epub.PageDirection.RightToLeft, session.PageDirection);
+        // Two pages side by side, the first on the right: its heading is in the right half.
+        var page = ui.Page("Bound");
+        var heading = page.Text!.GetBounds(new TextRange(0, 3));
+        Assert.True(heading.X > page.Bounds.X + (page.Bounds.Width / 2), $"The heading is at {heading.X} in {page.Bounds}.");
+
+        Assert.True(ui.Press(Key.ArrowLeft));
+        Assert.StartsWith("Page 3 of ", ui.Footer(), StringComparison.Ordinal);
+        Assert.True(ui.Press(Key.ArrowRight));
+        Assert.StartsWith("Page 1 of ", ui.Footer(), StringComparison.Ordinal);
+        // Right from the first page is back past the start: there is nothing before the first part.
+        ui.Press(Key.ArrowRight);
+        Assert.StartsWith("Page 1 of ", ui.Footer(), StringComparison.Ordinal);
+        Assert.Equal(0, session.Position!.Value.Part);
+    }
+
+    [Fact]
     public void Switching_to_a_scrolled_column_and_back_keeps_the_place_and_scrolling_past_a_part_reads_on()
     {
         var paragraphs = string.Concat(Enumerable.Range(1, 80).Select(i => $"<p>Paragraph {i} of the first part, which goes on for a while.</p>"));

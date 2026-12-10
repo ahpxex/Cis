@@ -92,6 +92,7 @@ public sealed class ReadingSession : IAsyncDisposable
             MaxImagePixels, concurrency: 2, maxWaiting: 16, budget: 96L << 20);
         Spine = contents.Spine;
         Toc = contents.Toc;
+        PageDirection = contents.PageDirection;
         for (var i = 0; i < Spine.Length; i++) _partAt.TryAdd(Spine[i].Item.Path, i);
         var entries = ImmutableArray.CreateBuilder<(TocEntry, int)>();
         Flatten(contents.Toc, entries);
@@ -152,7 +153,7 @@ public sealed class ReadingSession : IAsyncDisposable
             {
                 // Each part weighs what its file does (at least something), for how much of the book is read.
                 var lengths = epub.Spine.Select(part => Math.Max(1, epub.LengthOf(part.Item.Path))).ToImmutableArray();
-                return (Worker: new ExclusiveWorker<OpenBook>(new OpenBook(epub)), Contents: new Contents(epub.Spine, epub.Toc, lengths));
+                return (Worker: new ExclusiveWorker<OpenBook>(new OpenBook(epub)), Contents: new Contents(epub.Spine, epub.Toc, lengths, epub.PageDirection));
             }
             catch
             {
@@ -174,6 +175,9 @@ public sealed class ReadingSession : IAsyncDisposable
 
     /// <summary>The book's table of contents.</summary>
     public ImmutableArray<TocEntry> Toc { get; }
+
+    /// <summary>Which way the book's pages turn.</summary>
+    public PageDirection PageDirection { get; }
 
     /// <summary>The part shown; null until the first is ready (or if none of the book can be shown).</summary>
     public Signal<ShownPart?> Shown { get; } = new(null);
@@ -770,7 +774,7 @@ public sealed class ReadingSession : IAsyncDisposable
         public static Outcome Superseded { get; } = new(null, Skipped: true);
     }
 
-    private sealed record Contents(ImmutableArray<SpineItem> Spine, ImmutableArray<TocEntry> Toc, ImmutableArray<long> Lengths);
+    private sealed record Contents(ImmutableArray<SpineItem> Spine, ImmutableArray<TocEntry> Toc, ImmutableArray<long> Lengths, PageDirection PageDirection);
 
     /// <summary>The open book and its converter: what the worker owns.</summary>
     private sealed class OpenBook(EpubBook book) : IDisposable

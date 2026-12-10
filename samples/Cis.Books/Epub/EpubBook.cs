@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Xml.Linq;
@@ -38,6 +39,16 @@ public sealed record ManifestItem(string Id, string Path, string MediaType, Immu
 /// <summary>A part of the book in its reading order (the spine).</summary>
 /// <param name="Linear">Whether it is read in order; a non-linear one (a footnote page) is reached by links.</param>
 public sealed record SpineItem(ManifestItem Item, bool Linear);
+
+/// <summary>Which way a book's pages turn, as it is bound.</summary>
+public enum PageDirection
+{
+    /// <summary>The next page is to the right.</summary>
+    LeftToRight,
+
+    /// <summary>The next page is to the left, as in a book in Arabic or Hebrew.</summary>
+    RightToLeft,
+}
 
 /// <summary>An entry of the table of contents, pointing at a part of the book and a place in it.</summary>
 public sealed record TocEntry(string Title, string Path, string? Fragment, ImmutableArray<TocEntry> Children);
@@ -113,6 +124,7 @@ public sealed class EpubBook : IDisposable
         if (Spine.IsEmpty) throw new InvalidBookException("The book's spine lists nothing to read.");
 
         Metadata = ReadMetadata(root);
+        PageDirection = PageDirectionOf((string?)spine?.Attribute("page-progression-direction"), Metadata.Language);
         Cover = FindCover(root, manifest);
         Toc = ReadToc(spine, manifest);
     }
@@ -170,6 +182,9 @@ public sealed class EpubBook : IDisposable
 
     /// <summary>The parts of the book in reading order.</summary>
     public ImmutableArray<SpineItem> Spine { get; }
+
+    /// <summary>Which way the pages turn: as the spine says (EPUB 3), else the way the book's language is written.</summary>
+    public PageDirection PageDirection { get; }
 
     /// <summary>The table of contents: from the navigation document (EPUB 3), else the NCX (EPUB 2), else empty.</summary>
     public ImmutableArray<TocEntry> Toc { get; }
@@ -359,6 +374,39 @@ public sealed class EpubBook : IDisposable
         if ((string?)named?.Attribute("content") is { } id && manifest.TryGetValue(id, out var item) && images.Contains(item)) return item;
         return images.FirstOrDefault(image => image.Id.Contains("cover", StringComparison.OrdinalIgnoreCase)
             || image.Path.Contains("cover", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Languages written right to left by default, by their primary subtag (BCP 47): a script subtag says otherwise.
+    private static readonly FrozenSet<string> s_rightToLeftLanguages = FrozenSet.Create(StringComparer.OrdinalIgnoreCase,
+        "ar", "arc", "azb", "ckb", "dv", "fa", "he", "iw", "ji", "ks", "nqo", "pnb", "prs", "ps", "sd", "syr", "ug", "ur", "yi");
+
+    // Scripts written right to left (ISO 15924), as a language tag's script subtag.
+    private static readonly FrozenSet<string> s_rightToLeftScripts = FrozenSet.Create(StringComparer.OrdinalIgnoreCase,
+        "Adlm", "Arab", "Hebr", "Mand", "Nkoo", "Rohg", "Samr", "Syrc", "Thaa");
+
+    /// <summary>
+    /// Which way pages turn, from the spine's <c>page-progression-direction</c>: <c>rtl</c> or <c>ltr</c> as it says.
+    /// For <c>default</c>, which leaves it to the reader, for none (EPUB 2 has no such attribute) and for anything else,
+    /// the way <paramref name="language"/> is written: its script subtag's direction, else its language's.
+    /// </summary>
+    internal static PageDirection PageDirectionOf(string? attribute, string? language)
+    {
+        switch (attribute?.Trim())
+        {
+            case "rtl":
+                return PageDirection.RightToLeft;
+            case "ltr":
+                return PageDirection.LeftToRight;
+        }
+        if (string.IsNullOrWhiteSpace(language)) return PageDirection.LeftToRight;
+        var subtags = language.Trim().Split('-', '_');
+        // The script, if the tag names one: four letters after the language (and any extended language subtags).
+        foreach (var subtag in subtags.AsSpan(1))
+        {
+            if (subtag.Length == 4 && subtag.All(char.IsAsciiLetter)) return s_rightToLeftScripts.Contains(subtag) ? PageDirection.RightToLeft : PageDirection.LeftToRight;
+            if (subtag.Length != 3) break;
+        }
+        return s_rightToLeftLanguages.Contains(subtags[0]) ? PageDirection.RightToLeft : PageDirection.LeftToRight;
     }
 
     private ImmutableArray<TocEntry> ReadToc(XElement? spine, Dictionary<string, ManifestItem> manifest)

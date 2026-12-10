@@ -496,6 +496,7 @@ public static class ReaderView
                 return width > 0 && height > 0 ? session.Images.Get(image.Source, image.Source, width, height).Bitmap : null;
             },
             mode: state.Mode,
+            pageProgression: session.PageDirection == PageDirection.RightToLeft ? PageProgression.RightToLeft : PageProgression.LeftToRight,
             position: session.Offset,
             pageMargins: PageMargins,
             maxColumnWidth: MaxColumnWidth,

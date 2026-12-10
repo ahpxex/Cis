@@ -60,6 +60,46 @@ public class EpubBookTests
     }
 
     [Fact]
+    public void Pages_turn_the_way_the_spine_says_or_else_the_way_the_language_is_written()
+    {
+        using (var told = Open(new EpubBuilder { EditPackage = package => package.Replace("<spine>", "<spine page-progression-direction=\"rtl\">") }.Build()))
+        {
+            Assert.Equal(PageDirection.RightToLeft, told.PageDirection);
+        }
+        using (var hebrew = Open(new EpubBuilder { Language = "he" }.Build()))
+        {
+            Assert.Equal(PageDirection.RightToLeft, hebrew.PageDirection);
+        }
+        using (var english = Open(new EpubBuilder().Build()))
+        {
+            Assert.Equal(PageDirection.LeftToRight, english.PageDirection);
+        }
+        // An EPUB 2 has no such attribute: its language decides.
+        using (var arabic = Open(new EpubBuilder { Epub2 = true, Language = "ar-EG" }.Build()))
+        {
+            Assert.Equal(PageDirection.RightToLeft, arabic.PageDirection);
+        }
+
+        Assert.Equal(PageDirection.LeftToRight, EpubBook.PageDirectionOf("ltr", "ar"));
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf(" rtl ", "en"));
+        // "default" leaves it to the reader, as does anything else.
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf("default", "fa"));
+        Assert.Equal(PageDirection.LeftToRight, EpubBook.PageDirectionOf("RTL", "en"));
+        Assert.Equal(PageDirection.LeftToRight, EpubBook.PageDirectionOf(null, null));
+        Assert.Equal(PageDirection.LeftToRight, EpubBook.PageDirectionOf(null, " "));
+        Assert.Equal(PageDirection.LeftToRight, EpubBook.PageDirectionOf(null, "zh-Hans"));
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf(null, "HE-il"));
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf(null, "yi_US"));
+        // A script subtag says how the language is written here.
+        Assert.Equal(PageDirection.LeftToRight, EpubBook.PageDirectionOf(null, "az-Latn"));
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf(null, "az-Arab-IR"));
+        Assert.Equal(PageDirection.LeftToRight, EpubBook.PageDirectionOf(null, "sd-Deva"));
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf(null, "pa-Arab"));
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf(null, "zh-yue-Hebr"));
+        Assert.Equal(PageDirection.RightToLeft, EpubBook.PageDirectionOf(null, "ar-1996"));
+    }
+
+    [Fact]
     public void Links_resolve_against_the_document_they_are_in_and_never_leave_the_archive()
     {
         Assert.Equal("OEBPS/text/a b.xhtml", EpubBook.ResolvePath("OEBPS/content.opf", "text/a%20b.xhtml#frag"));
