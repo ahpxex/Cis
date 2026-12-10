@@ -1,0 +1,69 @@
+# A walk through DevTools inspecting an app: the tree selected and opened with the keys, an element's details, the
+# frames and the events, paint flashing and picking started and ended, the divider moved, the layout checked at two
+# sizes, and screenshots in ${OUT}. It needs no particular app: any Cis app that serves automation, Gallery here.
+#
+#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/app dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll &
+#   CIS_AUTOMATION=$dir/dt dotnet artifacts/bin/Cis.DevTools/release/Cis.DevTools.dll --target $dir/app &
+#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/dt --script tools/Cis.DevTools/walk.cis-automate
+#
+# Cis.DevTools.Tests runs it on the headless platform against an app of its own, so it stays true to DevTools.
+
+wait "label=Connected to" match=prefix role=Text
+wait label=Elements role=Tree
+wait label= match=prefix role=TreeItem level=0 expanded=true
+wait "label=Select an element in the tree, or pick one in the app's window." role=Text
+audit
+screenshot path=${OUT}/devtools-tree.png
+
+# Rows are found by their level and state (an item of a tree reads its row's words, which depend on the app).
+# The keys: Home selects the window's content, its details come; Left closes it, Right opens it and goes in.
+perform label=Elements role=Tree action=Focus
+press key=Home
+wait label=Properties role=Text
+wait label=Bindings role=Text
+wait "label=Content" match=prefix role=Text
+press key=ArrowLeft
+wait label= match=prefix role=TreeItem level=0 expanded=false
+press key=ArrowRight
+wait label= match=prefix role=TreeItem level=0 expanded=true
+press key=ArrowRight
+wait label= match=prefix role=TreeItem level=1 selected=true
+wait label=Properties role=Text
+audit
+screenshot path=${OUT}/devtools-details.png
+
+# The frames, the app telling of them while they show, and why its window asks for them.
+click label=Frames role=Button
+wait "label=Timeline of the frames: how long each took, by its parts" role=Image
+click "label=Why Frames?" role=Button
+audit
+screenshot path=${OUT}/devtools-frames.png
+click label=Events role=Button
+wait "label=Clear Log" role=Button
+
+# Paint flashing and picking in the app's window, turned on and off from here.
+click "label=Flash Repaints" role=CheckBox
+wait "label=Flash Repaints" role=CheckBox checked=true
+click "label=Flash Repaints" role=CheckBox
+wait "label=Flash Repaints" role=CheckBox checked=false
+click "label=Pick Element" role=Button
+wait "label=Cancel Pick" role=Button
+click "label=Cancel Pick" role=Button
+wait "label=Pick Element" role=Button
+
+# The divider between the tree and the details, by the keys, kept to the panes' least sizes.
+perform "label=Elements and details" role=Splitter action=Focus
+press key=Home
+wait "label=Elements and details" role=Splitter value=240
+press key=ArrowRight
+wait "label=Elements and details" role=Splitter value=250
+press key=End
+audit
+press key=Home
+
+# A smaller window still holds everything.
+resize width=640 height=420
+audit
+screenshot path=${OUT}/devtools-small.png
+resize width=1100 height=720
+close
