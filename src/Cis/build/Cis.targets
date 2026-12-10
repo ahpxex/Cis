@@ -1,0 +1,98 @@
+<Project>
+
+  <!--
+    Imported into an app that references the Cis package (as buildTransitive/Cis.targets), and by the samples
+    directly. It makes a macOS app bundle when the app is published for macOS:
+
+      <CisAppBundle>true</CisAppBundle>
+      <CisAppName>Books</CisAppName>                       the name in the Dock, the menu bar and Finder
+      <CisBundleIdentifier>org.example.books</CisBundleIdentifier>
+      <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>         optional
+
+    dotnet publish -r osx-arm64 then writes <CisAppName>.app beside the published files: the executable and whatever
+    else is published in Contents/MacOS, the icon in Contents/Resources, and an Info.plist describing it. The bundle is
+    signed ad hoc (codesign -s -) so that its Info.plist and resources are sealed with the executable, as macOS expects
+    of a bundle on Apple silicon; a developer ID or notarization is for whoever distributes it. Published with NativeAOT
+    (PublishAot), Contents/MacOS holds just the executable; otherwise the assemblies are signed one by one beside it.
+    The Dock and the menu bar show the bundle's name and icon when the app is opened as the bundle (Finder, or open on
+    the .app); run any other way, they show the process's name and the icon the app sets (Application.Icon).
+  -->
+
+  <PropertyGroup Condition="'$(CisAppBundle)' == 'true'">
+    <CisAppName Condition="'$(CisAppName)' == ''">$(AssemblyName)</CisAppName>
+    <!-- The version without a prerelease label: CFBundleShortVersionString is three numbers. -->
+    <CisAppVersion Condition="'$(CisAppVersion)' == '' and '$(Version)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+(\.\d+){0,2}').Value)</CisAppVersion>
+    <CisAppVersion Condition="'$(CisAppVersion)' == ''">1.0</CisAppVersion>
+    <CisAppBuild Condition="'$(CisAppBuild)' == ''">$(CisAppVersion)</CisAppBuild>
+    <!-- What .NET's macOS binaries are built for (their LC_BUILD_VERSION), so the bundle asks no less than they do. -->
+    <CisMinimumSystemVersion Condition="'$(CisMinimumSystemVersion)' == ''">12.0</CisMinimumSystemVersion>
+    <!-- Documentation files are for building against a library, not for an app's users. -->
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <Target Name="CisAppBundle" AfterTargets="Publish"
+          Condition="'$(CisAppBundle)' == 'true' and $(RuntimeIdentifier.StartsWith('osx'))">
+    <Error Condition="'$(CisBundleIdentifier)' == ''"
+           Text="An app bundle needs an identifier: set CisBundleIdentifier, a reverse-DNS name such as org.example.books." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisBundleIdentifier)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'))"
+           Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not a bundle identifier: letters, digits and hyphens, in parts joined by dots." />
+    <Error Condition="'$(CisAppIcon)' != '' and !Exists('$(CisAppIcon)')" Text="CisAppIcon names '$(CisAppIcon)', which doesn't exist." />
+
+    <PropertyGroup>
+      <_CisPublishDir>$([MSBuild]::NormalizeDirectory('$(PublishDir)'))</_CisPublishDir>
+      <_CisBundle>$(_CisPublishDir)$(CisAppName).app</_CisBundle>
+      <_CisExecutable>$(AssemblyName)</_CisExecutable>
+      <_CisIconKey Condition="'$(CisAppIcon)' != ''">
+  &lt;key&gt;CFBundleIconFile&lt;/key&gt;&lt;string&gt;AppIcon&lt;/string&gt;</_CisIconKey>
+      <!-- The name, escaped for XML; the other values are checked to need no escaping. -->
+      <_CisAppNameXml>$(CisAppName.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</_CisAppNameXml>
+      <!-- Written as one text (an item list would take the '?' of the XML declaration for a wildcard). -->
+      <_CisPlist>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;!DOCTYPE plist PUBLIC &quot;-//Apple//DTD PLIST 1.0//EN&quot; &quot;http://www.apple.com/DTDs/PropertyList-1.0.dtd&quot;&gt;
+&lt;plist version=&quot;1.0&quot;&gt;
+&lt;dict&gt;
+  &lt;key&gt;CFBundleInfoDictionaryVersion&lt;/key&gt;&lt;string&gt;6.0&lt;/string&gt;
+  &lt;key&gt;CFBundlePackageType&lt;/key&gt;&lt;string&gt;APPL&lt;/string&gt;
+  &lt;key&gt;CFBundleName&lt;/key&gt;&lt;string&gt;$(_CisAppNameXml)&lt;/string&gt;
+  &lt;key&gt;CFBundleDisplayName&lt;/key&gt;&lt;string&gt;$(_CisAppNameXml)&lt;/string&gt;
+  &lt;key&gt;CFBundleIdentifier&lt;/key&gt;&lt;string&gt;$(CisBundleIdentifier)&lt;/string&gt;
+  &lt;key&gt;CFBundleExecutable&lt;/key&gt;&lt;string&gt;$(_CisExecutable)&lt;/string&gt;$(_CisIconKey)
+  &lt;key&gt;CFBundleShortVersionString&lt;/key&gt;&lt;string&gt;$(CisAppVersion)&lt;/string&gt;
+  &lt;key&gt;CFBundleVersion&lt;/key&gt;&lt;string&gt;$(CisAppBuild)&lt;/string&gt;
+  &lt;key&gt;LSMinimumSystemVersion&lt;/key&gt;&lt;string&gt;$(CisMinimumSystemVersion)&lt;/string&gt;
+  &lt;key&gt;NSPrincipalClass&lt;/key&gt;&lt;string&gt;NSApplication&lt;/string&gt;
+  &lt;key&gt;NSHighResolutionCapable&lt;/key&gt;&lt;true/&gt;
+  &lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;&lt;true/&gt;
+&lt;/dict&gt;
+&lt;/plist&gt;</_CisPlist>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_CisPublishDir)$(_CisExecutable)')" Text="The published executable $(_CisPublishDir)$(_CisExecutable) isn't there to bundle." />
+
+    <ItemGroup>
+      <!-- What was published, but not a bundle made before, nor the debug symbols, which stay beside the bundle. -->
+      <_CisBundleFile Include="$(_CisPublishDir)**/*" Exclude="$(_CisPublishDir)*.app/**;$(_CisPublishDir)*.dSYM/**" />
+    </ItemGroup>
+
+    <RemoveDir Directories="$(_CisBundle)" />
+    <Copy SourceFiles="@(_CisBundleFile)" DestinationFiles="@(_CisBundleFile->'$(_CisBundle)/Contents/MacOS/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="$(CisAppIcon)" DestinationFiles="$(_CisBundle)/Contents/Resources/AppIcon.icns" Condition="'$(CisAppIcon)' != ''" />
+    <WriteLinesToFile File="$(_CisBundle)/Contents/Info.plist" Lines="$(_CisPlist)" Overwrite="true" />
+    <ItemGroup>
+      <!-- Published without NativeAOT, the app's assemblies, the runtime's libraries and its JSON files are beside
+           the executable, where the .NET host looks for them. codesign takes whatever is in Contents/MacOS for code
+           that must be signed before the bundle is; a file that isn't Mach-O keeps its signature in extended
+           attributes, which zip and git drop, so such a bundle is moved with Finder or ditto. NativeAOT publishes one
+           Mach-O executable and has none of these. -->
+      <_CisBundledCode Include="$(_CisBundle)/Contents/MacOS/**/*" Exclude="$(_CisBundle)/Contents/MacOS/$(_CisExecutable)" />
+    </ItemGroup>
+    <Exec Command="codesign --force --sign - @(_CisBundledCode->'&quot;%(FullPath)&quot;', ' ')"
+          Condition="$([MSBuild]::IsOSPlatform('OSX')) and '@(_CisBundledCode)' != ''" />
+    <!-- Copying kept the executable's own signature; signing the bundle seals Info.plist and the resources with it. -->
+    <Exec Command="codesign --force --sign - &quot;$(_CisBundle)&quot;" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+    <Warning Condition="!$([MSBuild]::IsOSPlatform('OSX'))"
+             Text="$(CisAppName).app is not signed: codesign runs on macOS only, and macOS won't open an unsigned bundle on Apple silicon until it is." />
+    <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisBundle)" />
+  </Target>
+
+</Project>

@@ -37,6 +37,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The build an app gets from the package: its app bundle for macOS (build/Cis.targets). -->
+    <None Include="build/Cis.targets" Pack="true" PackagePath="build/;buildTransitive/" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The licenses of the third-party data and code that Cis.Text is generated from or ported from; Cis itself is
          under the MIT license of PackageLicenseExpression. -->
     <None Include="../Cis.Text/Shaping/HARFBUZZ-LICENSE" Pack="true" PackagePath="licenses/" Visible="false" />
