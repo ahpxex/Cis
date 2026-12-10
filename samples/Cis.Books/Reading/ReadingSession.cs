@@ -334,11 +334,26 @@ public sealed class ReadingSession : IAsyncDisposable
     /// Follows the link at <paramref name="offset"/> in the part shown, if there is one there into the book; returns
     /// whether there was. Links out of the book are left alone: they come from the book, which isn't trusted.
     /// </summary>
-    public bool FollowLinkAt(int offset)
+    public bool FollowLinkAt(int offset) => Shown.Peek()?.Chapter.LinkAt(offset) is { } link && Follow(link);
+
+    /// <summary>
+    /// Follows the link of the part shown from <paramref name="start"/> to <paramref name="end"/>, if it leads into the
+    /// book; returns whether it did.
+    /// </summary>
+    public bool FollowLink(int start, int end)
     {
-        if (Shown.Peek()?.Chapter.LinkAt(offset) is not { Path: { } path } link) return false;
-        return GoTo(path, link.Fragment);
+        if (Shown.Peek() is not { } shown) return false;
+        foreach (var link in shown.Chapter.Links)
+        {
+            if (link.Start == start && link.End == end && CanFollow(link)) return Follow(link);
+        }
+        return false;
     }
+
+    /// <summary>Whether <paramref name="link"/> leads to a part of the book: links out of it, or to parts it hasn't, go nowhere.</summary>
+    public bool CanFollow(ChapterLink link) => link.Path is { } path && _partAt.ContainsKey(path);
+
+    private bool Follow(ChapterLink link) => link.Path is { } path && GoTo(path, link.Fragment);
 
     /// <summary>Goes to <paramref name="position"/>: a bookmark's, or a match's. A part not in the book goes nowhere.</summary>
     public void GoTo(ReadingPosition position)

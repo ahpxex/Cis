@@ -504,12 +504,14 @@ public static class ReaderView
             maxColumnWidth: MaxColumnWidth,
             palette: Bind(() => (IReadOnlyList<Brush>)[page.Value.Ink, page.Value.Link]),
             highlights: Bind<IReadOnlyList<TextHighlight>>(() => Marks(session, searchOpen.Value, page.Value)),
+            // The links that lead somewhere in the book: followed by a click, or with assistive technology.
+            links: Bind<IReadOnlyList<TextLink>>(() => Links(session)),
+            onLinkActivated: link => session.FollowLink(link.Range.Start, link.Range.End),
             onTurnPast: session.TurnPast,
             onSelectionChanged: range => selected.Value = range.Start != range.End,
-            // A click on a link follows it; on a highlight, shows it in its panel.
+            // A click on a highlight shows it in its panel.
             onTextClicked: offset =>
             {
-                if (session.FollowLinkAt(offset)) return;
                 if (session.HighlightAt(offset) is { } highlight) editing.Value = highlight.Id;
             },
             column: 1,
@@ -521,6 +523,13 @@ public static class ReaderView
             Label(() => session.Problem.Value ?? "Opening…", column: 1, wrapping: TextWrapping.Wrap, foreground: Bind(() => page.Value.Chrome),
                 horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
         return reader;
+    }
+
+    /// <summary>The links of the part shown that lead somewhere in the book, as the reader takes them. Reactive.</summary>
+    private static TextLink[] Links(ReadingSession session)
+    {
+        if (session.Shown.Value is not { } shown) return [];
+        return [.. shown.Chapter.Links.Where(session.CanFollow).Select(link => new TextLink(new TextRange(link.Start, link.End)))];
     }
 
     /// <summary>

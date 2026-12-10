@@ -208,8 +208,14 @@ public sealed class ReadingSessionTests : IDisposable
         Assert.False(Follow(session, At("See")));
         Assert.False(Follow(session, At("out")));
         Assert.False(Follow(session, At("nowhere")));
+        // Only links into the book's parts can be followed: they are those the reader is given.
+        Assert.Equal(chapter.Links.Length - 2, chapter.Links.Count(session.CanFollow));
+        Assert.False(session.CanFollow(chapter.LinkAt(At("out"))!.Value));
+        Assert.False(session.CanFollow(chapter.LinkAt(At("nowhere"))!.Value));
+        var here = chapter.LinkAt(At("here,"))!.Value;
+        Assert.False(Do(() => session.FollowLink(here.Start, here.End + 1)));
         // Within the part: at once.
-        Assert.True(Follow(session, At("here,")));
+        Assert.True(Do(() => session.FollowLink(here.Start, here.End)));
         Assert.Equal(At("Here."), session.Offset.Peek());
         // To the notes, which turning passes over but a link reaches.
         Assert.True(Follow(session, At("a note")));
