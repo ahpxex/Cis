@@ -15,7 +15,7 @@ namespace Cis.Books.Library;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every operation is asynchronous: reading and copying files runs on pool threads, the database on its
+/// Every operation is asynchronous: reading and copying files runs on pool threads, the database on the thread of its
 /// <see cref="ExclusiveWorker{T}"/>, and the results are applied on the UI thread, by posting to the dispatcher the
 /// library was opened with (not through whatever context the caller awaited in). Its signals are only ever set there,
 /// and every task it returns completes there, failures included (see <see cref="OffThread"/>). Call it from the UI

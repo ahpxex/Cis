@@ -279,12 +279,13 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     /// closed book used is kept: each closed session is collected, and memory holds steady once warmed up.
     /// </summary>
     /// <remarks>
-    /// On an M5 Pro the managed heap after each round, once collected, settles at some 12.2 MB and stays there to the
-    /// KB, but where it settles comes in steps (of some 170 KB and 27 KB) at rounds that differ from run to run, up to
-    /// 400 KB over twelve rounds. Held to one processor (<c>DOTNET_PROCESSOR_COUNT=1</c>), the runtime reaches the same
-    /// level within three rounds, every run: as fits shared buffers kept per processor, filling as the worker's and the
-    /// search's work lands on one processor or another (what they are wasn't pinned down: a heap dump's own diagnostics
-    /// outweighed the difference). The bound allows that much and no more; a closed book that was kept
+    /// On an M5 Pro the managed heap after each round, once collected, settles at some 13.7 MB, and where it settles may
+    /// still come in steps of some 20 to 30 KB at rounds that differ from run to run, up to 50 KB over twelve rounds with
+    /// six runs at once (what they are wasn't pinned down). Steps of some 170 KB, up to 400 KB in all, and drops of 540 KB
+    /// once came on top, more often the busier the machine: a book's parts were laid out on whichever pool thread was
+    /// free, and text layout keeps its scratch buffers per thread, so each of those threads kept a set until the pool let
+    /// it go (counted in heap dumps taken at each step). Books' workers have threads of their own now
+    /// (<see cref="ExclusiveWorker{T}"/>). The bound allows the small steps and no more; a closed book that was kept
     /// would hold its parts' layouts, megabytes.
     /// </remarks>
     [Fact]
@@ -368,7 +369,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         // The first rounds warm up (the JIT, caches and buffers growing to their size); after them the heap holds steady.
         var settled = heaps[3];
         var last = heaps.Skip(4).Max();
-        Assert.True(last - settled < 512 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Rounds - 4} rounds.");
+        Assert.True(last - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Rounds - 4} rounds.");
     }
 
     /// <summary>Skips a test in unoptimized builds, which take several times as long.</summary>

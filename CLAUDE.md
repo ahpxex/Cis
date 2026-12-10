@@ -204,7 +204,7 @@ tests/*             各库对应的测试项目
 - **Todo 示例**（`samples/Cis.Todo`）：仿 macOS 提醒事项的待办应用，只用控件函数写成，没有 `+=` 事件。侧栏是搜索框、五个智能列表（今天、计划、全部、旗标、已完成）的卡片和用户的列表；右边是列表标题（可原地改名、换色、确认后删除）、已完成数和清除，以及按天或按列表分组的提醒：圆形复选框、原地输入的标题和备注、日期和列表、旗标、优先级，选中后可设日期、旗标、优先级、删除；Command+N、Command+F（快捷键修饰键按平台的按键约定，别处是 Control）、方向键、空格、回车、Delete、Esc。模型（`TodoStore`、`Reminder`、`ReminderList`）的字段都是 signal，每个窗口的视图状态在 `State/ViewState`（显示什么、搜索、选中、键盘在哪（`Focus` signal，控件用 `focused:` 绑定），不引用任何元素，可以不开窗口单独测试），组件在 `Views/`，颜色用 `Themed` 和 `Palette` 的方法；数据存在 `~/Library/Application Support/Cis Todo/todos.json`（手写 JSON 读写，不用反射，容忍未知字段），改动半秒后和关窗口时写入，过了午夜换到新的一天（两者都用窗口的调度器计时）；`--sample` 用内存里的示例数据；跟随系统深浅色，标题栏叠加在内容上，侧栏铺到窗口顶部。`Cis.Todo.Tests` 测模型、文件往返与容错、延迟保存和跨午夜换日（拨动 Headless 的时钟），并只经公开 API 在 Headless 上启动整个应用，像用户那样按无障碍名称找控件、点击、打字、按键，逐帧检查 damage、Scene 寿命和无障碍通知，另有四张快照（含深色），Release 下滚动零分配；NativeAOT 发布没有警告；`walk.cis-automate` 在示例数据上走一遍（完成、添加、搜索、各列表、改名换色删除）。
 - **电子书示例**（`samples/Cis.Books`，路线图 1.11，进行中）：仿 Apple Books。
   - 数据与读取：
-    - 书库存在系统自带的 SQLite 里（`Data/`：手写 P/Invoke 绑定，连接交给 `ExclusiveWorker` 一次跑一件事）。
+    - 书库存在系统自带的 SQLite 里（`Data/`：手写 P/Invoke 绑定，连接交给 `ExclusiveWorker`，在它自己的线程上一次跑一件事）。
     - `Epub/` 把下载来的书当作不可信文件读：只抛 `InvalidBookException`，有大小和 XML 嵌套上限，不读 DTD。`Epub/Css/` 解析书的样式表并层叠。
     - `ChapterConverter` 把书脊里的一项转成 `Chapter`：`FlowDocument`、id 的偏移、链接。文字只取决于书的文件。
   - `Library/BookLibrary`：
