@@ -264,7 +264,7 @@ public static class LibraryView
     /// <summary>The covers on a grid, as many to a row as fit, made only as they come into view.</summary>
     private static void CoverGrid(AppState state, Computed<ImmutableArray<Book>> books, int row)
     {
-        VirtualList(Bind(() => books.Value.Length), TileHeight, row: row, itemWidth: CoverWidth, columnSpacing: CoverSpacing,
+        VirtualList(Bind(() => books.Value.Length), rowHeight: TileHeight, row: row, itemWidth: CoverWidth, columnSpacing: CoverSpacing,
             padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
             {
                 var book = Bind(() => index.Value < books.Value.Length ? books.Value[index.Value] : null);
@@ -314,7 +314,7 @@ public static class LibraryView
     /// <summary>The books being read, each on a card with a larger cover, its progress as a bar, and where to go on.</summary>
     private static void Cards(AppState state, Computed<ImmutableArray<Book>> books, int row)
     {
-        VirtualList(Bind(() => books.Value.Length), CardHeight + CardSpacing, row: row, itemWidth: CardWidth, columnSpacing: CardSpacing,
+        VirtualList(Bind(() => books.Value.Length), rowHeight: CardHeight + CardSpacing, row: row, itemWidth: CardWidth, columnSpacing: CardSpacing,
             padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
             {
                 var book = Bind(() => index.Value < books.Value.Length ? books.Value[index.Value] : null);

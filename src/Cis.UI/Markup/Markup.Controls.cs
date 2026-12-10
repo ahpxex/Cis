@@ -128,7 +128,7 @@ public static partial class Markup
         new() { HorizontalScroll = horizontal, VerticalScroll = vertical };
 
     private static VirtualList NewVirtualList(
-        Prop<int> count, float rowHeight, Action<IReadOnlySignal<int>> template, float? itemWidth, float columnSpacing, Prop<Theme>? theme)
+        Prop<int> count, Action<IReadOnlySignal<int>> template, float? rowHeight, float? itemWidth, float columnSpacing, Prop<Theme>? theme)
     {
         ArgumentNullException.ThrowIfNull(template);
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
@@ -136,7 +136,7 @@ public static partial class Markup
         var rowWindow = Builder.Target.Window;
         var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme, rowWindow))
         {
-            RowHeight = rowHeight,
+            RowHeight = rowHeight ?? float.NaN,
             ItemWidth = itemWidth ?? float.NaN,
             ColumnSpacing = columnSpacing,
         };

@@ -125,7 +125,7 @@ public static class DiscoverView
                 margin: new Thickness(0, 24, 32, 0)),
             // One more cell at the end while more is coming or can be had: shown, it asks for the next page.
             () => VirtualList(Bind(() => catalog.Books.Value.Length + (catalog.HasMore.Value || catalog.Loading.Value ? 1 : 0)),
-                LibraryView.TileHeight, row: row, itemWidth: LibraryView.CoverWidth, columnSpacing: LibraryView.CoverSpacing,
+                rowHeight: LibraryView.TileHeight, row: row, itemWidth: LibraryView.CoverWidth, columnSpacing: LibraryView.CoverSpacing,
                 padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
                 {
                     var book = Bind(() => index.Value < catalog.Books.Value.Length ? catalog.Books.Value[index.Value] : null);

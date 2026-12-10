@@ -21,7 +21,7 @@ namespace Cis.UI;
 /// </para>
 /// <para>
 /// The list is as tall as its rows together and as wide as it is given, whatever its rows ask for, and a row measured
-/// again lays out nothing above the list. Give it a bounded height (a fixed one, or a star row of a grid): in
+/// again lays out nothing above the list (unless, with no <see cref="RowHeight"/> given, it grows the rows). Give it a bounded height (a fixed one, or a star row of a grid): in
 /// unlimited height it would be as tall as all its rows, and make them all.
 /// </para>
 /// </remarks>
@@ -30,6 +30,8 @@ public class VirtualList : Scroller
     private readonly Func<IReadOnlySignal<int>, Element> _createRow;
     private int _count;
     private float _rowHeight = 32;
+    // With no row height given: the tallest the rows asked for since the list was last measured.
+    private float _measuredHeight;
     private float _itemWidth = float.NaN;
     private float _columnSpacing;
     // Items to a row, as last arranged (0 before the first arrange).
@@ -64,14 +66,22 @@ public class VirtualList : Scroller
         }
     }
 
-    /// <summary>The height of every row, in logical units.</summary>
+    /// <summary>
+    /// The height of every row, in logical units; NaN for the height the rows ask for, measured at the width they get:
+    /// the tallest of those made (rows of one template that keep their text to set lines, with
+    /// <see cref="Label.MinLines"/>, ask for the same). A row that asks for more than the others grows them all; they
+    /// shrink back only when the list is measured again.
+    /// </summary>
     public float RowHeight
     {
         get => _rowHeight;
         set
         {
-            if (!(value > 0) || !float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "A row height is positive and finite.");
-            if (_rowHeight == value) return;
+            if (!float.IsNaN(value) && !(value > 0 && float.IsFinite(value)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A row height is positive and finite, or NaN for the height the rows ask for.");
+            }
+            if (_rowHeight.Equals(value)) return;
             _rowHeight = value;
             InvalidateContentMeasure();
         }
@@ -120,7 +130,8 @@ public class VirtualList : Scroller
     public void ScrollToIndex(int index)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_count, nameof(index));
-        ScrollIntoView(new Rect(Offset.X, index / Columns * _rowHeight, 0, _rowHeight));
+        var height = LaidRowHeight;
+        ScrollIntoView(new Rect(Offset.X, index / Columns * height, 0, height));
     }
 
     /// <summary>A list reads as one, its rows as its items: only the rows made, with how many items there are.</summary>
@@ -130,16 +141,52 @@ public class VirtualList : Scroller
 
     private protected override bool ViewportSizeDependsOnContent => false;
 
+    /// <summary>The height rows are laid out at: the one given, or the one they ask for (0 before any is made).</summary>
+    private float LaidRowHeight => float.IsNaN(_rowHeight) ? _measuredHeight : _rowHeight;
+
+    private bool MeasuresRows => float.IsNaN(_rowHeight);
+
     protected override Size MeasureContent(Size available)
     {
         var width = float.IsFinite(available.Width) ? available.Width : 0;
-        return new(width, Lines(ColumnsIn(width)) * _rowHeight);
+        var columns = ColumnsIn(width);
+        if (MeasuresRows)
+        {
+            // The rows made, or the first item's if none is, measured again at the width they get.
+            if (_rowCount == 0 && _count > 0) MakeRow(0);
+            _measuredHeight = 0;
+            MeasureRows(Cell(width, columns));
+        }
+        return new(width, Lines(columns) * LaidRowHeight);
+    }
+
+    /// <summary>The width of each item in a row of <paramref name="width"/>: the spacing between them, and the rest in equal cells.</summary>
+    private float Cell(float width, int columns) =>
+        columns == 1 ? width : MathF.Max(0, (width - ((columns - 1) * _columnSpacing)) / columns);
+
+    /// <summary>
+    /// Measures the rows shown at <paramref name="cell"/> wide and as tall as they like, and keeps the tallest; true
+    /// if that is taller than the rows were.
+    /// </summary>
+    private bool MeasureRows(float cell)
+    {
+        var tallest = _measuredHeight;
+        for (var i = 0; i < _rowCount; i++)
+        {
+            var row = _rows[i].Element;
+            if (!row.IsVisible) continue;
+            row.Measure(new Size(cell, float.PositiveInfinity));
+            tallest = MathF.Max(tallest, row.DesiredSize.Height);
+        }
+        if (tallest <= _measuredHeight) return false;
+        _measuredHeight = tallest;
+        return true;
     }
 
     protected override Size ArrangeContent(Size size)
     {
         var columns = ColumnsIn(size.Width);
-        var extent = new Size(size.Width, Lines(columns) * _rowHeight);
+        var extent = new Size(size.Width, Lines(columns) * LaidRowHeight);
         _arranging = true;
         try
         {
@@ -147,9 +194,10 @@ public class VirtualList : Scroller
             {
                 // The item at the top stays there: its new row, as far into it as the view was into its old one.
                 var top = Offset.Y;
-                var line = MathF.Floor(top / _rowHeight);
+                var height = LaidRowHeight;
+                var line = height > 0 ? MathF.Floor(top / height) : 0;
                 var item = (int)line * _columns;
-                MoveOffsetWhileArranging(new Point(Offset.X, (item / columns * _rowHeight) + (top - (line * _rowHeight))), extent);
+                MoveOffsetWhileArranging(new Point(Offset.X, (item / columns * height) + (top - (line * height))), extent);
             }
             _columns = columns;
             var (first, last) = Visible(size.Height);
@@ -180,12 +228,13 @@ public class VirtualList : Scroller
     /// <summary>The range of items in a viewport of <paramref name="height"/> at the current offset: whole rows of them.</summary>
     private (int First, int Last) Visible(float height)
     {
-        if (_count == 0 || height <= 0) return (0, 0);
+        var rowHeight = LaidRowHeight;
+        if (_count == 0 || height <= 0 || rowHeight <= 0) return (0, 0);
         var columns = Columns;
         var top = Offset.Y;
         var lines = Lines(columns);
-        var firstLine = Math.Clamp((int)MathF.Floor(top / _rowHeight), 0, lines);
-        var lastLine = Math.Clamp((int)MathF.Ceiling((top + height) / _rowHeight), firstLine, lines);
+        var firstLine = Math.Clamp((int)MathF.Floor(top / rowHeight), 0, lines);
+        var lastLine = Math.Clamp((int)MathF.Ceiling((top + height) / rowHeight), firstLine, lines);
         return (firstLine * columns, Math.Min(_count, lastLine * columns));
     }
 
@@ -231,16 +280,18 @@ public class VirtualList : Scroller
         // Rows left over wait, hidden, for the view to grow again.
         for (var i = next; i < free; i++) _rows[i].Element.IsVisible = false;
 
-        // Items share the row's width: the spacing between them, and the rest in equal cells.
         var columns = Columns;
-        var cell = columns == 1 ? width : MathF.Max(0, (width - ((columns - 1) * _columnSpacing)) / columns);
+        var cell = Cell(width, columns);
+        // Rows taller than those before them grow them all: the list is measured again, with its new extent.
+        if (MeasuresRows && MeasureRows(cell)) InvalidateContentMeasure();
+        var rowHeight = LaidRowHeight;
         for (var i = 0; i < _rowCount; i++)
         {
             var row = _rows[i];
             if (!row.Element.IsVisible) continue;
             var index = row.Index.Value;
-            row.Element.Measure(new Size(cell, _rowHeight));
-            row.Element.Arrange(new Rect(index % columns * (cell + _columnSpacing), index / columns * _rowHeight, cell, _rowHeight));
+            if (!MeasuresRows) row.Element.Measure(new Size(cell, rowHeight));
+            row.Element.Arrange(new Rect(index % columns * (cell + _columnSpacing), index / columns * rowHeight, cell, rowHeight));
         }
         _first = first;
         _last = last;

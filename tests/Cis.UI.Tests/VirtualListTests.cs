@@ -296,4 +296,41 @@ public class VirtualListTests
         Assert.Equal(new Size(30, 150), list.Extent);
         Assert.All(tiles, t => Assert.Equal(new Rect(0, t.Value.Value * 30, 30, 30), t.Key.Bounds));
     }
+
+    [Fact]
+    public void Without_a_row_height_the_rows_are_as_tall_as_they_ask_for_at_the_width_they_get()
+    {
+        // Rows 10 tall, but 25 for the item said to be tall.
+        var tall = new Signal<int>(-1);
+        var rows = new List<TestBox>();
+        var list = new VirtualList(index =>
+        {
+            var row = new TestBox();
+            row.MeasureWith = () => new Size(20, index.Value == tall.Value ? 25 : 10);
+            rows.Add(row);
+            return row;
+        })
+        { Count = 100, RowHeight = float.NaN, ItemWidth = 60, ColumnSpacing = 0, Height = 200, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(list, new Size(120, 220));
+        ui.Frames();
+        // Two to a row, each 10 tall: 50 rows of 10.
+        Assert.Equal(new Size(120, 500), list.Extent);
+        Assert.All(rows.Where(r => r.IsVisible), r => Assert.Equal(10, r.Bounds.Height));
+
+        // A row that asks for more grows them all.
+        tall.Value = 3;
+        ui.Frames();
+        Assert.Equal(new Size(120, 50 * 25), list.Extent);
+        Assert.All(rows.Where(r => r.IsVisible), r => Assert.Equal(25, r.Bounds.Height));
+        list.ScrollToIndex(99);
+        ui.Frames();
+        Assert.Equal(50 * 25, list.Offset.Y + list.ViewportSize.Height);
+
+        // Measured again (the list's width changed), they are as tall as those made ask for.
+        tall.Value = -1;
+        ui.View.Resize(new Size(180, 220));
+        ui.Frames();
+        Assert.Equal(3, list.Columns);
+        Assert.Equal(new Size(180, 34 * 10), list.Extent);
+    }
 }

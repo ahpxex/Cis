@@ -940,8 +940,8 @@ public static partial class Markup
 
     /// <summary>A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes. With an item width, a grid of tiles, as many to a row as fit.</summary>
     /// <param name="count">How many items there are.</param>
-    /// <param name="rowHeight">The height of every row.</param>
     /// <param name="template">Builds a row (one element) showing the item whose index the signal holds.</param>
+    /// <param name="rowHeight">The height of every row; without one, the height the rows ask for at the width they get (the tallest of those made), so rows that keep to set lines (<c>minLines:</c>) need no height worked out by hand.</param>
     /// <param name="itemWidth">The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row.</param>
     /// <param name="columnSpacing">The space between the items of a row, when there are several.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
@@ -992,8 +992,8 @@ public static partial class Markup
     /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
     public static VirtualList VirtualList(
         Prop<int> count,
-        float rowHeight,
         Action<IReadOnlySignal<int>> template,
+        float? rowHeight = null,
         float? itemWidth = null,
         float columnSpacing = 0,
         Prop<float>? width = null,
@@ -1043,7 +1043,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewVirtualList(count, rowHeight, template, itemWidth, columnSpacing, theme));
+        var element = Builder.Place(NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, theme));
         ApplyCommon(
             element,
             width,

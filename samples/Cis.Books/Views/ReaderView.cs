@@ -324,7 +324,7 @@ public static class ReaderView
                     foreground: Bind(() => search.Problem.Value is null ? page.Value.Chrome : Palette.Problem),
                     visible: Bind(() => Status(search).Length > 0));
                 // A row holds where the match is, in one line, and two lines around it, with the button's padding.
-                VirtualList(Bind(() => search.Hits.Value.Length), 64, row: 2, accessibilityLabel: "Matches", template: index =>
+                VirtualList(Bind(() => search.Hits.Value.Length), rowHeight: 64, row: 2, accessibilityLabel: "Matches", template: index =>
                 {
                     var hit = Bind(() => index.Value < search.Hits.Value.Length ? search.Hits.Value[index.Value] : null);
                     Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, margin: new Thickness(0, 0, 8, 0),

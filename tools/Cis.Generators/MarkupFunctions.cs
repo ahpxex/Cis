@@ -140,11 +140,11 @@ internal static class MarkupFunctions
             ]),
         new("VirtualList", "VirtualList",
             "A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes. With an item width, a grid of tiles, as many to a row as fit.",
-            "NewVirtualList(count, rowHeight, template, itemWidth, columnSpacing, theme)",
+            "NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, theme)",
             [
                 new("Prop<int> count", "How many items there are."),
-                new("float rowHeight", "The height of every row."),
                 new("Action<IReadOnlySignal<int>> template", "Builds a row (one element) showing the item whose index the signal holds."),
+                new("float? rowHeight = null", "The height of every row; without one, the height the rows ask for at the width they get (the tallest of those made), so rows that keep to set lines (<c>minLines:</c>) need no height worked out by hand."),
                 new("float? itemWidth = null", "The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row."),
                 new("float columnSpacing = 0", "The space between the items of a row, when there are several."),
             ]),
