@@ -292,12 +292,14 @@ public sealed class AutomationServerTests : IDisposable
 
         var started = Pump(client.SendAsync("""{"command": "pick"}""", Cancel));
         Assert.True(started.Ok, started.Error);
+        var first = JsonDocument.Parse(started.Json).RootElement.GetProperty("pick").GetInt32();
         Assert.True(_window.Overlay?.IsPicking);
         // The connection still answers while the user picks.
         Assert.StartsWith("0: \"Main\"", Pump(client.SendAsync("""{"command": "windows"}""", Cancel)).Text, StringComparison.Ordinal);
         Click(view, point);
         var picked = NextEvent(client, "pick");
 
+        Assert.Equal(first, picked.GetProperty("pick").GetInt32());
         var id = picked.GetProperty("element").GetInt64();
         Assert.True(picked.GetProperty("type").GetString() is "Button" or "Label", picked.ToString());
         Assert.True(Pump(client.SendAsync($$"""{"command": "element", "element": {{id}}}""", Cancel)).Ok);
@@ -305,10 +307,17 @@ public sealed class AutomationServerTests : IDisposable
         // Picking ended; what else this connection drew stays.
         Assert.Equal((false, true), (_window.Overlay!.IsPicking, _window.Overlay.FlashesDamage));
 
-        // Cancelled: an event with no element, and flashing still on.
+        // Cancelled: an event with no element, and flashing still on. Started again at once, the cancel's event (which
+        // may come after the next pick's reply) has the number of the pick it ended.
         Assert.True(Pump(client.SendAsync("""{"command": "pick"}""", Cancel)).Ok);
         Assert.Equal("Picking ended.", Pump(client.SendAsync("""{"command": "pick", "cancel": true}""", Cancel)).Text);
-        Assert.Equal(JsonValueKind.Null, NextEvent(client, "pick").GetProperty("element").ValueKind);
+        var again = Pump(client.SendAsync("""{"command": "pick"}""", Cancel));
+        var ended = NextEvent(client, "pick");
+        Assert.Equal(JsonValueKind.Null, ended.GetProperty("element").ValueKind);
+        Assert.Equal(first + 1, ended.GetProperty("pick").GetInt32());
+        Assert.Equal(first + 2, JsonDocument.Parse(again.Json).RootElement.GetProperty("pick").GetInt32());
+        Assert.Equal("Picking ended.", Pump(client.SendAsync("""{"command": "pick", "cancel": true}""", Cancel)).Text);
+        Assert.Equal(first + 2, NextEvent(client, "pick").GetProperty("pick").GetInt32());
         Assert.True(_window.Overlay?.FlashesDamage);
 
         // A client gone mid-pick takes its overlay with it.

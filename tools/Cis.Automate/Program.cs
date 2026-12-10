@@ -124,7 +124,7 @@ foreach (var (line, words, request) in commands)
         return 1;
     }
     Console.WriteLine((reply.Text ?? reply.Json).TrimEnd('\n'));
-    if (words[0] == "pick" && !IsCancel(request) && await Picked(client, request) is { } failure)
+    if (words[0] == "pick" && !IsCancel(request) && await Picked(client, request, PickNumber(reply)) is { } failure)
     {
         Console.Error.WriteLine(line > 0 ? $"{script}:{line}: {failure}" : failure);
         return 1;
@@ -139,7 +139,7 @@ return 0;
 
 // A pick replies at once and sends what the user clicked as a "pick" event: waits for it for timeout= seconds (60),
 // then prints the element's details. Gives up picking when the time runs out. Null when an element was picked.
-static async Task<string?> Picked(AutomationClient client, string request)
+static async Task<string?> Picked(AutomationClient client, string request, int number)
 {
     double seconds;
     using (var json = JsonDocument.Parse(request))
@@ -156,6 +156,7 @@ static async Task<string?> Picked(AutomationClient client, string request)
             if (received is null) return "cis-automate: the app closed the connection while picking.";
             if (received.Name != "pick") continue;
             using var picked = JsonDocument.Parse(received.Json);
+            if (picked.RootElement.GetProperty("pick").GetInt32() != number) continue;
             var element = picked.RootElement.GetProperty("element");
             id = element.ValueKind == JsonValueKind.Number ? element.GetInt64() : null;
             break;
@@ -171,6 +172,12 @@ static async Task<string?> Picked(AutomationClient client, string request)
     if (!details.Ok) return details.Error;
     Console.WriteLine((details.Text ?? details.Json).TrimEnd('\n'));
     return null;
+}
+
+static int PickNumber(AutomationReply reply)
+{
+    using var json = JsonDocument.Parse(reply.Json);
+    return json.RootElement.GetProperty("pick").GetInt32();
 }
 
 static bool IsCancel(string request)
