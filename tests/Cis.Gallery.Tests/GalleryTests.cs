@@ -3,6 +3,7 @@ using Cis.Platform.Headless;
 using Cis.Testing;
 using Cis.Text;
 using Cis.UI;
+using Cis.UI.Testing;
 
 namespace Cis.Gallery.Tests;
 
@@ -17,10 +18,6 @@ namespace Cis.Gallery.Tests;
 /// </remarks>
 public class GalleryTests
 {
-    private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
-    private static readonly SystemFont s_arabic = Font("NotoSansArabic-Subset.ttf", "Noto Sans Arabic");
-    private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
-
     [Fact]
     public void The_smoke_run_scrolls_resizes_and_closes_the_window_with_every_frame_checked()
     {
@@ -35,7 +32,7 @@ public class GalleryTests
         {
             platform.AdvanceTime(platform.Options.RefreshInterval);
             platform.RenderFrames();
-            foreach (var window in app.Windows) CheckLayout(window);
+            LayoutChecks.CheckAll(app);
             if (view.Metrics.Size != sizes[^1]) sizes.Add(view.Metrics.Size);
         }
 
@@ -285,7 +282,7 @@ public class GalleryTests
                     state.Page.Value = page;
                     platform.AdvanceTime(platform.Options.RefreshInterval);
                     platform.RenderFrames();
-                    CheckLayout(window);
+                    LayoutChecks.Check(window);
                 }
             }
         }
@@ -327,16 +324,6 @@ public class GalleryTests
         foreach (var child in children) Walk(child, nodes);
     }
 
-    /// <summary>
-    /// Fails if <paramref name="window"/>, as its last frame laid it out, has layout problems (see
-    /// <see cref="Window.AuditLayout"/>), describing it; a window with layout still to do is checked after its next frame.
-    /// </summary>
-    private static void CheckLayout(Window window)
-    {
-        if (window.Content is { IsLayoutDirty: true }) return;
-        if (window.AuditLayout().Count > 0) Assert.Fail($"The window's layout has problems:\n{window.DescribeLayout()}");
-    }
-
     private static void Frame(HeadlessPlatform platform)
     {
         platform.AdvanceTime(platform.Options.RefreshInterval);
@@ -344,17 +331,11 @@ public class GalleryTests
         if (platform.RenderFrames() != 1) throw new InvalidOperationException("The page didn't produce one frame.");
     }
 
-    private static HeadlessPlatform Platform(bool checkFrames, float scale) => new(new HeadlessOptions
+    private static HeadlessPlatform Platform(bool checkFrames, float scale) => new(TestSystemFonts.With(new HeadlessOptions
     {
-        Fonts = [s_sans, s_arabic, s_cjk],
-        InterfaceFont = s_sans,
-        FallbackFonts = [s_arabic, s_cjk],
         Scale = scale,
         CheckDamage = checkFrames,
         CheckSceneLifetime = checkFrames,
         CheckAccessibility = checkFrames,
-    });
-
-    private static SystemFont Font(string file, string family) =>
-        new(TestFonts.Font(file), FontFile.Load(TestFonts.Font(file)).Faces[0].PostScriptName, family);
+    }));
 }

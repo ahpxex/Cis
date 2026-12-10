@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared support for tests of windows and apps on the headless platform: the repository's test fonts as system
+       fonts, and a session that produces a window's frames, checks them, and drives it with the window driver. A plain
+       library referenced by test projects; it holds no tests. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Checks fail tests with Assert.Fail. -->
+    <PackageReference Include="xunit.v3.assert" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
+    <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
+    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

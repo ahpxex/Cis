@@ -11,7 +11,7 @@ public sealed partial class FlowDocumentReaderTests
     {
         var (ui, reader) = Open(size, checkFrames: checkFrames);
         reader.PageProgression = PageProgression.RightToLeft;
-        Settle(ui);
+        ui.Settle();
         return (ui, reader);
     }
 
@@ -68,7 +68,7 @@ public sealed partial class FlowDocumentReaderTests
 
         // Turning back to left to right puts them back.
         reader.PageProgression = PageProgression.LeftToRight;
-        Settle(ui);
+        ui.Settle();
         Assert.InRange(PageX(ui, reader, 0), 0, 450);
         Assert.Equal(ltr.View.Pixels.ToArray(), ui.View.Pixels.ToArray());
     }
@@ -90,14 +90,14 @@ public sealed partial class FlowDocumentReaderTests
         // On its way from the left, to its place on the right.
         var sliding = PageX(ui, reader, 2);
         Assert.True(sliding > waiting + 1 && sliding < resting - 1, $"From {waiting} to {resting}, at {sliding}.");
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(2, reader.Page.Value);
         Assert.InRange(PageX(ui, reader, 2), 450, 900);
 
         void Press(Key key, int page)
         {
             Assert.True(ui.Press(key));
-            Settle(ui);
+            ui.Settle();
             Assert.Equal(page, reader.Page.Value);
         }
 
@@ -124,36 +124,36 @@ public sealed partial class FlowDocumentReaderTests
         Swipe(ui, -30, 0, GesturePhase.Began);
         Swipe(ui, -60, 0, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.Page.Value);
         Swipe(ui, 30, 0, GesturePhase.Began);
         Swipe(ui, 60, 0, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(0, reader.Page.Value);
         // Back before the first page, it only gives a little, and goes past it.
         Swipe(ui, 50, 0, GesturePhase.Began);
         Swipe(ui, 80, 0, GesturePhase.Ended);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal([-1], past);
         Assert.Equal(0, reader.Page.Value);
         // Down goes on, as ever.
         Swipe(ui, 0, 40, GesturePhase.Began);
         Swipe(ui, 0, 60, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.Page.Value);
 
         void Wheel(float x, float y) =>
             ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(x, y), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, ui.Platform.Time));
         Wheel(-1, 0);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(2, reader.Page.Value);
         Wheel(1, 0);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.Page.Value);
         Wheel(0, 1);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(2, reader.Page.Value);
     }
 
@@ -165,9 +165,9 @@ public sealed partial class FlowDocumentReaderTests
         void Turns()
         {
             ui.Press(Key.ArrowLeft);
-            Settle(ui);
+            ui.Settle();
             ui.Press(Key.ArrowRight);
-            Settle(ui);
+            ui.Settle();
         }
         for (var i = 0; i < 40; i++) Turns();
         Allocations.SkipUnlessOptimized();

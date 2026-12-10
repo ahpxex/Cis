@@ -12,7 +12,7 @@ public sealed partial class FlowDocumentReaderTests
     private static void RestAtEdge(UIHarness ui)
     {
         ui.Platform.AdvanceTime(FlowDocumentReader.EdgeTurnDelay);
-        Settle(ui);
+        ui.Settle();
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public sealed partial class FlowDocumentReaderTests
         ui.Frames();
         Assert.Equal(0, reader.Page.Value);
         ui.Platform.AdvanceTime(s_tick);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.Page.Value);
         Assert.Equal(start, reader.Selection.Start);
         Assert.InRange(reader.Selection.End, pages[1].Start, pages[2].Start);
@@ -71,7 +71,7 @@ public sealed partial class FlowDocumentReaderTests
 
         // Nor on past the last page.
         reader.Position = pages[^1].Start;
-        Settle(ui);
+        ui.Settle();
         ui.Down(s_margins.Left + 1, s_margins.Top + 8);
         ui.Move(398, 150, buttons: PointerButtons.Primary);
         RestAtEdge(ui);
@@ -104,7 +104,7 @@ public sealed partial class FlowDocumentReaderTests
         ui.Frames();
         Assert.Equal(1, reader.Page.Value);
         ui.Platform.AdvanceTime(s_tick);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(2, reader.Page.Value);
         ui.Up(397, 151);
     }
@@ -118,7 +118,7 @@ public sealed partial class FlowDocumentReaderTests
             using var _ = ui;
             var layout = reader.Layout!;
             reader.Position = layout.Pages[2].Start;
-            Settle(ui);
+            ui.Settle();
             var position = reader.Position;
             var top = ColumnTop(reader);
             // On text near the top of the column, or the right of the page, moving by less than a point.
@@ -134,7 +134,7 @@ public sealed partial class FlowDocumentReaderTests
             Assert.Equal(position, reader.Position);
             Assert.Equal(0, reader.Selection.Length);
             ui.Up(at.X + 0.5f, at.Y + 0.5f);
-            Settle(ui);
+            ui.Settle();
             Assert.Equal(position, reader.Position);
         }
     }

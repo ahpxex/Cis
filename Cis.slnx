@@ -33,6 +33,7 @@
     <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
     <Project Path="tests/Cis.Testing/Cis.Testing.csproj" />
     <Project Path="tests/Cis.Text.Tests/Cis.Text.Tests.csproj" />
+    <Project Path="tests/Cis.UI.Testing/Cis.UI.Testing.csproj" />
     <Project Path="tests/Cis.Books.Tests/Cis.Books.Tests.csproj" />
     <Project Path="tests/Cis.Todo.Tests/Cis.Todo.Tests.csproj" />
     <Project Path="tests/Cis.UI.Tests/Cis.UI.Tests.csproj" />

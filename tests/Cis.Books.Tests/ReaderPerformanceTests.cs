@@ -123,14 +123,14 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         Assert.Equal(0, bytes);
 
         // Once the place stays put it is saved, once per settle and not per turn: that write allocates.
-        void Settle()
+        void TurnAndSave()
         {
             Turn(ui, Key.ArrowRight);
             ui.Platform.AdvanceTime(Reading.ReadingSession.SaveDelay);
             ui.WaitFor(session.LastSave);
         }
-        Settle();
-        var saving = Allocations.Measure(Settle);
+        TurnAndSave();
+        var saving = Allocations.Measure(TurnAndSave);
         output.WriteLine($"A turn whose place is then saved allocated {saving} bytes");
         Assert.Equal(session.Position, ui.State.Reading.Peek()!.Book.Position.Peek());
         Assert.True(saving < 2048, $"Saving the place allocated {saving} bytes, more than the write and its completion take.");

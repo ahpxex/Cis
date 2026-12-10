@@ -51,25 +51,10 @@ public sealed partial class FlowDocumentReaderTests
         var reader = new FlowDocumentReader { PageMargins = s_margins, Mode = mode };
         var ui = new UIHarness(reader, size, new HeadlessOptions { KeyBindings = keys }, checkFrames);
         reader.Layout = new FlowDocumentLayout(document ?? Book(), ui.Fonts, s_settings, 300, 300);
-        Settle(ui);
+        ui.Settle();
         Assert.True(reader.Focus());
-        Settle(ui);
+        ui.Settle();
         return (ui, reader);
-    }
-
-    /// <summary>Produces frames, moving the clock on a few frames' time between them, until the window asks for none: a page's slide has ended.</summary>
-    private static void Settle(UIHarness ui)
-    {
-        for (var i = 0; i < 200; i++)
-        {
-            if (ui.Platform.RenderFrames() == 0)
-            {
-                ui.Frames();
-                return;
-            }
-            ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(40));
-        }
-        throw new InvalidOperationException("The window kept asking for frames.");
     }
 
     private static KeyModifiers Shortcut(UIHarness ui) => ui.Platform.KeyBindings.ShortcutModifier();
@@ -113,7 +98,7 @@ public sealed partial class FlowDocumentReaderTests
         void Press(Key key, int page, KeyModifiers modifiers = KeyModifiers.None)
         {
             Assert.True(ui.Press(key, modifiers));
-            Settle(ui);
+            ui.Settle();
             Assert.Equal(page, reader.Page.Value);
         }
 
@@ -147,14 +132,14 @@ public sealed partial class FlowDocumentReaderTests
         Assert.Equal(1, ui.Platform.RenderFrames());
         // Mid-slide, the new page hasn't reached its place: its first line isn't where it will rest.
         var sliding = ui.View.Pixels.ToArray();
-        Settle(ui);
+        ui.Settle();
         var turned = ui.View.Pixels.ToArray();
         Assert.NotEqual(sliding, turned);
 
         var (other, otherReader) = Open(new Size(400, 300));
         using var ___ = other;
         otherReader.Position = otherReader.Layout!.Pages[1].Start;
-        Settle(other);
+        other.Settle();
         Assert.Equal(1, otherReader.Page.Value);
         Assert.Equal(other.View.Pixels.ToArray(), turned);
     }
@@ -168,32 +153,32 @@ public sealed partial class FlowDocumentReaderTests
         Swipe(ui, 10, 0, GesturePhase.Began);
         Swipe(ui, 20, 0, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(0, reader.Page.Value);
         // Far enough, on, then back; momentum after the fingers left changes nothing.
         Swipe(ui, 30, 0, GesturePhase.Began);
         Swipe(ui, 60, 0, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
         ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(40, 0), ScrollUnit.Logical, GesturePhase.Changed, true, KeyModifiers.None, ui.Platform.Time));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.Page.Value);
         Swipe(ui, 0, -40, GesturePhase.Began);
         Swipe(ui, 0, -60, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(0, reader.Page.Value);
         // A swipe back before the first page only gives a little, and goes past it.
         var past = new List<int>();
         reader.TurnedPast += past.Add;
         Swipe(ui, -50, 0, GesturePhase.Began);
         Swipe(ui, -80, 0, GesturePhase.Ended);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal([-1], past);
         Assert.Equal(0, reader.Page.Value);
 
         ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(0, 1), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, ui.Platform.Time));
         ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new Vector2(0, 1), ScrollUnit.Line, GesturePhase.None, false, KeyModifiers.None, ui.Platform.Time));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(2, reader.Page.Value);
     }
 
@@ -206,13 +191,13 @@ public sealed partial class FlowDocumentReaderTests
         Assert.True(Ink(ui, new Rect(0, 0, 450, 400)) > 0);
         Assert.True(Ink(ui, new Rect(450, 0, 450, 400)) > 0);
         ui.Press(Key.ArrowRight);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(2, reader.Page.Value);
         var position = reader.Layout!.Pages[2].Start;
         Assert.Equal(position, reader.Position);
         // One page to a spread, the column is wider: the page holding the same text shows.
         reader.Spread = PageSpread.One;
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.PagesShown.Value);
         Assert.Equal(position, reader.Position);
         Assert.Equal(reader.Layout.PageOf(position), reader.Page.Value);
@@ -273,14 +258,14 @@ public sealed partial class FlowDocumentReaderTests
         for (var i = 0; i < 3; i++)
         {
             ui.Press(Key.ArrowRight);
-            Settle(ui);
+            ui.Settle();
         }
         var page = reader.Page.Value;
         Assert.True(page > 0);
 
         // The caret was left on the first page: the selection starts where this page does, and the page stays.
         ui.Press(Key.ArrowRight, KeyModifiers.Shift);
-        Settle(ui);
+        ui.Settle();
         var start = layout.Pages[page].Start;
         Assert.Equal(page, reader.Page.Value);
         Assert.Equal(start, reader.Selection.Start);
@@ -288,13 +273,13 @@ public sealed partial class FlowDocumentReaderTests
 
         // A page on: the same place on the next page, which is shown.
         ui.Press(Key.PageDown, KeyModifiers.Shift);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(page + 1, reader.Page.Value);
         Assert.Equal(page + 1, layout.PageOf(reader.Selection.End));
         Assert.Equal(start, reader.Selection.Start);
         // And back.
         ui.Press(Key.PageUp, KeyModifiers.Shift);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(page, reader.Page.Value);
         Assert.Equal(start, reader.Selection.Start);
     }
@@ -324,11 +309,11 @@ public sealed partial class FlowDocumentReaderTests
 
         // To the end of the book, which is shown; then to its start, past the anchor.
         ui.Press(Key.End, shift);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(new TextRange(anchor, text.Length), reader.Selection);
         Assert.Equal(reader.PageCount.Value - 1, reader.Page.Value);
         ui.Press(Key.ArrowUp, shift | KeyModifiers.Meta);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(new TextRange(0, anchor), reader.Selection);
         Assert.Equal(0, reader.Page.Value);
     }
@@ -348,7 +333,7 @@ public sealed partial class FlowDocumentReaderTests
             ui.Press(key, KeyModifiers.Shift);
             foreach (var modifier in modifiers) ui.Press(key, KeyModifiers.Shift | modifier);
         }
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(new TextRange(0, 0), reader.Selection);
     }
 
@@ -364,7 +349,7 @@ public sealed partial class FlowDocumentReaderTests
         for (var i = 0; i < 30; i++)
         {
             ui.Press(Key.ArrowDown, KeyModifiers.Shift);
-            Settle(ui);
+            ui.Settle();
         }
         var active = reader.Selection.End;
         Assert.Equal(layout.GetLineIndex(anchor) + 30, layout.GetLineIndex(active));
@@ -374,7 +359,7 @@ public sealed partial class FlowDocumentReaderTests
         for (var i = 0; i < 30; i++)
         {
             ui.Press(Key.ArrowUp, KeyModifiers.Shift);
-            Settle(ui);
+            ui.Settle();
         }
         Assert.Equal(new TextRange(anchor, anchor), reader.Selection);
         Assert.True(reader.Position <= anchor);
@@ -390,7 +375,7 @@ public sealed partial class FlowDocumentReaderTests
         var (ui, reader) = Open(new Size(900, 400), Book(paragraphs: 2, words: 20));
         using var _ = ui;
         reader.Spread = PageSpread.Two;
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.PageCount.Value);
         reader.Position = 100_000;
         ui.Click(700, 200);
@@ -414,12 +399,12 @@ public sealed partial class FlowDocumentReaderTests
         for (var round = 0; round < 12; round++)
         {
             ui.View.Resize(sizes[round % sizes.Length]);
-            Settle(ui);
+            ui.Settle();
             // A turn the frame after lines broke again, then more, so that the spreads made come round.
             ui.Press(round % 3 == 2 ? Key.ArrowLeft : Key.ArrowRight);
-            Settle(ui);
+            ui.Settle();
             ui.Press(Key.ArrowRight);
-            Settle(ui);
+            ui.Settle();
             var width = ui.Window.ContentArea.Width;
             Assert.True(Ink(ui, new Rect(0, 0, width / 2, 400)) > 0, $"Round {round}: the left page is empty.");
             if (reader.Page.Value + 1 < reader.PageCount.Value) Assert.True(Ink(ui, new Rect(width / 2, 0, width / 2, 400)) > 0, $"Round {round}: the right page is empty.");
@@ -442,12 +427,12 @@ public sealed partial class FlowDocumentReaderTests
         // Somewhere in the middle of a paragraph.
         var position = layout.Document.BlockStart(14) + 30;
         reader.Position = position;
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(layout.PageOf(position), reader.Page.Value);
 
         void Check()
         {
-            Settle(ui);
+            ui.Settle();
             Assert.Equal(position, reader.Position);
             if (reader.Mode == ReadingMode.Paged)
             {
@@ -490,7 +475,7 @@ public sealed partial class FlowDocumentReaderTests
         for (var i = 0; i < 25; i++)
         {
             Swipe(ui, 0, 170, GesturePhase.Changed);
-            Settle(ui);
+            ui.Settle();
             // Text in the top and the bottom of the view: what was drawn around the view was drawn again as it left it.
             Assert.True(Ink(ui, new Rect(0, 0, 400, 100)) > 0, $"Scroll {i}: nothing at the top.");
             if (reader.Position < layout.Document.BlockStart(layout.Document.Blocks.Length - 1)) Assert.True(Ink(ui, new Rect(0, 200, 400, 100)) > 0, $"Scroll {i}: nothing at the bottom.");
@@ -502,11 +487,11 @@ public sealed partial class FlowDocumentReaderTests
         var past = new List<int>();
         reader.TurnedPast += past.Add;
         ui.Press(Key.End);
-        Settle(ui);
+        ui.Settle();
         ui.Press(Key.PageDown);
         Assert.Equal([1], past);
         ui.Press(Key.Home);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(0, reader.Position);
     }
 
@@ -523,7 +508,7 @@ public sealed partial class FlowDocumentReaderTests
 
         // A spin that scrolls to the end stops there, however far it goes on.
         for (var i = 0; i < 200; i++) Wheel(ui, 10);
-        Settle(ui);
+        ui.Settle();
         Assert.Empty(past);
         Assert.True(reader.Position > 0);
 
@@ -540,7 +525,7 @@ public sealed partial class FlowDocumentReaderTests
 
         // Back at the top: up past it after a rest. Going down in between scrolls, which starts the count afresh.
         ui.Press(Key.Home);
-        Settle(ui);
+        ui.Settle();
         ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
         Wheel(ui, -2);
         ui.Platform.AdvanceTime(FlowDocumentReader.WheelRest);
@@ -574,7 +559,7 @@ public sealed partial class FlowDocumentReaderTests
         Swipe(ui, 0, 200, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
         for (var i = 0; i < 10; i++) Momentum(100);
-        Settle(ui);
+        ui.Settle();
         Assert.Empty(past);
 
         // From the end: pulled a little and released, it stays; pulled on far enough, it goes past.
@@ -601,7 +586,7 @@ public sealed partial class FlowDocumentReaderTests
 
         // At the top, a swipe down goes back past the start.
         ui.Press(Key.Home);
-        Settle(ui);
+        ui.Settle();
         Swipe(ui, 0, -far, GesturePhase.Began);
         Swipe(ui, 0, -far, GesturePhase.Changed);
         Swipe(ui, 0, 0, GesturePhase.Ended);
@@ -615,9 +600,9 @@ public sealed partial class FlowDocumentReaderTests
         using var _ = ui;
         var layout = reader.Layout!;
         ui.View.Resize(new Size(460, 340));
-        Settle(ui);
+        ui.Settle();
         for (var i = 0; i < 6; i++) Swipe(ui, 0, 137, GesturePhase.Changed);
-        Settle(ui);
+        ui.Settle();
         var children = new List<IAccessibilityNode>();
         ui.View.Accessibility!.GetChildren(children);
         var text = Assert.Single(children).Text!;
@@ -637,7 +622,7 @@ public sealed partial class FlowDocumentReaderTests
         var word = text.GetBounds(new TextRange(line.Start + 1, line.Start + 2));
         ui.Click(word.X + 1, word.Y + (word.Height / 2));
         ui.Click(word.X + 1, word.Y + (word.Height / 2), clicks: 2);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(new TextRange(layout.GetWordRange(line.Start + 1).Start, layout.GetWordRange(line.Start + 1).End), reader.Selection);
     }
 
@@ -647,7 +632,7 @@ public sealed partial class FlowDocumentReaderTests
         var (ui, reader) = Open(new Size(400, 300));
         using var _ = ui;
         ui.Press(Key.End);
-        Settle(ui);
+        ui.Settle();
         Assert.True(reader.Page.Value > 0);
         var children = new List<IAccessibilityNode>();
         ui.View.Accessibility!.GetChildren(children);
@@ -669,16 +654,16 @@ public sealed partial class FlowDocumentReaderTests
         using var _ = ui;
         var holder = new Box();
         ui.Window.Content = holder;
-        Settle(ui);
+        ui.Settle();
         Assert.True(reader.TurnPage(1));
         holder.Add(reader);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(1, reader.Page.Value);
         // As a reader that opened at that page shows it.
         var (other, otherReader) = Open(new Size(400, 300));
         using var __ = other;
         otherReader.Position = reader.Position;
-        Settle(other);
+        other.Settle();
         Assert.Equal(other.View.Pixels.ToArray(), ui.View.Pixels.ToArray());
     }
 
@@ -701,7 +686,7 @@ public sealed partial class FlowDocumentReaderTests
         ui.Down(s_margins.Left + 1, s_margins.Top + 8);
         ui.Move(s_margins.Left + 60, s_margins.Top + 30, buttons: PointerButtons.Primary);
         ui.Up(s_margins.Left + 60, s_margins.Top + 30);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(0, reader.Selection.Start);
         Assert.True(reader.Selection.End > 20);
         Assert.NotEmpty(selections);
@@ -712,19 +697,19 @@ public sealed partial class FlowDocumentReaderTests
 
         ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 1);
         ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 2);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal("picture", text[reader.Selection.Start..reader.Selection.End]);
         ui.Click(s_margins.Left + 30, s_margins.Top + 8, clicks: 3);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(new TextRange(0, document.BlockStart(1) - 1), reader.Selection);
 
         ui.Press(Key.A, Shortcut(ui));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(new TextRange(0, text.Length), reader.Selection);
         ui.Press(Key.C, Shortcut(ui));
         Assert.Equal(text.Replace("\uFFFC", "").Replace('\u2028', '\n'), ui.Platform.Clipboard.Text);
         Assert.True(ui.Press(Key.Escape));
-        Settle(ui);
+        ui.Settle();
         Assert.True(reader.Selection.IsEmpty);
 
         // A click that selects nothing is told, with the character it was on; a drag and a double click aren't.
@@ -761,7 +746,7 @@ public sealed partial class FlowDocumentReaderTests
         // Another document clears the selection.
         reader.SelectAll();
         reader.Layout = new FlowDocumentLayout(Book(3), ui.Fonts, s_settings, 300, 300);
-        Settle(ui);
+        ui.Settle();
         Assert.True(reader.Selection.IsEmpty);
     }
 
@@ -799,15 +784,15 @@ public sealed partial class FlowDocumentReaderTests
         // Selecting text on a later page turns to it.
         var later = layout.Pages[4].Start + 3;
         text.SetSelection(new TextRange(later, later + 4));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(4, reader.Page.Value);
         Assert.Equal(new TextRange(later, later + 4), text.Selection);
 
         Assert.True(node.Perform(AccessibilityActions.ScrollForward));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(5, reader.Page.Value);
         Assert.True(node.Perform(AccessibilityActions.ScrollBackward));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(4, reader.Page.Value);
     }
 
@@ -823,14 +808,14 @@ public sealed partial class FlowDocumentReaderTests
         var book = new FlowDocumentLayout(Book(), ui.Fonts, s_settings, 300, 300);
         position.Value = book.Document.BlockStart(12);
         layout.Value = book;
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(book.PageOf(position.Value), reader!.Page.Value);
         Assert.True(reader.Focus());
         ui.Press(Key.ArrowRight);
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(book.Pages[reader.Page.Value].Start, position.Value);
         mode.Value = ReadingMode.Scroll;
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(book.Pages[reader.Page.Value].Start, reader.Position);
     }
 
@@ -842,7 +827,7 @@ public sealed partial class FlowDocumentReaderTests
         reader.Spread = PageSpread.Two;
         var layout = reader.Layout!;
         reader.Select(new TextRange(layout.Document.BlockStart(1) + 10, layout.Document.BlockStart(2) + 40));
-        Settle(ui);
+        ui.Settle();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "reader-spread");
     }
 
@@ -855,9 +840,9 @@ public sealed partial class FlowDocumentReaderTests
         void Turns()
         {
             ui.Press(Key.ArrowRight);
-            Settle(ui);
+            ui.Settle();
             ui.Press(Key.ArrowLeft);
-            Settle(ui);
+            ui.Settle();
         }
         for (var i = 0; i < 40; i++) Turns();
         Allocations.SkipUnlessOptimized();

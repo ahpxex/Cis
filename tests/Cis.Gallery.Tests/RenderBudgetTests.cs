@@ -1,11 +1,10 @@
 using System.Diagnostics;
 using Cis.Graphics;
-using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Rendering.Software;
-using Cis.Testing;
 using Cis.Text;
 using Cis.UI;
+using Cis.UI.Testing;
 
 namespace Cis.Gallery.Tests;
 
@@ -25,10 +24,6 @@ public sealed class Timed;
 [Trait("Category", "Timed")]
 public class RenderBudgetTests(ITestOutputHelper output)
 {
-    private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
-    private static readonly SystemFont s_arabic = Font("NotoSansArabic-Subset.ttf", "Noto Sans Arabic");
-    private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
-
     /// <summary>
     /// Each page and its budget: about four times the fastest redraw measured on an M5 Pro (Text 1.5 ms, Buttons 1.1,
     /// Sliders 1.1, Input 1.6, Layout 1.4, Drawing 4.1, List 3.0), the room the budget of the single page before them
@@ -90,13 +85,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
     /// <summary>The scene of the first frame of the gallery showing <paramref name="page"/> at <paramref name="size"/> and <paramref name="scale"/>, recorded on the headless platform.</summary>
     private static Scene GalleryScene(GalleryPage page, Size size, float scale)
     {
-        var platform = new HeadlessPlatform(new HeadlessOptions
-        {
-            Fonts = [s_sans, s_arabic, s_cjk],
-            InterfaceFont = s_sans,
-            FallbackFonts = [s_arabic, s_cjk],
-            Scale = scale,
-        });
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { Scale = scale }));
         // Still: the drawing is at the start of its animation, and the busy bar doesn't sweep.
         var state = new GalleryState(page);
         state.Animating.Value = false;
@@ -110,7 +99,4 @@ public class RenderBudgetTests(ITestOutputHelper output)
         // No further frame is produced, so the scene stays as recorded.
         return produced!;
     }
-
-    private static SystemFont Font(string file, string family) =>
-        new(TestFonts.Font(file), FontFile.Load(TestFonts.Font(file)).Faces[0].PostScriptName, family);
 }

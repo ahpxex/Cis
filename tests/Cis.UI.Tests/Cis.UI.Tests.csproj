@@ -23,6 +23,7 @@
     <!-- Damage is also checked through the Metal renderer, where there is one. -->
     <ProjectReference Include="../../src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+    <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" />
   </ItemGroup>
 
 </Project>

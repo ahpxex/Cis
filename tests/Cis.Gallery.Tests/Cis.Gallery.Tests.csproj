@@ -22,6 +22,7 @@
     <ProjectReference Include="../../samples/Cis.Gallery/Cis.Gallery.csproj" />
     <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+    <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" />
   </ItemGroup>
 
 </Project>

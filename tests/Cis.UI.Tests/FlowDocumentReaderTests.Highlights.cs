@@ -27,7 +27,7 @@ public sealed partial class FlowDocumentReaderTests
             new TextHighlight(new TextRange(document.Text.Length - 3, document.Text.Length), s_marker),
         ];
         reader.Select(new TextRange(document.BlockStart(2), document.BlockStart(2) + 40));
-        Settle(ui);
+        ui.Settle();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "reader-highlights");
     }
 
@@ -40,7 +40,7 @@ public sealed partial class FlowDocumentReaderTests
         var start = layout.Document.BlockStart(3);
         reader.Highlights = [new TextHighlight(new TextRange(start, start + 30), s_marker)];
         reader.BringIntoView(new TextRange(start, start + 30));
-        Settle(ui);
+        ui.Settle();
         // The marker's yellow shows where its first line is drawn.
         var line = layout.GetLineBounds(layout.GetLineIndex(start));
         var scroller = (Scroller)reader.GetChild(1);
@@ -49,7 +49,7 @@ public sealed partial class FlowDocumentReaderTests
         Assert.True(Yellow(ui, new Rect(0, y - 2, 400, 4)) > 20);
         // Taken away, it is gone.
         reader.Highlights = [];
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(0, Yellow(ui, new Rect(0, y - 2, 400, 4)));
     }
 
@@ -59,14 +59,14 @@ public sealed partial class FlowDocumentReaderTests
         var (ui, reader) = Open(new Size(640, 300), Book(paragraphs: 30));
         using var _ = ui;
         reader.Spread = PageSpread.Two;
-        Settle(ui);
+        ui.Settle();
         var layout = reader.Layout!;
         var left = layout.Pages[reader.Page.Value];
         var right = layout.Pages[reader.Page.Value + 1];
         var onLeft = new TextHighlight(new TextRange(left.Start + 10, left.Start + 30), s_marker);
         var onRight = new TextHighlight(new TextRange(right.Start + 10, right.Start + 30), s_marker);
         reader.Highlights = [onLeft];
-        Settle(ui);
+        ui.Settle();
 
         // One added on the right page: only it is drawn again.
         reader.Highlights = [onLeft, onRight];
@@ -86,7 +86,7 @@ public sealed partial class FlowDocumentReaderTests
         reader.Highlights = [onLeft with { Brush = s_found }, onRight, reader.Highlights[2]];
         Assert.Equal(1, ui.Platform.RenderFrames());
         Assert.True(ui.View.LastDamage is { } leftDamage && leftDamage.Right <= 320, $"damage {ui.View.LastDamage}");
-        Settle(ui);
+        ui.Settle();
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed partial class FlowDocumentReaderTests
         Assert.Equal(0, ui.Platform.RenderFrames());
         reader.Highlights = [new TextHighlight(new TextRange(10, 40), s_marker)];
         Assert.Equal(1, ui.Platform.RenderFrames());
-        Settle(ui);
+        ui.Settle();
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed partial class FlowDocumentReaderTests
         reader.Select(new TextRange(5, 9));
         var target = layout.Document.BlockStart(25) + 12;
         reader.BringIntoView(new TextRange(target, target + 8));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(layout.PageOf(target), reader.Page.Value);
         Assert.Equal([layout.Pages[reader.Page.Value].Start], moves);
         Assert.Equal(new TextRange(5, 9), reader.Selection);
@@ -124,16 +124,16 @@ public sealed partial class FlowDocumentReaderTests
 
         // Scrolled: as little as shows it, from above and from below.
         reader.Mode = ReadingMode.Scroll;
-        Settle(ui);
+        ui.Settle();
         var scroller = (Scroller)reader.GetChild(1);
         var early = layout.Document.BlockStart(2);
         reader.BringIntoView(new TextRange(early, early + 5));
-        Settle(ui);
+        ui.Settle();
         var line = layout.GetLineBounds(layout.GetLineIndex(early));
         Assert.Equal(line.Top + s_margins.Top, scroller.Offset.Y, 0.01f);
         var late = layout.Document.BlockStart(30);
         reader.BringIntoView(new TextRange(late, late + 5));
-        Settle(ui);
+        ui.Settle();
         var lateLine = layout.GetLineBounds(layout.GetLineIndex(late));
         Assert.Equal(lateLine.Bottom + s_margins.Top - scroller.ViewportSize.Height, scroller.Offset.Y, 0.01f);
         Assert.Equal(reader.Position, moves[^1]);
@@ -150,7 +150,7 @@ public sealed partial class FlowDocumentReaderTests
         reader.Layout = layout;
         var target = layout.Document.BlockStart(20);
         reader.BringIntoView(new TextRange(target, target + 4));
-        Settle(ui);
+        ui.Settle();
         Assert.Equal(layout.PageOf(target), reader.Page.Value);
     }
 
@@ -162,7 +162,7 @@ public sealed partial class FlowDocumentReaderTests
         FlowDocumentLayout? book = null;
         var window = Window("Reader", new Size(400, 300), content: () => reader = FlowDocumentReader(Bind(() => book), highlights: marks, pageMargins: s_margins));
         using var ui = new UIHarness(window);
-        Settle(ui);
+        ui.Settle();
         marks.Value = [new TextHighlight(new TextRange(0, 10), s_marker)];
         Assert.Same(marks.Value, reader!.Highlights);
     }
@@ -177,9 +177,9 @@ public sealed partial class FlowDocumentReaderTests
         void Turns()
         {
             ui.Press(Key.ArrowRight);
-            Settle(ui);
+            ui.Settle();
             ui.Press(Key.ArrowLeft);
-            Settle(ui);
+            ui.Settle();
         }
         for (var i = 0; i < 40; i++) Turns();
         Assert.True(layout.Document.Text.Length > 200 * 50);

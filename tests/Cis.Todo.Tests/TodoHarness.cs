@@ -1,21 +1,17 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
-using Cis.Testing;
-using Cis.Text;
+using Cis.UI;
+using Cis.UI.Testing;
 
 namespace Cis.Todo.Tests;
 
 /// <summary>
 /// The todo app launched on the headless platform in the repository's test fonts, with every frame checked (damage
-/// against a full redraw, the scene before left alone, every accessibility change told), and a user's way of using it:
+/// against a full redraw, the scene before left alone, every accessibility change told, the layout), and a user's way of using it:
 /// finding what is on screen by what assistive technology reads it as, clicking it, typing and pressing keys.
 /// </summary>
 internal sealed class TodoHarness : IDisposable
 {
-    private static readonly SystemFont s_sans = Font("NotoSans-Subset.ttf", "Noto Sans");
-    private static readonly SystemFont s_arabic = Font("NotoSansArabic-Subset.ttf", "Noto Sans Arabic");
-    private static readonly SystemFont s_cjk = Font("NotoSansCJKsc-Subset.otf", "Noto Sans CJK SC");
-
     private readonly bool _checkFrames;
 
     /// <summary>The day the tests are set on: a Wednesday.</summary>
@@ -47,24 +43,22 @@ internal sealed class TodoHarness : IDisposable
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
         bool followClock = false, DateTimeOffset? startTime = null)
     {
-        Platform = new HeadlessPlatform(new HeadlessOptions
+        Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
         {
-            Fonts = [s_sans, s_arabic, s_cjk],
-            InterfaceFont = s_sans,
-            FallbackFonts = [s_arabic, s_cjk],
             ColorScheme = colorScheme,
             KeyBindings = keyBindings,
             CheckDamage = checkFrames,
             CheckSceneLifetime = checkFrames,
             CheckAccessibility = checkFrames,
             StartTime = startTime ?? StartTime,
-        });
+        }));
         App = new TodoApp(store ?? Sample(), storage, followClock);
         Platform.Launch(App);
         View = Platform.Views[^1];
         if (size is { } resized) View.Resize(resized);
         View.SetFocus(true);
         _checkFrames = checkFrames;
+        Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.SameTime, auditLayout: checkFrames);
         Frames();
     }
 
@@ -79,117 +73,99 @@ internal sealed class TodoHarness : IDisposable
 
     public HeadlessView View { get; }
 
-    /// <summary>Produces frames until none is asked for, then checks the idle window's accessibility tree.</summary>
+    /// <summary>The window's frames, checks and waits.</summary>
+    public WindowSession Session { get; }
+
+    /// <summary>Finds things in the window by what assistive technology reads, and sends it input as a user does.</summary>
+    public WindowDriver Driver => Session.Driver;
+
+    /// <summary>
+    /// Produces frames until none is asked for, then checks the idle window's accessibility tree and layout; without
+    /// checks, produces one frame a refresh interval on.
+    /// </summary>
     public void Frames()
     {
-        if (!_checkFrames)
-        {
-            Frame();
-            return;
-        }
-        var count = 0;
-        while (Platform.RenderFrames() > 0)
-        {
-            if (++count > 20) throw new InvalidOperationException("The window kept asking for frames.");
-        }
-        View.CheckAccessibility();
-        if (!View.IsClosed) CheckLayout();
-    }
-
-    /// <summary>Fails if the window, as last laid out, has layout problems (see <see cref="UI.Window.AuditLayout"/>), describing it.</summary>
-    public void CheckLayout()
-    {
-        var window = App.MainWindow!;
-        if (window.AuditLayout().Count > 0) Assert.Fail($"The window's layout has problems:\n{window.DescribeLayout()}");
+        if (_checkFrames) Session.Frames();
+        else Session.Frame();
     }
 
     /// <summary>Produces one frame, a refresh interval on, without checking anything (it runs inside allocation measurements).</summary>
-    public void Frame()
-    {
-        Platform.AdvanceTime(Platform.Options.RefreshInterval);
-        Platform.RenderFrames();
-    }
+    public void Frame() => Session.Frame();
 
-    /// <summary>Scrolls by <paramref name="dy"/> with the pointer at (<paramref name="x"/>, <paramref name="y"/>), as a trackpad does.</summary>
-    public void Scroll(float x, float y, float dy) =>
-        View.SendScroll(new ScrollEvent(new Point(x, y), new System.Numerics.Vector2(0, dy), ScrollUnit.Logical, GesturePhase.Changed,
-            false, KeyModifiers.None, Platform.Time));
+    /// <summary>Scrolls by <paramref name="dy"/> with the pointer at (<paramref name="x"/>, <paramref name="y"/>), as a wheel does.</summary>
+    public void Scroll(float x, float y, float dy) => Driver.Scroll(new Point(x, y), 0, dy);
 
     /// <summary>Moves the pointer to (<paramref name="x"/>, <paramref name="y"/>) with no button down.</summary>
     public void Move(float x, float y)
     {
-        Pointer(PointerEventKind.Move, x, y, PointerButtons.None, 0);
+        Driver.MoveTo(new Point(x, y));
         Frames();
     }
 
     /// <summary>Every node in the window's accessibility tree, parents before their children.</summary>
-    public List<IAccessibilityNode> Nodes()
-    {
-        var nodes = new List<IAccessibilityNode>();
-        var children = new List<IAccessibilityNode>();
-        View.Accessibility!.GetChildren(children);
-        foreach (var child in children) Walk(child, nodes);
-        return nodes;
-    }
+    public List<IAccessibilityNode> Nodes() => Driver.Nodes();
 
     /// <summary>The nodes with <paramref name="role"/>, by their labels, in order.</summary>
-    public List<string?> Labels(AccessibilityRole role) => [.. Nodes().Where(node => node.Role == role).Select(node => node.Label)];
+    public List<string?> Labels(AccessibilityRole role) => Driver.Labels(role);
 
     /// <summary>The one node read as <paramref name="label"/>, of <paramref name="role"/> if given.</summary>
-    public IAccessibilityNode Find(string label, AccessibilityRole? role = null) =>
-        Assert.Single(Nodes(), node => node.Label == label && (role is null || node.Role == role));
+    public IAccessibilityNode Find(string label, AccessibilityRole? role = null) => Driver.Find(label, role);
 
     /// <summary>Whether a node is read as <paramref name="label"/>.</summary>
-    public bool Has(string label) => Nodes().Any(node => node.Label == label);
+    public bool Has(string label) => Driver.Has(label);
 
     /// <summary>The titles of the reminders shown, top to bottom (a blank one reads as New Reminder).</summary>
     public List<string?> Rows() => Labels(AccessibilityRole.ListItem);
 
     /// <summary>The one node with the keyboard.</summary>
-    public IAccessibilityNode Focused() => Assert.Single(Nodes(), node => node.States.HasFlag(AccessibilityStates.Focused));
+    public IAccessibilityNode Focused() => Driver.Find(node => node.States.HasFlag(AccessibilityStates.Focused), "focused");
 
     /// <summary>The title box of the reminder titled <paramref name="title"/>.</summary>
-    public IAccessibilityNode TitleField(string title) =>
-        Assert.Single(Nodes(), node => node.Label == "Title" && node.Value == title);
+    public IAccessibilityNode TitleField(string title) => Driver.Find(node => node.Label == "Title" && node.Value == title, $"the title box holding \"{title}\"");
 
-    /// <summary>Clicks the middle of <paramref name="node"/>.</summary>
-    public void Click(IAccessibilityNode node) => Click(node.Bounds.Center.X, node.Bounds.Center.Y);
-
-    /// <summary>Clicks the middle of the node read as <paramref name="label"/>; <paramref name="clicks"/> 2 makes it a double click's second.</summary>
-    public void Click(string label, AccessibilityRole? role = null, int clicks = 1)
+    /// <summary>Moves to the middle of <paramref name="node"/> and clicks it.</summary>
+    public void Click(IAccessibilityNode node)
     {
-        var center = Find(label, role).Bounds.Center;
-        Click(center.X, center.Y, clicks);
+        Driver.Click(node);
+        Frames();
     }
 
+    /// <summary>Moves to the middle of the node read as <paramref name="label"/> and clicks it; <paramref name="clicks"/> 2 double-clicks it.</summary>
+    public void Click(string label, AccessibilityRole? role = null, int clicks = 1)
+    {
+        if (clicks == 2) Driver.DoubleClick(label, role);
+        else Driver.Click(label, role);
+        Frames();
+    }
+
+    /// <summary>Clicks at (<paramref name="x"/>, <paramref name="y"/>) without moving there first; <paramref name="clicks"/> 2 double-clicks.</summary>
     public void Click(float x, float y, int clicks = 1)
     {
-        if (clicks == 2) Click(x, y, 1);
-        Pointer(PointerEventKind.Down, x, y, PointerButtons.Primary, clicks);
-        Pointer(PointerEventKind.Up, x, y, PointerButtons.None, clicks);
+        var point = new Point(x, y);
+        if (clicks == 2) Driver.Click(point);
+        Driver.Click(point, clickCount: clicks);
         Frames();
     }
 
     /// <summary>Types <paramref name="text"/> into what has focus, as an input method would commit it.</summary>
     public void Type(string text)
     {
-        View.SendText(text);
+        Driver.Type(text);
         Frames();
     }
 
     /// <summary>Presses and releases <paramref name="key"/>; returns whether the window used the key down.</summary>
     public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
     {
-        var used = View.SendKey(new KeyEvent(KeyEventKind.Down, key, key, modifiers, false, Platform.Time));
-        if (View.IsFocused) View.SendKey(new KeyEvent(KeyEventKind.Up, key, key, modifiers, false, Platform.Time));
+        var used = Driver.Press(key, modifiers);
         Frames();
         return used;
     }
 
-    /// <summary>Replaces all of the focused text box's text with <paramref name="text"/>, as typing over a full selection does.</summary>
+    /// <summary>Replaces all of the focused text box's text with <paramref name="text"/>: selects it all, then types.</summary>
     public void Retype(string text)
     {
-        View.SendText(text, new TextRange(0, View.TextInput!.Length));
+        Driver.Retype(text);
         Frames();
     }
 
@@ -197,19 +173,4 @@ internal sealed class TodoHarness : IDisposable
     {
         if (!View.IsClosed) View.Dispose();
     }
-
-    private void Pointer(PointerEventKind kind, float x, float y, PointerButtons buttons, int clicks) =>
-        View.SendPointer(new PointerEvent(kind, PointerType.Mouse, 1, new Point(x, y), buttons, PointerButtons.Primary,
-            KeyModifiers.None, 0.5f, Platform.Time, clicks));
-
-    private static void Walk(IAccessibilityNode node, List<IAccessibilityNode> nodes)
-    {
-        nodes.Add(node);
-        var children = new List<IAccessibilityNode>();
-        node.GetChildren(children);
-        foreach (var child in children) Walk(child, nodes);
-    }
-
-    private static SystemFont Font(string file, string family) =>
-        new(TestFonts.Font(file), FontFile.Load(TestFonts.Font(file)).Faces[0].PostScriptName, family);
 }
