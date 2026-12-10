@@ -8,6 +8,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Cis.Core.Tests" />
     <InternalsVisibleTo Include="Cis.UI.Tests" />
+    <!-- Cis.UI's automation reports an element's bindings: what each is for and how often it ran (Computation.Label, Runs). -->
+    <InternalsVisibleTo Include="Cis.UI" />
   </ItemGroup>
 
 </Project>

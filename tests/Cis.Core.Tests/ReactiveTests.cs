@@ -19,6 +19,32 @@ public class ReactiveTests
     }
 
     [Fact]
+    public void Computations_count_their_runs_and_sources_and_owners_list_what_they_own()
+    {
+        var a = new Signal<int>(1);
+        var b = new Signal<int>(2);
+        using var owner = new Owner();
+        Effect effect;
+        using (owner.Enter()) effect = new Effect(() => _ = a.Value + b.Value, "a plus b");
+        Assert.Equal(1, effect.Runs);
+        Assert.Equal(2, effect.SourceCount);
+        Assert.Equal("a plus b", effect.Label);
+        a.Value = 5;
+        b.Value = 6;
+        Assert.Equal(3, effect.Runs);
+        Assert.Same(effect, Assert.Single(owner.Owned.ToArray()));
+
+        var sum = new Computed<int>(() => a.Value * 2);
+        Assert.Equal(0, sum.Runs);
+        _ = sum.Value;
+        _ = sum.Value;
+        Assert.Equal(1, sum.Runs);
+        Assert.Null(sum.Label);
+        effect.Dispose();
+        Assert.True(owner.Owned.IsEmpty);
+    }
+
+    [Fact]
     public void Computed_is_lazy_and_cached()
     {
         var s = new Signal<int>(2);

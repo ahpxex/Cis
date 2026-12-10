@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
@@ -999,11 +1000,15 @@ public abstract partial class Element : Owner
     /// the app's signal moves reports the change): what the handlers read doesn't run the binding again, and what they
     /// build is the app's, neither disposed when the binding runs again nor kept alive by it.
     /// </remarks>
-    public void Bind<T>(Func<T> value, Action<T> apply)
+    /// <param name="what">
+    /// What the binding sets, as tools name it (the automation channel's element details): by default the code given as
+    /// <paramref name="apply"/>.
+    /// </param>
+    public void Bind<T>(Func<T> value, Action<T> apply, [CallerArgumentExpression(nameof(apply))] string? what = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(apply);
-        using (Enter()) _ = new Effect(() => Reactive.Reactive.Detached((apply, value()), static state => state.apply(state.Item2)));
+        using (Enter()) _ = new Effect(() => Reactive.Reactive.Detached((apply, value()), static state => state.apply(state.Item2)), what);
     }
 
     /// <param name="redraw">Whether the element's drawing depends on the value even at the same size (padding and border do).</param>

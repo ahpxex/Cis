@@ -26,6 +26,18 @@ public abstract class Computation : SourceNode, IDisposable
 
     public bool IsDisposed { get; private set; }
 
+    /// <summary>
+    /// How many times the computation has run, for tools that show why something updates (often, or never); counted,
+    /// not timed, so it costs an add a run.
+    /// </summary>
+    internal int Runs;
+
+    /// <summary>What the computation is for, as code wrote it (a binding's setter), for tools to name it; null if nobody said.</summary>
+    internal string? Label;
+
+    /// <summary>How many reactive values the computation read in its last run.</summary>
+    internal int SourceCount => _sources.Count;
+
     internal void AddSource(SourceNode source)
     {
         var next = _nextSources!;
@@ -90,6 +102,7 @@ public abstract class Computation : SourceNode, IDisposable
         rt.Observer = this;
         if (OwnsWhatItCreates) rt.Owner = _ownedScope;
         State = NodeState.Clean; // writes during evaluation may re-dirty this node
+        Runs++;
         try
         {
             Evaluate();

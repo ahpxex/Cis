@@ -9,8 +9,15 @@ public sealed class Effect : Computation
     private readonly Action _action;
 
     public Effect(Action action)
+        : this(action, null)
+    {
+    }
+
+    /// <param name="label">What the effect is for, as code wrote it, for tools to name it (<see cref="Computation.Label"/>).</param>
+    internal Effect(Action action, string? label)
     {
         _action = action;
+        Label = label;
         Execute();
     }
 

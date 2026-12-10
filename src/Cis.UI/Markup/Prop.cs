@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Cis.Reactive;
 
 namespace Cis.UI;
@@ -47,7 +48,8 @@ public readonly struct Prop<T>
     internal IReadOnlySignal<T> ToSignal() => _source ?? new Signal<T>(_value);
 
     /// <summary>Sets the value on <paramref name="element"/> with <paramref name="set"/>: once if it's fixed, and whenever it changes if it's reactive.</summary>
-    internal void Apply<TElement>(TElement element, Action<TElement, T> set)
+    /// <param name="what">What the binding sets, as tools name it: the code given as <paramref name="set"/>.</param>
+    internal void Apply<TElement>(TElement element, Action<TElement, T> set, [CallerArgumentExpression(nameof(set))] string? what = null)
         where TElement : Element
     {
         if (_source is not { } source)
@@ -55,18 +57,18 @@ public readonly struct Prop<T>
             set(element, _value);
             return;
         }
-        element.Bind(() => source.Value, value => set(element, value));
+        element.Bind(() => source.Value, value => set(element, value), what);
     }
 
     /// <summary>Sets the value with <paramref name="set"/>: once if it's fixed, and while <paramref name="owner"/> lives if it's reactive.</summary>
-    internal void Apply(Owner owner, Action<T> set)
+    internal void Apply(Owner owner, Action<T> set, [CallerArgumentExpression(nameof(set))] string? what = null)
     {
         if (_source is not { } source)
         {
             set(_value);
             return;
         }
-        using (owner.Enter()) _ = new Effect(() => set(source.Value));
+        using (owner.Enter()) _ = new Effect(() => set(source.Value), what);
     }
 }
 

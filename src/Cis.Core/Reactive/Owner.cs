@@ -65,6 +65,9 @@ public class Owner : IDisposable
 
     internal void Release(IDisposable child) => _children?.Remove(child);
 
+    /// <summary>What the owner owns now (computations and owners), for tools that show an element's bindings; empty if nothing.</summary>
+    internal ReadOnlySpan<IDisposable> Owned => _children is { } children ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(children) : default;
+
     internal void AddCleanup(Action cleanup)
     {
         if (_disposed)
