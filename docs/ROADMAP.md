@@ -602,7 +602,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - 滚动条照系统的设置：叠加的在内容滚动或指针在上面时出现、停下一秒后淡出；一直显示的有一条轨道，内容让出位置。macOS 上取 `NSScroller.preferredScrollerStyle`，随通知更新（接上或拔掉鼠标时会变）。
   - `Label` 截断时复用断点列表，零分配。
 - 还要手动检查：VoiceOver 的链接转子（rotor）里能不能列出正文的链接。
-- 还要在解锁的屏幕上跑：WindowTests 和 Gallery 冒烟运行最后一次在真实窗口里通过是在 `e1a065f` 前后；之后的 `d86711d`（macOS 的滚动条样式和它的通知）和 `c3476f9`（Gallery 的最小宽度和换行，冒烟运行和 soak 都会走到）只在 Headless 和锁屏下的自动操作里跑过（屏幕锁着时两者都以 4 退出）。`dotnet test Cis.slnx -c Release` 因此有一项失败（`WindowTests`，退出码 4），其余 4355 项通过或按设计跳过；计时测试 20 项通过；三个示例的 NativeAOT 发布没有警告，AOT 版 Gallery 的 walk 脚本和 `frames` 命令照常工作。
+- 收尾验证（2026-12-10，`c4845c3`）：屏幕解锁后 Gallery 冒烟运行（Metal，7 页，列表滚动只建了 14 行）和 WindowTests（Metal，217 帧）都以 0 通过，只有需要应用处于活跃状态的两项输出 `NOT CHECKED`；`dotnet test Cis.slnx -c Release` 的其余 4355 项通过或按设计跳过（锁屏时 `WindowTests` 以 4 退出），计时测试 20 项通过；三个示例的 NativeAOT 发布没有警告，AOT 版 Gallery 的 walk 脚本和 `frames` 命令照常工作。
 
 ## 阶段二：Linux 与 Windows
 
