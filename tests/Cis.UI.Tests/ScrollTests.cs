@@ -225,4 +225,112 @@ public class ScrollTests
         // Not in a window, nothing to do.
         new TestBox(10, 10).BringIntoView();
     }
+
+    /// <summary>The track set aside for a scroll bar where they always show: the thumb (6) and 2 on each side of it.</summary>
+    private const float TrackWidth = 10;
+
+    [Fact]
+    public void An_overlaid_thumb_shows_while_the_content_moves_or_the_pointer_is_on_it_and_fades_after()
+    {
+        var (ui, scroll, _) = Open();
+        using var __ = ui;
+        var thumb = ui.Window.HitTest(new Point(195, 10))!;
+        Assert.IsNotType<TestBox>(thumb);
+        // Shown when first needed, so it can be seen that the content scrolls; then it fades, over the content.
+        Assert.Equal(1, thumb.Opacity);
+        Assert.Equal(200, scroll.ViewportSize.Width);
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(0.9));
+        ui.Settle();
+        Assert.Equal(1, thumb.Opacity);
+        // After the hold it animates: drawn so in one frame, it starts fading in the next, and is halfway through
+        // at half the fade's time (a frame at a time, as it animates).
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(0.1));
+        ui.Platform.RenderFrames();
+        ui.Platform.RenderFrames();
+        Assert.Equal(1, thumb.Opacity);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(150));
+        ui.Platform.RenderFrames();
+        Assert.InRange(thumb.Opacity, 0.3f, 0.7f);
+        ui.Settle();
+        Assert.Equal(0, thumb.Opacity);
+
+        // Scrolling shows it again.
+        ui.View.SendScroll(Wheel(100, 50, 40));
+        ui.Frames();
+        Assert.Equal(40, scroll.Offset.Y);
+        Assert.Equal(1, thumb.Opacity);
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        ui.Settle();
+        Assert.Equal(0, thumb.Opacity);
+
+        // The pointer coming over where it is shows it, and it stays while the pointer is on it or drags it.
+        ui.Move(195, 30);
+        ui.Frames();
+        Assert.Equal(1, thumb.Opacity);
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(3));
+        ui.Settle();
+        Assert.Equal(1, thumb.Opacity);
+        ui.Down(195, 30);
+        ui.Move(100, 60, buttons: PointerButtons.Primary);
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(3));
+        ui.Settle();
+        Assert.Equal(1, thumb.Opacity);
+        ui.Up(100, 60);
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        ui.Settle();
+        Assert.Equal(0, thumb.Opacity);
+    }
+
+    [Fact]
+    public void Where_scroll_bars_always_show_the_content_makes_room_for_a_track_only_while_it_runs_past()
+    {
+        var (ui, scroll, rows) = Open();
+        using var __ = ui;
+        var stack = (StackPanel)scroll.Content!;
+        Assert.Equal(200, stack.Bounds.Width);
+        ui.View.SetScrollBarStyle(ScrollBarStyle.Always);
+        ui.Frames();
+        Assert.Equal(ScrollBarStyle.Always, ui.Window.ScrollBarStyle);
+        Assert.Equal(200 - TrackWidth, scroll.ViewportSize.Width);
+        Assert.Equal(200 - TrackWidth, stack.Bounds.Width);
+        // The thumb is in the track and stays.
+        var thumb = ui.Window.HitTest(new Point(195, 10))!;
+        Assert.IsNotType<TestBox>(thumb);
+        Assert.True(thumb.Bounds.X >= 200 - TrackWidth, $"{thumb.Bounds}");
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(3));
+        ui.Settle();
+        Assert.Equal(1, thumb.Opacity);
+
+        // Content that fits takes all the room; running past again, it makes room again.
+        foreach (var row in rows.Skip(2)) row.IsVisible = false;
+        ui.Frames();
+        Assert.Equal(200, stack.Bounds.Width);
+        Assert.IsType<TestBox>(ui.Window.HitTest(new Point(195, 10)));
+        foreach (var row in rows) row.IsVisible = true;
+        ui.Frames();
+        Assert.Equal(200 - TrackWidth, stack.Bounds.Width);
+
+        // Overlaid again: over the content, which takes all the room.
+        ui.View.SetScrollBarStyle(ScrollBarStyle.Overlay);
+        ui.Frames();
+        Assert.Equal(200, stack.Bounds.Width);
+        Assert.Equal(1, thumb.Opacity);
+    }
+
+    [Fact]
+    public void A_scroll_view_sized_by_its_content_asks_for_its_track_and_text_wraps_in_the_room_left()
+    {
+        var text = new Label(string.Join(' ', Enumerable.Repeat("words that wrap", 30))) { Wrapping = TextWrapping.Wrap };
+        var narrow = new TestBox(60, 400);
+        var tall = new ScrollView(narrow) { Height = 100, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var wrapped = new ScrollView(text) { Height = 100, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(new StackPanel { tall, wrapped }, new Size(200, 250), new Platform.Headless.HeadlessOptions { ScrollBarStyle = ScrollBarStyle.Always });
+        ui.Frames();
+        // Sized by what it shows, it asks for the track too, in the same frame.
+        Assert.Equal(60 + TrackWidth, tall.Bounds.Width);
+        Assert.Equal(60, narrow.Bounds.Width);
+        // Text runs past the viewport, so it wraps in the room beside the track (the harness checks it fits there).
+        Assert.Equal(200 - TrackWidth, text.Bounds.Width);
+        Assert.True(wrapped.Extent.Height > 100);
+    }
 }

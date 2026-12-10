@@ -52,6 +52,9 @@ public sealed record Theme
     /// <summary>A scroll bar's thumb.</summary>
     public Color ScrollThumb { get; init; }
 
+    /// <summary>The track a scroll bar has beside the content where scroll bars always show.</summary>
+    public Color ScrollTrack { get; init; }
+
     /// <summary>Behind selected text in the editable with focus; the text is drawn over it unchanged.</summary>
     public Color Selection { get; init; }
 
@@ -102,6 +105,7 @@ public sealed record Theme
         ControlFillDisabled = Color.FromRgb(240, 241, 244),
         FocusRing = Color.FromRgba(46, 104, 224, 140),
         ScrollThumb = Color.FromRgba(28, 31, 38, 90),
+        ScrollTrack = Color.FromRgba(28, 31, 38, 12),
         Selection = Color.FromRgba(46, 104, 224, 70),
         InactiveSelection = Color.FromRgba(28, 31, 38, 30),
     };
@@ -123,6 +127,7 @@ public sealed record Theme
         ControlFillDisabled = Color.FromRgb(38, 41, 48),
         FocusRing = Color.FromRgba(92, 140, 245, 160),
         ScrollThumb = Color.FromRgba(232, 234, 240, 90),
+        ScrollTrack = Color.FromRgba(232, 234, 240, 14),
         Selection = Color.FromRgba(92, 140, 245, 95),
         InactiveSelection = Color.FromRgba(232, 234, 240, 40),
     };

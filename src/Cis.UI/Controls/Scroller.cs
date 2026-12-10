@@ -1,5 +1,6 @@
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Threading;
 
 namespace Cis.UI;
 
@@ -24,22 +25,36 @@ public abstract class Scroller : Element
     public const float LineHeight = 40;
 
     private readonly ViewportElement _viewport;
+    private readonly ScrollTrack _verticalTrack;
+    private readonly ScrollTrack _horizontalTrack;
     private readonly ScrollThumb _verticalThumb;
     private readonly ScrollThumb _horizontalThumb;
     private Point _offset;
     private Size _extent;
     private bool _horizontal;
     private bool _vertical = true;
+    // How the window shows scroll bars, as last laid out; and, where they always show, whether a track is set aside
+    // beside the viewport (right) and under it (bottom) for content that runs past it.
+    private ScrollBarStyle _style;
+    private bool _trackRight;
+    private bool _trackBottom;
 
     protected Scroller()
     {
         _viewport = new ViewportElement(this);
+        _verticalTrack = new ScrollTrack();
+        _horizontalTrack = new ScrollTrack();
         _verticalThumb = new ScrollThumb(this, Orientation.Vertical);
         _horizontalThumb = new ScrollThumb(this, Orientation.Horizontal);
         AddChild(_viewport);
+        AddChild(_verticalTrack);
+        AddChild(_horizontalTrack);
         AddChild(_verticalThumb);
         AddChild(_horizontalThumb);
     }
+
+    /// <summary>How wide a track set aside for a scroll bar is: the thumb and the space around it.</summary>
+    private float TrackWidth => Theme.ScrollBarWidth + (2 * ScrollThumb.Inset);
 
     /// <summary>Raised when the offset changes.</summary>
     public event Action? Scrolled;
@@ -163,21 +178,68 @@ public abstract class Scroller : Element
     {
     }
 
+    /// <remarks>
+    /// Where scroll bars always show (<see cref="Window.ScrollBarStyle"/>), the content is measured in the room left
+    /// beside the tracks set aside at the last arrange, and asks for them on top of what it needs.
+    /// </remarks>
     protected override Size MeasureOverride(Size available)
     {
-        _viewport.Measure(available);
+        // Read while measuring: when the system's setting changes, the scroller lays out again.
+        _style = Window?.ScrollBarStyle ?? ScrollBarStyle.Overlay;
+        if (_style != ScrollBarStyle.Always) _trackRight = _trackBottom = false;
+        var tracks = Tracks();
+        _viewport.Measure(new Size(MathF.Max(0, available.Width - tracks.Width), MathF.Max(0, available.Height - tracks.Height)));
+        _verticalTrack.Measure(available);
+        _horizontalTrack.Measure(available);
         _verticalThumb.Measure(available);
         _horizontalThumb.Measure(available);
-        return _viewport.DesiredSize;
+        var desired = _viewport.DesiredSize;
+        return new Size(desired.Width + tracks.Width, desired.Height + tracks.Height);
     }
 
+    /// <summary>The room the tracks set aside take: across for the one on the right, down for the one at the bottom.</summary>
+    private Size Tracks() => new(_trackRight ? TrackWidth : 0, _trackBottom ? TrackWidth : 0);
+
+    /// <remarks>
+    /// Where scroll bars always show, a track is set aside along each way the content runs past the viewport, which
+    /// is known only once it is arranged: when that differs from what the content was measured for, it is measured and
+    /// arranged again in the room left (setting one aside can make the content run past the other way).
+    /// </remarks>
     protected override void ArrangeOverride(Rect content)
     {
-        _viewport.Arrange(content);
+        var viewport = ViewportIn(content);
+        _viewport.Arrange(viewport);
+        var changed = false;
+        for (var pass = 0; _style == ScrollBarStyle.Always && pass < 2; pass++)
+        {
+            var right = _vertical && _extent.Height > viewport.Height + 0.5f;
+            var bottom = _horizontal && _extent.Width > viewport.Width + 0.5f;
+            if (right == _trackRight && bottom == _trackBottom) break;
+            _trackRight = right;
+            _trackBottom = bottom;
+            changed = true;
+            viewport = ViewportIn(content);
+            _viewport.Measure(viewport.Size);
+            _viewport.Arrange(viewport);
+        }
+        // What the scroller asks for changed with its tracks: measured again, in the window's next layout pass.
+        if (changed) InvalidateMeasure();
         // The extent may have shrunk under the offset.
         SetOffset(_offset);
-        _verticalThumb.Arrange(_verticalThumb.Place(content));
-        _horizontalThumb.Arrange(_horizontalThumb.Place(content));
+        var width = TrackWidth;
+        _verticalTrack.IsVisible = _trackRight;
+        _horizontalTrack.IsVisible = _trackBottom;
+        _verticalTrack.Arrange(_trackRight ? new Rect(viewport.Right, viewport.Y, width, viewport.Height) : new Rect(content.X, content.Y, 0, 0));
+        _horizontalTrack.Arrange(_trackBottom ? new Rect(viewport.X, viewport.Bottom, viewport.Width, width) : new Rect(content.X, content.Y, 0, 0));
+        _verticalThumb.Arrange(_verticalThumb.Place(viewport, content));
+        _horizontalThumb.Arrange(_horizontalThumb.Place(viewport, content));
+    }
+
+    /// <summary>Where the viewport goes in <paramref name="content"/>: all of it, less the tracks set aside.</summary>
+    private Rect ViewportIn(Rect content)
+    {
+        var tracks = Tracks();
+        return new Rect(content.X, content.Y, MathF.Max(0, content.Width - tracks.Width), MathF.Max(0, content.Height - tracks.Height));
     }
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.ScrollArea;
@@ -211,7 +273,12 @@ public abstract class Scroller : Element
         var max = MaxOffset;
         var clamped = new Point(Math.Clamp(offset.X, 0, max.X), Math.Clamp(offset.Y, 0, max.Y));
         if (clamped == _offset) return false;
+        var movedAcross = clamped.X != _offset.X;
+        var movedDown = clamped.Y != _offset.Y;
         _offset = clamped;
+        // Overlaid thumbs show while the content moves along them.
+        if (movedDown) _verticalThumb.Reveal();
+        if (movedAcross) _horizontalThumb.Reveal();
         var scale = Window?.LayoutScale ?? 1;
         // On device pixels, so the content stays sharp.
         _viewport.ChildOffset = new Point(MathF.Round(clamped.X * scale) / scale, MathF.Round(clamped.Y * scale) / scale);
@@ -261,11 +328,30 @@ public abstract class Scroller : Element
     /// <summary>Whether what the content asks for changes what the scroller asks for (false for fixed-size rows).</summary>
     private protected virtual bool ViewportSizeDependsOnContent => true;
 
-    /// <summary>A scroll bar's thumb, over the content along one edge, shown when the content extends past the viewport.</summary>
+    /// <summary>The track set aside for a scroll bar beside the content, where scroll bars always show.</summary>
+    private sealed class ScrollTrack : Element
+    {
+        protected override Size MeasureOverride(Size available) => Size.Zero;
+
+        protected override void OnRender(DrawingContext context) =>
+            context.FillRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), Theme.ScrollTrack);
+    }
+
+    /// <summary>
+    /// A scroll bar's thumb along one edge, shown when the content extends past the viewport: in its track where
+    /// scroll bars always show; else over the content while it scrolls, or while the pointer is on the thumb or drags
+    /// it, fading out a moment after (the pointer coming over where it is shows it again).
+    /// </summary>
     private sealed class ScrollThumb : Element
     {
-        private const float Inset = 2;
+        public const float Inset = 2;
         private const float MinLength = 24;
+
+        /// <summary>How long an overlaid thumb stays after the content stops moving and the pointer leaves it.</summary>
+        public static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(1);
+
+        /// <summary>How long it takes to fade out.</summary>
+        public static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(300);
 
         private readonly Scroller _owner;
         private readonly Orientation _orientation;
@@ -273,36 +359,120 @@ public abstract class Scroller : Element
         private long _pointer;
         private float _dragStart;
         private float _offsetStart;
+        private bool _hovered;
+        // Whether the content ran past the viewport along the thumb at the last arrange.
+        private bool _needed;
+        private DispatcherTimer? _hold;
+        private TimeSpan? _fadeStart;
 
         public ScrollThumb(Scroller owner, Orientation orientation)
         {
             _owner = owner;
             _orientation = orientation;
+            // Overlaid, it shows when it is first needed, and only then: until the content moves.
+            Opacity = 0;
+            PointerEnter += () =>
+            {
+                _hovered = true;
+                Reveal();
+            };
+            PointerLeave += () =>
+            {
+                _hovered = false;
+                Hold();
+            };
         }
 
         private bool IsVertical => _orientation == Orientation.Vertical;
 
-        /// <summary>Where the thumb goes in the scroller's content area.</summary>
-        public Rect Place(Rect content)
+        private bool Overlaid => _owner._style == ScrollBarStyle.Overlay;
+
+        /// <summary>
+        /// Shows an overlaid thumb fully, for a moment from now (or for as long as the pointer is on it or drags it);
+        /// nothing for one that always shows.
+        /// </summary>
+        public void Reveal()
+        {
+            if (!Overlaid) return;
+            _fadeStart = null;
+            IsAnimating = false;
+            Opacity = 1;
+            Hold();
+        }
+
+        /// <summary>Starts the moment an overlaid thumb stays before fading, unless the pointer is on it or drags it.</summary>
+        private void Hold()
+        {
+            if (!Overlaid || _hovered || _dragging || Opacity == 0 || Window is not { } window) return;
+            _hold ??= window.Dispatcher.CreateTimer(Fade);
+            _hold.Start(HoldTime);
+        }
+
+        private void Fade()
+        {
+            if (_hovered || _dragging || !Overlaid) return;
+            _fadeStart = null;
+            IsAnimating = true;
+        }
+
+        protected override void OnAnimationFrame(in FrameTiming timing)
+        {
+            _fadeStart ??= timing.TargetTime;
+            var faded = (float)((timing.TargetTime - _fadeStart.Value) / FadeTime);
+            if (faded >= 1 || !Overlaid)
+            {
+                IsAnimating = false;
+                Opacity = Overlaid ? 0 : 1;
+                return;
+            }
+            Opacity = 1 - faded;
+        }
+
+        protected override void OnDetached()
+        {
+            base.OnDetached();
+            _hold?.Dispose();
+            _hold = null;
+            _hovered = false;
+            IsAnimating = false;
+            if (Overlaid) Opacity = 0;
+        }
+
+        /// <summary>
+        /// Where the thumb goes, along the side of <paramref name="viewport"/> it scrolls, at the edge of the
+        /// scroller's <paramref name="content"/> area: in the track beside the viewport where scroll bars always
+        /// show, over the content's edge where they are overlaid.
+        /// </summary>
+        public Rect Place(Rect viewport, Rect content)
         {
             var extent = IsVertical ? _owner._extent.Height : _owner._extent.Width;
-            var view = IsVertical ? content.Height : content.Width;
+            var view = IsVertical ? viewport.Height : viewport.Width;
             var scrolls = IsVertical ? _owner._vertical : _owner._horizontal;
-            IsVisible = scrolls && extent > view + 0.5f;
+            var needed = scrolls && extent > view + 0.5f;
+            // Overlaid, one that comes to be needed shows, so it can be seen that the content scrolls.
+            if (needed && !_needed) Reveal();
+            _needed = needed;
+            IsVisible = needed;
+            if (!Overlaid)
+            {
+                _hold?.Stop();
+                IsAnimating = false;
+                Opacity = 1;
+            }
             if (!IsVisible) return new Rect(content.X, content.Y, 0, 0);
             var width = Theme.ScrollBarWidth;
-            var (track, max) = Track(content);
+            var (track, max) = Track(viewport);
             var length = MathF.Max(MinLength, track * view / extent);
             var offset = IsVertical ? _owner._offset.Y : _owner._offset.X;
             var position = Inset + (track - length) * (max > 0 ? offset / max : 0);
             return IsVertical
-                ? new Rect(content.Right - width - Inset, content.Y + position, width, length)
-                : new Rect(content.X + position, content.Bottom - width - Inset, length, width);
+                ? new Rect(content.Right - width - Inset, viewport.Y + position, width, length)
+                : new Rect(viewport.X + position, content.Bottom - width - Inset, length, width);
         }
 
-        private (float Track, float MaxOffset) Track(Rect content)
+        private (float Track, float MaxOffset) Track(Rect viewport)
         {
-            var view = IsVertical ? content.Height : content.Width;
+            var view = IsVertical ? viewport.Height : viewport.Width;
             var extent = IsVertical ? _owner._extent.Height : _owner._extent.Width;
             return (MathF.Max(0, view - 2 * Inset), MathF.Max(0, extent - view));
         }
@@ -328,6 +498,7 @@ public abstract class Scroller : Element
             _pointer = e.PointerId;
             _dragStart = IsVertical ? e.Position.Y : e.Position.X;
             _offsetStart = IsVertical ? _owner._offset.Y : _owner._offset.X;
+            Reveal();
             e.Handled = true;
         }
 
@@ -335,7 +506,7 @@ public abstract class Scroller : Element
         {
             base.OnPointerMove(e);
             if (!_dragging || e.PointerId != _pointer) return;
-            var content = _owner.ContentBounds;
+            var content = _owner._viewport.Bounds;
             var (track, max) = Track(content);
             var length = IsVertical ? Bounds.Height : Bounds.Width;
             var room = track - length;
@@ -353,6 +524,7 @@ public abstract class Scroller : Element
             base.OnPointerUp(e);
             if (!_dragging || e.PointerId != _pointer) return;
             _dragging = false;
+            Hold();
             e.Handled = true;
         }
 
@@ -360,6 +532,7 @@ public abstract class Scroller : Element
         {
             base.OnPointerCancel(e);
             _dragging = false;
+            Hold();
         }
     }
 }
