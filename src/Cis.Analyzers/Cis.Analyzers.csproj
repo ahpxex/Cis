@@ -12,12 +12,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Its Microsoft.CodeAnalysis.Analyzers dependency checks the analyzers' release notes, AnalyzerReleases.*.md,
+         which it adds as additional files by itself. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
-    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
 
 </Project>
