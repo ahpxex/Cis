@@ -531,18 +531,26 @@ public static class ReaderView
     /// <summary>How far through the chapter the reader is, below the page.</summary>
     private static void Footer(ReadingSession session, FlowDocumentReader reader, Computed<Palette.PageColors> page)
     {
-        Label(() =>
+        // Written into the label's builder: it changes with every page turned, and allocates nothing doing so.
+        Label(text =>
         {
-            if (session.Shown.Value is null) return "";
+            if (session.Shown.Value is null) return;
             var page = reader.Page.Value;
             var count = reader.PageCount.Value;
             var left = count - page - reader.PagesShown.Value;
-            return left switch
+            text.Append($"Page {page + 1} of {count} · ");
+            switch (left)
             {
-                <= 0 => $"Page {page + 1} of {count} · Last page in this chapter",
-                1 => $"Page {page + 1} of {count} · 1 page left in this chapter",
-                _ => $"Page {page + 1} of {count} · {left} pages left in this chapter",
-            };
+                case <= 0:
+                    text.Append("Last page in this chapter");
+                    break;
+                case 1:
+                    text.Append("1 page left in this chapter");
+                    break;
+                default:
+                    text.Append($"{left} pages left in this chapter");
+                    break;
+            }
         }, row: 1, column: 1, fontSize: 12, foreground: Bind(() => page.Value.Chrome), horizontalAlignment: Alignment.Center,
             margin: new Thickness(0, 2, 0, 12));
     }

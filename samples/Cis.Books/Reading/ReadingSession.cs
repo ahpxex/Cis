@@ -67,13 +67,13 @@ public sealed class ReadingSession : IAsyncDisposable
     private readonly Dictionary<int, ShownPart?> _ready = new();
     private readonly Dictionary<int, (Task<Outcome> Task, int Generation)> _making = new();
     private readonly Effect _watch;
-    private readonly Action _saveWhenSettled;
+    // Saves the place once it settles: one timer, started again, for the whole session.
+    private readonly DispatcherTimer _saveTimer;
     // Read on the worker: work asked for in an earlier move is skipped.
     private int _generation;
     private bool _turning;
     private bool _started;
     private (ReadingPosition Position, double Progress)? _pending;
-    private IDisposable? _timer;
     // When the place last moved, on the dispatcher's clock.
     private long _moved;
     private Task? _closed;
@@ -106,7 +106,7 @@ public sealed class ReadingSession : IAsyncDisposable
             _share[i] = (double)contents.Lengths[i] / total;
             sum += contents.Lengths[i];
         }
-        _saveWhenSettled = SaveWhenSettled;
+        _saveTimer = dispatcher.CreateTimer(SaveWhenSettled);
         Search = new BookSearch(this, dispatcher);
         _watch = new Effect(() =>
         {
@@ -124,7 +124,7 @@ public sealed class ReadingSession : IAsyncDisposable
             _moved = _dispatcher.Time.GetTimestamp();
             // One timer stands for every move within the delay (a page turn makes none of its own): when it fires
             // early for the last move, it waits on for the rest.
-            _timer ??= _dispatcher.PostDelayed(SaveDelay, _saveWhenSettled);
+            if (!_saveTimer.IsScheduled) _saveTimer.Start(SaveDelay);
         });
     }
 
@@ -571,6 +571,7 @@ public sealed class ReadingSession : IAsyncDisposable
         Images.Close();
         Interlocked.Increment(ref _generation);
         Flush();
+        _saveTimer.Dispose();
         _closed = _worker.DisposeAsync().AsTask();
         return _closed;
     }
@@ -578,18 +579,15 @@ public sealed class ReadingSession : IAsyncDisposable
     /// <summary>Saves the reader's place once it has stayed put for <see cref="SaveDelay"/>; until then, waits the rest of it.</summary>
     private void SaveWhenSettled()
     {
-        _timer?.Dispose();
-        _timer = null;
         var still = _dispatcher.Time.GetElapsedTime(_moved);
-        if (still < SaveDelay) _timer = _dispatcher.PostDelayed(SaveDelay - still, _saveWhenSettled);
+        if (still < SaveDelay) _saveTimer.Start(SaveDelay - still);
         else Flush();
     }
 
     /// <summary>Saves the reader's place now, if it moved since it was last saved.</summary>
     public void Flush()
     {
-        _timer?.Dispose();
-        _timer = null;
+        _saveTimer.Stop();
         if (_pending is not var (position, progress)) return;
         _pending = null;
         LastSave = Save(position, progress);

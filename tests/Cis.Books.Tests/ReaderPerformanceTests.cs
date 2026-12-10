@@ -72,17 +72,20 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
 
     /// <summary>
     /// Turning a page, forward and back within a long part: the UI thread handles the key and fills each frame of the
-    /// slide in a small part of a 120 Hz frame (8.3 ms), and allocates only the footer's new words.
+    /// slide in a small part of a 120 Hz frame (8.3 ms), and allocates nothing: not for the footer's new words, nor for
+    /// the timer that waits for the reader's place to settle.
     /// </summary>
     /// <remarks>
     /// The pages are laid out when the part is, so a turn records the page it brings and then only moves it: measured
     /// on an M5 Pro, the key takes some 3 µs and the slowest frame 40 µs of the UI thread. The budget of a quarter of a
     /// frame leaves room for much slower machines and for the frames rendered between (here by the CPU, on this thread,
-    /// outside what is timed). What a turn allocates is the footer's new text (some 110 bytes), and once a second the
-    /// timer and the saving of the reader's place.
+    /// outside what is timed). The footer is written into its label's characters, and the timer that saves the place
+    /// once it settles is started again rather than made anew, so twenty turns allocate nothing on the UI thread. The
+    /// save itself, once the place has stayed put for a second (never between turns here), is a write on the library's
+    /// worker: a task and its completion back on the UI thread, some 1.2 KB measured on an M5 Pro, once per settle.
     /// </remarks>
     [Fact]
-    public void A_page_turn_costs_the_UI_thread_a_small_part_of_a_frame_and_allocates_only_the_footers_words()
+    public void A_page_turn_costs_the_UI_thread_a_small_part_of_a_frame_and_allocates_nothing()
     {
         SkipUnlessOptimized();
         using var ui = Open(MakeBook(parts: 1, paragraphs: 300));
@@ -117,7 +120,20 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         Allocations.SkipUnlessOptimized();
         var bytes = Allocations.Measure(() => Turns(20));
         output.WriteLine($"Allocated over 20 turns: {bytes} bytes");
-        Assert.True(bytes < 20 * 256, $"20 turns allocated {bytes} bytes, more than the footer's words and the saving of the place.");
+        Assert.Equal(0, bytes);
+
+        // Once the place stays put it is saved, once per settle and not per turn: that write allocates.
+        void Settle()
+        {
+            Turn(ui, Key.ArrowRight);
+            ui.Platform.AdvanceTime(Reading.ReadingSession.SaveDelay);
+            ui.WaitFor(session.LastSave);
+        }
+        Settle();
+        var saving = Allocations.Measure(Settle);
+        output.WriteLine($"A turn whose place is then saved allocated {saving} bytes");
+        Assert.Equal(session.Position, ui.State.Reading.Peek()!.Book.Position.Peek());
+        Assert.True(saving < 2048, $"Saving the place allocated {saving} bytes, more than the write and its completion take.");
     }
 
     /// <summary>
