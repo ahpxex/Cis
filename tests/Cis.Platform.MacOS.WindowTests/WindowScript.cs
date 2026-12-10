@@ -99,6 +99,11 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Step("first frames");
         await Frames(3);
         Check(Msg.Send(view.Window, Sel.Get("firstResponder")) == view.ContentView, "the view is the first responder, so keys reach it");
+        // AppKit keeps no state to restore it by, so a launch after a crash isn't stopped by an offer to reopen it.
+        Check(!Msg.SendBool(view.Window, Sel.Get("isRestorable")), "the window is not restorable by AppKit");
+        var defaults = Msg.Send(ObjCRuntime.GetClass("NSUserDefaults"), Sel.Get("standardUserDefaults"));
+        Check(Msg.SendBool(defaults, Sel.Get("boolForKey:"), NSString.Create("ApplePersistenceIgnoreState")),
+            "AppKit ignores the state it keeps to reopen windows");
 
         Step("application icon");
         CheckApplicationIcon();

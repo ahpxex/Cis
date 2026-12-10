@@ -76,6 +76,10 @@ internal sealed partial class MacView : IPlatformView
             new CGRect(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height)), style, NS.BackingStoreBuffered, false);
         // The view owns the window: it is released after closing, once AppKit is done with it.
         Msg.SendVoid(_window, Sel.Get("setReleasedWhenClosed:"), false);
+        // Not restored by AppKit: the app makes its own windows when it starts. Left restorable, AppKit saves their
+        // state, and after the app quits abnormally (a crash, a kill) its next launch stops on a modal alert asking
+        // whether to reopen windows it can't reopen, before the app is told it launched.
+        Msg.SendVoid(_window, Sel.Get("setRestorable:"), false);
         Msg.SendVoid(_window, Sel.Get("setTitle:"), NSString.Create(options.Title));
         if (options.TitleBar == TitleBarStyle.Overlay)
         {

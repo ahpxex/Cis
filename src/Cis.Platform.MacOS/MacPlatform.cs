@@ -225,6 +225,7 @@ public sealed class MacPlatform : IPlatform
     private void RunEventLoop()
     {
         using var pool = AutoreleasePool.Push();
+        IgnorePersistentState();
         _app = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
         Msg.SendBool(_app, Sel.Get("setActivationPolicy:"), NS.ApplicationActivationPolicyRegular);
         _delegate = CocoaClasses.AppDelegate.CreateInstance(this);
@@ -451,6 +452,21 @@ public sealed class MacPlatform : IPlatform
             if (bundle != 0 && InfoString(bundle, key) is { Length: > 0 } name) return name;
         }
         return NSString.ToManaged(Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")), Sel.Get("processName")));
+    }
+
+    /// <summary>
+    /// Has AppKit ignore the state it keeps to reopen an app's windows, as Xcode has it for the apps it launches
+    /// (<c>ApplePersistenceIgnoreState</c>, registered so the user's own defaults are left as they are). The app makes
+    /// its own windows, and its views aren't restorable; but after an app quit abnormally (a crash, a kill), its next
+    /// launch would otherwise stop on a modal alert offering to reopen its windows, before the app hears it launched.
+    /// </summary>
+    private static void IgnorePersistentState()
+    {
+        var defaults = Msg.Send(ObjCRuntime.GetClass("NSUserDefaults"), Sel.Get("standardUserDefaults"));
+        var yes = Frameworks.ReadPointerConstant(Frameworks.CoreFoundationHandle, "kCFBooleanTrue");
+        var registered = Msg.Send(ObjCRuntime.GetClass("NSDictionary"), Sel.Get("dictionaryWithObject:forKey:"), yes,
+            NSString.Create("ApplePersistenceIgnoreState"));
+        Msg.SendVoid(defaults, Sel.Get("registerDefaults:"), registered);
     }
 
     private void BuildMainMenu()
