@@ -1,0 +1,646 @@
+using System.Buffers;
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.ExceptionServices;
+using System.Text;
+using System.Text.Json;
+using Cis.Platform;
+
+namespace Cis.UI.Automation;
+
+/// <summary>
+/// The commands of <see cref="AutomationServer"/>: each takes a request (a JSON object) and makes its one-line reply.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Requests name a <c>"command"</c>; an <c>"id"</c> is echoed in the reply. Most commands act on one window: the one
+/// <c>"window"</c> names (its index in <c>windows</c>, or its title), else the window with the keyboard, else the first.
+/// Things in a window are found by what assistive technology reads them as: <c>"label"</c>, and <c>"role"</c>
+/// (<see cref="AccessibilityRole"/>) when the label alone is ambiguous; or a point, <c>"x"</c> and <c>"y"</c> in logical
+/// units from the window's top left.
+/// </para>
+/// <list type="table">
+/// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard.</description></item>
+/// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
+/// <item><term>layout</term><description>The window's element tree and the layout problems found (<see cref="Window.DescribeLayout"/>).</description></item>
+/// <item><term>find</term><description>The node read as <c>label</c> (and <c>role</c>).</description></item>
+/// <item><term>click</term><description>Moves the mouse to a node or point and clicks: <c>button</c> ("primary", "secondary"), <c>count</c> (2 for a double click), <c>modifiers</c> ("Shift+Meta").</description></item>
+/// <item><term>move</term><description>Moves the mouse to a node or point, hovering there.</description></item>
+/// <item><term>drag</term><description>Presses at <c>from</c>, moves to <c>to</c> (each a node or point object) in <c>steps</c>, and releases.</description></item>
+/// <item><term>scroll</term><description>Scrolls by <c>dx</c>, <c>dy</c> (toward the end: positive is down) in <c>unit</c> ("points" or "lines") with the pointer over a node or point.</description></item>
+/// <item><term>focus</term><description>Gives the window the keyboard (<see cref="IViewInput.TakeFocus"/>); <c>press</c> and <c>type</c> do it themselves.</description></item>
+/// <item><term>press</term><description>Presses and releases <c>key</c>, with modifiers before it: "Enter", "Shift+Tab", "Shortcut+N" (Shortcut is Command on the Mac, Control elsewhere).</description></item>
+/// <item><term>type</term><description>Commits <c>text</c> to what has focus, as an input method does.</description></item>
+/// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
+/// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
+/// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute); covered or hidden windows too.</description></item>
+/// <item><term>wait</term><description>Waits until a node read as <c>label</c> (and <c>role</c>) is there, or with <c>gone</c> true until it isn't, for up to <c>timeout</c> seconds (10).</description></item>
+/// <item><term>settle</term><description>Waits until the window has shown everything it was told, for up to <c>timeout</c> seconds (5).</description></item>
+/// <item><term>close</term><description>Closes the window, as its close button does.</description></item>
+/// </list>
+/// <para>
+/// A command that gives input lets the window settle afterwards (it draws the frames it asks for, even while hidden,
+/// until it asks for none but those of an animation), for up to <c>settle</c> seconds (5; 0 not to wait), and says in
+/// <c>"settled"</c> whether it did, and in <c>"animating"</c> that something animates. Whatever a command reads, it
+/// reads from the window laid out for everything it was told before.
+/// </para>
+/// </remarks>
+internal sealed class AutomationCommands
+{
+    private static readonly TimeSpan s_uiPatience = TimeSpan.FromSeconds(30);
+
+    private readonly Application _app;
+
+    public AutomationCommands(Application app) => _app = app;
+
+    /// <summary>Runs the request on one line and returns the reply, a JSON object on one line, line break included.</summary>
+    public async Task<byte[]> RunAsync(string line, CancellationToken cancellation)
+    {
+        var reply = new Reply();
+        try
+        {
+            using var request = JsonDocument.Parse(line);
+            var root = request.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new AutomationException("A request is a JSON object.");
+            if (root.TryGetProperty("id", out var id)) reply.Id = id.Clone();
+            var command = String(root, "command") ?? throw new AutomationException("The request names no \"command\".");
+            await RunAsync(command, root, reply, cancellation).ConfigureAwait(false);
+        }
+        catch (JsonException ex)
+        {
+            reply.Fail($"The request isn't JSON: {ex.Message}");
+        }
+        catch (AutomationException ex)
+        {
+            reply.Fail(ex.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // The window refused the input (a key it has no key for, a dialog in the way), or went away.
+            reply.Fail($"{ex.GetType().Name}: {ex.Message}");
+        }
+        return reply.ToJsonLine();
+    }
+
+    private async Task RunAsync(string command, JsonElement request, Reply reply, CancellationToken cancellation)
+    {
+        switch (command)
+        {
+            case "windows":
+                reply.Text = await Ui(DescribeWindows, cancellation).ConfigureAwait(false);
+                return;
+            case "tree":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    reply.Text = await Ui(() => new WindowDriver(Current(window)).DescribeTree(), cancellation).ConfigureAwait(false);
+                    return;
+                }
+            case "layout":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    var (text, problems) = await Ui(() => (Current(window).DescribeLayout(), window.AuditLayout().Count), cancellation).ConfigureAwait(false);
+                    reply.Text = text;
+                    reply.Number("problems", problems);
+                    return;
+                }
+            case "find":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    reply.Text = await Ui(() => WindowDriver.DescribeNode(FindNode(Current(window), request)), cancellation).ConfigureAwait(false);
+                    return;
+                }
+            case "click":
+            case "move":
+            case "drag":
+            case "scroll":
+            case "focus":
+            case "press":
+            case "type":
+            case "perform":
+            case "resize":
+            case "close":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    var settled = window;
+                    reply.Text = await Act(command, window, request, cancellation).ConfigureAwait(false);
+                    await SettleAsync(settled, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    return;
+                }
+            case "screenshot":
+                {
+                    var path = String(request, "path") ?? throw new AutomationException("Say where to write the image: \"path\".");
+                    if (!Path.IsPathFullyQualified(path)) throw new AutomationException($"The image's path must be absolute: '{path}'.");
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    var capture = await Ui(() => Capture(Current(window)).CaptureAsync(), cancellation).ConfigureAwait(false);
+                    var frame = await capture.WaitAsync(s_uiPatience, cancellation).ConfigureAwait(false);
+                    await File.WriteAllBytesAsync(path, frame.EncodePng(), cancellation).ConfigureAwait(false);
+                    reply.Text = string.Create(CultureInfo.InvariantCulture, $"Wrote {path}: {frame.PixelWidth}×{frame.PixelHeight} pixels at scale {frame.Scale:0.##}.");
+                    reply.Number("width", frame.PixelWidth);
+                    reply.Number("height", frame.PixelHeight);
+                    return;
+                }
+            case "wait":
+                await WaitAsync(request, reply, cancellation).ConfigureAwait(false);
+                return;
+            case "settle":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "timeout", 5), reply, cancellation).ConfigureAwait(false);
+                    reply.Text = reply.Settled == false ? "The window still asks for frames after the time given." : reply.Animating ? "Settled; something animates." : "Settled.";
+                    return;
+                }
+            default:
+                throw new AutomationException(
+                    $"There is no command \"{command}\". The commands: windows, tree, layout, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, close.");
+        }
+    }
+
+    // ---- Acting --------------------------------------------------------------------------------------------
+
+    /// <summary>Gives a command's input to <paramref name="window"/>, on the UI thread, and says what it did.</summary>
+    private Task<string> Act(string command, Window window, JsonElement request, CancellationToken cancellation) => command switch
+    {
+        "perform" => Perform(window, request, cancellation),
+        _ => Ui(() =>
+        {
+            var driver = new WindowDriver(Current(window));
+            switch (command)
+            {
+                case "click":
+                    {
+                        var (point, what) = Target(window, request);
+                        var button = String(request, "button") switch
+                        {
+                            null or "primary" or "left" => PointerButtons.Primary,
+                            "secondary" or "right" => PointerButtons.Secondary,
+                            var other => throw new AutomationException($"A mouse has a \"primary\" and a \"secondary\" button, not \"{other}\"."),
+                        };
+                        var count = Int(request, "count") ?? 1;
+                        if (count is not (1 or 2)) throw new AutomationException("A click is single (count 1) or double (count 2).");
+                        var modifiers = Modifiers(window, String(request, "modifiers"));
+                        driver.MoveTo(point, modifiers);
+                        for (var i = 1; i <= count && window.IsOpen; i++)
+                        {
+                            driver.Down(point, button, modifiers, i);
+                            if (window.IsOpen) driver.Up(point, button, modifiers, i);
+                        }
+                        return $"Clicked{(count == 2 ? " twice" : "")} {what}.";
+                    }
+                case "move":
+                    {
+                        var (point, what) = Target(window, request);
+                        driver.MoveTo(point, Modifiers(window, String(request, "modifiers")));
+                        return $"Moved the mouse to {what}.";
+                    }
+                case "drag":
+                    {
+                        var (from, fromWhat) = Target(window, Object(request, "from"));
+                        var (to, toWhat) = Target(window, Object(request, "to"));
+                        driver.Drag(from, to, Int(request, "steps") ?? 8, Modifiers(window, String(request, "modifiers")));
+                        return $"Dragged from {fromWhat} to {toWhat}.";
+                    }
+                case "scroll":
+                    {
+                        var (point, what) = Target(window, request);
+                        var unit = String(request, "unit") switch
+                        {
+                            null or "points" => ScrollUnit.Logical,
+                            "lines" => ScrollUnit.Line,
+                            var other => throw new AutomationException($"A scroll is in \"points\" or \"lines\", not \"{other}\"."),
+                        };
+                        var dx = (float)(Double(request, "dx") ?? 0);
+                        var dy = (float)(Double(request, "dy") ?? 0);
+                        driver.Scroll(point, dx, dy, unit, Modifiers(window, String(request, "modifiers")));
+                        return string.Create(CultureInfo.InvariantCulture, $"Scrolled by ({dx:0.##}, {dy:0.##}) {(unit == ScrollUnit.Line ? "lines" : "points")} over {what}.");
+                    }
+                case "focus":
+                    return $"The window has the keyboard ({TakeKeyboard(window)}).";
+                case "press":
+                    {
+                        var spec = String(request, "key") ?? throw new AutomationException("Say which key to press: \"key\", as \"Enter\" or \"Shortcut+S\".");
+                        var (key, modifiers) = ParseKey(window, spec);
+                        TakeKeyboard(window);
+                        var used = driver.Press(key, modifiers);
+                        return used ? $"Pressed {spec}." : $"Pressed {spec}; nothing used it.";
+                    }
+                case "type":
+                    {
+                        var text = String(request, "text") ?? throw new AutomationException("Say what to type: \"text\".");
+                        TakeKeyboard(window);
+                        if (!window.IsTextInputActive)
+                        {
+                            throw new AutomationException(
+                                $"Nothing that takes text has the keyboard: click or focus a text box first. It has: {(driver.Focused() is { } f ? WindowDriver.DescribeNode(f) : "nothing")}.");
+                        }
+                        driver.Type(text);
+                        return $"Typed {text.Length} characters.";
+                    }
+                case "resize":
+                    {
+                        var width = Double(request, "width") ?? throw new AutomationException("Say the size: \"width\" and \"height\".");
+                        var height = Double(request, "height") ?? throw new AutomationException("Say the size: \"width\" and \"height\".");
+                        if (width < 1 || height < 1) throw new AutomationException("A window is at least 1 by 1.");
+                        if (window.View?.TryResize(new Size((float)width, (float)height)) != true) return "The platform doesn't resize windows.";
+                        var size = window.Metrics.Size;
+                        return string.Create(CultureInfo.InvariantCulture, $"The window is {size.Width:0.##}×{size.Height:0.##}.");
+                    }
+                case "close":
+                    window.Close();
+                    return "Closed the window.";
+                default:
+                    throw new UnreachableException();
+            }
+        }, cancellation),
+    };
+
+    /// <summary>
+    /// Does an accessibility action on a node. That runs the app's code directly, not as input the platform delivers:
+    /// what it throws is answered to the client, and then thrown on the UI thread, where it takes the platform's
+    /// failure path as it would from the platform's own call.
+    /// </summary>
+    private Task<string> Perform(Window window, JsonElement request, CancellationToken cancellation)
+    {
+        var name = String(request, "action") ?? throw new AutomationException("Say which action: \"action\", as \"Press\" or \"Increment\".");
+        if (!Enum.TryParse<AccessibilityActions>(name, ignoreCase: true, out var action) || action == AccessibilityActions.None ||
+            !Enum.IsDefined(action))
+        {
+            throw new AutomationException($"There is no action \"{name}\": {string.Join(", ", Enum.GetNames<AccessibilityActions>().Skip(1))}.");
+        }
+        var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _app.Dispatcher.Post(() =>
+        {
+            IAccessibilityNode node;
+            try
+            {
+                node = FindNode(Current(window), request);
+                if ((node.Actions & action) == 0)
+                    throw new AutomationException($"{WindowDriver.DescribeNode(node)} doesn't take {action}.");
+            }
+            catch (Exception ex)
+            {
+                result.TrySetException(ex);
+                return;
+            }
+            bool done;
+            try
+            {
+                done = node.Perform(action);
+            }
+            catch (Exception ex)
+            {
+                result.TrySetException(new AutomationException($"The app threw {ex.GetType().Name} doing {action}: {ex.Message}"));
+                ExceptionDispatchInfo.Throw(ex);
+                return;
+            }
+            result.TrySetResult(done ? $"Did {action} on {WindowDriver.DescribeNode(node)}." : $"{action} did nothing on {WindowDriver.DescribeNode(node)}.");
+        });
+        return result.Task.WaitAsync(s_uiPatience, cancellation);
+    }
+
+    private static InputFocus TakeKeyboard(Window window) =>
+        window.View is IViewInput input
+            ? input.TakeFocus()
+            : throw new AutomationException("The window's platform doesn't take input for automation.");
+
+    // ---- Waiting -------------------------------------------------------------------------------------------
+
+    private async Task WaitAsync(JsonElement request, Reply reply, CancellationToken cancellation)
+    {
+        var label = String(request, "label") ?? throw new AutomationException("Say what to wait for: \"label\" (and \"role\").");
+        var role = Role(request);
+        var gone = Bool(request, "gone") ?? false;
+        var timeout = Seconds(request, "timeout", 10);
+        var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            await SettleAsync(window, timeout - clock.Elapsed, reply, cancellation).ConfigureAwait(false);
+            var found = await Ui(() => window.IsOpen ? new WindowDriver(Current(window)).FindAll(label, role).Select(WindowDriver.DescribeNode).ToList() : [],
+                cancellation).ConfigureAwait(false);
+            if (gone ? found.Count == 0 : found.Count > 0)
+            {
+                reply.Text = gone ? $"Nothing is read as \"{label}\"." : string.Join("\n", found);
+                return;
+            }
+            if (clock.Elapsed >= timeout)
+            {
+                var tree = await Ui(() => window.IsOpen ? new WindowDriver(Current(window)).DescribeTree() : "(the window closed)", cancellation).ConfigureAwait(false);
+                throw new AutomationException(string.Create(CultureInfo.InvariantCulture,
+                    $"After {timeout.TotalSeconds:0.#} s, {(gone ? "something is still" : "nothing is")} read as \"{label}\"{(role is { } r ? $" with role {r}" : "")}. The window has:\n{tree}"));
+            }
+            await Task.Delay(50, cancellation).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Lets the window show everything it was told: draws a frame whenever it asks for one (even while hidden) and
+    /// lets the app's posted work run between, until three checks in a row find it asking for none, or asking only
+    /// because something animates (which asks for every frame); or for up to <paramref name="timeout"/>.
+    /// </summary>
+    private async Task SettleAsync(Window window, TimeSpan timeout, Reply reply, CancellationToken cancellation)
+    {
+        if (timeout <= TimeSpan.Zero) return;
+        var clock = Stopwatch.StartNew();
+        var quiet = 0;
+        while (clock.Elapsed < timeout)
+        {
+            var state = await Ui(() =>
+            {
+                if (!window.IsOpen) return (Closed: true, Busy: false, Animating: false);
+                var requested = window.IsFrameRequested;
+                var animating = window.IsAnimating;
+                if (requested) Capture(window).DrawFrame();
+                return (Closed: false, Busy: requested && !animating, Animating: animating);
+            }, cancellation).ConfigureAwait(false);
+            if (state.Closed)
+            {
+                reply.Settled = true;
+                return;
+            }
+            reply.Animating = state.Animating;
+            quiet = state.Busy ? 0 : quiet + 1;
+            if (quiet == 3)
+            {
+                reply.Settled = true;
+                return;
+            }
+            // Work the app posted, or a reply from another thread, may still ask for a frame.
+            await Task.Delay(15, cancellation).ConfigureAwait(false);
+        }
+        reply.Settled = false;
+    }
+
+    /// <summary>
+    /// <paramref name="window"/>, laid out for what it was told last: a frame it asks for is drawn first, so what is
+    /// read from it is current even right after input, or while something animates. Call on the UI thread.
+    /// </summary>
+    private static Window Current(Window window)
+    {
+        if (!window.IsOpen) throw new AutomationException("The window closed.");
+        if (window.IsFrameRequested) Capture(window).DrawFrame();
+        if (!window.IsOpen) throw new AutomationException("The window closed.");
+        return window;
+    }
+
+    private static IViewCapture Capture(Window window) =>
+        window.View as IViewCapture ?? throw new AutomationException("The window's platform doesn't draw frames for automation.");
+
+    /// <summary>Runs <paramref name="func"/> on the UI thread.</summary>
+    private Task<T> Ui<T>(Func<T> func, CancellationToken cancellation)
+    {
+        var dispatcher = _app.Dispatcher;
+        if (dispatcher.HasShutDown) throw new AutomationException("The app stopped.");
+        return dispatcher.InvokeAsync(func).WaitAsync(s_uiPatience, cancellation);
+    }
+
+    // ---- Windows and nodes -----------------------------------------------------------------------------------
+
+    private string DescribeWindows()
+    {
+        var text = new StringBuilder();
+        var windows = _app.Windows;
+        if (windows.Count == 0) return "No windows are open.";
+        for (var i = 0; i < windows.Count; i++)
+        {
+            var window = windows[i];
+            var size = window.Metrics.Size;
+            var focus = window.View is IViewInput input ? input.Focus : InputFocus.None;
+            text.Append(CultureInfo.InvariantCulture, $"{i}: \"{window.Title}\" {size.Width:0.##}×{size.Height:0.##} at scale {window.Scale:0.##}");
+            text.Append(focus switch
+            {
+                InputFocus.Platform => ", has the keyboard",
+                InputFocus.Held => ", holds the keyboard for automation",
+                _ => "",
+            });
+            text.Append('\n');
+        }
+        return text.ToString();
+    }
+
+    private Window SelectWindow(JsonElement request)
+    {
+        var windows = _app.Windows;
+        if (windows.Count == 0) throw new AutomationException("No windows are open.");
+        if (request.TryGetProperty("window", out var which))
+        {
+            if (which.ValueKind == JsonValueKind.Number && which.TryGetInt32(out var index))
+            {
+                return index >= 0 && index < windows.Count
+                    ? windows[index]
+                    : throw new AutomationException($"There is no window {index}; there are {windows.Count}:\n{DescribeWindows()}");
+            }
+            if (which.ValueKind == JsonValueKind.String)
+            {
+                var title = which.GetString();
+                var matching = windows.Where(w => w.Title == title).ToList();
+                return matching.Count == 1
+                    ? matching[0]
+                    : throw new AutomationException($"{(matching.Count == 0 ? "No" : matching.Count.ToString(CultureInfo.InvariantCulture))} windows are titled \"{title}\":\n{DescribeWindows()}");
+            }
+            throw new AutomationException("\"window\" is an index or a title.");
+        }
+        return windows.FirstOrDefault(w => w.View is IViewInput { Focus: not InputFocus.None }) ?? windows[0];
+    }
+
+    private static IAccessibilityNode FindNode(Window window, JsonElement request)
+    {
+        var label = String(request, "label") ?? throw new AutomationException("Say what to find: \"label\" (and \"role\").");
+        var role = Role(request);
+        var driver = new WindowDriver(window);
+        try
+        {
+            return driver.Find(label, role);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new AutomationException(ex.Message);
+        }
+    }
+
+    /// <summary>The point a request aims at: the middle of a node it names, or its point.</summary>
+    private static (Point Point, string What) Target(Window window, JsonElement target)
+    {
+        if (String(target, "label") is not null)
+        {
+            var node = FindNode(window, target);
+            return (node.Bounds.Center, WindowDriver.DescribeNode(node));
+        }
+        if (Double(target, "x") is { } x && Double(target, "y") is { } y)
+        {
+            return (new Point((float)x, (float)y), string.Create(CultureInfo.InvariantCulture, $"({x:0.##}, {y:0.##})"));
+        }
+        throw new AutomationException("Say where: a \"label\" (and \"role\"), or \"x\" and \"y\".");
+    }
+
+    private static AccessibilityRole? Role(JsonElement request)
+    {
+        if (String(request, "role") is not { } name) return null;
+        return Enum.TryParse<AccessibilityRole>(name, ignoreCase: true, out var role) && Enum.IsDefined(role)
+            ? role
+            : throw new AutomationException($"There is no role \"{name}\": {string.Join(", ", Enum.GetNames<AccessibilityRole>())}.");
+    }
+
+    // ---- Keys ------------------------------------------------------------------------------------------------
+
+    /// <summary>A key with its modifiers, written as "Shift+Tab", "Shortcut+S", "Enter", "a".</summary>
+    private static (Key Key, KeyModifiers Modifiers) ParseKey(Window window, string spec)
+    {
+        var parts = spec.Split('+', StringSplitOptions.TrimEntries);
+        // "Shortcut++" is the Plus key... spelled out as "Equal" with Shift on most layouts; a lone "+" is no key name.
+        if (parts.Any(p => p.Length == 0)) throw new AutomationException($"\"{spec}\" isn't a key: write keys as \"Shift+Tab\".");
+        var modifiers = KeyModifiers.None;
+        for (var i = 0; i < parts.Length - 1; i++) modifiers |= Modifier(window, parts[i]) ?? throw new AutomationException($"\"{parts[i]}\" isn't a modifier: Shift, Control, Alt (Option), Meta (Command), or Shortcut.");
+        return (KeyNamed(parts[^1]), modifiers);
+    }
+
+    private static KeyModifiers Modifiers(Window window, string? spec)
+    {
+        if (spec is null) return KeyModifiers.None;
+        var modifiers = KeyModifiers.None;
+        foreach (var part in spec.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            modifiers |= Modifier(window, part) ?? throw new AutomationException($"\"{part}\" isn't a modifier: Shift, Control, Alt (Option), Meta (Command), or Shortcut.");
+        }
+        return modifiers;
+    }
+
+    private static KeyModifiers? Modifier(Window window, string name) => name.ToLowerInvariant() switch
+    {
+        "shift" => KeyModifiers.Shift,
+        "control" or "ctrl" => KeyModifiers.Control,
+        "alt" or "option" or "opt" => KeyModifiers.Alt,
+        "meta" or "command" or "cmd" => KeyModifiers.Meta,
+        "shortcut" => window.KeyBindings.ShortcutModifier(),
+        _ => null,
+    };
+
+    private static Key KeyNamed(string name)
+    {
+        if (name.Length == 1)
+        {
+            var c = char.ToUpperInvariant(name[0]);
+            if (c is >= 'A' and <= 'Z') return (Key)((int)Key.A + (c - 'A'));
+            if (c is >= '0' and <= '9') return (Key)((int)Key.Digit0 + (c - '0'));
+        }
+        var alias = name.ToLowerInvariant() switch
+        {
+            "return" => Key.Enter,
+            "esc" => Key.Escape,
+            "up" => Key.ArrowUp,
+            "down" => Key.ArrowDown,
+            "left" => Key.ArrowLeft,
+            "right" => Key.ArrowRight,
+            "del" or "forwarddelete" => Key.Delete,
+            "pgup" => Key.PageUp,
+            "pgdn" => Key.PageDown,
+            _ => (Key?)null,
+        };
+        if (alias is { } aliased) return aliased;
+        return Enum.TryParse<Key>(name, ignoreCase: true, out var key) && Enum.IsDefined(key) && key != Key.Unidentified
+            ? key
+            : throw new AutomationException($"There is no key \"{name}\": name it as Cis.Platform.Key does (Enter, Tab, ArrowUp, PageDown, F5, A, Digit1, Comma…).");
+    }
+
+    // ---- Reading requests ------------------------------------------------------------------------------------
+
+    private static string? String(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) ? value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Null => null,
+            _ => throw new AutomationException($"\"{name}\" is a string."),
+        } : null;
+
+    private static double? Double(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) ? value.ValueKind switch
+        {
+            JsonValueKind.Number => value.GetDouble(),
+            JsonValueKind.Null => null,
+            _ => throw new AutomationException($"\"{name}\" is a number."),
+        } : null;
+
+    private static int? Int(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) ? value.ValueKind switch
+        {
+            JsonValueKind.Number when value.TryGetInt32(out var n) => n,
+            JsonValueKind.Null => null,
+            _ => throw new AutomationException($"\"{name}\" is a whole number."),
+        } : null;
+
+    private static bool? Bool(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) ? value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Null => null,
+            _ => throw new AutomationException($"\"{name}\" is true or false."),
+        } : null;
+
+    private static JsonElement Object(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object
+            ? value
+            : throw new AutomationException($"\"{name}\" is an object: a \"label\" (and \"role\"), or \"x\" and \"y\".");
+
+    private static TimeSpan Seconds(JsonElement e, string name, double fallback)
+    {
+        var seconds = Double(e, name) ?? fallback;
+        if (seconds < 0 || seconds > 600) throw new AutomationException($"\"{name}\" is a number of seconds from 0 to 600.");
+        return TimeSpan.FromSeconds(seconds);
+    }
+
+    /// <summary>A reply being made: its fields, written as one JSON line.</summary>
+    private sealed class Reply
+    {
+        private readonly List<(string Name, double Value)> _numbers = new();
+        private string? _error;
+
+        public JsonElement? Id { get; set; }
+        public string? Text { get; set; }
+        public bool? Settled { get; set; }
+        public bool Animating { get; set; }
+
+        public void Number(string name, double value) => _numbers.Add((name, value));
+
+        public void Fail(string error) => _error = error;
+
+        public byte[] ToJsonLine()
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var json = new Utf8JsonWriter(buffer))
+            {
+                json.WriteStartObject();
+                if (Id is { } id)
+                {
+                    json.WritePropertyName("id");
+                    id.WriteTo(json);
+                }
+                json.WriteBoolean("ok", _error is null);
+                if (_error is not null)
+                {
+                    json.WriteString("error", _error);
+                }
+                else
+                {
+                    if (Text is not null) json.WriteString("text", Text);
+                    foreach (var (name, value) in _numbers) json.WriteNumber(name, value);
+                }
+                if (Settled is { } settled) json.WriteBoolean("settled", settled);
+                if (Animating) json.WriteBoolean("animating", true);
+                json.WriteEndObject();
+            }
+            buffer.Write("\n"u8);
+            return buffer.WrittenSpan.ToArray();
+        }
+    }
+}
+
+/// <summary>A request the automation server can't carry out, said to its client.</summary>
+internal sealed class AutomationException(string message) : Exception(message);

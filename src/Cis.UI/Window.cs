@@ -365,6 +365,15 @@ public partial class Window : IViewHandler
     /// <see cref="Rendering"/> to keep an animation going). Invalidating an element asks for what it needs on its own.
     /// Requests coalesce.
     /// </summary>
+    /// <summary>
+    /// Whether the window asked its view for a frame it hasn't produced yet: something changed and isn't shown, or an
+    /// animation runs. A frame asked for at a time (<see cref="RequestFrameAt"/>) doesn't count.
+    /// </summary>
+    internal bool IsFrameRequested => _frameRequested || _nextFrameRequested;
+
+    /// <summary>Whether something in the window animates (<see cref="Element.IsAnimating"/>, or a <see cref="Rendering"/> handler): it asks for every frame.</summary>
+    internal bool IsAnimating => _animatedCount > 0 || !_rendering.IsEmpty;
+
     public void RequestFrame()
     {
         if (_phase != FramePhase.None)

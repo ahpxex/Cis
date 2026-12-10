@@ -1,0 +1,196 @@
+using System.Net.Sockets;
+using System.Text;
+
+namespace Cis.UI.Automation;
+
+/// <summary>
+/// Lets a client on the same machine, run by the same user, drive an app's windows: read what assistive technology
+/// reads, describe the layout, click, type, press keys, scroll, wait for something to show, and capture a window as
+/// an image. It is what an agent or a script uses to check an app in real windows.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The client connects to a Unix domain socket and writes one request a line, a JSON object naming the command
+/// (<c>{"command": "click", "label": "Save"}</c>); the server answers each with one line, a JSON object with
+/// <c>"ok"</c>, the request's <c>"id"</c> if it had one, and the command's result (<c>"text"</c> for people and
+/// agents to read, and fields for programs), or <c>"error"</c>. The commands are listed in
+/// <see cref="AutomationCommands"/>; <c>tools/Cis.Automate</c> is a client for the command line.
+/// </para>
+/// <para>
+/// Only the user who runs the app may connect: the socket's folder must be one only they can open (mode 700), and
+/// the socket itself is made readable and writable by them alone. The server never reads out what a password field
+/// holds: it shows what assistive technology shows, bullets.
+/// </para>
+/// <para>
+/// Commands run on the UI thread, one step at a time, as work posted to the app's dispatcher; waiting (for a window to
+/// settle, for something to appear) happens off it, so the app keeps running while a command waits. What the app
+/// throws while taking a command's input takes the platform's failure path, as with the user's own input.
+/// </para>
+/// </remarks>
+public sealed class AutomationServer : IDisposable
+{
+    // Unix domain socket paths are limited by sockaddr_un (104 bytes on macOS, 108 on Linux).
+    private const int MaxPathBytes = 103;
+
+    private readonly Socket _listener;
+    private readonly AutomationCommands _commands;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly List<Socket> _clients = new();
+    private readonly Task _accepting;
+    private bool _disposed;
+
+    private AutomationServer(Application app, string path, Socket listener)
+    {
+        SocketPath = path;
+        _listener = listener;
+        _commands = new AutomationCommands(app);
+        _accepting = Task.Run(AcceptAsync);
+    }
+
+    /// <summary>The path of the socket clients connect to.</summary>
+    public string SocketPath { get; }
+
+    /// <summary>
+    /// Serves <paramref name="app"/>'s windows on a socket at <paramref name="socketPath"/>, from now until disposed.
+    /// Start it once the app has launched (its dispatcher runs).
+    /// </summary>
+    /// <exception cref="ArgumentException">The path is relative or too long for a socket.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The socket's folder is missing or open to other users, or another app serves at the path.
+    /// </exception>
+    public static AutomationServer Start(Application app, string socketPath)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(socketPath);
+        _ = app.Dispatcher;
+        if (!Path.IsPathFullyQualified(socketPath)) throw new ArgumentException($"The automation socket's path must be absolute: '{socketPath}'.", nameof(socketPath));
+        if (Encoding.UTF8.GetByteCount(socketPath) > MaxPathBytes)
+            throw new ArgumentException($"The automation socket's path is longer than a socket's path may be ({MaxPathBytes} bytes): '{socketPath}'.", nameof(socketPath));
+        var folder = Path.GetDirectoryName(socketPath)!;
+        if (!Directory.Exists(folder)) throw new InvalidOperationException($"The automation socket's folder doesn't exist: '{folder}'.");
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = File.GetUnixFileMode(folder);
+            const UnixFileMode Others = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+            if ((mode & Others) != 0)
+            {
+                throw new InvalidOperationException(
+                    $"The automation socket's folder '{folder}' is open to other users (mode {Convert.ToString((int)mode, 8)}): use a folder only you can open (mode 700), such as one `mktemp -d` makes.");
+            }
+        }
+        if (File.Exists(socketPath)) RemoveStale(socketPath);
+
+        var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        try
+        {
+            listener.Bind(new UnixDomainSocketEndPoint(socketPath));
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            listener.Listen(4);
+        }
+        catch
+        {
+            listener.Dispose();
+            throw;
+        }
+        return new AutomationServer(app, socketPath, listener);
+    }
+
+    /// <summary>Removes the socket an earlier run left behind, unless an app still serves on it.</summary>
+    private static void RemoveStale(string path)
+    {
+        using (var probe = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+        {
+            try
+            {
+                probe.Connect(new UnixDomainSocketEndPoint(path));
+                throw new InvalidOperationException($"Another app serves automation at '{path}'.");
+            }
+            catch (SocketException)
+            {
+                // Nobody listens: left behind by a run that ended without removing it.
+            }
+        }
+        File.Delete(path);
+    }
+
+    private async Task AcceptAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            Socket client;
+            try
+            {
+                client = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+            {
+                return;
+            }
+            lock (_clients)
+            {
+                if (_disposed)
+                {
+                    client.Dispose();
+                    return;
+                }
+                _clients.Add(client);
+            }
+            _ = Task.Run(() => ServeAsync(client));
+        }
+    }
+
+    private async Task ServeAsync(Socket client)
+    {
+        try
+        {
+            using var stream = new NetworkStream(client, ownsSocket: true);
+            using var reader = new StreamReader(stream, new UTF8Encoding(false));
+            while (await reader.ReadLineAsync(_stop.Token).ConfigureAwait(false) is { } line)
+            {
+                if (line.Length == 0) continue;
+                var reply = await _commands.RunAsync(line, _stop.Token).ConfigureAwait(false);
+                await stream.WriteAsync(reply, _stop.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException)
+        {
+            // The client went away, or the server stops.
+        }
+        finally
+        {
+            lock (_clients) _clients.Remove(client);
+            client.Dispose();
+        }
+    }
+
+    /// <summary>Stops serving: closes the socket and the clients' connections, and removes the socket file.</summary>
+    public void Dispose()
+    {
+        lock (_clients)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            foreach (var client in _clients) client.Dispose();
+            _clients.Clear();
+        }
+        _stop.Cancel();
+        _listener.Dispose();
+        try
+        {
+            _accepting.Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (AggregateException)
+        {
+            // It ended on its own error; the socket is closed either way.
+        }
+        try
+        {
+            File.Delete(SocketPath);
+        }
+        catch (IOException)
+        {
+        }
+        _stop.Dispose();
+    }
+}

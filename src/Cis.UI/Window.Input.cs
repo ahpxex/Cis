@@ -38,6 +38,9 @@ public partial class Window
     /// <summary>Whether the view has the platform's keyboard focus (its window is the active one).</summary>
     public bool HasFocus => _viewFocused;
 
+    /// <summary>Whether text typed now goes somewhere: an element that takes text has focus in a window that has the keyboard.</summary>
+    internal bool IsTextInputActive => _textInputClient is not null;
+
     /// <summary>
     /// The element a pointer at <paramref name="point"/> (in window coordinates) would hit: the topmost shown element
     /// that hit-tests there, as last arranged; null for none.

@@ -123,6 +123,62 @@ public sealed class WindowDriver
             ({ } l, { } r) => $"a {r} read as \"{l}\"",
         };
 
+    /// <summary>
+    /// The window's accessibility tree as text, one node a line, indented by depth: its role, the label in quotes, the
+    /// value after "=", a range's value and limits, its states and actions in brackets, and its bounds (logical units, in
+    /// the window). A password's value is bullets, as assistive technology reads it.
+    /// </summary>
+    public string DescribeTree()
+    {
+        var text = new StringBuilder();
+        if (((IViewHandler)Window).Accessibility is { } tree)
+        {
+            var top = new List<IAccessibilityNode>();
+            tree.GetChildren(top);
+            foreach (var node in top) DescribeTree(node, 0, text);
+        }
+        return text.Length == 0 ? "(no accessibility nodes)\n" : text.ToString();
+    }
+
+    private static void DescribeTree(IAccessibilityNode node, int depth, StringBuilder text)
+    {
+        text.Append(' ', depth * 2);
+        DescribeNode(node, text);
+        text.Append('\n');
+        var children = new List<IAccessibilityNode>();
+        node.GetChildren(children);
+        foreach (var child in children) DescribeTree(child, depth + 1, text);
+    }
+
+    /// <summary>One node on a line, as <see cref="DescribeTree()"/> writes it (without the indent and line break).</summary>
+    public static string DescribeNode(IAccessibilityNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var text = new StringBuilder();
+        DescribeNode(node, text);
+        return text.ToString();
+    }
+
+    private static void DescribeNode(IAccessibilityNode node, StringBuilder text)
+    {
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        text.Append(node.Role);
+        if (node.Label is { } label) text.Append(" \"").Append(label).Append('"');
+        if (node.Value is { Length: > 0 } value) text.Append(" = \"").Append(value).Append('"');
+        if (node.Range is { } range) text.Append(invariant, $" ({range.Value:0.###} in {range.Minimum:0.###}…{range.Maximum:0.###})");
+        if (node.ItemCount > 0) text.Append(invariant, $" ({node.ItemCount} items)");
+        if (node.ItemIndex >= 0) text.Append(invariant, $" (item {node.ItemIndex})");
+        var flags = new List<string>();
+        foreach (var state in (ReadOnlySpan<AccessibilityStates>)[AccessibilityStates.Disabled, AccessibilityStates.Focused, AccessibilityStates.ReadOnly,
+            AccessibilityStates.Protected, AccessibilityStates.Checked])
+        {
+            if ((node.States & state) != 0) flags.Add(state.ToString().ToLowerInvariant());
+        }
+        if (flags.Count > 0) text.Append(" [").AppendJoin(", ", flags).Append(']');
+        var b = node.Bounds;
+        text.Append(invariant, $" ({b.X:0.##},{b.Y:0.##} {b.Width:0.##}×{b.Height:0.##})");
+    }
+
     /// <summary>The nodes, one a line: role, label, value and bounds.</summary>
     private static string Describe(List<IAccessibilityNode> nodes)
     {
@@ -130,11 +186,9 @@ public sealed class WindowDriver
         var text = new StringBuilder();
         foreach (var node in nodes)
         {
-            text.Append("  ").Append(node.Role);
-            if (node.Label is { } label) text.Append(" \"").Append(label).Append('"');
-            if (node.Value is { Length: > 0 } value) text.Append(" = \"").Append(value).Append('"');
-            var b = node.Bounds;
-            text.Append(System.Globalization.CultureInfo.InvariantCulture, $" ({b.X:0.##},{b.Y:0.##} {b.Width:0.##}×{b.Height:0.##})\n");
+            text.Append("  ");
+            DescribeNode(node, text);
+            text.Append('\n');
         }
         return text.ToString();
     }
