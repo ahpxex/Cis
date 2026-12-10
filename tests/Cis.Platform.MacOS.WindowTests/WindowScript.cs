@@ -102,6 +102,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         Step("application icon");
         CheckApplicationIcon();
+        // Run outside a bundle (by dotnet), the app is named as its process is; in one, as the bundle is.
+        var processName = NSString.ToManaged(Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")), Sel.Get("processName")));
+        Check(MacPlatform.ApplicationName() == processName, $"the app outside a bundle is named for its process: '{MacPlatform.ApplicationName()}', not '{processName}'");
 
         Step("keys");
         Send(KeyEvent(KeyDown, 0x00, 0, "a"));

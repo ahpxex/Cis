@@ -418,9 +418,28 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(_app, Sel.Get("postEvent:atStart:"), AppKitMsg.WakeUpEvent(), true);
     }
 
+    /// <summary>
+    /// The app's name as the menu bar shows it: its bundle's (<c>CFBundleDisplayName</c>, else <c>CFBundleName</c>), as
+    /// the Dock and Finder show it, or the process's for an app run outside a bundle.
+    /// </summary>
+    internal static string ApplicationName()
+    {
+        var bundle = Msg.Send(ObjCRuntime.GetClass("NSBundle"), Sel.Get("mainBundle"));
+        foreach (var key in (ReadOnlySpan<string>)["CFBundleDisplayName", "CFBundleName"])
+        {
+            var value = bundle == 0 ? 0 : Msg.Send(bundle, Sel.Get("objectForInfoDictionaryKey:"), NSString.Create(key));
+            if (value != 0 && Msg.SendBool(value, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSString"))
+                && NSString.ToManaged(value) is { Length: > 0 } name)
+            {
+                return name;
+            }
+        }
+        return NSString.ToManaged(Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")), Sel.Get("processName")));
+    }
+
     private void BuildMainMenu()
     {
-        var name = NSString.ToManaged(Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSProcessInfo"), Sel.Get("processInfo")), Sel.Get("processName")));
+        var name = ApplicationName();
         var mainMenu = NewMenu("");
 
         var appMenu = NewMenu(name);
