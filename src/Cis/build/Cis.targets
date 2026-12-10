@@ -18,6 +18,17 @@
     the .app); run any other way, they show the process's name and the icon the app sets (Application.Icon).
   -->
 
+  <!--
+    Hot reload under dotnet watch, in a Debug build that isn't being published. PublishAot implies PublishTrimmed, and
+    the trimming targets then turn off the runtime's metadata updates and startup hooks for every build, Debug included:
+    dotnet watch's changes would reach nothing. An app that sets either itself keeps its choice; a publish (NativeAOT
+    or not) leaves both as the trimming targets have them, off.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' and '$(_IsPublishing)' != 'true'">
+    <MetadataUpdaterSupport Condition="'$(MetadataUpdaterSupport)' == ''">true</MetadataUpdaterSupport>
+    <StartupHookSupport Condition="'$(StartupHookSupport)' == ''">true</StartupHookSupport>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(CisAppBundle)' == 'true'">
     <CisAppName Condition="'$(CisAppName)' == ''">$(AssemblyName)</CisAppName>
     <!-- The version without a prerelease label: CFBundleShortVersionString is three numbers. -->
