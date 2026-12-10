@@ -11,6 +11,7 @@ namespace Cis.UI;
 public class Application : IApplication
 {
     private readonly Func<Application, Window>? _createMainWindow;
+    private readonly List<Window> _windows = new();
     private IPlatform? _platform;
     private FontLibrary? _fonts;
 
@@ -44,6 +45,16 @@ public class Application : IApplication
 
     /// <summary>The window opened at launch, if one was made there.</summary>
     public Window? MainWindow { get; private set; }
+
+    /// <summary>
+    /// The app's open windows (those opened with <see cref="Window.Open(Application)"/>), in the order they opened: a
+    /// window joins as it opens and leaves once it has closed.
+    /// </summary>
+    public IReadOnlyList<Window> Windows => _windows;
+
+    internal void OnWindowOpened(Window window) => _windows.Add(window);
+
+    internal void OnWindowClosed(Window window) => _windows.Remove(window);
 
     /// <summary>Takes the platform and opens the main window: override <see cref="OnStarted"/> rather than this.</summary>
     public void OnLaunched(IPlatform platform)

@@ -310,4 +310,30 @@ public class WindowTests
 
         Assert.Throws<InvalidOperationException>(() => { _ = new Window().OpenFilesAsync(new OpenFileOptions()); });
     }
+
+    [Fact]
+    public void An_app_lists_its_open_windows_in_the_order_they_opened_and_lets_go_of_each_once_it_closes()
+    {
+        var platform = new Platform.Headless.HeadlessPlatform(new Platform.Headless.HeadlessOptions());
+        var main = new Window { Title = "Main" };
+        var app = new Application(() => main);
+        Assert.Empty(app.Windows);
+        platform.Launch(app);
+        Assert.Equal([main], app.Windows);
+        Assert.Same(app, main.Application);
+
+        var second = new Window { Title = "Second" };
+        second.Open(app);
+        var direct = new Window();
+        direct.Open(platform, app.Fonts);
+        Assert.Equal([main, second], app.Windows);
+        Assert.Null(direct.Application);
+
+        main.Close();
+        Assert.Equal([second], app.Windows);
+        Assert.Null(main.Application);
+        second.Close();
+        direct.Close();
+        Assert.Empty(app.Windows);
+    }
 }

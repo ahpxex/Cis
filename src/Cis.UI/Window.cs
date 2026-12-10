@@ -305,7 +305,12 @@ public partial class Window : IViewHandler
     {
         ArgumentNullException.ThrowIfNull(application);
         Open(application.Platform, application.Fonts);
+        Application = application;
+        application.OnWindowOpened(this);
     }
+
+    /// <summary>The app the window was opened in, while it is open; null for one opened on a platform directly.</summary>
+    public Application? Application { get; private set; }
 
     /// <summary>Opens the window in a new view of <paramref name="platform"/>, setting its text in <paramref name="fonts"/>.</summary>
     /// <exception cref="InvalidOperationException">The window is already open.</exception>
@@ -453,6 +458,8 @@ public partial class Window : IViewHandler
         _drawnCount = _drawnBeforeCount = 0;
         Array.Clear(_animated, 0, _animatedCount);
         _animatedCount = 0;
+        Application?.OnWindowClosed(this);
+        Application = null;
         Closed?.Invoke();
     }
 
