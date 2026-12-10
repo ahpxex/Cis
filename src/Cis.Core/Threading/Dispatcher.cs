@@ -119,10 +119,22 @@ public sealed class Dispatcher
     });
 
     /// <summary>Runs <paramref name="action"/> once after <paramref name="delay"/> on the dispatcher thread.</summary>
-    public IDisposable PostDelayed(TimeSpan delay, Action action) => new DispatcherTimer(this, delay, null, action);
+    public IDisposable PostDelayed(TimeSpan delay, Action action)
+    {
+        var timer = CreateTimer(action);
+        timer.Start(delay);
+        return timer;
+    }
+
+    /// <summary>
+    /// A timer that runs <paramref name="action"/> on the dispatcher thread each time it is started and falls due; it
+    /// starts stopped. Started again, it keeps its objects, so code that sets a delay again and again (a save that waits
+    /// for typing or reading to settle) allocates nothing doing so.
+    /// </summary>
+    public DispatcherTimer CreateTimer(Action action) => new(this, action);
 
     /// <summary>Runs <paramref name="action"/> every <paramref name="interval"/> on the dispatcher thread until disposed.</summary>
-    public IDisposable StartTimer(TimeSpan interval, Action action) => new DispatcherTimer(this, interval, interval, action);
+    public IDisposable StartTimer(TimeSpan interval, Action action) => new RepeatingTimer(this, interval, action);
 
     /// <summary>
     /// Drains the queue, up to what was queued when it started; nothing once <see cref="Shutdown"/> was called. Called
@@ -156,25 +168,24 @@ public sealed class Dispatcher
 
     public bool HasPending => !_queue.IsEmpty;
 
-    /// <summary>A timer on the dispatcher's clock whose callbacks run on the dispatcher thread, posted when due.</summary>
-    private sealed class DispatcherTimer : IDisposable
+    /// <summary>
+    /// A timer on the dispatcher's clock that runs its action every interval on the dispatcher thread, posted when due.
+    /// </summary>
+    private sealed class RepeatingTimer : IDisposable
     {
         private readonly Dispatcher _dispatcher;
         private readonly Action _action;
         private readonly Action _fire;
-        private readonly bool _repeat;
         private ITimer? _timer;
         private volatile bool _disposed;
 
-        public DispatcherTimer(Dispatcher dispatcher, TimeSpan due, TimeSpan? period, Action action)
+        public RepeatingTimer(Dispatcher dispatcher, TimeSpan interval, Action action)
         {
             ArgumentNullException.ThrowIfNull(action);
             _dispatcher = dispatcher;
             _action = action;
             _fire = Fire;
-            _repeat = period.HasValue;
-            _timer = dispatcher._time.CreateTimer(static state => ((DispatcherTimer)state!).Elapsed(), this, due,
-                period ?? Timeout.InfiniteTimeSpan);
+            _timer = dispatcher._time.CreateTimer(static state => ((RepeatingTimer)state!).Elapsed(), this, interval, interval);
         }
 
         private void Elapsed()
@@ -184,9 +195,7 @@ public sealed class Dispatcher
 
         private void Fire()
         {
-            if (_disposed) return;
-            if (!_repeat) Dispose();
-            _action();
+            if (!_disposed) _action();
         }
 
         public void Dispose()
@@ -194,6 +203,111 @@ public sealed class Dispatcher
             _disposed = true;
             Interlocked.Exchange(ref _timer, null)?.Dispose();
         }
+    }
+}
+
+/// <summary>
+/// A one-shot timer on a dispatcher's clock (<see cref="Dispatcher.CreateTimer"/>): once started, its action runs on the
+/// dispatcher thread when it falls due, posted then; started again before that, the new delay replaces the old one.
+/// Its methods may be called from any thread.
+/// </summary>
+/// <remarks>
+/// It keeps one timer of the clock and changes it, so starting it again allocates nothing. A firing the clock already
+/// posted when the timer is started again or stopped doesn't run the action: the action runs only for the delay last
+/// given, once it has passed by the dispatcher's clock, so a firing that arrives early sets the clock's timer for the
+/// rest of it.
+/// </remarks>
+public sealed class DispatcherTimer : IDisposable
+{
+    private readonly Dispatcher _dispatcher;
+    private readonly Action _action;
+    private readonly Action _fire;
+    private readonly Lock _lock = new();
+    private ITimer? _timer;
+    private long _startedAt;
+    private TimeSpan _delay;
+    private bool _scheduled;
+    private bool _disposed;
+
+    internal DispatcherTimer(Dispatcher dispatcher, Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        _dispatcher = dispatcher;
+        _action = action;
+        _fire = Fire;
+    }
+
+    /// <summary>Whether it was started and hasn't run its action since, nor been stopped.</summary>
+    public bool IsScheduled
+    {
+        get
+        {
+            lock (_lock) return _scheduled;
+        }
+    }
+
+    /// <summary>Runs the action once <paramref name="delay"/> has passed from now, instead of when it was due before.</summary>
+    public void Start(TimeSpan delay)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _scheduled = true;
+            _startedAt = _dispatcher.Time.GetTimestamp();
+            _delay = delay;
+            if (_timer is null)
+                _timer = _dispatcher.Time.CreateTimer(static state => ((DispatcherTimer)state!).Elapsed(), this, delay, Timeout.InfiniteTimeSpan);
+            else _ = _timer.Change(delay, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /// <summary>Stops it from running the action until it is started again.</summary>
+    public void Stop()
+    {
+        lock (_lock)
+        {
+            _scheduled = false;
+            _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void Elapsed()
+    {
+        bool scheduled;
+        lock (_lock) scheduled = _scheduled;
+        if (scheduled) _dispatcher.Post(_fire);
+    }
+
+    private void Fire()
+    {
+        lock (_lock)
+        {
+            if (!_scheduled) return;
+            var left = _delay - _dispatcher.Time.GetElapsedTime(_startedAt);
+            if (left > TimeSpan.Zero)
+            {
+                // Posted for an earlier start, or early by the clock: the action waits for the delay last given.
+                _ = _timer!.Change(left, Timeout.InfiniteTimeSpan);
+                return;
+            }
+            _scheduled = false;
+        }
+        _action();
+    }
+
+    /// <summary>Stops it for good: it never runs the action again, and starting it throws.</summary>
+    public void Dispose()
+    {
+        ITimer? timer;
+        lock (_lock)
+        {
+            _disposed = true;
+            _scheduled = false;
+            timer = _timer;
+            _timer = null;
+        }
+        timer?.Dispose();
     }
 }
 
