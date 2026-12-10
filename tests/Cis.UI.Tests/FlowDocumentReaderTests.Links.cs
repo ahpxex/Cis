@@ -100,6 +100,22 @@ public sealed partial class FlowDocumentReaderTests
         Assert.Equal(AccessibilityStates.Disabled, links[0].States & AccessibilityStates.Disabled);
         Assert.False(links[0].Perform(AccessibilityActions.Press));
         Assert.Equal(3, followed.Count);
+
+        // A link inside another: its words follow it, the rest the outer one's.
+        var outer = new TextLink(new TextRange(start, start + 25));
+        var inner = new TextLink(new TextRange(start + 6, start + 12));
+        reader.IsEnabled = true;
+        reader.Links = [outer, inner];
+        reader.Position = start;
+        ui.Settle();
+        followed.Clear();
+        var innerBounds = area.Text.GetBounds(inner.Range);
+        Assert.Same(ChildrenOf(area)[1], ui.View.Accessibility.NodeAt(innerBounds.Center));
+        ui.Click(innerBounds.Center.X, innerBounds.Center.Y);
+        var outerOnly = area.Text.GetBounds(new TextRange(start, start + 3));
+        ui.Click(outerOnly.Center.X, outerOnly.Center.Y);
+        ui.Settle();
+        Assert.Equal([inner, outer], followed);
     }
 
     [Fact]

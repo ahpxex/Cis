@@ -22,8 +22,9 @@ public sealed partial class FlowDocumentReader
     /// The links in the text, which the app follows: a click on one (a press and release that selected nothing) raises
     /// <see cref="LinkActivated"/> rather than <see cref="TextClicked"/>, and assistive technology reads each as a link
     /// inside the reader, which it can press or scroll to, wherever it is in the document. Ranges that are empty or go
-    /// past the text's end are left out. Only links the app can follow belong here; the reader doesn't draw them, so
-    /// draw them as links (a color, an underline) with the document's own paints.
+    /// past the text's end are left out; where one link lies inside another, its words follow it. Only links the app
+    /// can follow belong here; the reader doesn't draw them, so draw them as links (a color, an underline) with the
+    /// document's own paints.
     /// </summary>
     public IReadOnlyList<TextLink> Links
     {
@@ -40,15 +41,22 @@ public sealed partial class FlowDocumentReader
     /// <summary>Raised when the user follows a link in <see cref="Links"/>: clicks it, or presses it with assistive technology.</summary>
     public event Action<TextLink>? LinkActivated;
 
-    /// <summary>The link the character at <paramref name="offset"/> is in, or null.</summary>
+    /// <summary>The link the character at <paramref name="offset"/> is in: of links one inside another, the innermost; null for none.</summary>
     private TextLink? LinkAt(int offset)
     {
+        TextLink? found = null;
         foreach (var link in _links)
         {
-            if (IsInText(link) && link.Range.Start <= offset && offset < link.Range.End) return link;
+            if (IsInText(link) && Contains(link, offset) && Inside(link, found)) found = link;
         }
-        return null;
+        return found;
     }
+
+    private static bool Contains(TextLink link, int offset) => link.Range.Start <= offset && offset < link.Range.End;
+
+    /// <summary>Whether <paramref name="link"/> lies within <paramref name="other"/> (both holding a character): it starts later, or as soon and ends sooner.</summary>
+    private static bool Inside(TextLink link, TextLink? other) =>
+        other is not { } outer || link.Range.Start > outer.Range.Start || (link.Range.Start == outer.Range.Start && link.Range.End <= outer.Range.End);
 
     private bool IsInText(TextLink link) => link.Range.Start >= 0 && link.Range.Start < link.Range.End && link.Range.End <= TextLength;
 
@@ -61,11 +69,12 @@ public sealed partial class FlowDocumentReader
     {
         var bounds = BoundsInWindow;
         if (CharacterAt(new Point(point.X - bounds.X, point.Y - bounds.Y)) is not (>= 0 and var offset)) return null;
+        LinkNode? found = null;
         foreach (var node in LinkNodes())
         {
-            if (node.Link.Range.Start <= offset && offset < node.Link.Range.End) return node;
+            if (Contains(node.Link, offset) && Inside(node.Link, found?.Link)) found = node;
         }
-        return null;
+        return found;
     }
 
     internal override void NotifyOwnAccessibilityNodes(AccessibilityChanges changes)
