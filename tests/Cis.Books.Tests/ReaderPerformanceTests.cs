@@ -89,7 +89,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     {
         SkipUnlessOptimized();
         using var ui = Open(MakeBook(parts: 1, paragraphs: 300));
-        Assert.StartsWith("Page 1 of 97", ui.Footer(), StringComparison.Ordinal);
+        Assert.StartsWith("Page 1 of 91", ui.Footer(), StringComparison.Ordinal);
         // Passages highlighted through the pages turned, as a reader's would be.
         var session = ui.State.Reading.Peek()!;
         for (var i = 0; i < 12; i++) ui.Do(() => session.AddHighlight(i * 1500, (i * 1500) + 300, (HighlightColor)(i % 5)));

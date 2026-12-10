@@ -60,6 +60,9 @@ public sealed class ReadingPreferences
         Size = (float)Math.Clamp(TextSize.Value, MinTextSize, MaxTextSize),
         LineHeight = 1.45f,
         Justify = Justify.Value,
+        // Words break with hyphens where their language allows, as printed books' do, justified or not: justified lines
+        // have even spaces, and ragged ones a less ragged edge.
+        Hyphenate = true,
     };
 
     /// <summary>The choices as saved, by name: what <see cref="Load"/> reads back. Reactive.</summary>
