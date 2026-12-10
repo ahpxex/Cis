@@ -358,6 +358,19 @@ public class GalleryTests
         if (platform.RenderFrames() != 1) throw new InvalidOperationException("The page didn't produce one frame.");
     }
 
+    [Fact]
+    public void It_shows_its_icon_while_it_runs_and_its_icon_files_read_as_macOS_reads_them()
+    {
+        var platform = Platform(checkFrames: false, scale: 1);
+        var app = new GalleryApp(null);
+        platform.Launch(app);
+        var icon = Assert.IsType<Graphics.Bitmap>(platform.ApplicationIcon);
+        var png = Path.Combine(AppContext.BaseDirectory, "AppIcon.png");
+        Assert.Equal(Graphics.PngDecoder.Decode(File.ReadAllBytes(png)).Pixels.ToArray(), icon.Pixels.ToArray());
+        app.Windows[0].Close();
+        AppIconFiles.Check(Path.Combine(AppContext.BaseDirectory, "AppIcon.icns"), png);
+    }
+
     private static HeadlessPlatform Platform(bool checkFrames, float scale) => new(TestSystemFonts.With(new HeadlessOptions
     {
         Scale = scale,

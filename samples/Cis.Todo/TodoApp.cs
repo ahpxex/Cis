@@ -19,6 +19,12 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
 
     public TodoStore Store => store;
 
+    protected override void OnStarted()
+    {
+        Icon = AppIcon.Load();
+        base.OnStarted();
+    }
+
     private static Window CreateWindow(Dispatcher dispatcher, TodoStore store, TodoStorage? storage, bool followClock)
     {
         var view = new ViewState(store);

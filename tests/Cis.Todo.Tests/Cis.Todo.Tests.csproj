@@ -31,4 +31,10 @@
     <None Include="../../samples/Cis.Todo/walk.cis-automate" Link="walk.cis-automate" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The app's icon files, checked as macOS reads them. -->
+    <None Include="../../samples/Cis.Todo/Assets/AppIcon.png" Link="AppIcon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/Cis.Todo/Assets/AppIcon.icns" Link="AppIcon.icns" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

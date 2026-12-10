@@ -38,6 +38,16 @@ public class TodoAppTests
     }
 
     [Fact]
+    public void It_shows_its_icon_while_it_runs_and_its_icon_files_read_as_macOS_reads_them()
+    {
+        using var ui = new TodoHarness();
+        var icon = Assert.IsType<Graphics.Bitmap>(ui.Platform.ApplicationIcon);
+        var png = Path.Combine(AppContext.BaseDirectory, "AppIcon.png");
+        Assert.Equal(Graphics.PngDecoder.Decode(File.ReadAllBytes(png)).Pixels.ToArray(), icon.Pixels.ToArray());
+        AppIconFiles.Check(Path.Combine(AppContext.BaseDirectory, "AppIcon.icns"), png);
+    }
+
+    [Fact]
     public void It_opens_on_Today_and_the_sidebar_shows_the_other_lists()
     {
         using var ui = new TodoHarness();

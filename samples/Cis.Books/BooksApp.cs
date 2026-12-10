@@ -25,4 +25,10 @@ public sealed class BooksApp : Application
 
     /// <summary>The state of the app's window, once it is open.</summary>
     public AppState? State { get; private set; }
+
+    protected override void OnStarted()
+    {
+        Icon = AppIcon.Load();
+        base.OnStarted();
+    }
 }

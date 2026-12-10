@@ -22,6 +22,19 @@ public sealed class BooksAppTests : IDisposable
     }
 
     [Fact]
+    public void It_shows_its_icon_while_it_runs_and_its_icon_files_read_as_macOS_reads_them()
+    {
+        using (var ui = new BooksHarness(Library))
+        {
+            var icon = Assert.IsType<Graphics.Bitmap>(ui.Platform.ApplicationIcon);
+            var png = Path.Combine(AppContext.BaseDirectory, "AppIcon.png");
+            Assert.Equal(Graphics.PngDecoder.Decode(File.ReadAllBytes(png)).Pixels.ToArray(), icon.Pixels.ToArray());
+            ui.WaitFor(ui.State.Opening);
+        }
+        AppIconFiles.Check(Path.Combine(AppContext.BaseDirectory, "AppIcon.icns"), Path.Combine(AppContext.BaseDirectory, "AppIcon.png"));
+    }
+
+    [Fact]
     public void It_opens_the_library_in_the_background_and_shows_the_books_it_was_given()
     {
         using (var ui = new BooksHarness(Library, [MakeBook("Emma", "Jane Austen"), MakeBook("Moby Dick", "Herman Melville")]))

@@ -19,4 +19,9 @@
     <InternalsVisibleTo Include="Cis.Books.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The icon the app shows while it runs (AppIcon.cs); Assets/AppIcon.icns is the bundle's. -->
+    <EmbeddedResource Include="Assets/AppIcon.png" LogicalName="AppIcon.png" />
+  </ItemGroup>
+
 </Project>

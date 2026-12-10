@@ -12,6 +12,7 @@ public sealed class GalleryApp(GalleryRun? run) : Application
 
     protected override void OnStarted()
     {
+        Icon = AppIcon.Load();
         // A scripted run needs its window seen to get frames: above other apps' windows, it keeps going while the
         // machine is in use.
         var window = GalleryWindow.Create(State, topmost: run is not null);
