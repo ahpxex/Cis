@@ -630,7 +630,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 自动化通道推送 `reload` 事件（改了哪些类型、重建了哪些窗口、恢复了什么）。
    - 退出条件：Headless 上测重建（组件外的状态保留、组件里的重置、焦点和滚动恢复、关掉的应用不被留住、不重建别的应用）；三个示例在 `dotnet watch --non-interactive` 下改一处界面代码后，`cis-automate` 等到 `reload`、截图看到改动（Books 停在阅读界面原来那页，用临时书库加 `--offline`），写成 CLAUDE.md 里的命令；不能热应用的改动按设计重启；NativeAOT 发布零警告。
 3. **目标窗口上的调试层**：
-   - 窗口在内容之上画一层调试用的东西：高亮一个元素（内容、内边距、边距分色，像浏览器的 DevTools）、把每帧重绘的 damage 闪一下（paint flashing）、拾取模式（悬停处的元素高亮，点击选中它、作为事件推送，这次点击不交给应用）。
+   - 窗口在内容之上画一层调试用的东西：高亮一个元素（内容、内边距、边距分色，像浏览器的 DevTools）、把每帧重绘的 damage 闪一下（paint flashing）、拾取模式（悬停处的元素高亮，点击选中它、作为 `pick` 命令的回复给出，这次点击不交给应用）。
    - 这一层不属于元素树和无障碍树，不进布局审查、damage 检查，截图默认不含它（要时 `overlay=true`）。它跟着连接走：设置它的连接断开，它就消失，拾取模式随之结束。
    - 退出条件：Headless 上测：画出和清除、damage 检查打开时照常通过、拾取的点击不到应用、断开连接后恢复原状；真实窗口里截图看过。
 4. **DevTools 应用**（`tools/Cis.DevTools`，用 Cis 写）：
@@ -643,6 +643,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 进度：
 - 第 1 项已完成（`reload` 事件随第 2 项加了）。元素 id 在服务端的弱表里，`windows` 也给窗口 id；`elements`、`element` 和各控件报告的详情（`Element.AddDetails`），绑定的名字来自 `Element.Bind`、`Prop.Apply` 的调用表达式，测量和绘制的计算标成 “Measuring”、“Drawing”。事件：`Application.Watcher` 只在有连接订阅时设上，`Window.OnFrame` 只在那时计时；焦点在移动处告知（移动焦点不一定重绘，按帧比较会漏掉）；每个连接一个 256 行的队列，满了丢最旧的、下一行先告诉丢了几个，由各连接自己的后台任务写，与回复不交错。路上修了 `AutomationClient.Dispose` 第二次调用会抛异常。在真实的 Gallery 上用 `cis-automate events` 看到点侧栏时的焦点、树和帧批次。
 - 第 2 项已完成。`Window(...)` 记住内容块（`WindowContentBlock`），`Window.Reload` 先拿掉旧内容、销毁它的 owner（同 `Switch` 换分支，组件的 `OnCleanup` 先于新内容运行，测试里有组件建时占用、清理时归还外部状态的例子），再在新 owner 里建；接着立即排版，从外到内恢复滚动（每恢复一个排一次版，列表的行这时才建出来，行里的元素也找得到），最后恢复焦点，正在输入的文本框光标不动（不因取得焦点而全选）。新代码抛异常（包括排版时列表行的模板）时窗口显示异常，不结束应用；焦点和滚动的位置留给修好后的那次。`HotReloadApps` 弱引用地列出 `MetadataUpdater.IsSupported` 时启动的应用，各自投递到自己的调度器。`cis-automate events until=reload after=N` 等第 N 次之后的热更新，不会因为订阅晚了而错过（`windows` 报告次数）。在 `dotnet watch --non-interactive` 下三个示例都验证过：Gallery 改页面说明和列表行（停在第 101 项）、Todo 改侧栏（`--sample`，搜索词、焦点和结果都在）、Books 改页脚（临时书库加 `--offline`，停在第二章第 2 页），截图看过；改类型的可见性按设计重启，自动操作的 socket 重新接上，Books 回到保存的那页。Gallery 的 NativeAOT 发布零警告，冒烟通过。
+- 第 3 项已完成。`WindowOverlay` 由窗口在内容之后画：高亮元素的外边距、内边距、内容分色并描边；闪烁只记内容自己的 damage（记调试层自己的重绘会闪个不停），400 毫秒淡出后不再请求帧；调试层画过和要画的区域算进 damage，所以 Headless 逐帧的 damage 检查照常通过，取走后像素与没画过时逐字节相同。拾取时指针的移动和点击都不交给应用，Esc 结束。命令 `highlight`、`flash`、`pick`，`screenshot` 默认不含调试层（`overlay=true` 才含）；调试层属于设置它的连接，连接断开就撤掉、拾取随之结束。为此服务端在命令运行时就读下一行：客户端中途断开，正在等的命令（拾取、长等待）立即取消。真实的 Gallery 上截图看过高亮（Metal）。
 
 ## 阶段二：Linux 与 Windows
 
