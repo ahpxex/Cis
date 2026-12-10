@@ -52,6 +52,10 @@ public partial class Window : IViewHandler
     private bool _frameRequested;
     // What Element.BringIntoView last asked to show, in the coming frame.
     private Element? _bringIntoView;
+    // The per-frame events' handlers: controls add and remove theirs as they start and stop animating, which these
+    // arrays take without allocating, as a multicast delegate wouldn't.
+    private readonly FrameHandlers<Action<FrameTiming>> _rendering = new();
+    private readonly FrameHandlers<Action> _layoutUpdated = new();
     private bool _nextFrameRequested;
 
     private int _frame = 1;
@@ -273,14 +277,22 @@ public partial class Window : IViewHandler
     /// Raised at the start of every frame, before layout, with the frame's timing: advance animations here, and call
     /// <see cref="RequestFrame"/> to have another frame after this one.
     /// </summary>
-    public event Action<FrameTiming>? Rendering;
+    public event Action<FrameTiming>? Rendering
+    {
+        add => _rendering.Add(value);
+        remove => _rendering.Remove(value);
+    }
 
     /// <summary>
     /// Raised in every frame once layout is done, before drawing: for what needs to know where elements ended up (a
     /// text box scrolling its caret into view). What a handler changes is laid out in the same frame, and the event
     /// is raised again after it, so handlers must leave alone what is already as they want it.
     /// </summary>
-    public event Action? LayoutUpdated;
+    public event Action? LayoutUpdated
+    {
+        add => _layoutUpdated.Add(value);
+        remove => _layoutUpdated.Remove(value);
+    }
 
     /// <summary>Raised when the view is gone: the window closed (its content was disposed).</summary>
     public event Action? Closed;
@@ -460,18 +472,19 @@ public partial class Window : IViewHandler
                 _phase = FramePhase.Rendering;
                 Reactive.Reactive.Batch((this, timing), static state => state.Item1.RunAnimations(state.timing));
             }
-            if (Rendering is not null)
+            if (!_rendering.IsEmpty)
             {
                 _phase = FramePhase.Rendering;
-                Reactive.Reactive.Batch((this, timing), static state => state.Item1.Rendering?.Invoke(state.timing));
+                Reactive.Reactive.Batch((this, timing),
+                    static state => state.Item1._rendering.Raise(state.timing, static (handler, timing) => handler(timing)));
             }
             _phase = FramePhase.Layout;
             UpdateLayout();
             ShowAskedFor();
             // What needs the new layout may scroll (to show a caret), which lays out again; it sees that layout too.
-            for (var pass = 0; LayoutUpdated is not null && pass < MaxLayoutPasses; pass++)
+            for (var pass = 0; !_layoutUpdated.IsEmpty && pass < MaxLayoutPasses; pass++)
             {
-                Reactive.Reactive.Batch(this, static window => window.LayoutUpdated?.Invoke());
+                Reactive.Reactive.Batch(this, static window => window._layoutUpdated.Raise(0, static (handler, _) => handler()));
                 ShowAskedFor();
                 if (_content is not { IsLayoutDirty: true }) break;
                 UpdateLayout();

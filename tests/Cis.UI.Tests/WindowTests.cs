@@ -191,6 +191,75 @@ public class WindowTests
         Assert.Equal(13f, box.DesiredSize.Width);
     }
 
+    /// <summary>
+    /// The per-frame events keep an event's ways: handlers run in the order added, a removal takes the last added equal
+    /// to it, and a change made from a handler counts from the next frame.
+    /// </summary>
+    [Fact]
+    public void Rendering_handlers_run_in_order_and_changes_from_a_handler_count_from_the_next_frame()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        ui.Frames();
+        var log = new List<string>();
+        void A(FrameTiming _) => log.Add("a");
+        void C(FrameTiming _) => log.Add("c");
+        Action<FrameTiming> a = A, c = C;
+        Action<FrameTiming>? b = null;
+        b = _ =>
+        {
+            log.Add("b");
+            // Gone from the next frame on; and one added now runs from then.
+            ui.Window.Rendering -= b;
+            ui.Window.Rendering += c;
+        };
+        ui.Window.Rendering += a;
+        ui.Window.Rendering += b;
+        ui.Window.Rendering += a;
+        ui.Window.RequestFrame();
+        ui.Frames();
+        Assert.Equal(["a", "b", "a"], log);
+
+        log.Clear();
+        // The last "a" added goes: the first stays before "c".
+        ui.Window.Rendering -= a;
+        ui.Window.RequestFrame();
+        ui.Frames();
+        Assert.Equal(["a", "c"], log);
+    }
+
+    /// <summary>
+    /// A control that starts and stops animating each frame, beside another that stays (pages sliding beside a running
+    /// clock), adds and removes its handlers without allocating, as a multicast delegate would for every change.
+    /// </summary>
+    [Fact]
+    public void Adding_and_removing_frame_handlers_beside_others_allocates_nothing()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red), checkFrames: false);
+        ui.Frames();
+        var frames = 0;
+        Action<FrameTiming> stays = _ => frames++;
+        Action<FrameTiming> comes = _ => { };
+        Action after = () => { };
+        ui.Window.Rendering += stays;
+        ui.Window.LayoutUpdated += after;
+        void Churn()
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                ui.Window.Rendering += comes;
+                ui.Window.LayoutUpdated += after;
+                ui.Window.RequestFrame();
+                ui.Platform.AdvanceTime(ui.Platform.Options.RefreshInterval);
+                ui.Platform.RenderFrames();
+                ui.Window.Rendering -= comes;
+                ui.Window.LayoutUpdated -= after;
+            }
+        }
+        Churn();
+        Assert.Equal(50, frames);
+        Assert.Equal(0, Cis.Testing.Allocations.Measure(Churn));
+    }
+
     [Fact]
     public void After_layout_handlers_see_where_elements_ended_up_and_what_they_change_is_laid_out_in_the_same_frame()
     {
