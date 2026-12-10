@@ -124,8 +124,9 @@ public static class DiscoverView
             () => Label(() => Empty(catalog), row: row, wrapping: TextWrapping.Wrap, foreground: Themed(Palette.Secondary),
                 margin: new Thickness(0, 24, 32, 0)),
             // One more cell at the end while more is coming or can be had: shown, it asks for the next page.
+            // Each row as tall as its tiles ask for, which is the same for all (see Tile).
             () => VirtualList(Bind(() => catalog.Books.Value.Length + (catalog.HasMore.Value || catalog.Loading.Value ? 1 : 0)),
-                rowHeight: LibraryView.TileHeight, row: row, itemWidth: LibraryView.CoverWidth, columnSpacing: LibraryView.CoverSpacing,
+                row: row, itemWidth: LibraryView.CoverWidth, columnSpacing: LibraryView.CoverSpacing,
                 padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
                 {
                     var book = Bind(() => index.Value < catalog.Books.Value.Length ? catalog.Books.Value[index.Value] : null);
@@ -159,26 +160,24 @@ public static class DiscoverView
 
     /// <summary>
     /// A book of the catalog: its cover, title and authors (its details with a click), and at the foot of its cell the
-    /// button that gets it, level with the others on its row however long the title. A download that failed says so
-    /// beside the button; its details say why.
+    /// button that gets it, level with the others on its row however long the title (the tile is as tall as the
+    /// shelf's, see <see cref="LibraryView.TileText"/>). A download that failed says so beside the button; its details
+    /// say why.
     /// </summary>
     private static void Tile(AppState state, Computed<CatalogBook?> book)
     {
         var failed = Bind(() => StandingOf(state, book.Value) == Standing.Failed);
-        Grid(rows: [Auto, Fill(), Auto], height: LibraryView.TileHeight - LibraryView.TileGap, verticalAlignment: Alignment.Start, content: () =>
+        StackPanel(verticalAlignment: Alignment.Start, margin: new Thickness(0, 0, 0, LibraryView.TileGap), content: () =>
         {
             Button(style: ButtonStyle.Plain, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"), onClick: () => state.CatalogDetails.Value = book.Peek(),
-                content: () => StackPanel(content: () =>
-                {
-                    BookCover.Create(state, book, LibraryView.CoverWidth, LibraryView.CoverHeight);
-                    Label(() => book.Value?.Title ?? "", fontSize: 13, fontWeight: 600, maxLines: 2, margin: new Thickness(0, 10, 0, 0));
-                    Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
-                }));
-            Grid(row: 2, columns: [Auto, Fill()], columnSpacing: 8, content: () =>
+                content: () => LibraryView.TileText(
+                    () => BookCover.Create(state, book, LibraryView.CoverWidth, LibraryView.CoverHeight),
+                    () => book.Value?.Title ?? "", () => book.Value?.Byline ?? ""));
+            Flex(spacing: 8, alignItems: Alignment.Center, margin: new Thickness(0, LibraryView.TileFootGap, 0, 0), content: () =>
             {
                 GetButton(state, book);
                 Show(() => failed.Value, () =>
-                    Label("Failed", column: 1, fontSize: 11, maxLines: 1, verticalAlignment: Alignment.Center, foreground: Palette.Problem,
+                    Label("Failed", fontSize: 11, maxLines: 1, foreground: Palette.Problem,
                         accessibilityLabel: Bind(() => $"Failed: {DownloadOf(state, book.Value)?.Problem.Value}")));
             });
         });
@@ -224,7 +223,8 @@ public static class DiscoverView
     {
         var standing = Bind(() => StandingOf(state, book.Value));
         var download = Bind(() => DownloadOf(state, book.Value));
-        Button(row: row, column: column, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center,
+        // As tall whatever it shows (the ring is the tallest), so that a download starting moves nothing.
+        Button(row: row, column: column, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center, minHeight: RingSize + 8,
                 style: Bind(() => standing.Value switch
                 {
                     Standing.Owned => ButtonStyle.Accent,
@@ -265,7 +265,7 @@ public static class DiscoverView
                     {
                         var fraction = Bind(() => download.Value is { } d ? (float)d.Fraction : 0f);
                         Paint? ring = null;
-                        ring = Paint((context, size) => DrawRing(context, size, fraction.Value, ring!.Theme), width: 22, height: 22);
+                        ring = Paint((context, size) => DrawRing(context, size, fraction.Value, ring!.Theme), width: RingSize, height: RingSize);
                         return;
                     }
                     Label(now switch
@@ -282,6 +282,9 @@ public static class DiscoverView
                     });
                 }));
     }
+
+    /// <summary>The size of the ring that shows a download's progress in its button.</summary>
+    private const float RingSize = 22;
 
     private static string Spoken(Download? download) => download?.Status.Value switch
     {

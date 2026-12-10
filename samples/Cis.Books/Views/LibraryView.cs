@@ -21,14 +21,11 @@ public static class LibraryView
     /// <summary>The least space between two covers on a row.</summary>
     public const float CoverSpacing = 28;
 
-    /// <summary>
-    /// A row of the grid: a cover, the title (up to two lines) and authors under it, and at its foot a line of progress
-    /// (on the shelf) or a button (in a catalog), with <see cref="TileGap"/> below it.
-    /// </summary>
-    public const float TileHeight = CoverHeight + 124;
-
     /// <summary>The space between the foot of a tile and the covers of the next row.</summary>
     public const float TileGap = 24;
+
+    /// <summary>The space between a tile's authors and the line at its foot.</summary>
+    public const float TileFootGap = 12;
 
     public static void Create(AppState state)
     {
@@ -264,7 +261,8 @@ public static class LibraryView
     /// <summary>The covers on a grid, as many to a row as fit, made only as they come into view.</summary>
     private static void CoverGrid(AppState state, Computed<ImmutableArray<Book>> books, int row)
     {
-        VirtualList(Bind(() => books.Value.Length), rowHeight: TileHeight, row: row, itemWidth: CoverWidth, columnSpacing: CoverSpacing,
+        // Each row as tall as its tiles ask for, which is the same for all (see Tile).
+        VirtualList(Bind(() => books.Value.Length), row: row, itemWidth: CoverWidth, columnSpacing: CoverSpacing,
             padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
             {
                 var book = Bind(() => index.Value < books.Value.Length ? books.Value[index.Value] : null);
@@ -276,34 +274,60 @@ public static class LibraryView
     /// A book on the grid: its cover, title and authors (opening it with a click), and under them how far it is read
     /// and a button for its details. The grid makes it an item of its list, read as the book's title.
     /// </summary>
+    /// <remarks>
+    /// The title keeps two lines' room and the authors one however long they are, so every tile is as tall as the
+    /// others and the line at their feet is level along the row.
+    /// </remarks>
     private static void Tile(AppState state, Computed<Book?> book)
     {
-        // The line of progress at the foot of the cell, level with the others on the row however long the title.
-        Grid(rows: [Auto, Fill(), Auto], width: CoverWidth, height: TileHeight - TileGap, horizontalAlignment: Alignment.Center,
-            verticalAlignment: Alignment.Start, accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
+        StackPanel(width: CoverWidth, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Start,
+            margin: new Thickness(0, 0, 0, TileGap), accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
         {
             // Read as what it shows: the title and authors.
-            Button(style: ButtonStyle.Plain, onClick: () => Open(state, book),
-                content: () => StackPanel(content: () =>
-                {
-                    BookCover.Create(state, book, CoverWidth, CoverHeight);
-                    Label(() => book.Value?.Title ?? "", fontSize: 13, fontWeight: 600, maxLines: 2, margin: new Thickness(0, 10, 0, 0));
-                    Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
-                }));
-            Grid(row: 2, columns: [Fill(), Auto], content: () =>
+            Button(style: ButtonStyle.Plain, onClick: () => Open(state, book), content: () => TileText(
+                () => BookCover.Create(state, book, CoverWidth, CoverHeight), () => book.Value?.Title ?? "", () => book.Value?.Byline ?? ""));
+            Flex(alignItems: Alignment.Center, margin: new Thickness(0, TileFootGap, 0, 0), content: () =>
             {
-                Label(() => Status(book.Value), fontSize: 11, fontWeight: 600, verticalAlignment: Alignment.Center,
+                Label(() => Status(book.Value), fontSize: 11, fontWeight: 600, maxLines: 1,
                     accessibilityLabel: Bind(() => Spoken(Status(book.Value))),
                     foreground: Themed(t => book.Value is { } b && b.Position.Value is null ? Palette.Accent : Palette.Secondary(t)));
-                MoreButton(state, book, column: 1);
+                Spacer();
+                MoreButton(state, book);
             });
         });
     }
 
+    /// <summary>
+    /// A tile's cover (made by <paramref name="cover"/>), title (up to two lines) and authors (one), for a book on the
+    /// shelf or in a catalog: as tall whatever the book.
+    /// </summary>
+    public static void TileText(Action cover, Func<string> title, Func<string> byline) =>
+        StackPanel(content: () =>
+        {
+            cover();
+            // The room of two lines of title and one of authors, kept whatever the book has, so that tiles are as tall
+            // as each other and their feet level; the title and authors stand together at its top. The empty labels
+            // keep the room and draw nothing (nor are they read).
+            Box(margin: new Thickness(0, 10, 0, 0), content: () =>
+            {
+                StackPanel(content: () =>
+                {
+                    Label("", fontSize: 13, fontWeight: 600, minLines: 2);
+                    Label("", fontSize: 12, minLines: 1, margin: new Thickness(0, 2, 0, 0));
+                });
+                StackPanel(verticalAlignment: Alignment.Start, content: () =>
+                {
+                    Label(title, fontSize: 13, fontWeight: 600, maxLines: 2);
+                    Label(byline, fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
+                });
+            });
+        });
+
     /// <summary>The button that shows a book's details.</summary>
-    private static void MoreButton(AppState state, Computed<Book?> book, int column, int? row = null, Thickness? margin = null) =>
-        Button(style: ButtonStyle.Borderless, column: column, row: row, margin: margin, padding: new Thickness(6, 4),
-            verticalAlignment: Alignment.Center, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"),
+    private static void MoreButton(AppState state, Computed<Book?> book, Thickness? margin = null,
+        Alignment horizontalAlignment = Alignment.Stretch, Alignment verticalAlignment = Alignment.Center) =>
+        Button(style: ButtonStyle.Borderless, margin: margin, padding: new Thickness(6, 4),
+            horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"),
             onClick: () => state.Details.Value = book.Peek(), content: () => Icons.Draw(Icon.More, 14, color: Themed(Palette.Secondary)));
 
     private static void Open(AppState state, Computed<Book?> book)
@@ -314,7 +338,7 @@ public static class LibraryView
     /// <summary>The books being read, each on a card with a larger cover, its progress as a bar, and where to go on.</summary>
     private static void Cards(AppState state, Computed<ImmutableArray<Book>> books, int row)
     {
-        VirtualList(Bind(() => books.Value.Length), rowHeight: CardHeight + CardSpacing, row: row, itemWidth: CardWidth, columnSpacing: CardSpacing,
+        VirtualList(Bind(() => books.Value.Length), row: row, itemWidth: CardWidth, columnSpacing: CardSpacing,
             padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
             {
                 var book = Bind(() => index.Value < books.Value.Length ? books.Value[index.Value] : null);
@@ -322,33 +346,38 @@ public static class LibraryView
             });
     }
 
-    private const float CardWidth = 340, CardHeight = 178, CardSpacing = 20;
+    private const float CardWidth = 340, CardSpacing = 20;
 
+    /// <summary>
+    /// A book being read, on a card as tall as its cover: the title and author at the top, how far it is read at the
+    /// bottom, and the button for its details in the corner.
+    /// </summary>
     private static void Card(AppState state, Computed<Book?> book)
     {
-        Grid(columns: [Fill(), Auto], rows: [Fill(), Auto], height: CardHeight, verticalAlignment: Alignment.Start, cornerRadius: 12,
+        Box(verticalAlignment: Alignment.Start, margin: new Thickness(0, 0, 0, CardSpacing), cornerRadius: 12,
             background: Themed(Palette.Card), accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
             {
-                Button(style: ButtonStyle.Plain, rowSpan: 2, columnSpan: 2, cornerRadius: 12,
+                Button(style: ButtonStyle.Plain, cornerRadius: 12,
                     // Read as the book, its author and how far it is read; what is in it says no more.
                     accessibilityLabel: Bind(() => book.Value is { } shown ? $"{shown.Title}, {shown.Byline}, {Spoken(Status(shown))}" : ""),
                     onClick: () => Open(state, book), content: () =>
-                        Grid(columns: [100, Fill()], columnSpacing: 16, padding: 14, content: () =>
+                        Flex(spacing: 16, padding: 14, content: () =>
                         {
                             BookCover.Create(state, book, 100, 150, verticalAlignment: Alignment.Center);
-                            // The title and author at the top; how far it is read at the bottom, clear of the button for its details.
-                            Grid(column: 1, rows: [Auto, Auto, Fill(), Auto, Auto], margin: new Thickness(0, 0, 24, 0), content: () =>
+                            // Takes the rest of the card's width, the cover's height; clear of the button for its details.
+                            Flex(orientation: Orientation.Vertical, grow: 1, margin: new Thickness(0, 0, 24, 0), content: () =>
                             {
                                 Label(() => book.Value?.Title ?? "", fontSize: 15, fontWeight: 650, maxLines: 2);
-                                Label(() => book.Value?.Byline ?? "", row: 1, fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary),
+                                Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary),
                                     margin: new Thickness(0, 3, 0, 0));
+                                Spacer();
                                 // The card's button reads how far the book is read, so the bar adds nothing to hear.
-                                ProgressBar(Bind(() => book.Value?.Progress.Value ?? 0), row: 3, accessibilityHidden: true);
-                                Label(() => $"{Status(book.Value)} · Continue", row: 4, fontSize: 11, fontWeight: 600,
+                                ProgressBar(Bind(() => book.Value?.Progress.Value ?? 0), accessibilityHidden: true);
+                                Label(() => $"{Status(book.Value)} · Continue", fontSize: 11, fontWeight: 600,
                                     foreground: Themed(Palette.Secondary), margin: new Thickness(0, 6, 0, 0));
                             });
                         }));
-                MoreButton(state, book, column: 1, row: 1, margin: new Thickness(0, 0, 8, 8));
+                MoreButton(state, book, margin: new Thickness(0, 0, 8, 8), horizontalAlignment: Alignment.End, verticalAlignment: Alignment.End);
             });
     }
 
