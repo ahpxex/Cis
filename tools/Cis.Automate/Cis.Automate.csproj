@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A client of the automation server of Cis apps (Cis.UI.Automation.AutomationServer): sends commands from the command
+       line or a script and prints the replies (how to run it: Program.cs). A development tool, not shipped; it is in the
+       solution so that it builds under the same rules as the rest. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>cis-automate</AssemblyName>
+  </PropertyGroup>
+
+</Project>
