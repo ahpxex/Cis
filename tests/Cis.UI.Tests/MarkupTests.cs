@@ -450,7 +450,7 @@ public class MarkupTests
         var open = new Signal<bool>(true);
         using var ui = Open(() => StackPanel(content: () =>
         {
-            Show(() => open.Value, () => Button("Close", onClick: () => open.Value = false, height: 30));
+            Show(() => open.Value, () => Button("Close", onClick: () => open.Value = false));
             Label("rest");
         }));
         ui.Frames();
@@ -565,7 +565,7 @@ public class MarkupTests
                     editing.Value = true;
                     e.Handled = true;
                 }));
-            Button("Elsewhere", height: 30);
+            Button("Elsewhere");
         }));
         ui.Frames();
 
@@ -703,7 +703,7 @@ public class MarkupTests
             },
             content: () =>
             {
-                Button("Go", height: 30);
+                Button("Go");
                 TextBox(typed, height: 30);
             })), new Platform.Headless.HeadlessOptions { KeyBindings = keyBindings });
         ui.Frames();

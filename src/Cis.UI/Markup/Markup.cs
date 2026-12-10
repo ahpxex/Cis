@@ -54,6 +54,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow,
         Prop<float>? opacity,
         Prop<bool>? clipToBounds,
+        bool mayOverflow,
         Prop<Theme>? theme,
         Prop<bool>? visible,
         Prop<bool>? enabled,
@@ -97,6 +98,7 @@ public static partial class Markup
         shadow?.Apply(element, static (e, v) => e.Shadow = v.IsVisible ? v : null);
         opacity?.Apply(element, static (e, v) => e.Opacity = v);
         clipToBounds?.Apply(element, static (e, v) => e.ClipToBounds = v);
+        if (mayOverflow) element.MayOverflow = true;
         theme?.Apply(element, static (e, v) => e.Theme = v);
         visible?.Apply(element, static (e, v) => e.IsVisible = v);
         enabled?.Apply(element, static (e, v) => e.IsEnabled = v);

@@ -51,6 +51,7 @@ internal static class MarkupFunctions
         new("Prop<BoxShadow>? shadow = null", "The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none."),
         new("Prop<float>? opacity = null", "How opaque the element and its subtree are, as one group: 0 to 1."),
         new("Prop<bool>? clipToBounds = null", "Whether what runs past the element's bounds is cut there."),
+        new("bool mayOverflow = false", "Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it."),
         new("Prop<Theme>? theme = null", "The theme of the element and its subtree."),
         new("Prop<bool>? visible = null", "Whether the element is shown: hidden, it takes no space, draws nothing and gets no input."),
         new("Prop<bool>? enabled = null", "Whether the element and its subtree take input; controls draw themselves dimmed when not."),

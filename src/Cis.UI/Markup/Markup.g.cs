@@ -33,6 +33,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -77,6 +78,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -123,6 +125,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -173,6 +176,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -219,6 +223,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -265,6 +270,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -317,6 +323,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -365,6 +372,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -411,6 +419,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -461,6 +470,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -507,6 +517,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -553,6 +564,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -605,6 +617,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -653,6 +666,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -699,6 +713,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -746,6 +761,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -790,6 +806,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -836,6 +853,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -885,6 +903,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -931,6 +950,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -977,6 +997,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -1025,6 +1046,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -1070,6 +1092,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -1116,6 +1139,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -1170,6 +1194,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -1220,6 +1245,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -1266,6 +1292,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -1319,6 +1346,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -1369,6 +1397,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -1415,6 +1444,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -1468,6 +1498,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -1518,6 +1549,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -1564,6 +1596,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -1613,6 +1646,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -1659,6 +1693,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -1705,6 +1740,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -1754,6 +1790,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -1800,6 +1837,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -1846,6 +1884,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -1895,6 +1934,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -1941,6 +1981,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -1987,6 +2028,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -2038,6 +2080,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -2085,6 +2128,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -2131,6 +2175,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -2180,6 +2225,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -2226,6 +2272,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -2272,6 +2319,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -2324,6 +2372,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -2373,6 +2422,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -2419,6 +2469,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -2478,6 +2529,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -2534,6 +2586,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -2580,6 +2633,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,
@@ -2639,6 +2693,7 @@ public static partial class Markup
     /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
     /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
     /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
     /// <param name="theme">The theme of the element and its subtree.</param>
     /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
@@ -2695,6 +2750,7 @@ public static partial class Markup
         Prop<BoxShadow>? shadow = null,
         Prop<float>? opacity = null,
         Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
         Prop<Theme>? theme = null,
         Prop<bool>? visible = null,
         Prop<bool>? enabled = null,
@@ -2741,6 +2797,7 @@ public static partial class Markup
             shadow,
             opacity,
             clipToBounds,
+            mayOverflow,
             theme,
             visible,
             enabled,

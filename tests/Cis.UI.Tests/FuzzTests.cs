@@ -113,7 +113,9 @@ internal sealed class UIFuzzer : IDisposable
         Seed = seed;
         _random = new Random(seed);
         // Half the seeds follow the Mac's key conventions (Command shortcuts, Option by word, the Emacs bindings).
-        _ui = new UIHarness(null, new Size(320, 240), new HeadlessOptions { KeyBindings = seed % 2 == 0 ? KeyBindingStyle.Pc : KeyBindingStyle.Apple });
+        // The random tree is given random sizes in a small window, so it overflows as it likes: its layout isn't audited.
+        _ui = new UIHarness(null, new Size(320, 240), new HeadlessOptions { KeyBindings = seed % 2 == 0 ? KeyBindingStyle.Pc : KeyBindingStyle.Apple },
+            auditLayout: false);
         _ui.Window.Closing += request => request.Cancel = _cancelClose;
         // A bound label beside the random tree, so that every run binds the signals and the check that none are
         // observed at the end checks something.

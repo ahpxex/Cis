@@ -1,0 +1,32 @@
+namespace Cis.UI;
+
+public abstract partial class Element
+{
+    private bool _mayOverflow;
+
+    /// <summary>
+    /// Says the element is meant to reach outside the room its parent gives it, or to put its children outside
+    /// itself (a badge over a corner, a popup hanging below its button): <see cref="Window.AuditLayout"/> doesn't
+    /// report it for that. Say why where it is set; anything else that spills is a fault.
+    /// </summary>
+    public bool MayOverflow
+    {
+        get => _mayOverflow;
+        set => _mayOverflow = value;
+    }
+
+    /// <summary>The room the last arrange gave the element, in its parent's coordinates, without its margin.</summary>
+    internal Rect ArrangedSlot => Deflate(_lastSlot, _margin);
+
+    /// <summary>
+    /// The size of what the element draws inside its <see cref="ContentBounds"/>, laid out as it is drawn, for the
+    /// layout audit to compare with them; null (the default) for content that is made to fit by construction.
+    /// </summary>
+    internal virtual Size? AuditedContentSize() => null;
+
+    /// <summary>What the audit calls the content <see cref="AuditedContentSize"/> measures (its text, say).</summary>
+    internal virtual string AuditedContentName => "its content";
+
+    /// <summary>What to do about content that doesn't fit, after a semicolon, or nothing.</summary>
+    internal virtual string AuditedContentAdvice => "";
+}

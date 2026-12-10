@@ -21,14 +21,20 @@ internal sealed class UIHarness : IDisposable
     /// Whether to check every frame's damage, the previous scene's lifetime, and that every change to the accessibility
     /// tree was told (which reads the tree, so the window builds it); turn it off only to measure the window's own cost.
     /// </param>
-    public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkFrames = true)
-        : this(new Window { InitialSize = size ?? new Size(200, 150), Content = content }, options, checkFrames)
+    /// <param name="auditLayout">
+    /// Whether the idle window's layout is audited (<see cref="Window.AuditLayout"/>) after <see cref="Frames"/>, as it
+    /// is by default when frames are checked; turn it off only for a test that means its elements to overflow, and say
+    /// why there.
+    /// </param>
+    public UIHarness(Element? content = null, Size? size = null, HeadlessOptions? options = null, bool checkFrames = true, bool? auditLayout = null)
+        : this(new Window { InitialSize = size ?? new Size(200, 150), Content = content }, options, checkFrames, auditLayout)
     {
     }
 
     /// <summary>Opens <paramref name="window"/> (one the <c>Window</c> function made, say).</summary>
-    public UIHarness(Window window, HeadlessOptions? options = null, bool checkFrames = true)
+    public UIHarness(Window window, HeadlessOptions? options = null, bool checkFrames = true, bool? auditLayout = null)
     {
+        _auditLayout = auditLayout ?? checkFrames;
         options ??= new HeadlessOptions();
         if (options.Fonts.Count == 0) options = options with { Fonts = [s_sans, s_arabic, s_cjk], InterfaceFont = s_sans, FallbackFonts = [s_arabic, s_cjk] };
         Platform = new HeadlessPlatform(options with { CheckDamage = checkFrames, CheckSceneLifetime = checkFrames, CheckAccessibility = checkFrames });
@@ -38,6 +44,8 @@ internal sealed class UIHarness : IDisposable
         View = Platform.Views[^1];
         View.SetFocus(true);
     }
+
+    private readonly bool _auditLayout;
 
     private static SystemFont Font(string file, string family) =>
         new(TestFonts.Font(file), FontFile.Load(TestFonts.Font(file)).Faces[0].PostScriptName, family);
@@ -62,7 +70,14 @@ internal sealed class UIHarness : IDisposable
             if (++count > 20) throw new InvalidOperationException("The window kept asking for frames.");
         }
         if (Platform.Options.CheckAccessibility && !View.IsClosed) View.CheckAccessibility();
+        if (_auditLayout && !View.IsClosed) CheckLayout();
         return count;
+    }
+
+    /// <summary>Fails if the window, as last laid out, has layout problems (see <see cref="Window.AuditLayout"/>), describing it.</summary>
+    public void CheckLayout()
+    {
+        if (Window.AuditLayout().Count > 0) Assert.Fail($"The window's layout has problems:\n{Window.DescribeLayout()}");
     }
 
     /// <param name="clicks">For a press or release, which press in a row it is (see <see cref="PointerEvent.ClickCount"/>).</param>

@@ -260,6 +260,22 @@ public class Label : Element
         layout.Draw(context, content.Position, brush);
     }
 
+    /// <summary>The text's size, fitted to the width it is drawn at, as <see cref="OnRender"/> fits it.</summary>
+    internal override Size? AuditedContentSize()
+    {
+        if (Prepare() is not { } layout || _content.Length == 0) return null;
+        var content = ContentBounds;
+        var fits = _wrapping == TextWrapping.Wrap || content.Width >= _naturalWidth;
+        Fit(layout, fits ? content.Width : float.PositiveInfinity);
+        return new Size(layout.Width, layout.Height);
+    }
+
+    internal override string AuditedContentName => "its text";
+
+    internal override string AuditedContentAdvice => _wrapping == TextWrapping.NoWrap
+        ? "; it doesn't wrap: give it room, let it wrap, or end it in an ellipsis (MaxLines)"
+        : "; give it room, or keep it to fewer lines with an ellipsis (MaxLines)";
+
     private void InvalidateText()
     {
         InvalidateMeasure();

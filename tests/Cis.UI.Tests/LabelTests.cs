@@ -11,7 +11,7 @@ public class LabelTests
     public void A_label_measures_its_text_in_the_themes_font_and_wraps_to_the_width_it_is_given()
     {
         var label = new Label("The quick brown fox jumps over the lazy dog") { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
-        using var ui = new UIHarness(label, new Size(1000, 200));
+        using var ui = new UIHarness(label, new Size(1000, 200), auditLayout: false);
         ui.Frames();
         var line = label.DesiredSize;
         Assert.InRange(line.Width, 200, 400);
@@ -25,10 +25,11 @@ public class LabelTests
         Assert.True(label.Layout!.Lines.Length >= 3);
         Assert.Equal(MathF.Ceiling(label.Layout.Height), label.DesiredSize.Height);
 
-        // Unwrapped, it keeps one line and runs past.
+        // Unwrapped, it keeps one line and runs past, as the layout audit says.
         label.Wrapping = TextWrapping.NoWrap;
         ui.Frames();
         Assert.Single(label.Layout!.Lines.ToArray());
+        Assert.Equal(LayoutProblemKind.ContentOverflow, Assert.Single(ui.Window.AuditLayout()).Kind);
 
         // The theme's size, and its own.
         label.Wrapping = TextWrapping.Wrap;

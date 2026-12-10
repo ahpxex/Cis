@@ -114,7 +114,8 @@ public class RenderingTests
         // the first fuzz run that found it had " 274" at 14 points, 73.33 down a view 77.75 high at scale 1.5.
         var spacer = new TestBox(10, 0);
         var label = new Label(" 274");
-        using var ui = new UIHarness(new StackPanel { spacer, label }, new Size(155.79291f, 77.7497f));
+        // The label is pushed past the view's bottom on purpose: the layout audit would report that.
+        using var ui = new UIHarness(new StackPanel { spacer, label }, new Size(155.79291f, 77.7497f), auditLayout: false);
         ui.View.SetMetrics(ui.Window.Metrics with { Scale = 1.5f });
         foreach (var size in s_snappingFontSizes)
         {
@@ -132,7 +133,8 @@ public class RenderingTests
     [Fact]
     public void Opacity_clipping_and_rounded_clips_damage_the_subtree_they_change()
     {
-        var child = new TestBox(40, 40, Colors.Blue) { Margin = new Thickness(-10, -10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        // The child hangs past its parent's corner on purpose, for the parent's clip to cut.
+        var child = new TestBox(40, 40, Colors.Blue) { Margin = new Thickness(-10, -10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start, MayOverflow = true };
         var parent = new TestBox(30, 30, Colors.Red) { Margin = new Thickness(50, 50, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
         parent.AddChild(child);
         var root = new TestBox();
@@ -357,7 +359,9 @@ public class RenderingTests
         var all = new List<TestBox> { root };
         var ids = new Dictionary<TestBox, int> { [root] = 0 };
         var log = new List<string>();
-        using var ui = new UIHarness(root, new Size(160, 120), new HeadlessOptions { Scale = (seed % 4) switch { 0 => 2, 1 => 1.5f, 2 => 1, _ => 1.25f } });
+        // Random sizes and margins put boxes outside their parents, which damage has to follow: not a layout to audit.
+        using var ui = new UIHarness(root, new Size(160, 120), new HeadlessOptions { Scale = (seed % 4) switch { 0 => 2, 1 => 1.5f, 2 => 1, _ => 1.25f } },
+            auditLayout: false);
         attach?.Invoke(ui);
         var colors = new[] { Colors.Red, Colors.Green, Colors.Blue, Colors.Black, Color.FromRgba(255, 128, 0, 128) };
 

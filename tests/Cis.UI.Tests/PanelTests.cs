@@ -41,11 +41,13 @@ public class PanelTests
     {
         var tall = Box(10, 500);
         var stack = new StackPanel { tall };
-        using var ui = new UIHarness(stack, new Size(100, 100));
+        using var ui = new UIHarness(stack, new Size(100, 100), auditLayout: false);
         ui.Frames();
         Assert.Equal(500, tall.Bounds.Height);
-        // The stack itself is limited by its slot.
+        // The stack itself is limited by its slot, so the child runs past it, as the layout audit says.
         Assert.Equal(100, stack.Bounds.Height);
+        var problem = Assert.Single(ui.Window.AuditLayout());
+        Assert.Equal((LayoutProblemKind.ChildrenOutside, stack), (problem.Kind, problem.Element));
     }
 
     [Fact]
