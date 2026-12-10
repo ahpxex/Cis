@@ -28,10 +28,11 @@ internal static class MarkupFunctions
     }
 
     /// <summary>
-    /// An element function: what it returns, its own parameters, and the expression that makes the element (from the
-    /// own parameters but <c>content</c>, which <c>BuildContent</c> builds once the element is in place).
+    /// An element function: what it returns, its own parameters, the expression that makes the element (from the own
+    /// parameters but the blocks that build its children), and the statement that builds those once the element is in
+    /// place: <c>BuildContent</c> of <c>content</c> without one.
     /// </summary>
-    private sealed record Function(string Name, string Returns, string Summary, string Factory, Param[] Own);
+    private sealed record Function(string Name, string Returns, string Summary, string Factory, Param[] Own, string? Build = null);
 
     private static readonly Param[] s_common =
     [
@@ -142,6 +143,19 @@ internal static class MarkupFunctions
                 new("float? minContentWidth = null", "Scrolling across, the least width the content is laid out at: as wide as the view until the view is narrower, then this wide and scrolled, as a web page with a least width; without one, as wide as the content asks for."),
                 new("Content? content = null", "The block that builds the one element it shows."),
             ]),
+        new("SplitView", "SplitView",
+            "Two panes side by side (or one above the other) and a divider between them that the user drags, or moves with the arrow keys, to share the room. Give it an accessibilityLabel: its divider reads it out.",
+            "NewSplitView(orientation, position, minFirst, minSecond, onPositionChanged)",
+            [
+                new("Orientation orientation = Orientation.Horizontal", "<c>Horizontal</c> for the panes side by side, <c>Vertical</c> for one above the other."),
+                new("Binding<float>? position = null", "The first pane's length along the split: a signal binds both ways (it follows the user's drags, and setting it moves the divider); a plain value is where it starts. Half the room without one. Laid out, it is kept within the least lengths, without changing."),
+                new("Prop<float>? minFirst = null", "The least length of the first pane."),
+                new("Prop<float>? minSecond = null", "The least length of the second pane."),
+                new("Action<float>? onPositionChanged = null", "Called with the position whenever it changes."),
+                new("Content? first = null", "The block that builds the first pane: left, or top."),
+                new("Content? second = null", "The block that builds the second pane: right, or bottom."),
+            ],
+            "BuildPanes(element, first, second, theme);"),
         new("VirtualList", "VirtualList",
             "A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes. With an item width, a grid of tiles, as many to a row as fit.",
             "NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, theme)",
@@ -318,7 +332,8 @@ internal static class MarkupFunctions
         output.Append("        ApplyCommon(\n            element,\n");
         output.Append(string.Join(",\n", s_common.Select(p => $"            {p.Name}")));
         output.Append(");\n");
-        if (function.Own.Any(p => p.Name == "content")) output.Append("        BuildContent(element, content, theme);\n");
+        var build = function.Build ?? (function.Own.Any(p => p.Name == "content") ? "BuildContent(element, content, theme);" : null);
+        if (build is not null) output.Append(CultureInfo.InvariantCulture, $"        {build}\n");
         output.Append("        return element;\n    }\n");
     }
 }

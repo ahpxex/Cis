@@ -343,7 +343,7 @@ internal sealed class UIFuzzer : IDisposable
 
     private Element NewElement(int depth)
     {
-        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(11)) switch
+        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(12)) switch
         {
             0 => NewLabel(),
             1 => _random.Next(6) switch
@@ -362,6 +362,7 @@ internal sealed class UIFuzzer : IDisposable
             7 => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
             9 => NewReader(),
+            10 => NewSplitView(depth),
             _ => NewList(),
         };
         if (_random.Next(8) == 0) element.With(() => !_flag.Value, static (e, v) => e.IsVisible = v);
@@ -464,6 +465,33 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(4) == 0) slider.ValueChanged += _ => React(slider, "value changed");
         if (_random.Next(3) == 0) slider.ValueText = v => $"{v} pt";
         return slider;
+    }
+
+    private SplitView NewSplitView(int depth)
+    {
+        var view = new SplitView
+        {
+            Orientation = _random.Next(2) == 0 ? Orientation.Horizontal : Orientation.Vertical,
+            MinFirst = Next(0, 80),
+            MinSecond = Next(0, 80),
+            Height = Next(40, 200),
+            AccessibilityLabel = "Split",
+        };
+        if (_random.Next(3) != 0) view.Position = Next(0, 300);
+        if (_random.Next(4) != 0) view.First = NewElement(depth + 1);
+        if (_random.Next(4) != 0) view.Second = NewElement(depth + 1);
+        // Bound both ways to the signal the sliders bind, as the SplitView function binds one: a drag moves the sliders.
+        if (_random.Next(2) == 0)
+        {
+            view.With(() => (float)Math.Max(0, _level.Value + 100), static (v, p) => v.Position = p);
+            // Half (NaN) isn't a level.
+            view.PositionChanged += position =>
+            {
+                if (!float.IsNaN(position)) _level.Value = position - 100;
+            };
+        }
+        if (_random.Next(4) == 0) view.PositionChanged += _ => React(view, "position changed");
+        return view;
     }
 
     private ProgressBar NewProgressBar()
@@ -881,6 +909,22 @@ internal sealed class UIFuzzer : IDisposable
                     case 1: slider.Minimum = Next(-20, 50); Note($"minimum {slider.Minimum}"); break;
                     case 2: slider.Step = s_steps[_random.Next(s_steps.Length)]; Note($"step {slider.Step}"); break;
                     default: slider.Maximum = Next(-20, 120); Note($"maximum {slider.Maximum}"); break;
+                }
+                break;
+            case SplitView split:
+                switch (_random.Next(5))
+                {
+                    case 0: split.Position = _random.Next(4) == 0 ? float.NaN : Next(0, 400); Note($"position {split.Position}"); break;
+                    case 1: split.Orientation = split.Orientation == Orientation.Horizontal ? Orientation.Vertical : Orientation.Horizontal; Note($"{split.Orientation}"); break;
+                    case 2: split.MinFirst = Next(0, 200); Note($"least first {split.MinFirst}"); break;
+                    case 3: split.MinSecond = Next(0, 200); Note($"least second {split.MinSecond}"); break;
+                    default:
+                        // Another pane, or none: the one before is out of the tree, to be put back somewhere else.
+                        var pane = _random.Next(3) == 0 ? null : NewElement(2);
+                        if (_random.Next(2) == 0) split.First = pane;
+                        else split.Second = pane;
+                        Note(pane is null ? "pane removed" : $"pane {Name(pane)}");
+                        break;
                 }
                 break;
             case ProgressBar bar:

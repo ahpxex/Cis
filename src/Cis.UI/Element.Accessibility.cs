@@ -45,7 +45,13 @@ public abstract partial class Element
             _accessibilityLabel = value;
             if (Window is { } window) window.ListingVersion++;
             NotifyAccessibilityChanged(AccessibilityChanges.Label);
+            OnAccessibilityLabelChanged();
         }
+    }
+
+    /// <summary><see cref="AccessibilityLabel"/> changed: for an element whose label another node reads out.</summary>
+    private protected virtual void OnAccessibilityLabelChanged()
+    {
     }
 
     /// <summary>

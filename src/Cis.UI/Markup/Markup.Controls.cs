@@ -78,6 +78,13 @@ public static partial class Markup
         Builder.FillSlot("A scroll view's content", () => view.Content, element => view.Content = element, content, Builder.ThemeFor(theme));
     }
 
+    private static void BuildPanes(SplitView view, Content? first, Content? second, Prop<Theme>? theme)
+    {
+        var inTheme = Builder.ThemeFor(theme);
+        if (first is not null) Builder.FillSlot("A split view's first pane", () => view.First, element => view.First = element, first, inTheme);
+        if (second is not null) Builder.FillSlot("A split view's second pane", () => view.Second, element => view.Second = element, second, inTheme);
+    }
+
     private static void BuildContent(Clock clock, Action<IReadOnlySignal<float>>? content, Prop<Theme>? theme)
     {
         if (content is not null) Builder.FillPanel(clock, () => content(clock.Time), Builder.ThemeFor(theme));
@@ -127,6 +134,17 @@ public static partial class Markup
 
     private static ScrollView NewScrollView(bool horizontal, bool vertical, float? minContentWidth) =>
         new() { HorizontalScroll = horizontal, VerticalScroll = vertical, MinContentWidth = minContentWidth ?? float.NaN };
+
+    private static SplitView NewSplitView(
+        Orientation orientation, Binding<float>? position, Prop<float>? minFirst, Prop<float>? minSecond, Action<float>? onPositionChanged)
+    {
+        var view = new SplitView { Orientation = orientation };
+        minFirst?.Apply(view, static (v, m) => v.MinFirst = m);
+        minSecond?.Apply(view, static (v, m) => v.MinSecond = m);
+        if (position is { } where && where.Apply(view, static (v, p) => v.Position = p) is { } write) view.PositionChanged += write;
+        if (onPositionChanged is not null) view.PositionChanged += onPositionChanged;
+        return view;
+    }
 
     private static VirtualList NewVirtualList(
         Prop<int> count, Action<IReadOnlySignal<int>> template, float? rowHeight, float? itemWidth, float columnSpacing, Prop<Theme>? theme)
