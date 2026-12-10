@@ -18,7 +18,8 @@ namespace Cis.UI.Automation;
 /// else the window of the element <c>"element"</c> names, else the window with the keyboard, else the first.
 /// Things in a window are found by what assistive technology reads them as: <c>"label"</c> (exactly, or with
 /// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous <c>"role"</c>
-/// (<see cref="AccessibilityRole"/>), <c>"value"</c>, <c>"checked"</c> and <c>"selected"</c>; or a point, <c>"x"</c> and <c>"y"</c> in
+/// (<see cref="AccessibilityRole"/>), <c>"value"</c>, <c>"checked"</c>, <c>"selected"</c>, <c>"expanded"</c> (an item of a tree
+/// with items under it, showing them or not) and <c>"level"</c> (how deep an item of a tree lies, 0 at the top); or a point, <c>"x"</c> and <c>"y"</c> in
 /// logical units from the window's top left; or an element, <c>"element"</c>, by the id <c>elements</c> and <c>element</c>
 /// gave it (ids are the channel's own: an element gets one when first reported and keeps it while it lives, and ids are
 /// never used again).
@@ -542,10 +543,14 @@ internal sealed class AutomationCommands : IDisposable
         private readonly string? _value;
         private readonly bool? _checked;
         private readonly bool? _selected;
+        private readonly bool? _expanded;
+        private readonly int? _level;
 
-        private NodeQuery(string label, string match, AccessibilityRole? role, string? value, bool? isChecked, bool? selected)
+        private NodeQuery(string label, string match, AccessibilityRole? role, string? value, bool? isChecked, bool? selected, bool? expanded, int? level)
         {
             _selected = selected;
+            _expanded = expanded;
+            _level = level;
             _label = label;
             _match = match;
             _role = role;
@@ -559,7 +564,8 @@ internal sealed class AutomationCommands : IDisposable
             var match = String(request, "match") ?? "exact";
             if (match is not ("exact" or "prefix" or "contains"))
                 throw new AutomationException($"A label matches \"exact\", \"prefix\" or \"contains\", not \"{match}\".");
-            return new NodeQuery(label, match, Role(request), String(request, "value"), Bool(request, "checked"), Bool(request, "selected"));
+            return new NodeQuery(label, match, Role(request), String(request, "value"), Bool(request, "checked"), Bool(request, "selected"),
+                Bool(request, "expanded"), Int(request, "level"));
         }
 
         public bool Accepts(IAccessibilityNode node)
@@ -575,6 +581,9 @@ internal sealed class AutomationCommands : IDisposable
             if (!matches) return false;
             if (_checked is { } c && ((node.States & AccessibilityStates.Checked) != 0) != c) return false;
             if (_selected is { } chosen && ((node.States & AccessibilityStates.Selected) != 0) != chosen) return false;
+            // Expanded or collapsed: only an item with items under it is either.
+            if (_expanded is { } open && ((node.States & AccessibilityStates.Expandable) == 0 || ((node.States & AccessibilityStates.Expanded) != 0) != open)) return false;
+            if (_level is { } level && node.Level != level) return false;
             if (_value is null || node.Value == _value) return true;
             return node.Range is { } range && range.Value.ToString("0.###", CultureInfo.InvariantCulture) == _value;
         }
@@ -591,6 +600,8 @@ internal sealed class AutomationCommands : IDisposable
                 if (_value is not null) text.Append(" valued \"").Append(_value).Append('"');
                 if (_checked is { } c) text.Append(c ? ", checked" : ", not checked");
                 if (_selected is { } chosen) text.Append(chosen ? ", selected" : ", not selected");
+                if (_expanded is { } open) text.Append(open ? ", expanded" : ", collapsed");
+                if (_level is { } level) text.Append(CultureInfo.InvariantCulture, $", at level {level}");
                 return text.ToString();
             }
         }

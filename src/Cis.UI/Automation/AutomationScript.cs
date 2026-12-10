@@ -172,14 +172,14 @@ public static class AutomationScript
     {
         switch (name)
         {
-            case "x" or "y" or "dx" or "dy" or "width" or "height" or "count" or "steps" or "timeout" or "settle" or "element" or "windowId" or "depth":
+            case "x" or "y" or "dx" or "dy" or "width" or "height" or "count" or "steps" or "timeout" or "settle" or "element" or "windowId" or "depth" or "level":
                 return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
                     ? number
                     : throw new FormatException($"{name} is a number, not '{value}'.");
             case "window":
                 // A window is an index, or else a title.
                 return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? (double)index : value;
-            case "gone" or "checked" or "selected" or "clear" or "on" or "overlay" or "cancel":
+            case "gone" or "checked" or "selected" or "expanded" or "clear" or "on" or "overlay" or "cancel":
                 return value switch
                 {
                     "true" => true,

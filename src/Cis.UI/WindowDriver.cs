@@ -169,12 +169,14 @@ public sealed class WindowDriver
         if (node.Range is { } range) text.Append(invariant, $" ({range.Value:0.###} in {range.Minimum:0.###}…{range.Maximum:0.###})");
         if (node.ItemCount > 0) text.Append(invariant, $" ({node.ItemCount} item{(node.ItemCount == 1 ? "" : "s")})");
         if (node.ItemIndex >= 0) text.Append(invariant, $" (item {node.ItemIndex})");
+        if (node.Level >= 0) text.Append(invariant, $" (level {node.Level})");
         var flags = new List<string>();
         foreach (var state in (ReadOnlySpan<AccessibilityStates>)[AccessibilityStates.Disabled, AccessibilityStates.Focused, AccessibilityStates.ReadOnly,
             AccessibilityStates.Protected, AccessibilityStates.Checked, AccessibilityStates.Selected])
         {
             if ((node.States & state) != 0) flags.Add(state.ToString().ToLowerInvariant());
         }
+        if ((node.States & AccessibilityStates.Expandable) != 0) flags.Add((node.States & AccessibilityStates.Expanded) != 0 ? "expanded" : "collapsed");
         if (flags.Count > 0) text.Append(" [").AppendJoin(", ", flags).Append(']');
         var b = node.Bounds;
         text.Append(invariant, $" ({b.X:0.##},{b.Y:0.##} {b.Width:0.##}×{b.Height:0.##})");
