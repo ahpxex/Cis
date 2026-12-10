@@ -26,19 +26,20 @@ public static class ListPage
 
     /// <summary>A row of the list; rows are reused as it scrolls, so the item it shows is a signal.</summary>
     private static void Row(IReadOnlySignal<int> index) =>
-        StackPanel(Orientation.Horizontal, spacing: 10, padding: new Thickness(12, 0),
+        // The details end in an ellipsis where the row is too narrow for them.
+        Flex(spacing: 10, alignItems: Alignment.Center, padding: new Thickness(12, 0),
             background: Bind(() => index.Value % 2 == 0 ? Colors.Transparent : Color.FromRgba(128, 128, 128, 26)),
             content: () =>
             {
-                Box(width: 10, height: 10, cornerRadius: 5, verticalAlignment: Alignment.Center,
+                Box(width: 10, height: 10, cornerRadius: 5,
                     background: Bind(() => (index.Value % 3) switch
                     {
                         0 => Color.FromRgb(88, 101, 242),
                         1 => Color.FromRgb(46, 160, 67),
                         _ => Color.FromRgb(235, 69, 158),
                     }));
-                Label(() => s_titles[index.Value], width: 96, verticalAlignment: Alignment.Center);
-                Label(() => s_details[index.Value], fontSize: 12, wrapping: TextWrapping.NoWrap, verticalAlignment: Alignment.Center);
+                Label(() => s_titles[index.Value], width: 96);
+                Label(() => s_details[index.Value], fontSize: 12, maxLines: 1);
             });
 
     private static string[] MakeItems(Func<int, string> make)

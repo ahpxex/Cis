@@ -6,12 +6,15 @@ namespace Cis.Gallery;
 /// <summary>The pieces the gallery's pages are made of: the page frame, cards, titles and captions.</summary>
 public static class Components
 {
+    /// <summary>The least width a page is laid out at: in a narrower window, it scrolls across.</summary>
+    public const float PageMinWidth = 360;
+
     /// <summary>
     /// A page: its title and what it shows, over the sections <paramref name="content"/> builds, scrolling when they
-    /// are taller than the window.
+    /// are taller than the window, and across when the window is too narrow for them (<see cref="PageMinWidth"/>).
     /// </summary>
     public static void Page(string title, string description, Content content) =>
-        ScrollView(content: () =>
+        ScrollView(horizontal: true, minContentWidth: PageMinWidth, content: () =>
         {
             StackPanel(spacing: 16, padding: 24, content: () =>
             {
@@ -70,9 +73,10 @@ public static class Components
         int? column = null,
         int? columnSpan = null,
         Alignment? horizontalAlignment = null,
-        Alignment? verticalAlignment = null) =>
+        Alignment? verticalAlignment = null,
+        float? grow = null) =>
         Box(background: color, cornerRadius: 6, padding: new Thickness(12, 8), row: row, column: column, columnSpan: columnSpan,
-            horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment, content: () =>
+            horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment, grow: grow, content: () =>
             {
                 Label(text, foreground: Colors.White, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
             });

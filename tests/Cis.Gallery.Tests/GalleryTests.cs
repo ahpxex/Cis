@@ -298,7 +298,7 @@ public class GalleryTests
         var window = GalleryWindow.Create(state);
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         var view = platform.Views[^1];
-        foreach (var size in new Size[] { new(640, 480), new(820, 560), new(1000, 680), new(1280, 820) })
+        foreach (var size in new Size[] { new(400, 300), new(640, 480), new(820, 560), new(1000, 680), new(1280, 820) })
         {
             view.Resize(size);
             foreach (var dark in new[] { false, true })

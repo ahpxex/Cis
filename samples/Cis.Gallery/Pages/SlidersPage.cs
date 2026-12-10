@@ -11,6 +11,9 @@ public static class SlidersPage
     /// <summary>The widest the controls get; in a narrow window they take what the names and values leave.</summary>
     private const float ControlWidth = 240;
 
+    /// <summary>The narrowest the controls get before they go on to a line of their own.</summary>
+    private const float ControlMinWidth = 120;
+
     /// <summary>The width of the names before the controls, the same in both sections so that their controls line up.</summary>
     private const float NameWidth = 130;
 
@@ -28,50 +31,52 @@ public static class SlidersPage
     private static void Sliders(Signal<double> level)
     {
         var speed = new Signal<double>(1);
-        Rows(3, () =>
+        StackPanel(spacing: 12, content: () =>
         {
-            Label("Level", verticalAlignment: Alignment.Center);
-            Slider(level, maximum: 100, step: 1, maxWidth: ControlWidth, column: 1, accessibilityLabel: "Level");
-            Label(() => $"{level.Value:0}", column: 2, verticalAlignment: Alignment.Center);
+            Row("Level",
+                () => Slider(level, maximum: 100, step: 1, grow: 1, minWidth: ControlMinWidth, maxWidth: ControlWidth, accessibilityLabel: "Level"),
+                () => Label(() => $"{level.Value:0}"));
 
             // Steps of a quarter, read the way the label beside it shows them.
-            Label("Speed", row: 1, verticalAlignment: Alignment.Center);
-            Slider(speed, minimum: 0.25, maximum: 2, step: 0.25, valueText: SpeedText, maxWidth: ControlWidth, row: 1, column: 1,
-                accessibilityLabel: "Speed");
-            Label(() => SpeedText(speed.Value), row: 1, column: 2, verticalAlignment: Alignment.Center);
+            Row("Speed",
+                () => Slider(speed, minimum: 0.25, maximum: 2, step: 0.25, valueText: SpeedText, grow: 1, minWidth: ControlMinWidth,
+                    maxWidth: ControlWidth, accessibilityLabel: "Speed"),
+                () => Label(() => SpeedText(speed.Value)));
 
-            Label("Disabled", row: 2, verticalAlignment: Alignment.Center);
-            Slider(30, maximum: 100, maxWidth: ControlWidth, row: 2, column: 1, enabled: false, accessibilityLabel: "Disabled slider");
+            Row("Disabled",
+                () => Slider(30, maximum: 100, grow: 1, minWidth: ControlMinWidth, maxWidth: ControlWidth, enabled: false,
+                    accessibilityLabel: "Disabled slider"));
         });
     }
 
     private static void Progress(Signal<double> level, Signal<bool> busy)
     {
-        Rows(2, () =>
+        StackPanel(spacing: 12, content: () =>
         {
-            Label("Level reached", verticalAlignment: Alignment.Center);
-            ProgressBar(Bind(() => level.Value / 100), maxWidth: ControlWidth, column: 1, verticalAlignment: Alignment.Center,
-                accessibilityLabel: "Level reached");
-            Label(() => $"{level.Value:0}%", column: 2, verticalAlignment: Alignment.Center);
+            Row("Level reached",
+                () => ProgressBar(Bind(() => level.Value / 100), grow: 1, minWidth: ControlMinWidth, maxWidth: ControlWidth,
+                    accessibilityLabel: "Level reached"),
+                () => Label(() => $"{level.Value:0}%"));
 
             // Work of unknown length: the bar sweeps while the box is ticked, and shows nothing done when it isn't.
-            Label("Unknown length", row: 1, verticalAlignment: Alignment.Center);
-            ProgressBar(indeterminate: busy, maxWidth: ControlWidth, row: 1, column: 1, verticalAlignment: Alignment.Center,
-                accessibilityLabel: "Work of unknown length");
-            CheckBox(busy, text: "Working", row: 1, column: 2);
+            Row("Unknown length",
+                () => ProgressBar(indeterminate: busy, grow: 1, minWidth: ControlMinWidth, maxWidth: ControlWidth,
+                    accessibilityLabel: "Work of unknown length"),
+                () => CheckBox(busy, text: "Working"));
         });
     }
 
     /// <summary>
-    /// A section's controls in <paramref name="count"/> rows: each a name, the control, and what it shows. The grid is
-    /// as wide as it needs, the controls' column taking what is left up to their widest.
+    /// A control's row: its name, the control (taking what is left, up to its widest) and what it shows, centered on
+    /// one line. In a window too narrow for them all, the control and then what it shows go on to the next lines.
     /// </summary>
-    private static void Rows(int count, Content content)
-    {
-        var rows = new GridLength[count];
-        Array.Fill(rows, Auto);
-        Grid(columns: [NameWidth, Fill(), Auto], rows: rows, columnSpacing: 12, rowSpacing: 12, horizontalAlignment: Alignment.Start, content: content);
-    }
+    private static void Row(string name, Action control, Action? shows = null) =>
+        Flex(wrap: true, spacing: 12, lineSpacing: 8, alignItems: Alignment.Center, content: () =>
+        {
+            Label(name, width: NameWidth);
+            control();
+            shows?.Invoke();
+        });
 
     private static string SpeedText(double speed) => $"{speed:0.##}×";
 }

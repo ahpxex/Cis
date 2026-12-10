@@ -4,7 +4,7 @@ using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>The panels: grids with sized and shared columns, stacks, and boxes that layer their children.</summary>
+/// <summary>The panels: grids with sized and shared columns, stacks, flexible rows that wrap and grow, and boxes that layer their children.</summary>
 public static class LayoutPage
 {
     private static readonly Color s_blue = Color.FromRgb(88, 101, 242);
@@ -36,6 +36,29 @@ public static class LayoutPage
                         Swatch("One", s_blue);
                         Swatch("Two", s_green);
                         Swatch("Three", s_pink);
+                    });
+                }));
+            Section("Flex", () =>
+                StackPanel(spacing: 10, content: () =>
+                {
+                    Label("A row that wraps when it is full, a child that grows into the room left, and a spacer that pushes what follows it to the end:");
+                    Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
+                    {
+                        Swatch("Children", s_blue);
+                        Swatch("go on to", s_green);
+                        Swatch("the next line", s_pink);
+                        Swatch("when this one is full", s_orange);
+                    });
+                    Flex(spacing: 8, content: () =>
+                    {
+                        Swatch("Grows", s_blue, grow: 1);
+                        Swatch("Keeps its size", s_green);
+                    });
+                    Flex(spacing: 8, content: () =>
+                    {
+                        Swatch("Start", s_pink);
+                        Spacer();
+                        Swatch("End", s_orange);
                     });
                 }));
             Section("Layers", () =>

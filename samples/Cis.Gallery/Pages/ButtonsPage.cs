@@ -20,7 +20,8 @@ public static class ButtonsPage
         var clicks = new Signal<int>(0);
         StackPanel(spacing: 10, content: () =>
         {
-            StackPanel(Orientation.Horizontal, spacing: 8, content: () =>
+            // On as many lines as the width needs.
+            Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
             {
                 Button("Click me", onClick: () => clicks.Value++);
                 Button("Accent", style: ButtonStyle.Accent, onClick: () => clicks.Value += 10);
