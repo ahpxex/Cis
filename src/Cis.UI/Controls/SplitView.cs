@@ -16,7 +16,8 @@ namespace Cis.UI;
 /// <para>
 /// <see cref="Position"/> is the first pane's length along the split, in logical units; the second pane takes what is
 /// left past the divider. Laid out, the position is kept within <see cref="MinFirst"/> from the start and
-/// <see cref="MinSecond"/> from the end (the first pane's least length wins when there isn't room for both), without
+/// <see cref="MinSecond"/> from the end (the first pane's least length wins when there isn't room for both, and the
+/// divider never goes past the end, so a split view shorter than that shows only the start of its first pane), without
 /// changing <see cref="Position"/>: a window made narrow and wide again puts the divider back where it was. NaN (the
 /// default) splits the room in half.
 /// </para>
@@ -158,19 +159,28 @@ public class SplitView : Element
     private void UpdateDividerCursor() =>
         _divider.Cursor = _orientation == Orientation.Horizontal ? PointerCursor.ResizeLeftRight : PointerCursor.ResizeUpDown;
 
-    /// <summary>The greatest the first pane's length can be in <paramref name="length"/>: room left for the second, but never under its own least.</summary>
-    private float MaximumWithin(float length) => MathF.Max(_minFirst, length - DividerThickness - _minSecond);
+    /// <summary>
+    /// The greatest the first pane's length can be in <paramref name="length"/>: room left for the second, but never
+    /// under its own least, nor past the end.
+    /// </summary>
+    private float MaximumWithin(float length) =>
+        MathF.Min(MathF.Max(_minFirst, length - DividerThickness - _minSecond), MathF.Max(0, length - DividerThickness));
+
+    /// <summary>The least the first pane's length can be in <paramref name="length"/>: its own least, where there is room for it.</summary>
+    private float MinimumWithin(float length) => MathF.Min(_minFirst, MaximumWithin(length));
 
     private float PositionWithin(float length)
     {
         var wanted = float.IsNaN(_position) ? MathF.Max(0, MathF.Round((length - DividerThickness) / 2)) : _position;
-        return MathF.Min(MathF.Max(wanted, _minFirst), MaximumWithin(length));
+        return Math.Clamp(wanted, MinimumWithin(length), MaximumWithin(length));
     }
 
     /// <summary>Moves the divider as the user does: to <paramref name="position"/>, kept within the bounds.</summary>
-    internal void MoveTo(float position) => Position = MathF.Round(MathF.Min(MathF.Max(position, _minFirst), MaximumWithin(_length)));
+    internal void MoveTo(float position) => Position = MathF.Round(Math.Clamp(position, MinimumWithin(_length), MaximumWithin(_length)));
 
     internal float Length => _length;
+
+    internal float Minimum => MinimumWithin(_length);
 
     internal float Maximum => MaximumWithin(_length);
 
@@ -227,18 +237,21 @@ public class SplitView : Element
         }
         var position = PositionWithin(length);
         var secondStart = position + DividerThickness;
-        var grip = position + (DividerThickness / 2) - (GripWidth / 2);
+        // The band that takes the pointer is centered on the line, but kept within the split view at its ends.
+        var band = MathF.Min(GripWidth, length);
+        var grip = Math.Clamp(position + (DividerThickness / 2) - (GripWidth / 2), 0, length - band);
+        _divider.LineOffset = position - grip;
         if (horizontal)
         {
             _first?.Arrange(new Rect(content.X, content.Y, position, content.Height));
             _second?.Arrange(new Rect(content.X + secondStart, content.Y, MathF.Max(0, length - secondStart), content.Height));
-            _divider.Arrange(new Rect(content.X + grip, content.Y, GripWidth, content.Height));
+            _divider.Arrange(new Rect(content.X + grip, content.Y, band, content.Height));
         }
         else
         {
             _first?.Arrange(new Rect(content.X, content.Y, content.Width, position));
             _second?.Arrange(new Rect(content.X, content.Y + secondStart, content.Width, MathF.Max(0, length - secondStart)));
-            _divider.Arrange(new Rect(content.X, content.Y + grip, content.Width, GripWidth));
+            _divider.Arrange(new Rect(content.X, content.Y + grip, content.Width, band));
         }
     }
 
@@ -265,6 +278,8 @@ public sealed class SplitViewDivider : Element
     // Where along the split the pointer took the divider, from its line, and the position the drag started from.
     private float _grabOffset;
     private float _dragStartPosition;
+    // Where the line is in the band, along the split: its middle, but for at the split view's ends.
+    private float _lineOffset = (SplitView.GripWidth - SplitView.DividerThickness) / 2;
 
     internal SplitViewDivider(SplitView view)
     {
@@ -279,6 +294,16 @@ public sealed class SplitViewDivider : Element
 
     private bool Horizontal => _view.Orientation == Orientation.Horizontal;
 
+    internal float LineOffset
+    {
+        set
+        {
+            if (_lineOffset == value) return;
+            _lineOffset = value;
+            InvalidateVisual();
+        }
+    }
+
     internal void OnValueChanged() => NotifyAccessibilityChanged(AccessibilityChanges.Value);
 
     internal void OnLabelChanged() => NotifyAccessibilityChanged(AccessibilityChanges.Label);
@@ -290,16 +315,23 @@ public sealed class SplitViewDivider : Element
         var theme = Theme;
         var bounds = ContentBounds;
         var line = Horizontal
-            ? new Rect(bounds.X + ((bounds.Width - SplitView.DividerThickness) / 2), bounds.Y, SplitView.DividerThickness, bounds.Height)
-            : new Rect(bounds.X, bounds.Y + ((bounds.Height - SplitView.DividerThickness) / 2), bounds.Width, SplitView.DividerThickness);
+            ? new Rect(bounds.X + _lineOffset, bounds.Y, SplitView.DividerThickness, bounds.Height)
+            : new Rect(bounds.X, bounds.Y + _lineOffset, bounds.Width, SplitView.DividerThickness);
         context.FillRectangle(line, _dragging ? theme.Accent : theme.Border);
         if (IsFocusVisible)
         {
+            // Centered on the line, within the band (at the split view's ends, beside the line).
             var width = theme.FocusRingWidth;
-            var ring = Horizontal
-                ? new Rect(line.X + (line.Width / 2) - (width / 2), line.Y, width, line.Height)
-                : new Rect(line.X, line.Y + (line.Height / 2) - (width / 2), line.Width, width);
-            context.FillRectangle(ring, theme.FocusRing);
+            if (Horizontal)
+            {
+                var x = Math.Clamp(line.X + (line.Width / 2) - (width / 2), bounds.X, MathF.Max(bounds.X, bounds.Right - width));
+                context.FillRectangle(new Rect(x, line.Y, MathF.Min(width, bounds.Width), line.Height), theme.FocusRing);
+            }
+            else
+            {
+                var y = Math.Clamp(line.Y + (line.Height / 2) - (width / 2), bounds.Y, MathF.Max(bounds.Y, bounds.Bottom - width));
+                context.FillRectangle(new Rect(line.X, y, line.Width, MathF.Min(width, bounds.Height)), theme.FocusRing);
+            }
         }
     }
 
@@ -380,7 +412,7 @@ public sealed class SplitViewDivider : Element
                 _view.MoveTo(_view.EffectivePosition - SplitView.KeyStep);
                 break;
             case Key.Home:
-                _view.MoveTo(_view.MinFirst);
+                _view.MoveTo(_view.Minimum);
                 break;
             case Key.End:
                 _view.MoveTo(_view.Maximum);
@@ -402,7 +434,7 @@ public sealed class SplitViewDivider : Element
         MathF.Round(_view.EffectivePosition).ToString(CultureInfo.CurrentCulture);
 
     protected internal override AccessibilityRange? AccessibilityRange =>
-        new(MathF.Round(_view.EffectivePosition), _view.MinFirst, MathF.Round(_view.Maximum));
+        new(MathF.Round(_view.EffectivePosition), _view.Minimum, MathF.Round(_view.Maximum));
 
     protected internal override AccessibilityActions DefaultAccessibilityActions => AccessibilityActions.Increment | AccessibilityActions.Decrement;
 

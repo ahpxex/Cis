@@ -76,7 +76,25 @@ public class SplitViewTests
         ui.Frames();
         Assert.Equal(100, view.EffectivePosition);
         Assert.Equal(new Rect(101, 0, 49, 200), second.Bounds);
+
+        // Shorter than the first pane's least, the divider stops at the end: the panes stay within the split view (the
+        // harness audits the layout every frame), the first showing its start.
+        ui.View.Resize(new Size(50, 200));
+        ui.Frames();
+        Assert.Equal(49, view.EffectivePosition);
+        Assert.Equal(new Rect(0, 0, 49, 200), first.Bounds);
+        Assert.Equal(new Rect(50, 0, 0, 200), second.Bounds);
+        Assert.Equal(new AccessibilityRange(49, 49, 49), view.GetChild(view.ChildCount - 1).AccessibilityRange);
+        Assert.Equal(380, view.Position);
         Assert.Empty(changes);
+        // The band that takes the pointer stays within the split view at its ends, the line still where the divider is.
+        var divider = view.GetChild(view.ChildCount - 1);
+        Assert.Equal(new Rect(41, 0, SplitView.GripWidth, 200), divider.Bounds);
+        view.MinFirst = 0;
+        view.Position = 0;
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, SplitView.GripWidth, 200), divider.Bounds);
+        Assert.Equal(new Rect(1, 0, 49, 200), second.Bounds);
     }
 
     [Fact]
