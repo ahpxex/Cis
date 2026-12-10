@@ -63,11 +63,24 @@ screenshot path=${OUT}/gallery-input.png
 click label=Layout role=Button
 perform "label=Sidebar and content" role=Splitter action=Focus
 press key=Home
-wait "label=Sidebar and content" role=Splitter value=100
+wait "label=Sidebar and content" role=Splitter value=120
 perform "label=Sidebar and content" role=Splitter action=Increment
-wait "label=Sidebar and content" role=Splitter value=110
+wait "label=Sidebar and content" role=Splitter value=130
 press key=ArrowLeft
-wait "label=Sidebar and content" role=Splitter value=100
+wait "label=Sidebar and content" role=Splitter value=120
+# The tree of folders in its sidebar: the keys select, open and close them.
+perform label=Folders role=Tree action=Focus
+press key=ArrowDown
+wait "label=Selected: src" role=Text
+press key=ArrowRight
+wait label=Cis.Core role=Text
+wait "label=7 items showing" role=Text
+press key=ArrowRight
+wait "label=Selected: Cis.Core" role=Text
+press key=ArrowLeft
+wait "label=Selected: src" role=Text
+press key=ArrowLeft
+wait label=Cis.Core role=Text gone=true
 audit
 screenshot path=${OUT}/gallery-layout.png
 

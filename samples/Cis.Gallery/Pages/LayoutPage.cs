@@ -1,3 +1,4 @@
+using Cis.Reactive;
 using Cis.UI;
 using static Cis.Gallery.Components;
 using static Cis.UI.Markup;
@@ -6,7 +7,7 @@ namespace Cis.Gallery;
 
 /// <summary>
 /// The panels: grids with sized and shared columns, stacks, flexible rows that wrap and grow, boxes that layer their
-/// children, and split views whose divider the user drags.
+/// children, and split views whose divider the user drags, beside a tree of folders.
 /// </summary>
 public static class LayoutPage
 {
@@ -77,18 +78,82 @@ public static class LayoutPage
                         Swatch("Center", s_orange, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
                     });
                 }));
-            Section("Split view", () =>
+            Section("Split view and tree", () =>
                 StackPanel(spacing: 10, content: () =>
                 {
-                    Label("Two panes and a divider between them: drag it, or Tab to it and move it with the arrow keys. Each pane keeps a least size.");
-                    SplitView(position: 180, minFirst: 100, minSecond: 140, height: 150, accessibilityLabel: "Sidebar and content",
-                        first: () => Pane("Sidebar"),
+                    Label("A split view's divider shares the room between its panes: drag it, or Tab to it and move it with the arrow keys; each pane keeps a least size. On the left, a tree: click a triangle, double-click a row, or use the arrow keys to open and close folders.");
+                    var folders = new FolderOutline();
+                    var selected = new Signal<int>(-1);
+                    SplitView(position: 200, minFirst: 120, minSecond: 140, height: 220, accessibilityLabel: "Sidebar and content",
+                        first: () => Box(background: s_pane, content: () =>
+                            TreeView(Bind(() => folders.Rows.Value.Count),
+                                template: index => Label(() => folders.NameAt(index.Value) ?? ""),
+                                level: folders.LevelAt,
+                                expanded: folders.ExpandedAt,
+                                itemKey: folders.KeyAt,
+                                selected: selected,
+                                onExpand: folders.Expand,
+                                accessibilityLabel: "Folders")),
                         second: () => SplitView(Orientation.Vertical, minFirst: 40, minSecond: 40, accessibilityLabel: "Content and details",
-                            first: () => Pane("Content"),
-                            second: () => Pane("Details")));
+                            first: () => Pane(Bind(() => folders.NameAt(selected.Value) is { } name ? $"Selected: {name}" : "Nothing selected")),
+                            second: () => Pane(Bind(() => $"{folders.Rows.Value.Count} items showing"))));
                 }));
         });
 
-    private static void Pane(string name) =>
-        Box(background: s_pane, content: () => Label(name, margin: 10, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start));
+    private static void Pane(Prop<string> text) =>
+        Box(background: s_pane, content: () => Label(text, margin: 10, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start));
+
+    /// <summary>
+    /// Folders as an app keeps them for a tree: the hierarchy, which are open, and the items showing, in order (those at
+    /// the top, and those in open folders).
+    /// </summary>
+    private sealed class FolderOutline
+    {
+        public sealed record Folder(string Name, params Folder[] Children);
+
+        private static readonly Folder[] s_roots =
+        [
+            new("src", new Folder("Cis.Core"), new Folder("Cis.UI", new Folder("Controls"), new Folder("Markup")), new Folder("Cis.Text")),
+            new("samples", new Folder("Gallery"), new Folder("Todo"), new Folder("Books")),
+            new("tests"),
+            new("tools", new Folder("Cis.Automate"), new Folder("Cis.DevTools")),
+        ];
+
+        private readonly HashSet<Folder> _open = [];
+
+        public FolderOutline() => Rows = new Signal<IReadOnlyList<(Folder Folder, int Level)>>(Flatten());
+
+        public Signal<IReadOnlyList<(Folder Folder, int Level)>> Rows { get; }
+
+        // Each answers for an index past the items too, which a row still showing one of more items than are left asks.
+        public string? NameAt(int index) => KeyAt(index)?.Name;
+
+        public Folder? KeyAt(int index) => index >= 0 && index < Rows.Value.Count ? Rows.Value[index].Folder : null;
+
+        public int LevelAt(int index) => index < Rows.Value.Count ? Rows.Value[index].Level : 0;
+
+        public bool? ExpandedAt(int index) =>
+            index < Rows.Value.Count && Rows.Value[index].Folder is { Children.Length: > 0 } folder ? _open.Contains(folder) : null;
+
+        public void Expand(int index, bool expand)
+        {
+            if (KeyAt(index) is not { } folder) return;
+            if (expand) _open.Add(folder);
+            else _open.Remove(folder);
+            Rows.Value = Flatten();
+        }
+
+        private List<(Folder, int)> Flatten()
+        {
+            var rows = new List<(Folder, int)>();
+            void Add(Folder folder, int level)
+            {
+                rows.Add((folder, level));
+                if (!_open.Contains(folder)) return;
+                foreach (var child in folder.Children) Add(child, level + 1);
+            }
+            foreach (var root in s_roots) Add(root, 0);
+            return rows;
+        }
+    }
 }
