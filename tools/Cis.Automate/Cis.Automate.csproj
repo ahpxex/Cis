@@ -9,4 +9,9 @@
     <AssemblyName>cis-automate</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The script syntax and the client are Cis.UI's (Cis.UI.Automation), next to the server they speak to. -->
+    <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
+  </ItemGroup>
+
 </Project>

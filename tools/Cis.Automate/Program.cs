@@ -1,9 +1,5 @@
-using System.Buffers;
-using System.Diagnostics;
 using System.Globalization;
-using System.Net.Sockets;
-using System.Text;
-using System.Text.Json;
+using Cis.UI.Automation;
 
 // Drives a Cis app's windows through its automation server.
 //
@@ -17,18 +13,21 @@ using System.Text.Json;
 //   dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/app tree
 //
 // The socket is --socket, else CIS_AUTOMATION. A command's arguments are NAME=VALUE pairs (quote values with spaces); a
-// name with a dot sets a field of an object (from.label=Books to.x=40). Some examples:
+// name with a dot sets a field of an object (from.label=Books to.x=40). The commands are listed in
+// src/Cis.UI/Automation/AutomationCommands.cs; some examples:
 //
-//   windows                                 tree                         layout
+//   windows                                 tree                         layout          audit
 //   click label=Save role=Button            click x=40 y=120 count=2     move label=Books
 //   press key=Shortcut+N                    type "text=Buy milk"         scroll label=Books dy=600
 //   drag from.label=Volume to.x=300 to.y=80 perform label=Volume action=Increment
 //   wait label=Saved timeout=5              wait label=Loading gone=true
+//   wait label=Name value="Ada Lovelace"    wait label=Volume value=40   wait label=Notify checked=true
 //   screenshot path=/tmp/window.png         resize width=800 height=600  close
 //
-// A script has one command a line, written the same way; '#' starts a comment. It stops at the first command that
-// fails. The reply's text is printed (a command's JSON reply when it has none); a failure goes to stderr and the exit
-// code is 1. Waiting for the app: the socket is waited for up to --wait seconds (30), so the app may still be starting.
+// A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside
+// '…' is the environment variable NAME, so a script can write its screenshots where it's told. It stops at the first
+// command that fails. The reply's text is printed (the JSON reply when it has none); a failure goes to stderr and the
+// exit code is 1. The socket is waited for up to --wait seconds (30), so the app may still be starting.
 
 var socket = Environment.GetEnvironmentVariable("CIS_AUTOMATION");
 var wait = TimeSpan.FromSeconds(30);
@@ -61,206 +60,52 @@ if (string.IsNullOrEmpty(socket))
     return 2;
 }
 
-List<(int Line, List<string> Words)> commands;
+IReadOnlyList<(int Line, IReadOnlyList<string> Words, string Request)> commands;
 try
 {
-    commands = script is null
-        ? rest.Count == 0 ? throw new FormatException("name a command (windows, tree, click…), or --script FILE") : [(0, rest)]
-        : File.ReadAllLines(script)
-            .Select((text, index) => (Line: index + 1, Words: Words(text)))
-            .Where(c => c.Words.Count > 0)
+    if (script is null)
+    {
+        if (rest.Count == 0) throw new FormatException("name a command (windows, tree, click…), or --script FILE.");
+        commands = [(0, rest, AutomationScript.Request(rest))];
+    }
+    else
+    {
+        commands = AutomationScript.Parse(File.ReadAllText(script), Environment.GetEnvironmentVariable)
+            .Select(s => (s.Line, s.Words, s.Request))
             .ToList();
+    }
 }
 catch (Exception ex) when (ex is FormatException or IOException)
 {
-    Console.Error.WriteLine($"cis-automate: {ex.Message}");
+    Console.Error.WriteLine(script is null ? $"cis-automate: {ex.Message}" : $"cis-automate: {script}: {ex.Message}");
     return 2;
 }
 
-using var connection = await Connect(socket, wait);
-if (connection is null)
+using var client = await AutomationClient.ConnectAsync(socket, wait);
+if (client is null)
 {
     Console.Error.WriteLine($"cis-automate: nothing serves automation at {socket} (waited {wait.TotalSeconds:0} s): is the app running, allowing automation, with CIS_AUTOMATION set to this path?");
     return 2;
 }
-using var stream = new NetworkStream(connection, ownsSocket: false);
-using var reader = new StreamReader(stream, new UTF8Encoding(false));
-var id = 0;
-foreach (var (line, words) in commands)
+foreach (var (line, words, request) in commands)
 {
-    byte[] request;
+    if (script is not null) Console.WriteLine($"> {string.Join(' ', words)}");
+    AutomationReply reply;
     try
     {
-        request = Request(++id, words);
+        reply = await client.SendAsync(request);
     }
-    catch (FormatException ex)
+    catch (IOException ex)
     {
-        Console.Error.WriteLine(line > 0 ? $"cis-automate: {script}:{line}: {ex.Message}" : $"cis-automate: {ex.Message}");
-        return 2;
-    }
-    if (script is not null) Console.WriteLine($"> {string.Join(' ', words)}");
-    await stream.WriteAsync(request);
-    var reply = await reader.ReadLineAsync();
-    if (reply is null)
-    {
-        Console.Error.WriteLine("cis-automate: the app closed the connection (it quit, or failed: see its output).");
+        Console.Error.WriteLine($"cis-automate: {ex.Message}");
         return 1;
     }
-    using var json = JsonDocument.Parse(reply);
-    var root = json.RootElement;
-    if (!root.GetProperty("ok").GetBoolean())
+    if (!reply.Ok)
     {
-        Console.Error.WriteLine(line > 0 ? $"{script}:{line}: {root.GetProperty("error").GetString()}" : root.GetProperty("error").GetString());
+        Console.Error.WriteLine(line > 0 ? $"{script}:{line}: {reply.Error}" : reply.Error);
         return 1;
     }
-    if (root.TryGetProperty("text", out var text)) Console.WriteLine(text.GetString()!.TrimEnd('\n'));
-    else Console.WriteLine(reply);
-    if (root.TryGetProperty("settled", out var settled) && !settled.GetBoolean())
-        Console.Error.WriteLine("(the window hasn't settled in the time given: it still asks for frames)");
+    Console.WriteLine((reply.Text ?? reply.Json).TrimEnd('\n'));
+    if (reply.Settled == false) Console.Error.WriteLine("(the window hasn't settled in the time given: it still asks for frames)");
 }
 return 0;
-
-static async Task<Socket?> Connect(string path, TimeSpan wait)
-{
-    var clock = Stopwatch.StartNew();
-    while (true)
-    {
-        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        try
-        {
-            await socket.ConnectAsync(new UnixDomainSocketEndPoint(path));
-            return socket;
-        }
-        catch (SocketException)
-        {
-            socket.Dispose();
-            if (clock.Elapsed >= wait) return null;
-            await Task.Delay(200);
-        }
-    }
-}
-
-// The request for a command and its NAME=VALUE arguments: names the server reads as numbers or booleans are sent as
-// such, the rest as strings.
-static byte[] Request(int id, List<string> words)
-{
-    var fields = new SortedDictionary<string, object>(StringComparer.Ordinal);
-    foreach (var word in words.Skip(1))
-    {
-        var equals = word.IndexOf('=');
-        if (equals <= 0) throw new FormatException($"'{word}' isn't NAME=VALUE.");
-        var name = word[..equals];
-        var value = word[(equals + 1)..];
-        var target = fields;
-        var path = name.Split('.');
-        for (var i = 0; i < path.Length - 1; i++)
-        {
-            if (!target.TryGetValue(path[i], out var inner)) target[path[i]] = inner = new SortedDictionary<string, object>(StringComparer.Ordinal);
-            target = inner as SortedDictionary<string, object> ?? throw new FormatException($"'{path[i]}' is set and has fields too.");
-        }
-        target[path[^1]] = Value(path[^1], value);
-    }
-    var buffer = new ArrayBufferWriter<byte>();
-    using (var json = new Utf8JsonWriter(buffer))
-    {
-        json.WriteStartObject();
-        json.WriteNumber("id", id);
-        json.WriteString("command", words[0]);
-        Write(json, fields);
-        json.WriteEndObject();
-    }
-    buffer.Write("\n"u8);
-    return buffer.WrittenSpan.ToArray();
-
-    static void Write(Utf8JsonWriter json, SortedDictionary<string, object> fields)
-    {
-        foreach (var (name, value) in fields)
-        {
-            switch (value)
-            {
-                case double number:
-                    json.WriteNumber(name, number);
-                    break;
-                case bool flag:
-                    json.WriteBoolean(name, flag);
-                    break;
-                case SortedDictionary<string, object> inner:
-                    json.WriteStartObject(name);
-                    Write(json, inner);
-                    json.WriteEndObject();
-                    break;
-                default:
-                    json.WriteString(name, (string)value);
-                    break;
-            }
-        }
-    }
-
-    static object Value(string name, string value)
-    {
-        switch (name)
-        {
-            case "x" or "y" or "dx" or "dy" or "width" or "height" or "count" or "steps" or "timeout" or "settle":
-                return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-                    ? number
-                    : throw new FormatException($"{name} is a number, not '{value}'.");
-            case "window":
-                // A window is an index, or else a title.
-                return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? (double)index : value;
-            case "gone":
-                return value switch
-                {
-                    "true" => true,
-                    "false" => false,
-                    _ => throw new FormatException($"{name} is true or false, not '{value}'."),
-                };
-            default:
-                return value;
-        }
-    }
-}
-
-// The words of a script line, as a shell splits them: spaces separate, quotes ("…" with \-escapes, '…' as is) keep
-// spaces in, '#' outside quotes starts a comment.
-static List<string> Words(string line)
-{
-    var words = new List<string>();
-    var word = new StringBuilder();
-    var inWord = false;
-    for (var i = 0; i < line.Length; i++)
-    {
-        var c = line[i];
-        if (c == '#' && !inWord) break;
-        if (char.IsWhiteSpace(c))
-        {
-            if (inWord) words.Add(word.ToString());
-            word.Clear();
-            inWord = false;
-            continue;
-        }
-        inWord = true;
-        if (c == '\'')
-        {
-            var end = line.IndexOf('\'', i + 1);
-            if (end < 0) throw new FormatException($"unclosed ' in: {line}");
-            word.Append(line, i + 1, end - i - 1);
-            i = end;
-        }
-        else if (c == '"')
-        {
-            for (i++; ; i++)
-            {
-                if (i >= line.Length) throw new FormatException($"unclosed \" in: {line}");
-                if (line[i] == '"') break;
-                if (line[i] == '\\' && i + 1 < line.Length) i++;
-                word.Append(line[i]);
-            }
-        }
-        else
-        {
-            word.Append(c);
-        }
-    }
-    if (inWord) words.Add(word.ToString());
-    return words;
-}
