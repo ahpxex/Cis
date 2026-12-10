@@ -86,6 +86,8 @@ public sealed class AutomationServerTests : IDisposable
         Assert.StartsWith("Nothing in the window is read as \"Remove\". It has:\n", missing.GetProperty("error").GetString(), StringComparison.Ordinal);
     }
 
+    private static double[] Numbers(JsonElement array) => array.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+
     [Fact]
     public void Elements_get_ids_that_later_requests_name_and_one_elements_details_say_how_it_is_laid_out_and_bound()
     {
@@ -125,8 +127,18 @@ public sealed class AutomationServerTests : IDisposable
         Send(client, $$"""{"command": "click", "element": {{ids[0]}}}""");
         Assert.Equal(1, _added);
 
+        _count.Margin = new Thickness(1, 2, 3, 4);
+        _count.Padding = new Thickness(5, 6, 7, 8);
         var details = Send(client, $$"""{"command": "element", "element": {{ids[1]}}}""");
         var text = Text(details);
+        // Its box as numbers, and the rectangles the highlight draws.
+        var box = details.GetProperty("element").GetProperty("box");
+        Assert.Equal([1, 2, 3, 4], Numbers(box.GetProperty("margin")));
+        Assert.Equal([5, 6, 7, 8], Numbers(box.GetProperty("padding")));
+        Assert.Equal(0, box.GetProperty("border").GetDouble());
+        var (x, y, w, h) = (_count.BoundsInWindow.X, _count.BoundsInWindow.Y, _count.BoundsInWindow.Width, _count.BoundsInWindow.Height);
+        Assert.Equal([x - 1, y - 2, w + 4, h + 6], Numbers(box.GetProperty("outer")));
+        Assert.Equal([x + 5, y + 6, w - 12, h - 14], Numbers(box.GetProperty("content")));
         Assert.StartsWith($"Label \"1 added\" #{ids[1]}\n", text, StringComparison.Ordinal);
         Assert.Contains("Label\n  Text: \"1 added\"\n", text, StringComparison.Ordinal);
         Assert.Contains("Layout\n  Bounds: (", text, StringComparison.Ordinal);

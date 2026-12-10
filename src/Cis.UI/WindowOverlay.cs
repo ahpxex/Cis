@@ -113,17 +113,26 @@ internal sealed class WindowOverlay
     /// <summary>The element's margin, padding and content, each in its color, and an outline of its bounds; returns what that covers.</summary>
     private static Rect DrawBoxes(DrawingContext context, Element element)
     {
-        var bounds = element.BoundsInWindow;
-        var margin = element.Margin;
-        var padding = element.Padding;
-        var outer = new Rect(bounds.X - margin.Left, bounds.Y - margin.Top,
-            MathF.Max(0, bounds.Width + margin.Left + margin.Right), MathF.Max(0, bounds.Height + margin.Top + margin.Bottom));
-        var content = bounds.Deflate(padding);
+        var (outer, bounds, content) = BoxesOf(element);
         FillRing(context, outer, bounds, s_margin);
         FillRing(context, bounds, content, s_padding);
         if (!content.IsEmpty) context.FillRectangle(content, s_content);
         context.DrawBorder(bounds, 1, s_outline);
         return outer.Union(bounds);
+    }
+
+    /// <summary>
+    /// An element's boxes in the window, as browser developer tools show them: the outer box takes in its
+    /// margin, the bounds are the element (its border drawn just inside), the content box is
+    /// within its padding. The highlight draws these, and automation reports them (the <c>element</c> command's box).
+    /// </summary>
+    internal static (Rect Outer, Rect Bounds, Rect Content) BoxesOf(Element element)
+    {
+        var bounds = element.BoundsInWindow;
+        var margin = element.Margin;
+        var outer = new Rect(bounds.X - margin.Left, bounds.Y - margin.Top,
+            MathF.Max(0, bounds.Width + margin.Left + margin.Right), MathF.Max(0, bounds.Height + margin.Top + margin.Bottom));
+        return (outer, bounds, bounds.Deflate(element.Padding));
     }
 
     /// <summary>Fills what of <paramref name="outer"/> is outside <paramref name="inner"/> (which lies within it, or is empty).</summary>

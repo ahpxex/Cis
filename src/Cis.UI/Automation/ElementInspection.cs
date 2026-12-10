@@ -259,6 +259,7 @@ internal static class ElementInspector
         foreach (var child in element.Children) json.WriteNumberValue(ids.IdOf(child));
         json.WriteEndArray();
         WriteRect(json, "bounds", element.BoundsInWindow);
+        WriteBox(json, element);
         json.WriteStartArray("properties");
         foreach (var (group, property, value) in Details(element, window).Items)
         {
@@ -305,6 +306,33 @@ internal static class ElementInspector
                 $"  {what}: ran {runs} time{(runs == 1 ? "" : "s")}, reads {sources} value{(sources == 1 ? "" : "s")}\n");
         }
         return text.ToString();
+    }
+
+    /// <summary>
+    /// The element's box as the highlight draws it (<see cref="WindowOverlay.BoxesOf"/>): its margin, border width and
+    /// padding as numbers (left, top, right, bottom), and the rectangles in the window they make, with the margin
+    /// (<c>"outer"</c>) and within the padding (<c>"content"</c>).
+    /// </summary>
+    private static void WriteBox(Utf8JsonWriter json, Element element)
+    {
+        var (outer, _, content) = WindowOverlay.BoxesOf(element);
+        json.WriteStartObject("box");
+        WriteSides(json, "margin", element.Margin);
+        json.WriteNumber("border", Math.Round(element.BorderWidth, 2));
+        WriteSides(json, "padding", element.Padding);
+        WriteRect(json, "outer", outer);
+        WriteRect(json, "content", content);
+        json.WriteEndObject();
+
+        static void WriteSides(Utf8JsonWriter json, string name, Thickness sides)
+        {
+            json.WriteStartArray(name);
+            json.WriteNumberValue(Math.Round(sides.Left, 2));
+            json.WriteNumberValue(Math.Round(sides.Top, 2));
+            json.WriteNumberValue(Math.Round(sides.Right, 2));
+            json.WriteNumberValue(Math.Round(sides.Bottom, 2));
+            json.WriteEndArray();
+        }
     }
 
     public static void WriteRect(Utf8JsonWriter json, string name, Rect rect)
