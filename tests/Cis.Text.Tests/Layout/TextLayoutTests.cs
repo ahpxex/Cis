@@ -354,6 +354,7 @@ public class TextLayoutTests
     {
         var random = new Random(1234);
         float[] widths = [0, 15, 40, 80, 150, float.PositiveInfinity];
+        var hyphenatedLines = 0;
         for (var i = 0; i < 2000; i++)
         {
             var text = RandomText(random);
@@ -404,6 +405,7 @@ public class TextLayoutTests
                 layout.SetText(text, styles, objects);
                 Assert.Equal(dump, LayoutFonts.Dump(layout));
                 CheckObjects(layout);
+                if (hyphenation) hyphenatedLines += CountHyphenated(layout);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -412,6 +414,25 @@ public class TextLayoutTests
                     $"Text {Escape(text)} at {width}, {direction}, {alignment}, line height {lineHeight}, indent {indent}, hyphenation {hyphenation}, styles {described}: {e.Message}", e);
             }
         }
+        // The texts hyphenated were laid out with hyphens, so what hyphenation does was checked.
+        Assert.True(hyphenatedLines > 20, $"{hyphenatedLines} lines hyphenated.");
+    }
+
+    /// <summary>The lines that end inside a word with a hyphen drawn after it (a soft hyphen's, or hyphenation's).</summary>
+    private static int CountHyphenated(TextLayout layout)
+    {
+        var count = 0;
+        foreach (var line in layout.Lines)
+        {
+            if (line.RunCount == 0 || line.End <= line.Start || line.End >= layout.Text.Length || layout.Text[line.End - 1] == '-') continue;
+            var run = layout.Runs[line.RunStart..(line.RunStart + line.RunCount)].ToArray().MaxBy(r => r.End);
+            if (run.Typeface is not { } typeface || run.End != line.End || run.GlyphCount == 0) continue;
+            var last = LastLogicalGlyph(layout, line);
+            var hyphenated = last.Cluster == line.End - 1 && char.IsLetter(layout.Text[line.End - 1]) &&
+                (typeface.Face.TryGetGlyph(0x2010, out var hyphen) || typeface.Face.TryGetGlyph('-', out hyphen)) && last.Glyph.GlyphId == hyphen;
+            if (hyphenated) count++;
+        }
+        return count;
     }
 
     /// <summary>Puts a few objects in the text, at U+FFFCs written over characters that aren't in a surrogate pair or CRLF.</summary>
@@ -1402,8 +1423,11 @@ public class TextLayoutTests
     [Fact]
     public void Hyphenation_ends_no_more_than_two_lines_in_a_row_inside_a_word()
     {
-        var layout = Hyphenated("Characteristically incomprehensibilities internationalization representationalism institutionalization " +
-            "uncharacteristically counterrevolutionaries", 90);
+        // Long words, each of which fits on a line alone, in a column little wider than the longest.
+        const string Text = "Characteristically incomprehensibilities internationalization representationalism institutionalization " +
+            "uncharacteristically counterrevolutionaries";
+        var widest = Text.Split(' ').Max(word => Layout(word, style: s_english).Lines[0].Width);
+        var layout = Hyphenated(Text, widest + 10);
         var inRow = 0;
         var most = 0;
         foreach (var line in layout.Lines)
@@ -1412,6 +1436,19 @@ public class TextLayoutTests
             most = Math.Max(most, inRow);
         }
         Assert.Equal(2, most);
+
+        // A word too long for a line alone breaks where it may on every line, with the hyphen, not anywhere.
+        var long_ = Hyphenated("incomprehensibilities", 60);
+        var english = Hyphenator.ForLanguage("en")!;
+        var breaks = new bool[Hyphenator.MaxWordLength];
+        english.Hyphenate(long_.Text, breaks);
+        Assert.True(long_.Lines.Length > 3);
+        foreach (var line in long_.Lines[..^1])
+        {
+            Assert.True(breaks[line.End], LineTexts(long_)[Array.IndexOf(long_.Lines.ToArray(), line)]);
+            Assert.Equal(HyphenGlyph(Noto16), LastLogicalGlyph(long_, line).Glyph.GlyphId);
+            Assert.True(line.Width <= 60 + Tolerance);
+        }
     }
 
     [Fact]

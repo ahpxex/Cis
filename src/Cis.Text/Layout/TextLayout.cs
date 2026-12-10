@@ -211,7 +211,8 @@ public sealed partial class TextLayout
     /// <summary>
     /// Whether words may break across lines with a hyphen where their language's patterns allow it (see
     /// <see cref="Hyphenator"/>): a word that doesn't fit at the end of a line breaks at the last such place that fits
-    /// with the hyphen, which is drawn at the line's end in the word's font. No more than two lines in a row end so.
+    /// with the hyphen, which is drawn at the line's end in the word's font. No more than two lines in a row end so, but
+    /// where a word fits on no line.
     /// Text in a language without patterns doesn't break. Whether or not this is set, a soft hyphen (U+00AD) in the
     /// text shows as a hyphen where a line breaks at it, and only there.
     /// </summary>
@@ -873,7 +874,11 @@ public sealed partial class TextLayout
                 AddLine(context, paragraph, start, end, end == paragraph.ContentEnd && !emptyLast ? paragraph.End : end, ref top);
                 start = end;
             }
-            if (emptyLast) AddLine(context, paragraph, paragraph.ContentEnd, paragraph.ContentEnd, paragraph.End, ref top);
+            if (emptyLast)
+            {
+                _lineHyphenated = false;
+                AddLine(context, paragraph, paragraph.ContentEnd, paragraph.ContentEnd, paragraph.End, ref top);
+            }
         }
         _height = top;
         Align();
@@ -953,8 +958,9 @@ public sealed partial class TextLayout
             // Advances aren't negative: once past the width, no opportunity further on fits.
             if (visible > _lineLimit + Tolerance)
             {
-                // The word that doesn't fit, broken with a hyphen where it may be and that fits.
-                if (_hyphenation && _hyphenatedInRow < MaxHyphenatedInRow && Hyphenate(paragraph, start, end < 0 ? start : end, e, x) is > 0 and var at)
+                // The word that doesn't fit, broken with a hyphen where it may be and that fits. A word that fits on no
+                // line is broken so even after two hyphens in a row: at a place its language allows, not anywhere.
+                if (_hyphenation && (_hyphenatedInRow < MaxHyphenatedInRow || end < 0) && Hyphenate(paragraph, start, end < 0 ? start : end, e, x) is > 0 and var at)
                 {
                     end = hyphenAt = at;
                 }
@@ -999,7 +1005,10 @@ public sealed partial class TextLayout
         return end;
     }
 
-    /// <summary>The most lines in a row hyphenation ends inside a word, as typesetters keep to.</summary>
+    /// <summary>
+    /// The most lines in a row hyphenation ends inside a word, as typesetters keep to; but for words too long for a line
+    /// alone, which break where they may rather than anywhere.
+    /// </summary>
     private const int MaxHyphenatedInRow = 2;
 
     /// <summary>
