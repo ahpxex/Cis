@@ -1,0 +1,75 @@
+# A walk through the to-do app on its sample data: completing, adding, searching, the lists, naming, coloring and
+# deleting one, the layout checked at two sizes, and screenshots in ${OUT}. Run it against a real window on the
+# sample data (--sample keeps it in memory: nothing is read from or written to the user's file):
+#
+#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Todo/release/Cis.Todo.dll --sample &
+#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Todo/walk.cis-automate
+#
+# Cis.Todo.Tests runs it on the headless platform, so it stays true to the app.
+
+wait label=Today role=Text
+wait label=5 role=Text
+audit
+screenshot path=${OUT}/todo-today.png
+
+# Completing a reminder: it stays in view, ticked, until the list is left.
+click "label=Water the plants" role=CheckBox
+wait "label=Water the plants" role=CheckBox checked=true
+wait label=4 role=Text
+
+# A new reminder typed in place: Enter starts the next one, Escape drops that blank one.
+press key=Shortcut+N
+type "text=Buy milk"
+press key=Enter
+wait "label=New Reminder" role=ListItem
+wait "label=Details of New Reminder" role=Button
+press key=Escape
+wait "label=New Reminder" role=ListItem gone=true
+wait "label=Buy milk" role=ListItem
+wait label=5 role=Text
+
+# Searching every list; Escape goes back.
+press key=Shortcut+F
+type text=passport
+wait "label=Results for “passport”" role=Text
+wait "label=Renew passport" role=ListItem
+wait "label=High priority" role=Text
+wait "label=Buy milk" role=ListItem gone=true
+screenshot path=${OUT}/todo-search.png
+press key=Escape
+wait label=Today role=Text
+
+# A list of the user's: its name is edited in place, with its color and the completed ones under it.
+click label=Groceries role=Button
+wait "label=List Name" role=TextField value=Groceries
+wait "label=2 Completed" role=Text
+click "label=Show Completed"
+audit
+screenshot path=${OUT}/todo-groceries.png
+
+# A new list, named, colored, and deleted after asking.
+click "label=Add List"
+wait "label=List Name" role=TextField value="New List"
+press key=Shortcut+A
+type text=Errands
+press key=Enter
+wait label=Errands role=Button
+click label=Green role=Button
+wait "label=No Reminders" role=Text
+click "label=Delete List"
+wait "label=Delete this list?" role=Text
+click "label=Confirm Delete List"
+wait label=Errands role=Button gone=true
+
+# The smart lists.
+click label=Flagged role=Button
+wait label=Flagged role=Text
+click label=All role=Button
+wait label=All role=Text
+audit
+screenshot path=${OUT}/todo-all.png
+
+resize width=640 height=480
+audit
+screenshot path=${OUT}/todo-small.png
+close
