@@ -87,8 +87,10 @@ public sealed class Download
 /// </para>
 /// <para>
 /// What comes is trusted no more than a book picked from the disk: it is at most so large, must be all the
-/// server said it would be, and is added through <see cref="BookLibrary.Import"/>, which opens it as an EPUB (a web
-/// page sent instead fails there, or earlier by its type) and copies it in whole or not at all. A server that sends
+/// server said it would be, must be a ZIP archive, and is added through <see cref="BookLibrary.Import"/>, which opens it
+/// as an EPUB and copies it in whole or not at all. A web page sent instead (HTML or XHTML) fails, unless it is a
+/// download page that starts the download as a browser shows it, by a refresh to the file on the same host: that is
+/// followed once (<see cref="WebPages"/>). A server that sends
 /// nothing for a while (<see cref="DefaultStallTimeout"/>) is given up on; the time is the dispatcher's.
 /// </para>
 /// </remarks>
@@ -265,10 +267,10 @@ public sealed class Downloads
             download.Added.Value = book;
             download.Status.Value = DownloadStatus.Done;
         }
-        catch (InvalidBookException)
+        catch (InvalidBookException ex)
         {
             Discard(download.Book);
-            download.Problem.Value = "What was downloaded isn't an EPUB book that can be read.";
+            download.Problem.Value = $"The book that came can't be read: {ex.Message}";
             download.Status.Value = DownloadStatus.Failed;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -311,13 +313,16 @@ public sealed class Downloads
         var validatorPath = ValidatorPath(book);
         try
         {
-            // At most twice: once more from the start if the server refuses the range asked for.
-            for (var attempt = 0; attempt < 2; attempt++)
+            // At most three times: once more from the start if the server refuses the range asked for, and once on from a
+            // download page.
+            var address = book.Epub;
+            var followed = false;
+            for (var attempt = 0; attempt < 3; attempt++)
             {
                 var have = File.Exists(part) ? new FileInfo(part).Length : 0;
                 var validator = have > 0 ? ReadValidator(validatorPath, book.Epub) : null;
                 if (validator is null) have = 0;
-                using var request = new HttpRequestMessage(HttpMethod.Get, book.Epub);
+                using var request = new HttpRequestMessage(HttpMethod.Get, address);
                 if (have > 0)
                 {
                     request.Headers.Range = new RangeHeaderValue(have, null);
@@ -340,8 +345,16 @@ public sealed class Downloads
                         _ => $"The server answered with an error ({(int)response.StatusCode}).",
                     };
                 }
-                if (response.Content.Headers.ContentType?.MediaType is { } type && type.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
+                if (WebPages.IsPage(response.Content.Headers.ContentType))
                 {
+                    // A download page goes on to the file as a browser would, once; any other page is a refusal.
+                    if (!followed && await Page(response, cancellation).ConfigureAwait(false) is { } page
+                        && WebPages.Continuation(page, response.RequestMessage?.RequestUri ?? address, book.Epub) is { } next)
+                    {
+                        followed = true;
+                        address = next;
+                        continue;
+                    }
                     Discard(book);
                     return "The server sent a web page instead of the book.";
                 }
@@ -372,7 +385,14 @@ public sealed class Downloads
                 await Copy(download, response.Content, part, start, total, cancellation).ConfigureAwait(false);
                 var length = new FileInfo(part).Length;
                 if (total is { } expected && length != expected) return "The download ended before the whole book came. Try again to carry on.";
-                return length == 0 ? "The server sent nothing." : null;
+                if (length == 0) return "The server sent nothing.";
+                // An EPUB is a ZIP archive; what isn't one is said for what it looks like.
+                var head = Start(part);
+                if (head.AsSpan().StartsWith("PK\u0003\u0004"u8)) return null;
+                Discard(book);
+                return WebPages.LooksLikeMarkup(head)
+                    ? "The server sent a web page instead of the book."
+                    : "The server sent something that isn't an EPUB book (it isn't a ZIP archive).";
             }
             return "The server wouldn't send the book.";
         }
@@ -407,6 +427,25 @@ public sealed class Downloads
         {
             return $"The book couldn't be saved: {ex.Message}";
         }
+    }
+
+    /// <summary>The first bytes of the file at <paramref name="path"/>, as many as there are of 64.</summary>
+    private static byte[] Start(string path)
+    {
+        using var file = File.OpenRead(path);
+        var buffer = new byte[64];
+        var read = file.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+        return buffer[..read];
+    }
+
+    /// <summary>A web page's text, as much of it as <see cref="WebPages.MaxPageBytes"/>, read as UTF-8; null if it is longer.</summary>
+    private static async Task<string?> Page(HttpResponseMessage response, CancellationToken cancellation)
+    {
+        if (response.Content.Headers.ContentLength > WebPages.MaxPageBytes) return null;
+        using var body = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
+        var buffer = new byte[WebPages.MaxPageBytes + 1];
+        var read = await body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellation).ConfigureAwait(false);
+        return read > WebPages.MaxPageBytes ? null : Encoding.UTF8.GetString(buffer, 0, read);
     }
 
     private async Task Copy(Download download, HttpContent content, string part, long start, long? total, CancellationToken cancellation)

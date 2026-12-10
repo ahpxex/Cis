@@ -95,7 +95,8 @@ public sealed class StandardEbooksTests : IDisposable
             Assert.Equal(["/feeds/atom/new-releases"], _asked.Where(a => a.StartsWith("/feeds/", StringComparison.Ordinal)));
             // Nothing to search with, here or from the library's search.
             Assert.False(ui.Has("Search Standard Ebooks"));
-            Assert.True(ui.Has("These are Standard Ebooks’ newest books. Members of its Patrons Circle can search everything it has."));
+            Assert.True(ui.Has("These are Standard Ebooks’ newest books. Members of its Patrons Circle can search everything it has. "
+                + "Standard Ebooks is made by volunteers and paid for by donations: if you can, give at standardebooks.org/donate."));
 
             ui.Click("Sign In…");
             Type(ui, "not an address");

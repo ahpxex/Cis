@@ -91,7 +91,7 @@ public static class DiscoverView
                 }),
                 () => Grid(columns: [Fill(), Auto], columnSpacing: 12, content: () =>
                 {
-                    Label("These are Standard Ebooks’ newest books. Members of its Patrons Circle can search everything it has.",
+                    Label("These are Standard Ebooks’ newest books. Members of its Patrons Circle can search everything it has. Standard Ebooks is made by volunteers and paid for by donations: if you can, give at standardebooks.org/donate.",
                         wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
                     Button("Sign In…", column: 1, onClick: () => editing.Value = true);
                 }));

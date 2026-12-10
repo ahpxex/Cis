@@ -33,7 +33,7 @@ public sealed class DownloadsTests : IDisposable
         return task.GetAwaiter().GetResult();
     }
 
-    private (BookLibrary Library, Downloads Downloads) Open(FileServer server, int concurrency = 2, long maxBytes = Downloads.DefaultMaxBytes,
+    private (BookLibrary Library, Downloads Downloads) Open(HttpMessageHandler server, int concurrency = 2, long maxBytes = Downloads.DefaultMaxBytes,
         TimeSpan? timeout = null)
     {
         var library = Wait(BookLibrary.Open(Path.Combine(_folder.FullName, "Library"), _platform.Dispatcher));
@@ -229,12 +229,35 @@ public sealed class DownloadsTests : IDisposable
         WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
         Assert.Equal("The server sent a web page instead of the book.", download.Problem.Peek());
 
-        // Something that says it is an EPUB, and isn't.
+        // An XHTML page, as Standard Ebooks serves its pages, that goes nowhere.
+        using var xhtml = new FileServer("<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hello</p></html>"u8.ToArray())
+        {
+            Type = "application/xhtml+xml",
+        };
+        (_, downloads) = Open(xhtml);
+        download = App(() => downloads.Get(s_emma with { SourceId = "xhtml" }));
+        WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
+        Assert.Equal("The server sent a web page instead of the book.", download.Problem.Peek());
+
+        // Something that says it is an EPUB, and isn't: a page by its looks, or anything else.
+        using var markup = new FileServer("\n  <!DOCTYPE html><html></html>"u8.ToArray());
+        (_, downloads) = Open(markup);
+        download = App(() => downloads.Get(s_emma with { SourceId = "markup" }));
+        WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
+        Assert.Equal("The server sent a web page instead of the book.", download.Problem.Peek());
         using var junk = new FileServer(new byte[5000]);
         (_, downloads) = Open(junk);
         download = App(() => downloads.Get(s_emma with { SourceId = "junk" }));
         WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
-        Assert.Equal("What was downloaded isn't an EPUB book that can be read.", download.Problem.Peek());
+        Assert.Equal("The server sent something that isn't an EPUB book (it isn't a ZIP archive).", download.Problem.Peek());
+
+        // A ZIP archive that isn't an EPUB: why it can't be read.
+        using var zip = new FileServer(Zip());
+        (_, downloads) = Open(zip);
+        download = App(() => downloads.Get(s_emma with { SourceId = "zip" }));
+        WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
+        Assert.StartsWith("The book that came can't be read: ", download.Problem.Peek());
+        Assert.Contains("container.xml", download.Problem.Peek(), StringComparison.Ordinal);
 
         // Gone from where the catalog says.
         using var gone = new FileServer(data) { Status = HttpStatusCode.NotFound };
@@ -242,6 +265,48 @@ public sealed class DownloadsTests : IDisposable
         download = App(() => downloads.Get(s_emma with { SourceId = "gone" }));
         WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
         Assert.Equal("The book is no longer where the catalog says.", download.Problem.Peek());
+    }
+
+    /// <summary>A ZIP archive with one text file in it.</summary>
+    private static byte[] Zip()
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("readme.txt").Open());
+            writer.Write("Not a book.");
+        }
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public void A_download_page_that_starts_the_download_is_followed_once_to_the_file_on_the_same_host()
+    {
+        // As Standard Ebooks thanks those not signed in: an XHTML page refreshing to the file with a token.
+        var data = Epub();
+        using var server = new DownloadPageServer(data, "/emma.epub?download-token=1765400000.abc&amp;x=1");
+        var (library, downloads) = Open(server.Files);
+        var download = App(() => downloads.Get(s_emma with { Epub = new Uri("https://books.example/emma.epub?source=feed") }));
+        WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
+        Assert.Null(download.Problem.Peek());
+        Assert.Equal(DownloadStatus.Done, download.Status.Peek());
+        Assert.Equal("Emma", download.Added.Peek()!.Title);
+        Assert.Single(library.Books.Peek());
+        Assert.Equal(["https://books.example/emma.epub?source=feed", "https://books.example/emma.epub?download-token=1765400000.abc&x=1"], server.Asked);
+
+        // Not to another host, nor from one page to another.
+        using var elsewhere = new DownloadPageServer(data, "https://elsewhere.example/emma.epub?download-token=1");
+        (_, downloads) = Open(elsewhere.Files);
+        download = App(() => downloads.Get(s_emma with { SourceId = "elsewhere" }));
+        WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
+        Assert.Equal("The server sent a web page instead of the book.", download.Problem.Peek());
+        Assert.Single(elsewhere.Asked);
+        using var pages = new DownloadPageServer(data, "/emma.epub?again=1", pageAlways: true);
+        (_, downloads) = Open(pages.Files);
+        download = App(() => downloads.Get(s_emma with { SourceId = "pages" }));
+        WaitFor(download, DownloadStatus.Failed, DownloadStatus.Done);
+        Assert.Equal("The server sent a web page instead of the book.", download.Problem.Peek());
+        Assert.Equal(2, pages.Asked.Count);
     }
 
     [Fact]
@@ -398,6 +463,35 @@ public sealed class DownloadsTests : IDisposable
             var response = new HttpResponseMessage(partial ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = content };
             response.Headers.ETag = EntityTagHeaderValue.Parse(ETag);
             return response;
+        }
+    }
+
+    /// <summary>
+    /// A server that answers a request without a token (or every request, with <c>pageAlways</c>) with a download page
+    /// refreshing to <c>refresh</c>, and one with a token with the file.
+    /// </summary>
+    private sealed class DownloadPageServer(byte[] data, string refresh, bool pageAlways = false) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        public HttpMessageHandler Files => this;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            lock (Asked) Asked.Add(uri.ToString());
+            if (pageAlways || !uri.Query.Contains("download-token", StringComparison.Ordinal))
+            {
+                var page = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head>"
+                    + $"<meta charset=\"utf-8\"/><title>Your Download Has Started!</title><meta http-equiv=\"refresh\" content=\"0; url={refresh}\" />"
+                    + "</head><body><h1>Your Download Has Started!</h1></body></html>";
+                var content = new StringContent(page);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/xhtml+xml") { CharSet = "utf-8" };
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content, RequestMessage = request });
+            }
+            var file = new ByteArrayContent(data);
+            file.Headers.ContentType = new MediaTypeHeaderValue("application/epub+zip");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = file, RequestMessage = request });
         }
     }
 
