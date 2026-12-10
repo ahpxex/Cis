@@ -152,6 +152,7 @@ public sealed partial class FlowDocumentReader
     {
         base.OnLostFocus();
         _selecting = false;
+        StopEdgeDrag();
         if (_selectionAnchor != _selectionActive) InvalidateDrawings();
     }
 
@@ -404,7 +405,8 @@ public sealed partial class FlowDocumentReader
         e.Capture(this);
         _selecting = true;
         _pointerId = e.PointerId;
-        var offset = OffsetAt(e.GetPosition(this));
+        _dragPoint = e.GetPosition(this);
+        var offset = OffsetAt(_dragPoint);
         // Presses past a triple click keep selecting paragraphs.
         _clickUnit = Math.Clamp(e.ClickCount, 1, 3);
         if (_clickUnit == 1)
@@ -423,8 +425,18 @@ public sealed partial class FlowDocumentReader
     protected internal override void OnPointerMove(PointerEventArgs e)
     {
         base.OnPointerMove(e);
-        if (!_selecting || e.PointerId != _pointerId || _layout is not { } layout) return;
-        var offset = OffsetAt(e.GetPosition(this));
+        if (!_selecting || e.PointerId != _pointerId || _layout is null) return;
+        var point = e.GetPosition(this);
+        SelectTo(point);
+        DragSelectionTo(point);
+        e.Handled = true;
+    }
+
+    /// <summary>Moves the end of the selection being dragged to what is at <paramref name="point"/>, in the reader.</summary>
+    private void SelectTo(Point point)
+    {
+        if (_layout is not { } layout) return;
+        var offset = OffsetAt(point);
         if (_clickUnit == 1)
         {
             SetSelection(_selectionAnchor, offset, reveal: false);
@@ -436,7 +448,6 @@ public sealed partial class FlowDocumentReader
             if (start < _unitStart) SetSelection(_unitEnd, start, reveal: false);
             else SetSelection(_unitStart, Math.Max(end, _unitEnd), reveal: false);
         }
-        e.Handled = true;
     }
 
     protected internal override void OnPointerUp(PointerEventArgs e)
@@ -444,6 +455,7 @@ public sealed partial class FlowDocumentReader
         base.OnPointerUp(e);
         if (!_selecting || e.PointerId != _pointerId || e.ChangedButton != PointerButtons.Primary) return;
         _selecting = false;
+        StopEdgeDrag();
         e.Handled = true;
         // A click: a single press that selected nothing, on text.
         if (_clickUnit == 1 && _selectionAnchor == _selectionActive && CharacterAt(e.GetPosition(this)) is >= 0 and var character)
@@ -455,7 +467,9 @@ public sealed partial class FlowDocumentReader
     protected internal override void OnPointerCancel(PointerEventArgs e)
     {
         base.OnPointerCancel(e);
-        if (e.PointerId == _pointerId) _selecting = false;
+        if (e.PointerId != _pointerId) return;
+        _selecting = false;
+        StopEdgeDrag();
     }
 
     /// <summary>The word (double click) or block (triple click) at <paramref name="offset"/>, its line feed left out.</summary>

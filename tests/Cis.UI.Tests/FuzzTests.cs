@@ -191,8 +191,9 @@ internal sealed class UIFuzzer : IDisposable
     /// asking, as it does on a display: so that what animates (a page sliding into place) comes to rest.
     /// </summary>
     /// <remarks>
-    /// A progress bar sweeping in view asks for frames for as long as it sweeps: after some frames of it, the bars are
-    /// stopped, and from then on the window has the usual frames to come to rest.
+    /// A progress bar sweeping in view asks for frames for as long as it sweeps, and a drag selecting text at the edge
+    /// of a reader's column for as long as there is more to scroll to: after some frames of either, the bars are
+    /// stopped and the pointer let go, and from then on the window has the usual frames to come to rest.
     /// </remarks>
     private void Frames()
     {
@@ -205,11 +206,21 @@ internal sealed class UIFuzzer : IDisposable
                 return;
             }
             _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(16));
-            if (i == 29 && _busy.Value)
+            if (i != 29) continue;
+            if (_busy.Value)
             {
                 _busy.Value = false;
                 Note("busy = false, to rest");
                 limit = i + 1 + 100;
+            }
+            if (_down)
+            {
+                _down = false;
+                _ui.Up(_pointer.X, _pointer.Y);
+                Note($"up at {_pointer}, to rest");
+                limit = i + 1 + 100;
+                // Letting go runs handlers, which may close the window.
+                if (_ui.View.IsClosed) return;
             }
         }
         throw new InvalidOperationException("The window kept asking for frames.");

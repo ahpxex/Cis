@@ -74,6 +74,7 @@ public sealed partial class FlowDocumentReader : Element
     private readonly Signal<int> _pageCount = new(1);
     private readonly Signal<int> _pagesShown = new(1);
     private readonly Action<FrameTiming> _onRendering;
+    private readonly Action<FrameTiming> _onEdgeScroll;
     private readonly Action _onLayoutUpdated;
     private readonly List<Rect> _rects = new();
 
@@ -117,6 +118,7 @@ public sealed partial class FlowDocumentReader : Element
         Focusable = true;
         ClipToBounds = true;
         _onRendering = OnWindowRendering;
+        _onEdgeScroll = OnEdgeScrollFrame;
         _onLayoutUpdated = OnWindowLayoutUpdated;
         _client = new Client(this);
         _strip = new PageStrip(this);
@@ -149,6 +151,7 @@ public sealed partial class FlowDocumentReader : Element
             _layout = value;
             EndSlide();
             _selecting = false;
+            StopEdgeDrag();
             _selectionAnchor = _selectionActive = 0;
             _restore = true;
             InvalidateDrawings();
@@ -168,6 +171,7 @@ public sealed partial class FlowDocumentReader : Element
             if (_mode == value) return;
             _mode = value;
             EndSlide();
+            StopEdgeDrag();
             _strip.IsVisible = value == ReadingMode.Paged;
             _scroller.IsVisible = value == ReadingMode.Scroll;
             _restore = true;
@@ -524,6 +528,8 @@ public sealed partial class FlowDocumentReader : Element
         if (t >= 1 || _slideFrom == 0)
         {
             EndSlide();
+            // A drag selecting text that turned the pages (at an edge) reaches onto them, now they rest.
+            if (_selecting) PagesRestedUnderDrag();
             return;
         }
         var eased = 1 - MathF.Pow(1 - t, 3);
@@ -545,6 +551,9 @@ public sealed partial class FlowDocumentReader : Element
     protected override void OnDetached()
     {
         EndSlide();
+        StopEdgeDrag();
+        _edgeTimer?.Dispose();
+        _edgeTimer = null;
         _layoutWindow?.LayoutUpdated -= _onLayoutUpdated;
         _layoutWindow = null;
         base.OnDetached();
