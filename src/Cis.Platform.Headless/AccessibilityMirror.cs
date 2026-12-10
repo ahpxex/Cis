@@ -123,6 +123,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             {
                 known.States = (known.States & AccessibilityStates.Focused) | (node.States & ~AccessibilityStates.Focused);
                 known.Actions = node.Actions;
+                known.Level = node.Level;
             }
             if ((changes & AccessibilityChanges.Selection) != 0) known.Selection = node.Text?.Selection ?? default;
         }
