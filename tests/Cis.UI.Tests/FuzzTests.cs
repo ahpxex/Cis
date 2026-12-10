@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Cis.Graphics;
 using Cis.Platform;
@@ -16,7 +17,9 @@ namespace Cis.UI.Tests;
 /// <remarks>
 /// A run is a seed and a number of steps, so a failure is replayed exactly: it reports the seed, the step, the
 /// operation and the operations before it. <c>CIS_FUZZ_SEED</c> runs only that seed, <c>CIS_FUZZ_SEEDS</c> runs seeds
-/// 1 to that many instead of the fixed list, and <c>CIS_FUZZ_STEPS</c> sets the steps a run takes.
+/// 1 to that many instead of the fixed list, and <c>CIS_FUZZ_STEPS</c> sets the steps a run takes. A failure lists the
+/// last 60 lines of the run's log; <c>CIS_FUZZ_LOG</c> sets how many, or <c>all</c> keeps the whole run, to follow an
+/// element from where it was made.
 /// </remarks>
 public class FuzzTests
 {
@@ -100,6 +103,9 @@ internal sealed class UIFuzzer : IDisposable
     private readonly List<(WeakReference<Element> Element, string Name)> _made = new();
     private readonly List<(WeakReference<Element> Element, string Name)> _disposed = new();
     private readonly Queue<string> _log = new();
+    // How many lines of the log are kept (CIS_FUZZ_LOG), and how many were let go.
+    private readonly int _logLength = LogLength();
+    private int _logDropped;
     private int _step;
     // The most observers the signals had at once, to show the check that none are left at the end checks something.
     private int _peakObservers;
@@ -145,6 +151,10 @@ internal sealed class UIFuzzer : IDisposable
         get
         {
             var recent = new StringBuilder("Recent operations:\n");
+            if (_logDropped > 0)
+            {
+                recent.Append(CultureInfo.InvariantCulture, $"  ({_logDropped} lines before these let go; CIS_FUZZ_LOG=all keeps them)\n");
+            }
             foreach (var line in _log) recent.Append("  ").AppendLine(line);
             return recent.ToString();
         }
@@ -301,7 +311,19 @@ internal sealed class UIFuzzer : IDisposable
     private void Log(string line)
     {
         _log.Enqueue(line);
-        if (_log.Count > 60) _log.Dequeue();
+        if (_log.Count <= _logLength) return;
+        _log.Dequeue();
+        _logDropped++;
+    }
+
+    /// <summary>The lines of the log a failure lists: <c>CIS_FUZZ_LOG</c>, a number or <c>all</c>; 60 without it.</summary>
+    private static int LogLength()
+    {
+        var setting = Environment.GetEnvironmentVariable("CIS_FUZZ_LOG");
+        if (string.IsNullOrEmpty(setting)) return 60;
+        if (setting == "all") return int.MaxValue;
+        if (int.TryParse(setting, NumberStyles.None, CultureInfo.InvariantCulture, out var lines) && lines > 0) return lines;
+        throw new InvalidOperationException($"CIS_FUZZ_LOG is a number of lines or \"all\", not \"{setting}\".");
     }
 
     /// <summary>Adds what the current operation did to the log, to replay a failure by hand.</summary>
