@@ -11,6 +11,7 @@ for (var i = 0; i < args.Length; i++)
     else imports.Add(Path.GetFullPath(args[i]));
 }
 var app = new BooksApp(folder, imports);
-DesktopApp.Run(app);
+// Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window.
+DesktopApp.Run(app, new DesktopOptions { AllowAutomation = true });
 // The window closed and the loop ended; what the library still has queued is written before the process exits.
 app.State?.Finish().GetAwaiter().GetResult();

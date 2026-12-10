@@ -25,5 +25,6 @@ else if (Array.IndexOf(args, "--soak") is var soak and >= 0)
 }
 var app = new GalleryApp(run);
 using var watchdog = run is null ? null : new Timer(_ => run.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-DesktopApp.Run(app);
+// Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window.
+DesktopApp.Run(app, new DesktopOptions { AllowAutomation = true });
 return run?.ExitCode ?? 0;

@@ -29,4 +29,5 @@ else
     }
     if (store.Lists.Peek().IsEmpty) store.AddList("Reminders");
 }
-DesktopApp.Run(new TodoApp(store, storage, followClock: true));
+// Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window.
+DesktopApp.Run(new TodoApp(store, storage, followClock: true), new DesktopOptions { AllowAutomation = true });
