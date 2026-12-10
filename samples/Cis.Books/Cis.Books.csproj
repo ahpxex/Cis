@@ -19,6 +19,16 @@
     <InternalsVisibleTo Include="Cis.Books.Tests" />
   </ItemGroup>
 
+  <!-- Published for macOS, the app is also made into Cis Books.app (src/Cis/build/Cis.targets, which an app gets from the
+       Cis package). -->
+  <PropertyGroup>
+    <CisAppBundle>true</CisAppBundle>
+    <CisAppName>Cis Books</CisAppName>
+    <CisBundleIdentifier>io.github.ahpxex.cis.books</CisBundleIdentifier>
+    <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
+  </PropertyGroup>
+  <Import Project="../../src/Cis/build/Cis.targets" />
+
   <ItemGroup>
     <!-- The icon the app shows while it runs (AppIcon.cs); Assets/AppIcon.icns is the bundle's. -->
     <EmbeddedResource Include="Assets/AppIcon.png" LogicalName="AppIcon.png" />
