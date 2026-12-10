@@ -281,34 +281,49 @@ public sealed class AutomationServerTests : IDisposable
     }
 
     [Fact]
-    public void A_pick_replies_with_the_element_clicked_which_the_app_never_sees_and_ends_when_its_client_goes()
+    public void A_pick_sends_the_element_clicked_as_an_event_while_the_connection_keeps_serving_and_the_app_never_sees_the_click()
     {
         using var server = AutomationServer.Start(_app, SocketPath);
         using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
         var view = _platform.Views[^1];
         var add = _window.Content!.GetChild(0);
         var point = add.BoundsInWindow.Center;
+        Assert.True(Pump(client.SendAsync("""{"command": "flash", "on": true}""", Cancel)).Ok);
 
-        var pick = client.SendAsync("""{"command": "pick", "timeout": 10}""", Cancel);
-        _platform.RunUntil(() => _window.Overlay is { IsPicking: true });
-        view.SendPointer(new PointerEvent(PointerEventKind.Move, PointerType.Mouse, 1, point, PointerButtons.None, PointerButtons.None, KeyModifiers.None, 0, _platform.Time, 0));
-        view.SendPointer(new PointerEvent(PointerEventKind.Down, PointerType.Mouse, 1, point, PointerButtons.Primary, PointerButtons.Primary, KeyModifiers.None, 0.5f, _platform.Time, 1));
-        view.SendPointer(new PointerEvent(PointerEventKind.Up, PointerType.Mouse, 1, point, PointerButtons.None, PointerButtons.Primary, KeyModifiers.None, 0.5f, _platform.Time, 1));
-        var picked = Pump(pick);
+        var started = Pump(client.SendAsync("""{"command": "pick"}""", Cancel));
+        Assert.True(started.Ok, started.Error);
+        Assert.True(_window.Overlay?.IsPicking);
+        // The connection still answers while the user picks.
+        Assert.StartsWith("0: \"Main\"", Pump(client.SendAsync("""{"command": "windows"}""", Cancel)).Text, StringComparison.Ordinal);
+        Click(view, point);
+        var picked = NextEvent(client, "pick");
 
-        Assert.True(picked.Ok, picked.Error);
-        var element = JsonDocument.Parse(picked.Json).RootElement.GetProperty("element");
-        // The innermost element drawn there: the button's label, or the button.
-        Assert.True(element.GetProperty("type").GetString() is "Button" or "Label", element.ToString());
+        var id = picked.GetProperty("element").GetInt64();
+        Assert.True(picked.GetProperty("type").GetString() is "Button" or "Label", picked.ToString());
+        Assert.True(Pump(client.SendAsync($$"""{"command": "element", "element": {{id}}}""", Cancel)).Ok);
         Assert.Equal("0 added", _count.Text);
-        Assert.Null(_window.Overlay);
+        // Picking ended; what else this connection drew stays.
+        Assert.Equal((false, true), (_window.Overlay!.IsPicking, _window.Overlay.FlashesDamage));
 
-        // A client gone mid-pick ends it, without waiting out its time.
+        // Cancelled: an event with no element, and flashing still on.
+        Assert.True(Pump(client.SendAsync("""{"command": "pick"}""", Cancel)).Ok);
+        Assert.Equal("Picking ended.", Pump(client.SendAsync("""{"command": "pick", "cancel": true}""", Cancel)).Text);
+        Assert.Equal(JsonValueKind.Null, NextEvent(client, "pick").GetProperty("element").ValueKind);
+        Assert.True(_window.Overlay?.FlashesDamage);
+
+        // A client gone mid-pick takes its overlay with it.
         var other = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
-        _ = other.SendAsync("""{"command": "pick", "timeout": 60}""", Cancel);
-        _platform.RunUntil(() => _window.Overlay is { IsPicking: true });
+        Assert.True(Pump(other.SendAsync("""{"command": "pick"}""", Cancel)).Ok);
+        Assert.True(_window.Overlay?.IsPicking);
         other.Dispose();
         _platform.RunUntil(() => _window.Overlay is null, TimeSpan.FromSeconds(10));
+
+        void Click(HeadlessView on, Point at)
+        {
+            on.SendPointer(new PointerEvent(PointerEventKind.Move, PointerType.Mouse, 1, at, PointerButtons.None, PointerButtons.None, KeyModifiers.None, 0, _platform.Time, 0));
+            on.SendPointer(new PointerEvent(PointerEventKind.Down, PointerType.Mouse, 1, at, PointerButtons.Primary, PointerButtons.Primary, KeyModifiers.None, 0.5f, _platform.Time, 1));
+            on.SendPointer(new PointerEvent(PointerEventKind.Up, PointerType.Mouse, 1, at, PointerButtons.None, PointerButtons.Primary, KeyModifiers.None, 0.5f, _platform.Time, 1));
+        }
     }
 
     [Fact]

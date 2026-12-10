@@ -29,7 +29,8 @@ using Cis.UI.Automation;
 //   element x=40 y=120 (what is drawn there)  click element=12
 //   frames (why the window keeps asking for frames, when settle doesn't)
 //   highlight element=12 (its content, padding and margin over the window)   highlight clear=true   flash on=true
-//   pick timeout=60 (waits for a click in the window, and prints what was clicked)   screenshot path=/tmp/w.png overlay=true
+//   pick timeout=60 (waits for a click in the window, and prints what was clicked)   pick cancel=true
+//   screenshot path=/tmp/w.png overlay=true
 //
 // events prints the events the app sends, one JSON object a line, after subscribing to them (frames, tree, focus,
 // windows, reload, or all; default all but frames): until the event named by until= comes, or count= of them, or for
@@ -123,6 +124,11 @@ foreach (var (line, words, request) in commands)
         return 1;
     }
     Console.WriteLine((reply.Text ?? reply.Json).TrimEnd('\n'));
+    if (words[0] == "pick" && !IsCancel(request) && await Picked(client, request) is { } failure)
+    {
+        Console.Error.WriteLine(line > 0 ? $"{script}:{line}: {failure}" : failure);
+        return 1;
+    }
     if (reply.Settled == false)
     {
         Console.Error.WriteLine("(the window hasn't settled in the time given: it still asks for frames)");
@@ -130,6 +136,48 @@ foreach (var (line, words, request) in commands)
     }
 }
 return 0;
+
+// A pick replies at once and sends what the user clicked as a "pick" event: waits for it for timeout= seconds (60),
+// then prints the element's details. Gives up picking when the time runs out. Null when an element was picked.
+static async Task<string?> Picked(AutomationClient client, string request)
+{
+    double seconds;
+    using (var json = JsonDocument.Parse(request))
+    {
+        seconds = json.RootElement.TryGetProperty("timeout", out var given) && given.ValueKind == JsonValueKind.Number ? given.GetDouble() : 60;
+    }
+    using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+    long? id;
+    try
+    {
+        while (true)
+        {
+            var received = await client.ReadEventAsync(limit.Token);
+            if (received is null) return "cis-automate: the app closed the connection while picking.";
+            if (received.Name != "pick") continue;
+            using var picked = JsonDocument.Parse(received.Json);
+            var element = picked.RootElement.GetProperty("element");
+            id = element.ValueKind == JsonValueKind.Number ? element.GetInt64() : null;
+            break;
+        }
+    }
+    catch (OperationCanceledException)
+    {
+        _ = await client.SendAsync(AutomationScript.Request(["pick", "cancel=true"]));
+        return $"cis-automate: nothing was picked in {seconds:0.#} s.";
+    }
+    if (id is null) return "cis-automate: picking ended without an element (Escape, or another pick).";
+    var details = await client.SendAsync(AutomationScript.Request(["element", $"element={id.Value.ToString(CultureInfo.InvariantCulture)}"]));
+    if (!details.Ok) return details.Error;
+    Console.WriteLine((details.Text ?? details.Json).TrimEnd('\n'));
+    return null;
+}
+
+static bool IsCancel(string request)
+{
+    using var json = JsonDocument.Parse(request);
+    return json.RootElement.TryGetProperty("cancel", out var cancel) && cancel.ValueKind == JsonValueKind.True;
+}
 
 // Subscribes to events and prints them as they come (see the top of this file).
 static async Task<int> Events(string socket, TimeSpan wait, List<string> words)

@@ -29,7 +29,7 @@ namespace Cis.UI.Automation;
 /// <item><term>element</term><description>One element (<c>element</c>, or the innermost drawn at <c>x</c>, <c>y</c>, whether or not it takes the pointer) in detail: its own properties, layout, look, state, accessibility and bindings, as text and as JSON (<c>"element"</c>). A password field's text is never read out.</description></item>
 /// <item><term>highlight</term><description>Draws an element (<c>element</c>, <c>label</c>, or the innermost at <c>x</c>, <c>y</c>) over the window as browser developer tools do: its content, padding and margin, each in its color; <c>clear</c> true (or naming none) takes it away. The overlay isn't part of the window's elements or its accessibility tree, and screenshots leave it out unless asked.</description></item>
 /// <item><term>flash</term><description>With <c>on</c> true, flashes the area each frame redraws, fading (paint flashing); false stops.</description></item>
-/// <item><term>pick</term><description>Lets the user pick an element in the window: the one under the pointer is highlighted, and a click picks it (the app gets neither the moves nor the click); Escape ends with none. Replies once picked, with the element as <c>element</c> does, or after <c>timeout</c> seconds (60) with an error.</description></item>
+/// <item><term>pick</term><description>Lets the user pick an element in the window: the one under the pointer is highlighted, and a click picks it (the app gets neither the moves nor the click). Replies at once; the element picked comes as a <c>"pick"</c> event on this connection (its id, type and name; null if picking ended without one: Escape, <c>cancel</c> true, another pick, the connection ending).</description></item>
 /// <item><term>subscribe</term><description>Sends <c>events</c> (frames, tree, focus, windows, reload, or all; a list or a string separated by commas) on this connection from now on, as lines with <c>"event"</c> between the replies (see <see cref="AutomationEventKinds"/>); again to change them.</description></item>
 /// <item><term>unsubscribe</term><description>Sends no more events on this connection.</description></item>
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
@@ -741,47 +741,39 @@ internal sealed class AutomationCommands : IDisposable
     }
 
     /// <summary>
-    /// Lets the user pick an element: replies with it once clicked, or fails when picking ends without one (Escape,
-    /// another pick, the window closing) or the time given runs out, which ends picking.
+    /// Lets the user pick an element in a window, or with <c>cancel</c> ends picking: replies at once, and the element
+    /// clicked comes later as a <c>"pick"</c> event on this connection, which keeps serving requests meanwhile (null
+    /// when picking ends without one: Escape, a cancel, another pick, the window closing, the connection ending).
     /// </summary>
     private async Task PickAsync(JsonElement request, AutomationConnection connection, Reply reply, CancellationToken cancellation)
     {
         var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
-        var picked = new TaskCompletionSource<Element?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await Ui(() =>
+        if (Bool(request, "cancel") == true)
         {
-            Current(window).ChangeOverlay(connection, overlay => overlay.StartPicking(element => picked.TrySetResult(element)));
-            return 0;
-        }, cancellation).ConfigureAwait(false);
-        var limit = Seconds(request, "timeout", 60);
-        Element? element;
-        try
-        {
-            element = await picked.Task.WaitAsync(limit, cancellation).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
-        {
-            if (!_app.Dispatcher.HasShutDown)
+            reply.Text = await Ui(() =>
             {
-                _app.Dispatcher.Post(() =>
-                {
-                    if (window.IsOpen && window.Overlay?.Owner == connection) window.ChangeOverlay(connection, static overlay => overlay.EndPicking(null));
-                });
-            }
-            if (ex is OperationCanceledException) throw;
-            throw new AutomationException(string.Create(CultureInfo.InvariantCulture, $"Nothing was picked in {limit.TotalSeconds:0.#} s; picking ended."));
+                if (window.Overlay is not { IsPicking: true } overlay || overlay.Owner != connection) return "This connection isn't picking in the window.";
+                window.ChangeOverlay(connection, static overlay => overlay.EndPicking(null));
+                return "Picking ended.";
+            }, cancellation).ConfigureAwait(false);
+            return;
         }
-        if (element is null) throw new AutomationException("Picking ended with nothing picked (Escape, another pick, or the window closed).");
         reply.Text = await Ui(() =>
         {
-            if (element.Window != window) throw new AutomationException("The element picked left the window.");
-            reply.Json("element", json =>
+            var current = Current(window);
+            current.ChangeOverlay(connection, overlay => overlay.StartPicking(element => connection.Post(AutomationEvents.Line("pick", json =>
             {
-                json.WriteStartObject();
-                ElementInspector.WriteDetails(json, element, window, _ids);
-                json.WriteEndObject();
-            });
-            return ElementInspector.DescribeDetails(element, window, _ids);
+                json.WriteNumber("windowId", _ids.IdOf(current));
+                if (element is null)
+                {
+                    json.WriteNull("element");
+                    return;
+                }
+                json.WriteNumber("element", _ids.IdOf(element));
+                json.WriteString("type", element.GetType().Name);
+                if (ElementInspector.NameOf(element) is { } name) json.WriteString("name", name);
+            }))));
+            return $"Picking in \"{current.Title}\": the element under the pointer is highlighted, and the one clicked comes as a \"pick\" event on this connection (Escape, or \"pick cancel=true\", ends it with none).";
         }, cancellation).ConfigureAwait(false);
     }
 
