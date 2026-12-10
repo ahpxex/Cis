@@ -204,6 +204,9 @@ public sealed class Inspector : IDisposable
         Watch(SubscribeAsync(_connection));
     }
 
+    /// <summary>Empties the events log.</summary>
+    public void ClearLog() => Log.Value = [];
+
     /// <summary>Asks why the window inspected asks for frames (<see cref="FrameReasons"/>).</summary>
     public void AskFrameReasons() => Watch(FrameReasonsAsync());
 

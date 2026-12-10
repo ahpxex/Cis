@@ -39,8 +39,20 @@ public sealed class FrameHistory
         }
     }
 
-    /// <summary>How many frames were left out of the batches told (the app's queue for this connection was full).</summary>
-    public long LeftOut { get; private set; }
+    /// <summary>
+    /// How many frames were left out of the batches told (the app's queue for this connection was full); reading it
+    /// tracks the history, as <see cref="Count"/> does.
+    /// </summary>
+    public long LeftOut
+    {
+        get
+        {
+            _ = _version.Value;
+            return _leftOut;
+        }
+    }
+
+    private long _leftOut;
 
     private int CountNow { get; set; }
 
@@ -64,7 +76,7 @@ public sealed class FrameHistory
                 frame.GetProperty("before").GetDouble(), frame.GetProperty("layout").GetDouble(), frame.GetProperty("compose").GetDouble(),
                 frame.GetProperty("total").GetDouble(), damage));
         }
-        if (batch.TryGetProperty("leftOut", out var leftOut)) LeftOut += leftOut.GetInt64();
+        if (batch.TryGetProperty("leftOut", out var leftOut)) _leftOut += leftOut.GetInt64();
         _version.Value++;
     }
 
@@ -84,7 +96,7 @@ public sealed class FrameHistory
     {
         _start = 0;
         CountNow = 0;
-        LeftOut = 0;
+        _leftOut = 0;
         _version.Value++;
     }
 }

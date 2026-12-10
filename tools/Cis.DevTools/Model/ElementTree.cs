@@ -17,10 +17,17 @@ public sealed class ElementNode
         Parent = parent;
         Index = index;
         Depth = parent is null ? 0 : parent.Depth + 1;
+        Key = id;
     }
 
     /// <summary>The id the automation channel gave it: while the element lives, it keeps it; it is never used again.</summary>
     public long Id { get; }
+
+    /// <summary>
+    /// Its id, boxed once: what tells its row apart from others in the tree shown, across fetches of the tree (keys
+    /// compare by value; boxed when the node is made, so the rows scrolling box nothing).
+    /// </summary>
+    public object Key { get; }
 
     /// <summary>Its type's name ("Button").</summary>
     public string Type { get; }

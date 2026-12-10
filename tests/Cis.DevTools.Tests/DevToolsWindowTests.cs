@@ -1,0 +1,229 @@
+using Cis.Platform;
+using Cis.UI;
+
+namespace Cis.DevTools.Tests;
+
+/// <summary>
+/// DevTools' window used as its user uses it: rows of the element tree clicked and hovered, the details read, picking,
+/// the app's windows, the frames; each frame of it checked (damage, scene lifetime, accessibility, layout).
+/// </summary>
+public sealed class DevToolsWindowTests : IDisposable
+{
+    private readonly TargetApp _target = new();
+    private DevToolsHarness _devTools;
+
+    public DevToolsWindowTests() => _devTools = new DevToolsHarness(_target.SocketPath);
+
+    public void Dispose()
+    {
+        _devTools.Dispose();
+        _target.Dispose();
+    }
+
+    private Inspector Inspector => _devTools.Inspector;
+
+    private WindowDriver Driver => _devTools.Driver;
+
+    private ElementNode? Find(string type, string? name = null) =>
+        Inspector.Tree.Peek() is { Root: { } root } ? Walk(root).FirstOrDefault(n => n.Type == type && (name is null || n.Name == name)) : null;
+
+    private static IEnumerable<ElementNode> Walk(ElementNode node) => node.Children.SelectMany(Walk).Prepend(node);
+
+    /// <summary>The tree's row of the element of <paramref name="type"/> named <paramref name="name"/>, as assistive technology finds it.</summary>
+    private IAccessibilityNode Row(string type, string? name = null) =>
+        Driver.Find(node => node.Role == AccessibilityRole.TreeItem && Texts(node) is var texts && texts.Contains(type) &&
+            (name is null ? texts.Count == 1 : texts.Contains($"\"{name}\"")), $"the row of {type} \"{name}\"");
+
+    private static List<string?> Texts(IAccessibilityNode node)
+    {
+        var texts = new List<string?>();
+        var children = new List<IAccessibilityNode>();
+        node.GetChildren(children);
+        foreach (var child in children)
+        {
+            if (child.Label is { } label) texts.Add(label);
+            texts.AddRange(Texts(child));
+        }
+        return texts;
+    }
+
+    private T? Element<T>()
+        where T : Element => Elements(_devTools.App.MainWindow!.Content!).OfType<T>().FirstOrDefault();
+
+    private static IEnumerable<Element> Elements(Element element)
+    {
+        yield return element;
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            foreach (var descendant in Elements(element.GetChild(i))) yield return descendant;
+        }
+    }
+
+    [Fact]
+    public void A_row_clicked_shows_its_elements_details_and_box_which_stay_in_place_as_the_details_are_fetched_again()
+    {
+        _devTools.Await(() => Find("Button", "Add") is not null);
+        var add = Find("Button", "Add")!;
+        Assert.True(Driver.Has("Select an element in the tree, or pick one in the app's window."));
+
+        Driver.Click(Row("Button", "Add"));
+        _devTools.Await(() => Inspector.Details.Peek()?.Id == add.Id);
+        Assert.Equal(add.Id, Inspector.Selected.Peek());
+        Assert.True(Driver.Has("Button \"Add\""));
+        Assert.True(Driver.Has("margin top 6"));
+        Assert.True(Driver.Has("margin right 8"));
+        Assert.True(Driver.Has("margin bottom 10"));
+        Assert.True(Driver.Has("margin left 4"));
+        Assert.True(Driver.Has("Margin"));
+        Assert.True(Driver.Has("Drawing"));
+
+        // Scrolled down the details, then the app changes (the label says "1 added"): the tree and the details are
+        // fetched again, and the pane keeps its rows and where it was scrolled to.
+        var margin = Driver.Find("Margin");
+        var scroll = Element<ScrollView>()!;
+        scroll.ScrollBy(0, 60);
+        _devTools.Session.Frames();
+        var offset = scroll.Offset;
+        Assert.True(offset.Y > 0);
+        var fetched = Inspector.Details.Peek();
+        _target.Send("""{"command": "click", "label": "Add", "settle": 0}""");
+        _devTools.Await(() => Find("Label", "1 added") is not null && Inspector.Details.Peek() != fetched);
+        Assert.True(margin.IsAlive);
+        Assert.Equal(offset, scroll.Offset);
+
+        // Copied, the details as text.
+        Driver.Click("Copy", AccessibilityRole.Button);
+        Assert.Contains("Button", _devTools.Platform.Clipboard.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Hovering_a_row_highlights_its_element_in_the_app_until_the_pointer_leaves_the_rows()
+    {
+        _devTools.Await(() => Find("Label", "0 added") is not null);
+        var label = Find("Label", "0 added")!.Id;
+
+        Driver.MoveTo(Driver.PointOn(Row("Label", "0 added")));
+        _devTools.Await(() => Inspector.Highlighted.Peek() == label);
+
+        Driver.MoveTo(Driver.PointOn(Driver.Find("Details", AccessibilityRole.Text)));
+        _devTools.Await(() => Inspector.Highlighted.Peek() is null);
+        Assert.Null(Inspector.Hovered.Peek());
+    }
+
+    [Fact]
+    public void An_element_picked_in_the_app_is_selected_and_its_row_scrolled_into_view()
+    {
+        _devTools.Dispose();
+        _devTools = new DevToolsHarness(_target.SocketPath, new Size(820, 460));
+        _devTools.Await(() => Find("Label", "Item 6") is not null);
+
+        Driver.Click("Pick Element", AccessibilityRole.Button);
+        _devTools.Await(() => Inspector.Picking.Peek());
+        Assert.True(Driver.Has("Cancel Pick", AccessibilityRole.Button));
+        _target.Send("""{"command": "click", "label": "Item 6", "settle": 0}""");
+        var item = Find("Label", "Item 6")!.Id;
+        _devTools.Await(() => Inspector.Selected.Peek() == item);
+
+        // The driver clicks only what is in view: the row was scrolled to.
+        var row = Row("Label", "Item 6");
+        Assert.True(row.States.HasFlag(AccessibilityStates.Selected));
+        Driver.Click(row);
+        Assert.Equal(item, Inspector.Selected.Peek());
+        _devTools.Await(() => Inspector.Details.Peek()?.Id == item);
+        Assert.True(Driver.Has("Pick Element", AccessibilityRole.Button));
+    }
+
+    [Fact]
+    public void The_keys_move_the_selection_and_open_and_close_rows()
+    {
+        _devTools.Await(() => Find("Button", "Add") is not null);
+        Driver.Click(Row("StackPanel"));
+        var panel = Find("StackPanel")!.Id;
+        _devTools.Await(() => Inspector.Details.Peek()?.Id == panel);
+
+        Driver.Press(Key.ArrowLeft);
+        _devTools.Session.Frames();
+        Assert.False(Inspector.IsExpanded(panel));
+        Assert.Single(Inspector.Rows.Peek());
+        Driver.Press(Key.ArrowRight);
+        Driver.Press(Key.ArrowRight);
+        _devTools.Session.Frames();
+        // Into its first child, the button.
+        Assert.Equal(Find("Button", "Add")!.Id, Inspector.Selected.Peek());
+    }
+
+    [Fact]
+    public void Each_window_of_the_app_has_a_button_and_the_one_clicked_is_inspected()
+    {
+        _devTools.Await(() => Find("Button", "Open another window") is not null);
+        Assert.True(Driver.Find("Target", AccessibilityRole.Button).States.HasFlag(AccessibilityStates.Selected));
+
+        _target.Send("""{"command": "click", "label": "Open another window", "settle": 0}""");
+        _devTools.Await(() => Inspector.Windows.Peek().Count == 2);
+        Driver.Click("Another", AccessibilityRole.Button);
+        _devTools.Await(() => Inspector.Tree.Peek() is { Root.Type: "Label" });
+        Assert.True(Driver.Find("Another", AccessibilityRole.Button).States.HasFlag(AccessibilityStates.Selected));
+        Assert.True(Driver.Has("\"Two\""));
+        Assert.True(Driver.Has("1 element"));
+    }
+
+    [Fact]
+    public void The_frames_tab_has_the_app_tell_of_its_frames_only_while_it_shows_and_says_what_asks_for_them()
+    {
+        _devTools.Await(() => Find("ProgressBar") is not null);
+        Assert.False(Inspector.WatchingFrames.Peek());
+
+        Driver.Click("Frames", AccessibilityRole.Button);
+        Assert.True(Inspector.WatchingFrames.Peek());
+        _devTools.Await(() => Inspector.Frames.Count >= 10);
+        Assert.True(Driver.Has("Timeline of the frames: how long each took, by its parts", AccessibilityRole.Image));
+        Assert.Contains(Driver.Nodes(), node => node.Label?.EndsWith(" frames", StringComparison.Ordinal) == true);
+        Assert.Contains(Driver.Nodes(), node => node.Label?.StartsWith("slowest ", StringComparison.Ordinal) == true);
+
+        Driver.Click("Why Frames?", AccessibilityRole.Button);
+        _devTools.Await(() => Inspector.FrameReasons.Peek() is not null);
+        Assert.Contains(Driver.Nodes(), node => node.Label?.Contains("ProgressBar", StringComparison.Ordinal) == true);
+
+        Driver.Click("Events", AccessibilityRole.Button);
+        Assert.False(Inspector.WatchingFrames.Peek());
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Clear Log", AccessibilityRole.Button));
+        Driver.Click("Clear Log", AccessibilityRole.Button);
+        Assert.Empty(Inspector.Log.Peek());
+    }
+
+    [Fact]
+    public void A_password_in_the_app_shows_nowhere_in_DevTools()
+    {
+        _devTools.Await(() => Find("TextBox", "Password") is not null);
+        var password = Find("TextBox", "Password")!.Id;
+        Driver.Click(Row("TextBox", "Password"));
+        _devTools.Await(() => Inspector.Details.Peek()?.Id == password);
+
+        var window = _devTools.App.MainWindow!;
+        Assert.DoesNotContain("hunter2", window.DescribeLayout(), StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", Driver.DescribeTree(), StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", Inspector.Details.Peek()!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_control_has_a_name_and_a_small_window_holds_everything_without_overflowing()
+    {
+        _devTools.Dispose();
+        _devTools = new DevToolsHarness(_target.SocketPath, new Size(640, 420));
+        _devTools.Await(() => Find("Button", "Add") is not null);
+        Driver.Click(Row("Button", "Add"));
+        _devTools.Await(() => Inspector.Details.Peek() is not null);
+        Driver.Click("Frames", AccessibilityRole.Button);
+        _devTools.Await(() => Inspector.Frames.Count > 0);
+
+        AccessibilityRole[] named = [AccessibilityRole.Button, AccessibilityRole.CheckBox, AccessibilityRole.Tree, AccessibilityRole.List,
+            AccessibilityRole.Splitter, AccessibilityRole.Image];
+        foreach (var node in Driver.Nodes().Where(node => named.Contains(node.Role)))
+        {
+            Assert.False(string.IsNullOrEmpty(node.Label), $"A {node.Role} without a name:\n{Driver.DescribeTree()}");
+        }
+        // The harness audits the layout of every frame; here, once more after all of it.
+        _devTools.Session.CheckLayout();
+    }
+}
