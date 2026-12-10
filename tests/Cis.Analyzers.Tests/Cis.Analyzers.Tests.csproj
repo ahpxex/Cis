@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- Test method names use underscores for readability. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Referenced as an assembly, to run its analyzer on compilations the tests make. -->
+    <ProjectReference Include="../../src/Cis.Analyzers/Cis.Analyzers.csproj" />
+    <!-- What the compiled sources use: their references are the assemblies this test runs with. -->
+    <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
+  </ItemGroup>
+
+</Project>

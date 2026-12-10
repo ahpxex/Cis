@@ -5,6 +5,7 @@
     <Project Path="samples/Cis.Todo/Cis.Todo.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Cis.Analyzers/Cis.Analyzers.csproj" />
     <Project Path="src/Cis.Core/Cis.Core.csproj" />
     <Project Path="src/Cis.Desktop/Cis.Desktop.csproj" />
     <Project Path="src/Cis.Graphics/Cis.Graphics.csproj" />
@@ -23,6 +24,7 @@
     <Project Path="tools/Cis.Generators/Cis.Generators.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Cis.Analyzers.Tests/Cis.Analyzers.Tests.csproj" />
     <Project Path="tests/Cis.Core.Tests/Cis.Core.Tests.csproj" />
     <Project Path="tests/Cis.Gallery.Tests/Cis.Gallery.Tests.csproj" />
     <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
