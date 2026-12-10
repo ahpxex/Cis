@@ -124,6 +124,14 @@ public abstract partial class Element
     /// </summary>
     internal virtual void OnFocusReleased() => FocusBinding?.OnReleased();
 
+    /// <summary>
+    /// Scrolls each scroller around the element, innermost first, as little as needed to show it, once the window is
+    /// laid out: in the coming frame, so an element just built, not yet laid out, can be shown so. Of the elements asked
+    /// for before a frame, the last is shown; one that has left the window or is hidden by then isn't. Does nothing if
+    /// the element is not in a window.
+    /// </summary>
+    public void BringIntoView() => Window?.BringIntoView(this);
+
     /// <summary>Gives the element keyboard focus, if it is focusable, shown, enabled and in a window.</summary>
     /// <returns>Whether it has focus now.</returns>
     public bool Focus() => Window?.Focus(this) ?? false;

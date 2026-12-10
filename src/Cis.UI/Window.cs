@@ -50,6 +50,8 @@ public partial class Window : IViewHandler
 
     private FramePhase _phase;
     private bool _frameRequested;
+    // What Element.BringIntoView last asked to show, in the coming frame.
+    private Element? _bringIntoView;
     private bool _nextFrameRequested;
 
     private int _frame = 1;
@@ -465,10 +467,12 @@ public partial class Window : IViewHandler
             }
             _phase = FramePhase.Layout;
             UpdateLayout();
+            ShowAskedFor();
             // What needs the new layout may scroll (to show a caret), which lays out again; it sees that layout too.
             for (var pass = 0; LayoutUpdated is not null && pass < MaxLayoutPasses; pass++)
             {
                 Reactive.Reactive.Batch(this, static window => window.LayoutUpdated?.Invoke());
+                ShowAskedFor();
                 if (_content is not { IsLayoutDirty: true }) break;
                 UpdateLayout();
             }
@@ -517,6 +521,23 @@ public partial class Window : IViewHandler
                 MathF.Max(safe.Right, keyboard.Right), MathF.Max(safe.Bottom, keyboard.Bottom));
             return new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height).Deflate(insets);
         }
+    }
+
+    /// <summary>From <see cref="Element.BringIntoView"/>: shows <paramref name="element"/> once the window is laid out.</summary>
+    internal void BringIntoView(Element element)
+    {
+        _bringIntoView = element;
+        RequestFrame();
+    }
+
+    /// <summary>Scrolls to show the element last asked for, if it is still here and shown, and lays out what that moved.</summary>
+    private void ShowAskedFor()
+    {
+        if (_bringIntoView is not { } element) return;
+        _bringIntoView = null;
+        if (element.Window != this || !IsShownInTree(element)) return;
+        ShowInScrollers(element);
+        UpdateLayout();
     }
 
     private void UpdateLayout()

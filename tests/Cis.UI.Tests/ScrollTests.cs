@@ -191,4 +191,38 @@ public class ScrollTests
         for (var i = 0; i < 3; i++) ui.Press(Key.Tab, KeyModifiers.Shift);
         Assert.Equal(0, scroll.Offset.Y);
     }
+
+    /// <summary>
+    /// An element asked to be brought into view is shown once the window is laid out, so one just built can be; the last
+    /// asked for wins, and one hidden or gone by then is passed over.
+    /// </summary>
+    [Fact]
+    public void An_element_brought_into_view_is_scrolled_to_once_laid_out()
+    {
+        var (ui, scroll, rows) = Open();
+        using var _ = ui;
+        rows[8].BringIntoView();
+        Assert.Equal(Point.Zero, scroll.Offset);
+        ui.Frames();
+        Assert.Equal(new Point(0, 170), scroll.Offset);
+
+        // Built and asked for before any layout: shown in the frame that lays it out.
+        var added = new TestBox(50, 30) { Background = Colors.Red };
+        ((StackPanel)scroll.Content!).Add(added);
+        added.BringIntoView();
+        ui.Frames();
+        Assert.Equal(new Point(0, 230), scroll.Offset);
+
+        // The last asked for wins; a hidden one is passed over.
+        rows[1].BringIntoView();
+        rows[0].BringIntoView();
+        ui.Frames();
+        Assert.Equal(Point.Zero, scroll.Offset);
+        rows[9].IsVisible = false;
+        rows[9].BringIntoView();
+        ui.Frames();
+        Assert.Equal(Point.Zero, scroll.Offset);
+        // Not in a window, nothing to do.
+        new TestBox(10, 10).BringIntoView();
+    }
 }
