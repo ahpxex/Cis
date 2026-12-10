@@ -136,7 +136,7 @@ public static class ReaderView
                 focusOnPress: false,
                 onClick: () => contentsOpen.Value = !contentsOpen.Peek());
             // Where in the book the reader is: the contents' entry they are in.
-            Label(() => session.Shown.Value is { } shown ? session.TitleAt(shown, session.Offset.Value) ?? "" : "", column: 2,
+            Label(() => session.Current.Value?.Title ?? "", column: 2,
                 fontSize: 13, foreground: chrome, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
             ModeButton(state, "Pages", ReadingMode.Paged, column: 3, chrome);
             ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4, chrome);
@@ -330,14 +330,20 @@ public static class ReaderView
         ScrollView(width: ContentsWidth, rowSpan: 2, background: Bind(() => page.Value.Panel), accessibilityLabel: "Contents", content: () =>
             StackPanel(spacing: 0, padding: new Thickness(8, 8, 8, 16), content: () =>
             {
+                // The entry the reader is in is marked, and the list opens scrolled to it.
+                var current = session.Current.Peek();
                 For(Flatten(session.Toc, 0), entry =>
-                    Button(onClick: () =>
+                {
+                    var row = Button(onClick: () =>
                     {
                         session.GoTo(entry.Entry);
                         contentsOpen.Value = false;
-                    }, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, accessibilityLabel: entry.Entry.Title,
+                    }, style: Bind(() => ReferenceEquals(session.Current.Value, entry.Entry) ? ButtonStyle.Standard : ButtonStyle.Borderless),
+                    horizontalAlignment: Alignment.Stretch, focusOnPress: false, accessibilityLabel: entry.Entry.Title,
                     content: () => Label(entry.Entry.Title, wrapping: TextWrapping.Wrap, horizontalAlignment: Alignment.Start,
-                        margin: new Thickness(entry.Depth * 14, 0, 0, 0), fontWeight: entry.Depth == 0 ? 500 : 400)));
+                        margin: new Thickness(entry.Depth * 14, 0, 0, 0), fontWeight: entry.Depth == 0 ? 500 : 400));
+                    if (ReferenceEquals(entry.Entry, current)) row.BringIntoView();
+                });
                 Show(() => !session.Bookmarks.Value.IsEmpty, () =>
                 {
                     Label("Bookmarks", fontSize: 11, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),

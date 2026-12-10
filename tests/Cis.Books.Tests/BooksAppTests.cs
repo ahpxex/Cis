@@ -251,6 +251,42 @@ public sealed class BooksAppTests : IDisposable
         Assert.True(ui.Has("Problem"));
     }
 
+    /// <summary>
+    /// The toolbar names the contents' entry the reader is in, and the contents open scrolled to it, however far down a
+    /// long list it is.
+    /// </summary>
+    [Fact]
+    public void The_contents_open_at_the_entry_the_reader_is_in()
+    {
+        var builder = new EpubBuilder { Title = "Many Parts", Identifier = "many" };
+        for (var i = 1; i <= 60; i++) builder.Chapter($"Chapter {i}", $"<h1>Chapter {i}</h1><p>The {i}th part, short.</p>");
+        using var ui = new BooksHarness(Library, [builder.BuildFile(_folder.FullName, "many.epub")]);
+        ui.WaitFor(ui.State.Opening);
+        var session = ui.State.Reading.Peek()!;
+        Assert.Equal("Chapter 1", session.Current.Peek()?.Title);
+
+        ui.Click("Contents", AccessibilityRole.Button);
+        var contents = ui.Find("Contents", AccessibilityRole.ScrollArea).Bounds;
+        Assert.False(contents.Contains(ui.Find("Chapter 50", AccessibilityRole.Button).Bounds.Center), "The list is longer than the window.");
+        ui.Click("Chapter 3", AccessibilityRole.Button);
+        ui.WaitFor(session.Moving);
+        // Turned on into the next part, the toolbar follows.
+        Assert.Equal("Chapter 3", session.Current.Peek()?.Title);
+        ui.Press(Key.ArrowRight);
+        ui.WaitFor(session.Moving);
+        Assert.Equal("Chapter 4", session.Current.Peek()?.Title);
+        Assert.Equal(AccessibilityRole.Text, ui.Find("Chapter 4").Role);
+
+        ui.Do(() =>
+        {
+            session.GoTo(session.Toc[49]);
+            return session.Moving;
+        });
+        ui.Click("Contents", AccessibilityRole.Button);
+        var row = ui.Find("Chapter 50", AccessibilityRole.Button).Bounds;
+        Assert.True(row.Y >= contents.Y && row.Bottom <= contents.Bottom, $"{row} is not within the contents, {contents}.");
+    }
+
     [Theory]
     [InlineData(ColorScheme.Light)]
     [InlineData(ColorScheme.Dark)]

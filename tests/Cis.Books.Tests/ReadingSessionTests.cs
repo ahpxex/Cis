@@ -224,7 +224,8 @@ public sealed class ReadingSessionTests : IDisposable
         Assert.True(Follow(session, At("later")));
         var five = session.Shown.Peek()!.Chapter;
         Assert.Equal(new ReadingPosition(4, five.OffsetOf("later")!.Value), session.Position);
-        Assert.Equal("Five", session.TitleAt(session.Shown.Peek()!, session.Offset.Peek()));
+        Assert.Equal("Five", session.EntryAt(session.Shown.Peek()!, session.Offset.Peek())?.Title);
+        Assert.Equal("Five", session.Current.Peek()?.Title);
         Close(session);
     }
 

@@ -107,6 +107,8 @@ public sealed class ReadingSession : IAsyncDisposable
             sum += contents.Lengths[i];
         }
         _saveTimer = dispatcher.CreateTimer(SaveWhenSettled);
+        // The same entry is the same object: compared by reference, as a record's equality would compare its children.
+        Current = new Computed<TocEntry?>(() => Shown.Value is { } shown ? EntryAt(shown, Offset.Value) : null, ReferenceEqualityComparer.Instance);
         Search = new BookSearch(this, dispatcher);
         _watch = new Effect(() =>
         {
@@ -218,11 +220,17 @@ public sealed class ReadingSession : IAsyncDisposable
     /// <summary>Where the reader is in the book.</summary>
     public ReadingPosition? Position => Shown.Peek() is { } shown ? new ReadingPosition(shown.Part, Offset.Peek()) : null;
 
-    /// <summary>The title of the contents' entry the reader is in: the last one that starts at or before where they are.</summary>
-    public string? TitleAt(ShownPart shown, int offset)
+    /// <summary>
+    /// The contents' entry the reader is in (<see cref="EntryAt"/> where they are), followed as they read; null before a
+    /// part is shown, or before the first entry.
+    /// </summary>
+    public Computed<TocEntry?> Current { get; }
+
+    /// <summary>The contents' entry at <paramref name="offset"/> in <paramref name="shown"/>: the last one that starts at or before it.</summary>
+    public TocEntry? EntryAt(ShownPart shown, int offset)
     {
         ArgumentNullException.ThrowIfNull(shown);
-        string? title = null;
+        TocEntry? found = null;
         var bestPart = -1;
         var bestOffset = -1;
         foreach (var (entry, part) in _entries)
@@ -232,10 +240,10 @@ public sealed class ReadingSession : IAsyncDisposable
             if (part == shown.Part && at > offset) continue;
             if (part > bestPart || (part == bestPart && at >= bestOffset))
             {
-                (bestPart, bestOffset, title) = (part, at, entry.Title);
+                (bestPart, bestOffset, found) = (part, at, entry);
             }
         }
-        return title;
+        return found;
     }
 
     /// <summary>
@@ -567,6 +575,7 @@ public sealed class ReadingSession : IAsyncDisposable
     {
         if (_closed is not null) return _closed;
         _watch.Dispose();
+        Current.Dispose();
         Search.Dispose();
         Images.Close();
         Interlocked.Increment(ref _generation);
