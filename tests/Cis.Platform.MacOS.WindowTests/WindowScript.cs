@@ -455,10 +455,11 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         using var pool = AutoreleasePool.Push();
         var content = view.ContentView;
         var children = Msg.Send(content, Sel.Get("accessibilityChildren"));
-        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 2, "the view's accessibility children are the tree's two nodes");
-        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 2) return;
+        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 3, "the view's accessibility children are the tree's three top nodes");
+        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 3) return;
         var button = Msg.Send(children, Sel.Get("objectAtIndex:"), 0);
         var field = Msg.Send(children, Sel.Get("objectAtIndex:"), 1);
+        var area = Msg.Send(children, Sel.Get("objectAtIndex:"), 2);
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityRole"))) == "AXButton", "the button reads as one");
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityLabel"))) == "Press me", "the button reads its label");
         Check(NSString.ToManaged(Msg.Send(field, Sel.Get("accessibilityValue"))) == "abc", "the field reads its value");
@@ -472,6 +473,19 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(hit == button, "the button is found at its place on the screen");
         Check(Msg.Send(content, Sel.Get("accessibilityFocusedUIElement")) == field, "the focused node's element is the view's focus");
 
+        // A link in the text area: its child, read and pressed as AppKit's own links are, and found where it is.
+        var links = Msg.Send(area, Sel.Get("accessibilityChildren"));
+        var link = links != 0 && Msg.Send(links, Sel.Get("count")) == 1 ? Msg.Send(links, Sel.Get("objectAtIndex:"), 0) : 0;
+        Check(link != 0 && NSString.ToManaged(Msg.Send(link, Sel.Get("accessibilityRole"))) == "AXLink" &&
+            NSString.ToManaged(Msg.Send(link, Sel.Get("accessibilityLabel"))) == "on to the lamps", "the text area's child is its link, read by its words");
+        if (link != 0)
+        {
+            Check(Msg.Send(link, Sel.Get("accessibilityParent")) == area, "the link's parent is the text area");
+            var linkFrame = Msg.SendRect(link, Sel.Get("accessibilityFrame"));
+            Check(Msg.Send(content, Sel.Get("accessibilityHitTest:"), new CGPoint(linkFrame.X + 50, linkFrame.Y + 10)) == link, "the link is found at its place on the screen");
+            Check(Msg.SendBool(link, Sel.Get("accessibilityPerformPress")) && tree.Link.Presses == 1, "pressing the link's element presses its node");
+        }
+
         Check(Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1, "pressing the element presses the node");
         Check(Msg.SendBool(button, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "pressing is allowed for a button");
         Check(!Msg.SendBool(field, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "but not for a field");
@@ -481,7 +495,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         view.NotifyAccessibilityChanged(tree.Field, AccessibilityChanges.Removed);
         view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
         Check(!Msg.SendBool(field, Sel.Get("isAccessibilityElement")) && Msg.Send(field, Sel.Get("accessibilityValue")) == 0, "a removed node's element answers with nothing");
-        Check(Msg.Send(Msg.Send(content, Sel.Get("accessibilityChildren")), Sel.Get("count")) == 1, "the view has one child left");
+        Check(Msg.Send(Msg.Send(content, Sel.Get("accessibilityChildren")), Sel.Get("count")) == 2, "the view has two children left");
         _tree = null;
     }
 
