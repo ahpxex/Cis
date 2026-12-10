@@ -184,6 +184,26 @@ public class GridTests
         Assert.Equal(new Rect(170, 0, 30, 10), right.Bounds);
     }
 
+    /// <summary>
+    /// A child spanning a fill row and an auto row below it, as a side panel beside a page and its footer: measured in
+    /// the height those rows have, so a scroll view there scrolls, and the auto row keeps the size its own child asks for.
+    /// </summary>
+    [Fact]
+    public void A_child_spanning_a_fill_row_and_an_auto_row_is_given_their_height_and_leaves_the_auto_row_be()
+    {
+        var side = new ScrollView(Box(50, 300));
+        var footer = Box(10, 20);
+        var grid = new Grid { Rows = [GridLength.Fill(), GridLength.Auto], Columns = [GridLength.Auto, GridLength.Fill()] };
+        grid.Add(side, 0, 0, rowSpan: 2);
+        grid.Add(footer, 1, 1);
+        var (ui, _) = Open(grid, new Size(200, 100));
+        using var _ = ui;
+
+        Assert.Equal(new Rect(0, 0, 50, 100), side.Bounds);
+        Assert.Equal(new Rect(50, 80, 150, 20), footer.Bounds);
+        Assert.Equal(new Point(0, 200), side.MaxOffset);
+    }
+
     [Fact]
     public void Measured_with_unlimited_space_fill_tracks_share_what_they_are_given_but_keep_their_content()
     {

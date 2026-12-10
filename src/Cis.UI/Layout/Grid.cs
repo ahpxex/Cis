@@ -70,7 +70,10 @@ public readonly record struct GridCell(int Row, int Column, int RowSpan = 1, int
 /// Measuring works as WPF's grid does, in passes: children in no fill track are measured first, which sizes the auto
 /// tracks; fill tracks share what is left; then children in fill tracks are measured with their tracks' sizes. If they
 /// grow an auto track along an axis with fill tracks, the space left is shared out again and those children measured once
-/// more. Children spanning several auto tracks spread what they need beyond those tracks evenly over them.
+/// more. Children spanning several auto tracks spread what they need beyond those tracks evenly over them; children
+/// spanning a fill track along an axis with limited space are measured in what their tracks have there, auto ones
+/// included, and grow none of them (as in WPF), so a scroll view down the side of a fill row and an auto one below it
+/// scrolls instead of stretching the auto row.
 /// </para>
 /// </remarks>
 public class Grid : Panel
@@ -329,13 +332,17 @@ public class Grid : Panel
             return false;
         }
 
-        /// <summary>The space to measure a child spanning <paramref name="span"/> in: unlimited along an auto track.</summary>
+        /// <summary>
+        /// The space to measure a child spanning <paramref name="span"/> in: unlimited along an auto track, unless the
+        /// span takes in a fill track too, which bounds it: then the tracks' sizes, the auto ones' as they are now.
+        /// </summary>
         public float Available(Span span)
         {
+            var hasFill = HasFill(span);
             var length = (span.Count - 1) * _spacing;
             for (var i = span.Start; i < span.Start + span.Count; i++)
             {
-                if (_units[i] == GridUnit.Auto) return float.PositiveInfinity;
+                if (_units[i] == GridUnit.Auto && !hasFill) return float.PositiveInfinity;
                 length += _sizes[i];
             }
             return length;
@@ -377,6 +384,9 @@ public class Grid : Panel
                 _sizes[i] = desired;
                 return true;
             }
+            // Spanning a fill track, it is given the space its tracks have (as in WPF): growing the auto tracks it spans
+            // to fit would take the space from the fill track, which it was measured in.
+            if (HasFill(span)) return false;
             var have = (span.Count - 1) * _spacing;
             var autos = 0;
             for (var i = span.Start; i < span.Start + span.Count; i++)
