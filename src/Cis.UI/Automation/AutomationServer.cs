@@ -149,8 +149,9 @@ public sealed class AutomationServer : IDisposable
             while (await reader.ReadLineAsync(_stop.Token).ConfigureAwait(false) is { } line)
             {
                 if (line.Length == 0) continue;
-                var reply = await _commands.RunAsync(line, _stop.Token).ConfigureAwait(false);
+                var (reply, afterReply) = await _commands.RunAsync(line, _stop.Token).ConfigureAwait(false);
                 await stream.WriteAsync(reply, _stop.Token).ConfigureAwait(false);
+                afterReply?.Invoke();
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException)

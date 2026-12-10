@@ -23,6 +23,7 @@ namespace Cis.UI.Automation;
 /// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard.</description></item>
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
 /// <item><term>layout</term><description>The window's element tree and the layout problems found (<see cref="Window.DescribeLayout"/>).</description></item>
+/// <item><term>audit</term><description>Fails, listing them, if the window's layout has problems (<see cref="Window.AuditLayout"/>): a script's check.</description></item>
 /// <item><term>find</term><description>The node read as <c>label</c> (and <c>role</c>).</description></item>
 /// <item><term>click</term><description>Moves the mouse to a node or point and clicks: <c>button</c> ("primary", "secondary"), <c>count</c> (2 for a double click), <c>modifiers</c> ("Shift+Meta").</description></item>
 /// <item><term>move</term><description>Moves the mouse to a node or point, hovering there.</description></item>
@@ -34,9 +35,9 @@ namespace Cis.UI.Automation;
 /// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
 /// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
 /// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute); covered or hidden windows too.</description></item>
-/// <item><term>wait</term><description>Waits until a node read as <c>label</c> (and <c>role</c>) is there, or with <c>gone</c> true until it isn't, for up to <c>timeout</c> seconds (10).</description></item>
+/// <item><term>wait</term><description>Waits until a node read as <c>label</c> (and <c>role</c>) is there, reading as <c>value</c> (its text, or a slider's number as the tree writes it) and <c>checked</c> (true or false) if they're given, or with <c>gone</c> true until no such node is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
 /// <item><term>settle</term><description>Waits until the window has shown everything it was told, for up to <c>timeout</c> seconds (5).</description></item>
-/// <item><term>close</term><description>Closes the window, as its close button does.</description></item>
+/// <item><term>close</term><description>Closes the window, as its close button does, once the reply is sent (closing the last window ends the app).</description></item>
 /// </list>
 /// <para>
 /// A command that gives input lets the window settle afterwards (it draws the frames it asks for, even while hidden,
@@ -53,8 +54,11 @@ internal sealed class AutomationCommands
 
     public AutomationCommands(Application app) => _app = app;
 
-    /// <summary>Runs the request on one line and returns the reply, a JSON object on one line, line break included.</summary>
-    public async Task<byte[]> RunAsync(string line, CancellationToken cancellation)
+    /// <summary>
+    /// Runs the request on one line and returns the reply, a JSON object on one line, line break included; and what
+    /// to do once the reply is sent, if anything (closing a window, which may end the app).
+    /// </summary>
+    public async Task<(byte[] Reply, Action? AfterReply)> RunAsync(string line, CancellationToken cancellation)
     {
         var reply = new Reply();
         try
@@ -83,7 +87,7 @@ internal sealed class AutomationCommands
             // The window refused the input (a key it has no key for, a dialog in the way), or went away.
             reply.Fail($"{ex.GetType().Name}: {ex.Message}");
         }
-        return reply.ToJsonLine();
+        return (reply.ToJsonLine(), reply.AfterReply);
     }
 
     private async Task RunAsync(string command, JsonElement request, Reply reply, CancellationToken cancellation)
@@ -109,6 +113,20 @@ internal sealed class AutomationCommands
                     reply.Number("problems", problems);
                     return;
                 }
+            case "audit":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    var problems = await Ui(() => Current(window).AuditLayout().Select(p => p.ToString()).ToList(), cancellation).ConfigureAwait(false);
+                    if (problems.Count > 0)
+                    {
+                        var size = await Ui(() => window.Metrics.Size, cancellation).ConfigureAwait(false);
+                        throw new AutomationException(string.Create(CultureInfo.InvariantCulture,
+                            $"The layout at {size.Width:0.##}×{size.Height:0.##} has {problems.Count} problem{(problems.Count == 1 ? "" : "s")} (\"layout\" shows the tree):\n{string.Join("\n", problems)}"));
+                    }
+                    reply.Text = "No layout problems.";
+                    return;
+                }
             case "find":
                 {
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
@@ -125,7 +143,6 @@ internal sealed class AutomationCommands
             case "type":
             case "perform":
             case "resize":
-            case "close":
                 {
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
                     var settled = window;
@@ -150,6 +167,19 @@ internal sealed class AutomationCommands
             case "wait":
                 await WaitAsync(request, reply, cancellation).ConfigureAwait(false);
                 return;
+            case "close":
+                {
+                    // Closing the last window ends the app, and the connection with it: the window closes once the
+                    // reply is sent, as work posted to the UI thread.
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    var title = await Ui(() => window.Title, cancellation).ConfigureAwait(false);
+                    reply.Text = $"Closing \"{title}\": it closes once this reply is sent.";
+                    reply.AfterReply = () => _app.Dispatcher.Post(() =>
+                    {
+                        if (window.IsOpen) window.Close();
+                    });
+                    return;
+                }
             case "settle":
                 {
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
@@ -159,7 +189,7 @@ internal sealed class AutomationCommands
                 }
             default:
                 throw new AutomationException(
-                    $"There is no command \"{command}\". The commands: windows, tree, layout, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, close.");
+                    $"There is no command \"{command}\". The commands: windows, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, close.");
         }
     }
 
@@ -252,9 +282,6 @@ internal sealed class AutomationCommands
                         var size = window.Metrics.Size;
                         return string.Create(CultureInfo.InvariantCulture, $"The window is {size.Width:0.##}×{size.Height:0.##}.");
                     }
-                case "close":
-                    window.Close();
-                    return "Closed the window.";
                 default:
                     throw new UnreachableException();
             }
@@ -316,28 +343,55 @@ internal sealed class AutomationCommands
     {
         var label = String(request, "label") ?? throw new AutomationException("Say what to wait for: \"label\" (and \"role\").");
         var role = Role(request);
+        var value = String(request, "value");
+        var isChecked = Bool(request, "checked");
         var gone = Bool(request, "gone") ?? false;
         var timeout = Seconds(request, "timeout", 10);
+        var sought = Sought(label, role, value, isChecked);
         var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
         var clock = Stopwatch.StartNew();
         while (true)
         {
             await SettleAsync(window, timeout - clock.Elapsed, reply, cancellation).ConfigureAwait(false);
-            var found = await Ui(() => window.IsOpen ? new WindowDriver(Current(window)).FindAll(label, role).Select(WindowDriver.DescribeNode).ToList() : [],
+            var found = await Ui(() => window.IsOpen
+                    ? new WindowDriver(Current(window)).FindAll(label, role).Where(n => HasState(n, value, isChecked)).Select(WindowDriver.DescribeNode).ToList()
+                    : [],
                 cancellation).ConfigureAwait(false);
             if (gone ? found.Count == 0 : found.Count > 0)
             {
-                reply.Text = gone ? $"Nothing is read as \"{label}\"." : string.Join("\n", found);
+                reply.Text = gone ? $"Nothing is {sought}." : string.Join("\n", found);
                 return;
             }
             if (clock.Elapsed >= timeout)
             {
                 var tree = await Ui(() => window.IsOpen ? new WindowDriver(Current(window)).DescribeTree() : "(the window closed)", cancellation).ConfigureAwait(false);
                 throw new AutomationException(string.Create(CultureInfo.InvariantCulture,
-                    $"After {timeout.TotalSeconds:0.#} s, {(gone ? "something is still" : "nothing is")} read as \"{label}\"{(role is { } r ? $" with role {r}" : "")}. The window has:\n{tree}"));
+                    $"After {timeout.TotalSeconds:0.#} s, {(gone ? "something is still" : "nothing is")} {sought}. The window has:\n{tree}"));
             }
             await Task.Delay(50, cancellation).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="node"/> reads as <paramref name="value"/> (its text, or for a slider or progress bar its
+    /// number, written as the tree writes it) and is checked or not as <paramref name="isChecked"/> says; null asks nothing.
+    /// </summary>
+    private static bool HasState(IAccessibilityNode node, string? value, bool? isChecked)
+    {
+        if (isChecked is { } c && ((node.States & AccessibilityStates.Checked) != 0) != c) return false;
+        if (value is null) return true;
+        if (node.Value == value) return true;
+        return node.Range is { } range && range.Value.ToString("0.###", CultureInfo.InvariantCulture) == value;
+    }
+
+    private static string Sought(string label, AccessibilityRole? role, string? value, bool? isChecked)
+    {
+        var text = new StringBuilder();
+        text.Append("read as \"").Append(label).Append('"');
+        if (role is { } r) text.Append(" with role ").Append(r);
+        if (value is not null) text.Append(" valued \"").Append(value).Append('"');
+        if (isChecked is { } c) text.Append(c ? ", checked" : ", not checked");
+        return text.ToString();
     }
 
     /// <summary>
@@ -606,6 +660,7 @@ internal sealed class AutomationCommands
         public string? Text { get; set; }
         public bool? Settled { get; set; }
         public bool Animating { get; set; }
+        public Action? AfterReply { get; set; }
 
         public void Number(string name, double value) => _numbers.Add((name, value));
 

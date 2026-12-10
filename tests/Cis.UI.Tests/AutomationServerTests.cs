@@ -125,6 +125,23 @@ public sealed class AutomationServerTests : IDisposable
         var late = Send(client, """{"command": "wait", "label": "Never", "timeout": 0.2}""");
         Assert.StartsWith("After 0.2 s, nothing is read as \"Never\". The window has:\n", late.GetProperty("error").GetString(), StringComparison.Ordinal);
 
+        // Waiting for a state: a slider's number, a box's text; a box's text never reads out a password.
+        Assert.StartsWith("Slider \"Volume\" = \"4\"", Text(Send(client, """{"command": "wait", "label": "Volume", "value": "4", "timeout": 1}""")),
+            StringComparison.Ordinal);
+        var stale = Send(client, """{"command": "wait", "label": "Volume", "value": "3", "timeout": 0.2}""");
+        Assert.StartsWith("After 0.2 s, nothing is read as \"Volume\" valued \"3\".", stale.GetProperty("error").GetString(), StringComparison.Ordinal);
+        var notChecked = Send(client, """{"command": "wait", "label": "Volume", "checked": true, "timeout": 0.2}""");
+        Assert.StartsWith("After 0.2 s, nothing is read as \"Volume\", checked.", notChecked.GetProperty("error").GetString(), StringComparison.Ordinal);
+        _password.Text = "secret";
+        var hidden = Send(client, """{"command": "wait", "label": "Password", "value": "secret", "timeout": 0.2}""");
+        Assert.False(hidden.GetProperty("ok").GetBoolean());
+
+        Assert.Equal("No layout problems.", Text(Send(client, """{"command": "audit"}""")));
+        _count.Width = 1000;
+        var audit = Send(client, """{"command": "audit"}""");
+        Assert.StartsWith("The layout at 300×240 has 1 problem (\"layout\" shows the tree):\n", audit.GetProperty("error").GetString(), StringComparison.Ordinal);
+        _count.Width = float.NaN;
+
         var layout = Send(client, """{"command": "layout"}""");
         Assert.Equal(0, layout.GetProperty("problems").GetInt32());
         Assert.Contains("StackPanel", Text(layout), StringComparison.Ordinal);
@@ -142,8 +159,9 @@ public sealed class AutomationServerTests : IDisposable
         Assert.StartsWith("There is no command \"dance\".", unknown.GetProperty("error").GetString(), StringComparison.Ordinal);
         Assert.StartsWith("The request isn't JSON", Send(client, "{nope").GetProperty("error").GetString(), StringComparison.Ordinal);
 
-        Send(client, """{"command": "close"}""");
-        Assert.False(_window.IsOpen);
+        // The window closes once the reply is sent: closing the last one may end the app, and the connection with it.
+        Assert.Equal("Closing \"Main\": it closes once this reply is sent.", Text(Send(client, """{"command": "close"}""")));
+        _platform.RunUntil(() => !_window.IsOpen);
         Assert.Equal("No windows are open.", Text(Send(client, """{"command": "windows"}""")));
     }
 
