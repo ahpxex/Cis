@@ -1,5 +1,5 @@
 # A walk through the books app with its walk book (walk.epub, written by `tools/Cis.Generators walk-book`): reading,
-# turning pages into the next chapter, the contents, a bookmark, the reading settings, searching the book, the
+# turning pages into the next chapter, a link, the contents, a bookmark, the reading settings, searching the book, the
 # library, and a book source while offline; the layout checked and screenshots in ${OUT}. Run it on a scratch library,
 # offline, so it touches neither your books nor the book sources:
 #
@@ -27,6 +27,22 @@ wait label=Winter role=Text
 wait "label=Last page in this chapter" match=contains role=Text
 press key=Right
 wait label=Spring role=Text
+
+# A link in the text reads as one and goes where it leads: clicked once it is in view, or pressed as assistive
+# technology does, wherever it is.
+click label=Contents role=Button
+click label=Winter role=Button
+wait "label=Page 1 of " match=prefix role=Text
+perform "label=what the old lamps were made of" role=Link action=ScrollIntoView
+wait "label=Last page in this chapter" match=contains role=Text
+click "label=what the old lamps were made of" role=Link
+wait label=Summer role=Text
+wait "label=what the old lamps were made of" role=Link gone=true
+click label=Contents role=Button
+click label=Winter role=Button
+wait label=Winter role=Text
+perform "label=what the old lamps were made of" role=Link action=Press
+wait label=Summer role=Text
 
 # The contents go to a chapter; a bookmark is listed under them.
 click label=Contents role=Button
