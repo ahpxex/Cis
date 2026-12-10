@@ -58,7 +58,7 @@ public static class Sidebar
     {
         var color = Palette.Of(list);
         var shown = Bind(() => view.IsShowing(list));
-        Button(row: row, column: column, style: ButtonStyle.Plain, cornerRadius: 10, accessibilityLabel: list.ToString(),
+        Button(row: row, column: column, style: ButtonStyle.Plain, cornerRadius: 10, accessibilityLabel: list.ToString(), accessibilitySelected: shown,
             background: Themed(t => shown.Value ? color : Palette.Tile(t)), onClick: () => view.Show(list),
             content: () => Grid(columns: [Fill(), Auto], rows: [Auto, Auto], rowSpacing: 6, padding: new Thickness(9, 8, 10, 7), content: () =>
             {
@@ -75,7 +75,7 @@ public static class Sidebar
     private static void ListRow(ViewState view, ReminderList list)
     {
         var shown = Bind(() => view.IsShowing(list));
-        Button(style: ButtonStyle.Plain, cornerRadius: 7, accessibilityLabel: list.Name,
+        Button(style: ButtonStyle.Plain, cornerRadius: 7, accessibilityLabel: list.Name, accessibilitySelected: shown,
             background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent), onClick: () => view.Show(list),
             content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 8, padding: new Thickness(6, 5, 8, 5), content: () =>
             {

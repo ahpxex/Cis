@@ -31,7 +31,7 @@ public static class ReminderRow
                 focusable: true, focused: view.Focus.Is(new Focus.Row(reminder)),
                 background: Themed(t => chosen.Value ? Palette.RowSelection(t) : Colors.Transparent),
                 // The row takes the keyboard, so assistive technology reads it: as an item of the list, by its title.
-                accessibilityRole: AccessibilityRole.ListItem, accessibilityLabel: label,
+                accessibilityRole: AccessibilityRole.ListItem, accessibilityLabel: label, accessibilitySelected: chosen,
                 onPointerEnter: () => hovered.Value = true, onPointerLeave: () => hovered.Value = false,
                 onKeyDown: e => OnKey(view, reminder, e),
                 // A click on the row itself (not its boxes and buttons) chooses it; a double click edits the title.

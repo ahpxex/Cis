@@ -102,7 +102,8 @@ public static class ReminderPane
     /// <summary>A dot in one of the colors: a ring marks the list's.</summary>
     private static void ColorDot(ReminderList list, ListColor color)
     {
-        Button(style: ButtonStyle.Plain, cornerRadius: 11, accessibilityLabel: color.ToString(), onClick: () => list.Color.Value = color,
+        Button(style: ButtonStyle.Plain, cornerRadius: 11, accessibilityLabel: color.ToString(), accessibilitySelected: Bind(() => list.Color.Value == color),
+            onClick: () => list.Color.Value = color,
             content: () => Paint((context, size) =>
             {
                 var center = new Point(size.Width / 2, size.Height / 2);

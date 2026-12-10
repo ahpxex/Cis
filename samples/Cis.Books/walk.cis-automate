@@ -45,6 +45,7 @@ wait "label=Bookmarks" role=Text gone=true
 click "label=Reading Settings"
 wait "label=Reading Settings" role=Dialog
 click label=Night role=Button
+wait label=Night role=Button selected=true
 perform "label=Text size" action=Increment
 wait "label=Text size" value=20
 screenshot path=${OUT}/books-night.png
@@ -64,6 +65,7 @@ wait "label=Search Book" role=Dialog gone=true
 # The library has the book, a little read.
 click "label=‹ Library"
 wait "label=All Books" role=Text
+wait "label=All Books" role=Button selected=true
 wait "label=1 book" role=Text
 wait "label=The Lamplighter's Almanac" match=prefix role=Button
 audit

@@ -238,7 +238,7 @@ public static class ReaderView
 
     private static void ModeButton(AppState state, string text, ReadingMode mode, int column, Computed<Color> chrome, Action gotFocus, Action lostFocus) =>
         Button(text, column: column, style: Bind(() => state.Mode.Value == mode ? ButtonStyle.Standard : ButtonStyle.Borderless),
-            foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, onClick: () => state.Mode.Value = mode);
+            accessibilitySelected: Bind(() => state.Mode.Value == mode), foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, onClick: () => state.Mode.Value = mode);
 
     private const float SettingsWidth = 300;
 
@@ -374,7 +374,7 @@ public static class ReaderView
         var theme = UseTheme();
         var colors = Bind(() => Palette.Page(windowTheme.Value, look));
         var chosen = Bind(() => preferences.Look.Value == look);
-        Button(style: ButtonStyle.Plain, column: column, accessibilityLabel: name, onClick: () => preferences.Look.Value = look,
+        Button(style: ButtonStyle.Plain, column: column, accessibilityLabel: name, accessibilitySelected: chosen, onClick: () => preferences.Look.Value = look,
             content: () => StackPanel(spacing: 4, content: () =>
             {
                 Box(height: 40, cornerRadius: 8, background: Bind(() => colors.Value.Ground), borderWidth: Bind(() => chosen.Value ? 2f : 1f),
@@ -389,7 +389,7 @@ public static class ReaderView
     private static void FaceButton(ReadingPreferences preferences, BookFace face, string name, int column) =>
         Button(name, column: column, horizontalAlignment: Alignment.Stretch,
             style: Bind(() => preferences.Face.Value == face ? ButtonStyle.Standard : ButtonStyle.Borderless),
-            onClick: () => preferences.Face.Value = face);
+            accessibilitySelected: Bind(() => preferences.Face.Value == face), onClick: () => preferences.Face.Value = face);
 
     /// <summary>The contents, every level of it, to go to with a click.</summary>
     private static void Contents(ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
@@ -407,6 +407,7 @@ public static class ReaderView
                         contentsOpen.Value = false;
                     }, style: Bind(() => ReferenceEquals(session.Current.Value, entry.Entry) ? ButtonStyle.Standard : ButtonStyle.Borderless),
                     horizontalAlignment: Alignment.Stretch, focusOnPress: false, accessibilityLabel: entry.Entry.Title,
+                    accessibilitySelected: Bind(() => ReferenceEquals(session.Current.Value, entry.Entry)),
                     content: () => Label(entry.Entry.Title, wrapping: TextWrapping.Wrap, horizontalAlignment: Alignment.Start,
                         margin: new Thickness(entry.Depth * 14, 0, 0, 0), fontWeight: entry.Depth == 0 ? 500 : 400));
                     if (ReferenceEquals(entry.Entry, current)) row.BringIntoView();

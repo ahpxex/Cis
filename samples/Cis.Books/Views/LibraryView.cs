@@ -111,7 +111,7 @@ public static class LibraryView
     private static void SidebarRow(AppState state, Shelf shelf, string name, Icon icon)
     {
         var shown = Bind(() => !state.Searching && state.Browsing.Value is null && state.Shelf.Value == shelf);
-        Button(style: ButtonStyle.Plain, cornerRadius: 6, accessibilityLabel: name, focusOnPress: false,
+        Button(style: ButtonStyle.Plain, cornerRadius: 6, accessibilityLabel: name, accessibilitySelected: shown, focusOnPress: false,
             background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent),
             onClick: () => state.ShowShelf(shelf),
             content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
@@ -129,7 +129,7 @@ public static class LibraryView
         var shown = Bind(() => !state.Searching && state.Browsing.Value == catalog);
         var coming = Bind(() => state.Downloads.Value?.All.Value.Count(d => d.Book.Source == catalog.Catalog.Source && d.Active) ?? 0);
         // Read as the catalog, and how many of its books are coming.
-        Button(style: ButtonStyle.Plain, cornerRadius: 6, focusOnPress: false,
+        Button(style: ButtonStyle.Plain, cornerRadius: 6, focusOnPress: false, accessibilitySelected: shown,
             accessibilityLabel: Bind(() => coming.Value switch
             {
                 0 => catalog.Catalog.Name,
@@ -259,7 +259,7 @@ public static class LibraryView
 
     private static void OrderButton(AppState state, BookOrder order, string text) =>
         Button(text, style: Bind(() => state.Order.Value == order ? ButtonStyle.Standard : ButtonStyle.Borderless), focusOnPress: false,
-            accessibilityLabel: $"Sort by {text}", onClick: () => state.Order.Value = order);
+            accessibilityLabel: $"Sort by {text}", accessibilitySelected: Bind(() => state.Order.Value == order), onClick: () => state.Order.Value = order);
 
     /// <summary>The covers on a grid, as many to a row as fit, made only as they come into view.</summary>
     private static void CoverGrid(AppState state, Computed<ImmutableArray<Book>> books, int row)

@@ -12,6 +12,8 @@ screenshot path=${OUT}/gallery-text.png
 
 # Buttons and check boxes.
 click label=Buttons role=Button
+wait label=Buttons role=Button selected=true          # the page shown reads as chosen in the sidebar
+wait label=Text role=Button selected=false
 click "label=Click me"
 click "label=Click me"
 wait "label=2 clicks" role=Text

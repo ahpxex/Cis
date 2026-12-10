@@ -41,6 +41,7 @@ wait label=Today role=Text
 
 # A list of the user's: its name is edited in place, with its color and the completed ones under it.
 click label=Groceries role=Button
+wait label=Groceries role=Button selected=true
 wait "label=List Name" role=TextField value=Groceries
 wait "label=2 Completed" role=Text
 click "label=Show Completed"
@@ -55,6 +56,7 @@ type text=Errands
 press key=Enter
 wait label=Errands role=Button
 click label=Green role=Button
+wait label=Green role=Button selected=true
 wait "label=No Reminders" role=Text
 click "label=Delete List"
 wait "label=Delete this list?" role=Text
