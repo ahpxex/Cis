@@ -82,6 +82,64 @@ public sealed partial class FlowDocumentReaderTests
     }
 
     [Fact]
+    public void Pages_a_drag_turned_turn_again_only_once_it_has_rested_a_moment_after_they_came_to_rest()
+    {
+        var (ui, reader) = Open(new Size(400, 300));
+        using var _ = ui;
+        ui.Down(s_margins.Left + 1, s_margins.Top + 8);
+        ui.Move(398, 150, buttons: PointerButtons.Primary);
+        ui.Platform.AdvanceTime(FlowDocumentReader.EdgeTurnDelay);
+        // The pages slide; the pointer moves on a little at the edge meanwhile.
+        ui.Platform.RenderFrames();
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(100));
+        ui.Platform.RenderFrames();
+        ui.Move(397, 151, buttons: PointerButtons.Primary);
+        ui.Platform.AdvanceTime(FlowDocumentReader.TurnDuration);
+        ui.Platform.RenderFrames();
+        Assert.Equal(0, ui.Platform.RenderFrames());
+        Assert.Equal(1, reader.Page.Value);
+
+        // A moment from when they came to rest, not from when it moved.
+        ui.Platform.AdvanceTime(FlowDocumentReader.EdgeTurnDelay - s_tick);
+        ui.Frames();
+        Assert.Equal(1, reader.Page.Value);
+        ui.Platform.AdvanceTime(s_tick);
+        Settle(ui);
+        Assert.Equal(2, reader.Page.Value);
+        ui.Up(397, 151);
+    }
+
+    [Fact]
+    public void A_click_near_an_edge_that_jitters_neither_turns_nor_scrolls()
+    {
+        foreach (var mode in new[] { ReadingMode.Paged, ReadingMode.Scroll })
+        {
+            var (ui, reader) = Open(new Size(400, 300), mode: mode);
+            using var _ = ui;
+            var layout = reader.Layout!;
+            reader.Position = layout.Pages[2].Start;
+            Settle(ui);
+            var position = reader.Position;
+            var top = ColumnTop(reader);
+            // On text near the top of the column, or the right of the page, moving by less than a point.
+            var at = mode == ReadingMode.Scroll ? new Point(200, s_margins.Top + 4) : new Point(398 - s_margins.Right, 150);
+            ui.Down(at.X, at.Y);
+            ui.Move(at.X + 0.5f, at.Y + 0.5f, buttons: PointerButtons.Primary);
+            for (var i = 0; i < 40; i++)
+            {
+                ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(16));
+                ui.Platform.RenderFrames();
+            }
+            Assert.Equal(top, ColumnTop(reader));
+            Assert.Equal(position, reader.Position);
+            Assert.Equal(0, reader.Selection.Length);
+            ui.Up(at.X + 0.5f, at.Y + 0.5f);
+            Settle(ui);
+            Assert.Equal(position, reader.Position);
+        }
+    }
+
+    [Fact]
     public void Pages_that_run_right_to_left_turn_on_at_the_left_edge_of_a_drag()
     {
         var (ui, reader) = OpenRightToLeft(new Size(400, 300));

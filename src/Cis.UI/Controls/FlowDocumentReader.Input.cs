@@ -405,8 +405,9 @@ public sealed partial class FlowDocumentReader
         e.Capture(this);
         _selecting = true;
         _pointerId = e.PointerId;
-        _dragPoint = e.GetPosition(this);
-        var offset = OffsetAt(_dragPoint);
+        var point = e.GetPosition(this);
+        StartDragSelection(point);
+        var offset = OffsetAt(point);
         // Presses past a triple click keep selecting paragraphs.
         _clickUnit = Math.Clamp(e.ClickCount, 1, 3);
         if (_clickUnit == 1)

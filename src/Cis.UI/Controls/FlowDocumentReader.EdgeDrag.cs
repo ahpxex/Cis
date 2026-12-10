@@ -8,7 +8,8 @@ namespace Cis.UI;
 /// left or right edge for a moment, the pages turn that way, and again each moment it stays there after they rest;
 /// in a scrolled column, at the top or bottom edge, the column scrolls, the faster the further past the edge the
 /// pointer is. The selection follows to where the pointer is. It never goes past the document's first or last page
-/// (see <see cref="TurnedPast"/>): a selection is in one document.
+/// (see <see cref="TurnedPast"/>): a selection is in one document. A press that hasn't moved from where it was made
+/// (a click, however the hand shakes) does neither.
 /// </summary>
 public sealed partial class FlowDocumentReader
 {
@@ -24,10 +25,15 @@ public sealed partial class FlowDocumentReader
     /// <summary>The fastest a drag selecting text scrolls a column, in points a second.</summary>
     internal const float MaxEdgeScrollSpeed = 2400;
 
-    // Where the pointer selecting is, in the reader; the timer that turns pages while it rests at an edge (made in the
+    /// <summary>How far a press moves from where it was made before it is a drag that turns or scrolls at an edge.</summary>
+    internal const float EdgeDragSlop = 4;
+
+    // Where the pointer selecting was pressed and where it is, in the reader, and whether it has gone from there; the timer that turns pages while it rests at an edge (made in the
     // window's dispatcher once needed, let go of when the reader leaves the window); and the window scrolling the
     // column each frame while it is at an edge, with when the last of those frames was.
+    private Point _pressPoint;
     private Point _dragPoint;
+    private bool _dragLeftPress;
     private DispatcherTimer? _edgeTimer;
     private Window? _edgeScrollWindow;
     private TimeSpan? _lastEdgeFrame;
@@ -60,6 +66,12 @@ public sealed partial class FlowDocumentReader
     private void DragSelectionTo(Point point)
     {
         _dragPoint = point;
+        if (!_dragLeftPress)
+        {
+            var (dx, dy) = (point.X - _pressPoint.X, point.Y - _pressPoint.Y);
+            if ((dx * dx) + (dy * dy) < EdgeDragSlop * EdgeDragSlop) return;
+            _dragLeftPress = true;
+        }
         var (edge, _) = EdgeAt(point);
         if (edge == 0)
         {
@@ -68,7 +80,8 @@ public sealed partial class FlowDocumentReader
         }
         if (_mode == ReadingMode.Paged)
         {
-            if (Window is not { } window) return;
+            // While pages slide, the moment at the edge counts from when they rest (PagesRestedUnderDrag).
+            if (Window is not { } window || _renderingWindow is not null) return;
             _edgeTimer ??= window.Dispatcher.CreateTimer(OnEdgeTimer);
             if (!_edgeTimer.IsScheduled) _edgeTimer.Start(EdgeTurnDelay);
         }
@@ -79,6 +92,13 @@ public sealed partial class FlowDocumentReader
             window.Rendering += _onEdgeScroll;
             window.RequestFrame();
         }
+    }
+
+    /// <summary>A drag selecting text was pressed at <paramref name="point"/>: nothing turns or scrolls until it moves from there.</summary>
+    private void StartDragSelection(Point point)
+    {
+        _pressPoint = _dragPoint = point;
+        _dragLeftPress = false;
     }
 
     /// <summary>Stops turning or scrolling at an edge: the drag ended or left the edge, or what it selected in changed.</summary>
