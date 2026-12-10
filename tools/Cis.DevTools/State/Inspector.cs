@@ -630,11 +630,32 @@ public sealed class Inspector : IDisposable
         return json.TryGetProperty("name", out var name) ? $"{type} \"{name.GetString()}\" #{id}" : $"{type} #{id}";
     }
 
+    /// <summary>
+    /// The types a hot reload changed as the user wrote them: a nested type the compiler made (a lambda's closure,
+    /// "ReaderView+&lt;&gt;c") stands for the type it is in, and those of its own (a collection's array,
+    /// "&lt;&gt;z__ReadOnlyArray") are left out; each once, in the order they came.
+    /// </summary>
+    public static List<string> SourceTypes(IEnumerable<string> types)
+    {
+        var written = new List<string>();
+        foreach (var type in types)
+        {
+            var name = type;
+            // The compiler's nested types are after a '+' and start with '<'; ours stop at the first of them.
+            var nested = name.IndexOf("+<", StringComparison.Ordinal);
+            if (nested >= 0) name = name[..nested];
+            var simple = name[(name.LastIndexOf('.') + 1)..];
+            if (simple.Length == 0 || simple[0] == '<') continue;
+            if (!written.Contains(name)) written.Add(name);
+        }
+        return written;
+    }
+
     private static string DescribeReload(JsonElement json)
     {
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Hot reload {json.GetProperty("reloads").GetInt32()}");
-        var types = json.GetProperty("types").EnumerateArray().Select(t => t.GetString()).ToList();
+        var types = SourceTypes(json.GetProperty("types").EnumerateArray().Select(t => t.GetString() ?? ""));
         if (types.Count > 0) text.Append(": ").Append(string.Join(", ", types));
         foreach (var window in json.GetProperty("windows").EnumerateArray())
         {

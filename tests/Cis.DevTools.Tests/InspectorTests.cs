@@ -195,4 +195,14 @@ public sealed class InspectorTests : IDisposable
         _devTools.RunFor(TimeSpan.FromMilliseconds(300));
         Assert.Equal(count, Inspector.Frames.Count);
     }
+
+    [Fact]
+    public void A_hot_reload_is_told_by_the_types_as_written_without_those_the_compiler_made()
+    {
+        Assert.Equal(["Cis.Books.ReaderView", "Cis.Books.Palette"], Inspector.SourceTypes([
+            "<>z__ReadOnlyArray#1`1", "Cis.Books.ReaderView", "Cis.Books.ReaderView+<>c", "Cis.Books.ReaderView+<>c__DisplayClass9_0",
+            "Cis.Books.Palette+<>c__DisplayClass2_0",
+        ]));
+        Assert.Equal(["App.Outer+Inner"], Inspector.SourceTypes(["App.Outer+Inner", "App.Outer+Inner+<>c"]));
+    }
 }
