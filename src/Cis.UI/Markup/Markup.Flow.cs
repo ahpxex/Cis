@@ -22,6 +22,7 @@ public static partial class Markup
     /// is built, not in a callback that runs later.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    [RequiresContentBlock]
     public static Computed<T> Themed<T>(Func<Theme, T> pick)
     {
         ArgumentNullException.ThrowIfNull(pick);
@@ -41,6 +42,7 @@ public static partial class Markup
     /// list's row) see the theme of the block they were declared in.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    [RequiresContentBlock]
     public static IReadOnlySignal<Theme> UseTheme() => Builder.Target.Theme;
 
     /// <summary>
@@ -52,6 +54,7 @@ public static partial class Markup
     /// Called outside a content block, or in one that isn't built for a window (content built straight into an
     /// element made apart).
     /// </exception>
+    [RequiresContentBlock]
     public static Window UseWindow() => Builder.Target.Window ??
         throw new InvalidOperationException("This block isn't built for a window: UseWindow works in what a Window(content: ...) block builds.");
 
@@ -63,6 +66,7 @@ public static partial class Markup
     /// </summary>
     /// <remarks>Call it while the block is built, not in a callback that runs later (an event handler has no block).</remarks>
     /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    [RequiresContentBlock]
     public static void OnCleanup(Action cleanup)
     {
         ArgumentNullException.ThrowIfNull(cleanup);
@@ -81,6 +85,7 @@ public static partial class Markup
     /// A branch is built without tracking: reading a signal while building it (to start a text box with a value) doesn't
     /// rebuild it when that signal changes. Only the condition changing does.
     /// </remarks>
+    [RequiresContentBlock]
     public static void Show(Func<bool> when, Content then, Content? otherwise = null)
     {
         ArgumentNullException.ThrowIfNull(when);
@@ -108,7 +113,8 @@ public static partial class Markup
     /// Like <see cref="Show"/>'s branches, what is built isn't tracked: reading a signal while building doesn't build
     /// again when it changes.
     /// </remarks>
-    public static void Switch<T>(Func<T> value, Action<T> build)
+    [RequiresContentBlock]
+    public static void Switch<T>(Func<T> value, [ContentBlock] Action<T> build)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(build);
@@ -131,7 +137,8 @@ public static partial class Markup
     /// <param name="items">The items; it is read again when the reactive values it reads change.</param>
     /// <param name="key">Tells items apart across changes: what was built for an item goes to the next item with the
     /// same key. Items are their own keys if not given. Keys must be unique.</param>
-    public static void For<T>(Func<IEnumerable<T>> items, Action<T> template, Func<T, object>? key = null)
+    [RequiresContentBlock]
+    public static void For<T>(Func<IEnumerable<T>> items, [ContentBlock] Action<T> template, Func<T, object>? key = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(template);
@@ -190,7 +197,8 @@ public static partial class Markup
     }
 
     /// <inheritdoc cref="For{T}(Func{IEnumerable{T}}, Action{T}, Func{T, object}?)"/>
-    public static void For<T>(IEnumerable<T> items, Action<T> template, Func<T, object>? key = null)
+    [RequiresContentBlock]
+    public static void For<T>(IEnumerable<T> items, [ContentBlock] Action<T> template, Func<T, object>? key = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         For(() => items, template, key);

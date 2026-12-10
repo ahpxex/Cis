@@ -12,7 +12,9 @@ namespace Cis.Generators;
 /// <remarks>
 /// Each function makes its element with the factory given here, adds it to the block being built, applies the common
 /// parameters (after adding, since where the element goes in its parent is the parent's), then builds its own block,
-/// if it has one, with <c>BuildContent</c>, in the element's theme (its own <c>theme:</c>, else the enclosing block's). Run it after changing what is here:
+/// if it has one, with <c>BuildContent</c>, in the element's theme (its own <c>theme:</c>, else the enclosing block's). Every function is marked
+/// <c>[RequiresContentBlock]</c>, and a parameter of another delegate type than <c>Content</c> that is run as a block
+/// <c>[ContentBlock]</c>, for the analyzers in <c>src/Cis.Analyzers</c>. Run it after changing what is here:
 /// <code>dotnet run -c Release --project tools/Cis.Generators -- markup-functions</code>
 /// </remarks>
 internal static class MarkupFunctions
@@ -144,7 +146,7 @@ internal static class MarkupFunctions
             "NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, theme)",
             [
                 new("Prop<int> count", "How many items there are."),
-                new("Action<IReadOnlySignal<int>> template", "Builds a row (one element) showing the item whose index the signal holds."),
+                new("[ContentBlock] Action<IReadOnlySignal<int>> template", "Builds a row (one element) showing the item whose index the signal holds."),
                 new("float? rowHeight = null", "The height of every row; without one, the height the rows ask for at the width they get (the tallest of those made), so rows that keep to set lines (<c>minLines:</c>) need no height worked out by hand."),
                 new("float? itemWidth = null", "The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row."),
                 new("float columnSpacing = 0", "The space between the items of a row, when there are several."),
@@ -166,7 +168,7 @@ internal static class MarkupFunctions
             "NewClock(running)",
             [
                 new("Prop<bool>? running = null", "Whether time passes; it runs without one. Stopped, it asks for no frames and resumes from where it stood."),
-                new("Action<IReadOnlySignal<float>>? content = null", "The block that builds what the clock holds, given its time in seconds."),
+                new("[ContentBlock] Action<IReadOnlySignal<float>>? content = null", "The block that builds what the clock holds, given its time in seconds."),
             ]),
         new("Label", "Label", "Text, laid out by the label: lines broken to fit, bidirectional, with fonts falling back.",
             "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines)",
@@ -306,6 +308,7 @@ internal static class MarkupFunctions
         {
             output.Append(CultureInfo.InvariantCulture, $"    /// <param name=\"{param.Name}\">{param.Doc}</param>\n");
         }
+        output.Append("    [RequiresContentBlock]\n");
         output.Append(CultureInfo.InvariantCulture, $"    public static {function.Returns} {function.Name}(\n");
         var declarations = function.Own.Concat(s_common).Select(p => $"        {p.Declaration}");
         output.Append(string.Join(",\n", declarations));
