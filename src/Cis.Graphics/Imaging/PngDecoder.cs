@@ -439,7 +439,7 @@ public static class PngDecoder
     private static readonly uint[] s_crcTable = CrcTable();
 
     /// <summary>The CRC-32 of ISO 3309 and ITU-T V.42 that PNG chunks carry.</summary>
-    private static uint Crc(ReadOnlySpan<byte> data)
+    internal static uint Crc(ReadOnlySpan<byte> data)
     {
         var table = s_crcTable;
         var crc = 0xFFFFFFFFu;
