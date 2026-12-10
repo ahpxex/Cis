@@ -179,7 +179,7 @@ tests/*             各库对应的测试项目
     - 书内搜索的全文索引：FTS5 trigram，存 `Reading/TextFolding` 折叠过的文字，原文放在旁边。
     - 返回的每个任务都在 UI 线程上完成（`OffThread`），测试用 `HeadlessPlatform.RunUntil` 等。
     - `Covers` 和书中图片共用 `ScaledBitmaps`：后台解码、缩到显示的像素、有预算。
-  - 书源：`Online/` 读 Gutendex 和 OPDS（Standard Ebooks），回答都当作不可信的读。下载管理：进度、停止、断线续传、放弃卡住的服务器、校验是完整的书。
+  - 书源：`Online/` 读 Gutendex 和 Standard Ebooks（不登录读公开的最新书目 Atom feed，不能搜索；Patrons Circle 会员用邮箱登录后读 OPDS，可以搜索），回答都当作不可信的读。下载管理：进度、停止、断线续传、放弃卡住的服务器、校验是完整的书。
   - `Reading/ReadingSession` 是一本打开的书：
     - 在 `ExclusiveWorker` 上一次转换并排版一章，预先排好前后两章；
     - 翻过章末进下一章，跳过排不出来的章，跟随链接和目录，后一次移动取代前一次；

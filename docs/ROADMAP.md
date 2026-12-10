@@ -336,7 +336,9 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - 带插图的版本可达 25 MB（《傲慢与偏见》），经本机网络两次都没下完，所以下载要能续传、显示进度、校验完整。
 - **网站规定**：
   - Gutenberg 的网站只给人用，自动访问会被封 IP。应用只在用户点击时下载，封面按需加载、缓存、限速；调研用的书从它的镜像取。
-  - Standard Ebooks 的 robots.txt 禁止 AI 代理访问下载链接。开发和测试都不连它，这部分只用测试里生成的数据验证。
+  - Standard Ebooks 的 robots.txt 不许 `claude-user` 等 AI 代理访问 `/ebooks/*/downloads/*` 和 `/ebooks/*/text*`，feed 不在其内。开发时不连这两处。
+  - Gutendex 的 robots.txt 对所有代理禁止 `/books/`（它的 API），并整站禁止 `anthropic-ai`、`Claude-Web`、ClaudeBot 等。开发时不连它。
+  - Gutenberg 本站的 robots.txt 只禁 `/ebooks/search`，但声明网站只给人用；调研和下载验证用它的镜像 `gutenberg.pglaf.org`（没有 robots.txt）。
 - **排版速度**（Release，New York 18pt，宽 600）：
   - 《白鲸》最长的一章 12 万字符、1838 行，整形加断行 36 ms，换宽度只重新断行 1.5 ms。
   - 《西游记》一章 7 万字 13 ms。
@@ -477,7 +479,11 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - 服务器不回应、或中途不再发送就放弃，之后可以续传；
     - 先查是不是完整的书，超过大小上限的拒绝；
     - 同时只下几本，其余排队；放了一周以上的半截文件在开始下载时删除。
-  - 测试只用假的 `HttpMessageHandler`。没有连过真实的 Gutendex（它的 robots.txt 不许 AI 代理）和 Standard Ebooks（同样不许）：两边的格式只照它们的文档和生成的数据验证过，真实的 feed 地址也没有核实过。
+  - 测试用假的 `HttpMessageHandler`。之后经用户批准核实了真实服务（2026-12-10）：
+    - Standard Ebooks：三个 OPDS 地址不登录都回 401（`WWW-Authenticate: Basic`），只有 `/feeds/atom/new-releases` 公开（200，普通 Atom，`rel="enclosure"` 给 EPUB，`media:thumbnail` 给封面）。原先默认就请求 OPDS，普通用户打开这个书源只会失败。
+    - 现在不登录读公开 feed，不能搜索；Patrons Circle 会员填邮箱登录后读 OPDS，可以搜索。邮箱只发给 standardebooks.org 的 HTTPS，先核实再存进书库，被拒时告诉用户，退出后回到公开 feed。解析用录下的真实 feed 测试。
+    - 下载：`CIS_BOOKS_LIVE_EPUB` 给出地址时，从真实服务器下载，在三分之一处切断再续传。对 Gutenberg 镜像跑过：200 带 ETag，续传 206，书进了书库。
+    - 没连的：Gutendex（robots.txt 见上），格式只照它的文档；Standard Ebooks 的下载链接，只核实了 feed 给的地址形式（带 `?source=feed`）；会员的 OPDS 内容（没有会员账号）。
 - 第 8 项（2026-12-10）：
   - 阅读设置是工具栏 “Aa” 打开的面板：字号（滑块）、页面外观（纸色、米黄、夜间，跟随系统深浅色）、字体、两端对齐。设置存在书库里，换了之后当前书就地重新排版，位置不变。
   - 窗口的强调色用系统的蓝色（浅色和深色各一种）。
