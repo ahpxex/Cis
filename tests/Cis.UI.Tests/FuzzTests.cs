@@ -177,9 +177,10 @@ internal sealed class UIFuzzer : IDisposable
             Do("release the pointer", () =>
             {
                 if (_down) _ui.Up(_pointer.X, _pointer.Y);
-                _ui.Pointer(PointerEventKind.Leave, -10, -10);
+                // Letting go runs handlers, which may close the window.
+                if (IsOpen) _ui.Pointer(PointerEventKind.Leave, -10, -10);
             });
-            Do("frames", Frames);
+            if (IsOpen) Do("frames", Frames);
         }
         Forget();
         return _disposed;
