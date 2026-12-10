@@ -104,8 +104,10 @@ public static class ReminderRow
         var window = UseWindow();
         Grid(columns: [Auto, Fill()], content: () =>
         {
-            // Marks to the eye, words to the ear: "!!!" read out is no help.
-            Label(() => Words.Marks(reminder.Priority.Value) + " ", fontWeight: 700, foreground: Bind(() => Palette.Of(reminder.List.Color.Value)),
+            // Marks to the eye, words to the ear: "!!!" read out is no help. The gap is a margin: a space ending a line
+            // takes no room.
+            Label(() => Words.Marks(reminder.Priority.Value), fontWeight: 700, margin: new Thickness(0, 0, 4, 0),
+                foreground: Bind(() => Palette.Of(reminder.List.Color.Value)),
                 visible: Bind(() => reminder.Priority.Value != Priority.None), accessibilityLabel: Bind(() => Words.PriorityName(reminder.Priority.Value)));
             TextBox(reminder.Title, column: 1, style: TextBoxStyle.Plain, wrapping: TextWrapping.Wrap, selectAllOnFocus: true,
                 focused: view.Focus.Is(new Focus.Title(reminder)), accessibilityLabel: "Title",
