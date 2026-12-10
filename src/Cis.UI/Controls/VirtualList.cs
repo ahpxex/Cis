@@ -27,7 +27,8 @@ namespace Cis.UI;
 /// </remarks>
 public class VirtualList : Scroller
 {
-    private readonly Func<IReadOnlySignal<int>, Element> _createRow;
+    private readonly Func<IReadOnlySignal<int>, Element>? _createRow;
+    private Func<int, object?>? _itemKey;
     private int _count;
     private float _rowHeight = 32;
     // With no row height given: the tallest the rows asked for since the list was last measured.
@@ -50,6 +51,40 @@ public class VirtualList : Scroller
     {
         ArgumentNullException.ThrowIfNull(createRow);
         _createRow = createRow;
+    }
+
+    /// <summary>For a list that makes its rows itself (<see cref="CreateRow"/>).</summary>
+    private protected VirtualList()
+    {
+    }
+
+    /// <summary>Makes a row showing the item whose index the signal holds.</summary>
+    private protected virtual Element CreateRow(IReadOnlySignal<int> index) => _createRow!(index);
+
+    /// <summary>What a row reads as to assistive technology: an item of a list.</summary>
+    private protected virtual AccessibilityRole ItemRole => Platform.AccessibilityRole.ListItem;
+
+    /// <summary>
+    /// What stands for the item at an index (the item itself, or an id it holds), compared with
+    /// <see cref="object.Equals(object?, object?)"/>; null (the default) for items that stay at their indices. A row
+    /// that keeps its index but shows another item (one inserted above it, a tree's item expanded above it) is then a
+    /// new node to assistive technology, as a row given another index is. Reactive values it reads are followed. Return
+    /// an object the item already is or holds: a number boxed afresh at each call allocates as the rows scroll. As a
+    /// row's template, it may be asked about an index past the items while they change: answer null there.
+    /// </summary>
+    public Func<int, object?>? ItemKey
+    {
+        get => _itemKey;
+        set
+        {
+            if (ReferenceEquals(_itemKey, value)) return;
+            _itemKey = value;
+            // Told afresh by what the new keys say: every row shows an item known by another key now.
+            for (var i = 0; i < _rowCount; i++)
+            {
+                if (_rows[i].Element.IsVisible) Window?.OnAccessibilityItemChanged(_rows[i].Element);
+            }
+        }
     }
 
     /// <summary>How many items there are.</summary>
@@ -125,6 +160,9 @@ public class VirtualList : Scroller
 
     /// <summary>How many rows have been made (those in view, and spares kept hidden after the view shrank).</summary>
     public int RowCount => _rowCount;
+
+    /// <summary>The row at <paramref name="index"/> among those made (<see cref="RowCount"/>), in no order.</summary>
+    private protected Element RowAt(int index) => _rows[index].Element;
 
     /// <summary>Scrolls as little as needed to show the item at <paramref name="index"/>.</summary>
     public void ScrollToIndex(int index)
@@ -305,12 +343,32 @@ public class VirtualList : Scroller
         using (Enter())
         {
             index = new Signal<int>(item);
-            element = _createRow(index);
+            element = CreateRow(index);
         }
         element.ListItemIndex = index;
+        element.ListItemRole = ItemRole;
+        FollowKey(element, index);
         if (_rowCount == _rows.Length) Array.Resize(ref _rows, Math.Max(8, _rows.Length * 2));
         _rows[_rowCount++] = new Row(element, index);
         AddContent(element);
+    }
+
+    /// <summary>
+    /// Makes a row a new node when the key of its item changes while its index stays: a row given another index was
+    /// already told (<see cref="Realize"/>).
+    /// </summary>
+    private void FollowKey(Element row, Signal<int> index)
+    {
+        var shown = index.Peek();
+        object? key = null;
+        row.Bind(() => (index.Value, _itemKey?.Invoke(index.Value)), now =>
+        {
+            var (at, itemKey) = now;
+            var same = at == shown && Equals(itemKey, key);
+            if (at == shown && !same && row.IsVisible) Window?.OnAccessibilityItemChanged(row);
+            shown = at;
+            key = itemKey;
+        }, "the key of the item shown");
     }
 
     /// <summary>A row was disposed (by whatever else held it): it is forgotten, and another is made if one is needed.</summary>

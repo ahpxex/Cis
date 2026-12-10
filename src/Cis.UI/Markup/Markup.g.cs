@@ -1136,6 +1136,7 @@ public static partial class Markup
     /// <param name="rowHeight">The height of every row; without one, the height the rows ask for at the width they get (the tallest of those made), so rows that keep to set lines (<c>minLines:</c>) need no height worked out by hand.</param>
     /// <param name="itemWidth">The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row.</param>
     /// <param name="columnSpacing">The space between the items of a row, when there are several.</param>
+    /// <param name="itemKey">What stands for the item at an index (the item, or an id it holds): a row that keeps its index but shows another item (one inserted above it) is then a new item to assistive technology. Without one, items stay at their indices.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1190,6 +1191,7 @@ public static partial class Markup
         float? rowHeight = null,
         float? itemWidth = null,
         float columnSpacing = 0,
+        Func<int, object?>? itemKey = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1238,7 +1240,174 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, theme));
+        var element = Builder.Place(NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, itemKey, theme));
+        ApplyCommon(
+            element,
+            width,
+            height,
+            minWidth,
+            maxWidth,
+            minHeight,
+            maxHeight,
+            margin,
+            padding,
+            horizontalAlignment,
+            verticalAlignment,
+            foreground,
+            background,
+            borderBrush,
+            borderWidth,
+            cornerRadius,
+            shadow,
+            opacity,
+            clipToBounds,
+            mayOverflow,
+            theme,
+            visible,
+            enabled,
+            focusable,
+            focusOnPress,
+            cursor,
+            autoFocus,
+            modal,
+            focused,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerEnter,
+            onPointerLeave,
+            onKeyDown,
+            onKeyUp,
+            onGotFocus,
+            onLostFocus,
+            accessibilityLabel,
+            accessibilityRole,
+            accessibilityHidden,
+            accessibilitySelected,
+            row,
+            column,
+            rowSpan,
+            columnSpan,
+            grow,
+            shrink);
+        return element;
+    }
+
+    /// <summary>A hierarchy shown as an outline: rows indented by how deep their items lie, with a triangle beside those with children. The app keeps the hierarchy and which items are expanded, and gives the items showing, in order, by index; the tree asks it to expand and collapse them. Give it an accessibilityLabel.</summary>
+    /// <param name="count">How many items show: those at the top, and those under items expanded.</param>
+    /// <param name="template">Builds what a row shows (one element, beside its indent and triangle) for the item whose index the signal holds.</param>
+    /// <param name="level">How deep the item at an index lies, 0 at the top; signals it reads are followed.</param>
+    /// <param name="expanded">Whether the item at an index shows its children (true), hides them (false) or has none (null); signals it reads are followed.</param>
+    /// <param name="itemKey">What stands for the item at an index (the item, or an id it holds), so that a row showing another item at the same index (one expanded above it) reads as a new item.</param>
+    /// <param name="selected">The index of the item selected, -1 for none: a signal binds both ways (it follows the user's clicks and keys); a read and a write keep the selection by the app's own key.</param>
+    /// <param name="onExpand">Called with an index and true when the user asks to expand its item, false to collapse it.</param>
+    /// <param name="rowHeight">The height of every row; 24 without one.</param>
+    /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
+    /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
+    /// <param name="minWidth">The least width.</param>
+    /// <param name="maxWidth">The most width.</param>
+    /// <param name="minHeight">The least height.</param>
+    /// <param name="maxHeight">The most height.</param>
+    /// <param name="margin">Space around the element, outside its bounds: <c>16</c>, <c>new Thickness(20, 12)</c> or each side.</param>
+    /// <param name="padding">Space between the element's border and its content.</param>
+    /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
+    /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
+    /// <param name="background">What fills the element's bounds under its content.</param>
+    /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
+    /// <param name="borderWidth">The border's width, inside the bounds.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
+    /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
+    /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
+    /// <param name="theme">The theme of the element and its subtree.</param>
+    /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
+    /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
+    /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
+    /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
+    /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
+    /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
+    /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
+    /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
+    /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
+    /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
+    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    [RequiresContentBlock]
+    public static TreeView TreeView(
+        Prop<int> count,
+        [ContentBlock] Action<IReadOnlySignal<int>> template,
+        Func<int, int>? level = null,
+        Func<int, bool?>? expanded = null,
+        Func<int, object?>? itemKey = null,
+        Binding<int>? selected = null,
+        Action<int, bool>? onExpand = null,
+        float? rowHeight = null,
+        Prop<float>? width = null,
+        Prop<float>? height = null,
+        Prop<float>? minWidth = null,
+        Prop<float>? maxWidth = null,
+        Prop<float>? minHeight = null,
+        Prop<float>? maxHeight = null,
+        ThicknessValue? margin = null,
+        ThicknessValue? padding = null,
+        Prop<Alignment>? horizontalAlignment = null,
+        Prop<Alignment>? verticalAlignment = null,
+        BrushValue? foreground = null,
+        BrushValue? background = null,
+        BrushValue? borderBrush = null,
+        Prop<float>? borderWidth = null,
+        CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
+        Prop<float>? opacity = null,
+        Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
+        Prop<Theme>? theme = null,
+        Prop<bool>? visible = null,
+        Prop<bool>? enabled = null,
+        bool? focusable = null,
+        bool? focusOnPress = null,
+        PointerCursor? cursor = null,
+        bool autoFocus = false,
+        bool modal = false,
+        FocusBinding? focused = null,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onPointerEnter = null,
+        Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
+        Prop<string>? accessibilityLabel = null,
+        AccessibilityRole? accessibilityRole = null,
+        bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
+        int? row = null,
+        int? column = null,
+        int? rowSpan = null,
+        int? columnSpan = null,
+        float? grow = null,
+        float? shrink = null)
+    {
+        var element = Builder.Place(NewTreeView(count, template, level, expanded, itemKey, selected, onExpand, rowHeight, theme));
         ApplyCommon(
             element,
             width,

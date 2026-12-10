@@ -147,7 +147,8 @@ public static partial class Markup
     }
 
     private static VirtualList NewVirtualList(
-        Prop<int> count, Action<IReadOnlySignal<int>> template, float? rowHeight, float? itemWidth, float columnSpacing, Prop<Theme>? theme)
+        Prop<int> count, Action<IReadOnlySignal<int>> template, float? rowHeight, float? itemWidth, float columnSpacing, Func<int, object?>? itemKey,
+        Prop<Theme>? theme)
     {
         ArgumentNullException.ThrowIfNull(template);
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
@@ -158,9 +159,39 @@ public static partial class Markup
             RowHeight = rowHeight ?? float.NaN,
             ItemWidth = itemWidth ?? float.NaN,
             ColumnSpacing = columnSpacing,
+            ItemKey = itemKey,
         };
         count.Apply(list, static (l, v) => l.Count = v);
         return list;
+    }
+
+    private static TreeView NewTreeView(
+        Prop<int> count,
+        Action<IReadOnlySignal<int>> template,
+        Func<int, int>? level,
+        Func<int, bool?>? expanded,
+        Func<int, object?>? itemKey,
+        Binding<int>? selected,
+        Action<int, bool>? onExpand,
+        float? rowHeight,
+        Prop<Theme>? theme)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        // Rows are made as the tree scrolls, long after this block: in the theme they would have been built in now.
+        var rowTheme = Builder.ThemeFor(theme);
+        var rowWindow = Builder.Target.Window;
+        var tree = new TreeView(index => Builder.BuildOne(() => template(index), "A tree's row", rowTheme, rowWindow))
+        {
+            Level = level,
+            Expanded = expanded,
+            ItemKey = itemKey,
+        };
+        if (rowHeight is { } height) tree.RowHeight = height;
+        // The items before the selection, so that an index given with the items that hold it is kept.
+        count.Apply(tree, static (t, v) => t.Count = v);
+        if (selected is { } chosen && chosen.Apply(tree, static (t, v) => t.SelectedIndex = v) is { } write) tree.SelectedIndexChanged += write;
+        if (onExpand is not null) tree.ExpandRequested += onExpand;
+        return tree;
     }
 
     private static Label NewLabel(

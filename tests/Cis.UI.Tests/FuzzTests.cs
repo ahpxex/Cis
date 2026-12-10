@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Cis.Graphics;
 using Cis.Platform;
@@ -343,7 +344,7 @@ internal sealed class UIFuzzer : IDisposable
 
     private Element NewElement(int depth)
     {
-        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(12)) switch
+        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(13)) switch
         {
             0 => NewLabel(),
             1 => _random.Next(6) switch
@@ -363,6 +364,7 @@ internal sealed class UIFuzzer : IDisposable
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
             9 => NewReader(),
             10 => NewSplitView(depth),
+            11 => NewTree(),
             _ => NewList(),
         };
         if (_random.Next(8) == 0) element.With(() => !_flag.Value, static (e, v) => e.IsVisible = v);
@@ -536,6 +538,87 @@ internal sealed class UIFuzzer : IDisposable
         };
         list.Height = Next(40, 160);
         return list;
+    }
+
+    /// <summary>
+    /// A tree over an outline of its own, as an app keeps one: it expands and collapses what the user asks, and its
+    /// items are keyed, so a row showing another item at the same index is a new node.
+    /// </summary>
+    private TreeView NewTree()
+    {
+        var outline = new FuzzOutline(_random);
+        // Rows belong to the tree; they are only watched, to check they are collected once the tree is gone.
+        var tree = new TreeView(index => Watch(new Label().With(() => $"{outline.At(index.Value)?.Name} {_text.Value}", static (l, v) => l.Text = v)))
+        {
+            Level = outline.LevelAt,
+            Expanded = outline.ExpandedAt,
+            ItemKey = _random.Next(4) == 0 ? null : outline.At,
+            RowHeight = Next(14, 30),
+            AccessibilityLabel = "Outline",
+        };
+        tree.Height = Next(40, 180);
+        tree.With(() => outline.Rows.Value.Count, static (t, v) => t.Count = v);
+        tree.ExpandRequested += (index, expand) =>
+        {
+            outline.Expand(index, expand);
+            if (_random.Next(3) == 0) React(tree, "expand requested");
+        };
+        if (_random.Next(3) == 0) tree.SelectedIndexChanged += _ => React(tree, "selection changed");
+        _outlines.Add(tree, outline);
+        return tree;
+    }
+
+    private readonly ConditionalWeakTable<TreeView, FuzzOutline> _outlines = new();
+
+    /// <summary>A small random hierarchy, which items are expanded, and the items showing.</summary>
+    private sealed class FuzzOutline
+    {
+        public sealed class Node(string name, Node[] children)
+        {
+            public string Name => name;
+            public Node[] Children => children;
+        }
+
+        private readonly Node[] _roots;
+        private readonly HashSet<Node> _open = new(ReferenceEqualityComparer.Instance);
+
+        public FuzzOutline(Random random)
+        {
+            var made = 0;
+            Node Make(int depth) => new($"Item {made++}", depth >= 3 || random.Next(3) != 0 ? [] : [.. Enumerable.Range(0, random.Next(1, 5)).Select(_ => Make(depth + 1))]);
+            _roots = [.. Enumerable.Range(0, random.Next(0, 12)).Select(_ => Make(0))];
+            Rows = new Signal<IReadOnlyList<(Node Node, int Level)>>(Flatten());
+        }
+
+        public Signal<IReadOnlyList<(Node Node, int Level)>> Rows { get; }
+
+        // Each answers for an index past the items, which a row still showing one of more items than are left asks.
+        public Node? At(int index) => index < Rows.Value.Count ? Rows.Value[index].Node : null;
+
+        public int LevelAt(int index) => index < Rows.Value.Count ? Rows.Value[index].Level : 0;
+
+        public bool? ExpandedAt(int index) => At(index) is not { } node || node.Children.Length == 0 ? null : _open.Contains(node);
+
+        public void Expand(int index, bool expand)
+        {
+            if (At(index) is not { } node) return;
+            if (expand) _open.Add(node);
+            else _open.Remove(node);
+            Rows.Value = Flatten();
+        }
+
+        private List<(Node, int)> Flatten()
+        {
+            var rows = new List<(Node, int)>();
+            void Add(Node node, int level)
+            {
+                rows.Add((node, level));
+                if (!_open.Contains(node)) return;
+                foreach (var child in node.Children) Add(child, level + 1);
+            }
+            foreach (var root in _roots) Add(root, 0);
+            return rows;
+        }
     }
 
     private FlowDocumentReader NewReader()
@@ -909,6 +992,28 @@ internal sealed class UIFuzzer : IDisposable
                     case 1: slider.Minimum = Next(-20, 50); Note($"minimum {slider.Minimum}"); break;
                     case 2: slider.Step = s_steps[_random.Next(s_steps.Length)]; Note($"step {slider.Step}"); break;
                     default: slider.Maximum = Next(-20, 120); Note($"maximum {slider.Maximum}"); break;
+                }
+                break;
+            case TreeView tree when _outlines.TryGetValue(tree, out var outline):
+                switch (_random.Next(3))
+                {
+                    case 0 when tree.Count > 0:
+                        // The app expands or collapses an item, as another view of the same data might.
+                        var index = _random.Next(tree.Count);
+                        var expand = outline.ExpandedAt(index) != true;
+                        outline.Expand(index, expand);
+                        Note($"{(expand ? "expand" : "collapse")} {index}");
+                        break;
+                    case 1:
+                        tree.SelectedIndex = _random.Next(-1, tree.Count + 3);
+                        Note($"select {tree.SelectedIndex}");
+                        break;
+                    default:
+                        if (tree.Count == 0) break;
+                        var shown = _random.Next(tree.Count);
+                        Note($"scroll to {shown}");
+                        tree.ScrollToIndex(shown);
+                        break;
                 }
                 break;
             case SplitView split:
