@@ -1,0 +1,249 @@
+using System.Numerics;
+using System.Text;
+using Cis.Platform;
+
+namespace Cis.UI;
+
+/// <summary>
+/// Drives a window as its user would, for tests and automation: finds things by what assistive technology reads them
+/// as (their accessibility labels and roles), and turns clicks, drags, typing, keys and scrolling into input sent
+/// through the window's view (<see cref="IViewInput"/>), so it takes the path the platform's own input takes.
+/// </summary>
+/// <remarks>
+/// <para>
+/// It waits for nothing. Each step sends its input and returns; whoever runs the driver lets the window produce frames
+/// between steps (a test's harness does it at once on the headless platform, the automation channel waits for the
+/// window to be idle). What a step finds is the tree as the last frame left it.
+/// </para>
+/// <para>
+/// Reading the tree makes the window build its accessibility nodes, which it otherwise builds only for assistive
+/// technology. Use it on the UI thread.
+/// </para>
+/// </remarks>
+public sealed class WindowDriver
+{
+    public WindowDriver(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        Window = window;
+    }
+
+    public Window Window { get; }
+
+    private IViewInput Input => Window.View switch
+    {
+        IViewInput input => input,
+        null => throw new InvalidOperationException("The window isn't open."),
+        _ => throw new InvalidOperationException("The window's platform doesn't take input sent for automation (its view isn't an IViewInput)."),
+    };
+
+    // ---- Reading ---------------------------------------------------------------------------------------------
+
+    /// <summary>Every node in the window's accessibility tree, parents before their children, in reading order.</summary>
+    public List<IAccessibilityNode> Nodes()
+    {
+        var nodes = new List<IAccessibilityNode>();
+        if (((IViewHandler)Window).Accessibility is not { } tree) return nodes;
+        var top = new List<IAccessibilityNode>();
+        tree.GetChildren(top);
+        foreach (var node in top) Walk(node, nodes);
+        return nodes;
+    }
+
+    private static void Walk(IAccessibilityNode node, List<IAccessibilityNode> nodes)
+    {
+        nodes.Add(node);
+        var children = new List<IAccessibilityNode>();
+        node.GetChildren(children);
+        foreach (var child in children) Walk(child, nodes);
+    }
+
+    /// <summary>The nodes read as <paramref name="label"/> (any, if null) with <paramref name="role"/> (any, if null), in reading order.</summary>
+    public List<IAccessibilityNode> FindAll(string? label = null, AccessibilityRole? role = null) =>
+        Nodes().Where(node => Matches(node, label, role)).ToList();
+
+    /// <summary>The one node read as <paramref name="label"/>, with <paramref name="role"/> if given.</summary>
+    /// <exception cref="InvalidOperationException">None is, or more than one is; the message lists what the window has.</exception>
+    public IAccessibilityNode Find(string label, AccessibilityRole? role = null)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        return Find(node => Matches(node, label, role), Sought(label, role));
+    }
+
+    /// <summary>The one node <paramref name="match"/> accepts, described as <paramref name="sought"/> in the error if there isn't one.</summary>
+    /// <exception cref="InvalidOperationException">None matches, or more than one does; the message lists what the window has.</exception>
+    public IAccessibilityNode Find(Func<IAccessibilityNode, bool> match, string sought)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        var nodes = Nodes();
+        IAccessibilityNode? found = null;
+        var count = 0;
+        foreach (var node in nodes)
+        {
+            if (!match(node)) continue;
+            found ??= node;
+            count++;
+        }
+        if (count == 1) return found!;
+        throw new InvalidOperationException(
+            $"{(count == 0 ? "Nothing" : $"{count} nodes")} in the window {(count == 0 ? "is" : "are")} {sought}. It has:\n{Describe(nodes)}");
+    }
+
+    /// <summary>The node read as <paramref name="label"/>, with <paramref name="role"/> if given, or null if there is none.</summary>
+    /// <exception cref="InvalidOperationException">More than one is.</exception>
+    public IAccessibilityNode? TryFind(string label, AccessibilityRole? role = null)
+    {
+        var all = FindAll(label, role);
+        return all.Count switch
+        {
+            0 => null,
+            1 => all[0],
+            _ => throw new InvalidOperationException($"{all.Count} nodes in the window are {Sought(label, role)}. It has:\n{Describe(Nodes())}"),
+        };
+    }
+
+    /// <summary>Whether a node is read as <paramref name="label"/>, with <paramref name="role"/> if given.</summary>
+    public bool Has(string label, AccessibilityRole? role = null) => Nodes().Any(node => Matches(node, label, role));
+
+    /// <summary>The labels of the nodes with <paramref name="role"/>, in reading order.</summary>
+    public List<string?> Labels(AccessibilityRole role) => [.. Nodes().Where(node => node.Role == role).Select(node => node.Label)];
+
+    /// <summary>The node that has keyboard focus, or null.</summary>
+    public IAccessibilityNode? Focused() => ((IViewHandler)Window).Accessibility?.Focused;
+
+    private static bool Matches(IAccessibilityNode node, string? label, AccessibilityRole? role) =>
+        (label is null || node.Label == label) && (role is null || node.Role == role);
+
+    private static string Sought(string? label, AccessibilityRole? role) =>
+        (label, role) switch
+        {
+            (null, null) => "anything",
+            (null, { } r) => $"a {r}",
+            ({ } l, null) => $"read as \"{l}\"",
+            ({ } l, { } r) => $"a {r} read as \"{l}\"",
+        };
+
+    /// <summary>The nodes, one a line: role, label, value and bounds.</summary>
+    private static string Describe(List<IAccessibilityNode> nodes)
+    {
+        if (nodes.Count == 0) return "  (no accessibility nodes)";
+        var text = new StringBuilder();
+        foreach (var node in nodes)
+        {
+            text.Append("  ").Append(node.Role);
+            if (node.Label is { } label) text.Append(" \"").Append(label).Append('"');
+            if (node.Value is { Length: > 0 } value) text.Append(" = \"").Append(value).Append('"');
+            var b = node.Bounds;
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $" ({b.X:0.##},{b.Y:0.##} {b.Width:0.##}×{b.Height:0.##})\n");
+        }
+        return text.ToString();
+    }
+
+    // ---- The mouse -------------------------------------------------------------------------------------------
+
+    /// <summary>Moves the mouse to <paramref name="point"/> (the view's logical coordinates), with whatever buttons are down.</summary>
+    public void MoveTo(Point point, KeyModifiers modifiers = KeyModifiers.None) =>
+        Input.SendMouse(PointerEventKind.Move, point, PointerButtons.None, modifiers, 0);
+
+    /// <summary>Presses <paramref name="button"/> at <paramref name="point"/>; <paramref name="clickCount"/> 2 makes it a double click's second press.</summary>
+    public void Down(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1) =>
+        Input.SendMouse(PointerEventKind.Down, point, button, modifiers, clickCount);
+
+    /// <summary>Releases <paramref name="button"/> at <paramref name="point"/>.</summary>
+    public void Up(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1) =>
+        Input.SendMouse(PointerEventKind.Up, point, button, modifiers, clickCount);
+
+    /// <summary>
+    /// Presses and releases at <paramref name="point"/>, without moving there first; <paramref name="clickCount"/> 2
+    /// makes it a double click's second click. A window the press closes gets no release.
+    /// </summary>
+    public void Click(Point point, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1, PointerButtons button = PointerButtons.Primary)
+    {
+        Down(point, button, modifiers, clickCount);
+        if (Window.IsOpen) Up(point, button, modifiers, clickCount);
+    }
+
+    /// <summary>Moves to the middle of <paramref name="node"/> and clicks there, as a user with a mouse does.</summary>
+    public void Click(IAccessibilityNode node, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1, PointerButtons button = PointerButtons.Primary)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var center = node.Bounds.Center;
+        MoveTo(center, modifiers);
+        if (Window.IsOpen) Click(center, modifiers, clickCount, button);
+    }
+
+    /// <summary>Moves to the middle of the node read as <paramref name="label"/> and clicks there.</summary>
+    public void Click(string label, AccessibilityRole? role = null, KeyModifiers modifiers = KeyModifiers.None) =>
+        Click(Find(label, role), modifiers);
+
+    /// <summary>Moves to the middle of <paramref name="node"/> and clicks there twice, the second click counted as a double click's.</summary>
+    public void DoubleClick(IAccessibilityNode node, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        Click(node, modifiers, 1);
+        if (Window.IsOpen) Click(node.Bounds.Center, modifiers, 2);
+    }
+
+    /// <summary>Moves to the middle of the node read as <paramref name="label"/> and double-clicks there.</summary>
+    public void DoubleClick(string label, AccessibilityRole? role = null) => DoubleClick(Find(label, role));
+
+    /// <summary>
+    /// Presses at <paramref name="from"/>, moves to <paramref name="to"/> in <paramref name="steps"/> even steps with
+    /// the button down, and releases there.
+    /// </summary>
+    public void Drag(Point from, Point to, int steps = 8, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(steps, 1);
+        MoveTo(from, modifiers);
+        Down(from, modifiers: modifiers);
+        for (var i = 1; i <= steps && Window.IsOpen; i++)
+        {
+            var t = (float)i / steps;
+            MoveTo(new Point(from.X + ((to.X - from.X) * t), from.Y + ((to.Y - from.Y) * t)), modifiers);
+        }
+        if (Window.IsOpen) Up(to, modifiers: modifiers);
+    }
+
+    /// <summary>Scrolls by (<paramref name="dx"/>, <paramref name="dy"/>) with the pointer at <paramref name="point"/>, as a wheel does.</summary>
+    public void Scroll(Point point, float dx, float dy, ScrollUnit unit = ScrollUnit.Logical, KeyModifiers modifiers = KeyModifiers.None) =>
+        Input.SendScroll(point, new Vector2(dx, dy), unit, modifiers);
+
+    /// <summary>Scrolls by <paramref name="dy"/> with the pointer over the middle of <paramref name="node"/>.</summary>
+    public void Scroll(IAccessibilityNode node, float dy, ScrollUnit unit = ScrollUnit.Logical)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        Scroll(node.Bounds.Center, 0, dy, unit);
+    }
+
+    // ---- The keyboard ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Presses and releases <paramref name="key"/>; returns whether the key down was used. A window the press closes,
+    /// or leaves without the keyboard, gets no release, as a real one gets no key events then.
+    /// </summary>
+    public bool Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        var used = Input.SendKey(KeyEventKind.Down, key, modifiers);
+        if (Window.IsOpen && Window.HasFocus) Input.SendKey(KeyEventKind.Up, key, modifiers);
+        return used;
+    }
+
+    /// <summary>
+    /// Presses <paramref name="key"/> with the platform's shortcut modifier (Command on the Mac, Control elsewhere) and
+    /// <paramref name="others"/>.
+    /// </summary>
+    public bool PressShortcut(Key key, KeyModifiers others = KeyModifiers.None) => Press(key, Window.KeyBindings.ShortcutModifier() | others);
+
+    /// <summary>Types <paramref name="text"/> into what has focus, as an input method commits it, replacing the selection.</summary>
+    public void Type(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        Input.SendText(text);
+    }
+
+    /// <summary>Replaces all the focused field's text with <paramref name="text"/>: selects all with the shortcut, then types.</summary>
+    public void Retype(string text)
+    {
+        PressShortcut(Key.A);
+        Type(text);
+    }
+}
