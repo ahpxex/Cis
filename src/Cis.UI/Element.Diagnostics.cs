@@ -3,6 +3,8 @@ namespace Cis.UI;
 public abstract partial class Element
 {
     private bool _mayOverflow;
+    // What the last measure found the element needs, margin included, before it was cut to the space offered.
+    private Size _wanted;
 
     /// <summary>
     /// Says the element is meant to reach outside the room its parent gives it, or to put its children outside
@@ -14,6 +16,12 @@ public abstract partial class Element
         get => _mayOverflow;
         set => _mayOverflow = value;
     }
+
+    /// <summary>
+    /// What the last measure found the element needs, without its margin, before it was cut to the space offered
+    /// (<see cref="DesiredSize"/> never asks for more than that): more than its bounds when it was squeezed.
+    /// </summary>
+    internal Size WantedSize => _wanted.Deflate(_margin);
 
     /// <summary>The room the last arrange gave the element, in its parent's coordinates, without its margin.</summary>
     internal Rect ArrangedSlot => Deflate(_lastSlot, _margin);

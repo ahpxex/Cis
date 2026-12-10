@@ -116,7 +116,7 @@ internal static class LayoutAuditor
             if (!child.IsVisible) continue;
             var childSlot = child.ArrangedSlot;
             if (child.Bounds.Width <= 0 && child.Bounds.Height <= 0 && childSlot.Width <= 0 && childSlot.Height <= 0) continue;
-            if (!element.ClipToBounds && !child.MayOverflow)
+            if (!element.ClipToBounds && !element.MayOverflow && !child.MayOverflow)
             {
                 // The room the parent gave the child, scrolled as the child is.
                 var given = childSlot.Offset(-element.ChildOffset.X, -element.ChildOffset.Y);
@@ -181,7 +181,14 @@ internal static class LayoutDescription
             if (!byElement.TryGetValue(problem.Element, out var list)) byElement[problem.Element] = list = new();
             list.Add(problem);
         }
-        if (root is not null) Append(text, root, window, byElement, "", true, true);
+        var truncated = new List<Label>();
+        if (root is not null) Append(text, root, window, byElement, truncated, "", true, true);
+        if (truncated.Count > 0)
+        {
+            // Sometimes meant (a title kept to a line), sometimes not: listed with their whole text to judge.
+            text.Append(CultureInfo.InvariantCulture, $"\n{truncated.Count} label{(truncated.Count == 1 ? "" : "s")} cut short with an ellipsis:\n");
+            foreach (var label in truncated) text.Append("- ").Append(PathOf(label)).Append(": \"").Append(label.Text.ReplaceLineEndings(" ")).Append("\"\n");
+        }
         if (problems.Count > 0)
         {
             text.Append(CultureInfo.InvariantCulture, $"\n{problems.Count} layout problem{(problems.Count == 1 ? "" : "s")}:\n");
@@ -191,14 +198,27 @@ internal static class LayoutDescription
     }
 
     private static void Append(StringBuilder text, Element element, Window window, Dictionary<Element, List<LayoutProblem>> problems,
-        string indent, bool last, bool root)
+        List<Label> truncated, string indent, bool last, bool root)
     {
         text.Append(indent);
         if (!root) text.Append(last ? "└ " : "├ ");
         text.Append(NameOf(element));
         var bounds = element.BoundsInWindow;
-        text.Append(CultureInfo.InvariantCulture,
-            $" ({LayoutAuditor.Number(bounds.X)},{LayoutAuditor.Number(bounds.Y)} {LayoutAuditor.Number(bounds.Width)}×{LayoutAuditor.Number(bounds.Height)})");
+        text.Append(' ').Append(Rectangle(bounds));
+        if (element.IsVisible)
+        {
+            // What it needs where it got less (it was squeezed), and the room it was given where it took other than that.
+            var wanted = element.WantedSize;
+            if (wanted.Width > bounds.Width + 0.01f || wanted.Height > bounds.Height + 0.01f)
+            {
+                text.Append(CultureInfo.InvariantCulture, $" wants {LayoutAuditor.Number(wanted.Width)}×{LayoutAuditor.Number(wanted.Height)}");
+            }
+            var given = element.ArrangedSlot.Offset(bounds.X - element.Bounds.X, bounds.Y - element.Bounds.Y);
+            if (!Near(given.X, bounds.X) || !Near(given.Y, bounds.Y) || !Near(given.Width, bounds.Width) || !Near(given.Height, bounds.Height))
+            {
+                text.Append(" given ").Append(Rectangle(given));
+            }
+        }
         if (!element.IsVisible)
         {
             text.Append(" hidden");
@@ -213,7 +233,11 @@ internal static class LayoutDescription
             if (!element.IsEnabled) text.Append(" disabled");
             if (ReferenceEquals(window.FocusedElement, element)) text.Append(" focused");
             if (element.IsModal) text.Append(" modal");
-            if (element is Label { IsTruncated: true }) text.Append(" truncated");
+            if (element is Label { IsTruncated: true } cut)
+            {
+                text.Append(" truncated");
+                truncated.Add(cut);
+            }
             if (element.MayOverflow) text.Append(" may-overflow");
         }
         text.Append('\n');
@@ -225,8 +249,13 @@ internal static class LayoutDescription
         // A hidden element's subtree takes no space and draws nothing: one line says so.
         if (!element.IsVisible) return;
         var children = element.Children;
-        for (var i = 0; i < children.Length; i++) Append(text, children[i], window, problems, childIndent, i == children.Length - 1, false);
+        for (var i = 0; i < children.Length; i++) Append(text, children[i], window, problems, truncated, childIndent, i == children.Length - 1, false);
     }
+
+    private static string Rectangle(Rect rect) =>
+        $"({LayoutAuditor.Number(rect.X)},{LayoutAuditor.Number(rect.Y)} {LayoutAuditor.Number(rect.Width)}×{LayoutAuditor.Number(rect.Height)})";
+
+    private static bool Near(float a, float b) => MathF.Abs(a - b) < 0.01f || (float.IsInfinity(a) && a == b);
 
     /// <summary>
     /// An element as the description and problems name it: its type, then its text (a label's), or the name assistive

@@ -631,6 +631,7 @@ public abstract partial class Element : Owner
         var content = MeasureContent(constraint.Deflate(chrome));
         var width = Clamp(content.Width + chrome.Horizontal, minWidth, maxWidth) + margin.Horizontal;
         var height = Clamp(content.Height + chrome.Vertical, minHeight, maxHeight) + margin.Vertical;
+        _wanted = new Size(width, height);
         // Never more than offered: what doesn't fit overflows the slot it gets.
         return new Size(MathF.Min(width, available.Width), MathF.Min(height, available.Height));
     }

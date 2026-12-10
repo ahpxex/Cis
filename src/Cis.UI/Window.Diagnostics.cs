@@ -21,9 +21,11 @@ public partial class Window
 
     /// <summary>
     /// The window's elements as text, one a line, indented under their parents: each one's type, its text or the name
-    /// assistive technology reads, its bounds in the window's coordinates, and whether it is hidden, clips, is
-    /// scrolled, disabled, focused, modal or cut short with an ellipsis; then the faults <see cref="AuditLayout"/>
-    /// finds, under the elements at fault and listed at the end. For reading what a window shows without seeing it.
+    /// assistive technology reads, its bounds in the window's coordinates, the size it needs where it got less, the
+    /// room its parent gave it where that isn't its bounds, and whether it is hidden, clips, is scrolled, disabled,
+    /// focused, modal or cut short with an ellipsis; then the labels cut short, with their whole text, and the faults
+    /// <see cref="AuditLayout"/> finds, which also show under the elements at fault. For reading what a window shows
+    /// without seeing it.
     /// </summary>
     /// <exception cref="InvalidOperationException">The window isn't open, or its layout is out of date (a frame will lay it out).</exception>
     public string DescribeLayout() => LayoutDescription.Describe(this, _metrics.Size, _content, AuditLayout());

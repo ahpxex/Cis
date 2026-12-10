@@ -48,12 +48,16 @@ public class LayoutAuditTests
         var badge = new TestBox(30, 30) { Margin = new Thickness(-10, -10, 0, 0), HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start, MayOverflow = true };
         var holder = new TestBox { Height = 20, VerticalAlignment = Alignment.Start };
         holder.AddChild(badge);
-        var scroll = new ScrollView(new StackPanel { Box(10, 400), Box(10, 400) }) { Height = 60 };
-        using var ui = new UIHarness(new StackPanel { clipped, holder, scroll }, new Size(200, 150));
+        // A parent may say it puts its children outside itself, as a menu hanging below its button does.
+        var hanging = new StackPanel { Box(10, 20), Box(10, 20) };
+        hanging.Height = 20;
+        hanging.MayOverflow = true;
+        var scroll = new ScrollView(new StackPanel { Box(10, 400), Box(10, 400) }) { Height = 40 };
+        using var ui = new UIHarness(new StackPanel { clipped, holder, hanging, scroll }, new Size(200, 150));
         ui.Frames();
 
         Assert.Empty(ui.Window.AuditLayout());
-        Assert.Contains("TestBox (-10,30 30×30) may-overflow\n", ui.Window.DescribeLayout(), StringComparison.Ordinal);
+        Assert.Contains("TestBox (-10,30 30×30) given (-10,30 210×30) may-overflow\n", ui.Window.DescribeLayout(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -73,8 +77,12 @@ public class LayoutAuditTests
         // Wrapped at the width it is drawn at, it takes lines that its fixed height cuts off.
         Assert.EndsWith("below it; give it room, or keep it to fewer lines with an ellipsis (MaxLines)", problems[1].Detail, StringComparison.Ordinal);
         Assert.True(cut.IsTruncated);
-        Assert.Contains("Label \"The quick brown fox jumps over the lazy dog\" (0,", ui.Window.DescribeLayout(), StringComparison.Ordinal);
-        Assert.Contains(" truncated\n", ui.Window.DescribeLayout(), StringComparison.Ordinal);
+        var description = ui.Window.DescribeLayout();
+        // The label that doesn't wrap wants its whole line; the one cut short is listed with its whole text.
+        Assert.Matches(@"\n├ Label ""The quick brown fox jumps over the lazy dog"" \(0,0 100×[0-9.]+\) wants 29[0-9.]+×", description);
+        Assert.Contains(" truncated\n", description, StringComparison.Ordinal);
+        Assert.Contains("\n1 label cut short with an ellipsis:\n- StackPanel > Label \"The quick brown fox jumps over the lazy dog\"[2]: " +
+            "\"The quick brown fox jumps over the lazy dog\"\n", description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -121,9 +129,9 @@ public class LayoutAuditTests
         Assert.Equal("""
             Window 200×150
             TestBox (0,0 200×150) clips
-            ├ TestBox "Badge" (5,5 20×10)
+            ├ TestBox "Badge" (5,5 20×10) given (5,5 190×140)
             ├ TestBox (0,0 200×150) disabled
-            │ └ TestBox (-50,140 300×10)
+            │ └ TestBox (-50,140 300×10) given (0,0 200×150)
             │     !! is 300×10 but was given 200×150, so it runs 50 left of and 50 right of its slot: its fixed or least size is more than the room there
             └ TestBox (0,0 0×0) hidden
 
