@@ -49,7 +49,11 @@ public sealed partial class TextLayout
     [ThreadStatic]
     private static LayoutContext? s_context;
 
-    private string _text = "";
+    // The text: a string given (and that string), or characters copied into the layout's own buffer (its string made
+    // the first time it is asked for).
+    private ReadOnlyMemory<char> _text = ReadOnlyMemory<char>.Empty;
+    private string? _textString = "";
+    private char[] _ownText = [];
     private TextStyleRun[] _styles = [];
     private int _styleCount;
     private InlineObject[] _objects = [];
@@ -110,7 +114,14 @@ public sealed partial class TextLayout
 
     public FontLibrary Fonts { get; }
 
-    public string Text => _text;
+    /// <summary>
+    /// The text. For text given as characters (<see cref="SetText(ReadOnlySpan{char}, TextStyle)"/>) this makes a
+    /// string the first time it is asked for after each change; <see cref="TextSpan"/> reads it without one.
+    /// </summary>
+    public string Text => _textString ??= new string(_text.Span);
+
+    /// <summary>The text, as the layout holds it: valid until the text is next set.</summary>
+    public ReadOnlySpan<char> TextSpan => _text.Span;
 
     /// <summary>The styles of the text, each from its start up to the next one's.</summary>
     public ReadOnlySpan<TextStyleRun> Styles => _styles.AsSpan(0, _styleCount);
@@ -289,6 +300,39 @@ public sealed partial class TextLayout
     }
 
     /// <summary>
+    /// Sets text in one style, given as characters, which the layout copies into a buffer of its own (kept and grown
+    /// as needed, so setting text of the same length again allocates nothing): the caller may change or reuse them
+    /// afterwards.
+    /// </summary>
+    public void SetText(ReadOnlySpan<char> text, TextStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        SetText(text, [new TextStyleRun(0, style)], default);
+    }
+
+    /// <summary>
+    /// Sets text in several styles with objects set in its lines (as
+    /// <see cref="SetText(string, ReadOnlySpan{TextStyleRun}, ReadOnlySpan{InlineObject})"/>), given as characters the
+    /// layout copies into a buffer of its own (see <see cref="SetText(ReadOnlySpan{char}, TextStyle)"/>).
+    /// </summary>
+    public void SetText(ReadOnlySpan<char> text, ReadOnlySpan<TextStyleRun> styles, ReadOnlySpan<InlineObject> objects)
+    {
+        Check(text, styles, objects);
+        // The characters may be the layout's own (its TextSpan): grown into a new buffer, they are copied from the old.
+        if (_ownText.Length < text.Length)
+        {
+            var grown = new char[Math.Max(text.Length, _ownText.Length * 2)];
+            text.CopyTo(grown);
+            _ownText = grown;
+        }
+        else
+        {
+            text.CopyTo(_ownText);
+        }
+        Set(_ownText.AsMemory(0, text.Length), null, styles, objects);
+    }
+
+    /// <summary>
     /// Sets text in several styles: the first starts at 0, and each starts after the one before. Each style run is
     /// shaped apart from the others (as text in different fonts is), so a run's paint or decoration is never part of a
     /// ligature with the text beside it.
@@ -303,6 +347,12 @@ public sealed partial class TextLayout
     public void SetText(string text, ReadOnlySpan<TextStyleRun> styles, ReadOnlySpan<InlineObject> objects)
     {
         ArgumentNullException.ThrowIfNull(text);
+        Check(text, styles, objects);
+        Set(text.AsMemory(), text, styles, objects);
+    }
+
+    private static void Check(ReadOnlySpan<char> text, ReadOnlySpan<TextStyleRun> styles, ReadOnlySpan<InlineObject> objects)
+    {
         for (var i = 0; i < objects.Length; i++)
         {
             var o = objects[i];
@@ -327,7 +377,12 @@ public sealed partial class TextLayout
                 throw new ArgumentException("Each style starts after the one before, inside the text.", nameof(styles));
             }
         }
+    }
+
+    private void Set(ReadOnlyMemory<char> text, string? asString, ReadOnlySpan<TextStyleRun> styles, ReadOnlySpan<InlineObject> objects)
+    {
         _text = text;
+        _textString = asString;
         Grow(ref _styles, styles.Length);
         styles.CopyTo(_styles);
         _styleCount = styles.Length;
@@ -514,7 +569,7 @@ public sealed partial class TextLayout
     private void Shape()
     {
         var context = Context;
-        var text = _text.AsSpan();
+        var text = _text.Span;
         var n = text.Length;
         // Sized for this text; buffers a much longer text left (see TextBuffers) are given up. Paragraphs, items and
         // glyphs number at most about one per unit; their counts start over here, so nothing reads the old ones.
@@ -581,7 +636,7 @@ public sealed partial class TextLayout
     /// </summary>
     private void Itemize(LayoutContext context, in Paragraph paragraph)
     {
-        var text = _text.AsSpan(paragraph.Start, paragraph.End - paragraph.Start);
+        var text = _text.Span.Slice(paragraph.Start, paragraph.End - paragraph.Start);
         var styles = Styles;
         var style = StyleAt(paragraph.Start);
         FontLibrary.FontChain? chain = null;
@@ -731,7 +786,7 @@ public sealed partial class TextLayout
     /// <summary>Shapes <paramref name="start"/> to <paramref name="end"/> of an item, with the rest of its paragraph as context.</summary>
     private TextShaper Run(LayoutContext context, in Paragraph paragraph, in Item item, int start, int end, bool rightToLeft)
     {
-        var text = _text.AsSpan(paragraph.Start, paragraph.End - paragraph.Start);
+        var text = _text.Span.Slice(paragraph.Start, paragraph.End - paragraph.Start);
         var shaper = context.Shaper;
         ShapedUnits += end - start;
         shaper.Shape(item.Typeface!, text, start - paragraph.Start, end - start, item.Script,
@@ -919,7 +974,7 @@ public sealed partial class TextLayout
     /// <summary>The last grapheme cluster boundary after <paramref name="start"/> and before <paramref name="end"/>; <paramref name="start"/> if none.</summary>
     private int PreviousGrapheme(int start, int end)
     {
-        var text = _text.AsSpan(0, end);
+        var text = _text.Span.Slice(0, end);
         var earlier = start;
         for (var b = Graphemes.NextBoundary(text, start); b < end; b = Graphemes.NextBoundary(text, b)) earlier = b;
         return earlier;
@@ -931,7 +986,7 @@ public sealed partial class TextLayout
     /// </summary>
     private int BreakWithinWord(int start, int limit)
     {
-        var text = _text.AsSpan(0, limit);
+        var text = _text.Span.Slice(0, limit);
         var end = -1;
         var x = 0f;
         var visible = 0f;
@@ -1354,10 +1409,10 @@ public sealed partial class TextLayout
     private bool Widens(int cluster, int from, int lastCluster, int end)
     {
         if (cluster < from || cluster >= end) return false;
-        var c = _text[cluster];
+        var c = _text.Span[cluster];
         if (c is ' ' or '\u00A0') return cluster != lastCluster;
         if (cluster == lastCluster) return false;
-        return CharacterData.Get(Utf16.CodePointAt(_text, cluster, out _)).LineBreakClass is LineBreakClass.ID or LineBreakClass.CJ or
+        return CharacterData.Get(Utf16.CodePointAt(_text.Span, cluster, out _)).LineBreakClass is LineBreakClass.ID or LineBreakClass.CJ or
             LineBreakClass.H2 or LineBreakClass.H3 or LineBreakClass.JL or LineBreakClass.JV or LineBreakClass.JT;
     }
 

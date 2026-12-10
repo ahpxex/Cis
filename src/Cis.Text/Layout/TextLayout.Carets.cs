@@ -241,8 +241,8 @@ public sealed partial class TextLayout
         var start = Math.Clamp(offset, 0, _text.Length);
         while (start < _text.Length)
         {
-            var end = Words.NextBoundary(_text, start);
-            if (Words.IsWord(_text, start, end)) return end;
+            var end = Words.NextBoundary(_text.Span, start);
+            if (Words.IsWord(_text.Span, start, end)) return end;
             start = end;
         }
         return _text.Length;
@@ -258,8 +258,8 @@ public sealed partial class TextLayout
         var end = Math.Clamp(offset, 0, _text.Length);
         while (end > 0)
         {
-            var start = Words.PreviousBoundary(_text, end);
-            if (Words.IsWord(_text, start, end)) return start;
+            var start = Words.PreviousBoundary(_text.Span, end);
+            if (Words.IsWord(_text.Span, start, end)) return start;
             end = start;
         }
         return 0;
@@ -278,11 +278,11 @@ public sealed partial class TextLayout
         var inside = offset;
         if ((position.Affinity == CaretAffinity.Upstream || offset == _text.Length) && offset > 0)
         {
-            _ = Utf16.CodePointBefore(_text, offset, out var length);
+            _ = Utf16.CodePointBefore(_text.Span, offset, out var length);
             inside = offset - length;
         }
-        var start = Words.IsBoundary(_text, inside) ? inside : Words.PreviousBoundary(_text, inside);
-        return (start, Words.NextBoundary(_text, start));
+        var start = Words.IsBoundary(_text.Span, inside) ? inside : Words.PreviousBoundary(_text.Span, inside);
+        return (start, Words.NextBoundary(_text.Span, start));
     }
 
     /// <summary>
@@ -339,7 +339,7 @@ public sealed partial class TextLayout
         return end;
     }
 
-    private int NextGrapheme(int offset) => Graphemes.NextBoundary(_text, offset);
+    private int NextGrapheme(int offset) => Graphemes.NextBoundary(_text.Span, offset);
 
     /// <summary>The caret's x on line <paramref name="lineIndex"/>, at the edge of the character it sticks to.</summary>
     private float CaretX(int lineIndex, TextPosition position)

@@ -592,6 +592,63 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void Text_given_as_characters_lays_out_as_the_same_string_does_and_is_the_layouts_own_copy()
+    {
+        var text = "Mixed 汉字排版 and \u0628\u0633\u0645 \U0001F600\U0001F44D\U0001F3FD!\tabc \u05D0\u05D1\u05D2 supercalifragilistic\nAVATAR office";
+        var style = LayoutFonts.Style();
+        var buffer = text.ToCharArray();
+        var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = 90 };
+        layout.SetText(buffer, style);
+        var fromString = Layout(text, 90);
+        Assert.Equal(LineTexts(fromString), LineTexts(layout));
+        Assert.Equal(fromString.Glyphs.ToArray(), layout.Glyphs.ToArray());
+        Assert.Equal(fromString.Width, layout.Width);
+        Assert.True(layout.TextSpan.SequenceEqual(text));
+
+        // What the caller does with its characters afterwards is no concern of the layout's.
+        Array.Fill(buffer, 'x');
+        Assert.Equal(text, layout.Text);
+        Assert.Equal(LineTexts(fromString), LineTexts(layout));
+
+        // Given its own characters back (shorter, then longer than its buffer), it copies them before they move.
+        layout.SetText(layout.TextSpan[6..10], style);
+        Assert.Equal("汉字排版", layout.Text);
+        layout.SetText(string.Concat(Enumerable.Repeat(text, 3)).AsSpan(), style);
+        Assert.Equal(string.Concat(Enumerable.Repeat(text, 3)), layout.Text);
+        // A string given is the layout's text as it was given.
+        layout.SetText(text, style);
+        Assert.Same(text, layout.Text);
+    }
+
+    [Fact]
+    public void Text_given_as_characters_again_and_again_allocates_nothing()
+    {
+        var style = LayoutFonts.Style();
+        var first = "Page 12 of 97 · 85 pages left".ToCharArray();
+        var second = "Page 13 of 97 · 84 pages left".ToCharArray();
+        var layout = new TextLayout(LayoutFonts.Library);
+        var recycler = new Recycler();
+        var context = new DrawingContext(recycler);
+        var scene = new Scene();
+
+        // As a window does: a frame starts, then the text is set and drawn again, its glyph runs recycled.
+        void Turn(char[] text)
+        {
+            recycler.NextFrame();
+            layout.SetText(text, style);
+            layout.Draw(context, new Point(5, 5), Colors.Black);
+            context.FinishScene(scene, Colors.White);
+        }
+
+        for (var i = 0; i < 4; i++) Turn(i % 2 == 0 ? first : second);
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 6; i++) Turn(i % 2 == 0 ? first : second);
+        }));
+    }
+
+    [Fact]
     public void Laying_out_again_allocates_nothing()
     {
         var text = "Mixed 汉字排版 and \u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \U0001F600\U0001F44D\U0001F3FD!\tabc \u05D0\u05D1\u05D2 supercalifragilistic\nAVATAR office";
