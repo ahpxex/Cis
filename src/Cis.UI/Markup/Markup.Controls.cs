@@ -105,6 +105,17 @@ public static partial class Markup
         return panel;
     }
 
+    private static Flex NewFlex(
+        Orientation orientation, bool wrap, Prop<FlexJustify>? justify, Prop<Alignment>? alignItems, Prop<float>? spacing, Prop<float>? lineSpacing)
+    {
+        var flex = new Flex(orientation) { Wrap = wrap };
+        justify?.Apply(flex, static (f, v) => f.Justify = v);
+        alignItems?.Apply(flex, static (f, v) => f.AlignItems = v);
+        spacing?.Apply(flex, static (f, v) => f.Spacing = v);
+        lineSpacing?.Apply(flex, static (f, v) => f.LineSpacing = v);
+        return flex;
+    }
+
     private static Grid NewGrid(IReadOnlyList<GridLength>? columns, IReadOnlyList<GridLength>? rows, float columnSpacing, float rowSpacing)
     {
         var grid = new Grid { ColumnSpacing = columnSpacing, RowSpacing = rowSpacing };

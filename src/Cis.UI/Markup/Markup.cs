@@ -79,7 +79,9 @@ public static partial class Markup
         int? row,
         int? column,
         int? rowSpan,
-        int? columnSpan)
+        int? columnSpan,
+        float? grow,
+        float? shrink)
     {
         width?.Apply(element, static (e, v) => e.Width = v);
         height?.Apply(element, static (e, v) => e.Height = v);
@@ -125,6 +127,18 @@ public static partial class Markup
         {
             PlaceInCell(element, new GridCell(row ?? 0, column ?? 0, rowSpan ?? 1, columnSpan ?? 1));
         }
+        if (grow is not null || shrink is not null) PlaceInFlex(element, grow, shrink);
+    }
+
+    private static void PlaceInFlex(Element element, float? grow, float? shrink)
+    {
+        if (element.Parent is not Flex flex)
+        {
+            throw new InvalidOperationException(
+                $"grow: and shrink: size an element in a Flex, but this {element.GetType().Name} is in {element.Parent?.GetType().Name ?? "no panel"}.");
+        }
+        if (grow is { } g) flex.SetGrow(element, g);
+        if (shrink is { } s) flex.SetShrink(element, s);
     }
 
     private static void PlaceInCell(Element element, GridCell cell)

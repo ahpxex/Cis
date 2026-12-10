@@ -773,6 +773,24 @@ public abstract partial class Element : Owner
     private static Rect Deflate(Rect rect, Thickness thickness) =>
         new(rect.X + thickness.Left, rect.Y + thickness.Top, MathF.Max(0, rect.Width - thickness.Horizontal), MathF.Max(0, rect.Height - thickness.Vertical));
 
+    /// <summary>
+    /// The least and most length the element takes along one axis, margin included: its fixed length, or its minimum
+    /// and maximum (the maximum infinite without one), as <see cref="Measure"/> keeps to them.
+    /// </summary>
+    internal (float Min, float Max) LengthLimits(bool horizontal)
+    {
+        if (horizontal)
+        {
+            Limits(_width, _minWidth, _maxWidth, out var low, out var high);
+            return (low + _margin.Horizontal, high + _margin.Horizontal);
+        }
+        Limits(_height, _minHeight, _maxHeight, out var top, out var bottom);
+        return (top + _margin.Vertical, bottom + _margin.Vertical);
+    }
+
+    /// <summary>What the last measure found the element needs, margin included, before it was cut to the space offered.</summary>
+    internal Size WantedSizeWithMargin => _wanted;
+
     private static void Limits(float fixedLength, float min, float max, out float low, out float high)
     {
         low = min;

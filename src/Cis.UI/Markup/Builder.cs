@@ -119,13 +119,7 @@ internal sealed class PanelHost(Panel panel) : ChildHost
 
     public override void Insert(int index, Element child) => panel.Insert(index, child);
 
-    public override void Move(Element child, int index)
-    {
-        var cell = panel is Grid grid ? grid.GetCell(child) : default;
-        panel.Remove(child);
-        panel.Insert(index, child);
-        if (panel is Grid g) g.SetCell(child, cell.Row, cell.Column, cell.RowSpan, cell.ColumnSpan);
-    }
+    public override void Move(Element child, int index) => panel.MoveChild(child, index);
 }
 
 /// <param name="what">What the slot is, for the message when a block makes two elements.</param>

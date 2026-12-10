@@ -164,6 +164,13 @@ public class Grid : Panel
         InvalidateMeasure();
     }
 
+    internal override void MoveChild(Element child, int index)
+    {
+        var cell = GetCell(child);
+        base.MoveChild(child, index);
+        _cells[IndexOf(child)] = cell;
+    }
+
     protected override void OnChildAdded(int index, Element child)
     {
         base.OnChildAdded(index, child);

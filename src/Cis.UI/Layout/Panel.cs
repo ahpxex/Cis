@@ -25,6 +25,16 @@ public abstract class Panel : Element, IEnumerable<Element>
     /// <summary>Removes every child, without disposing them.</summary>
     public void Clear() => ClearChildren();
 
+    /// <summary>
+    /// Moves <paramref name="child"/> to <paramref name="index"/> among the children, keeping what places it in the
+    /// panel (its cell in a grid, its factors in a flex panel).
+    /// </summary>
+    internal virtual void MoveChild(Element child, int index)
+    {
+        Remove(child);
+        Insert(index, child);
+    }
+
     public IEnumerator<Element> GetEnumerator()
     {
         for (var i = 0; i < ChildCount; i++) yield return GetChild(i);

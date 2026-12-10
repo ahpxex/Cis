@@ -77,6 +77,8 @@ internal static class MarkupFunctions
         new("int? column = null", "In a <c>Grid</c>, the column of the element's cell, from 0."),
         new("int? rowSpan = null", "In a <c>Grid</c>, how many rows the element spans."),
         new("int? columnSpan = null", "In a <c>Grid</c>, how many columns the element spans."),
+        new("float? grow = null", "In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>)."),
+        new("float? shrink = null", "In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length."),
     ];
 
     private static readonly Param s_content = new("Content? content = null", "The block that builds the element's children.");
@@ -103,6 +105,21 @@ internal static class MarkupFunctions
                 new("Prop<float>? spacing = null", "The space between children."),
                 s_content,
             ]),
+        new("Flex", "Flex",
+            "A panel that lays its children out as CSS's flexbox does: along a row (or a column), wrapping if asked, each child growing into the room left over by its <c>grow:</c> or shrinking when there isn't enough by its <c>shrink:</c>; a <c>Spacer</c> pushes what follows it to the far end.",
+            "NewFlex(orientation, wrap, justify, alignItems, spacing, lineSpacing)",
+            [
+                new("Orientation orientation = Orientation.Horizontal", "Across in a row (the default, as in CSS), or down in a column."),
+                new("bool wrap = false", "Whether children that don't fit on a line go on to the next."),
+                new("Prop<FlexJustify>? justify = null", "Where the children go along a line with room over: together at the start (the default), middle or end, or spread out."),
+                new("Prop<Alignment>? alignItems = null", "Where children whose own alignment across the line is the default (stretch) are placed across it: stretched (the default), or at the start, middle or end."),
+                new("Prop<float>? spacing = null", "The space between neighboring children on a line."),
+                new("Prop<float>? lineSpacing = null", "The space between wrapped lines."),
+                s_content,
+            ]),
+        new("Spacer", "Spacer",
+            "Empty room that in a <c>Flex</c> grows into what is left on its line, pushing what follows it to the far end: buttons to the right of a toolbar, a footer to the bottom of a card.",
+            "new Spacer()", []),
         new("Grid", "Grid",
             "A panel that puts its children in the cells of rows and columns; each child names its cell with <c>row:</c> and <c>column:</c>.",
             "NewGrid(columns, rows, columnSpacing, rowSpacing)",
