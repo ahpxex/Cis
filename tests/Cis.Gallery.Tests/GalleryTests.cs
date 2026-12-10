@@ -26,7 +26,8 @@ public class GalleryTests
     {
         var platform = Platform(checkFrames: true, scale: 2);
         var smoke = new SmokeTest(requireMetal: false);
-        platform.Launch(new GalleryApp(smoke));
+        var app = new GalleryApp(smoke);
+        platform.Launch(app);
         var view = platform.Views[^1];
         var sizes = new List<Size> { view.Metrics.Size };
         // The run asks for a frame every frame, posts its resizes and the close, and ends by closing the window.
@@ -34,6 +35,7 @@ public class GalleryTests
         {
             platform.AdvanceTime(platform.Options.RefreshInterval);
             platform.RenderFrames();
+            foreach (var window in app.Windows) CheckLayout(window);
             if (view.Metrics.Size != sizes[^1]) sizes.Add(view.Metrics.Size);
         }
 
@@ -260,6 +262,35 @@ public class GalleryTests
         GC.KeepAlive(window);
     }
 
+    /// <summary>
+    /// Every page, in both themes, at the sizes the runs give the gallery's main window: nothing spills out of what
+    /// holds it, and no text runs past its label.
+    /// </summary>
+    [Fact]
+    public void Every_page_lays_out_within_its_window_at_every_size_the_runs_use()
+    {
+        var platform = Platform(checkFrames: true, scale: 2);
+        var state = new GalleryState(GalleryPage.Text);
+        var window = GalleryWindow.Create(state);
+        window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
+        var view = platform.Views[^1];
+        foreach (var size in new Size[] { new(640, 480), new(820, 560), new(1000, 680), new(1280, 820) })
+        {
+            view.Resize(size);
+            foreach (var dark in new[] { false, true })
+            {
+                state.Dark.Value = dark;
+                foreach (var page in Enum.GetValues<GalleryPage>())
+                {
+                    state.Page.Value = page;
+                    platform.AdvanceTime(platform.Options.RefreshInterval);
+                    platform.RenderFrames();
+                    CheckLayout(window);
+                }
+            }
+        }
+    }
+
     // Not inlined, so that no local of the test keeps a page alive.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static List<(GalleryPage Page, WeakReference<Element> Root)> VisitEveryPage(HeadlessPlatform platform, Window window, GalleryState state)
@@ -294,6 +325,16 @@ public class GalleryTests
         var children = new List<IAccessibilityNode>();
         node.GetChildren(children);
         foreach (var child in children) Walk(child, nodes);
+    }
+
+    /// <summary>
+    /// Fails if <paramref name="window"/>, as its last frame laid it out, has layout problems (see
+    /// <see cref="Window.AuditLayout"/>), describing it; a window with layout still to do is checked after its next frame.
+    /// </summary>
+    private static void CheckLayout(Window window)
+    {
+        if (window.Content is { IsLayoutDirty: true }) return;
+        if (window.AuditLayout().Count > 0) Assert.Fail($"The window's layout has problems:\n{window.DescribeLayout()}");
     }
 
     private static void Frame(HeadlessPlatform platform)

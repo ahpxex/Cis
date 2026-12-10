@@ -33,8 +33,9 @@ public static class TextPage
                 {
                     Label("A label wraps at the width it is given, breaking lines where the text allows: between words, " +
                         "and between the characters of Chinese and Japanese.");
+                    // Shown cut off by the card on purpose, so the layout audit is told it may run past its label.
                     Label("A label that doesn't wrap stays on one line, and the card cuts it off at its edge rather than breaking it.",
-                        wrapping: TextWrapping.NoWrap);
+                        wrapping: TextWrapping.NoWrap, mayOverflow: true);
                     Label("Centered lines sit in the middle of the width.", textAlignment: TextAlignment.Center);
                 }));
         });

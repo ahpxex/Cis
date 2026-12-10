@@ -69,19 +69,19 @@ public static class GalleryWindow
                 horizontalAlignment: Alignment.End, verticalAlignment: Alignment.Center);
         });
 
-    /// <summary>A button for each page; the one shown stands out in the accent.</summary>
+    /// <summary>A button for each page; the one shown stands out in the accent. In a window too short for them all, they scroll.</summary>
     private static void Sidebar(GalleryState state)
     {
-        Box(width: 184, padding: 12, background: Themed(t => t.Surface), content: () =>
+        Box(width: 184, background: Themed(t => t.Surface), content: () =>
         {
-            StackPanel(spacing: 4, content: () =>
+            ScrollView(content: () => StackPanel(spacing: 4, margin: 12, content: () =>
             {
                 foreach (var page in Enum.GetValues<GalleryPage>())
                 {
                     Button(onClick: () => state.Page.Value = page, style: Bind(() => state.Page.Value == page ? ButtonStyle.Accent : ButtonStyle.Standard),
                         content: () => Label(GalleryState.TitleOf(page), horizontalAlignment: Alignment.Start));
                 }
-            });
+            }));
         });
     }
 }
