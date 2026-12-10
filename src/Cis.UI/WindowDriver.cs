@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Cis.Platform;
@@ -217,11 +218,34 @@ public sealed class WindowDriver
         if (Window.IsOpen) Up(point, button, modifiers, clickCount);
     }
 
-    /// <summary>Moves to the middle of <paramref name="node"/> and clicks there, as a user with a mouse does.</summary>
-    public void Click(IAccessibilityNode node, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1, PointerButtons button = PointerButtons.Primary)
+    /// <summary>
+    /// The middle of <paramref name="node"/>, where the mouse goes to it, once it is known to be the node there (or one
+    /// inside it): input meant for a node never lands on something else.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The node is gone, or something else is at its middle: it is out of sight (scrolled away, on a page not shown,
+    /// outside the window) or covered.
+    /// </exception>
+    public Point PointOn(IAccessibilityNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
+        if (!node.IsAlive) throw new InvalidOperationException($"{DescribeNode(node)} is gone; find it again.");
         var center = node.Bounds.Center;
+        var there = ((IViewHandler)Window).Accessibility?.NodeAt(center);
+        for (var each = there; each is not null; each = each.Parent)
+        {
+            if (ReferenceEquals(each, node)) return center;
+        }
+        throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+            $"{DescribeNode(node)} is not what is at its middle, ({center.X:0.#}, {center.Y:0.#}): {(there is null ? "nothing is" : $"{DescribeNode(there)} is")}. ") +
+            "It is out of sight or covered; bring it into view first (its ScrollIntoView action).");
+    }
+
+    /// <summary>Moves to the middle of <paramref name="node"/> and clicks there, as a user with a mouse does.</summary>
+    /// <exception cref="InvalidOperationException">The node isn't what is at its middle (see <see cref="PointOn"/>).</exception>
+    public void Click(IAccessibilityNode node, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1, PointerButtons button = PointerButtons.Primary)
+    {
+        var center = PointOn(node);
         MoveTo(center, modifiers);
         if (Window.IsOpen) Click(center, modifiers, clickCount, button);
     }
@@ -233,8 +257,9 @@ public sealed class WindowDriver
     /// <summary>Moves to the middle of <paramref name="node"/> and clicks there twice, the second click counted as a double click's.</summary>
     public void DoubleClick(IAccessibilityNode node, KeyModifiers modifiers = KeyModifiers.None)
     {
+        var center = PointOn(node);
         Click(node, modifiers, 1);
-        if (Window.IsOpen) Click(node.Bounds.Center, modifiers, 2);
+        if (Window.IsOpen) Click(center, modifiers, 2);
     }
 
     /// <summary>Moves to the middle of the node read as <paramref name="label"/> and double-clicks there.</summary>
@@ -262,11 +287,8 @@ public sealed class WindowDriver
         Input.SendScroll(point, new Vector2(dx, dy), unit, modifiers);
 
     /// <summary>Scrolls by <paramref name="dy"/> with the pointer over the middle of <paramref name="node"/>.</summary>
-    public void Scroll(IAccessibilityNode node, float dy, ScrollUnit unit = ScrollUnit.Logical)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        Scroll(node.Bounds.Center, 0, dy, unit);
-    }
+    /// <exception cref="InvalidOperationException">The node isn't what is at its middle (see <see cref="PointOn"/>).</exception>
+    public void Scroll(IAccessibilityNode node, float dy, ScrollUnit unit = ScrollUnit.Logical) => Scroll(PointOn(node), 0, dy, unit);
 
     // ---- The keyboard ----------------------------------------------------------------------------------------
 

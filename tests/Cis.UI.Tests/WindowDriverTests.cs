@@ -65,6 +65,40 @@ public class WindowDriverTests
     }
 
     [Fact]
+    public void A_node_out_of_sight_or_gone_is_not_clicked_and_one_brought_into_view_is()
+    {
+        var clicked = new List<string>();
+        var stack = new StackPanel();
+        for (var i = 0; i < 20; i++)
+        {
+            var name = $"Item {i}";
+            var button = new Button(name) { Height = 40 };
+            button.Click += () => clicked.Add(name);
+            stack.Add(button);
+        }
+        using var ui = new UIHarness(new ScrollView { Content = stack, Height = 100 }, new Size(200, 150));
+        ui.Frames();
+        var driver = ui.Driver;
+
+        var far = driver.Find("Item 12", AccessibilityRole.Button);
+        var error = Assert.Throws<InvalidOperationException>(() => driver.Click(far));
+        Assert.StartsWith("Button \"Item 12\" (", error.Message, StringComparison.Ordinal);
+        Assert.Contains("is not what is at its middle", error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("It is out of sight or covered; bring it into view first (its ScrollIntoView action).", error.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => driver.Scroll(far, 10));
+        Assert.Empty(clicked);
+
+        Assert.True(far.Perform(AccessibilityActions.ScrollIntoView));
+        ui.Frames();
+        driver.Click(far);
+        Assert.Equal(["Item 12"], clicked);
+
+        stack.RemoveAt(12);
+        ui.Frames();
+        Assert.EndsWith("is gone; find it again.", Assert.Throws<InvalidOperationException>(() => driver.Click(far)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_double_click_counts_its_second_press_and_a_click_that_closes_the_window_sends_no_release()
     {
         var counts = new List<int>();

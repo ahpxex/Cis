@@ -566,7 +566,14 @@ internal sealed class AutomationCommands
         if (String(target, "label") is not null)
         {
             var node = FindNode(window, target);
-            return (node.Bounds.Center, WindowDriver.DescribeNode(node));
+            try
+            {
+                return (new WindowDriver(window).PointOn(node), WindowDriver.DescribeNode(node));
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new AutomationException(ex.Message);
+            }
         }
         if (Double(target, "x") is { } x && Double(target, "y") is { } y)
         {
