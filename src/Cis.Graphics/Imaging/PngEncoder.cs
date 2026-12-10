@@ -71,12 +71,23 @@ public static class PngEncoder
         if (width <= 0 || height <= 0 || bgra.Length != (long)width * 4 * height)
             throw new ArgumentException($"Expected {width}x{height} BGRA pixels.", nameof(bgra));
         var rgba = new byte[bgra.Length];
+        StraightRgba(bgra, rgba);
+        return Encode(width, height, rgba, compression);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="bgra"/>, premultiplied BGRA8 (the renderers' output), into <paramref name="rgba"/> as
+    /// straight-alpha RGBA8, rounded; a pixel with no opacity has no color to recover and comes out black.
+    /// </summary>
+    public static void StraightRgba(ReadOnlySpan<byte> bgra, Span<byte> rgba)
+    {
+        if (bgra.Length % 4 != 0 || rgba.Length != bgra.Length)
+            throw new ArgumentException("Expected as many RGBA bytes as BGRA bytes, four to a pixel.", nameof(rgba));
         for (var i = 0; i < bgra.Length; i += 4)
         {
             int b = bgra[i], g = bgra[i + 1], r = bgra[i + 2], a = bgra[i + 3];
             if (a is not (0 or 255))
             {
-                // Straight from premultiplied, rounded; a pixel with no alpha has no color to recover.
                 r = Math.Min(255, ((r * 255) + (a / 2)) / a);
                 g = Math.Min(255, ((g * 255) + (a / 2)) / a);
                 b = Math.Min(255, ((b * 255) + (a / 2)) / a);
@@ -86,7 +97,6 @@ public static class PngEncoder
             rgba[i + 2] = (byte)b;
             rgba[i + 3] = (byte)a;
         }
-        return Encode(width, height, rgba, compression);
     }
 
     private static void Filter(byte filter, ReadOnlySpan<byte> row, ReadOnlySpan<byte> previous, Span<byte> output)
