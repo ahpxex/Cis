@@ -280,7 +280,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - Gallery 改用控件函数：没有控件类和帧处理器，`Card`、`Caption`、`Swatch` 是普通函数；与旧页面逐像素比较，只差在卡片内容多缩进 1 像素（边框现在算进内容的内边距，旧 `Card` 自己画边框不占位）。冒烟运行和 3 个周期的 soak 在 Metal 下以 0 通过，Release 下滚动和动画零分配。
   - 流式修饰方法（`Modifiers.cs`）删除；直接建元素的测试改用对象初始化器。
   - 控件类（`Label`、`VirtualList` 等）保持公开（2026-12-09 定下）：控件函数返回它们，应用能拿到元素调用 `ScrollBy`、`Focus` 这类方法，第三方也能继承 `Element` 写自己的控件。文档和示例只教函数写法。卡片内容的 1 像素缩进保留：边框一律算进内容的内边距。
-  - 还没做：分析器（第 1 项最后两条），之后加一条提示应用别直接 `new` 控件；通用参数的转交（组件要接受通用参数时逐个列出）。
+  - 还没做：分析器（第 1 项最后两条，已在 1.12 第 5 项做完），之后加一条提示应用别直接 `new` 控件；通用参数的转交（组件要接受通用参数时逐个列出）。
 - 第 2 项：`Switch(() => value, v => ...)` 按值建一棵子树，值变了才重建，换掉的连同状态和绑定一起销毁（Gallery 的页面用它）。`OnCleanup` 成为控件函数（2026-12-10）：块建的东西被移除时运行（`Show` 的分支、`Switch` 的值换掉，`For` 的项移除，所在元素被销毁，窗口关闭），给组件清理自己开始的定时器、订阅、打开的文件；在块外（包括事件处理器里）调用抛异常，不挂到碰巧当前的作用域上。
 - 第 5 项（部分）：每个控件函数都接 `onPointerDown`、`onPointerMove`、`onPointerUp`、`onGotFocus`、`onLostFocus` 和 `autoFocus`；`TextBox` 有 `onCancel`（Esc）。之后又加了 `onPointerEnter`/`onPointerLeave`（指针进出元素，在树改变而指针没动时也重新计算，处理器在帧里延后运行，先离开后进入）和 `onKeyDown`/`onKeyUp`（从焦点元素冒泡，没有焦点时到内容根，在文本框把按键当编辑命令之前，`e.Source` 是焦点元素）。`Element` 新增 `GotFocus`/`LostFocus` 事件：焦点移动、窗口得失系统焦点时触发；元素因移出树、隐藏、禁用或不再可聚焦而失去焦点时不触发（同网页），所以处理器不会在树改到一半时运行；失去焦点的处理器再移动焦点时以它为准，每个元素收到的“失去”都在“得到”之后。按下时焦点先移动再分发，焦点处理器删掉了按下的元素就不再分发。模糊测试里的焦点处理器随机改树、移动焦点，3000 个种子通过。
 - 新控件 `CheckBox`：与 `Button` 共用 `ButtonBase`（指针、空格松开、回车按下），`CheckBox(signal, text: ...)` 双向绑定；无障碍角色 `CheckBox`，勾选状态是 `Checked`，macOS 上读作 `AXCheckBox`，值是 `NSNumber`，状态变化发 `ValueChanged`。VoiceOver 还没手动听过。
@@ -569,6 +569,39 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 **退出条件**：上面每项的退出条件都满足；全部测试、计时测试、冒烟运行通过，NativeAOT 发布零警告。
 
 进度：
+
+- 第 1 项（2026-12-10）：
+  - `Window.AuditLayout()` 报三类问题，每条写出差多少：元素把子元素放到自己外面又不裁剪；元素比父元素给的位置大；文字没有省略号却画出了界。父元素裁剪（`ClipToBounds`，滚动视图就是）时子元素出界不算；有意出界的元素标 `mayOverflow:`。只在请求时审查，出帧路径上不多做事。
+  - `Window.DescribeLayout()` 每行一个元素：类型、文字或无障碍名称、位置、比给的位置大时它要的大小、父元素给的位置、隐藏、裁剪、滚动、禁用、焦点、模态、省略号；省略掉的文字另外列出全文，问题也写在出问题的元素下面。
+  - `UIHarness` 和三个应用的测试工具默认每帧审查。它在修好之前的书源页卡片（`73e6560`）上报出了问题：格子里的 `StackPanel` 把子元素放到自己下面 21 点处。顺带修好它找到的：书内搜索结果的行放不下匹配前后的两行；Gallery 窄窗口里滑块和进度条的数值被挤出卡片、矮窗口里侧栏放不下；有意截断的标签标明了。
+- 第 2 项（2026-12-10）：`WindowDriver`（Cis.UI）按无障碍名称和角色找节点（也可按开头或包含的文字、值、勾选和选中状态找），点击、双击、拖动、滚动、按键、输入；找不到时列出窗口里有什么。对节点的输入先确认它就是中点处的东西，被滚走、在没显示的页上、被盖住、已经没了都拒绝，并说明怎么让它出现。`tests/Cis.UI.Testing` 的 `WindowSession` 负责按节奏出帧、`Settle`、等待和审查，`UIHarness`、`BooksHarness`、`TodoHarness` 都基于它，各自的查找、点击、出帧和 `Settle` 删掉了。`Application.Windows` 列出应用开着的窗口。
+- 第 3 项（2026-12-10）：
+  - 平台：`IViewInput` 像用户那样给视图输入（鼠标按钮按住到松开、没有手势的滚动、按键、输入法提交的文字），`IViewCapture` 现在出一帧（窗口隐藏时也出）、取渲染器画的那一帧（Metal 读回帧纹理，没有 Metal 时取 CPU 渲染器的图像）。macOS 上输入合成 `NSEvent` 交给 `-[NSWindow sendEvent:]`，按键照应用发给 key window 的路径走（快捷键先给菜单、再经输入法）；窗口为自动操作持有键盘时也打开安全输入。PNG 编码挪进 Cis.Graphics。
+  - 通道：`DesktopOptions.AllowAutomation` 加 `CIS_AUTOMATION=<socket 路径>` 才打开；socket 所在的目录必须只有本用户能进，socket 是 0600，残留的旧 socket 接管，同一路径不能开两个。一行一个 JSON 命令，System.Text.Json 手写读写，不用反射。命令在 UI 线程上执行，等待不阻塞它；每条输入命令之后让窗口稳定下来（出它要的帧，动画的帧算安静），每次读之前先排好布局。密码框的文字读作圆点。命令：windows、tree、layout、audit、find、click、move、drag、scroll、focus、press、type、perform、resize、screenshot、wait（等出现、消失、值、勾选、选中）、settle、frames、close。
+  - `tools/Cis.Automate`（`cis-automate`）发一条命令或跑一个脚本（`AutomationScript`：一行一条，`${NAME}` 取环境变量，第一条失败就停），等应用开始服务。
+  - 每个示例一个走遍各页的脚本 `walk.cis-automate`：Gallery 走每页、用每个控件并检查结果、两种大小审查布局；Todo 在 `--sample` 的示例数据上；Books 用生成的 `walk.epub`（`Cis.Generators walk-book`：四章、画出的封面、目录、一个链接、一个列表，每次逐字节相同）在临时书库、`--offline`（书源照没有网络回答）。各自的测试在 Headless 上经自动操作服务跑同一个脚本（`RunInRealTime`，应用的延时保存、输入停顿后搜索照真实时间走）。
+  - 真实窗口（2026-12-10，屏幕锁着，窗口不可见；自动操作自己出帧，所以照常能操作和截图）：Release 版的 Gallery、Todo、Books 三个脚本都以 0 走完，20 张截图都看过。WindowTests 端到端覆盖平台的输入和截图（鼠标含右键、滚动、按键、文字、截图与窗口内容一致），在解锁的屏幕上通过过，只有需要应用处于活跃状态的两项输出 `NOT CHECKED`（从终端启动时应用不活跃）。
+- 第 4 项（2026-12-10）：
+  - `Flex`：方向、换行、主轴分布（`justify:`：起点、居中、终点、两端、四周、均匀）、交叉轴对齐（`alignItems:`，只作用于自己对齐方式是拉伸的子元素）、间距和行距；子元素的 `grow:`、`shrink:`。按 CSS 的算法：基础大小量自己要的大小，放不下就收缩（按基础大小加权，不小于最小内容），有余就增长，到上下限的冻结后重分；换行的每行和本行最高的一样高。窗口大小变化时零分配；尺寸不变时排列复用测量的结果。`Spacer` 在 `Flex` 里默认 `grow: 1`，把后面的推到另一端。`Panel.MoveChild` 移动子元素时保留它的格子或伸缩系数（`For` 重排时用）。
+  - `Label` 的 `minLines:`：文字少时也留这么多行的位置。`VirtualList` 的行高可不给：行按格子宽度量自己要的高度，取建出的行里最高的，只增不减。`ScrollView` 的 `minContentWidth:`：视图比它窄时内容按它排、横向滚动，像网页的最小宽度。
+  - Books 的书架格子、书源格子和“正在读”的卡片改用它们，不再手算格子高度；快照逐张看过。Gallery 加了 Flex 一节，按钮和滑块的行会换行，页面有最小宽度，在 soak 用的 400×300 窗口里也不出界。
+  - 还没做：`StackPanel` 改成 `Flex` 的预设（要先有位置完全相同的测试）。
+- 第 5 项（2026-12-10）：`src/Cis.Analyzers`（netstandard2.0，Roslyn 4.14，不引用 Cis 的库，按名字认 Cis.UI 的类型）。块是转成 `Content` 的 lambda，或传给标了 `[ContentBlock]` 的参数的 lambda（经过强制转换、`?:`、`??` 也算）。
+  - CIS0001（错误）：标了 `[RequiresContentBlock]` 的函数（生成的控件函数、`Show`、`Switch`、`For`、`UseTheme`、`UseWindow`、`OnCleanup`、`Themed`）在不是块的 lambda 里调用。方法和局部函数的方法体不报，它们可能就是从块里调用的。
+  - CIS0003（警告）：应用自己的组件在这样的 lambda 里调用。方法或局部函数的方法体（不算其中的 lambda）调用了需要块的函数，或调用了这样的方法，就是组件；在编译结束时推断，只在某些分支建元素的方法也算，所以是警告。
+  - CIS0002（警告）：在建块的地方读 signal 的 `.Value`（块的 lambda、直接调用需要块的函数的方法体、标了 `[RequiresContentBlock]` 的方法），只读一次；写入、`nameof` 和嵌套 lambda 里的读不算。消息给出两种改法：交给函数（`Bind`、`Show` 的条件）或 `Peek()`。
+  - 测试 11 项，手写的 `CSharpCompilation`，源码必须没有编译错误，每条规则都有报和不报的例子，另检查 Cis.UI 的标记都在该在的地方；在示例里放入违规确认构建以对应的编号失败。三个示例像应用那样引用它，没有违反；示例自己的块参数改成 `Content` 或标 `[ContentBlock]`。随 `Cis` 包放在 `analyzers/dotnet/cs/`，不加依赖；从本地包源引用 `Cis` 的新项目构建时报出 CIS0001 和 CIS0002。
+- 第 6 项（2026-12-10）：
+  - `Window.DescribeFrameRequests()`：在动画的元素（带路径）、`Rendering` 处理器（控件的写出控件，其余写出所在的类型）、最后请求下一帧的是哪个元素或什么原因（`RequestFrame`、内容、主题、安全区、滚动条样式变了）、布局没稳定时还没排好的元素。每次请求只多写一个字段，离开窗口的元素不被留住。`WindowSession.Frames()`、`Settle()` 超限时的异常带着它；自动操作的 `settle` 没稳定时回答里带着它（`frames` 字段，`cis-automate` 打印），`frames` 命令随时读。
+  - 模糊测试的日志长度由 `CIS_FUZZ_LOG` 设（行数或 `all`），失败时说明前面丢了多少行。
+  - `RunUntil` 加 `frames: true`（`WindowSession` 的等待用它：看窗口显示的条件要等别的线程投递的工作排进布局），上限乘以 `CIS_WAIT_SCALE`，超时信息写出等的条件和可能的原因。修好了书源页测试在满载时等不到的偶发失败。
+- 第 7 项（2026-12-10）：CLAUDE.md 新增“Agent 怎么验证界面”：审查、描述、驱动、等待、请求帧的原因、自动操作和 walk 脚本（临时书库加 `--offline`、`--sample`）、分析器。
+- 路上发现、一并做了的（2026-12-10）：
+  - 无障碍：节点的选中状态（侧栏的当前页、选中的颜色、行、目录项等，macOS 读作 `AXSelected`，父元素的选中子元素）；链接角色（文本区的子元素，AppKit 读作它自己的链接；`FlowDocumentReader` 的 `links:`、`onLinkActivated:`，嵌套的链接取最里面的；Books 正文里指向书内的链接）；没有文字的 `Label` 不进无障碍树；新提醒的详情按钮按行命名，优先级的感叹号读作文字；“1 item”的单复数。
+  - macOS：`mouseEventWithType:` 造的鼠标事件按事件类型读出是哪个按钮（之前右键读成了主按钮）。
+  - 滚动条照系统的设置：叠加的在内容滚动或指针在上面时出现、停下一秒后淡出；一直显示的有一条轨道，内容让出位置。macOS 上取 `NSScroller.preferredScrollerStyle`，随通知更新（接上或拔掉鼠标时会变）。
+  - `Label` 截断时复用断点列表，零分配。
+- 还要手动检查：VoiceOver 的链接转子（rotor）里能不能列出正文的链接；滚动条样式通知在真实窗口里的端到端检查（屏幕锁着时没法跑，WindowTests 以 4 退出）。
 
 ## 阶段二：Linux 与 Windows
 
