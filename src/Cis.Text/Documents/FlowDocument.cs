@@ -71,6 +71,48 @@ public sealed class FlowDocument
         var index = Array.BinarySearch(_starts, 0, Blocks.Length, offset);
         return index >= 0 ? index : Math.Min(~index - 1, Blocks.Length - 1);
     }
+
+    /// <summary>
+    /// The image drawn at <paramref name="offset"/>, whose U+FFFC stands for it in <see cref="Text"/>: an image
+    /// block's, or one in a line of text or a table's cell; null where the text has none.
+    /// </summary>
+    public ImageSource? ImageAt(int offset)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, Text.Length);
+        if (offset == Text.Length || Text[offset] != '\uFFFC') return null;
+        var index = BlockAt(offset);
+        var local = offset - _starts[index];
+        switch (Blocks[index])
+        {
+            case ImageBlock image:
+                return image.Image;
+            case TextBlock text:
+                return InlineAt(text, local);
+            case TableBlock table:
+                var start = 0;
+                foreach (var row in table.Rows)
+                {
+                    foreach (var cell in row)
+                    {
+                        if (local < start + cell.Text.Length) return InlineAt(cell, local - start);
+                        start += cell.Text.Length + 1;
+                    }
+                }
+                return null;
+            default:
+                return null;
+        }
+
+        static ImageSource? InlineAt(TextBlock block, int offset)
+        {
+            foreach (var image in block.Images)
+            {
+                if (image.Offset == offset) return image.Image;
+            }
+            return null;
+        }
+    }
 }
 
 /// <summary>

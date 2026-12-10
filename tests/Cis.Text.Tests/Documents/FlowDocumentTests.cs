@@ -64,6 +64,26 @@ public sealed class FlowDocumentTests
     }
 
     [Fact]
+    public void Each_placeholder_finds_the_image_it_stands_for_wherever_it_is()
+    {
+        var plate = new ImageSource("images/seal.png", 20, 20, "A seal");
+        var document = new FlowDocument(
+        [
+            new TextBlock("￼hen", images: [new InlineImage(0, s_initial)]),
+            new ImageBlock(s_picture),
+            new TableBlock([[new TextBlock("Seal"), new TextBlock("of ￼", images: [new InlineImage(3, plate)])]]),
+        ], "en");
+        Assert.Same(s_initial, document.ImageAt(0));
+        Assert.Same(s_picture, document.ImageAt(document.BlockStart(1)));
+        Assert.Same(plate, document.ImageAt(document.Text.IndexOf("of ￼", StringComparison.Ordinal) + 3));
+        // Text, a block's line feed and the end have none.
+        Assert.Null(document.ImageAt(1));
+        Assert.Null(document.ImageAt(document.BlockStart(1) - 1));
+        Assert.Null(document.ImageAt(document.Text.Length));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.ImageAt(document.Text.Length + 1));
+    }
+
+    [Fact]
     public void Blocks_refuse_text_that_would_make_offsets_ambiguous()
     {
         Assert.Throws<ArgumentException>(() => new TextBlock("Two\nlines"));
