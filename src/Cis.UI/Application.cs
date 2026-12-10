@@ -74,6 +74,12 @@ public class Application : IApplication
     /// </summary>
     public IReadOnlyList<Window> Windows => _windows;
 
+    /// <summary>The UI thread's dispatcher once the app launched; null before.</summary>
+    internal Dispatcher? LaunchedDispatcher => _platform?.Dispatcher;
+
+    /// <summary>How many times hot reload rebuilt the app (<see cref="Reload"/>).</summary>
+    internal int Reloads { get; private set; }
+
     /// <summary>What a development tool listening to the app is told (see <see cref="IAppWatcher"/>); null while none listens.</summary>
     internal IAppWatcher? Watcher { get; set; }
 
@@ -96,7 +102,30 @@ public class Application : IApplication
         _platform = platform;
         _fonts = new FontLibrary(new SystemFontSource(platform.Fonts));
         if (_icon is not null && !platform.HasInstalledIcon) platform.SetApplicationIcon(_icon);
+        HotReload.Register(this);
         OnStarted();
+    }
+
+    /// <summary>
+    /// Hot reload changed the code of <paramref name="types"/> (none listed: unknown): each open window made with a
+    /// content block builds its content again (<see cref="Window.Reload"/>). On the UI thread. A window whose block now
+    /// throws keeps what it showed, and the failure is written to the standard error, where <c>dotnet watch</c> shows
+    /// it, rather than ending the app over code that is still being written.
+    /// </summary>
+    internal void Reload(IReadOnlyList<Type> types)
+    {
+        var windows = _windows.ToArray();
+        var reloads = new WindowReload[windows.Length];
+        for (var i = 0; i < windows.Length; i++)
+        {
+            reloads[i] = windows[i].Reload();
+            if (reloads[i].Error is { } error)
+            {
+                Console.Error.WriteLine($"Cis hot reload: window \"{windows[i].Title}\" couldn't build its content again, and shows what it showed: {error}");
+            }
+        }
+        Reloads++;
+        Watcher?.OnReloaded(new ReloadReport(Reloads, types, reloads));
     }
 
     /// <summary>The platform is ready: the default opens the window <c>createMainWindow</c> builds.</summary>

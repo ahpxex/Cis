@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Cis.UI.Automation;
 
 // Drives a Cis app's windows through its automation server.
@@ -29,10 +30,12 @@ using Cis.UI.Automation;
 //   frames (why the window keeps asking for frames, when settle doesn't)
 //
 // events prints the events the app sends, one JSON object a line, after subscribing to them (frames, tree, focus,
-// windows, or all; default all but frames): until the event named by until= comes, or count= of them, or for timeout=
-// seconds, or until interrupted. It exits 1 if until= doesn't come in time.
+// windows, reload, or all; default all but frames): until the event named by until= comes, or count= of them, or for
+// timeout= seconds, or until interrupted. It exits 1 if until= doesn't come in time. With until=reload, after=N waits
+// for a hot reload after the Nth (windows says how many there were), so one that comes before the subscription counts.
 //
 //   events                                  events kinds=frames timeout=2    events kinds=tree until=tree timeout=30
+//   events until=reload after=0 timeout=60  (save a change under dotnet watch, then wait for the app to rebuild)
 //
 // A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside
 // '…' is the environment variable NAME, so a script can write its screenshots where it's told. It stops at the first
@@ -129,9 +132,10 @@ return 0;
 // Subscribes to events and prints them as they come (see the top of this file).
 static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
 {
-    var kinds = "tree,focus,windows";
+    var kinds = "tree,focus,windows,reload";
     string? until = null;
     int? count = null;
+    int? after = null;
     TimeSpan? timeout = null;
     foreach (var word in words.Skip(1))
     {
@@ -148,11 +152,14 @@ static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
             case "count" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0:
                 count = n;
                 break;
+            case "after" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var reloads):
+                after = reloads;
+                break;
             case "timeout" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds > 0:
                 timeout = TimeSpan.FromSeconds(seconds);
                 break;
             default:
-                Console.Error.WriteLine($"cis-automate: events takes kinds=, until=, count= and timeout=, not '{word}'.");
+                Console.Error.WriteLine($"cis-automate: events takes kinds=, until=, after=, count= and timeout=, not '{word}'.");
                 return 2;
         }
     }
@@ -168,6 +175,22 @@ static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
         Console.Error.WriteLine(subscribed.Error);
         return 1;
     }
+    if (after is { } before)
+    {
+        // Subscribed first, then asked: a reload past the one given came before the subscription, or is still to come.
+        if (until != "reload")
+        {
+            Console.Error.WriteLine("cis-automate: after= goes with until=reload: it is how many reloads there were before the one to wait for.");
+            return 2;
+        }
+        var windows = await client.SendAsync(AutomationScript.Request(["windows"]));
+        using var reply = JsonDocument.Parse(windows.Json);
+        if (reply.RootElement.TryGetProperty("reloads", out var reloads) && reloads.GetInt32() > before)
+        {
+            Console.WriteLine($"{{\"reloads\":{reloads.GetInt32()}}}");
+            return 0;
+        }
+    }
     using var stop = timeout is { } limit ? new CancellationTokenSource(limit) : new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) =>
     {
@@ -179,6 +202,7 @@ static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
     {
         while (await client.ReadEventAsync(stop.Token) is { } received)
         {
+            if (after is { } past && received.Name == "reload" && ReloadNumber(received) <= past) continue;
             Console.WriteLine(received.Json);
             if (received.Name == until || ++seen == count) return 0;
         }
@@ -190,5 +214,11 @@ static async Task<int> Events(string socket, TimeSpan wait, List<string> words)
         if (until is null) return 0;
         Console.Error.WriteLine($"cis-automate: no \"{until}\" event came in {timeout?.TotalSeconds:0.#} s.");
         return 1;
+    }
+
+    static int ReloadNumber(AutomationEvent reload)
+    {
+        using var json = JsonDocument.Parse(reload.Json);
+        return json.RootElement.GetProperty("reloads").GetInt32();
     }
 }

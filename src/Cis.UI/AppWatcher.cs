@@ -15,6 +15,9 @@ internal interface IAppWatcher
 
     /// <summary>A window opened or closed.</summary>
     void OnWindowsChanged();
+
+    /// <summary>Hot reload rebuilt the app's windows.</summary>
+    void OnReloaded(ReloadReport report);
 }
 
 /// <summary>

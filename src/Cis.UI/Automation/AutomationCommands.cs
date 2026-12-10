@@ -24,10 +24,10 @@ namespace Cis.UI.Automation;
 /// never used again).
 /// </para>
 /// <list type="table">
-/// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard; with ids in <c>"windows"</c>.</description></item>
+/// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard; with ids in <c>"windows"</c>, and in <c>"reloads"</c> how many hot reloads there were.</description></item>
 /// <item><term>elements</term><description>The window's element tree as JSON (<c>"elements"</c>): each element's id, type, name, bounds, flags and children; from <c>element</c> down (else the window's content), <c>depth</c> levels deep (else all).</description></item>
 /// <item><term>element</term><description>One element (<c>element</c>, or the innermost drawn at <c>x</c>, <c>y</c>, whether or not it takes the pointer) in detail: its own properties, layout, look, state, accessibility and bindings, as text and as JSON (<c>"element"</c>). A password field's text is never read out.</description></item>
-/// <item><term>subscribe</term><description>Sends <c>events</c> (frames, tree, focus, windows, or all; a list or a string separated by commas) on this connection from now on, as lines with <c>"event"</c> between the replies (see <see cref="AutomationEventKinds"/>); again to change them.</description></item>
+/// <item><term>subscribe</term><description>Sends <c>events</c> (frames, tree, focus, windows, reload, or all; a list or a string separated by commas) on this connection from now on, as lines with <c>"event"</c> between the replies (see <see cref="AutomationEventKinds"/>); again to change them.</description></item>
 /// <item><term>unsubscribe</term><description>Sends no more events on this connection.</description></item>
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
 /// <item><term>layout</term><description>The window's element tree and the layout problems found (<see cref="Window.DescribeLayout"/>).</description></item>
@@ -127,7 +127,7 @@ internal sealed class AutomationCommands : IDisposable
                 {
                     var kinds = request.TryGetProperty("events", out var events)
                         ? AutomationEvents.Parse(events)
-                        : throw new AutomationException("Say which events: \"events\", as [\"frames\", \"tree\"] or \"frames,tree\" (frames, tree, focus, windows, all).");
+                        : throw new AutomationException("Say which events: \"events\", as [\"frames\", \"tree\"] or \"frames,tree\" (frames, tree, focus, windows, reload, all).");
                     await Ui(() =>
                     {
                         _events.Subscribe(connection, kinds);
@@ -148,6 +148,8 @@ internal sealed class AutomationCommands : IDisposable
                 reply.Text = await Ui(() =>
                 {
                     reply.Json("windows", WriteWindows);
+                    // How many hot reloads there were: a client waiting for the next one knows whether it already came.
+                    reply.Json("reloads", json => json.WriteNumberValue(_app.Reloads));
                     return DescribeWindows();
                 }, cancellation).ConfigureAwait(false);
                 return;
@@ -620,6 +622,7 @@ internal sealed class AutomationCommands : IDisposable
             });
             text.Append('\n');
         }
+        if (_app.Reloads > 0) text.Append(CultureInfo.InvariantCulture, $"Hot reloads so far: {_app.Reloads}.\n");
         return text.ToString();
     }
 

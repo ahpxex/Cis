@@ -26,6 +26,15 @@ internal enum AutomationEventKinds
 
     /// <summary>A window opened or closed (<c>{"event": "windows"}</c>): <c>windows</c> lists them.</summary>
     Windows = 8,
+
+    /// <summary>
+    /// Hot reload rebuilt the app (<c>{"event": "reload", "reloads": 2, "types": [...], "windows": [...]}</c>): the
+    /// types whose code changed, and for each window whether its content was built again, whether the keyboard and the
+    /// scrollers went back where they were, and the error if its block threw.
+    /// </summary>
+    Reload = 16,
+
+    All = Frames | Tree | Focus | Windows | Reload,
 }
 
 /// <summary>
@@ -226,6 +235,30 @@ internal sealed class AutomationEvents : IDisposable
         }
     }
 
+    private void OnReloaded(ReloadReport report)
+    {
+        Send(AutomationEventKinds.Reload, Line("reload", json =>
+        {
+            json.WriteNumber("reloads", report.Number);
+            json.WriteStartArray("types");
+            foreach (var type in report.Types) json.WriteStringValue(type.FullName ?? type.Name);
+            json.WriteEndArray();
+            json.WriteStartArray("windows");
+            foreach (var window in report.Windows)
+            {
+                json.WriteStartObject();
+                json.WriteNumber("windowId", _ids.IdOf(window.Window));
+                json.WriteBoolean("rebuilt", window.Rebuilt);
+                if (window.FocusRestored is { } focus) json.WriteBoolean("focusRestored", focus);
+                json.WriteNumber("scrollsRestored", window.ScrollsRestored);
+                json.WriteNumber("scrollsLost", window.ScrollsLost);
+                if (window.Error is { } error) json.WriteString("error", $"{error.GetType().Name}: {error.Message}");
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+        }));
+    }
+
     /// <summary>Sends the frames noted since the last batch to the connections subscribed to frames. On the timer's thread.</summary>
     private void SendFrames()
     {
@@ -282,14 +315,15 @@ internal sealed class AutomationEvents : IDisposable
                 "tree" => AutomationEventKinds.Tree,
                 "focus" => AutomationEventKinds.Focus,
                 "windows" => AutomationEventKinds.Windows,
-                "all" => AutomationEventKinds.Frames | AutomationEventKinds.Tree | AutomationEventKinds.Focus | AutomationEventKinds.Windows,
+                "reload" => AutomationEventKinds.Reload,
+                "all" => AutomationEventKinds.All,
                 _ => throw Unknown(name),
             };
         }
         return kinds;
 
         static AutomationException Unknown(string name) =>
-            new($"There is no event \"{name}\": frames, tree, focus, windows, or all.");
+            new($"There is no event \"{name}\": frames, tree, focus, windows, reload, or all.");
     }
 
     /// <summary>A frame as noted on the UI thread: numbers only, written out on the timer's thread.</summary>
@@ -321,5 +355,7 @@ internal sealed class AutomationEvents : IDisposable
         public void OnFocusChanged(Window window) => hub.OnFocusChanged(window);
 
         public void OnWindowsChanged() => hub.OnWindowsChanged();
+
+        public void OnReloaded(ReloadReport report) => hub.OnReloaded(report);
     }
 }

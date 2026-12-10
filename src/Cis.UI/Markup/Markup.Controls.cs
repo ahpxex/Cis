@@ -21,7 +21,8 @@ public static partial class Markup
     /// <summary>
     /// A window showing what <paramref name="content"/> builds; open it with <c>Application</c>
     /// (<c>new Application(() => Window(...))</c>). What the block builds, and the bindings made for the window, go
-    /// when it closes.
+    /// when it closes. Under hot reload (<c>dotnet watch</c>), the block builds the content again when code changes:
+    /// state kept outside the block's components stays, what they make for themselves starts over.
     /// </summary>
     /// <param name="title">The title.</param>
     /// <param name="size">The size it opens at, in logical units.</param>
@@ -49,13 +50,13 @@ public static partial class Markup
         var owner = new Owner();
         window.Closed += owner.Dispose;
         if (onClosed is not null) window.Closed += onClosed;
-        using (owner.Enter())
+        using (owner.Enter()) theme?.Apply(owner, value => window.Theme = value);
+        if (content is not null)
         {
-            theme?.Apply(owner, value => window.Theme = value);
-            if (content is not null)
-            {
-                Builder.FillSlot("A window's content", () => window.Content, element => window.Content = element, content, window.ThemeSource, window);
-            }
+            // Kept, to build the content again when its code changes under hot reload (Window.Reload).
+            var block = new WindowContentBlock(owner, content);
+            block.Build(window);
+            window.ContentBlock = block;
         }
         return window;
     }

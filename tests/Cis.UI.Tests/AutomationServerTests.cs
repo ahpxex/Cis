@@ -217,7 +217,7 @@ public sealed class AutomationServerTests : IDisposable
             Assert.ThrowsAny<OperationCanceledException>(() => Pump(none));
         }
 
-        Assert.Equal("There is no event \"clicks\": frames, tree, focus, windows, or all.",
+        Assert.Equal("There is no event \"clicks\": frames, tree, focus, windows, reload, or all.",
             Pump(watching.SendAsync("""{"command": "subscribe", "events": ["clicks"]}""", Cancel)).Error);
 
         // Unsubscribed, or gone, the app isn't watched any more.
@@ -227,6 +227,28 @@ public sealed class AutomationServerTests : IDisposable
         Assert.NotNull(_app.Watcher);
         watching.Dispose();
         _platform.RunUntil(() => _app.Watcher is null, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void A_hot_reload_is_an_event_saying_what_each_window_did_and_windows_counts_them()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        var windows = JsonDocument.Parse(Pump(client.SendAsync("""{"command": "windows"}""", Cancel)).Json).RootElement;
+        Assert.Equal(0, windows.GetProperty("reloads").GetInt32());
+        Assert.True(Pump(client.SendAsync("""{"command": "subscribe", "events": "reload"}""", Cancel)).Ok);
+
+        _app.Reload([typeof(AutomationServerTests)]);
+
+        var reload = NextEvent(client, "reload");
+        Assert.Equal(1, reload.GetProperty("reloads").GetInt32());
+        Assert.Equal(typeof(AutomationServerTests).FullName, reload.GetProperty("types")[0].GetString());
+        // This window's content was set by hand, not built by a block: it stays as it is.
+        var window = reload.GetProperty("windows")[0];
+        Assert.False(window.GetProperty("rebuilt").GetBoolean());
+        var after = Pump(client.SendAsync("""{"command": "windows"}""", Cancel));
+        Assert.Equal(1, JsonDocument.Parse(after.Json).RootElement.GetProperty("reloads").GetInt32());
+        Assert.Contains("Hot reloads so far: 1.", after.Text, StringComparison.Ordinal);
     }
 
     [Fact]
