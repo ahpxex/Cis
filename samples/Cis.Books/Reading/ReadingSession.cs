@@ -518,8 +518,9 @@ public sealed class ReadingSession : IAsyncDisposable
     }
 
     /// <summary>
-    /// The words of <paramref name="text"/> from <paramref name="offset"/> on, as a line: its pictures, breaks and runs
-    /// of spaces as one space, cut at a word near <paramref name="length"/> characters, with "…" when more follows.
+    /// The words of <paramref name="text"/> from <paramref name="offset"/> on, as a line: its pictures, line breaks and
+    /// runs of spaces as one space, the break between blocks (a heading and the paragraph after it) as a dash, cut at
+    /// a word near <paramref name="length"/> characters, with "…" when more follows.
     /// </summary>
     /// <param name="keepLeadingSpace">Whether space at the start is kept, as one space: for words that follow others.</param>
     public static string Excerpt(string text, int offset, int length = ExcerptLength, bool keepLeadingSpace = false)
@@ -528,6 +529,7 @@ public sealed class ReadingSession : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
         var excerpt = new System.Text.StringBuilder(length + 1);
         var space = false;
+        var block = false;
         var i = Math.Clamp(offset, 0, text.Length);
         for (; i < text.Length && excerpt.Length < length; i++)
         {
@@ -535,10 +537,14 @@ public sealed class ReadingSession : IAsyncDisposable
             if (char.IsWhiteSpace(c) || c == (char)0xFFFC || char.IsControl(c))
             {
                 space = excerpt.Length > 0 || keepLeadingSpace;
+                // A document's blocks end with a line feed.
+                block |= c == '\n' && excerpt.Length > 0;
                 continue;
             }
-            if (space) excerpt.Append(' ');
+            if (block) excerpt.Append(" — ");
+            else if (space) excerpt.Append(' ');
             space = false;
+            block = false;
             excerpt.Append(c);
         }
         // More follows: cut at the last word's end, unless that loses much of it.

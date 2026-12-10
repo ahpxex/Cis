@@ -40,7 +40,7 @@ public sealed class BookmarksTests : IDisposable
             ui.WaitUntil(() => session.Bookmarks.Peek().Length == 1);
             var first = session.Bookmarks.Peek()[0];
             Assert.Equal(new ReadingPosition(0, 0), first.Position);
-            Assert.StartsWith("One Paragraph 1 of the first part", first.Excerpt, StringComparison.Ordinal);
+            Assert.StartsWith("One — Paragraph 1 of the first part", first.Excerpt, StringComparison.Ordinal);
             Assert.True(ui.Has("Remove Bookmark"));
 
             // A page on, it isn't marked; the shortcut marks it.
@@ -100,7 +100,9 @@ public sealed class BookmarksTests : IDisposable
     }
 
     [Theory]
-    [InlineData("One\nTwo  three", 0, "One Two three")]
+    [InlineData("One\nTwo  three", 0, "One — Two three")]
+    [InlineData("One\u2028Two\n\uFFFC\nThree", 0, "One Two — Three")]
+    [InlineData("\nOne", 0, "One")]
     [InlineData("  \uFFFC\u2028Words", 0, "Words")]
     [InlineData("Skip this. Start here", 11, "Start here")]
     [InlineData("", 0, "")]
