@@ -738,6 +738,56 @@ public class InputTests
     }
 
     [Fact]
+    public void A_holder_told_it_lost_the_pointer_as_it_is_removed_may_change_the_tree()
+    {
+        // As a slider whose value handler, run as its drag is cut short, disposes the panel the slider was in.
+        var log = new List<string>();
+        var holder = new TestBox(40, 20) { Background = Colors.Blue }.Listen(log, "holder");
+        var panel = new StackPanel { new TestBox(40, 20), holder };
+        var other = new TestBox(40, 20) { Background = Colors.Gray };
+        var root = new StackPanel { panel, other };
+        root.Background = Colors.White;
+        using (var ui = new UIHarness(root))
+        {
+            ui.Frames();
+            holder.Canceled = panel.Dispose;
+            var at = holder.BoundsInWindow;
+            ui.Down(at.X + 5, at.Y + 5);
+            panel.Remove(holder);
+            Assert.Equal(["holder down", "holder cancel"], log);
+            Assert.True(panel.IsDisposed);
+            Assert.False(holder.IsDisposed);
+            Assert.Null(holder.Parent);
+            Assert.Null(holder.Window);
+            Assert.Same(other, Assert.Single(root.Children.ToArray()));
+            ui.Up(at.X + 5, at.Y + 5);
+            ui.Frames();
+        }
+
+        // In a grid, the handler takes away a child before the holder: each child keeps its own cell.
+        var first = new TestBox(30, 20);
+        var pressed = new TestBox(30, 20) { Background = Colors.Blue }.Listen(log, "pressed");
+        var last = new TestBox(30, 20);
+        var grid = new Grid { Columns = [40, 40, 40] };
+        grid.Add(first, 0, 0);
+        grid.Add(pressed, 0, 1);
+        grid.Add(last, 0, 2);
+        using (var ui = new UIHarness(grid))
+        {
+            ui.Frames();
+            pressed.Canceled = () => grid.Remove(first);
+            var at = pressed.BoundsInWindow;
+            ui.Down(at.X + 5, at.Y + 5);
+            grid.Remove(pressed);
+            Assert.Same(last, Assert.Single(grid.Children.ToArray()));
+            Assert.Equal(new GridCell(0, 2), grid.GetCell(last));
+            ui.Up(at.X + 5, at.Y + 5);
+            ui.Frames();
+            Assert.Equal(80, last.BoundsInWindow.X);
+        }
+    }
+
+    [Fact]
     public void A_press_whose_focus_handlers_remove_what_was_pressed_ends_there()
     {
         var log = new List<string>();

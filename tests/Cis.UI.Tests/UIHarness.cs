@@ -187,7 +187,14 @@ internal sealed class TestBox : Element
         e.Handled = handle;
     }
 
-    protected internal override void OnPointerCancel(PointerEventArgs e) => _log?.Add($"{_name} cancel");
+    /// <summary>Runs when the element is told it lost the pointer it held, after it is logged: as a control's handler would.</summary>
+    public Action? Canceled { get; set; }
+
+    protected internal override void OnPointerCancel(PointerEventArgs e)
+    {
+        _log?.Add($"{_name} cancel");
+        Canceled?.Invoke();
+    }
 
     protected internal override void OnGotFocus() => _log?.Add($"{_name} got focus");
 

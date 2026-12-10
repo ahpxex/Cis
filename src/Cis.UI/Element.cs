@@ -142,17 +142,25 @@ public abstract partial class Element : Owner
     }
 
     /// <summary>Removes the child at <paramref name="index"/>, without disposing it.</summary>
+    /// <remarks>
+    /// The child is out of the children, and <see cref="OnChildRemoved"/> told with the index it had, before it leaves
+    /// the window: leaving runs code that isn't this element's (the holder of a pointer the child held is told it lost
+    /// it, and a control's handler may run then), which sees the children without it and may change them, even dispose
+    /// this element; removing or disposing the child again then does nothing more. It keeps its parent until it has
+    /// left, as the hover and focus it lets go of are counted up through its ancestors.
+    /// </remarks>
     protected void RemoveChildAt(int index)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_childCount, nameof(index));
         var child = _children[index];
         var window = Window;
-        if (child.Window is not null) child.Detach();
         _childCount--;
         Array.Copy(_children, index + 1, _children, index, _childCount - index);
         _children[_childCount] = null!;
-        child.Parent = null;
         OnChildRemoved(index, child);
+        if (child.Window is not null) child.Detach();
+        child.Parent = null;
+        if (IsDisposed) return;
         InvalidateMeasure();
         window?.OnAccessibilityStructureChanged(this);
     }
