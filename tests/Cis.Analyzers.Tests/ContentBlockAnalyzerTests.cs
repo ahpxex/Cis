@@ -33,6 +33,9 @@ public class ContentBlockAnalyzerTests
                 VirtualList(count, index => Label(() => index.Value.ToString()));
                 Clock(content: time => Label(() => time.Value.ToString()));
                 Rows(i => Label(i.ToString()));
+                Rows(count.Peek() > 0 ? i => Label("Some") : i => Label("None"));
+                Action<int>? given = null;
+                Rows(given ?? (i => Label("Default")));
                 Content later = () => Label("Later");
             }
 
@@ -84,7 +87,8 @@ public class ContentBlockAnalyzerTests
             }
             """);
         var message = Assert.Single(diagnostics).GetMessage(System.Globalization.CultureInfo.InvariantCulture);
-        Assert.StartsWith("'Label' works only while a content block is built, and this lambda, given as 'onClick' to 'Button', isn't one", message);
+        Assert.StartsWith("'Label' works only while a content block is built, and this lambda, given as 'onClick' to 'Button', isn't one: " +
+            "it may run when no block is built", message);
     }
 
     [Fact]

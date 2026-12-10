@@ -54,14 +54,15 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
     private const string Category = "Usage";
 
     private const string WhereBlocksAre =
-        "Call it in a content block (a lambda given as a Content, or to a parameter marked [ContentBlock]); to show " +
-        "something else from a handler, change the state a Show, Switch or For builds from.";
+        "Call it in a content block (a lambda given as a Content, or to a parameter marked [ContentBlock]); loop with " +
+        "foreach or For rather than a callback (List.ForEach); to show something else from a handler, change the state " +
+        "a Show, Switch or For builds from.";
 
     private static readonly DiagnosticDescriptor s_outsideBlock = new(
         OutsideBlockId,
         title: "Called where no content block is built",
-        messageFormat: "'{0}' works only while a content block is built, and this lambda, {1}, isn't one: no block is " +
-            "being built when it runs. " + WhereBlocksAre,
+        messageFormat: "'{0}' works only while a content block is built, and this lambda, {1}, isn't one: it may run " +
+            "when no block is built (a handler, a Bind, a timer), and then the call throws. " + WhereBlocksAre,
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -72,8 +73,8 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor s_componentOutsideBlock = new(
         ComponentOutsideBlockId,
         title: "Component called where no content block is built",
-        messageFormat: "'{0}' builds elements (it calls '{2}'), and this lambda, {1}, isn't a content block: no block is " +
-            "being built when it runs. " + WhereBlocksAre,
+        messageFormat: "'{0}' builds elements (it calls '{2}'), and this lambda, {1}, isn't a content block: it may run " +
+            "when no block is built (a handler, a Bind, a timer), and then the call throws. " + WhereBlocksAre,
         Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
@@ -132,8 +133,9 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
             runsAs = "a lambda";
             if (lambda.Parent is not IDelegateCreationOperation creation) return false;
             if (content is not null && SymbolEqualityComparer.Default.Equals(creation.Type?.OriginalDefinition, content)) return true;
+            // Up to the argument through what passes the delegate on: a cast, either side of ?: or ??.
             IOperation outer = creation;
-            while (outer.Parent is IConversionOperation conversion) outer = conversion;
+            while (outer.Parent is IConversionOperation or IConditionalOperation or ICoalesceOperation) outer = outer.Parent;
             if (outer.Parent is IArgumentOperation { Parameter: { } parameter })
             {
                 if (contentBlock is not null && Has(parameter.OriginalDefinition, contentBlock)) return true;
