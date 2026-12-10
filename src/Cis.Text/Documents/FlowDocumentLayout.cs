@@ -928,6 +928,7 @@ public sealed class FlowDocumentLayout
             {
                 Alignment = settings.Justify && block.Role == BlockRole.Paragraph && block.Alignment == TextAlignment.Start ? TextAlignment.Justify : block.Alignment,
                 LineHeight = block.LineHeight > 0 ? block.LineHeight : settings.LineHeight,
+                Hyphenation = settings.Hyphenate && block.Role is BlockRole.Paragraph or BlockRole.ListItem,
             };
             _indent = block.FirstLineIndent * settings.Size;
             _layout.SetText(block.Text, runs, NaturalImages(block));

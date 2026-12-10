@@ -350,7 +350,7 @@ public sealed class FlowDocumentTests
     public void Positions_in_the_flow_and_on_pages_agree_and_a_hit_on_a_caret_finds_its_offset()
     {
         var document = Sample();
-        var layout = Layout(document, width: 260, pageHeight: 160, settings: s_settings with { Justify = true });
+        var layout = Layout(document, width: 260, pageHeight: 160, settings: s_settings with { Justify = true, Hyphenate = true });
         var text = document.Text;
         for (var offset = 0; offset < text.Length; offset++)
         {
@@ -383,6 +383,41 @@ public sealed class FlowDocumentTests
     /// <summary>Offsets at a line's end and the next line's start draw their carets at different places but are both right.</summary>
     private static bool IsSameCaret(FlowDocumentLayout layout, int a, int b) =>
         Math.Abs(a - b) == 1 && Math.Abs(layout.GetCaretBounds(a).Y - layout.GetCaretBounds(b).Y) > Tolerance;
+
+    [Fact]
+    public void Hyphenating_breaks_words_in_paragraphs_and_list_items_and_leaves_the_other_blocks_whole()
+    {
+        const string Words = "Characteristically incomprehensible extraordinarily";
+        var document = new FlowDocument(
+        [
+            new TextBlock(Words, role: BlockRole.Heading, headingLevel: 2),
+            new TextBlock(Words),
+            new TextBlock(Words, role: BlockRole.ListItem, marker: "\u2022", spacing: new BlockSpacing(Left: 1)),
+            new TextBlock(Words, role: BlockRole.Caption),
+            new TextBlock(Words, role: BlockRole.Preformatted),
+        ], "en");
+
+        // Which blocks have a line that ends inside a word, which is where a hyphen is drawn, at any of widths where every
+        // word fits on a line.
+        bool[] Hyphenated(FlowSettings settings)
+        {
+            var text = document.Text;
+            var blocks = new bool[document.Blocks.Length];
+            for (var width = 170; width <= 330; width += 8)
+            {
+                var layout = Layout(document, width: width, settings: settings);
+                for (var line = 0; line < layout.LineCount; line++)
+                {
+                    var (_, end) = layout.GetLineRange(line);
+                    if (end < text.Length && char.IsLetter(text[end - 1]) && char.IsLetter(text[end])) blocks[document.BlockAt(end)] = true;
+                }
+            }
+            return blocks;
+        }
+
+        Assert.Equal([false, true, true, false, false], Hyphenated(s_settings with { Hyphenate = true }));
+        Assert.Equal([false, false, false, false, false], Hyphenated(s_settings));
+    }
 
     [Fact]
     public void A_narrower_column_breaks_lines_again_and_pages_follow()

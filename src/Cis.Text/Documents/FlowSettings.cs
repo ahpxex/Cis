@@ -2,7 +2,7 @@ namespace Cis.Text;
 
 /// <summary>
 /// How a <see cref="FlowDocument"/> is set: the fonts of its body text, headings and code, the body text's size, the
-/// line height, and whether paragraphs are justified. The reader's choices, which the document leaves open.
+/// line height, and whether paragraphs are justified and hyphenated. The reader's choices, which the document leaves open.
 /// </summary>
 public sealed record FlowSettings
 {
@@ -34,6 +34,12 @@ public sealed record FlowSettings
 
     /// <summary>Whether paragraphs aligned to their start are justified instead (headings, captions and the rest stay as they are).</summary>
     public bool Justify { get; init; }
+
+    /// <summary>
+    /// Whether words in paragraphs and list items may break across lines with a hyphen where their language allows (see
+    /// <see cref="TextLayout.Hyphenation"/>); headings, captions, code and tables' cells keep their words whole.
+    /// </summary>
+    public bool Hyphenate { get; init; }
 
     /// <summary>The families text in the <paramref name="role"/> font is set in.</summary>
     public IReadOnlyList<string> FamiliesOf(FontRole role) => role switch

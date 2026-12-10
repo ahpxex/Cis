@@ -508,7 +508,7 @@ internal sealed class UIFuzzer : IDisposable
                 _ => new Cis.Text.TextBlock(string.Join(' ', Enumerable.Repeat(text, _random.Next(1, 30))), firstLineIndent: 1),
             });
         }
-        var settings = new Cis.Text.FlowSettings { Size = Next(8, 24), Justify = _random.Next(2) == 0 };
+        var settings = new Cis.Text.FlowSettings { Size = Next(8, 24), Justify = _random.Next(2) == 0, Hyphenate = _random.Next(2) == 0 };
         return new Cis.Text.FlowDocumentLayout(new Cis.Text.FlowDocument(blocks, "en"), _ui.Fonts, settings, Next(0, 400), Next(1, 400));
     }
 
