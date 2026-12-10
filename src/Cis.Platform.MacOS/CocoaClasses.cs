@@ -47,6 +47,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("otherMouseDragged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseMoved, VoidObject)
             .AddMethod("mouseEntered:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseEntered, VoidObject)
             .AddMethod("mouseExited:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseExited, VoidObject)
+            .AddMethod("cursorUpdate:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&CursorUpdate, VoidObject)
             .AddMethod("scrollWheel:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollWheel, VoidObject)
             .AddMethod("magnifyWithEvent:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Magnify, VoidObject)
             .AddMethod("rotateWithEvent:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Rotate, VoidObject)
@@ -193,6 +194,19 @@ internal static unsafe class CocoaClasses
         try
         {
             ViewPeer(self)?.OnMouseEntered(e, entered: false);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void CursorUpdate(nint self, nint cmd, nint e)
+    {
+        try
+        {
+            ViewPeer(self)?.ShowCursor();
         }
         catch (Exception ex)
         {

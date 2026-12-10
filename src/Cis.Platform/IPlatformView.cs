@@ -52,6 +52,28 @@ public enum ScrollBarStyle : byte
     Always,
 }
 
+/// <summary>
+/// The shape of the mouse pointer over a view, saying what a press there does. Touch has no pointer to shape, and
+/// platforms without one ignore it.
+/// </summary>
+public enum PointerCursor : byte
+{
+    /// <summary>The ordinary arrow.</summary>
+    Arrow,
+
+    /// <summary>Over text that can be selected or edited: the I-beam.</summary>
+    Text,
+
+    /// <summary>Over a link, which a press follows: the pointing hand.</summary>
+    PointingHand,
+
+    /// <summary>Over what is dragged left and right to resize: a divider between columns.</summary>
+    ResizeLeftRight,
+
+    /// <summary>Over what is dragged up and down to resize: a divider between rows.</summary>
+    ResizeUpDown,
+}
+
 /// <summary>A surface the platform shows and renders into: a window on desktop, the app's screen on mobile.</summary>
 /// <remarks>Members must be called on the UI thread.</remarks>
 public interface IPlatformView : IDisposable
@@ -94,6 +116,13 @@ public interface IPlatformView : IDisposable
     /// </summary>
     /// <returns>False where the platform has no such thing (a phone's app screen).</returns>
     bool TrySetTopmost(bool topmost);
+
+    /// <summary>
+    /// The shape of the mouse pointer while it is over the view, from now until set again (<see cref="PointerCursor.Arrow"/>
+    /// at first). The handler sets it as the pointer moves over what it shows; the platform shows it while the pointer
+    /// is over the view, and its own (a window edge's resize arrows) elsewhere.
+    /// </summary>
+    void SetCursor(PointerCursor cursor);
 
     /// <summary>The view's frame counters. Rendering happens on another thread, so they may lag the latest frame.</summary>
     ViewStatistics Statistics { get; }

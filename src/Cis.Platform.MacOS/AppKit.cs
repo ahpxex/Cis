@@ -77,6 +77,7 @@ internal static class NS
     // NSTrackingAreaOptions
     public const nint TrackingMouseEnteredAndExited = 0x01;
     public const nint TrackingMouseMoved = 0x02;
+    public const nint TrackingCursorUpdate = 0x04;
     public const nint TrackingActiveInActiveApp = 0x40;
     public const nint TrackingInVisibleRect = 0x200;
     public const nint TrackingEnabledDuringMouseDrag = 0x400;

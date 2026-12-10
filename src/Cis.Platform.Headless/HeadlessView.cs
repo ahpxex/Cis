@@ -286,7 +286,15 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         return true;
     }
 
-    /// <summary>Delivers a pointer event, as if the user moved, pressed or released a pointer over the view.</summary>
+    /// <summary>The shape the mouse pointer was last given over the view (<see cref="SetCursor"/>).</summary>
+    public PointerCursor Cursor { get; private set; }
+
+    public void SetCursor(PointerCursor cursor)
+    {
+        ThrowIfClosed();
+        Cursor = cursor;
+    }
+
     /// <summary>
     /// Delivers a pointer event. Its <see cref="PointerEvent.ClickCount"/> is the caller's to give, as a platform counts
     /// presses: at least 1 for a press or release, 0 for anything else.

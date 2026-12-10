@@ -173,6 +173,19 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             $"a topmost window stays on its desktop and in the window cycle: behavior {behavior:X}");
         Check(view.TrySetTopmost(false) && Msg.Send(view.Window, Sel.Get("level")) == 0, $"a window no longer topmost is normal again: level {Msg.Send(view.Window, Sel.Get("level"))}");
 
+        Step("cursor");
+        // The pointer's shape is shown as AppKit asks for it over the view (cursorUpdate:, as the pointer comes in), and
+        // at once when it changes while the pointer is over the view.
+        static nint CursorNamed(string name) => Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get(name));
+        static nint Current() => Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get("currentCursor"));
+        foreach (var (shape, name) in new[] { (PointerCursor.Text, "IBeamCursor"), (PointerCursor.PointingHand, "pointingHandCursor"),
+            (PointerCursor.ResizeLeftRight, "resizeLeftRightCursor"), (PointerCursor.ResizeUpDown, "resizeUpDownCursor"), (PointerCursor.Arrow, "arrowCursor") })
+        {
+            view.SetCursor(shape);
+            Msg.SendVoid(view.NativeView, Sel.Get("cursorUpdate:"), 0);
+            Check(Current() == CursorNamed(name), $"the {shape} pointer shows as NSCursor's {name}");
+        }
+
         Step("appearance");
         // The window's appearance set over the system's, one way and back: the view hears each change once.
         var opened = view.ColorScheme;

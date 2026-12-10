@@ -125,6 +125,9 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
 
+    /// <summary>The view's <c>NSView</c>.</summary>
+    internal nint NativeView => _view;
+
     /// <summary>The content view (<c>CisView</c>), the first responder.</summary>
     internal nint ContentView => _view;
 
@@ -204,6 +207,36 @@ internal sealed partial class MacView : IPlatformView
         var behavior = Msg.Send(_window, Sel.Get("collectionBehavior"));
         Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), behavior | NS.WindowCollectionManaged | NS.WindowCollectionParticipatesInCycle);
         return true;
+    }
+
+    // The pointer's shape over the view, as the handler last set it.
+    private PointerCursor _cursor;
+
+    public void SetCursor(PointerCursor cursor)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_cursor == cursor) return;
+        _cursor = cursor;
+        // Shown at once only while the pointer is over the view; it is shown when the pointer comes in (cursorUpdate:).
+        if (_pointer.IsHovering) ShowCursor();
+    }
+
+    /// <summary>
+    /// Shows the view's cursor: when the pointer comes over the view (AppKit sends <c>cursorUpdate:</c> for the tracking
+    /// area, and sets its own cursor again when the pointer leaves), and when it changes there.
+    /// </summary>
+    internal void ShowCursor()
+    {
+        if (_closed) return;
+        var name = _cursor switch
+        {
+            PointerCursor.Text => "IBeamCursor",
+            PointerCursor.PointingHand => "pointingHandCursor",
+            PointerCursor.ResizeLeftRight => "resizeLeftRightCursor",
+            PointerCursor.ResizeUpDown => "resizeUpDownCursor",
+            _ => "arrowCursor",
+        };
+        Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get(name)), Sel.Get("set"));
     }
 
     // The open panel attached to the window, while it is up.
@@ -496,8 +529,15 @@ internal sealed partial class MacView : IPlatformView
         if (_closed) return;
         var position = EventTranslation.Position(e, _view);
         var modifiers = EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags")));
-        if (entered) _pointer.Entered(position, modifiers, EventTranslation.Timestamp(e));
-        else _pointer.Exited(position, modifiers, EventTranslation.Timestamp(e));
+        if (entered)
+        {
+            _pointer.Entered(position, modifiers, EventTranslation.Timestamp(e));
+            ShowCursor();
+        }
+        else
+        {
+            _pointer.Exited(position, modifiers, EventTranslation.Timestamp(e));
+        }
     }
 
     internal void OnScroll(nint e)
@@ -537,7 +577,7 @@ internal sealed partial class MacView : IPlatformView
         }
         if (_closed) return;
         // In the visible rect: AppKit keeps the area matching the view, through resizes and scrolling.
-        var options = NS.TrackingMouseEnteredAndExited | NS.TrackingMouseMoved | NS.TrackingActiveInActiveApp |
+        var options = NS.TrackingMouseEnteredAndExited | NS.TrackingMouseMoved | NS.TrackingCursorUpdate | NS.TrackingActiveInActiveApp |
             NS.TrackingInVisibleRect | NS.TrackingEnabledDuringMouseDrag;
         _trackingArea = AppKitMsg.InitTrackingArea(Msg.Send(ObjCRuntime.GetClass("NSTrackingArea"), Sel.Get("alloc")), default, options, _view);
         Msg.SendVoid(_view, Sel.Get("addTrackingArea:"), _trackingArea);
