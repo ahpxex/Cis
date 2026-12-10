@@ -36,6 +36,18 @@ internal static class EventTranslation
         _ => GesturePhase.None,
     };
 
+    /// <summary>
+    /// The button an event of <paramref name="type"/> pressed or released: the left and right types name theirs, as
+    /// <c>NSEvent.buttonNumber</c> isn't set on events made with <c>mouseEventWithType:</c> (it reads 0 on a right
+    /// press); the other buttons' are numbered.
+    /// </summary>
+    public static PointerButtons Button(nint type, nint buttonNumber) => type switch
+    {
+        NS.EventTypeLeftMouseDown or NS.EventTypeLeftMouseUp => PointerButtons.Primary,
+        NS.EventTypeRightMouseDown or NS.EventTypeRightMouseUp => PointerButtons.Secondary,
+        _ => Button(buttonNumber),
+    };
+
     /// <summary><c>NSEvent.buttonNumber</c> as a button: 0 left, 1 right, 2 middle, 3 back, 4 forward.</summary>
     public static PointerButtons Button(nint buttonNumber) => buttonNumber switch
     {

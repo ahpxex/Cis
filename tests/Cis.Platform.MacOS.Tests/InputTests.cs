@@ -116,6 +116,19 @@ public unsafe partial class InputTests
         Assert.Equal(PointerButtons.Secondary, EventTranslation.Button(1));
         Assert.Equal(PointerButtons.Forward, EventTranslation.Button(4));
         Assert.Equal(PointerButtons.None, EventTranslation.Button(9));
+        // A right press made with mouseEventWithType: reads button number 0; its type says which button it is.
+        Assert.Equal(PointerButtons.Secondary, EventTranslation.Button(NS.EventTypeRightMouseDown, 0));
+        Assert.Equal(PointerButtons.Secondary, EventTranslation.Button(NS.EventTypeRightMouseUp, 0));
+        Assert.Equal(PointerButtons.Primary, EventTranslation.Button(NS.EventTypeLeftMouseUp, 0));
+        Assert.Equal(PointerButtons.Middle, EventTranslation.Button(25, 2));
+    }
+
+    [Fact]
+    public void A_right_press_made_without_a_button_number_is_the_right_buttons()
+    {
+        using var pool = AutoreleasePool.Push();
+        var e = SyntheticEvents.Mouse(NS.EventTypeRightMouseDown, default, 0, 0, 1, 1);
+        Assert.Equal(PointerButtons.Secondary, EventTranslation.Button(Msg.Send(e, Sel.Get("type")), Msg.Send(e, Sel.Get("buttonNumber"))));
     }
 
     [Fact]

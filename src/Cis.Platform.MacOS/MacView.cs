@@ -429,7 +429,7 @@ internal sealed partial class MacView : IPlatformView
     internal void OnMouseButton(nint e, bool down)
     {
         if (_closed) return;
-        var button = EventTranslation.Button(Msg.Send(e, Sel.Get("buttonNumber")));
+        var button = EventTranslation.Button(Msg.Send(e, Sel.Get("type")), Msg.Send(e, Sel.Get("buttonNumber")));
         var position = EventTranslation.Position(e, _view);
         var modifiers = EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags")));
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
