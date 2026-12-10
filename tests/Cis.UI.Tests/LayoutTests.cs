@@ -274,9 +274,12 @@ public class LayoutTests
         var pressed = 0;
         var handled = new TestBox(30, 10) { HorizontalAlignment = Alignment.Center, VerticalAlignment = Alignment.Start };
         handled.PointerDown += _ => pressed++;
-        // A background takes the pointer, but doesn't use a press: under the title bar, it is title bar.
+        // A background takes the pointer, but doesn't use a press: under the title bar, it is title bar. Nor does following
+        // the pointer as it moves over (to show a toolbar again, say) or comes and goes: hover isn't a press.
         var root = new Grid { button, disabled, handled };
         root.Background = Colors.Gray;
+        root.PointerMove += _ => { };
+        root.PointerEnter += () => { };
         var window = new Window { InitialSize = new Size(300, 100), Content = root, TitleBar = TitleBarStyle.Overlay, ExtendsIntoSafeArea = true };
         using var ui = new UIHarness(window);
         ui.Frames();

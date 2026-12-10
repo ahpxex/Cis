@@ -146,11 +146,13 @@ public abstract partial class Element
         PointerEnter is not null || PointerLeave is not null;
 
     /// <summary>
-    /// Whether the element uses a press that reaches it: it takes focus, or handles pointer presses or drags. Where
-    /// neither the element hit nor its ancestors do, a press in a window's overlaid title bar moves the window
-    /// (<see cref="Window.TitleBar"/>). Controls that handle presses themselves override it.
+    /// Whether the element uses a press that reaches it: it takes focus, or handles pointer presses or their release.
+    /// Where neither the element hit nor its ancestors do, a press in a window's overlaid title bar moves the window
+    /// (<see cref="Window.TitleBar"/>). Following the pointer as it moves (<see cref="PointerMove"/>, <see cref="PointerEnter"/>)
+    /// is hover, not a press: an element that drags captures the pointer when it is pressed, so it handles
+    /// <see cref="PointerDown"/> too. Controls that handle presses themselves override it.
     /// </summary>
-    protected internal virtual bool UsesPresses => Focusable || PointerDown is not null || PointerMove is not null || PointerUp is not null;
+    protected internal virtual bool UsesPresses => Focusable || PointerDown is not null || PointerUp is not null;
 
     /// <summary>A pointer went down on the element or a descendant (bubbling up from the element hit).</summary>
     public event Action<PointerEventArgs>? PointerDown;
