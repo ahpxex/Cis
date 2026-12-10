@@ -41,6 +41,24 @@ public static class ReaderView
         var selected = new Signal<bool>(false);
         var editing = new Signal<long?>(null);
         var lastColor = new Signal<HighlightColor>(HighlightColor.Yellow);
+        // The title and toolbar: shown while the pointer moves, gone once the reader settles to read or moves on, unless
+        // something they opened is open.
+        var bar = new ReaderChrome(window.Dispatcher,
+            () => contentsOpen.Peek() || settingsOpen.Peek() || searchOpen.Peek() || editing.Peek() is not null);
+        OnCleanup(bar.Dispose);
+        var opened = false;
+        _ = new Effect(() =>
+        {
+            _ = session.Offset.Value;
+            if (session.Shown.Value is null) return;
+            // The place the book opens at isn't a move.
+            if (!opened)
+            {
+                opened = true;
+                return;
+            }
+            bar.ReaderMoved();
+        });
         // Highlights the words selected, and shows the new highlight in its panel, to color it or write a note on it.
         void Highlight()
         {
@@ -66,7 +84,7 @@ public static class ReaderView
         // The keyboard stays with the page: a press on the chrome around it, or on one of its buttons, leaves focus be,
         // as the Mac's toolbars do. Tab still reaches the buttons.
         Grid(rows: [Auto, Auto, Fill()], theme: Bind(() => Palette.PaperTheme(windowTheme.Value, page.Value)), background: Bind(() => page.Value.Ground),
-            focusOnPress: false,
+            focusOnPress: false, onPointerMove: _ => bar.PointerMoved(),
             onKeyDown: e =>
             {
                 if (e.IsShortcut(Key.F))
@@ -90,12 +108,16 @@ public static class ReaderView
                 }
             }, content: () =>
             {
-                // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70 points
-                // on macOS, which the platform doesn't report) by as much at each side.
-                Label(session.Book.Title, row: 0, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
-                    horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
-                    height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
-                Toolbar(state, session, page, contentsOpen, settingsOpen, searchOpen, pageShown, selected, Highlight);
+                // The title bar and the toolbar, fading in and out together; their space stays, so the page doesn't move.
+                TitleAndToolbar(bar, () =>
+                {
+                    // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70
+                    // points on macOS, which the platform doesn't report) by as much at each side.
+                    Label(session.Book.Title, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
+                        horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
+                        height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
+                    Toolbar(state, session, bar, page, contentsOpen, settingsOpen, searchOpen, pageShown, selected, Highlight);
+                });
                 FlowDocumentReader? reader = null;
                 // The contents down the side, the whole height; the page, and below it the footer, centered under it.
                 Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
@@ -123,25 +145,69 @@ public static class ReaderView
         return (pages[first].Start, next < pages.Length ? pages[next].Start : shown.Chapter.Document.Text.Length + 1);
     }
 
-    private static void Toolbar(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
+    /// <summary>How long the title and toolbar take to fade in or out, in seconds.</summary>
+    private const float ChromeFade = 0.2f;
+
+    /// <summary>
+    /// The title and toolbar <paramref name="content"/> builds, over the first two rows: at full strength while
+    /// <paramref name="bar"/> shows them and faded out otherwise, easing from one to the other. The pointer over them
+    /// holds them.
+    /// </summary>
+    private static void TitleAndToolbar(ReaderChrome bar, Content content)
+    {
+        // Where the fade under way starts from, and when (on the clock's time). The clock runs only while one is.
+        var fade = new Signal<(float From, float Start)>((1, -ChromeFade));
+        var clockTime = new Signal<IReadOnlySignal<float>?>(null);
+        Clock(rowSpan: 2, running: Bind(() => clockTime.Value is { } time && FadeProgress(fade.Value, time.Value) < 1),
+            onPointerEnter: () => bar.PointerOver(true), onPointerLeave: () => bar.PointerOver(false), content: time =>
+            {
+                clockTime.Value = time;
+                var shownBefore = bar.Shown.Peek();
+                _ = new Effect(() =>
+                {
+                    var shown = bar.Shown.Value;
+                    if (shown == shownBefore) return;
+                    // From where it is now, which may be part way through the last fade.
+                    var now = time.Peek();
+                    var from = FadeOpacity(fade.Peek(), shownBefore, now);
+                    shownBefore = shown;
+                    fade.Value = (from, now);
+                });
+                StackPanel(opacity: Bind(() => FadeOpacity(fade.Value, bar.Shown.Value, time.Value)), content: content);
+            });
+    }
+
+    private static float FadeProgress((float From, float Start) fade, float now) => Math.Clamp((now - fade.Start) / ChromeFade, 0, 1);
+
+    /// <summary>How opaque the title and toolbar are at <paramref name="now"/>, fading toward <paramref name="shown"/>: quick to start, gentle to settle.</summary>
+    private static float FadeOpacity((float From, float Start) fade, bool shown, float now)
+    {
+        var p = FadeProgress(fade, now);
+        var target = shown ? 1f : 0f;
+        return fade.From + ((target - fade.From) * (1 - ((1 - p) * (1 - p))));
+    }
+
+    private static void Toolbar(AppState state, ReadingSession session, ReaderChrome bar, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
         Signal<bool> settingsOpen, Signal<bool> searchOpen, Computed<(int Start, int End)?> pageShown, Signal<bool> selected, Action highlight)
     {
         var chrome = Bind(() => page.Value.Chrome);
         var marked = Bind(() => pageShown.Value is { } shown && session.HasBookmarkIn(shown.Start, shown.End));
-        Grid(row: 1, columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
+        // The keyboard on a button (by Tab) shows the toolbar and keeps it.
+        Action gotFocus = () => bar.Focused(true), lostFocus = () => bar.Focused(false);
+        Grid(columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
-            Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onClick: state.CloseBook);
+            Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, onClick: state.CloseBook);
             Button("Contents", column: 1, style: Bind(() => contentsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless),
                 foreground: chrome, enabled: Bind(() => !session.Toc.IsEmpty || !session.Bookmarks.Value.IsEmpty || !session.Highlights.Value.IsEmpty),
-                focusOnPress: false,
+                focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus,
                 onClick: () => contentsOpen.Value = !contentsOpen.Peek());
             // Where in the book the reader is: the contents' entry they are in.
             Label(() => session.Current.Value?.Title ?? "", column: 2,
                 fontSize: 13, foreground: chrome, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
-            ModeButton(state, "Pages", ReadingMode.Paged, column: 3, chrome);
-            ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4, chrome);
+            ModeButton(state, "Pages", ReadingMode.Paged, column: 3, chrome, gotFocus, lostFocus);
+            ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4, chrome, gotFocus, lostFocus);
             Button(column: 5, style: Bind(() => searchOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
-                focusOnPress: false, padding: new Thickness(8, 4), accessibilityLabel: "Search Book",
+                focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4), accessibilityLabel: "Search Book",
                 onClick: () =>
                 {
                     settingsOpen.Value = false;
@@ -149,10 +215,10 @@ public static class ReaderView
                 },
                 content: () => Icons.Draw(Icon.Search, 15));
             // Highlights the words selected on the page.
-            Button(column: 6, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, padding: new Thickness(8, 4),
+            Button(column: 6, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
                 enabled: selected, accessibilityLabel: "Highlight", onClick: highlight, content: () => Icons.Draw(Icon.Highlight, 15));
             // Marks the page shown, or unmarks it: the ribbon filled while it is marked.
-            Button(column: 7, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, padding: new Thickness(8, 4),
+            Button(column: 7, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
                 enabled: Bind(() => pageShown.Value is not null),
                 accessibilityLabel: Bind(() => marked.Value ? "Remove Bookmark" : "Add Bookmark"),
                 onClick: () =>
@@ -162,7 +228,7 @@ public static class ReaderView
                 content: () => Switch(() => marked.Value, isMarked => Icons.Draw(isMarked ? Icon.Bookmarked : Icon.Bookmark, 15,
                     color: isMarked ? Palette.Bookmark : null)));
             Button("Aa", column: 8, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
-                focusOnPress: false, accessibilityLabel: "Reading Settings", onClick: () =>
+                focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, accessibilityLabel: "Reading Settings", onClick: () =>
                 {
                     searchOpen.Value = false;
                     settingsOpen.Value = !settingsOpen.Peek();
@@ -170,9 +236,9 @@ public static class ReaderView
         });
     }
 
-    private static void ModeButton(AppState state, string text, ReadingMode mode, int column, Computed<Color> chrome) =>
+    private static void ModeButton(AppState state, string text, ReadingMode mode, int column, Computed<Color> chrome, Action gotFocus, Action lostFocus) =>
         Button(text, column: column, style: Bind(() => state.Mode.Value == mode ? ButtonStyle.Standard : ButtonStyle.Borderless),
-            foreground: chrome, focusOnPress: false, onClick: () => state.Mode.Value = mode);
+            foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, onClick: () => state.Mode.Value = mode);
 
     private const float SettingsWidth = 300;
 
