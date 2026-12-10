@@ -1,3 +1,4 @@
+using System.Numerics;
 using Cis.Graphics;
 using Cis.Rendering.Software;
 
@@ -7,9 +8,11 @@ namespace Cis.Platform.Headless;
 /// A view of the <see cref="HeadlessPlatform"/>: an in-memory image plus the driver methods a test uses in place of a
 /// user and a display.
 /// </summary>
-public sealed class HeadlessView : IPlatformView
+public sealed class HeadlessView : IPlatformView, IViewInput
 {
     private readonly HeadlessPlatform _platform;
+    // The mouse buttons input sent through IViewInput holds down.
+    private PointerButtons _mouseButtons;
     private readonly IViewHandler _handler;
     private readonly SoftwareRenderer _renderer = new();
     private SoftwareRenderer? _fullRenderer;
@@ -268,6 +271,31 @@ public sealed class HeadlessView : IPlatformView
         }
         _handler.OnPointer(e);
     }
+
+    void IViewInput.SendMouse(PointerEventKind kind, Point position, PointerButtons button, KeyModifiers modifiers, int clickCount)
+    {
+        if (kind is not (PointerEventKind.Move or PointerEventKind.Down or PointerEventKind.Up))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "A mouse moves, or a button goes down or up.");
+        }
+        var move = kind == PointerEventKind.Move;
+        if (!move && button is not (PointerButtons.Primary or PointerButtons.Secondary))
+        {
+            throw new ArgumentOutOfRangeException(nameof(button), button, "A mouse presses its primary or secondary button.");
+        }
+        if (kind == PointerEventKind.Down) _mouseButtons |= button;
+        else if (kind == PointerEventKind.Up) _mouseButtons &= ~button;
+        SendPointer(new PointerEvent(kind, PointerType.Mouse, 1, position, _mouseButtons, move ? PointerButtons.None : button, modifiers,
+            _mouseButtons == PointerButtons.None ? 0 : 0.5f, _platform.Time, move ? 0 : clickCount));
+    }
+
+    void IViewInput.SendScroll(Point position, Vector2 delta, ScrollUnit unit, KeyModifiers modifiers) =>
+        SendScroll(new ScrollEvent(position, delta, unit, GesturePhase.None, false, modifiers, _platform.Time));
+
+    bool IViewInput.SendKey(KeyEventKind kind, Key key, KeyModifiers modifiers) =>
+        SendKey(new KeyEvent(kind, key, key, modifiers, false, _platform.Time));
+
+    void IViewInput.SendText(string text) => SendText(text);
 
     public void SendScroll(in ScrollEvent e)
     {

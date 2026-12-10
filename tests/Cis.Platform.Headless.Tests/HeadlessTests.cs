@@ -407,6 +407,38 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Input_sent_as_a_user_gives_it_holds_the_mouse_buttons_pressed_until_released_and_is_stamped_with_the_platforms_time()
+    {
+        var (platform, view, handler) = Open();
+        IViewInput input = view;
+        platform.AdvanceTime(TimeSpan.FromSeconds(2));
+        input.SendMouse(PointerEventKind.Move, new Point(1, 1), PointerButtons.None, KeyModifiers.None, 0);
+        input.SendMouse(PointerEventKind.Down, new Point(1, 1), PointerButtons.Primary, KeyModifiers.Shift, 2);
+        input.SendMouse(PointerEventKind.Move, new Point(3, 1), PointerButtons.None, KeyModifiers.None, 0);
+        input.SendMouse(PointerEventKind.Down, new Point(3, 1), PointerButtons.Secondary, KeyModifiers.None, 1);
+        input.SendMouse(PointerEventKind.Up, new Point(3, 1), PointerButtons.Primary, KeyModifiers.None, 1);
+        input.SendMouse(PointerEventKind.Up, new Point(3, 1), PointerButtons.Secondary, KeyModifiers.None, 1);
+
+        Assert.Equal(
+            [
+                (PointerEventKind.Move, PointerButtons.None, PointerButtons.None, 0),
+                (PointerEventKind.Down, PointerButtons.Primary, PointerButtons.Primary, 2),
+                (PointerEventKind.Move, PointerButtons.Primary, PointerButtons.None, 0),
+                (PointerEventKind.Down, PointerButtons.Primary | PointerButtons.Secondary, PointerButtons.Secondary, 1),
+                (PointerEventKind.Up, PointerButtons.Secondary, PointerButtons.Primary, 1),
+                (PointerEventKind.Up, PointerButtons.None, PointerButtons.Secondary, 1),
+            ],
+            handler.Pointers.Select(p => (p.Kind, p.Buttons, p.ChangedButton, p.ClickCount)));
+        Assert.All(handler.Pointers, p => Assert.Equal((PointerType.Mouse, TimeSpan.FromSeconds(2)), (p.Type, p.Timestamp)));
+        Assert.Equal(KeyModifiers.Shift, handler.Pointers[1].Modifiers);
+        Assert.Throws<ArgumentOutOfRangeException>(() => input.SendMouse(PointerEventKind.Cancel, default, PointerButtons.None, KeyModifiers.None, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => input.SendMouse(PointerEventKind.Down, default, PointerButtons.Middle, KeyModifiers.None, 1));
+
+        input.SendScroll(new Point(2, 2), new System.Numerics.Vector2(0, 30), ScrollUnit.Line, KeyModifiers.None);
+        Assert.Equal("scroll 30", handler.Calls[^1]);
+    }
+
+    [Fact]
     public void Pointer_events_arrive_in_order()
     {
         var (_, view, handler) = Open();
