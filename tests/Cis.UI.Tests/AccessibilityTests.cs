@@ -166,6 +166,28 @@ public class AccessibilityTests
     }
 
     [Fact]
+    public void A_label_with_no_text_is_left_out_until_it_has_some()
+    {
+        var message = new Label();
+        var kept = new Label { AccessibilityRole = AccessibilityRole.Text, AccessibilityLabel = "Status" };
+        var ui = new UIHarness(new StackPanel { new Label("Title"), message, kept }, new Size(200, 200));
+        using var _ = ui;
+        ui.Frames();
+        Assert.Equal("Text 'Title', Text 'Status'", Describe(Children(ui.View.Accessibility!)));
+
+        // The harness checks each step was told: the label joins, reads its new text, and leaves again.
+        message.Text = "Couldn't be reached.";
+        ui.Frames();
+        Assert.Equal("Text 'Title', Text 'Couldn't be reached.', Text 'Status'", Describe(Children(ui.View.Accessibility!)));
+        message.Text = "Still couldn't be reached.";
+        ui.Frames();
+        Assert.Equal("Text 'Title', Text 'Still couldn't be reached.', Text 'Status'", Describe(Children(ui.View.Accessibility!)));
+        message.SetText("");
+        ui.Frames();
+        Assert.Equal("Text 'Title', Text 'Status'", Describe(Children(ui.View.Accessibility!)));
+    }
+
+    [Fact]
     public void Leaving_the_tree_ends_a_subtree_with_one_notice()
     {
         var group = new StackPanel { new Button("A"), new Button("B") };

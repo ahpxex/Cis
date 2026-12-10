@@ -33,6 +33,8 @@ public class Label : Element
 {
     // The text: always in the buffer, and as a string while there is one (given as one, or made when asked for).
     private readonly TextBuilder _content = new();
+    // Whether the label had no text when its exposure was last settled: it is left out of the accessibility tree then.
+    private bool _exposedEmpty;
     private string? _string;
     // What the layout holds when the text is cut short to keep to MaxLines: as much as fits, and an ellipsis.
     private readonly TextBuilder _cut = new();
@@ -69,6 +71,7 @@ public class Label : Element
         ArgumentNullException.ThrowIfNull(text);
         _content.Append(text);
         _string = text;
+        _exposedEmpty = text.Length == 0;
     }
 
     /// <summary>
@@ -119,11 +122,24 @@ public class Label : Element
     {
         _textChanged = true;
         InvalidateText();
-        NotifyAccessibilityChanged(AccessibilityChanges.Label);
+        // Becoming empty or no longer empty, the label leaves the accessibility tree or joins it.
+        if ((_content.Length == 0) != _exposedEmpty)
+        {
+            _exposedEmpty = _content.Length == 0;
+            Window?.OnAccessibilityExposureChanged(this);
+        }
+        else
+        {
+            NotifyAccessibilityChanged(AccessibilityChanges.Label);
+        }
     }
 
-    /// <summary>A label reads as text: its own.</summary>
-    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Text;
+    /// <summary>
+    /// A label reads as text: its own. One with no text has nothing to read and is left out of the tree, as a blank
+    /// line on a page is to a reader (an app that shows a message only sometimes can leave the label in place);
+    /// <see cref="Element.AccessibilityRole"/> keeps it in.
+    /// </summary>
+    protected internal override AccessibilityRole? DefaultAccessibilityRole => _content.Length == 0 ? null : Platform.AccessibilityRole.Text;
 
     protected internal override string? DefaultAccessibilityLabel => Text;
 
