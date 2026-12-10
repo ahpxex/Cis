@@ -480,6 +480,7 @@ internal sealed class UIFuzzer : IDisposable
         {
             Mode = (ReadingMode)_random.Next(2),
             Spread = (PageSpread)_random.Next(3),
+            PageProgression = (PageProgression)_random.Next(2),
             PageMargins = Next(0, 30),
             Height = Next(30, 220),
             Layout = _random.Next(6) == 0 ? null : NewFlowLayout(),
@@ -868,9 +869,13 @@ internal sealed class UIFuzzer : IDisposable
                 Note($"offset {scroll.Offset}");
                 break;
             case FlowDocumentReader reader:
-                switch (_random.Next(8))
+                switch (_random.Next(9))
                 {
                     case 0: reader.Mode = reader.Mode == ReadingMode.Paged ? ReadingMode.Scroll : ReadingMode.Paged; Note($"mode {reader.Mode}"); break;
+                    case 6:
+                        reader.PageProgression = reader.PageProgression == PageProgression.LeftToRight ? PageProgression.RightToLeft : PageProgression.LeftToRight;
+                        Note($"pages run {reader.PageProgression}");
+                        break;
                     case 1: reader.Spread = (PageSpread)_random.Next(3); Note($"spread {reader.Spread}"); break;
                     case 2: reader.Position = _random.Next(0, 400); Note($"position {reader.Position}"); break;
                     case 3: reader.Layout = _random.Next(5) == 0 ? null : NewFlowLayout(); Note("another document"); break;

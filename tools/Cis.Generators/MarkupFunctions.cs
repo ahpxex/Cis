@@ -208,11 +208,12 @@ internal static class MarkupFunctions
             ]),
         new("FlowDocumentReader", "FlowDocumentReader",
             "Shows a laid-out document to read: a page at a time (two side by side where there is room), turned with the keys, a swipe or the wheel, or as a column that scrolls. Its text can be selected and copied, and assistive technology reads all of it.",
-            "NewFlowDocumentReader(layout, mode, spread, position, pageMargins, maxColumnWidth, palette, images, highlights, onTurnPast, onSelectionChanged, onTextClicked)",
+            "NewFlowDocumentReader(layout, mode, spread, pageProgression, position, pageMargins, maxColumnWidth, palette, images, highlights, onTurnPast, onSelectionChanged, onTextClicked)",
             [
                 new("Prop<FlowDocumentLayout?> layout", "The document laid out (made and prepared off the UI thread), or a signal of it; null for none. The reader sets its width and page height."),
                 new("Prop<ReadingMode>? mode = null", "<c>Paged</c> (the default) or <c>Scroll</c>."),
                 new("Prop<PageSpread>? spread = null", "How many pages show side by side: <c>Auto</c> (the default: two where the reader is wide), <c>One</c> or <c>Two</c>."),
+                new("Prop<PageProgression>? pageProgression = null", "Which way the pages run: <c>LeftToRight</c> (the default) or <c>RightToLeft</c>, as a book in Arabic or Hebrew is bound; the arrow keys and swipes follow."),
                 new("Binding<int>? position = null", "Where the reader is, as an offset in the document: a signal binds both ways (it follows the user's turns and scrolls, and setting it goes there); a plain value is where the reader opens."),
                 new("Prop<Thickness>? pageMargins = null", "The space around the text on each page, or around the scrolled column."),
                 new("Prop<float>? maxColumnWidth = null", "The widest the column of text gets; it is centered in the room it has."),

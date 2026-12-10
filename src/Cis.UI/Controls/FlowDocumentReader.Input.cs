@@ -178,10 +178,17 @@ public sealed partial class FlowDocumentReader
             case Key.Space:
                 TurnPage(shift ? -1 : 1);
                 return true;
-            case Key.ArrowRight or Key.ArrowDown or Key.PageDown when !shift:
+            // Left and right go the way pages run; down and up go on and back.
+            case Key.ArrowRight when !shift:
+                TurnPage(Flow);
+                return true;
+            case Key.ArrowLeft when !shift:
+                TurnPage(-Flow);
+                return true;
+            case Key.ArrowDown or Key.PageDown when !shift:
                 TurnPage(1);
                 return true;
-            case Key.ArrowLeft or Key.ArrowUp or Key.PageUp when !shift:
+            case Key.ArrowUp or Key.PageUp when !shift:
                 TurnPage(-1);
                 return true;
             case Key.Home when !shift:
@@ -260,7 +267,9 @@ public sealed partial class FlowDocumentReader
         e.Handled = true;
         if (e.Unit == ScrollUnit.Line || e.Phase == GesturePhase.None)
         {
-            var lines = e.Unit == ScrollUnit.Line ? e.Delta.X + e.Delta.Y : (e.Delta.X + e.Delta.Y) / Scroller.LineHeight;
+            // A wheel turned to the right turns on where pages run to the right; down turns on either way.
+            var on = (e.Delta.X * Flow) + e.Delta.Y;
+            var lines = e.Unit == ScrollUnit.Line ? on : on / Scroller.LineHeight;
             _wheel += lines;
             if (MathF.Abs(_wheel) < 1) return;
             TurnPage(Math.Sign(_wheel));
@@ -273,18 +282,20 @@ public sealed partial class FlowDocumentReader
         {
             case GesturePhase.Began:
             case GesturePhase.Changed:
+                // The swipe is how far on (positive) or back it has pulled: across, towards where pages run from; or
+                // down. The pages move with it, the next one coming in from where pages run to.
                 if (!_dragging)
                 {
                     _dragging = true;
                     _swipeVertical = MathF.Abs(e.Delta.Y) > MathF.Abs(e.Delta.X);
                     // Catching pages still sliding: the swipe goes on from where they are.
-                    _swipe = -_slide;
+                    _swipe = -_slide * Flow;
                     _slideStart = null;
                 }
-                _swipe += _swipeVertical ? e.Delta.Y : e.Delta.X;
+                _swipe += _swipeVertical ? e.Delta.Y : e.Delta.X * Flow;
                 // Past the first or last spread, the pages only give a little.
                 var past = (_swipe > 0 && _spreadIndex >= SpreadCount() - 1) || (_swipe < 0 && _spreadIndex <= 0);
-                _slide = past ? -_swipe / 3 : -_swipe;
+                _slide = (past ? -_swipe / 3 : -_swipe) * Flow;
                 _strip.InvalidateArrange();
                 break;
             case GesturePhase.Ended:
@@ -548,7 +559,7 @@ public sealed partial class FlowDocumentReader
     {
         var strip = _strip.Bounds;
         var spread = (page / _pagesPerSpread) - _spreadIndex;
-        var x = strip.X + (spread * strip.Width) + _slide + (page % _pagesPerSpread * _pageWidth) + _columnX;
+        var x = strip.X + (spread * Flow * strip.Width) + _slide + (Slot(page % _pagesPerSpread) * _pageWidth) + _columnX;
         return new Point(x, strip.Y + _pageMargins.Top);
     }
 

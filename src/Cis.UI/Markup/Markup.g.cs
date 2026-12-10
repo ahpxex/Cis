@@ -2450,6 +2450,7 @@ public static partial class Markup
     /// <param name="layout">The document laid out (made and prepared off the UI thread), or a signal of it; null for none. The reader sets its width and page height.</param>
     /// <param name="mode"><c>Paged</c> (the default) or <c>Scroll</c>.</param>
     /// <param name="spread">How many pages show side by side: <c>Auto</c> (the default: two where the reader is wide), <c>One</c> or <c>Two</c>.</param>
+    /// <param name="pageProgression">Which way the pages run: <c>LeftToRight</c> (the default) or <c>RightToLeft</c>, as a book in Arabic or Hebrew is bound; the arrow keys and swipes follow.</param>
     /// <param name="position">Where the reader is, as an offset in the document: a signal binds both ways (it follows the user's turns and scrolls, and setting it goes there); a plain value is where the reader opens.</param>
     /// <param name="pageMargins">The space around the text on each page, or around the scrolled column.</param>
     /// <param name="maxColumnWidth">The widest the column of text gets; it is centered in the room it has.</param>
@@ -2505,6 +2506,7 @@ public static partial class Markup
         Prop<FlowDocumentLayout?> layout,
         Prop<ReadingMode>? mode = null,
         Prop<PageSpread>? spread = null,
+        Prop<PageProgression>? pageProgression = null,
         Binding<int>? position = null,
         Prop<Thickness>? pageMargins = null,
         Prop<float>? maxColumnWidth = null,
@@ -2557,7 +2559,7 @@ public static partial class Markup
         int? rowSpan = null,
         int? columnSpan = null)
     {
-        var element = Builder.Place(NewFlowDocumentReader(layout, mode, spread, position, pageMargins, maxColumnWidth, palette, images, highlights, onTurnPast, onSelectionChanged, onTextClicked));
+        var element = Builder.Place(NewFlowDocumentReader(layout, mode, spread, pageProgression, position, pageMargins, maxColumnWidth, palette, images, highlights, onTurnPast, onSelectionChanged, onTextClicked));
         ApplyCommon(
             element,
             width,

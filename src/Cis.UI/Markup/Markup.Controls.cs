@@ -292,6 +292,7 @@ public static partial class Markup
         Prop<FlowDocumentLayout?> layout,
         Prop<ReadingMode>? mode,
         Prop<PageSpread>? spread,
+        Prop<PageProgression>? pageProgression,
         Binding<int>? position,
         Prop<Thickness>? pageMargins,
         Prop<float>? maxColumnWidth,
@@ -305,6 +306,7 @@ public static partial class Markup
         var reader = new FlowDocumentReader();
         mode?.Apply(reader, static (r, v) => r.Mode = v);
         spread?.Apply(reader, static (r, v) => r.Spread = v);
+        pageProgression?.Apply(reader, static (r, v) => r.PageProgression = v);
         pageMargins?.Apply(reader, static (r, v) => r.PageMargins = v);
         maxColumnWidth?.Apply(reader, static (r, v) => r.MaxColumnWidth = v);
         palette?.Apply(reader, static (r, v) => r.Palette = v);

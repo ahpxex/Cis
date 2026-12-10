@@ -28,6 +28,16 @@ public enum PageSpread
     Two,
 }
 
+/// <summary>Which way a paged <see cref="FlowDocumentReader"/>'s pages follow one another, as a book's are bound.</summary>
+public enum PageProgression
+{
+    /// <summary>The next page is to the right, as in a book in English: a spread's first page is its left one.</summary>
+    LeftToRight,
+
+    /// <summary>The next page is to the left, as in a book in Arabic, Hebrew or vertical Japanese: a spread's first page is its right one.</summary>
+    RightToLeft,
+}
+
 /// <summary>
 /// Shows a <see cref="FlowDocumentLayout"/> to read: a page at a time, or two side by side, turned with a slide; or as
 /// a column that scrolls. Text can be selected with the pointer and copied, and assistive technology reads all of it.
@@ -70,6 +80,7 @@ public sealed partial class FlowDocumentReader : Element
     private FlowDocumentLayout? _layout;
     private ReadingMode _mode;
     private PageSpread _spread;
+    private PageProgression _pageProgression;
     private Thickness _pageMargins = new(48, 40);
     private float _maxColumnWidth = float.PositiveInfinity;
     private Brush[]? _palette;
@@ -88,6 +99,7 @@ public sealed partial class FlowDocumentReader : Element
     private bool _arranging;
 
     // A turn sliding into place: how far the pages are from where they rest, from where it started, and when.
+    // How far the pages are drawn from their place (to the right when positive), as they slide or are dragged.
     private float _slide;
     private float _slideFrom;
     private TimeSpan? _slideStart;
@@ -176,6 +188,30 @@ public sealed partial class FlowDocumentReader : Element
             InvalidateArrange();
         }
     }
+
+    /// <summary>
+    /// Which way the pages follow one another: in a spread, and as they turn. Turning on is what the arrow key towards
+    /// the next page does, and a swipe that pulls it in; the other keys, the wheel and <see cref="TurnPage"/> go on
+    /// and back whichever way pages run. A scrolled column is the same either way.
+    /// </summary>
+    public PageProgression PageProgression
+    {
+        get => _pageProgression;
+        set
+        {
+            if (_pageProgression == value) return;
+            _pageProgression = value;
+            EndSlide();
+            _strip.InvalidateArrange();
+            InvalidateArrange();
+        }
+    }
+
+    /// <summary>The way pages run, across the screen: 1 when the next is to the right, -1 when it is to the left.</summary>
+    private int Flow => _pageProgression == PageProgression.RightToLeft ? -1 : 1;
+
+    /// <summary>Where in a spread, from the left, its <paramref name="page"/>th page (0 for the first) is.</summary>
+    private int Slot(int page) => Flow > 0 ? page : _pagesPerSpread - 1 - page;
 
     /// <summary>
     /// The space around the text: on each page, or, scrolled, above the first line, below the last, and at least at
@@ -431,7 +467,7 @@ public sealed partial class FlowDocumentReader : Element
         if (direction == 0) return;
         var width = _strip.Bounds.Width;
         // Where the new spread starts its slide: where it stood beside the old one, and what of a slide is left.
-        var from = (direction * width) + _slide;
+        var from = (direction * Flow * width) + _slide;
         var beside = Math.Abs(index - _spreadIndex) == 1;
         if (beside) _strip.Turn(direction, index);
         else _strip.Show(index);
@@ -723,22 +759,30 @@ public sealed partial class FlowDocumentReader : Element
             for (var k = 0; k < 3; k++)
             {
                 var spread = Spread(k);
-                var x = content.X + ((k - 1) * width) + _reader._slide;
+                // The spreads before and after the one shown stand on either side of it, the next where pages run to.
+                var x = content.X + ((k - 1) * _reader.Flow * width) + _reader._slide;
                 for (var i = 0; i < spread.Length; i++)
                 {
                     // Spreads were made two pages wide: with one page to a spread, the second waits unseen.
-                    if (i < per) spread[i].Arrange(new Rect(x + (i * pageWidth), content.Y, pageWidth, content.Height));
+                    if (i < per) spread[i].Arrange(new Rect(x + (_reader.Slot(i) * pageWidth), content.Y, pageWidth, content.Height));
                     else spread[i].Arrange(new Rect(x + width, content.Y, 0, 0));
                 }
             }
         }
 
-        /// <summary>The page view shown at <paramref name="point"/> (in the strip), with the point in it; the nearer page between two.</summary>
+        /// <summary>
+        /// The page view shown at <paramref name="point"/> (in the strip), with the point in it: of two, the right one
+        /// from where it starts on (beyond the strip too), else the left one.
+        /// </summary>
         public (PageView View, Point Local) PageAt(Point point)
         {
             var spread = Spread(1);
             var best = spread[0];
-            if (_reader._pagesPerSpread == 2 && point.X >= spread[1].Bounds.X) best = spread[1];
+            if (_reader._pagesPerSpread == 2)
+            {
+                var (left, right) = _reader.Flow > 0 ? (spread[0], spread[1]) : (spread[1], spread[0]);
+                best = point.X >= right.Bounds.X ? right : left;
+            }
             return (best, new Point(point.X - best.Bounds.X, point.Y - best.Bounds.Y));
         }
 
