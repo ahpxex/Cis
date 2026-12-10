@@ -21,6 +21,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Cis.Automate/Cis.Automate.csproj" />
+    <Project Path="tools/Cis.DevTools/Cis.DevTools.csproj" />
     <Project Path="tools/Cis.Generators/Cis.Generators.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -39,6 +40,7 @@
     <Project Path="tests/Cis.UI.Testing/Cis.UI.Testing.csproj" />
     <Project Path="tests/Cis.Books.Tests/Cis.Books.Tests.csproj" />
     <Project Path="tests/Cis.Todo.Tests/Cis.Todo.Tests.csproj" />
+    <Project Path="tests/Cis.DevTools.Tests/Cis.DevTools.Tests.csproj" />
     <Project Path="tests/Cis.UI.Tests/Cis.UI.Tests.csproj" />
   </Folder>
 </Solution>

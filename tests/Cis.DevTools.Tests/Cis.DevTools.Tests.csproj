@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- Test method names use underscores for readability. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- DevTools as it ships, inspecting an app in the same process (on its own thread and headless platform) through
+         the app's automation socket, as it inspects one in another process. -->
+    <ProjectReference Include="../../tools/Cis.DevTools/Cis.DevTools.csproj" />
+    <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
+    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
+    <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

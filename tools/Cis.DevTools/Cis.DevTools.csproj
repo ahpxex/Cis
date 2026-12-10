@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Developer tools for Cis apps, written in Cis: connects to an app's automation socket and shows its element tree,
+       an element's box, properties and bindings, the app's events and its frames (how to run it: Program.cs). A
+       development tool, not shipped in the Cis package; it is in the solution so that it builds under the same rules as
+       the rest, and it is the fourth app that makes the framework grow. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- Published as a native executable (dotnet publish -r osx-arm64): no JIT, no reflection, trimmed. -->
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cis.Desktop/Cis.Desktop.csproj" />
+    <!-- The analyzers an app gets from the Cis package, run on this app as they would on any. -->
+    <ProjectReference Include="../../src/Cis.Analyzers/Cis.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

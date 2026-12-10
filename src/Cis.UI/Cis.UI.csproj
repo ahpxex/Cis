@@ -13,6 +13,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Cis.UI.Tests" />
     <InternalsVisibleTo Include="Cis.Gallery.Tests" />
+    <!-- Hot reload of the app DevTools inspects, started as the runtime starts it. -->
+    <InternalsVisibleTo Include="Cis.DevTools.Tests" />
   </ItemGroup>
 
 </Project>
