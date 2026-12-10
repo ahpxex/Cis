@@ -34,6 +34,7 @@ internal static class Program
         new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
         new("markup-functions", "", MarkupFunctions.Run),
         new("xhtml-entities", "<directory of xhtml-lat1.ent, xhtml-symbol.ent, xhtml-special.ent>", XhtmlEntities.Run),
+        new("hyphenation-patterns", "<directory of hyph-en-us.tex>", HyphenationPatterns.Run),
     ];
 
     public static int Main(string[] args)
