@@ -59,7 +59,10 @@ public abstract class Scroller : Element
     /// <summary>Raised when the offset changes.</summary>
     public event Action? Scrolled;
 
-    /// <summary>Whether the content scrolls across (it is given unlimited width to measure in).</summary>
+    /// <summary>
+    /// Whether the content scrolls across: it is given unlimited width to measure in, or with a least width for it
+    /// (<see cref="ScrollView.MinContentWidth"/>), the view's width or that, whichever is more.
+    /// </summary>
     public bool HorizontalScroll
     {
         get => _horizontal;
@@ -315,7 +318,8 @@ public abstract class Scroller : Element
         }
 
         protected override Size MeasureOverride(Size available) =>
-            _owner.MeasureContent(new Size(_owner._horizontal ? float.PositiveInfinity : available.Width, _owner._vertical ? float.PositiveInfinity : available.Height));
+            _owner.MeasureContent(new Size(_owner._horizontal ? _owner.WidthAcross(available.Width) : available.Width,
+                _owner._vertical ? float.PositiveInfinity : available.Height));
 
         protected override void ArrangeOverride(Rect content)
         {
@@ -324,6 +328,9 @@ public abstract class Scroller : Element
 
         protected internal override bool HitTestCore(Point point) => false;
     }
+
+    /// <summary>The width content that scrolls across is offered in a view <paramref name="viewport"/> wide: unlimited, unless a subclass sets a least width.</summary>
+    private protected virtual float WidthAcross(float viewport) => float.PositiveInfinity;
 
     /// <summary>Whether what the content asks for changes what the scroller asks for (false for fixed-size rows).</summary>
     private protected virtual bool ViewportSizeDependsOnContent => true;
@@ -541,6 +548,7 @@ public abstract class Scroller : Element
 public class ScrollView : Scroller
 {
     private Element? _content;
+    private float _minContentWidth = float.NaN;
 
     public ScrollView()
     {
@@ -565,6 +573,30 @@ public class ScrollView : Scroller
         }
     }
 
+    /// <summary>
+    /// With <see cref="Scroller.HorizontalScroll"/>, the least width the content is laid out at: the content is as
+    /// wide as the view (text wraps at its width) until the view is narrower than this, and then this wide, scrolling
+    /// across; as a web page with a least width scrolls sideways only in a narrow window. NaN (the default) gives the
+    /// content unlimited width, so it is as wide as it asks for.
+    /// </summary>
+    public float MinContentWidth
+    {
+        get => _minContentWidth;
+        set
+        {
+            if (!float.IsNaN(value) && !(value >= 0 && float.IsFinite(value)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A least width is zero or more and finite, or NaN for none.");
+            }
+            if (_minContentWidth.Equals(value)) return;
+            _minContentWidth = value;
+            InvalidateContentMeasure();
+        }
+    }
+
+    private protected override float WidthAcross(float viewport) =>
+        float.IsNaN(_minContentWidth) ? float.PositiveInfinity : MathF.Max(viewport, _minContentWidth);
+
     protected override void OnContentRemoved(Element content)
     {
         base.OnContentRemoved(content);
@@ -581,9 +613,11 @@ public class ScrollView : Scroller
     protected override Size ArrangeContent(Size size)
     {
         if (_content is null) return size;
-        // At least as large as the viewport, so content that fits fills it.
+        // At least as large as the viewport (and as wide as the least width given), so content that fits fills it.
         var desired = _content.DesiredSize;
-        var extent = new Size(HorizontalScroll ? MathF.Max(desired.Width, size.Width) : size.Width, VerticalScroll ? MathF.Max(desired.Height, size.Height) : size.Height);
+        var across = WidthAcross(size.Width);
+        var extent = new Size(HorizontalScroll ? MathF.Max(desired.Width, float.IsFinite(across) ? across : size.Width) : size.Width,
+            VerticalScroll ? MathF.Max(desired.Height, size.Height) : size.Height);
         _content.Arrange(new Rect(0, 0, extent.Width, extent.Height));
         return extent;
     }

@@ -333,4 +333,34 @@ public class ScrollTests
         Assert.Equal(200 - TrackWidth, text.Bounds.Width);
         Assert.True(wrapped.Extent.Height > 100);
     }
+
+    [Fact]
+    public void With_a_least_content_width_the_content_is_as_wide_as_the_view_and_scrolls_across_only_in_a_narrower_one()
+    {
+        const string Text = "Words enough to wrap at any width this test gives them, and to run far past one line.";
+        var text = new Label(Text);
+        var view = new ScrollView { HorizontalScroll = true, VerticalScroll = false, MinContentWidth = 300, Content = text };
+        using var ui = new UIHarness(view, new Size(500, 200));
+        ui.Frames();
+        // Laid out at the view's width: the text wraps there, and nothing scrolls across.
+        Assert.Equal(500, text.Bounds.Width);
+        Assert.Equal(500, view.Extent.Width);
+        Assert.True(text.Layout!.Lines.Length > 1);
+        Assert.False(view.ScrollBy(50, 0));
+
+        // Narrower than the least: laid out at it, and scrolled across.
+        ui.View.Resize(new Size(200, 200));
+        ui.Frames();
+        Assert.Equal(300, text.Bounds.Width);
+        Assert.Equal(300, view.Extent.Width);
+        Assert.True(view.ScrollBy(50, 0));
+        ui.Frames();
+        Assert.Equal(50, view.Offset.X);
+
+        // Without one, the content is as wide as it asks for: one long line.
+        view.MinContentWidth = float.NaN;
+        ui.Frames();
+        Assert.Single(text.Layout!.Lines.ToArray());
+        Assert.Equal(text.DesiredSize.Width, view.Extent.Width);
+    }
 }

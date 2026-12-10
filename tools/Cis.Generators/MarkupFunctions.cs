@@ -132,10 +132,11 @@ internal static class MarkupFunctions
                 s_content,
             ]),
         new("ScrollView", "ScrollView", "Shows one element, scrolling it when it is larger than the view.",
-            "NewScrollView(horizontal, vertical)",
+            "NewScrollView(horizontal, vertical, minContentWidth)",
             [
                 new("bool horizontal = false", "Whether it scrolls across."),
                 new("bool vertical = true", "Whether it scrolls down."),
+                new("float? minContentWidth = null", "Scrolling across, the least width the content is laid out at: as wide as the view until the view is narrower, then this wide and scrolled, as a web page with a least width; without one, as wide as the content asks for."),
                 new("Content? content = null", "The block that builds the one element it shows."),
             ]),
         new("VirtualList", "VirtualList",

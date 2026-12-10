@@ -124,8 +124,8 @@ public static partial class Markup
         return grid;
     }
 
-    private static ScrollView NewScrollView(bool horizontal, bool vertical) =>
-        new() { HorizontalScroll = horizontal, VerticalScroll = vertical };
+    private static ScrollView NewScrollView(bool horizontal, bool vertical, float? minContentWidth) =>
+        new() { HorizontalScroll = horizontal, VerticalScroll = vertical, MinContentWidth = minContentWidth ?? float.NaN };
 
     private static VirtualList NewVirtualList(
         Prop<int> count, Action<IReadOnlySignal<int>> template, float? rowHeight, float? itemWidth, float columnSpacing, Prop<Theme>? theme)

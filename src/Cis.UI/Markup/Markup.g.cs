@@ -787,6 +787,7 @@ public static partial class Markup
     /// <summary>Shows one element, scrolling it when it is larger than the view.</summary>
     /// <param name="horizontal">Whether it scrolls across.</param>
     /// <param name="vertical">Whether it scrolls down.</param>
+    /// <param name="minContentWidth">Scrolling across, the least width the content is laid out at: as wide as the view until the view is narrower, then this wide and scrolled, as a web page with a least width; without one, as wide as the content asks for.</param>
     /// <param name="content">The block that builds the one element it shows.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -837,6 +838,7 @@ public static partial class Markup
     public static ScrollView ScrollView(
         bool horizontal = false,
         bool vertical = true,
+        float? minContentWidth = null,
         Content? content = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
@@ -885,7 +887,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewScrollView(horizontal, vertical));
+        var element = Builder.Place(NewScrollView(horizontal, vertical, minContentWidth));
         ApplyCommon(
             element,
             width,
