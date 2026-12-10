@@ -49,6 +49,20 @@ internal sealed class HeadlessClock(DateTimeOffset start) : TimeProvider
         Now = target;
     }
 
+    /// <summary>When the next timer is due, on this clock; null when none is set.</summary>
+    public TimeSpan? NextDue
+    {
+        get
+        {
+            TimeSpan? next = null;
+            foreach (var timer in _timers)
+            {
+                if (next is null || timer.Due < next) next = timer.Due;
+            }
+            return next;
+        }
+    }
+
     private Timer? Next(TimeSpan target)
     {
         Timer? next = null;

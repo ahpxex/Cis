@@ -245,6 +245,28 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Running_in_real_time_fires_timers_when_they_fall_due_and_runs_what_other_threads_post()
+    {
+        var platform = new HeadlessPlatform();
+        var fired = TimeSpan.MinValue;
+        using var timer = platform.Dispatcher.PostDelayed(TimeSpan.FromMilliseconds(80), () => fired = platform.Time);
+        var posted = false;
+        _ = Task.Run(() => platform.Dispatcher.Post(() => posted = true), TestContext.Current.CancellationToken);
+        var real = System.Diagnostics.Stopwatch.StartNew();
+        platform.RunInRealTime(() => posted && fired != TimeSpan.MinValue);
+
+        // The timer fired at its time on the platform's clock, once that much real time had passed.
+        Assert.Equal(TimeSpan.FromMilliseconds(80), fired);
+        Assert.True(real.Elapsed >= TimeSpan.FromMilliseconds(80));
+        Assert.True(platform.Time >= TimeSpan.FromMilliseconds(80) && platform.Time <= real.Elapsed);
+
+        var timeout = Assert.Throws<TimeoutException>(() => platform.RunInRealTime(() => false, TimeSpan.FromMilliseconds(30)));
+        Assert.Contains("() => false", timeout.Message, StringComparison.Ordinal);
+        using var failing = platform.Dispatcher.PostDelayed(TimeSpan.FromMilliseconds(10), () => throw new InvalidOperationException("the timer failed"));
+        Assert.Equal("the timer failed", Assert.Throws<InvalidOperationException>(() => platform.RunInRealTime(() => false)).Message);
+    }
+
+    [Fact]
     public void Posted_work_runs_when_the_platform_moves_on_and_each_platform_keeps_its_own()
     {
         var first = new HeadlessPlatform();

@@ -211,7 +211,8 @@ public sealed class HeadlessPlatform : IPlatform
     /// a decode, a query finishing) as an event loop sleeps until it is woken. The condition is checked after each pass
     /// and before each wait, so one that already holds returns at once. Only posted work runs: frames aren't produced
     /// (<see cref="RenderFrames"/>) and the clock doesn't move (<see cref="AdvanceTime"/>), so work that waits on a
-    /// dispatcher timer needs the clock moved instead. An exception posted work throws comes out of this call.
+    /// dispatcher timer needs the clock moved instead (or <see cref="RunInRealTime"/>). An exception posted work throws
+    /// comes out of this call.
     /// </summary>
     /// <param name="timeout">
     /// How long to wait in real time before giving up, which fails: 10 seconds unless given. It only bounds a test that
@@ -242,6 +243,43 @@ public sealed class HeadlessPlatform : IPlatform
                 _woken = false;
             }
         }
+    }
+
+    /// <summary>
+    /// Runs as a real event loop does until <paramref name="condition"/> holds: posted work as it is posted, and the
+    /// clock moving with real time, so each dispatcher timer fires when it falls due (a pause after typing, a delayed
+    /// save). For an app driven in real time from another thread, as an automation client drives it; tests that
+    /// decide what time it is move the clock themselves (<see cref="AdvanceTime"/>) and wait with <see cref="RunUntil"/>.
+    /// Frames aren't produced (<see cref="RenderFrames"/>). An exception posted work or a timer throws comes out of
+    /// this call.
+    /// </summary>
+    /// <param name="timeout">How long to run before giving up, which fails: 10 seconds unless given.</param>
+    /// <exception cref="TimeoutException">The condition didn't hold within <paramref name="timeout"/>.</exception>
+    public void RunInRealTime(Func<bool> condition, TimeSpan? timeout = null,
+        [CallerArgumentExpression(nameof(condition))] string? expression = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        var limit = timeout ?? TimeSpan.FromSeconds(10);
+        var real = Stopwatch.StartNew();
+        var start = _clock.Now;
+        while (true)
+        {
+            // The clock catches up with real time, firing what fell due on the way; then what was posted runs.
+            var now = start + real.Elapsed;
+            AdvanceTime(now > _clock.Now ? now - _clock.Now : TimeSpan.Zero);
+            if (condition()) return;
+            var left = limit - real.Elapsed;
+            if (left <= TimeSpan.Zero) throw new TimeoutException($"Ran {limit.TotalSeconds:0.#} s in real time for {expression ?? "a condition"}, which never held.");
+            // Sleep until work is posted, the next timer is due, or the time is up.
+            var sleep = _clock.NextDue is { } due ? Min(left, due - _clock.Now) : left;
+            lock (_wakeLock)
+            {
+                if (!_woken && sleep > TimeSpan.Zero) Monitor.Wait(_wakeLock, sleep);
+                _woken = false;
+            }
+        }
+
+        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 
     // Called from any thread when work is posted.

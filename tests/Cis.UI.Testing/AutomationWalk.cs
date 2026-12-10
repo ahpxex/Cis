@@ -11,8 +11,9 @@ namespace Cis.UI.Testing;
 /// </summary>
 /// <remarks>
 /// The client runs on another thread; the test's thread is the app's UI thread, and runs the work the server posts
-/// to it until the script ends. Headless time doesn't move on its own: a script must not wait for a dispatcher
-/// timer (a delayed save, a pause after typing), which only <see cref="HeadlessPlatform.AdvanceTime"/> fires.
+/// to it until the script ends, with the platform's clock following real time
+/// (<see cref="HeadlessPlatform.RunInRealTime"/>), so the app's timers (a pause after typing, a delayed save) fire as
+/// they do in a real window.
 /// </remarks>
 public static class AutomationWalk
 {
@@ -46,9 +47,9 @@ public static class AutomationWalk
                     if (!reply.Ok) return;
                 }
             });
-            // RunUntil checks its condition when work is posted: the walk's end is posted, so it is seen at once.
+            // The condition is checked when work is posted: the walk's end is posted, so it is seen at once.
             _ = walk.ContinueWith(_ => platform.Dispatcher.Post(() => { }), TaskScheduler.Default);
-            platform.RunUntil(() => walk.IsCompleted, timeout ?? TimeSpan.FromMinutes(2));
+            platform.RunInRealTime(() => walk.IsCompleted, timeout ?? TimeSpan.FromMinutes(2));
             walk.GetAwaiter().GetResult();
             lock (replies)
             {
