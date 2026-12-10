@@ -75,6 +75,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel,
         AccessibilityRole? accessibilityRole,
         bool? accessibilityHidden,
+        Prop<bool>? accessibilitySelected,
         int? row,
         int? column,
         int? rowSpan,
@@ -119,6 +120,7 @@ public static partial class Markup
         accessibilityLabel?.Apply(element, static (e, v) => e.AccessibilityLabel = v);
         if (accessibilityRole is { } role) element.AccessibilityRole = role;
         if (accessibilityHidden is { } hidden) element.IsAccessibilityHidden = hidden;
+        accessibilitySelected?.Apply(element, static (e, v) => e.IsAccessibilitySelected = v);
         if (row is not null || column is not null || rowSpan is not null || columnSpan is not null)
         {
             PlaceInCell(element, new GridCell(row ?? 0, column ?? 0, rowSpan ?? 1, columnSpan ?? 1));

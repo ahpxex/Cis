@@ -223,6 +223,32 @@ public class AccessibilityBridgeTests
         bridge.Notify(box, AccessibilityChanges.States);
         bridge.Notify(met, AccessibilityChanges.States);
         Assert.Equal([(boxElement, AccessibilityNotification.ValueChanged)], host.Posted);
+        host.Posted.Clear();
+
+        // A node becoming selected, or no longer, is told to its parent: a list's as its selected rows too, and the
+        // top level's to the view's ancestor. Other changes of states aren't.
+        var rows = new Node(AccessibilityRole.List);
+        var rowsElement = bridge.ElementOf(rows);
+        var item = rows.Add(new Node(AccessibilityRole.ListItem));
+        _ = bridge.ElementOf(item);
+        var tab = new Node();
+        _ = bridge.ElementOf(tab);
+        item.States = AccessibilityStates.Selected;
+        bridge.Notify(item, AccessibilityChanges.States);
+        bridge.Notify(item, AccessibilityChanges.States);
+        tab.States = AccessibilityStates.Selected;
+        bridge.Notify(tab, AccessibilityChanges.States);
+        tab.States = AccessibilityStates.Selected | AccessibilityStates.Focused;
+        bridge.Notify(tab, AccessibilityChanges.States);
+        item.States = AccessibilityStates.None;
+        bridge.Notify(item, AccessibilityChanges.States);
+        Assert.Equal([
+            (rowsElement, AccessibilityNotification.SelectedChildrenChanged),
+            (rowsElement, AccessibilityNotification.SelectedRowsChanged),
+            (host.TopLevelParent, AccessibilityNotification.SelectedChildrenChanged),
+            (rowsElement, AccessibilityNotification.SelectedChildrenChanged),
+            (rowsElement, AccessibilityNotification.SelectedRowsChanged),
+        ], host.Posted);
     }
 
     [Fact]
@@ -520,7 +546,7 @@ public class AccessibilityBridgeTests
         };
         var row = list.Add(new Node(AccessibilityRole.ListItem) { ItemIndex = 4, Bounds = new Rect(0, 40, 200, 20), Actions = AccessibilityActions.ScrollIntoView });
         row.Add(new Node(AccessibilityRole.Text) { Label = "Row 4", Bounds = new Rect(4, 40, 50, 20) });
-        list.Add(new Node(AccessibilityRole.ListItem) { ItemIndex = 5, Bounds = new Rect(0, 60, 200, 20) });
+        list.Add(new Node(AccessibilityRole.ListItem) { ItemIndex = 5, Bounds = new Rect(0, 60, 200, 20), States = AccessibilityStates.Selected });
         var button = new Node { Label = "Apply", Actions = AccessibilityActions.Press | AccessibilityActions.Focus, States = AccessibilityStates.Focusable, Bounds = new Rect(210, 0, 60, 24) };
         var notes = new Text("one\ntwo") { Selection = new TextRange(4, 7) };
         var area = new Node(AccessibilityRole.TextArea)
@@ -573,6 +599,15 @@ public class AccessibilityBridgeTests
             Assert.Equal("Row 4", Read(Msg.Send(words, Sel.Get("accessibilityValue"))));
             Assert.Null(Read(Msg.Send(words, Sel.Get("accessibilityLabel"))));
             Assert.Empty(Items(Msg.Send(rows[1], Sel.Get("accessibilityChildren"))));
+
+            // Selection: the row selected reads so, and the list answers it as its selected rows and children.
+            Assert.False(Msg.SendBool(rows[0], Sel.Get("isAccessibilitySelected")));
+            Assert.True(Msg.SendBool(rows[1], Sel.Get("isAccessibilitySelected")));
+            Assert.Equal([rows[1]], Items(Msg.Send(listElement, Sel.Get("accessibilitySelectedRows"))));
+            Assert.Equal([rows[1]], Items(Msg.Send(listElement, Sel.Get("accessibilitySelectedChildren"))));
+            Assert.Empty(Items(Msg.Send(rows[0], Sel.Get("accessibilitySelectedChildren"))));
+            Assert.True(Allowed(listElement, "accessibilitySelectedRows"));
+            Assert.False(Allowed(buttonElement, "accessibilitySelectedRows"));
 
             // Parents: a node's parent's element, and for the top level the view's unignored ancestor.
             Assert.Equal(rows[0], Msg.Send(words, Sel.Get("accessibilityParent")));

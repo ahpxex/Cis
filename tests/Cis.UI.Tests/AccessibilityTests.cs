@@ -403,6 +403,14 @@ public class AccessibilityTests
         ui.Frames();
         Assert.False((buttonNode.States & AccessibilityStates.Focusable) != 0);
 
+        // Chosen among its siblings, as the page a sidebar shows; and no longer.
+        button.IsAccessibilitySelected = true;
+        ui.Frames();
+        Assert.True((buttonNode.States & AccessibilityStates.Selected) != 0);
+        button.IsAccessibilitySelected = false;
+        ui.Frames();
+        Assert.Equal(AccessibilityStates.None, buttonNode.States & AccessibilityStates.Selected);
+
         scroll.VerticalScroll = false;
         ui.Frames();
         Assert.Equal(AccessibilityActions.None, scrollNode.Actions & AccessibilityActions.ScrollForward);

@@ -46,6 +46,9 @@ internal static unsafe class AccessibilityElements
             .AddMethod("isAccessibilityElement", (nint)(delegate* unmanaged<nint, nint, byte>)&IsElement, Bool)
             .AddMethod("isAccessibilityEnabled", (nint)(delegate* unmanaged<nint, nint, byte>)&IsEnabled, Bool)
             .AddMethod("isAccessibilityFocused", (nint)(delegate* unmanaged<nint, nint, byte>)&IsFocused, Bool)
+            .AddMethod("isAccessibilitySelected", (nint)(delegate* unmanaged<nint, nint, byte>)&IsSelected, Bool)
+            .AddMethod("accessibilitySelectedChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedChildren, Object)
+            .AddMethod("accessibilitySelectedRows", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedChildren, Object)
             .AddMethod("setAccessibilityFocused:", (nint)(delegate* unmanaged<nint, nint, byte, void>)&SetFocused, "v@:c")
             .AddMethod("accessibilityPerformPress", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformPress, Bool)
             .AddMethod("accessibilityPerformIncrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformIncrement, Bool)
@@ -287,6 +290,34 @@ internal static unsafe class AccessibilityElements
         try
         {
             return ToBool(Resolve(self, out var node, out _) && (node.States & AccessibilityStates.Focused) != 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte IsSelected(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && (node.States & AccessibilityStates.Selected) != 0);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint SelectedChildren(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var bridge) ? bridge.ChildrenOf(node, selectedOnly: true) : 0;
         }
         catch (Exception ex)
         {

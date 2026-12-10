@@ -170,7 +170,7 @@ public sealed class WindowDriver
         if (node.ItemIndex >= 0) text.Append(invariant, $" (item {node.ItemIndex})");
         var flags = new List<string>();
         foreach (var state in (ReadOnlySpan<AccessibilityStates>)[AccessibilityStates.Disabled, AccessibilityStates.Focused, AccessibilityStates.ReadOnly,
-            AccessibilityStates.Protected, AccessibilityStates.Checked])
+            AccessibilityStates.Protected, AccessibilityStates.Checked, AccessibilityStates.Selected])
         {
             if ((node.States & state) != 0) flags.Add(state.ToString().ToLowerInvariant());
         }

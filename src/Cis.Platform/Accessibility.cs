@@ -98,6 +98,12 @@ public enum AccessibilityStates : byte
 
     /// <summary>It is ticked (a <see cref="AccessibilityRole.CheckBox"/>).</summary>
     Checked = 1 << 5,
+
+    /// <summary>
+    /// It is the chosen one among its siblings: the page shown of those a sidebar lists, the color picked, the row
+    /// selected. Among buttons it reads as a tab or radio button does.
+    /// </summary>
+    Selected = 1 << 6,
 }
 
 /// <summary>What assistive technology can do with a node, through <see cref="IAccessibilityNode.Perform"/>.</summary>

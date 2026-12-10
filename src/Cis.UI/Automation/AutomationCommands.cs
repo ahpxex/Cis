@@ -17,7 +17,7 @@ namespace Cis.UI.Automation;
 /// <c>"window"</c> names (its index in <c>windows</c>, or its title), else the window with the keyboard, else the first.
 /// Things in a window are found by what assistive technology reads them as: <c>"label"</c> (exactly, or with
 /// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous <c>"role"</c>
-/// (<see cref="AccessibilityRole"/>), <c>"value"</c> and <c>"checked"</c>; or a point, <c>"x"</c> and <c>"y"</c> in
+/// (<see cref="AccessibilityRole"/>), <c>"value"</c>, <c>"checked"</c> and <c>"selected"</c>; or a point, <c>"x"</c> and <c>"y"</c> in
 /// logical units from the window's top left.
 /// </para>
 /// <list type="table">
@@ -372,7 +372,8 @@ internal sealed class AutomationCommands
     /// <summary>
     /// What a request seeks in the accessibility tree: a node read as <c>label</c> (exactly, or as <c>match</c> says:
     /// "prefix" or "contains"), with <c>role</c>, reading as <c>value</c> (its text, or a slider's number as the tree
-    /// writes it), and checked or not as <c>checked</c> says; each but the label only if given.
+    /// writes it), and checked or selected or not as <c>checked</c> and <c>selected</c> say; each but the label only if
+    /// given.
     /// </summary>
     private sealed class NodeQuery
     {
@@ -381,9 +382,11 @@ internal sealed class AutomationCommands
         private readonly AccessibilityRole? _role;
         private readonly string? _value;
         private readonly bool? _checked;
+        private readonly bool? _selected;
 
-        private NodeQuery(string label, string match, AccessibilityRole? role, string? value, bool? isChecked)
+        private NodeQuery(string label, string match, AccessibilityRole? role, string? value, bool? isChecked, bool? selected)
         {
+            _selected = selected;
             _label = label;
             _match = match;
             _role = role;
@@ -397,7 +400,7 @@ internal sealed class AutomationCommands
             var match = String(request, "match") ?? "exact";
             if (match is not ("exact" or "prefix" or "contains"))
                 throw new AutomationException($"A label matches \"exact\", \"prefix\" or \"contains\", not \"{match}\".");
-            return new NodeQuery(label, match, Role(request), String(request, "value"), Bool(request, "checked"));
+            return new NodeQuery(label, match, Role(request), String(request, "value"), Bool(request, "checked"), Bool(request, "selected"));
         }
 
         public bool Accepts(IAccessibilityNode node)
@@ -412,6 +415,7 @@ internal sealed class AutomationCommands
             };
             if (!matches) return false;
             if (_checked is { } c && ((node.States & AccessibilityStates.Checked) != 0) != c) return false;
+            if (_selected is { } chosen && ((node.States & AccessibilityStates.Selected) != 0) != chosen) return false;
             if (_value is null || node.Value == _value) return true;
             return node.Range is { } range && range.Value.ToString("0.###", CultureInfo.InvariantCulture) == _value;
         }
@@ -427,6 +431,7 @@ internal sealed class AutomationCommands
                 if (_role is { } r) text.Append(" with role ").Append(r);
                 if (_value is not null) text.Append(" valued \"").Append(_value).Append('"');
                 if (_checked is { } c) text.Append(c ? ", checked" : ", not checked");
+                if (_selected is { } chosen) text.Append(chosen ? ", selected" : ", not selected");
                 return text.ToString();
             }
         }

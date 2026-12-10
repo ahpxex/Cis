@@ -72,6 +72,7 @@ internal static class MarkupFunctions
         new("Prop<string>? accessibilityLabel = null", "What assistive technology reads the element as."),
         new("AccessibilityRole? accessibilityRole = null", "What the element is to assistive technology (a drawing that shows something is an <c>Image</c>)."),
         new("bool? accessibilityHidden = null", "Hides the element and its subtree from assistive technology: for what only decorates."),
+        new("Prop<bool>? accessibilitySelected = null", "Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone."),
         new("int? row = null", "In a <c>Grid</c>, the row of the element's cell, from 0."),
         new("int? column = null", "In a <c>Grid</c>, the column of the element's cell, from 0."),
         new("int? rowSpan = null", "In a <c>Grid</c>, how many rows the element spans."),

@@ -24,6 +24,7 @@ public abstract partial class Element
     private string? _accessibilityLabel;
     private AccessibilityRole? _accessibilityRole;
     private bool _isAccessibilityHidden;
+    private bool _isAccessibilitySelected;
 
     // The node standing for the element, from when the platform first read it until it is retired.
     internal ElementAccessibilityNode? AccessibilityNode;
@@ -70,6 +71,22 @@ public abstract partial class Element
             if (_isAccessibilityHidden == value) return;
             _isAccessibilityHidden = value;
             Window?.OnAccessibilityExposureChanged(this);
+        }
+    }
+
+    /// <summary>
+    /// Whether assistive technology reads the element as the chosen one among its siblings
+    /// (<see cref="AccessibilityStates.Selected"/>): the page shown of those a sidebar lists, the color picked, the row
+    /// selected. Set it wherever the app shows the choice by look alone (a highlighted background).
+    /// </summary>
+    public bool IsAccessibilitySelected
+    {
+        get => _isAccessibilitySelected;
+        set
+        {
+            if (_isAccessibilitySelected == value) return;
+            _isAccessibilitySelected = value;
+            NotifyAccessibilityChanged(AccessibilityChanges.States);
         }
     }
 
@@ -173,6 +190,7 @@ public abstract partial class Element
         if (!IsEffectivelyEnabled) states |= AccessibilityStates.Disabled;
         if (_focusable) states |= AccessibilityStates.Focusable;
         if (focused) states |= AccessibilityStates.Focused;
+        if (_isAccessibilitySelected) states |= AccessibilityStates.Selected;
         return states;
     }
 

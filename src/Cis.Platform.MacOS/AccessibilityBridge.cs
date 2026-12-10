@@ -25,6 +25,12 @@ internal enum AccessibilityNotification
 
     /// <summary><c>NSAccessibilityRowCountChangedNotification</c>.</summary>
     RowCountChanged,
+
+    /// <summary><c>NSAccessibilitySelectedChildrenChangedNotification</c>.</summary>
+    SelectedChildrenChanged,
+
+    /// <summary><c>NSAccessibilitySelectedRowsChangedNotification</c>.</summary>
+    SelectedRowsChanged,
 }
 
 /// <summary>
@@ -76,6 +82,9 @@ internal sealed class AccessibilityPeer(AccessibilityBridge bridge, IAccessibili
 
     public nint Element { get; internal set; }
 
+    /// <summary>Whether the node was selected when AppKit last heard: a change of it is told to its parent.</summary>
+    public bool WasSelected { get; set; }
+
     internal void Kill() => Node = null;
 }
 
@@ -103,7 +112,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     {
         if (node is not { IsAlive: true }) return 0;
         if (_peers.TryGetValue(node, out var peer)) return peer.Element;
-        peer = new AccessibilityPeer(this, node);
+        peer = new AccessibilityPeer(this, node) { WasSelected = (node.States & AccessibilityStates.Selected) != 0 };
         peer.Element = host.CreateElement(peer);
         _peers.Add(node, peer);
         return peer.Element;
@@ -112,8 +121,11 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// <summary>The element of the node's parent, or for a top-level node the view's nearest ancestor AppKit doesn't ignore.</summary>
     public nint ParentOf(IAccessibilityNode node) => node.Parent is { } parent ? ElementOf(parent) : host.TopLevelParent;
 
-    /// <summary>The elements of the node's children (the top level's when null) as an autoreleased array; 0 without a tree.</summary>
-    public nint ChildrenOf(IAccessibilityNode? node)
+    /// <summary>
+    /// The elements of the node's children (the top level's when null), or of those selected only, as an
+    /// autoreleased array; 0 without a tree.
+    /// </summary>
+    public nint ChildrenOf(IAccessibilityNode? node, bool selectedOnly = false)
     {
         if (host.Tree is not { } tree) return 0;
         var nodes = new List<IAccessibilityNode>();
@@ -122,6 +134,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         var array = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("arrayWithCapacity:"), nodes.Count);
         foreach (var child in nodes)
         {
+            if (selectedOnly && (child.States & AccessibilityStates.Selected) == 0) continue;
             if (ElementOf(child) is var element && element != 0) Msg.SendVoid(array, Sel.Get("addObject:"), element);
         }
         return array;
@@ -155,6 +168,14 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         if ((changes & AccessibilityChanges.Value) != 0 && !text) host.Post(element, AccessibilityNotification.ValueChanged);
         // A check box's value is whether it is ticked.
         if ((changes & AccessibilityChanges.States) != 0 && node.Role == AccessibilityRole.CheckBox) host.Post(element, AccessibilityNotification.ValueChanged);
+        // Which of its children is selected is the parent's to tell: a list's are its selected rows.
+        if ((changes & AccessibilityChanges.States) != 0 && ((node.States & AccessibilityStates.Selected) != 0) != peer.WasSelected)
+        {
+            peer.WasSelected = !peer.WasSelected;
+            var parent = ParentOf(node);
+            host.Post(parent, AccessibilityNotification.SelectedChildrenChanged);
+            if (node.Parent?.Role == AccessibilityRole.List) host.Post(parent, AccessibilityNotification.SelectedRowsChanged);
+        }
         if ((changes & AccessibilityChanges.Selection) != 0) host.Post(element, AccessibilityNotification.SelectedTextChanged);
         if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(element, AccessibilityNotification.LayoutChanged);
         if ((changes & AccessibilityChanges.Children) != 0 && node.Role == AccessibilityRole.List) host.Post(element, AccessibilityNotification.RowCountChanged);
@@ -229,6 +250,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityNotification.SelectedTextChanged => "NSAccessibilitySelectedTextChangedNotification",
         AccessibilityNotification.LayoutChanged => "NSAccessibilityLayoutChangedNotification",
         AccessibilityNotification.RowCountChanged => "NSAccessibilityRowCountChangedNotification",
+        AccessibilityNotification.SelectedChildrenChanged => "NSAccessibilitySelectedChildrenChangedNotification",
+        AccessibilityNotification.SelectedRowsChanged => "NSAccessibilitySelectedRowsChangedNotification",
         _ => "NSAccessibilityFocusedUIElementChangedNotification",
     };
 
@@ -313,7 +336,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             "accessibilityValue" => ValueOf(node) is not null || BooleanOf(node) is not null || NumberOf(node) is not null,
             "accessibilityValueDescription" => ValueDescriptionOf(node) is not null,
             "accessibilityMinValue" or "accessibilityMaxValue" => RangeOf(node) is not null,
-            "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" => role == AccessibilityRole.List,
+            "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" or "accessibilitySelectedRows" => role == AccessibilityRole.List,
             "accessibilityIndex" => role == AccessibilityRole.ListItem,
             "accessibilityNumberOfCharacters" or "accessibilitySelectedText" or "accessibilitySelectedTextRange" or
                 "setAccessibilitySelectedTextRange:" or "accessibilityVisibleCharacterRange" or "accessibilityInsertionPointLineNumber" or

@@ -54,6 +54,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -99,6 +100,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -146,6 +148,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -197,6 +200,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -244,6 +248,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -291,6 +296,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -344,6 +350,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -393,6 +400,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -440,6 +448,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -491,6 +500,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -538,6 +548,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -585,6 +596,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -638,6 +650,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -687,6 +700,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -734,6 +748,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -782,6 +797,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -827,6 +843,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -874,6 +891,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -924,6 +942,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -971,6 +990,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -1018,6 +1038,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -1067,6 +1088,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -1113,6 +1135,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -1160,6 +1183,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -1215,6 +1239,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -1266,6 +1291,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -1313,6 +1339,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -1367,6 +1394,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -1418,6 +1446,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -1465,6 +1494,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -1519,6 +1549,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -1570,6 +1601,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -1617,6 +1649,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -1667,6 +1700,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -1714,6 +1748,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -1761,6 +1796,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -1811,6 +1847,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -1858,6 +1895,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -1905,6 +1943,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -1955,6 +1994,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -2002,6 +2042,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -2049,6 +2090,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -2101,6 +2143,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -2149,6 +2192,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -2196,6 +2240,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -2246,6 +2291,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -2293,6 +2339,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -2340,6 +2387,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -2393,6 +2441,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -2443,6 +2492,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -2490,6 +2540,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -2550,6 +2601,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -2607,6 +2659,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -2654,6 +2707,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
@@ -2714,6 +2768,7 @@ public static partial class Markup
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
     /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
     /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
@@ -2771,6 +2826,7 @@ public static partial class Markup
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
         bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
         int? row = null,
         int? column = null,
         int? rowSpan = null,
@@ -2818,6 +2874,7 @@ public static partial class Markup
             accessibilityLabel,
             accessibilityRole,
             accessibilityHidden,
+            accessibilitySelected,
             row,
             column,
             rowSpan,
