@@ -605,6 +605,43 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 还要手动检查：VoiceOver 的链接转子（rotor）里能不能列出正文的链接。
 - 收尾验证（2026-12-10，`c4845c3`）：屏幕解锁后 Gallery 冒烟运行（Metal，7 页，列表滚动只建了 14 行）和 WindowTests（Metal，217 帧）都以 0 通过，只有需要应用处于活跃状态的两项输出 `NOT CHECKED`；`dotnet test Cis.slnx -c Release` 的其余 4355 项通过或按设计跳过（锁屏时 `WindowTests` 以 4 退出），计时测试 20 项通过；三个示例的 NativeAOT 发布没有警告，AOT 版 Gallery 的 walk 脚本和 `frames` 命令照常工作。
 
+### 1.13 开发循环：自动化协议、热更新、DevTools
+
+1.12 让 Agent 能看见、能操作，但人还没有：没有 DevTools，查界面问题要读 `layout` 的文字或截图；改一行代码要重启应用，再一路点回刚才的界面。看（DevTools）、动（自动化）、改（热更新）是同一个开发循环，这一阶段一起做，而且共用一条通道：DevTools 是自动化通道的另一个客户端，人在 DevTools 里看到的，Agent 用 `cis-automate` 也读得到。
+
+开始前的试验（2026-12-10，`dotnet watch --non-interactive` 跑 Gallery，试验代码没有留下）：
+- 示例开着 `PublishAot`，它隐含 `PublishTrimmed`，ILLink 的目标因此在 Debug 下也关掉 `MetadataUpdater` 和启动钩子，`dotnet watch` 送来的改动没人接。要在 Debug、不发布时把两者打开，从包引用 `Cis` 的应用也要。
+- `MetadataUpdateHandler` 的回调在后台线程（不是 UI 线程）上调用，给出改了的类型；投递到 UI 线程重跑窗口内容的块，改过的 lambda 立即生效。Cis.UI 这样被引用的项目里的改动也能热应用。
+- 不能热应用的改动（比如改类型的可见性）由 `dotnet watch` 自动重启应用，自动操作的 socket 照常接管；状态从头开始。
+- 加上 `MetadataUpdateHandler` 后 NativeAOT 发布仍没有警告，发布的程序里热更新是关的。
+- 示例的状态大多在组件外面：Books 的书库、打开的书和阅读位置（`session.Offset`）在 `AppState`，Gallery 的页和主题在 `GalleryState`，Todo 的模型和视图状态在 `TodoStore`、`ViewState`。重跑窗口内容后这些都在；组件自己建的 signal（比如开着的面板）从头开始。
+
+内容：
+1. **自动化协议升级**（`Cis.UI.Automation`）：
+   - 元素 id：服务端第一次报告一个元素时给它编号，之后的命令可以用 `element=<id>` 指它；元素离开窗口后 id 不再复用。不在 `Element` 上加字段，没人用时不占地方。列表复用的行还是同一个元素，id 不变，它显示的项变了。
+   - 结构化的读：`elements` 以 JSON 给出元素树（id、类型、文字或无障碍名称、在窗口里的位置、父元素给的位置、状态、子元素），可从某个 id 开始、限定深度；`element` 给出一个元素的详情：布局参数（大小上下限、边距、内边距、对齐）、测量和排列的结果、外观、状态、无障碍属性、绑定（每个绑定的属性、当前值、依赖几个 signal、重跑过几次）。密码框的文字和绑定到它的值不读出。
+   - 推送事件：`subscribe` 之后，服务端在同一连接上推送 `{"event": ...}` 行：出帧（帧统计，合并成最近一帧，限频）、元素树变了、焦点移动、热更新完成。每个连接一个有上限的队列，只在后台线程写，UI 线程从不等客户端；队列满时合并或丢弃最旧的，并告诉客户端丢了多少。没有订阅时出帧路径上不多做任何事、不分配。
+   - 客户端：`AutomationClient` 把事件行和回复分开；`cis-automate` 加 `watch`（打印事件）和 `wait event=reload` 这类等待。
+   - 退出条件：每个新命令和事件在 Headless 上有测试（含密码框、元素离开、队列满、断开连接）；零分配和帧预算测试照常通过；`cis-automate` 能用 id 点击和读详情。
+2. **热更新**：
+   - `Cis.targets` 在 Debug、不发布时打开 `MetadataUpdaterSupport` 和 `StartupHookSupport`。
+   - Cis.UI 的 `MetadataUpdateHandler` 只列出启动了的应用（弱引用，关掉的不留住），把重建投递到各自的调度器；并行的 Headless 测试互不影响。用 `Window(...)` 建的窗口重跑内容的块：旧内容的 owner 销毁、新内容在新 owner 里建，窗口本身、它的主题绑定和 `onClosed` 不动。
+   - 重建前记下、重建后找回：焦点、各滚动视图和列表的滚动位置，按元素在树里的位置（类型和在同类兄弟里的序号）找，结构变了找不到的就不恢复。
+   - 自动化通道推送 `reload` 事件（改了哪些类型、重建了哪些窗口、恢复了什么）。
+   - 退出条件：Headless 上测重建（组件外的状态保留、组件里的重置、焦点和滚动恢复、关掉的应用不被留住、不重建别的应用）；三个示例在 `dotnet watch --non-interactive` 下改一处界面代码后，`cis-automate` 等到 `reload`、截图看到改动（Books 停在阅读界面原来那页，用临时书库加 `--offline`），写成 CLAUDE.md 里的命令；不能热应用的改动按设计重启；NativeAOT 发布零警告。
+3. **目标窗口上的调试层**：
+   - 窗口在内容之上画一层调试用的东西：高亮一个元素（内容、内边距、边距分色，像浏览器的 DevTools）、把每帧重绘的 damage 闪一下（paint flashing）、拾取模式（悬停处的元素高亮，点击选中它、作为事件推送，这次点击不交给应用）。
+   - 这一层不属于元素树和无障碍树，不进布局审查、damage 检查，截图默认不含它（要时 `overlay=true`）。它跟着连接走：设置它的连接断开，它就消失，拾取模式随之结束。
+   - 退出条件：Headless 上测：画出和清除、damage 检查打开时照常通过、拾取的点击不到应用、断开连接后恢复原状；真实窗口里截图看过。
+4. **DevTools 应用**（`tools/Cis.DevTools`，用 Cis 写）：
+   - 连上一个应用的自动化 socket：元素树（展开、选中、悬停时在目标窗口高亮、拾取）、详情（盒子图、属性、绑定、无障碍）、事件日志（焦点、热更新）、帧时间线（每帧的布局、绘制、渲染时间，谁在请求帧）。
+   - 它自己是第四个逼框架长大的应用：树形视图、可拖动的分栏、属性表这些控件按需要加进 Cis.UI。
+   - 退出条件：在 Headless 上连同一进程里的目标应用测试；有自己的 walk 脚本；用它在 Books 上查过一个真实问题；NativeAOT 发布零警告。
+
+**退出条件**：上面每项的退出条件都满足；全部测试、计时测试、冒烟运行和 soak 通过，零分配的测试不受影响（没有客户端时一切照旧）。
+
+进度：
+
 ## 阶段二：Linux 与 Windows
 
 等阶段一结束后再细化：
