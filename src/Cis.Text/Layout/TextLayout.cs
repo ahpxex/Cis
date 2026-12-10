@@ -63,6 +63,7 @@ public sealed partial class TextLayout
     private TextAlignment _alignment;
     private float _lineHeight;
     private float _firstLineIndent;
+    private bool _hyphenation;
     private bool _shaped;
     private bool _broken;
 
@@ -85,6 +86,10 @@ public sealed partial class TextLayout
     private float[] _work = [];
     // How wide the line being broken may be: the width, less the indent of a paragraph's first line.
     private float _lineLimit;
+    // Whether the line just found ends inside a word (or at a soft hyphen), to draw a hyphen there; and how many lines
+    // in a row before it did, which hyphenation keeps to two.
+    private bool _lineHyphenated;
+    private int _hyphenatedInRow;
     private TextLine[] _lines = [];
     private int _lineCount;
     private TextLayoutRun[] _runs = [];
@@ -199,6 +204,24 @@ public sealed partial class TextLayout
             if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "An indent is finite.");
             if (value == _firstLineIndent) return;
             _firstLineIndent = value;
+            _broken = false;
+        }
+    }
+
+    /// <summary>
+    /// Whether words may break across lines with a hyphen where their language's patterns allow it (see
+    /// <see cref="Hyphenator"/>): a word that doesn't fit at the end of a line breaks at the last such place that fits
+    /// with the hyphen, which is drawn at the line's end in the word's font. No more than two lines in a row end so.
+    /// Text in a language without patterns doesn't break. Whether or not this is set, a soft hyphen (U+00AD) in the
+    /// text shows as a hyphen where a line breaks at it, and only there.
+    /// </summary>
+    public bool Hyphenation
+    {
+        get => _hyphenation;
+        set
+        {
+            if (value == _hyphenation) return;
+            _hyphenation = value;
             _broken = false;
         }
     }
@@ -841,10 +864,12 @@ public sealed partial class TextLayout
             // Text that ends with a line separator (or a vertical tab or form feed) has an empty line after it, as one
             // with no text has a line: they hold the paragraph separator, if there is one.
             var emptyLast = paragraph.ContentEnd == paragraph.Start || _items[_unitItems[paragraph.ContentEnd - 1]].Kind == ItemKind.Break;
+            _hyphenatedInRow = 0;
             for (var start = paragraph.Start; start < paragraph.ContentEnd;)
             {
                 _lineLimit = Math.Max(0, _maxWidth - IndentOf(start, paragraph));
                 var end = FindLineEnd(context, paragraph, start);
+                _hyphenatedInRow = _lineHyphenated ? _hyphenatedInRow + 1 : 0;
                 AddLine(context, paragraph, start, end, end == paragraph.ContentEnd && !emptyLast ? paragraph.End : end, ref top);
                 start = end;
             }
@@ -912,6 +937,8 @@ public sealed partial class TextLayout
 
         var limit = paragraph.ContentEnd;
         var end = -1;
+        // Where the line ends inside a word, if it does: the hyphen drawn there is part of its width.
+        var hyphenAt = -1;
         var x = 0f;
         var visible = 0f;
         for (var e = start + 1; e <= limit; e++)
@@ -926,7 +953,12 @@ public sealed partial class TextLayout
             // Advances aren't negative: once past the width, no opportunity further on fits.
             if (visible > _lineLimit + Tolerance)
             {
-                if (end < 0)
+                // The word that doesn't fit, broken with a hyphen where it may be and that fits.
+                if (_hyphenation && _hyphenatedInRow < MaxHyphenatedInRow && Hyphenate(paragraph, start, end < 0 ? start : end, e, x) is > 0 and var at)
+                {
+                    end = hyphenAt = at;
+                }
+                else if (end < 0)
                 {
                     end = BreakWithinWord(start, limit);
                     // Spaces after where the word was cut hang at the end of its line, as they do after a word.
@@ -935,6 +967,9 @@ public sealed partial class TextLayout
                 break;
             }
             if (e < limit && _breaks[e] == LineBreakOpportunity.None) continue;
+            // After a soft hyphen, the line ends with the hyphen it shows, which has to fit too; one that starts the line
+            // (cut before as a word that fits nowhere was) breaks nothing, and would be a line with only the hyphen.
+            if (e < limit && IsSoftHyphen(e - 1) && (e - 1 == start || visible + HyphenAdvance(e - 1) > _lineLimit + Tolerance)) continue;
             end = e;
             if (e < limit && _breaks[e] == LineBreakOpportunity.Mandatory) break;
         }
@@ -946,7 +981,7 @@ public sealed partial class TextLayout
         {
             var fragment = Math.Max(_items[_unitItems[end - 1]].Start, start);
             Reshape(context, fragment, end);
-            if (Measure(start, end) <= _lineLimit + Tolerance) break;
+            if (Measure(start, end) + (end == hyphenAt || IsSoftHyphenEnd(end, limit) ? HyphenAdvance(end - 1) : 0) <= _lineLimit + Tolerance) break;
             var earlier = PreviousOpportunity(start, end);
             if (earlier <= start)
             {
@@ -960,8 +995,70 @@ public sealed partial class TextLayout
         }
         // The text after the line has its item's advances again, for the next line.
         if (headEnd > end) _advances.AsSpan(end, headEnd - end).CopyTo(_work.AsSpan(end));
+        _lineHyphenated = end == hyphenAt || IsSoftHyphenEnd(end, limit);
         return end;
     }
+
+    /// <summary>The most lines in a row hyphenation ends inside a word, as typesetters keep to.</summary>
+    private const int MaxHyphenatedInRow = 2;
+
+    /// <summary>
+    /// Where the line from <paramref name="start"/> may end inside the word that overflows it at unit
+    /// <paramref name="overflow"/> - 1 (its width <paramref name="width"/> up to <paramref name="overflow"/>), with a hyphen
+    /// that fits: the last place the word's language lets it break, after the line's start; or -1. The word runs from
+    /// the break opportunity at or before <paramref name="from"/> to the next one after the overflow, less what isn't
+    /// letters at its ends (quotes, punctuation, spaces).
+    /// </summary>
+    private int Hyphenate(in Paragraph paragraph, int start, int from, int overflow, float width)
+    {
+        var text = _text.Span;
+        var wordStart = from;
+        while (wordStart > paragraph.Start && _breaks[wordStart] == LineBreakOpportunity.None) wordStart--;
+        var wordEnd = overflow;
+        while (wordEnd < paragraph.ContentEnd && _breaks[wordEnd] == LineBreakOpportunity.None) wordEnd++;
+        while (wordStart < wordEnd && !char.IsLetter(text[wordStart])) wordStart++;
+        while (wordEnd > wordStart && !char.IsLetter(text[wordEnd - 1])) wordEnd--;
+        if (wordEnd - wordStart > Hyphenator.MaxWordLength || overflow <= wordStart) return -1;
+        if (Hyphenator.ForLanguage(_styles[StyleAt(wordStart)].Style.Language) is not { } hyphenator) return -1;
+        // Words in capitals are names and abbreviations, not broken.
+        var word = text[wordStart..wordEnd];
+        if (!word.ContainsAnyExcept(s_uppercaseLetters)) return -1;
+        Span<bool> breaks = stackalloc bool[Hyphenator.MaxWordLength];
+        hyphenator.Hyphenate(word, breaks);
+
+        // Back from the overflow, taking each unit's advance off the width, to the last place that fits with the hyphen.
+        for (var u = overflow - 1; u > start && u > wordStart; u--)
+        {
+            width -= _items[_unitItems[u]].Kind == ItemKind.Tab ? 0 : _work[u];
+            // Between two letters, so a grapheme boundary; where it isn't safe to break (in a ligature), the line's end is
+            // shaped again and measured once more, as for any break (see FindLineEnd).
+            if (u >= wordEnd || !breaks[u - wordStart]) continue;
+            if (width + HyphenAdvance(u - 1) <= _lineLimit + Tolerance) return u;
+        }
+        return -1;
+    }
+
+    // Every uppercase ASCII letter, for telling a word in capitals.
+    private static readonly System.Buffers.SearchValues<char> s_uppercaseLetters = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+
+    private bool IsSoftHyphen(int unit) => _text.Span[unit] == '\u00AD';
+
+    /// <summary>Whether the line ending at <paramref name="end"/> breaks after a soft hyphen (not the paragraph's last).</summary>
+    private bool IsSoftHyphenEnd(int end, int limit) => end > 0 && end < limit && IsSoftHyphen(end - 1);
+
+    /// <summary>
+    /// The hyphen drawn after unit <paramref name="unit"/> where a line breaks there, in its font: U+2010 HYPHEN if the face
+    /// has it, else the hyphen-minus; null for text with no font, or one with neither.
+    /// </summary>
+    private (ushort Glyph, float Advance)? HyphenAfter(int unit)
+    {
+        ref readonly var item = ref _items[_unitItems[unit]];
+        if (item.Kind != ItemKind.Text || item.Typeface is not { } typeface) return null;
+        if (!typeface.Face.TryGetGlyph(0x2010, out var glyph) && !typeface.Face.TryGetGlyph('-', out glyph)) return null;
+        return (glyph, typeface.GetAdvanceWidth(glyph) * item.Style.Size / typeface.UnitsPerEm);
+    }
+
+    private float HyphenAdvance(int unit) => HyphenAfter(unit)?.Advance ?? 0;
 
     /// <summary>The last break opportunity after <paramref name="start"/> and before <paramref name="end"/>; <paramref name="start"/> if none.</summary>
     private int PreviousOpportunity(int start, int end)
@@ -1000,7 +1097,10 @@ public sealed partial class TextLayout
                 if (!IsHanging(unit)) visible = x;
             }
             if (end >= 0 && visible > _lineLimit + Tolerance) break;
-            end = boundary = next;
+            // After a soft hyphen, the line would end with the hyphen it shows; where that doesn't fit, the text is cut
+            // elsewhere (the soft hyphen, cut before, starts the next line and shows nothing).
+            if (end < 0 || next == limit || !IsSoftHyphen(next - 1) || visible + HyphenAdvance(next - 1) <= _lineLimit + Tolerance) end = next;
+            boundary = next;
         }
         return end;
     }
@@ -1104,6 +1204,12 @@ public sealed partial class TextLayout
                 ItemKind.Object => _objects[_items[run.Item].Object].Width,
                 _ => AddGlyphs(context, run),
             };
+            // A line that ends inside a word ends with a hyphen, the last run's last glyph (its first, right to left).
+            if (r == runCount - 1 && _lineHyphenated && end == run.End && HyphenAfter(end - 1) is var (hyphen, advance))
+            {
+                AddHyphen(run, hyphen, advance);
+                run.Width += advance;
+            }
             x += run.Width;
         }
 
@@ -1266,6 +1372,33 @@ public sealed partial class TextLayout
             else lo = mid + 1;
         }
         return lo;
+    }
+
+    /// <summary>
+    /// Adds the hyphen <paramref name="glyph"/> at the end of <paramref name="run"/>, the line's last, whose glyphs are the
+    /// last added: after them left to right; before them right to left, which moves them along by its advance. It belongs
+    /// to the run's last character's cluster.
+    /// </summary>
+    private void AddHyphen(in LogicalRun run, ushort glyph, float advance)
+    {
+        if ((run.Level & 1) == 0)
+        {
+            var pen = 0f;
+            for (var g = run.GlyphStart; g < _glyphCount; g++) pen += _glyphAdvances[g];
+            AddGlyph(glyph, pen, 0, advance, run.End - 1);
+            return;
+        }
+        AddGlyph(glyph, 0, 0, advance, run.End - 1);
+        var last = _glyphCount - 1;
+        for (var g = last; g > run.GlyphStart; g--)
+        {
+            _glyphs[g] = _glyphs[g - 1] with { X = _glyphs[g - 1].X + advance };
+            _glyphAdvances[g] = _glyphAdvances[g - 1];
+            _glyphClusters[g] = _glyphClusters[g - 1];
+        }
+        _glyphs[run.GlyphStart] = new GlyphPlacement(glyph, 0, 0);
+        _glyphAdvances[run.GlyphStart] = advance;
+        _glyphClusters[run.GlyphStart] = run.End - 1;
     }
 
     private void AddGlyph(ushort id, float x, float y, float advance, int cluster)

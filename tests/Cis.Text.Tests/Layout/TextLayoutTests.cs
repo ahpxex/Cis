@@ -321,6 +321,7 @@ public class TextLayoutTests
         "\u0628\u0633\u0645", "\u0627\u0644\u0644\u0647", "\u0644\u0627", "\u0631\u062D\u0645\u0646", "\u0661\u0662",
         "汉字", "排版测试", "，", "。", "\U0001F600", "\U0001F44D\U0001F3FD", "\u2764\uFE0F", "\u200D", "\u200B",
         "\u202B", "\u202C", "\u2067", "\u2069", "\u00AD", "supercalifragilistic", "\u00A0",
+        "characteristically", "hyphenation", "Incomprehensibilities",
     ];
 
     private static string RandomText(Random random)
@@ -365,6 +366,7 @@ public class TextLayoutTests
             var lineHeight = book ? s_lineHeights[random.Next(s_lineHeights.Length)] : 0;
             var indent = book ? s_indents[random.Next(s_indents.Length)] : 0;
             var objects = book ? RandomObjects(random, ref text) : [];
+            var hyphenation = book && random.Next(2) == 0;
             var layout = new TextLayout(LayoutFonts.Library)
             {
                 MaxWidth = width,
@@ -372,6 +374,7 @@ public class TextLayoutTests
                 Alignment = alignment,
                 LineHeight = lineHeight,
                 FirstLineIndent = indent,
+                Hyphenation = hyphenation,
             };
             if (book) styles = RandomStyles(random, text);
             layout.SetText(text, styles, objects);
@@ -385,6 +388,7 @@ public class TextLayoutTests
                     Alignment = alignment,
                     LineHeight = lineHeight,
                     FirstLineIndent = indent,
+                    Hyphenation = hyphenation,
                     ReshapeEveryRun = true,
                 };
                 oracle.SetText(text, styles, objects);
@@ -405,7 +409,7 @@ public class TextLayoutTests
             {
                 var described = string.Join(", ", styles.Select(r => $"{r.Start}: {r.Style}"));
                 throw new InvalidOperationException(
-                    $"Text {Escape(text)} at {width}, {direction}, {alignment}, line height {lineHeight}, indent {indent}, styles {described}: {e.Message}", e);
+                    $"Text {Escape(text)} at {width}, {direction}, {alignment}, line height {lineHeight}, indent {indent}, hyphenation {hyphenation}, styles {described}: {e.Message}", e);
             }
         }
     }
@@ -459,6 +463,7 @@ public class TextLayoutTests
     [
         LayoutFonts.Style(), LayoutFonts.Style(11), LayoutFonts.Style(24), LayoutFonts.Style(16, "ja"), LayoutFonts.Style(16, "ro"),
         LayoutFonts.Style(16, "", "Noto Sans Arabic"), LayoutFonts.Style(20, "", "Noto Sans CJK SC"), LayoutFonts.Style(16, "", "AatTest Trak"),
+        LayoutFonts.Style(16, "en"), LayoutFonts.Style(13, "en-GB"),
     ];
 
     /// <summary>One style, or several starting anywhere: inside words, clusters, surrogate pairs and CRLF.</summary>
@@ -1277,5 +1282,239 @@ public class TextLayoutTests
         Assert.Throws<ArgumentException>(() => layout.SetText("\uFFFC\u0301", [new TextStyleRun(0, LayoutFonts.Style())], [new InlineObject(0, 1, 1)]));
         Assert.Throws<ArgumentException>(() => layout.SetText("\uFFFC\uFFFC", [new TextStyleRun(0, LayoutFonts.Style())],
             [new InlineObject(1, 1, 1), new InlineObject(0, 1, 1)]));
+    }
+
+    private static readonly TextStyle s_english = LayoutFonts.Style(16, "en");
+
+    private static ushort HyphenGlyph(Typeface typeface) =>
+        typeface.Face.TryGetGlyph(0x2010, out var glyph) || typeface.Face.TryGetGlyph('-', out glyph) ? glyph : throw new InvalidOperationException("No hyphen");
+
+    private static TextLayout Hyphenated(string text, float width, TextStyle? style = null)
+    {
+        var layout = new TextLayout(LayoutFonts.Library) { MaxWidth = width, Hyphenation = true };
+        layout.SetText(text, style ?? s_english);
+        return layout;
+    }
+
+    /// <summary>The glyphs of <paramref name="line"/>'s last run in logical order: its last character's are its last.</summary>
+    private static (GlyphPlacement Glyph, int Cluster, float Advance) LastLogicalGlyph(TextLayout layout, in TextLine line)
+    {
+        var run = layout.Runs[line.RunStart..(line.RunStart + line.RunCount)].ToArray().MaxBy(r => r.End);
+        var g = run.IsRightToLeft ? run.GlyphStart : run.GlyphStart + run.GlyphCount - 1;
+        return (layout.Glyphs[g], layout.GlyphClusters[g], layout.GlyphAdvances[g]);
+    }
+
+    private static bool EndsInsideWord(TextLayout layout, in TextLine line) =>
+        line.End < layout.Text.Length && line.End > line.Start && char.IsLetter(layout.Text[line.End - 1]) && char.IsLetter(layout.Text[line.End]);
+
+    [Fact]
+    public void Hyphenation_breaks_a_word_that_does_not_fit_where_its_language_allows_and_draws_the_hyphen_at_the_line_end()
+    {
+        var layout = Hyphenated("Typesetters hyphenate extraordinarily long words.", 130);
+        Assert.Equal(["Typesetters hy", "phenate extraor", "dinarily long ", "words."], LineTexts(layout));
+
+        var hyphen = HyphenGlyph(Noto16);
+        var hyphenAdvance = Advance(Noto16, '\u2010') is var a && !float.IsNaN(a) ? a : Advance(Noto16, '-');
+        var english = Hyphenator.ForLanguage("en")!;
+        var hyphenatedLines = 0;
+        var breaks = new bool[Hyphenator.MaxWordLength];
+        for (var width = 60f; width <= 300; width += 7)
+        {
+            layout.MaxWidth = width;
+            // Breaking where words may break fills each line as much as or more than breaking between words, so takes no
+            // more lines, where every word fits on a line (where one doesn't, it is cut wherever it fills the line).
+            var plain = Layout(layout.Text, width, s_english);
+            if (!plain.Lines.ToArray().Any(l => EndsInsideWord(plain, l))) Assert.True(layout.Lines.Length <= plain.Lines.Length);
+            foreach (var line in layout.Lines)
+            {
+                var last = LastLogicalGlyph(layout, line);
+                if (!EndsInsideWord(layout, line))
+                {
+                    Assert.NotEqual(hyphen, last.Glyph.GlyphId);
+                    continue;
+                }
+                hyphenatedLines++;
+                // The break is one the patterns allow, the line ends with the hyphen in its last character's cluster, and
+                // fits with it.
+                var wordStart = line.End;
+                while (wordStart > 0 && char.IsLetter(layout.Text[wordStart - 1])) wordStart--;
+                var wordEnd = line.End;
+                while (wordEnd < layout.Text.Length && char.IsLetter(layout.Text[wordEnd])) wordEnd++;
+                english.Hyphenate(layout.Text.AsSpan(wordStart, wordEnd - wordStart), breaks);
+                Assert.True(breaks[line.End - wordStart], $"{layout.Text[wordStart..line.End]}-{layout.Text[line.End..wordEnd]}");
+                Assert.Equal(hyphen, last.Glyph.GlyphId);
+                Assert.Equal(line.End - 1, last.Cluster);
+                Assert.Equal(hyphenAdvance, last.Advance, Tolerance);
+                Assert.True(line.Width <= width + Tolerance);
+                Assert.Equal(layout.Runs[line.RunStart..(line.RunStart + line.RunCount)].ToArray().Sum(r => r.Width), line.Width, Tolerance);
+                // The hyphen is placed after the text, which is as wide as it is alone.
+                Assert.Equal(Layout(layout.Text[line.Start..line.End], style: s_english).Lines[0].Width + hyphenAdvance, line.Width, 0.01f);
+            }
+        }
+        Assert.True(hyphenatedLines > 10);
+
+        // Turning it off breaks the lines again between words.
+        layout.MaxWidth = 130;
+        layout.Hyphenation = false;
+        Assert.Equal(["Typesetters ", "hyphenate ", "extraordinarily ", "long words."], LineTexts(layout));
+    }
+
+    [Fact]
+    public void Hyphenated_justified_paragraphs_draw_with_the_hyphens_at_the_line_ends()
+    {
+        const int Width = 360, Height = 300;
+        const string Text = "Call me Ishmael. Some years ago\u2014never mind how long precisely\u2014having little or no money in my purse, " +
+            "and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the world.";
+        var plain = Layout(Text, 160, s_english, alignment: TextAlignment.Justify);
+        var hyphenated = Layout(Text, 160, s_english, alignment: TextAlignment.Justify);
+        hyphenated.Hyphenation = true;
+        foreach (var layout in (TextLayout[])[plain, hyphenated]) layout.LineHeight = 1.4f;
+        Assert.Contains(hyphenated.Lines.ToArray(), line => EndsInsideWord(hyphenated, line));
+        using var renderer = new SoftwareRenderer();
+        var scene = TestScenes.Record(context =>
+        {
+            context.FillRectangle(new Rect(10, 10, 160, plain.Height), new Color(0.95f, 0.95f, 0.9f));
+            plain.Draw(context, new Point(10, 10), Colors.Black);
+            context.FillRectangle(new Rect(190, 10, 160, hyphenated.Height), new Color(0.95f, 0.95f, 0.9f));
+            hyphenated.Draw(context, new Point(190, 10), Colors.Black);
+        }, Colors.White);
+        Assert.Equal(RenderResult.Presented, renderer.Render(scene, new Size(Width, Height), 1, null));
+        Snapshot.Match(renderer.Pixels, Width, Height, "layout-hyphenated");
+    }
+
+    [Fact]
+    public void Text_in_a_language_without_patterns_or_in_capitals_is_not_hyphenated()
+    {
+        const string Text = "Typesetters hyphenate extraordinarily long words.";
+        var plain = LineTexts(Layout(Text, 130, s_english));
+        Assert.Equal(plain, LineTexts(Hyphenated(Text, 130, LayoutFonts.Style())));
+        Assert.Equal(plain, LineTexts(Hyphenated(Text, 130, LayoutFonts.Style(16, "fr"))));
+        Assert.NotEqual(plain, LineTexts(Hyphenated(Text, 130, LayoutFonts.Style(16, "en-GB"))));
+
+        // A word in capitals is a name or an abbreviation; one that fits alone moves to the next line whole.
+        var capitals = Hyphenated("The INTERNATIONALIZATION", Layout("INTERNATIONALIZATION").Lines[0].Width + 1);
+        Assert.Equal(["The ", "INTERNATIONALIZATION"], LineTexts(capitals));
+        var lowercase = Hyphenated("The internationalization", Layout("internationalization").Lines[0].Width + 1);
+        Assert.Equal(2, lowercase.Lines.Length);
+        Assert.NotEqual("The ", LineTexts(lowercase)[0]);
+    }
+
+    [Fact]
+    public void Hyphenation_ends_no_more_than_two_lines_in_a_row_inside_a_word()
+    {
+        var layout = Hyphenated("Characteristically incomprehensibilities internationalization representationalism institutionalization " +
+            "uncharacteristically counterrevolutionaries", 90);
+        var inRow = 0;
+        var most = 0;
+        foreach (var line in layout.Lines)
+        {
+            inRow = EndsInsideWord(layout, line) && LastLogicalGlyph(layout, line).Glyph.GlyphId == HyphenGlyph(Noto16) ? inRow + 1 : 0;
+            most = Math.Max(most, inRow);
+        }
+        Assert.Equal(2, most);
+    }
+
+    [Fact]
+    public void A_soft_hyphen_shows_as_a_hyphen_only_where_a_line_breaks_at_it()
+    {
+        var hyphen = HyphenGlyph(Noto16);
+        var wide = Layout("Ultra\u00ADmarine paint", 300);
+        Assert.Single(wide.Lines.ToArray());
+        Assert.DoesNotContain(wide.Glyphs.ToArray(), g => g.GlyphId == hyphen);
+        Assert.Equal(Layout("Ultramarine paint").Lines[0].Width, wide.Lines[0].Width, Tolerance);
+
+        // It breaks there when the hyphen fits, whether or not hyphenation is on.
+        var hyphenAdvance = Advance(Noto16, '\u2010') is var a && !float.IsNaN(a) ? a : Advance(Noto16, '-');
+        var ultra = Layout("Ultra").Lines[0].Width;
+        foreach (var hyphenation in (bool[])[false, true])
+        {
+            var narrow = Layout("Ultra\u00ADmarine paint", Layout("marine ").Lines[0].Width + 1);
+            narrow.Hyphenation = hyphenation;
+            Assert.Equal(["Ultra\u00AD", "marine ", "paint"], LineTexts(narrow));
+            var last = LastLogicalGlyph(narrow, narrow.Lines[0]);
+            Assert.Equal(hyphen, last.Glyph.GlyphId);
+            Assert.Equal(5, last.Cluster);
+            Assert.Equal(ultra + hyphenAdvance, narrow.Lines[0].Width, 0.01f);
+            Assert.DoesNotContain(narrow.Glyphs[narrow.Runs[narrow.Lines[1].RunStart].GlyphStart..].ToArray(), g => g.GlyphId == hyphen);
+        }
+
+        // Where the hyphen wouldn't fit, the line breaks before the word, as it would without the soft hyphen.
+        Assert.Equal(["Ultra\u00ADmarine ", "paint"], LineTexts(Layout("Ultra\u00ADmarine paint", Layout("Ultramarine ").Lines[0].Width + 1)));
+        var cut = Layout("Ultra\u00ADmarine paint", ultra + hyphenAdvance - 1);
+        Assert.Equal("Ultra", LineTexts(cut)[0]);
+        Assert.True(cut.Lines[0].Width <= ultra + hyphenAdvance - 1 + Tolerance);
+        Assert.DoesNotContain(cut.Glyphs.ToArray(), g => g.GlyphId == hyphen);
+        // The soft hyphen starts the next line, where it shows nothing and breaks nothing.
+        Assert.Equal("\u00ADmari", LineTexts(cut)[1]);
+    }
+
+    [Fact]
+    public void A_soft_hyphen_right_to_left_puts_the_hyphen_at_the_line_end_on_the_left()
+    {
+        const string Text = "\u05E2\u05D1\u05E8\u00AD\u05D9\u05EA \u05D0\u05D1\u05D2";
+        var head = Layout("\u05E2\u05D1\u05E8").Lines[0].Width;
+        var layout = Layout(Text, head + 12);
+        Assert.Equal(["\u05E2\u05D1\u05E8\u00AD", "\u05D9\u05EA ", "\u05D0\u05D1\u05D2"], LineTexts(layout));
+        var line = layout.Lines[0];
+        var run = layout.Runs[line.RunStart];
+        Assert.True(run.IsRightToLeft);
+        var typeface = run.Typeface!;
+        Assert.Equal(HyphenGlyph(typeface), layout.Glyphs[run.GlyphStart].GlyphId);
+        Assert.Equal(3, layout.GlyphClusters[run.GlyphStart]);
+        // The letters follow it, moved along by its advance from where they are on a line of their own.
+        var alone = Layout("\u05E2\u05D1\u05E8\u00AD");
+        var aloneRun = alone.Runs[0];
+        var hyphenAdvance = layout.GlyphAdvances[run.GlyphStart];
+        Assert.Equal(0, layout.Glyphs[run.GlyphStart].X);
+        Assert.Equal(aloneRun.GlyphCount + 1, run.GlyphCount);
+        for (var g = 0; g < aloneRun.GlyphCount; g++)
+        {
+            var placed = layout.Glyphs[run.GlyphStart + 1 + g];
+            Assert.Equal(alone.Glyphs[aloneRun.GlyphStart + g].GlyphId, placed.GlyphId);
+            Assert.Equal(alone.Glyphs[aloneRun.GlyphStart + g].X + hyphenAdvance, placed.X, Tolerance);
+            Assert.Equal(alone.GlyphClusters[aloneRun.GlyphStart + g], layout.GlyphClusters[run.GlyphStart + 1 + g]);
+        }
+        Assert.Equal(aloneRun.Width + hyphenAdvance, run.Width, Tolerance);
+        Assert.Equal(run.Width, line.Width, Tolerance);
+    }
+
+    [Fact]
+    public void Laying_out_hyphenated_text_again_allocates_nothing()
+    {
+        const string Text = "Typesetters hyphenate extraordinarily long words, ultra\u00ADmarine and \u05E2\u05D1\u05E8\u00AD\u05D9\u05EA, " +
+            "characteristically incomprehensibilities.";
+        var layout = Hyphenated(Text, 90);
+        var context = new DrawingContext();
+        var scene = new Scene();
+
+        void Relayout()
+        {
+            foreach (var width in s_relayoutWidths)
+            {
+                layout.MaxWidth = width;
+                _ = layout.Lines;
+            }
+            layout.SetText(Text, s_english);
+            layout.MaxWidth = 90;
+            _ = layout.Lines;
+        }
+
+        void Redraw()
+        {
+            layout.Draw(context, new Point(5, 5), Colors.Black);
+            context.FinishScene(scene, Colors.White);
+        }
+
+        Relayout();
+        Redraw();
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 3; i++) Redraw();
+        }));
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(() =>
+        {
+            for (var i = 0; i < 3; i++) Relayout();
+        }));
     }
 }
