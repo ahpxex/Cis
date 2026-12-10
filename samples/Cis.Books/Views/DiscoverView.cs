@@ -157,10 +157,15 @@ public static class DiscoverView
             fontSize: 12, foreground: Themed(Palette.Secondary));
     }
 
-    /// <summary>A book of the catalog: its cover, title and authors (its details with a click), and the button that gets it.</summary>
+    /// <summary>
+    /// A book of the catalog: its cover, title and authors (its details with a click), and at the foot of its cell the
+    /// button that gets it, level with the others on its row however long the title. A download that failed says so
+    /// beside the button; its details say why.
+    /// </summary>
     private static void Tile(AppState state, Computed<CatalogBook?> book)
     {
-        StackPanel(content: () =>
+        var failed = Bind(() => StandingOf(state, book.Value) == Standing.Failed);
+        Grid(rows: [Auto, Fill(), Auto], height: LibraryView.TileHeight - LibraryView.TileGap, verticalAlignment: Alignment.Start, content: () =>
         {
             Button(style: ButtonStyle.Plain, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"), onClick: () => state.CatalogDetails.Value = book.Peek(),
                 content: () => StackPanel(content: () =>
@@ -169,7 +174,13 @@ public static class DiscoverView
                     Label(() => book.Value?.Title ?? "", fontSize: 13, fontWeight: 600, maxLines: 2, margin: new Thickness(0, 10, 0, 0));
                     Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
                 }));
-            GetButton(state, book, margin: new Thickness(0, 6, 0, 0), horizontalAlignment: Alignment.Start);
+            Grid(row: 2, columns: [Auto, Fill()], columnSpacing: 8, content: () =>
+            {
+                GetButton(state, book);
+                Show(() => failed.Value, () =>
+                    Label("Failed", column: 1, fontSize: 11, maxLines: 1, verticalAlignment: Alignment.Center, foreground: Palette.Problem,
+                        accessibilityLabel: Bind(() => $"Failed: {DownloadOf(state, book.Value)?.Problem.Value}")));
+            });
         });
     }
 
@@ -207,17 +218,13 @@ public static class DiscoverView
 
     /// <summary>
     /// Get, the download's progress (a click stops it), or Read: the one button a catalog's book has, which stays the
-    /// same button as it changes (so the keyboard stays on it). A download that failed says why under it, and gets it
-    /// again.
+    /// same button as it changes (so the keyboard stays on it). After a download failed it is Try Again.
     /// </summary>
-    public static void GetButton(AppState state, IReadOnlySignal<CatalogBook?> book, Thickness? margin = null, Alignment? horizontalAlignment = null,
-        int? row = null, int? column = null)
+    public static void GetButton(AppState state, IReadOnlySignal<CatalogBook?> book, int? row = null, int? column = null)
     {
         var standing = Bind(() => StandingOf(state, book.Value));
         var download = Bind(() => DownloadOf(state, book.Value));
-        StackPanel(row: row, column: column, margin: margin, horizontalAlignment: horizontalAlignment, spacing: 4, content: () =>
-        {
-            Button(horizontalAlignment: Alignment.Start,
+        Button(row: row, column: column, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center,
                 style: Bind(() => standing.Value switch
                 {
                     Standing.Owned => ButtonStyle.Accent,
@@ -274,10 +281,6 @@ public static class DiscoverView
                         _ => Palette.Accent,
                     });
                 }));
-            Show(() => standing.Value == Standing.Failed, () =>
-                Label(() => download.Value?.Problem.Value ?? "", fontSize: 11, maxLines: 3, wrapping: TextWrapping.Wrap,
-                    foreground: Palette.Problem));
-        });
     }
 
     private static string Spoken(Download? download) => download?.Status.Value switch
@@ -354,7 +357,11 @@ public static class DiscoverView
                 });
                 Grid(row: 1, columnSpan: 2, columns: [Fill(), Auto, Auto], columnSpacing: 8, content: () =>
                 {
-                    GetButton(state, shown, column: 1, horizontalAlignment: Alignment.End);
+                    // Why a download failed, beside the button that tries again.
+                    Show(() => StandingOf(state, shown.Value) == Standing.Failed, () =>
+                        Label(() => DownloadOf(state, shown.Value)?.Problem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12,
+                            verticalAlignment: Alignment.Center, foreground: Palette.Problem));
+                    GetButton(state, shown, column: 1);
                     Button("Done", column: 2, autoFocus: true, verticalAlignment: Alignment.Start, onClick: () => state.CatalogDetails.Value = null);
                 });
             });

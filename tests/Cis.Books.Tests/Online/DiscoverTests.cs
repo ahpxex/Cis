@@ -53,6 +53,9 @@ public sealed class DiscoverTests : IDisposable
     private sealed class Catalog
     {
         public bool Down { get; set; }
+
+        // A third book on the first page, with a long title, whose download is a web page (a refusal).
+        public bool Refusing { get; set; }
         public SemaphoreSlim? Gate { get; set; }
         public List<string> Asked { get; } = [];
 
@@ -67,11 +70,21 @@ public sealed class DiscoverTests : IDisposable
                     ? Page(1, null, Book(105, "Persuasion", "Austen, Jane", cover: false))
                     : uri.Query.Contains("page=2", StringComparison.Ordinal)
                         ? Page(3, null, Book(1342, "Pride and Prejudice", "Austen, Jane", cover: false))
-                        : Page(3, "https://gutendex.com/books?mime_type=application%2Fepub&page=2",
-                            Book(158, "Emma", "Austen, Jane", cover: true), Book(2701, "Moby Dick", "Melville, Herman", cover: false));
+                        : Refusing
+                            ? Page(4, "https://gutendex.com/books?mime_type=application%2Fepub&page=2",
+                                Book(158, "Emma", "Austen, Jane", cover: true), Book(2701, "Moby Dick", "Melville, Herman", cover: false),
+                                Book(84, "Frankenstein; Or, The Modern Prometheus", "Shelley, Mary Wollstonecraft", cover: true))
+                            : Page(3, "https://gutendex.com/books?mime_type=application%2Fepub&page=2",
+                                Book(158, "Emma", "Austen, Jane", cover: true), Book(2701, "Moby Dick", "Melville, Herman", cover: false));
                 return FakeHttp.Ok(body);
             }
             if (uri.AbsolutePath.EndsWith("/cover.png", StringComparison.Ordinal)) return FakeHttp.Ok(Solid(120, 180, 52, 92, 150), "image/png");
+            if (uri.AbsolutePath.EndsWith("/84.epub3.images", StringComparison.Ordinal))
+            {
+                var page = new StringContent("<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><body>Sign in</body></html>");
+                page.Headers.ContentType = new("application/xhtml+xml");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = page };
+            }
             if (uri.AbsolutePath.EndsWith(".epub3.images", StringComparison.Ordinal))
             {
                 var title = uri.AbsolutePath.Contains("/158.", StringComparison.Ordinal) ? "Emma" : "Persuasion";
@@ -260,6 +273,39 @@ public sealed class DiscoverTests : IDisposable
         ui.WaitUntil(() => ui.Has("Read Emma"));
         ui.Press(Key.Escape);
         Assert.DoesNotContain(ui.Nodes(), n => n.Role == AccessibilityRole.Dialog);
+    }
+
+    [Fact]
+    public void The_buttons_on_a_row_of_a_catalog_are_level_and_a_failed_download_stays_in_its_cell_and_says_why_in_its_details()
+    {
+        const string Frankenstein = "Frankenstein; Or, The Modern Prometheus";
+        var catalog = new Catalog { Refusing = true };
+        using var ui = Open(Library, catalog);
+        ui.Click("Project Gutenberg");
+        ui.WaitUntil(() => ui.Has($"Get {Frankenstein}") && ui.Has("Get Emma"));
+        ui.Click($"Get {Frankenstein}");
+        ui.WaitUntil(() => ui.Has($"Try again to get {Frankenstein}"));
+
+        // Level, though one title takes two lines and another one, and the refusal under one of them.
+        var buttons = new[] { "Get Emma", "Get Moby Dick", $"Try again to get {Frankenstein}" }.Select(name => ui.Find(name).Bounds).ToArray();
+        Assert.All(buttons, b => Assert.Equal(buttons[0].Y, b.Y));
+        var said = Assert.Single(ui.Nodes(), n => n.Label?.StartsWith("Failed: ", StringComparison.Ordinal) == true);
+        Assert.Equal("Failed: The server sent a web page instead of the book.", said.Label);
+        Assert.InRange(said.Bounds.Y, buttons[2].Y, buttons[2].Bottom);
+        Assert.True(said.Bounds.Right <= ui.Find($"About {Frankenstein}").Bounds.Right + 0.5f, $"{said.Bounds} runs out of its cell.");
+        // The row below starts under the buttons, with room between.
+        ui.WaitUntil(() => ui.Has("About Pride and Prejudice"));
+        var below = ui.Find("About Pride and Prejudice").Bounds;
+        var button = ui.Find("Get Emma").Bounds;
+        Assert.True(below.Y >= button.Bottom + 16, $"The next row at {below.Y} is close under the buttons ending at {button.Bottom}.");
+        ui.WaitUntil(() => ui.State.RemoteCovers.Running == 0 && ui.State.RemoteCovers.Waiting == 0 && !ui.State.Catalogs[0].Loading.Peek());
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "discover-refused-light");
+
+        // The details say why, beside Try Again.
+        ui.Click($"About {Frankenstein}");
+        _ = ui.Find($"About {Frankenstein}", AccessibilityRole.Dialog);
+        Assert.True(ui.Has("The server sent a web page instead of the book."));
+        Assert.True(ui.Has($"Try again to get {Frankenstein}"));
     }
 
     [Theory]

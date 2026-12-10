@@ -21,8 +21,14 @@ public static class LibraryView
     /// <summary>The least space between two covers on a row.</summary>
     public const float CoverSpacing = 28;
 
-    /// <summary>A row of the grid: a cover, the title (up to two lines) and authors under it, and a line of progress.</summary>
-    public const float TileHeight = CoverHeight + 112;
+    /// <summary>
+    /// A row of the grid: a cover, the title (up to two lines) and authors under it, and at its foot a line of progress
+    /// (on the shelf) or a button (in a catalog), with <see cref="TileGap"/> below it.
+    /// </summary>
+    public const float TileHeight = CoverHeight + 124;
+
+    /// <summary>The space between the foot of a tile and the covers of the next row.</summary>
+    public const float TileGap = 24;
 
     public static void Create(AppState state)
     {
@@ -272,7 +278,9 @@ public static class LibraryView
     /// </summary>
     private static void Tile(AppState state, Computed<Book?> book)
     {
-        StackPanel(width: CoverWidth, horizontalAlignment: Alignment.Center, accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
+        // The line of progress at the foot of the cell, level with the others on the row however long the title.
+        Grid(rows: [Auto, Fill(), Auto], width: CoverWidth, height: TileHeight - TileGap, horizontalAlignment: Alignment.Center,
+            verticalAlignment: Alignment.Start, accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
         {
             // Read as what it shows: the title and authors.
             Button(style: ButtonStyle.Plain, onClick: () => Open(state, book),
@@ -282,7 +290,7 @@ public static class LibraryView
                     Label(() => book.Value?.Title ?? "", fontSize: 13, fontWeight: 600, maxLines: 2, margin: new Thickness(0, 10, 0, 0));
                     Label(() => book.Value?.Byline ?? "", fontSize: 12, maxLines: 1, foreground: Themed(Palette.Secondary), margin: new Thickness(0, 2, 0, 0));
                 }));
-            Grid(columns: [Fill(), Auto], margin: new Thickness(0, 2, 0, 0), content: () =>
+            Grid(row: 2, columns: [Fill(), Auto], content: () =>
             {
                 Label(() => Status(book.Value), fontSize: 11, fontWeight: 600, verticalAlignment: Alignment.Center,
                     accessibilityLabel: Bind(() => Spoken(Status(book.Value))),
