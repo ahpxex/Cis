@@ -15,6 +15,10 @@ public partial class Window
     // Where each pointer in the view (not lifted, not gone) is, to hover again where it is when elements move under it.
     private readonly Dictionary<long, Point> _pointers = new();
     private bool _elementsMoved;
+    // The mouse or pen whose position shapes the pointer (the last that moved over the view; touch has no pointer to
+    // shape), and the shape last given to the view.
+    private long? _cursorPointer;
+    private PointerCursor _cursor;
     private readonly PointerEventArgs _pointerArgs = new();
     private readonly KeyEventArgs _keyArgs = new();
     private readonly ScrollEventArgs _scrollArgs = new();
@@ -95,8 +99,44 @@ public partial class Window
 
     void IViewHandler.OnPointer(in PointerEvent e)
     {
-        if (_overlay is { IsPicking: true } overlay && PickWithPointer(overlay, e)) return;
-        Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
+        if (e.Type != PointerType.Touch)
+        {
+            if (e.Kind is not (PointerEventKind.Leave or PointerEventKind.Cancel)) _cursorPointer = e.PointerId;
+            else if (_cursorPointer == e.PointerId) _cursorPointer = null;
+        }
+        if (_overlay is not { IsPicking: true } overlay || !PickWithPointer(overlay, e))
+        {
+            Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
+        }
+        UpdateCursor();
+    }
+
+    /// <summary>
+    /// Gives the view the pointer's shape where the mouse is: that of the element holding its capture, else of the one it
+    /// is over, else of the nearest enabled ancestor with one (<see cref="Element.CursorAt"/>); the arrow while picking
+    /// for developer tools, or with none.
+    /// </summary>
+    internal void UpdateCursor()
+    {
+        if (!IsOpen || View is not { } view) return;
+        var cursor = PointerCursor.Arrow;
+        if (_overlay is not { IsPicking: true } && _cursorPointer is { } id && _pointers.TryGetValue(id, out var position))
+        {
+            var element = _captures.TryGetValue(id, out var capture) ? capture.Element : _hovered.GetValueOrDefault(id);
+            for (var at = element; at is not null; at = at.Parent)
+            {
+                if (at.Window != this || !at.IsEffectivelyEnabled) continue;
+                var bounds = at.BoundsInWindow;
+                if (at.CursorAt(new Point(position.X - bounds.X, position.Y - bounds.Y)) is { } shape)
+                {
+                    cursor = shape;
+                    break;
+                }
+            }
+        }
+        if (cursor == _cursor) return;
+        _cursor = cursor;
+        view.SetCursor(cursor);
     }
 
     private void DispatchPointer(in PointerEvent e)
@@ -328,6 +368,7 @@ public partial class Window
     private void HoverAgain()
     {
         foreach (var (id, position) in _pointers) SetHovered(id, HitTest(position));
+        UpdateCursor();
     }
 
     // ---- Scrolling and gestures --------------------------------------------------------------------------------

@@ -60,6 +60,7 @@ public static partial class Markup
         Prop<bool>? enabled,
         bool? focusable,
         bool? focusOnPress,
+        PointerCursor? cursor,
         bool autoFocus,
         bool modal,
         FocusBinding? focused,
@@ -107,6 +108,7 @@ public static partial class Markup
         enabled?.Apply(element, static (e, v) => e.IsEnabled = v);
         if (focusable is { } f) element.Focusable = f;
         if (focusOnPress is { } onPress) element.FocusOnPress = onPress;
+        if (cursor is { } shape) element.Cursor = shape;
         if (autoFocus) Builder.FocusWhenBuilt(element);
         if (modal) element.IsModal = true;
         focused?.Attach(element);

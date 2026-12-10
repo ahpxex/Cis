@@ -59,6 +59,7 @@ internal static class MarkupFunctions
         new("Prop<bool>? enabled = null", "Whether the element and its subtree take input; controls draw themselves dimmed when not."),
         new("bool? focusable = null", "Whether the element takes focus, from Tab or a click."),
         new("bool? focusOnPress = null", "Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element."),
+        new("PointerCursor? cursor = null", "The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam)."),
         new("bool autoFocus = false", "Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled)."),
         new("bool modal = false", "Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes."),
         new("FocusBinding? focused = null", "Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus."),

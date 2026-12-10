@@ -48,6 +48,60 @@ public class InputTests
     }
 
     [Fact]
+    public void The_pointer_takes_the_shape_of_what_it_is_over_or_of_what_holds_it_and_the_arrow_elsewhere()
+    {
+        var text = new TextBox { Width = 100, Height = 30, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var link = At(0, 50, 50, 20);
+        link.Background = Colors.Blue;
+        link.Cursor = PointerCursor.PointingHand;
+        var inner = At(5, 5, 10, 10);
+        inner.Background = Colors.Red;
+        link.AddChild(inner);
+        var grip = At(0, 100, 20, 20);
+        grip.Background = Colors.Green;
+        grip.Cursor = PointerCursor.ResizeLeftRight;
+        var root = new TestBox();
+        root.AddChild(text);
+        root.AddChild(link);
+        root.AddChild(grip);
+        using var ui = new UIHarness(root, new Size(300, 200));
+        ui.Frames();
+        Assert.Equal(PointerCursor.Arrow, ui.View.Cursor);
+
+        ui.Move(10, 10);
+        Assert.Equal(PointerCursor.Text, ui.View.Cursor);
+        // What is in an element without a shape of its own takes the element's.
+        ui.Move(8, 58);
+        Assert.Equal(PointerCursor.PointingHand, ui.View.Cursor);
+        ui.Move(250, 150);
+        Assert.Equal(PointerCursor.Arrow, ui.View.Cursor);
+
+        // Dragging: the shape of what holds the pointer, wherever it goes, until it is let go.
+        ui.Down(10, 110);
+        Assert.Equal(PointerCursor.ResizeLeftRight, ui.View.Cursor);
+        ui.Move(10, 10);
+        Assert.Equal(PointerCursor.ResizeLeftRight, ui.View.Cursor);
+        ui.Up(10, 10);
+        Assert.Equal(PointerCursor.Text, ui.View.Cursor);
+
+        // Changed or disabled under a still pointer: at once.
+        text.IsEnabled = false;
+        ui.Frames();
+        Assert.Equal(PointerCursor.Arrow, ui.View.Cursor);
+        ui.Move(20, 60);
+        link.Cursor = null;
+        Assert.Equal(PointerCursor.Arrow, ui.View.Cursor);
+        link.Cursor = PointerCursor.PointingHand;
+        Assert.Equal(PointerCursor.PointingHand, ui.View.Cursor);
+
+        // A finger has no pointer to shape; the mouse leaving leaves the arrow.
+        ui.Move(10, 110, id: 2, type: PointerType.Touch);
+        Assert.Equal(PointerCursor.PointingHand, ui.View.Cursor);
+        ui.Pointer(PointerEventKind.Leave, 20, 60);
+        Assert.Equal(PointerCursor.Arrow, ui.View.Cursor);
+    }
+
+    [Fact]
     public void Pointer_events_bubble_from_the_element_hit_until_one_handles_them()
     {
         var log = new List<string>();

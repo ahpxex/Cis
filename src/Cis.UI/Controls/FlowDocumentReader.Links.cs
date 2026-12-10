@@ -41,6 +41,10 @@ public sealed partial class FlowDocumentReader
     /// <summary>Raised when the user follows a link in <see cref="Links"/>: clicks it, or presses it with assistive technology.</summary>
     public event Action<TextLink>? LinkActivated;
 
+    /// <summary>Over a link the reader can follow, the pointing hand; elsewhere its own shape.</summary>
+    protected internal override PointerCursor? CursorAt(Point point) =>
+        _links.Count > 0 && CharacterAt(point) is >= 0 and var offset && LinkAt(offset) is not null ? PointerCursor.PointingHand : base.CursorAt(point);
+
     /// <summary>The link the character at <paramref name="offset"/> is in: of links one inside another, the innermost; null for none.</summary>
     private TextLink? LinkAt(int offset)
     {

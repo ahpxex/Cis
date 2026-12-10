@@ -39,6 +39,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -88,6 +89,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -138,6 +140,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -192,6 +195,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -243,6 +247,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -293,6 +298,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -351,6 +357,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -406,6 +413,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -456,6 +464,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -507,6 +516,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -555,6 +565,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -605,6 +616,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -660,6 +672,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -713,6 +726,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -763,6 +777,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -818,6 +833,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -870,6 +886,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -920,6 +937,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -976,6 +994,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -1029,6 +1048,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -1079,6 +1099,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -1130,6 +1151,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -1179,6 +1201,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -1229,6 +1252,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -1282,6 +1306,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -1333,6 +1358,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -1383,6 +1409,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -1435,6 +1462,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -1485,6 +1513,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -1535,6 +1564,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -1594,6 +1624,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -1650,6 +1681,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -1700,6 +1732,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -1758,6 +1791,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -1814,6 +1848,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -1864,6 +1899,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -1922,6 +1958,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -1978,6 +2015,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -2028,6 +2066,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -2081,6 +2120,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -2132,6 +2172,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -2182,6 +2223,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -2235,6 +2277,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -2286,6 +2329,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -2336,6 +2380,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -2389,6 +2434,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -2440,6 +2486,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -2490,6 +2537,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -2545,6 +2593,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -2597,6 +2646,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -2647,6 +2697,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -2700,6 +2751,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -2751,6 +2803,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -2801,6 +2854,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -2857,6 +2911,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -2911,6 +2966,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -2961,6 +3017,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -3026,6 +3083,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -3089,6 +3147,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -3139,6 +3198,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,
@@ -3202,6 +3262,7 @@ public static partial class Markup
     /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
     /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
     /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
     /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
     /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
     /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
@@ -3263,6 +3324,7 @@ public static partial class Markup
         Prop<bool>? enabled = null,
         bool? focusable = null,
         bool? focusOnPress = null,
+        PointerCursor? cursor = null,
         bool autoFocus = false,
         bool modal = false,
         FocusBinding? focused = null,
@@ -3313,6 +3375,7 @@ public static partial class Markup
             enabled,
             focusable,
             focusOnPress,
+            cursor,
             autoFocus,
             modal,
             focused,

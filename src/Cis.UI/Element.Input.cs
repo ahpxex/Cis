@@ -8,6 +8,7 @@ public abstract partial class Element
     private InteractionStates _states;
     private Signal<InteractionStates>? _statesSignal;
     private bool _focusable;
+    private PointerCursor? _cursor;
     private bool _focusOnPress = true;
     private bool _isModal;
     private bool _isHitTestVisible = true;
@@ -47,6 +48,28 @@ public abstract partial class Element
         _states = states;
         _statesSignal?.Set(states);
     }
+
+    /// <summary>
+    /// The shape of the mouse pointer over the element and what is in it that has no shape of its own; null (the
+    /// default) for its parent's. While an element holds the pointer's capture (a drag), its shape stays wherever the
+    /// pointer goes. A disabled element's shape doesn't count. A text box's is <see cref="PointerCursor.Text"/>.
+    /// </summary>
+    public PointerCursor? Cursor
+    {
+        get => _cursor;
+        set
+        {
+            if (_cursor == value) return;
+            _cursor = value;
+            Window?.UpdateCursor();
+        }
+    }
+
+    /// <summary>
+    /// The pointer's shape at <paramref name="point"/> (in the element's coordinates), for an element whose parts differ:
+    /// a reader's links. <see cref="Cursor"/> unless overridden; null for its parent's.
+    /// </summary>
+    protected internal virtual PointerCursor? CursorAt(Point point) => _cursor;
 
     /// <summary>Whether the element can take keyboard focus (by a click or by Tab).</summary>
     public bool Focusable

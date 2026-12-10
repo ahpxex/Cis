@@ -865,6 +865,8 @@ public partial class Window : IViewHandler
     {
         if (!element.IsEnabled) OnDisabled(element);
         NotifyAccessibilityEnabled(element);
+        // A disabled element's pointer shape doesn't count.
+        UpdateCursor();
     }
 }
 

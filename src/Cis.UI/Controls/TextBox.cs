@@ -82,6 +82,7 @@ public partial class TextBox : Element
     {
         ArgumentNullException.ThrowIfNull(text);
         Focusable = true;
+        Cursor = PointerCursor.Text;
         _client = new Client(this);
         _onRendering = OnWindowRendering;
         _onLayoutUpdated = OnWindowLayoutUpdated;

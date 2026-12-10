@@ -171,6 +171,7 @@ internal static class ElementInspector
         details.Add("Focusable", ElementDetails.Bool(element.Focusable));
         details.Add("Focused", ElementDetails.Bool(ReferenceEquals(window.FocusedElement, element)));
         details.Add("UnderPointer", ElementDetails.Bool(window.IsUnderPointer(element)));
+        details.Add("Cursor", element.Cursor?.ToString() ?? "its parent's");
         details.Add("Modal", ElementDetails.Bool(element.IsModal));
         details.Add("MayOverflow", ElementDetails.Bool(element.MayOverflow));
         details.Add("Animating", ElementDetails.Bool(element.IsAnimating));

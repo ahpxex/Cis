@@ -24,6 +24,8 @@ public partial class Window
         var overlay = _overlay ??= new WindowOverlay(owner);
         change(overlay);
         if (!DropOverlayIfEmpty()) Ask("its overlay changed");
+        // Picking may have started or ended: the pointer is the arrow while it lasts.
+        UpdateCursor();
     }
 
     /// <summary>Takes the overlay away if it has nothing left to show; returns whether it did.</summary>
@@ -42,6 +44,7 @@ public partial class Window
         overlay.EndPicking(null);
         _detachedDamage = _detachedDamage.Union(overlay.Painted);
         Ask("its overlay went");
+        UpdateCursor();
     }
 
     /// <summary>Leaves the overlay out of the frames drawn from now on, or puts it back; false if there is none.</summary>
