@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Cis.Graphics;
 using Cis.Interop.ObjC;
 using Cis.Rendering.Metal;
 using Cis.Threading;
@@ -50,6 +51,7 @@ public sealed class MacPlatform : IPlatform
     private ScrollBarStyle _scrollBarStyle;
     private bool _screenLocked;
     private bool _sessionInactive;
+    private bool _iconSet;
 
     private MacPlatform(IApplication application)
     {
@@ -102,6 +104,24 @@ public sealed class MacPlatform : IPlatform
     public ISystemFonts Fonts { get; } = new MacSystemFonts();
 
     public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The Dock and the app switcher show it while the app runs; null goes back to the bundle's icon, or the generic
+    /// one of an app run outside a bundle. A run that ends puts the default back, so a later run starts from it.
+    /// AppKit keeps a copy drawn at the main screen's scale, as large in points as the image it is given: the bitmap's
+    /// pixels are given as that many points, so the copy has them as they are, neither scaled up nor down.
+    /// </remarks>
+    public void SetApplicationIcon(Bitmap? icon)
+    {
+        Dispatcher.VerifyAccess();
+        var screen = Msg.Send(ObjCRuntime.GetClass("NSScreen"), Sel.Get("mainScreen"));
+        var scale = screen == 0 ? 1 : Msg.SendDouble(screen, Sel.Get("backingScaleFactor"));
+        var image = icon is null ? 0 : Images.CreateNSImage(icon, scale);
+        Msg.SendVoid(_app, Sel.Get("setApplicationIconImage:"), image);
+        if (image != 0) ObjCRuntime.objc_release(image);
+        _iconSet = icon is not null;
+    }
 
     /// <summary>
     /// Whether anything on screen can be seen: the displays are awake, the screen is not locked and this login session
@@ -213,6 +233,8 @@ public sealed class MacPlatform : IPlatform
             ReleaseDeferred();
             Dispatcher.ResetUIThread();
             StopObservingScreens();
+            if (_iconSet) Msg.SendVoid(_app, Sel.Get("setApplicationIconImage:"), 0);
+            _iconSet = false;
             Msg.SendVoid(_app, Sel.Get("setDelegate:"), 0);
             CocoaClasses.AppDelegate.ClearPeer(_delegate);
             ObjCRuntime.objc_release(_delegate);

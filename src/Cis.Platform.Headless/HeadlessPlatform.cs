@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Cis.Graphics;
 using Cis.Threading;
 
 namespace Cis.Platform.Headless;
@@ -151,6 +152,16 @@ public sealed class HeadlessPlatform : IPlatform
     public bool SupportsMultipleViews => Options.SupportsMultipleViews;
 
     public KeyBindingStyle KeyBindings => Options.KeyBindings;
+
+    /// <summary>The picture the app last set for itself (<see cref="IPlatform.SetApplicationIcon"/>); null for the default.</summary>
+    public Bitmap? ApplicationIcon { get; private set; }
+
+    /// <inheritdoc/>
+    public void SetApplicationIcon(Bitmap? icon)
+    {
+        Dispatcher.VerifyAccess();
+        ApplicationIcon = icon;
+    }
 
     /// <summary>An in-memory clipboard shared by the platform's views.</summary>
     public HeadlessClipboard Clipboard { get; } = new();

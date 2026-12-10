@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Threading;
 
 namespace Cis.Platform;
@@ -91,6 +92,18 @@ public interface IPlatform
     /// </summary>
     /// <exception cref="InvalidOperationException">The platform isn't running (its event loop hasn't started).</exception>
     Dispatcher Dispatcher { get; }
+
+    /// <summary>
+    /// Sets the picture shown for the app while it runs, where the system shows one: the Dock and the app switcher on
+    /// macOS, the taskbar and the windows' corners on desktops that put it there. Null goes back to the picture the
+    /// app was installed with, or the system's default for an app without one. Platforms that show only the
+    /// installed picture (phones) ignore it. Called on the UI thread.
+    /// </summary>
+    /// <param name="icon">
+    /// A square picture, drawn as it is to be shown: the system doesn't round its corners or add a shadow. Large
+    /// (512 or 1024 pixels on a side) so that it stays sharp where it is shown big; the system scales it down.
+    /// </param>
+    void SetApplicationIcon(Bitmap? icon);
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

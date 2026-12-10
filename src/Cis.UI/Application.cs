@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Text;
 using Cis.Threading;
@@ -14,6 +15,7 @@ public class Application : IApplication
     private readonly List<Window> _windows = new();
     private IPlatform? _platform;
     private FontLibrary? _fonts;
+    private Bitmap? _icon;
 
     /// <param name="createMainWindow">Builds the window opened at launch; null to open windows in <see cref="OnStarted"/>.</param>
     public Application(Func<Window>? createMainWindow = null)
@@ -43,6 +45,24 @@ public class Application : IApplication
     /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
     public FontLibrary Fonts => _fonts ?? throw new InvalidOperationException("The app hasn't launched yet.");
 
+    /// <summary>
+    /// The picture the system shows for the app while it runs: the Dock and the app switcher on macOS
+    /// (<see cref="IPlatform.SetApplicationIcon"/>). Set before launch, it shows from the start. Null, the default, leaves
+    /// the picture the app was installed with: the bundle's icon on macOS, or a generic one for an app run outside a
+    /// bundle (<c>dotnet run</c>, a bare executable).
+    /// </summary>
+    /// <remarks>A square picture, drawn as it is to be shown, 512 or 1024 pixels on a side: the system scales it down.</remarks>
+    public Bitmap? Icon
+    {
+        get => _icon;
+        set
+        {
+            if (ReferenceEquals(_icon, value)) return;
+            _icon = value;
+            _platform?.SetApplicationIcon(value);
+        }
+    }
+
     /// <summary>The window opened at launch, if one was made there.</summary>
     public Window? MainWindow { get; private set; }
 
@@ -62,6 +82,7 @@ public class Application : IApplication
         ArgumentNullException.ThrowIfNull(platform);
         _platform = platform;
         _fonts = new FontLibrary(new SystemFontSource(platform.Fonts));
+        if (_icon is not null) platform.SetApplicationIcon(_icon);
         OnStarted();
     }
 

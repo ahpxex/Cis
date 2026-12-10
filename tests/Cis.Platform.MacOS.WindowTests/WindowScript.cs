@@ -100,6 +100,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await Frames(3);
         Check(Msg.Send(view.Window, Sel.Get("firstResponder")) == view.ContentView, "the view is the first responder, so keys reach it");
 
+        Step("application icon");
+        CheckApplicationIcon();
+
         Step("keys");
         Send(KeyEvent(KeyDown, 0x00, 0, "a"));
         Send(KeyEvent(KeyUp, 0x00, 0, "a"));
@@ -662,6 +665,51 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             if (submenu == 0) continue;
             foreach (var inner in MenuItems(submenu)) yield return inner;
         }
+    }
+
+    /// <summary>
+    /// The icon the app sets is the one AppKit shows, pixel for pixel (colors, see-through parts, which way up), and
+    /// setting none puts the default back.
+    /// </summary>
+    private void CheckApplicationIcon()
+    {
+        var generic = AppIcon.Read(AppIcon.Current());
+        // Each pixel its own: red across, green down, blue along the diagonal; the left half opaque, the right ever
+        // more see-through.
+        const int Side = 64;
+        var rgba = new byte[Side * Side * 4];
+        for (var y = 0; y < Side; y++)
+        {
+            for (var x = 0; x < Side; x++)
+            {
+                var i = ((y * Side) + x) * 4;
+                rgba[i] = (byte)(x * 4);
+                rgba[i + 1] = (byte)(y * 4);
+                rgba[i + 2] = (byte)(255 - ((x + y) * 2));
+                rgba[i + 3] = (byte)(x < Side / 2 ? 255 : 255 - (x + y));
+            }
+        }
+        var icon = Bitmap.FromStraightRgba(Side, Side, rgba);
+        _platform!.SetApplicationIcon(icon);
+        var shown = AppIcon.Read(AppIcon.Current());
+        Check(shown.Width == Side && shown.Height == Side, $"the icon shown is the one set, {Side} pixels square (got {shown.Width}×{shown.Height})");
+        if (shown.Width == Side && shown.Height == Side)
+        {
+            // AppKit keeps a copy it draws itself, through the screen's color space: opacity comes back exactly, color
+            // within two steps of 8 bits (measured: opaque within one, see-through within two). A swapped channel
+            // order, an upside-down copy or color taken as not premultiplied would be off by tens.
+            var mismatch = -1;
+            for (var i = 0; i < rgba.Length && mismatch < 0; i++)
+            {
+                var allowed = i % 4 == 3 ? 0 : 2;
+                if (Math.Abs(shown.Pixels[i] - icon.Pixels[i]) > allowed) mismatch = i;
+            }
+            Check(mismatch < 0, mismatch < 0 ? "" : $"the icon shown has the pixels set: byte {mismatch % 4} of pixel ({mismatch / 4 % Side}, {mismatch / 4 / Side}) is {shown.Pixels[mismatch]}, set {icon.Pixels[mismatch]}");
+        }
+
+        _platform.SetApplicationIcon(null);
+        var back = AppIcon.Read(AppIcon.Current());
+        Check(back.Width == generic.Width && back.Pixels.SequenceEqual(generic.Pixels), "setting no icon puts the default back");
     }
 
     private nint WindowNumber => Msg.Send(_view!.Window, Sel.Get("windowNumber"));

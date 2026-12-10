@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Cis.Graphics;
 using Cis.Platform;
 
 namespace Cis.UI.Tests;
@@ -335,5 +336,24 @@ public class WindowTests
         second.Close();
         direct.Close();
         Assert.Empty(app.Windows);
+    }
+
+    [Fact]
+    public void An_apps_icon_set_before_launch_shows_from_the_start_and_one_set_later_replaces_it()
+    {
+        var platform = new Platform.Headless.HeadlessPlatform(new Platform.Headless.HeadlessOptions());
+        var first = new Bitmap(2, 2, new byte[16]);
+        var second = new Bitmap(4, 4, new byte[64]);
+        var app = new Application(() => new Window()) { Icon = first };
+        Assert.Null(platform.ApplicationIcon);
+        platform.Launch(app);
+        Assert.Same(first, platform.ApplicationIcon);
+
+        app.Icon = second;
+        Assert.Same(second, platform.ApplicationIcon);
+        // Back to what the app was installed with.
+        app.Icon = null;
+        Assert.Null(platform.ApplicationIcon);
+        app.MainWindow!.Close();
     }
 }

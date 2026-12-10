@@ -211,6 +211,9 @@ internal static partial class Native
     /// <summary><c>kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little</c>: premultiplied BGRA in memory.</summary>
     public const uint BitmapPremultipliedBgra = 2 | (2 << 12);
 
+    /// <summary><c>kCGImageAlphaPremultipliedLast | kCGBitmapByteOrderDefault</c>: premultiplied RGBA in memory, as <see cref="Cis.Graphics.Bitmap"/> keeps it.</summary>
+    public const uint BitmapPremultipliedRgba = 1;
+
     /// <summary>A new reference to the sRGB color space.</summary>
     public static nint CreateSrgbColorSpace() =>
         CGColorSpaceCreateWithName(Frameworks.ReadPointerConstant(Frameworks.CoreGraphicsHandle, "kCGColorSpaceSRGB"));
