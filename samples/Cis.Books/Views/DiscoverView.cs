@@ -12,19 +12,24 @@ namespace Cis.Books;
 /// <summary>
 /// A catalog of free books, as the store in Apple Books shows one: its name and a search, then the covers of the books
 /// it features or found, more coming as the grid is scrolled to its end. Under each book a button gets it: while it
-/// comes, a ring fills with its progress (a click stops it); once it is in the library, the button reads it.
+/// comes, a ring fills with its progress (a click stops it); once it is in the library, the button reads it. A catalog
+/// that can't be searched has no search box; Standard Ebooks says how its Patrons Circle members can search it, and
+/// lets them sign in.
 /// </summary>
 public static class DiscoverView
 {
     public static void Create(AppState state, CatalogBrowser catalog)
     {
         var window = UseWindow();
-        Grid(column: 1, rows: [Auto, Auto, Fill()], rowSpacing: 12,
+        var membership = catalog.Catalog == state.StandardEbooks;
+        Grid(column: 1, rows: membership ? [Auto, Auto, Auto, Fill()] : [Auto, Auto, Fill()], rowSpacing: 12,
             padding: Bind(() => new Thickness(32, MathF.Max(20, window.SafeArea.Top + 6), 0, 0)), content: () =>
             {
                 Header(catalog);
-                Problem(catalog, row: 1);
-                Results(state, catalog, row: 2);
+                if (membership) Membership(state, row: 1);
+                var next = membership ? 2 : 1;
+                Problem(catalog, row: next);
+                Results(state, catalog, row: next + 1);
             });
     }
 
@@ -37,8 +42,58 @@ public static class DiscoverView
                 Label(catalog.Catalog.Name, fontSize: 26, fontWeight: 700);
                 Label(() => Count(catalog), fontSize: 12, foreground: Themed(Palette.Secondary));
             });
-            TextBox(catalog.Query, column: 1, placeholder: $"Search {catalog.Catalog.Name}", width: 260, verticalAlignment: Alignment.End,
-                accessibilityLabel: $"Search {catalog.Catalog.Name}", onSubmit: () => _ = catalog.Search(catalog.Query.Peek()));
+            Show(() => catalog.CanSearch.Value, () =>
+                TextBox(catalog.Query, column: 1, placeholder: $"Search {catalog.Catalog.Name}", width: 260, verticalAlignment: Alignment.End,
+                    accessibilityLabel: $"Search {catalog.Catalog.Name}", onSubmit: () => _ = catalog.Search(catalog.Query.Peek())));
+        });
+    }
+
+    /// <summary>
+    /// Standard Ebooks' Patrons Circle: signed in, who as and a way out; signed out, what only members can do and a
+    /// way in (their email address, no password).
+    /// </summary>
+    private static void Membership(AppState state, int row) =>
+        Grid(row: row, margin: new Thickness(0, 0, 32, 0), content: () =>
+            Show(() => state.Patron.Value is not null, () => SignedIn(state), () => SignedOut(state)));
+
+    private static void SignedIn(AppState state) =>
+        Grid(columns: [Fill(), Auto], columnSpacing: 12, content: () =>
+        {
+            Label(() => $"Signed in to the Patrons Circle as {state.Patron.Value}: everything Standard Ebooks has can be searched.",
+                wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
+            Button("Sign Out", column: 1, onClick: state.SignOut);
+        });
+
+    private static void SignedOut(AppState state)
+    {
+        var editing = new Signal<bool>(false);
+        var address = new Signal<string>("");
+        StackPanel(spacing: 6, content: () =>
+        {
+            Show(() => editing.Value,
+                () => Grid(columns: [Auto, Auto, Auto], columnSpacing: 8, horizontalAlignment: Alignment.Start, content: () =>
+                {
+                    // Left enabled while the address is checked, so it keeps the keyboard if the address is refused (a second
+                    // submit meanwhile is ignored).
+                    TextBox(address, placeholder: "Patrons Circle email address", width: 260, autoFocus: true, accessibilityLabel: "Patrons Circle email address",
+                        onSubmit: () => _ = state.SignIn(address.Peek()),
+                        onCancel: () => editing.Value = false);
+                    Button(() => state.SigningIn.Value ? "Signing In…" : "Sign In", column: 1, enabled: Bind(() => !state.SigningIn.Value),
+                        onClick: () => _ = state.SignIn(address.Peek()));
+                    Button("Cancel", column: 2, enabled: Bind(() => !state.SigningIn.Value), onClick: () =>
+                    {
+                        editing.Value = false;
+                        state.SignInProblem.Value = null;
+                    });
+                }),
+                () => Grid(columns: [Fill(), Auto], columnSpacing: 12, content: () =>
+                {
+                    Label("These are Standard Ebooks’ newest books. Members of its Patrons Circle can search everything it has.",
+                        wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
+                    Button("Sign In…", column: 1, onClick: () => editing.Value = true);
+                }));
+            Show(() => state.SignInProblem.Value is not null, () =>
+                Label(() => state.SignInProblem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Palette.Problem));
         });
     }
 
@@ -46,7 +101,7 @@ public static class DiscoverView
     private static string Count(CatalogBrowser catalog)
     {
         if (catalog.Searched.Value is not { } searched) return "";
-        if (searched.Length == 0) return "Popular free books";
+        if (searched.Length == 0) return catalog.Catalog.Featuring;
         if (catalog.Loading.Value && catalog.Books.Value.IsEmpty) return $"Searching for “{searched}”…";
         var total = catalog.Total.Value ?? catalog.Books.Value.Length;
         return total == 1 ? $"1 book for “{searched}”" : string.Create(CultureInfo.InvariantCulture, $"{total:N0} books for “{searched}”");

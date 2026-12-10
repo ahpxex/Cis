@@ -109,7 +109,7 @@ public sealed class CatalogTests
         Assert.Equal("Project Gutenberg couldn't be reached. Check the connection.", failure.Message);
 
         using var locked = new FakeHttp(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
-        failure = await Assert.ThrowsAsync<CatalogException>(() => OpdsCatalog.StandardEbooks(locked.Client()).Search("x", CancellationToken.None));
+        failure = await Assert.ThrowsAsync<CatalogException>(() => Opds(locked.Client()).Search("", CancellationToken.None));
         Assert.Equal(HttpStatusCode.Unauthorized, failure.Status);
         Assert.Equal("Standard Ebooks asks for an account to show this.", failure.Message);
 
@@ -206,10 +206,10 @@ public sealed class CatalogTests
     public void Mutated_answers_only_ever_fail_as_catalog_failures()
     {
         var random = new Random(1234);
-        var seeds = new[] { Encoding.UTF8.GetBytes(GutendexPage), Encoding.UTF8.GetBytes(OpdsFeed) };
-        for (var round = 0; round < 2000; round++)
+        var seeds = new[] { Encoding.UTF8.GetBytes(GutendexPage), Encoding.UTF8.GetBytes(OpdsFeed), StandardEbooksFeed() };
+        for (var round = 0; round < 3000; round++)
         {
-            var seed = seeds[round % 2];
+            var seed = seeds[round % 3];
             var data = seed.ToArray();
             for (var edits = random.Next(1, 8); edits > 0; edits--)
             {
@@ -226,7 +226,7 @@ public sealed class CatalogTests
             }
             try
             {
-                if (round % 2 == 0) _ = GutendexCatalog.Parse(data, s_from, "gutenberg");
+                if (round % 3 == 0) _ = GutendexCatalog.Parse(data, s_from, "gutenberg");
                 else _ = OpdsCatalog.Parse(data, new Uri("https://ebooks.example/"), "Ebooks", "ebooks");
             }
             catch (CatalogException)
@@ -234,6 +234,115 @@ public sealed class CatalogTests
             }
         }
     }
+
+    private static OpdsCatalog Opds(HttpClient http) =>
+        new(http, "Standard Ebooks", "standardebooks", "The newest books", new Uri("https://standardebooks.org/feeds/opds/new-releases"), null);
+
+    /// <summary>Standard Ebooks' public feed as it answered on 2026-12-10, cut to its first three books.</summary>
+    private static byte[] StandardEbooksFeed() => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Online", "StandardEbooksNewReleases.xml"));
+
+    [Fact]
+    public void Standard_ebooks_public_feed_as_it_answers_gives_each_books_recommended_epub_and_thumbnail()
+    {
+        var page = OpdsCatalog.Parse(StandardEbooksFeed(), StandardEbooksCatalog.PublicFeed, "Standard Ebooks", "standardebooks");
+        Assert.Null(page.Next);
+        Assert.Equal(["When We Were Very Young", "The Italian", "An Enquiry Concerning the Principles of Morals"], page.Books.Select(b => b.Title));
+        var milne = page.Books[0];
+        Assert.Equal("https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young", milne.SourceId);
+        Assert.Equal(["A. A. Milne"], milne.Authors);
+        // The recommended EPUB (the first enclosed), with the feed's own query, without which the site answers a page.
+        Assert.Equal(new Uri("https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/downloads/a-a-milne_when-we-were-very-young.epub?source=feed"),
+            milne.Epub);
+        Assert.Equal(new Uri("https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/downloads/cover-thumbnail.jpg"), milne.Cover);
+        Assert.Equal("A collection of children’s poems dedicated to and prominently featuring the author’s son.", milne.Summary);
+        Assert.All(page.Books, b => Assert.EndsWith(".epub?source=feed", b.Epub.AbsoluteUri, StringComparison.Ordinal));
+        Assert.All(page.Books, b => Assert.DoesNotContain("_advanced", b.Epub.AbsoluteUri, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Standard_ebooks_without_a_member_reads_its_public_feed_and_cant_be_searched()
+    {
+        using var http = new FakeHttp(_ => FakeHttp.Ok(StandardEbooksFeed(), "application/atom+xml"));
+        var catalog = new StandardEbooksCatalog(http.Client());
+        Assert.False(catalog.CanSearch);
+        Assert.Null(catalog.Patron);
+        var page = await catalog.Search("  ", CancellationToken.None);
+        Assert.Equal(3, page.Books.Length);
+        var asked = Assert.Single(http.Requests);
+        Assert.Equal(StandardEbooksCatalog.PublicFeed, asked.RequestUri);
+        Assert.Null(asked.Headers.Authorization);
+        var failure = await Assert.ThrowsAsync<CatalogException>(() => catalog.Search("austen", CancellationToken.None));
+        Assert.Equal("Searching Standard Ebooks takes a Patrons Circle membership. Without one, it shows its newest books.", failure.Message);
+        Assert.Single(http.Requests);
+    }
+
+    [Fact]
+    public async Task A_patrons_address_goes_as_basic_credentials_to_standard_ebooks_over_https_only()
+    {
+        using var http = new FakeHttp(request => FakeHttp.Ok($"""
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <link rel="next" href="{(request.RequestUri!.Query.Contains("query", StringComparison.Ordinal) ? "https://mirror.example/page2" : "http://standardebooks.org/feeds/opds/new-releases?page=2")}"/>
+            </feed>
+            """, "application/atom+xml"));
+        var catalog = new StandardEbooksCatalog(http.Client(), "reader@example.com");
+        Assert.True(catalog.CanSearch);
+        var featured = await catalog.Search("", CancellationToken.None);
+        var found = await catalog.Search(" jane austen ", CancellationToken.None);
+        await catalog.Page(featured.Next!, CancellationToken.None);
+        await catalog.Page(found.Next!, CancellationToken.None);
+        await catalog.Page(new Uri("https://standardebooks.org/feeds/opds/all?query=x&page=2"), CancellationToken.None);
+
+        Assert.Equal(
+            [
+                "https://standardebooks.org/feeds/opds/new-releases",
+                "https://standardebooks.org/feeds/opds/all?query=jane%20austen",
+                "http://standardebooks.org/feeds/opds/new-releases?page=2",
+                "https://mirror.example/page2",
+                "https://standardebooks.org/feeds/opds/all?query=x&page=2",
+            ], http.Requests.Select(r => r.RequestUri!.AbsoluteUri));
+        // "reader@example.com:" in Base64: the address as the user, an empty password.
+        var credentials = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", "cmVhZGVyQGV4YW1wbGUuY29tOg==");
+        Assert.Equal([credentials, credentials, null, null, credentials], http.Requests.Select(r => r.Headers.Authorization));
+
+        // Signed out, the public feed again, with nothing of the account.
+        catalog.Use(null);
+        Assert.False(catalog.CanSearch);
+        await catalog.Search("", CancellationToken.None);
+        Assert.Equal(StandardEbooksCatalog.PublicFeed, http.Requests[^1].RequestUri);
+        Assert.Null(http.Requests[^1].Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task A_patrons_address_standard_ebooks_refuses_is_told_as_that()
+    {
+        using var http = new FakeHttp(request => request.Headers.Authorization?.Parameter == "bWVtYmVyQGV4YW1wbGUuY29tOg=="
+            ? FakeHttp.Ok("""<feed xmlns="http://www.w3.org/2005/Atom"/>""", "application/atom+xml")
+            : new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        var catalog = new StandardEbooksCatalog(http.Client());
+        Assert.True(await catalog.Accepts("member@example.com", CancellationToken.None));
+        Assert.False(await catalog.Accepts("stranger@example.com", CancellationToken.None));
+        // Checking an address doesn't start using it.
+        Assert.Null(catalog.Patron);
+
+        catalog.Use("stranger@example.com");
+        var failure = await Assert.ThrowsAsync<CatalogException>(() => catalog.Search("emma", CancellationToken.None));
+        Assert.Equal(HttpStatusCode.Unauthorized, failure.Status);
+        Assert.Equal("Standard Ebooks didn't take “stranger@example.com” as a Patrons Circle member's address. Sign in again, or sign out.", failure.Message);
+    }
+
+    [Theory]
+    [InlineData("reader@example.com", true)]
+    [InlineData("a@b", true)]
+    [InlineData("", false)]
+    [InlineData("reader", false)]
+    [InlineData("@example.com", false)]
+    [InlineData("reader@", false)]
+    [InlineData("a@b@c", false)]
+    [InlineData("re ader@example.com", false)]
+    [InlineData("reader:x@example.com", false)]
+    [InlineData("reader@example.com\n", false)]
+    public void A_patrons_address_is_an_email_address_that_can_go_as_a_basic_user(string text, bool address) =>
+        Assert.Equal(address, StandardEbooksCatalog.IsAddress(text));
 
     /// <summary>A body that never ends, as a server gone wrong sends.</summary>
     private sealed class EndlessStream : Stream

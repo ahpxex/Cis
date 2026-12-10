@@ -203,15 +203,17 @@ public static class LibraryView
                 // Where else to look: each catalog, searched for the same words.
                 StackPanel(row: 1, orientation: Orientation.Horizontal, spacing: 8, focusOnPress: false, content: () =>
                 {
+                    // Those that can be searched now (Standard Ebooks only for a Patrons Circle member).
                     foreach (var catalog in state.Catalogs)
                     {
-                        Button(style: ButtonStyle.Standard, accessibilityLabel: Bind(() => $"Search {catalog.Catalog.Name} for “{query.Value}”"),
-                            onClick: () => _ = state.SearchCatalog(catalog, query.Peek()),
-                            content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
-                            {
-                                Icons.Draw(Icon.Catalog, 13, color: Palette.Accent);
-                                Label($"Search {catalog.Catalog.Name}", fontSize: 12, verticalAlignment: Alignment.Center);
-                            }));
+                        Show(() => catalog.CanSearch.Value, () =>
+                            Button(style: ButtonStyle.Standard, accessibilityLabel: Bind(() => $"Search {catalog.Catalog.Name} for “{query.Value}”"),
+                                onClick: () => _ = state.SearchCatalog(catalog, query.Peek()),
+                                content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
+                                {
+                                    Icons.Draw(Icon.Catalog, 13, color: Palette.Accent);
+                                    Label($"Search {catalog.Catalog.Name}", fontSize: 12, verticalAlignment: Alignment.Center);
+                                })));
                     }
                 });
                 Show(() => !books.Value.IsEmpty, () => CoverGrid(state, books, row: 2));

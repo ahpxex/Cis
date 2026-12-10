@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet href="https://standardebooks.org/feeds/atom/style" type="text/xsl"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+	<script xmlns="http://www.w3.org/1999/xhtml" src="https://standardebooks.org/scripts/xslt-polyfill.min.js"/>
+	<id>https://standardebooks.org/feeds/atom/new-releases</id>
+	<link href="https://standardebooks.org/feeds/atom/new-releases" rel="self" type="application/atom+xml"/>
+	<title>Standard Ebooks - Newest Ebooks</title>
+	<subtitle>The 15 latest Standard Ebooks, most-recently-released first.</subtitle>
+	<icon>https://standardebooks.org/images/logo.png</icon>
+	<updated>2026-12-09T15:27:33Z</updated>
+	<author>
+		<name>Standard Ebooks</name>
+		<uri>https://standardebooks.org</uri>
+	</author>
+	<link href="https://standardebooks.org/opensearch" rel="search" title="Standard Ebooks" type="application/opensearchdescription+xml"/>
+	<entry>
+		<id>https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young</id>
+		<title>When We Were Very Young</title>
+		<author>
+			<name>A. A. Milne</name>
+			<uri>https://standardebooks.org/ebooks/a-a-milne</uri>
+		</author>
+		<published>2026-12-05T22:32:22Z</published>
+		<updated>2026-12-05T22:32:24Z</updated>
+		<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+		<summary type="text">A collection of children’s poems dedicated to and prominently featuring the author’s son.</summary>
+		<content type="html">&lt;p&gt;This collection of children’s poems by &lt;a href="https://standardebooks.org/ebooks/a-a-milne"&gt;A. A. Milne&lt;/a&gt;, published in 1924, is both dedicated to and inspired by his only child, Christopher Robin. Christopher Robin is often the main subject (or even the narrator) of poems depicting the life of a very young boy. Other topics include observations of nature and tales of personified animals. Of the forty-four poems, the most historically significant is “Teddy Bear,” which is the first work to feature Winnie-the-Pooh, Christopher Robin’s toy, originally named Mr. Edward Bear. For this reason, &lt;i&gt;When We Were Very Young&lt;/i&gt; is considered the first entry in the &lt;i&gt;&lt;a href="https://standardebooks.org/collections/winnie-the-pooh"&gt;Winnie-the-Pooh series&lt;/a&gt;&lt;/i&gt;.&lt;/p&gt;</content>
+		<category scheme="http://purl.org/dc/terms/LCSH" term="Children's poetry, English"/>
+		<category scheme="https://standardebooks.org/vocab/subjects" term="Children’s"/>
+		<category scheme="https://standardebooks.org/vocab/subjects" term="Poetry"/>
+		<media:thumbnail height="525" url="https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/downloads/cover-thumbnail.jpg" width="350"/>
+		<link href="https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+		<link href="https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/downloads/a-a-milne_when-we-were-very-young.epub?source=feed" length="322111" rel="enclosure" title="Recommended compatible epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/downloads/a-a-milne_when-we-were-very-young_advanced.epub?source=feed" length="510132" rel="enclosure" title="Advanced epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/downloads/a-a-milne_when-we-were-very-young.kepub.epub?source=feed" length="251669" rel="enclosure" title="Kobo Kepub epub" type="application/kepub+zip"/>
+		<link href="https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/downloads/a-a-milne_when-we-were-very-young.azw3?source=feed" length="314203" rel="enclosure" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook"/>
+		<link href="https://standardebooks.org/ebooks/a-a-milne/when-we-were-very-young/text/single-page" length="170951" rel="enclosure" title="XHTML" type="application/xhtml+xml"/>
+	</entry>
+	<entry>
+		<id>https://standardebooks.org/ebooks/ann-radcliffe/the-italian</id>
+		<title>The Italian</title>
+		<author>
+			<name>Ann Radcliffe</name>
+			<uri>https://standardebooks.org/ebooks/ann-radcliffe</uri>
+		</author>
+		<published>2026-12-01T22:15:35Z</published>
+		<updated>2026-12-08T05:09:48Z</updated>
+		<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+		<summary type="text">The union of two young lovers is threatened by a scheming monk.</summary>
+		<content type="html">&lt;p&gt;Vincentio di Vivaldi, the only son and heir of the rich and powerful Marchese di Vivaldi, becomes infatuated with Ellena di Rosalba, a humble young woman from Naples. Desiring her hand in marriage, he seeks to win the affections of both her and her aunt, her guardian.&lt;/p&gt; &lt;p&gt;Although he soon wins Ellena’s approval, Vincentio’s parents strongly oppose the union, considering it beneath their station. Unable to control her son, the Marchesa instead conspires with a local monk to permanently separate the lovers, and hopefully maintain the dignity of their house.&lt;/p&gt; &lt;p&gt;&lt;i&gt;The Italian&lt;/i&gt; is the last novel published by &lt;a href="https://standardebooks.org/ebooks/ann-radcliffe"&gt;Ann Radcliffe&lt;/a&gt; during her lifetime. Already a respected author of Gothic fiction, in this book she again employs some of the tropes and concepts associated with the genre, including a “pure” heroine, dark buildings, and wicked enemies. Although the novel itself received a mixed reception from contemporary critics, the antagonist, Father Schedoni, is considered by some to be a particularly interesting and strong character.&lt;/p&gt;</content>
+		<category scheme="http://purl.org/dc/terms/LCSH" term="Inquisition"/>
+		<category scheme="http://purl.org/dc/terms/LCSH" term="Kidnapping"/>
+		<category scheme="http://purl.org/dc/terms/LCSH" term="Monks"/>
+		<category scheme="https://standardebooks.org/vocab/subjects" term="Fiction"/>
+		<media:thumbnail height="525" url="https://standardebooks.org/ebooks/ann-radcliffe/the-italian/downloads/cover-thumbnail.jpg" width="350"/>
+		<link href="https://standardebooks.org/ebooks/ann-radcliffe/the-italian" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+		<link href="https://standardebooks.org/ebooks/ann-radcliffe/the-italian/downloads/ann-radcliffe_the-italian.epub?source=feed" length="800706" rel="enclosure" title="Recommended compatible epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/ann-radcliffe/the-italian/downloads/ann-radcliffe_the-italian_advanced.epub?source=feed" length="900118" rel="enclosure" title="Advanced epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/ann-radcliffe/the-italian/downloads/ann-radcliffe_the-italian.kepub.epub?source=feed" length="787762" rel="enclosure" title="Kobo Kepub epub" type="application/kepub+zip"/>
+		<link href="https://standardebooks.org/ebooks/ann-radcliffe/the-italian/downloads/ann-radcliffe_the-italian.azw3?source=feed" length="1058910" rel="enclosure" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook"/>
+		<link href="https://standardebooks.org/ebooks/ann-radcliffe/the-italian/text/single-page" length="1148917" rel="enclosure" title="XHTML" type="application/xhtml+xml"/>
+	</entry>
+	<entry>
+		<id>https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals</id>
+		<title>An Enquiry Concerning the Principles of Morals</title>
+		<author>
+			<name>David Hume</name>
+			<uri>https://standardebooks.org/ebooks/david-hume</uri>
+		</author>
+		<published>2026-11-30T03:17:06Z</published>
+		<updated>2026-11-30T05:38:04Z</updated>
+		<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+		<summary type="text">Philosopher David Hume argues that the general principles of morality are to be understood not in terms of reason but rather in terms of the “sentiment of humanity.”</summary>
+		<content type="html">&lt;p&gt;&lt;a href="https://standardebooks.org/ebooks/david-hume"&gt;David Hume&lt;/a&gt; published &lt;i&gt;The Enquiry Concerning the Principles of Morals&lt;/i&gt; in 1751, following the publication of his &lt;a href="https://standardebooks.org/ebooks/david-hume/a-treatise-of-human-nature"&gt;&lt;i&gt;Treatise of Human Nature&lt;/i&gt;&lt;/a&gt; in 1739–40 and his &lt;a href="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-human-understanding"&gt;&lt;i&gt;Enquiry Concerning Human Understanding&lt;/i&gt;&lt;/a&gt; in 1748. In these earlier works, he argues that our ability to reason is limited to matters of fact and “relations of ideas” (roughly, how concepts in our minds connect to each other). The implication is that reason can’t on its own help us discover what’s good or valuable. Rather, values in general derive from our “passions”: our perceptions of pleasure and pain that motivate us to act. Consequently, in &lt;i&gt;The Enquiry Concerning the Principles of Morals&lt;/i&gt;, which he ultimately assessed to be “incomparably the best” of his work, Hume offers an account of the general principles of morality in terms of the passions and our “sympathy,” which he understands to be our tendency to feel the passions of others.&lt;/p&gt; &lt;p&gt;The theory Hume develops is a kind of “virtue ethics,” finding our assessments of each other as having various virtues or vices as fundamental to our moral evaluations in general. Hume argues that when someone displays a character that makes them useful or agreeable (or their opposites) to themselves or to others, we naturally feel sentiments of pleasure (or pain) or of approval (or disapproval)—sentiments grounded in our sympathy with those affected by their conduct. When one has such sympathy in response to another’s character, regardless of the relation of oneself to either them or of those they affect, one’s sentiment is the “sentiment of humanity,” and the resulting evaluations are properly &lt;em&gt;moral&lt;/em&gt; evaluations, both of those characters as manifesting virtues or vices and of actions arising out of those characters as right or wrong.&lt;/p&gt; &lt;p&gt;This work is striking and original, grounded in astute observations of our moral psychology. It has had an enormous and lasting legacy on philosophical moral thought from its publication through the present day.&lt;/p&gt;</content>
+		<category scheme="http://purl.org/dc/terms/LCSH" term="Ethics"/>
+		<category scheme="https://standardebooks.org/vocab/subjects" term="Nonfiction"/>
+		<category scheme="https://standardebooks.org/vocab/subjects" term="Philosophy"/>
+		<media:thumbnail height="525" url="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals/downloads/cover-thumbnail.jpg" width="350"/>
+		<link href="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+		<link href="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals/downloads/david-hume_an-enquiry-concerning-the-principles-of-morals.epub?source=feed" length="643785" rel="enclosure" title="Recommended compatible epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals/downloads/david-hume_an-enquiry-concerning-the-principles-of-morals_advanced.epub?source=feed" length="1052053" rel="enclosure" title="Advanced epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals/downloads/david-hume_an-enquiry-concerning-the-principles-of-morals.kepub.epub?source=feed" length="505140" rel="enclosure" title="Kobo Kepub epub" type="application/kepub+zip"/>
+		<link href="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals/downloads/david-hume_an-enquiry-concerning-the-principles-of-morals.azw3?source=feed" length="648657" rel="enclosure" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook"/>
+		<link href="https://standardebooks.org/ebooks/david-hume/an-enquiry-concerning-the-principles-of-morals/text/single-page" length="450992" rel="enclosure" title="XHTML" type="application/xhtml+xml"/>
+	</entry>
+</feed>

@@ -60,7 +60,8 @@ public sealed class AppState : IDisposable
         _dispatcher = dispatcher;
         _fonts = fonts;
         Http = MakeClient(http);
-        Catalogs = [new CatalogBrowser(new GutendexCatalog(Http), dispatcher), new CatalogBrowser(OpdsCatalog.StandardEbooks(Http), dispatcher)];
+        StandardEbooks = new StandardEbooksCatalog(Http);
+        Catalogs = [new CatalogBrowser(new GutendexCatalog(Http), dispatcher), new CatalogBrowser(StandardEbooks, dispatcher)];
         RemoteCovers = new ScaledBitmaps<Uri, Uri>(ReadRemoteCover, dispatcher, Covers.MaxCoverPixels, concurrency: 4, maxWaiting: 48, budget: 48L << 20);
         Opening = Open(folder, dispatcher, imports);
     }
@@ -104,6 +105,82 @@ public sealed class AppState : IDisposable
 
     /// <summary>The catalogs books can be found and downloaded from, as the sidebar lists them.</summary>
     public ImmutableArray<CatalogBrowser> Catalogs { get; }
+
+    /// <summary>Standard Ebooks, among <see cref="Catalogs"/>: the one with an account to sign in to.</summary>
+    public StandardEbooksCatalog StandardEbooks { get; }
+
+    /// <summary>The preference a Patrons Circle member's address is kept under; empty when signed out.</summary>
+    public const string PatronPreference = "standardebooks.patron";
+
+    /// <summary>Whether a Patrons Circle address is being checked with Standard Ebooks.</summary>
+    public Signal<bool> SigningIn { get; } = new(false);
+
+    /// <summary>Why the last sign-in didn't take, in words for the user; null if it did or none was tried.</summary>
+    public Signal<string?> SignInProblem { get; } = new(null);
+
+    /// <summary>The Patrons Circle member's address Standard Ebooks is read with; null when its public feed is.</summary>
+    public Signal<string?> Patron { get; } = new(null);
+
+    /// <summary>
+    /// Signs in to Standard Ebooks' Patrons Circle with <paramref name="address"/>: once Standard Ebooks takes it, its
+    /// whole catalog can be searched and the address is kept in the library for next time. Done when it is in use or
+    /// the user was told why not (<see cref="SignInProblem"/>).
+    /// </summary>
+    public Task SignIn(string address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        address = address.Trim();
+        SignInProblem.Value = null;
+        if (!StandardEbooksCatalog.IsAddress(address))
+        {
+            SignInProblem.Value = "Give the email address you joined the Patrons Circle with.";
+            return Task.CompletedTask;
+        }
+        if (SigningIn.Peek()) return Task.CompletedTask;
+        SigningIn.Value = true;
+        return OffThread.Observe(_dispatcher, Check(address));
+    }
+
+    private async Task Check(string address)
+    {
+        try
+        {
+            var accepted = await OffThread.Complete(_dispatcher, Task.Run(() => StandardEbooks.Accepts(address, CancellationToken.None)));
+            if (accepted) UsePatron(address, save: true);
+            else SignInProblem.Value = $"Standard Ebooks didn't take “{address}” as a Patrons Circle member's address.";
+        }
+        catch (CatalogException ex)
+        {
+            SignInProblem.Value = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            // The client's own time limit.
+            SignInProblem.Value = "Standard Ebooks took too long to answer. Try again in a while.";
+        }
+        finally
+        {
+            SigningIn.Value = false;
+        }
+    }
+
+    /// <summary>Signs out of the Patrons Circle: Standard Ebooks shows its public feed again, and the address is forgotten.</summary>
+    public void SignOut()
+    {
+        SignInProblem.Value = null;
+        UsePatron(null, save: true);
+    }
+
+    private void UsePatron(string? address, bool save)
+    {
+        StandardEbooks.Use(address);
+        Patron.Value = address;
+        if (save && Library.Peek() is { } library) _ = OffThread.Observe(_dispatcher, library.SavePreference(PatronPreference, address ?? ""));
+        foreach (var catalog in Catalogs)
+        {
+            if (catalog.Catalog == StandardEbooks) _ = catalog.Changed();
+        }
+    }
 
     /// <summary>The catalog shown in place of the library's shelves; null while a shelf is shown.</summary>
     public Signal<CatalogBrowser?> Browsing { get; } = new(null);
@@ -152,6 +229,7 @@ public sealed class AppState : IDisposable
     {
         ArgumentNullException.ThrowIfNull(query);
         ShowCatalog(catalog);
+        if (!catalog.CanSearch.Peek()) query = "";
         catalog.Query.Value = query.Trim();
         return catalog.Search(query);
     }
@@ -283,6 +361,8 @@ public sealed class AppState : IDisposable
         }
         Preferences.Load(library.Preferences);
         WatchPreferences(library);
+        // An address kept by an older version that wouldn't be taken now is left unused rather than failing the library.
+        if (library.Preferences.TryGetValue(PatronPreference, out var patron) && StandardEbooksCatalog.IsAddress(patron)) UsePatron(patron, save: false);
         Covers = new Covers(library, dispatcher);
         try
         {

@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Answers recorded from the live services, read by the tests that check the parsers against them. -->
+    <None Update="Online/StandardEbooksNewReleases.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../samples/Cis.Books/Cis.Books.csproj" />
     <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />

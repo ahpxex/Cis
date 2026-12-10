@@ -1,57 +1,72 @@
 using System.Collections.Immutable;
+using System.Net.Http.Headers;
 using System.Xml.Linq;
 using Cis.Books.Epub;
 
 namespace Cis.Books.Online;
 
 /// <summary>
-/// A catalog published as an OPDS 1.2 acquisition feed (Atom): Standard Ebooks', or any other. Its entries with an EPUB
-/// to acquire are its books; entries that only lead to other feeds are left out.
+/// A catalog published as an Atom feed: an OPDS 1.2 acquisition feed, or a plain Atom feed whose entries enclose an
+/// EPUB (as Standard Ebooks' public feed of its newest books does). Its entries with an EPUB to acquire are its books;
+/// entries that only lead to other feeds are left out.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The feed is read as untrusted, as a book's own XML is (<see cref="BookXml"/>): no document type, bounded depth and
 /// size. A summary given as HTML is read as plain text. A catalog that asks for an account answers 401 or 403, which
 /// is told as such (<see cref="CatalogException.Status"/>).
+/// </para>
+/// <para>
+/// An account's credentials go only to the server the featured feed is on, over HTTPS: a feed's links (its next
+/// page) may lead anywhere, and the account isn't theirs to see.
+/// </para>
 /// </remarks>
 public sealed class OpdsCatalog : ICatalog
 {
     private static readonly XNamespace s_atom = "http://www.w3.org/2005/Atom";
     private static readonly XNamespace s_dcterms = "http://purl.org/dc/terms/";
     private static readonly XNamespace s_dc = "http://purl.org/dc/elements/1.1/";
+    private static readonly XNamespace s_media = "http://search.yahoo.com/mrss/";
 
     private readonly HttpClient _http;
     private readonly Uri _featured;
     private readonly string? _search;
+    private readonly AuthenticationHeaderValue? _authorization;
 
     /// <param name="name">What the catalog is called.</param>
     /// <param name="source">The name its books are recorded under.</param>
+    /// <param name="featuring">What the featured feed's books are, as the window says it.</param>
     /// <param name="featured">The feed shown before anything is searched for.</param>
     /// <param name="search">The search feed's address with <c>{searchTerms}</c> where the words go (as OpenSearch writes it); null if it has none.</param>
-    public OpdsCatalog(HttpClient http, string name, string source, Uri featured, string? search)
+    /// <param name="authorization">An account's credentials, sent to the featured feed's server only, over HTTPS; null for none.</param>
+    public OpdsCatalog(HttpClient http, string name, string source, string featuring, Uri featured, string? search,
+        AuthenticationHeaderValue? authorization = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentException.ThrowIfNullOrEmpty(source);
+        ArgumentException.ThrowIfNullOrEmpty(featuring);
         ArgumentNullException.ThrowIfNull(featured);
         if (search is not null && !search.Contains("{searchTerms}", StringComparison.Ordinal))
             throw new ArgumentException("A search address has {searchTerms} where the words go.", nameof(search));
+        if (authorization is not null && featured.Scheme != Uri.UriSchemeHttps)
+            throw new ArgumentException("An account's credentials are only sent over HTTPS.", nameof(authorization));
         _http = http;
         Name = name;
         Source = source;
+        Featuring = featuring;
         _featured = featured;
         _search = search;
+        _authorization = authorization;
     }
-
-    /// <summary>
-    /// Standard Ebooks: its new releases, and a search of everything it has. Written from its published feed addresses;
-    /// it may ask for a Patrons Circle account for some of them.
-    /// </summary>
-    public static OpdsCatalog StandardEbooks(HttpClient http) => new(http, "Standard Ebooks", "standardebooks",
-        new Uri("https://standardebooks.org/feeds/opds/new-releases"), "https://standardebooks.org/feeds/opds/all?query={searchTerms}");
 
     public string Name { get; }
 
     public string Source { get; }
+
+    public string Featuring { get; }
+
+    public bool CanSearch => _search is not null;
 
     public Task<CatalogPage> Search(string query, CancellationToken cancellation)
     {
@@ -64,9 +79,16 @@ public sealed class OpdsCatalog : ICatalog
     public async Task<CatalogPage> Page(Uri next, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(next);
-        var data = await CatalogHttp.Get(_http, next, Name, cancellation).ConfigureAwait(false);
+        var data = await CatalogHttp.Get(_http, next, Name, cancellation, authorization: AuthorizationFor(next)).ConfigureAwait(false);
         return Parse(data, next, Name, Source);
     }
+
+    /// <summary>The credentials to send to <paramref name="uri"/>: the account's if it is on the featured feed's server over HTTPS, otherwise none.</summary>
+    internal AuthenticationHeaderValue? AuthorizationFor(Uri uri) =>
+        _authorization is not null && uri.Scheme == Uri.UriSchemeHttps && Uri.Compare(uri, _featured, UriComponents.SchemeAndServer, UriFormat.UriEscaped,
+            StringComparison.OrdinalIgnoreCase) == 0
+            ? _authorization
+            : null;
 
     /// <summary>The books in the feed in <paramref name="data"/>, fetched from <paramref name="from"/>.</summary>
     /// <exception cref="CatalogException">It isn't an Atom feed.</exception>
@@ -97,15 +119,20 @@ public sealed class OpdsCatalog : ICatalog
     {
         var title = Clean(entry.Element(s_atom + "title")?.Value);
         if (title.Length == 0) return null;
-        Uri? epub = null, image = null, thumbnail = null;
+        // An OPDS acquisition if there is one, else the first EPUB the entry encloses (a plain Atom feed's way, the
+        // first being the one the feed recommends).
+        Uri? acquisition = null, enclosure = null, image = null, thumbnail = null;
         foreach (var (rel, type, uri) in Links(entry, from))
         {
             if (uri is null) continue;
-            if (epub is null && rel.StartsWith("http://opds-spec.org/acquisition", StringComparison.Ordinal) && IsEpub(type)) epub = uri;
+            if (acquisition is null && rel.StartsWith("http://opds-spec.org/acquisition", StringComparison.Ordinal) && IsEpub(type)) acquisition = uri;
+            else if (enclosure is null && rel == "enclosure" && IsEpub(type)) enclosure = uri;
             else if (image is null && rel == "http://opds-spec.org/image") image = uri;
             else if (thumbnail is null && rel == "http://opds-spec.org/image/thumbnail") thumbnail = uri;
         }
-        if (epub is null) return null;
+        if ((acquisition ?? enclosure) is not { } epub) return null;
+        // Media RSS's thumbnail, as a plain Atom feed gives a cover.
+        thumbnail ??= entry.Elements(s_media + "thumbnail").Select(t => CatalogHttp.Link(from, (string?)t.Attribute("url"))).FirstOrDefault(u => u is not null);
         var id = Clean(entry.Element(s_atom + "id")?.Value);
         var authors = entry.Elements(s_atom + "author").Select(author => Clean(author.Element(s_atom + "name")?.Value)).Where(n => n.Length > 0).ToImmutableArray();
         var language = Clean((entry.Element(s_dcterms + "language") ?? entry.Element(s_dc + "language"))?.Value);

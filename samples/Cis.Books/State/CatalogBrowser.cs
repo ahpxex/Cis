@@ -27,9 +27,13 @@ public sealed class CatalogBrowser : IDisposable
         ArgumentNullException.ThrowIfNull(dispatcher);
         Catalog = catalog;
         _dispatcher = dispatcher;
+        CanSearch = new Signal<bool>(catalog.CanSearch);
     }
 
     public ICatalog Catalog { get; }
+
+    /// <summary>Whether the catalog can be searched (<see cref="ICatalog.CanSearch"/>), as of the last <see cref="Changed"/>.</summary>
+    public Signal<bool> CanSearch { get; }
 
     /// <summary>What is typed in the search box.</summary>
     public Signal<string> Query { get; } = new("");
@@ -78,6 +82,18 @@ public sealed class CatalogBrowser : IDisposable
         if (_next is not { } next || Loading.Peek()) return Task.CompletedTask;
         var cancellation = Begin();
         return OffThread.Observe(_dispatcher, Load(() => Catalog.Page(next, cancellation.Token), cancellation, append: true));
+    }
+
+    /// <summary>
+    /// Takes in a change to the catalog (an account signed in or out): whether it can be searched, and, if it has
+    /// been shown, its books again: the same search if it still can be searched, otherwise what it features.
+    /// </summary>
+    public Task Changed()
+    {
+        CanSearch.Value = Catalog.CanSearch;
+        if (Searched.Peek() is not { } searched) return Task.CompletedTask;
+        if (!CanSearch.Peek()) Query.Value = "";
+        return Search(CanSearch.Peek() ? searched : "");
     }
 
     /// <summary>Asks again for what failed: the search, or the page after those shown.</summary>

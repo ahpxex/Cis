@@ -32,6 +32,10 @@ public sealed class GutendexCatalog : ICatalog
 
     public string Source => "gutenberg";
 
+    public string Featuring => "Popular free books";
+
+    public bool CanSearch => true;
+
     public Task<CatalogPage> Search(string query, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(query);

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Net;
+using System.Net.Http.Headers;
 
 namespace Cis.Books.Online;
 
@@ -50,6 +51,15 @@ public interface ICatalog
     /// <summary>The name a book from it is recorded under (<see cref="CatalogBook.Source"/>).</summary>
     string Source { get; }
 
+    /// <summary>What the books it shows before anything is searched for are, as the window says it ("Popular free books").</summary>
+    string Featuring { get; }
+
+    /// <summary>
+    /// Whether it can be searched now. One that can't only shows what it features, and <see cref="Search"/> with words
+    /// fails. It may change, as when the user signs in to an account that may search.
+    /// </summary>
+    bool CanSearch { get; }
+
     /// <summary>
     /// The books matching <paramref name="query"/> (words of titles and authors), or with an empty one what the catalog
     /// features (the most read, or the newest).
@@ -68,12 +78,18 @@ internal static class CatalogHttp
     /// <summary>The most a catalog's page may take; a larger answer isn't a page.</summary>
     public const int MaxPageBytes = 8 << 20;
 
-    /// <summary>The body of a GET of <paramref name="uri"/>, at most <paramref name="limit"/> bytes.</summary>
-    public static async Task<byte[]> Get(HttpClient http, Uri uri, string name, CancellationToken cancellation, int limit = MaxPageBytes)
+    /// <summary>
+    /// The body of a GET of <paramref name="uri"/>, at most <paramref name="limit"/> bytes, sent with
+    /// <paramref name="authorization"/> if given (the caller decides which servers may have it).
+    /// </summary>
+    public static async Task<byte[]> Get(HttpClient http, Uri uri, string name, CancellationToken cancellation, int limit = MaxPageBytes,
+        AuthenticationHeaderValue? authorization = null)
     {
         try
         {
-            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.Authorization = authorization;
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 var message = response.StatusCode switch
