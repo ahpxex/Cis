@@ -1093,6 +1093,8 @@ public class MarkupTests
         ui.Frames();
         Assert.Equal(0.5f, clock.Time.Value, 3);
         Assert.False(ui.View.IsFrameRequested);
+        // Nor is it among what runs every frame: the window has nothing to say asks for frames.
+        Assert.DoesNotContain("Clock", ui.Window.DescribeFrameRequests(), StringComparison.Ordinal);
 
         // Started again, it resumes from where it stood, not from the time that passed meanwhile.
         running.Value = true;
@@ -1103,6 +1105,7 @@ public class MarkupTests
         ui.Platform.RenderFrames();
         Assert.Equal(0.75f, clock.Time.Value, 3);
         Assert.Equal(0.75f, drawn[^1].Time, 3);
+        Assert.Contains("Clock", ui.Window.DescribeFrameRequests(), StringComparison.Ordinal);
     }
 
     [Fact]

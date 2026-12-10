@@ -113,6 +113,25 @@ public sealed class ReaderChromeTests : IDisposable
     }
 
     /// <summary>
+    /// Once the toolbar has faded, a reader left to read asks for no frames: the clock of the fade stops with it, and
+    /// nothing says it asks for them.
+    /// </summary>
+    [Fact]
+    public void A_reader_left_to_read_asks_for_no_frames()
+    {
+        var builder = new EpubBuilder { Title = "Parts", Identifier = "parts" }
+            .Chapter("One", "<h1>One</h1><p>A paragraph.</p>");
+        using var ui = new BooksHarness(Library, [builder.BuildFile(_folder.FullName, "parts.epub")]);
+        ui.WaitFor(ui.State.Opening);
+        ui.Platform.AdvanceTime(ReaderChrome.IdleDelay);
+        ui.Frames();
+        ui.Platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        ui.Frames();
+        Assert.False(ui.View.IsFrameRequested, ui.App.MainWindow!.DescribeFrameRequests());
+        Assert.DoesNotContain("Clock", ui.App.MainWindow!.DescribeFrameRequests(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The reader runs up under the window's overlaid title bar, and a press there, on the book's title or the paper
     /// beside it, moves the window whether the toolbar shows or has faded; the toolbar just below takes its presses. The
     /// library's top moves it as well.
