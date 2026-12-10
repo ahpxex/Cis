@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Cis.Graphics;
 using Cis.Interop.ObjC;
 
@@ -38,6 +37,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private readonly List<PointerEvent> _pointers = [];
     private readonly List<KeyEvent> _keys = [];
     private readonly List<ScrollEvent> _scrolls = [];
+    private readonly List<bool> _focusChanges = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DrawingContext _context = new();
     private IPlatform? _platform;
@@ -131,12 +131,11 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(_pointers.Find(p => p.Kind == PointerEventKind.Down) is { Buttons: PointerButtons.Primary, Pressure: 0.5f }, "the press holds the primary button");
 
         Step("scroll");
-        var wheel = CGEventCreateScrollWheelEvent2(0, 1, 1, -3, 0, 0);
-        Msg.SendVoid(view.ContentView, Sel.Get("scrollWheel:"), Msg.Send(ObjCRuntime.GetClass("NSEvent"), Sel.Get("eventWithCGEvent:"), wheel));
-        CoreFoundation.CFRelease(wheel);
+        using (AutoreleasePool.Push()) Msg.SendVoid(view.ContentView, Sel.Get("scrollWheel:"), SyntheticEvents.ScrollWheel(lines: true, 0, -3, 0));
         Check(_scrolls.Count == 1 && _scrolls[0] is { Unit: ScrollUnit.Line, Delta.Y: > 0 }, $"a wheel click scrolls down by lines: {string.Join(", ", _scrolls)}");
 
         await TextInput(view);
+        await Automation(view);
         await FrameAtATime(view);
         ReadAccessibility(view);
 
@@ -246,8 +245,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             var origin = Msg.SendRect(overlaid.Window, Sel.Get("frame")).Origin;
             using (AutoreleasePool.Push())
             {
-                Msg.SendVoid(App, Sel.Get("postEvent:atStart:"), SyntheticEvents.Mouse(LeftMouseUp, 160, height - top / 2, number), false);
-                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseDown, 160, height - top / 2, number));
+                Msg.SendVoid(App, Sel.Get("postEvent:atStart:"), MouseAt(LeftMouseUp, 160, height - top / 2, number), false);
+                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), MouseAt(LeftMouseDown, 160, height - top / 2, number));
             }
             await Frames(3);
             Check(handler.Count("pointer Down") == 0 && handler.Count("pointer Up") == 0,
@@ -256,10 +255,20 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             Check((moved.X, moved.Y) == (origin.X, origin.Y), $"without the pointer moving, the window stays put: ({origin.X}, {origin.Y}) to ({moved.X}, {moved.Y})");
             using (AutoreleasePool.Push())
             {
-                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseDown, 160, height - top - 20, number));
-                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseUp, 160, height - top - 20, number));
+                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), MouseAt(LeftMouseDown, 160, height - top - 20, number));
+                Msg.SendVoid(overlaid.Window, Sel.Get("sendEvent:"), MouseAt(LeftMouseUp, 160, height - top - 20, number));
             }
             Check(handler.Count("pointer Down") == 1 && handler.Count("pointer Up") == 1, $"a press below the strip arrived: {handler.Describe()}");
+
+            // Automation's press on the title bar returns, though AppKit follows the drag it starts until the button
+            // goes up; it moves nothing and reaches the handler no more than the system's did.
+            var input = overlaid;
+            input.SendMouse(PointerEventKind.Down, new Point(160, top / 2), PointerButtons.Primary, KeyModifiers.None, 1);
+            input.SendMouse(PointerEventKind.Up, new Point(160, top / 2), PointerButtons.Primary, KeyModifiers.None, 1);
+            await Frames(2);
+            moved = Msg.SendRect(overlaid.Window, Sel.Get("frame")).Origin;
+            Check(handler.Count("pointer Down") == 1 && handler.Count("pointer Up") == 1 && (moved.X, moved.Y) == (origin.X, origin.Y),
+                $"automation's press on the title bar returned and moved nothing: {handler.Describe()}, ({origin.X}, {origin.Y}) to ({moved.X}, {moved.Y})");
         }
         finally
         {
@@ -540,9 +549,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         return _useKeys;
     }
 
-    public void OnFocusChanged(bool focused)
-    {
-    }
+    public void OnFocusChanged(bool focused) => _focusChanges.Add(focused);
 
     public void OnVisibilityChanged(bool visible)
     {
@@ -617,9 +624,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     }
 
     private nint KeyEvent(nint type, ushort keyCode, nint flags, string characters) =>
-        SyntheticEvents.Key(type, keyCode, flags, characters, WindowNumber);
+        SyntheticEvents.Key(type, keyCode, flags, characters, characters, WindowNumber);
 
-    private nint MouseEvent(nint type, double x, double y) => SyntheticEvents.Mouse(type, x, y, WindowNumber);
+    private nint MouseEvent(nint type, double x, double y) => MouseAt(type, x, y, WindowNumber);
 
     private nint CommandC() => KeyEvent(KeyDown, 0x08, NS.ModifierCommand | NS.DeviceLeftCommand, "c");
 
@@ -687,27 +694,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Environment.Exit(3);
     }
 
-    [LibraryImport(Frameworks.CoreGraphics)]
-    private static partial nint CGEventCreateScrollWheelEvent2(nint source, int units, uint wheelCount, int wheel1, int wheel2, int wheel3);
-}
-
-/// <summary>AppKit events made the way the system makes them, for <c>-[NSWindow sendEvent:]</c>; autoreleased.</summary>
-internal static unsafe class SyntheticEvents
-{
-    private const nint LeftMouseUp = 2;
-
-    public static nint Key(nint type, ushort keyCode, nint flags, string characters, nint window)
-    {
-        var chars = NSString.Create(characters);
-        return ((delegate* unmanaged<nint, nint, nint, CGPoint, nint, double, nint, nint, nint, nint, byte, ushort, nint>)Msg.Handle)(
-            ObjCRuntime.GetClass("NSEvent"),
-            Sel.Get("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"),
-            type, default, flags, CoreAnimation.CACurrentMediaTime(), window, 0, chars, chars, 0, keyCode);
-    }
-
-    public static nint Mouse(nint type, double x, double y, nint window) =>
-        ((delegate* unmanaged<nint, nint, nint, CGPoint, nint, double, nint, nint, nint, nint, float, nint>)Msg.Handle)(
-            ObjCRuntime.GetClass("NSEvent"),
-            Sel.Get("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
-            type, new CGPoint(x, y), 0, CoreAnimation.CACurrentMediaTime(), window, 0, 0, 1, type == LeftMouseUp ? 0 : 1);
+    /// <summary>A mouse event at (<paramref name="x"/>, <paramref name="y"/>) in the window's coordinates (origin at the bottom left).</summary>
+    internal static nint MouseAt(nint type, double x, double y, nint window) =>
+        SyntheticEvents.Mouse(type, new CGPoint(x, y), 0, window, 1, type == LeftMouseUp ? 0 : 1);
 }

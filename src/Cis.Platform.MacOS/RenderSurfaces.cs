@@ -30,6 +30,9 @@ internal interface IRenderSurface : IDisposable
     /// idle, before it changes how frames are presented.
     /// </summary>
     void WaitUntilScheduled();
+
+    /// <summary>A copy of the frame drawn last, drawn at <paramref name="scale"/>; null when there is none (nothing drawn yet, or the device was lost).</summary>
+    CapturedFrame? Capture(float scale);
 }
 
 /// <summary>Draws with the Metal renderer into the drawables of a <c>CAMetalLayer</c>.</summary>
@@ -70,6 +73,14 @@ internal sealed class MetalSurface : IRenderSurface
     public void ShowScheduled() => _presenter.PresentScheduled();
 
     public void WaitUntilScheduled() => _presenter.WaitUntilScheduled();
+
+    public CapturedFrame? Capture(float scale)
+    {
+        var (width, height) = (_renderer.PixelWidth, _renderer.PixelHeight);
+        if (width == 0 || height == 0) return null;
+        var pixels = new byte[width * height * 4];
+        return _renderer.TryReadPixels(pixels) ? new CapturedFrame(width, height, scale, pixels) : null;
+    }
 
     public void Dispose()
     {
@@ -124,6 +135,11 @@ internal sealed unsafe class SoftwareSurface : IRenderSurface
     public void WaitUntilScheduled()
     {
     }
+
+    public CapturedFrame? Capture(float scale) =>
+        _renderer.PixelWidth == 0 || _renderer.PixelHeight == 0
+            ? null
+            : new CapturedFrame(_renderer.PixelWidth, _renderer.PixelHeight, scale, _renderer.Pixels.ToArray());
 
     private nint CreateImage()
     {

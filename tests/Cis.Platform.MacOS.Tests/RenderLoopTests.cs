@@ -34,6 +34,17 @@ public class RenderLoopTests
 
         public void WaitUntilScheduled() => Interlocked.Increment(ref ScheduledWaits);
 
+        public int CapturedOnThread = -1;
+
+        /// <summary>A pixel whose blue is the tag of the frame drawn last; null before any.</summary>
+        public CapturedFrame? Capture(float scale)
+        {
+            CapturedOnThread = Environment.CurrentManagedThreadId;
+            if (Frames.IsEmpty) return null;
+            var tag = (byte)Frames.Last().Damage!.Value.X;
+            return new CapturedFrame(1, 1, scale, [tag, 0, 0, 255]);
+        }
+
         public void Dispose() => DisposedOnThread = Environment.CurrentManagedThreadId;
     }
 
@@ -69,6 +80,38 @@ public class RenderLoopTests
         }
 
         public void Dispose() => Loop.Dispose();
+    }
+
+    [Fact]
+    public async Task A_capture_waits_for_the_frames_submitted_before_it_and_is_taken_on_the_render_thread()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var surface = new FakeSurface(gate: gate);
+        using var harness = new Harness(surface);
+        harness.Submit(7);
+        var capture = harness.Loop.CaptureAsync();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.False(capture.IsCompleted);
+        gate.Set();
+        var frame = await capture.WaitAsync(s_patience, TestContext.Current.CancellationToken);
+        Assert.Equal(7, frame.Pixels[0]);
+        Assert.Equal(surface.Frames.Single().Thread, surface.CapturedOnThread);
+
+        // Without a new frame, the same one again.
+        frame = await harness.Loop.CaptureAsync().WaitAsync(s_patience, TestContext.Current.CancellationToken);
+        Assert.Equal(7, frame.Pixels[0]);
+    }
+
+    [Fact]
+    public async Task A_capture_fails_without_a_frame_and_once_the_loop_stopped()
+    {
+        var harness = new Harness(new FakeSurface());
+        // The surface is made with the first frame: before it there is nothing to capture.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Loop.CaptureAsync().WaitAsync(s_patience, TestContext.Current.CancellationToken));
+        harness.Submit(1);
+        harness.Loop.WaitIdle();
+        harness.Dispose();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Loop.CaptureAsync().WaitAsync(s_patience, TestContext.Current.CancellationToken));
     }
 
     [Fact]

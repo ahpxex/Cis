@@ -80,10 +80,12 @@ internal sealed partial class MacView : ITextInputHost
         UpdateSecureInput();
     }
 
-    /// <summary>Guards the keyboard exactly while a password is active in the window that has the keyboard.</summary>
+    /// <summary>Guards the keyboard exactly while a password is active in the window that AppKit gave the keyboard.</summary>
     private void UpdateSecureInput()
     {
-        var secure = !_closed && _focused && TextInput is not null && TextInputOptions.Kind == TextInputKind.Password;
+        // Not over a hold (see InputFocus.Held): the guard is system-wide, and would cut off what the user types in
+        // the app that really has the keyboard.
+        var secure = !_closed && _keyWindow && TextInput is not null && TextInputOptions.Kind == TextInputKind.Password;
         if (secure == _secureInput) return;
         if (secure)
         {
@@ -105,6 +107,7 @@ internal sealed partial class MacView : ITextInputHost
     /// <summary><c>keyDown:</c>.</summary>
     internal void OnKeyDown(nint e)
     {
+        SentKeyReached(e);
         var delivered = TakeKeyEquivalent(e);
         if (TextInput is null || _closed)
         {
@@ -124,6 +127,7 @@ internal sealed partial class MacView : ITextInputHost
         _equivalentEvent = e;
         _equivalentTime = Msg.SendDouble(e, Sel.Get("timestamp"));
         _equivalentKeyCode = Msg.Send(e, Sel.Get("keyCode"));
+        SentKeyReached(e);
         return OnKey(e, KeyEventKind.Down);
     }
 
@@ -154,7 +158,11 @@ internal sealed partial class MacView : ITextInputHost
 
     void ITextInputHost.PassOn(nint keyEvent) => PassOn(keyEvent);
 
-    private void PassOn(nint e) => Msg.SendSuperVoid(_view, CocoaClasses.View.SuperClass, Sel.Get("keyDown:"), e);
+    private void PassOn(nint e)
+    {
+        SentKeyPassedOn(e);
+        Msg.SendSuperVoid(_view, CocoaClasses.View.SuperClass, Sel.Get("keyDown:"), e);
+    }
 
     /// <summary>Tells the input method what the app changed: to drop its composition, and to read the text and its place again.</summary>
     public void FlushTextInputChanges()

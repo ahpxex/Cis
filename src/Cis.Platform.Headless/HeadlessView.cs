@@ -8,7 +8,7 @@ namespace Cis.Platform.Headless;
 /// A view of the <see cref="HeadlessPlatform"/>: an in-memory image plus the driver methods a test uses in place of a
 /// user and a display.
 /// </summary>
-public sealed class HeadlessView : IPlatformView, IViewInput
+public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 {
     private readonly HeadlessPlatform _platform;
     // The mouse buttons input sent through IViewInput holds down.
@@ -120,6 +120,40 @@ public sealed class HeadlessView : IPlatformView, IViewInput
         using var app = _platform.EnterAppCode();
         var due = FrameDueAt is { } at && at <= _platform.Time;
         if (IsClosed || !(IsFrameRequested || due) || !IsVisible || _platform.IsSuspended) return false;
+        return Produce(due);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The frame is checked as <see cref="RenderFrame"/> checks frames, and what the handler throws comes out of this
+    /// call, as from <see cref="RenderFrame"/> (the caller plays the event loop).
+    /// </remarks>
+    public void DrawFrame()
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        Produce(FrameDueAt is { } at && at <= _platform.Time);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The frame drawn first, if any, is checked as <see cref="RenderFrame"/> checks frames.</remarks>
+    public Task<CapturedFrame> CaptureAsync()
+    {
+        ThrowIfClosed();
+        if (IsFrameRequested || FrameCount == 0)
+        {
+            using var app = _platform.EnterAppCode();
+            var due = FrameDueAt is { } at && at <= _platform.Time;
+            Produce(due);
+            if (IsClosed) throw new InvalidOperationException("The view closed while drawing the frame to capture.");
+        }
+        var pixels = _renderer.Pixels.ToArray();
+        return Task.FromResult(new CapturedFrame(_renderer.PixelWidth, _renderer.PixelHeight, _metrics.Scale, pixels));
+    }
+
+    /// <summary>Produces and renders a frame now; returns false when the handler closed the view meanwhile.</summary>
+    private bool Produce(bool due)
+    {
         IsFrameRequested = false;
         if (due) FrameDueAt = null;
         var index = _nextScene;
@@ -270,6 +304,28 @@ public sealed class HeadlessView : IPlatformView, IViewInput
             if (e.Kind is PointerEventKind.Move or PointerEventKind.Up or PointerEventKind.Cancel) return;
         }
         _handler.OnPointer(e);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Here the platform's focus is <see cref="SetFocus"/>: the view never holds focus of its own.</remarks>
+    InputFocus IViewInput.Focus => IsFocused ? InputFocus.Platform : InputFocus.None;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// There is no user here to take the keyboard from: the view's window gets the platform's focus, as with
+    /// <see cref="SetFocus"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A file dialog of the view is up: it has the keyboard.</exception>
+    InputFocus IViewInput.TakeFocus()
+    {
+        ThrowIfClosed();
+        ThrowIfDialogUp();
+        SetFocus(true);
+        return InputFocus.Platform;
+    }
+
+    void IViewInput.ReleaseFocus()
+    {
     }
 
     void IViewInput.SendMouse(PointerEventKind kind, Point position, PointerButtons button, KeyModifiers modifiers, int clickCount)

@@ -74,6 +74,7 @@ internal static unsafe class Msg
     public static bool SendBool(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, byte>)Handle)(obj, sel) != 0;
     public static bool SendBool(nint obj, nint sel, nint a) => ((delegate* unmanaged<nint, nint, nint, byte>)Handle)(obj, sel, a) != 0;
     public static bool SendBool(nint obj, nint sel, nint a, nint b) => ((delegate* unmanaged<nint, nint, nint, nint, byte>)Handle)(obj, sel, a, b) != 0;
+    public static bool SendBool(nint obj, nint sel, nint a, nint b, nint c) => ((delegate* unmanaged<nint, nint, nint, nint, nint, byte>)Handle)(obj, sel, a, b, c) != 0;
     public static double SendDouble(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, double>)Handle)(obj, sel);
     public static float SendFloat(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, float>)Handle)(obj, sel);
 

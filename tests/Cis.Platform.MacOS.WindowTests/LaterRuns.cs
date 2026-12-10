@@ -57,10 +57,10 @@ internal sealed class LaterRuns
                 Dispatcher.UIThread.Post(() => app.Calls.Add("posted after the failure"));
                 view.RequestFrame();
                 var window = Msg.Send(view.Window, Sel.Get("windowNumber"));
-                Send(view, SyntheticEvents.Mouse(LeftMouseDown, 60, 60, window));
-                Send(view, SyntheticEvents.Mouse(LeftMouseUp, 60, 60, window));
-                Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, NS.ModifierShift | NS.DeviceLeftShift, "", window));
-                Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, 0, "", window));
+                Send(view, WindowScript.MouseAt(LeftMouseDown, 60, 60, window));
+                Send(view, WindowScript.MouseAt(LeftMouseUp, 60, 60, window));
+                Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, NS.ModifierShift | NS.DeviceLeftShift, "", "", window));
+                Send(view, SyntheticEvents.Key(FlagsChanged, 0x38, 0, "", "", window));
                 // The displays sleeping (which would hide the view) and macOS asking to end the app, as at log out.
                 var application = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
                 var appDelegate = Msg.Send(application, Sel.Get("delegate"));
@@ -102,9 +102,9 @@ internal sealed class LaterRuns
             {
                 var view = (MacView)app.View!;
                 var window = Msg.Send(view.Window, Sel.Get("windowNumber"));
-                Send(view, SyntheticEvents.Mouse(LeftMouseDown, 60, 60, window));
+                Send(view, WindowScript.MouseAt(LeftMouseDown, 60, 60, window));
                 // The failure was in the click: the release doesn't reach the handler.
-                Send(view, SyntheticEvents.Mouse(LeftMouseUp, 60, 60, window));
+                Send(view, WindowScript.MouseAt(LeftMouseUp, 60, 60, window));
             });
         }, (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]));
 

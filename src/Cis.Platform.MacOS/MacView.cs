@@ -46,6 +46,7 @@ internal sealed partial class MacView : IPlatformView
     private bool _frameRequested;
     private bool _visible = true;
     private bool _occluded;
+    // Whether the handler was told the view has the keyboard (see UpdateFocus).
     private bool _focused;
     private bool _reportedVisible = true;
     private bool _liveResize;
@@ -212,6 +213,12 @@ internal sealed partial class MacView : IPlatformView
         ObjectDisposedException.ThrowIf(_closed, this);
         if (_openPanel is { IsOpen: true }) throw new InvalidOperationException("A file dialog of this window is up already.");
         _openPanel = MacOpenPanel.Show(_platform, _window, options);
+        // The dialog has the keyboard now, also over focus the view held for automation.
+        if (_heldFocus)
+        {
+            _heldFocus = false;
+            UpdateFocus();
+        }
         return _openPanel.Result;
     }
 
@@ -470,7 +477,7 @@ internal sealed partial class MacView : IPlatformView
 
     internal void OnMouseMoved(nint e)
     {
-        if (_closed) return;
+        if (_closed || !TakeMove(e)) return;
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
         _pointer.Moved(EventTranslation.Position(e, _view), type, EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))),
             Msg.SendFloat(e, Sel.Get("pressure")), EventTranslation.Timestamp(e));
@@ -498,10 +505,19 @@ internal sealed partial class MacView : IPlatformView
         _handler.OnGesture(kind == GestureKind.Magnify ? EventTranslation.Magnify(e, position) : EventTranslation.Rotate(e, position));
     }
 
-    internal bool OnKey(nint e, KeyEventKind kind) => !_closed && _handler.OnKey(EventTranslation.Key(e, kind));
+    internal bool OnKey(nint e, KeyEventKind kind)
+    {
+        var used = !_closed && _handler.OnKey(EventTranslation.Key(e, kind));
+        SentKeyHandled(e, used);
+        return used;
+    }
 
-    internal bool OnModifierKey(nint e) =>
-        !_closed && EventTranslation.ModifierKey(e, out var key) && _handler.OnKey(key);
+    internal bool OnModifierKey(nint e)
+    {
+        var used = !_closed && EventTranslation.ModifierKey(e, out var key) && _handler.OnKey(key);
+        SentKeyHandled(e, used);
+        return used;
+    }
 
     internal void UpdateTrackingArea()
     {
@@ -548,14 +564,22 @@ internal sealed partial class MacView : IPlatformView
         if (!_ready || _closed) return;
         if (!isKey && _pointer.Buttons != PointerButtons.None)
             _pointer.Cancel(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()));
-        SetFocused(isKey);
+        _keyWindow = isKey;
+        // AppKit's focus replaces a hold, here and in the app's other views, and taking it away ends one.
+        _heldFocus = false;
+        if (isKey) _platform.ReleaseHeldFocus(this);
+        UpdateFocus();
     }
 
     /// <summary>Reports the focus the window got while the view was being created, once the handler may hear about it.</summary>
     /// <summary>Tells the handler, once CreateView returned, the focus and visibility the window opened with.</summary>
     private void SyncState()
     {
-        if (!_closed) SetFocused(Msg.SendBool(_window, Sel.Get("isKeyWindow")));
+        if (!_closed)
+        {
+            _keyWindow = Msg.SendBool(_window, Sel.Get("isKeyWindow"));
+            UpdateFocus();
+        }
         ReportVisibility();
     }
 
@@ -564,15 +588,6 @@ internal sealed partial class MacView : IPlatformView
         if (_closed || _visible == _reportedVisible) return;
         _reportedVisible = _visible;
         _handler.OnVisibilityChanged(_visible);
-    }
-
-    private void SetFocused(bool focused)
-    {
-        if (focused == _focused) return;
-        _focused = focused;
-        // The keyboard is guarded only while the window has it.
-        UpdateSecureInput();
-        _handler.OnFocusChanged(focused);
     }
 
     internal bool OnCloseRequested() => _closed || _handler.OnCloseRequested();
@@ -586,6 +601,8 @@ internal sealed partial class MacView : IPlatformView
         if (_closed) return;
         _closed = true;
         _ready = false;
+        _heldFocus = false;
+        _sentButtons = PointerButtons.None;
         // The timer retains the view too.
         CancelFrameTimer();
         // A sheet still up ends with the window; its task completes with no files.

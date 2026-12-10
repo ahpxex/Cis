@@ -317,6 +317,15 @@ public sealed class MacPlatform : IPlatform
         _application.OnLaunched(this);
     }
 
+    /// <summary>Ends the focus the app's views other than <paramref name="except"/> hold for automation: the keyboard is one view's.</summary>
+    internal void ReleaseHeldFocus(MacView except)
+    {
+        foreach (var view in _views.ToArray())
+        {
+            if (view != except) view.ReleaseFocus();
+        }
+    }
+
     internal void OnViewClosed(MacView view)
     {
         _views.Remove(view);

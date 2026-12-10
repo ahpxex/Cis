@@ -439,6 +439,49 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Taking_the_keyboard_for_input_gives_the_view_focus_and_keys_need_it()
+    {
+        var (_, view, handler) = Open();
+        IViewInput input = view;
+        Assert.Equal(InputFocus.None, input.Focus);
+        Assert.Throws<InvalidOperationException>(() => input.SendKey(KeyEventKind.Down, Key.A, KeyModifiers.None));
+        Assert.Equal(InputFocus.Platform, input.TakeFocus());
+        Assert.Equal(InputFocus.Platform, input.Focus);
+        Assert.Equal(["focus True"], handler.Calls.Where(c => c.StartsWith("focus", StringComparison.Ordinal)));
+        // Here the platform's focus is the only kind: releasing a hold leaves it.
+        input.ReleaseFocus();
+        Assert.True(view.IsFocused);
+    }
+
+    [Fact]
+    public async Task A_capture_draws_the_requested_frame_first_even_while_hidden_and_copies_the_image()
+    {
+        var (_, view, handler) = Open();
+        handler.Fill = Colors.Red;
+        view.SetVisible(false);
+        var first = await view.CaptureAsync();
+        Assert.Equal((20, 10, 1f), (first.PixelWidth, first.PixelHeight, first.Scale));
+        Assert.Equal(Bgr(Colors.Red), (first.Pixels[0], first.Pixels[1], first.Pixels[2]));
+        Assert.Equal(view.Pixels.ToArray(), first.Pixels);
+        Assert.Equal(1, view.FrameCount);
+
+        // Nothing changed: the same frame, not drawn again; something did: drawn first.
+        await view.CaptureAsync();
+        Assert.Equal(1, view.FrameCount);
+        handler.Fill = Colors.Blue;
+        view.RequestFrame();
+        var second = await view.CaptureAsync();
+        Assert.Equal(2, view.FrameCount);
+        Assert.Equal(Bgr(Colors.Blue), (second.Pixels[0], second.Pixels[1], second.Pixels[2]));
+        // A copy: the earlier capture kept its image.
+        Assert.Equal(Bgr(Colors.Red), (first.Pixels[0], first.Pixels[1], first.Pixels[2]));
+
+        static (byte, byte, byte) Bgr(Color c) => ((byte)MathF.Round(c.B * 255), (byte)MathF.Round(c.G * 255), (byte)MathF.Round(c.R * 255));
+        view.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => { _ = view.CaptureAsync(); });
+    }
+
+    [Fact]
     public void Pointer_events_arrive_in_order()
     {
         var (_, view, handler) = Open();

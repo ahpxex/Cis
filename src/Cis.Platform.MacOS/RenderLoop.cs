@@ -47,10 +47,14 @@ internal sealed class RenderLoop : IDisposable
     private bool _stopping;
     private bool _stopped;
     private int _next;
+    private readonly List<TaskCompletionSource<CapturedFrame>> _captures = new();
 
     // Render thread only, except the surface that last rendered synchronously, which the UI thread shows while idle.
     private IRenderSurface? _surface;
     private IRenderSurface? _scheduled;
+
+    // Render thread only: the scale of the last frame drawn.
+    private float _scale = 1;
 
     private long _presented;
     private long _skipped;
@@ -123,6 +127,26 @@ internal sealed class RenderLoop : IDisposable
         }
     }
 
+    /// <summary>
+    /// Captures the frame drawn last, once every frame submitted before is drawn. Completes on the captured
+    /// synchronization context of the awaiting code (the UI thread's), never on the render thread.
+    /// </summary>
+    public Task<CapturedFrame> CaptureAsync()
+    {
+        var request = new TaskCompletionSource<CapturedFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_lock)
+        {
+            if (_stopped)
+            {
+                request.SetException(new InvalidOperationException("The window closed before its frame was captured."));
+                return request.Task;
+            }
+            _captures.Add(request);
+            Monitor.PulseAll(_lock);
+        }
+        return request.Task;
+    }
+
     /// <summary>Shows the last synchronous frame. Call on the UI thread after <see cref="WaitIdle"/>.</summary>
     public void ShowScheduled() => _scheduled?.ShowScheduled();
 
@@ -143,27 +167,33 @@ internal sealed class RenderLoop : IDisposable
         {
             while (true)
             {
-                Scene scene;
+                Scene? scene = null;
                 Size size;
                 float scale;
                 Rect? damage;
                 bool synchronous;
                 lock (_lock)
                 {
-                    while (_pending is null && !_stopping) Monitor.Wait(_lock);
+                    while (_pending is null && _captures.Count == 0 && !_stopping) Monitor.Wait(_lock);
                     if (_stopping) break;
-                    scene = _rendering = _pending!;
-                    _pending = null;
+                    if (_pending is not null)
+                    {
+                        scene = _rendering = _pending;
+                        _pending = null;
+                    }
                     (size, scale, damage, synchronous) = (_pendingSize, _pendingScale, _pendingDamage, _pendingSynchronous);
                 }
 
-                using (AutoreleasePool.Push()) Render(scene, size, scale, damage, synchronous);
-
-                lock (_lock)
+                if (scene is not null)
                 {
-                    _rendering = null;
-                    Monitor.PulseAll(_lock);
+                    using (AutoreleasePool.Push()) Render(scene, size, scale, damage, synchronous);
+                    lock (_lock)
+                    {
+                        _rendering = null;
+                        Monitor.PulseAll(_lock);
+                    }
                 }
+                ServeCaptures();
             }
         }
         catch (Exception ex)
@@ -181,17 +211,52 @@ internal sealed class RenderLoop : IDisposable
                 _onFailed(ex);
             }
             _surface = _scheduled = null;
+            TaskCompletionSource<CapturedFrame>[] captures;
             lock (_lock)
             {
                 _stopped = true;
                 _rendering = _pending = null;
+                captures = [.. _captures];
+                _captures.Clear();
                 Monitor.PulseAll(_lock);
             }
+            foreach (var capture in captures) capture.TrySetException(new InvalidOperationException("The window closed before its frame was captured."));
+        }
+    }
+
+    /// <summary>
+    /// Answers the captures asked for, with the frame drawn last; those asked for after a frame that is still to be
+    /// drawn wait for it.
+    /// </summary>
+    private void ServeCaptures()
+    {
+        TaskCompletionSource<CapturedFrame>[] requests;
+        lock (_lock)
+        {
+            if (_captures.Count == 0 || _pending is not null) return;
+            requests = [.. _captures];
+            _captures.Clear();
+        }
+        CapturedFrame? frame = null;
+        Exception? failure = null;
+        try
+        {
+            using (AutoreleasePool.Push()) frame = _surface?.Capture(_scale);
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+        foreach (var request in requests)
+        {
+            if (frame is not null) request.TrySetResult(frame);
+            else request.TrySetException(failure ?? new InvalidOperationException("The renderer has no frame to capture: none was drawn, or its GPU device was lost."));
         }
     }
 
     private void Render(Scene scene, Size size, float scale, Rect? damage, bool synchronous)
     {
+        _scale = scale;
         for (var attempt = 0; ; attempt++)
         {
             if (_surface is null)

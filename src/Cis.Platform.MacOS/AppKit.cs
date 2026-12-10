@@ -32,7 +32,17 @@ internal static class NS
     public const nint TerminateCancel = 0;
     public const nint TerminateNow = 1;
 
+    // NSEventType
+    public const nint EventTypeLeftMouseDown = 1;
+    public const nint EventTypeLeftMouseUp = 2;
+    public const nint EventTypeRightMouseDown = 3;
+    public const nint EventTypeRightMouseUp = 4;
+    public const nint EventTypeMouseMoved = 5;
+    public const nint EventTypeLeftMouseDragged = 6;
+    public const nint EventTypeRightMouseDragged = 7;
     public const nint EventTypeKeyDown = 10;
+    public const nint EventTypeKeyUp = 11;
+    public const nint EventTypeFlagsChanged = 12;
     public const nint EventTypeApplicationDefined = 15;
 
     // NSEventModifierFlags
@@ -41,6 +51,7 @@ internal static class NS
     public const nint ModifierControl = 1 << 18;
     public const nint ModifierOption = 1 << 19;
     public const nint ModifierCommand = 1 << 20;
+    public const nint ModifierNumericPad = 1 << 21;
     public const nint ModifierFunction = 1 << 23;
 
     // Device-dependent modifier bits (IOKit's NX_DEVICE*KEYMASK), which tell the left and right keys apart.

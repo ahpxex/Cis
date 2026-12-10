@@ -62,6 +62,60 @@ internal static class KeyCodes
         _ => 0,
     };
 
+    /// <summary>The virtual key code of the key at the position of <paramref name="physical"/>, or -1 when no key has it.</summary>
+    public static int CodeOf(Key physical)
+    {
+        foreach (var (code, key) in s_table)
+        {
+            if (key == physical) return code;
+        }
+        return -1;
+    }
+
+    /// <summary>The virtual key codes of the keys that type a character from the layout (<see cref="TypesCharacter"/>).</summary>
+    public static IEnumerable<int> CharacterCodes()
+    {
+        foreach (var (code, key) in s_table)
+        {
+            if (TypesCharacter(key)) yield return code;
+        }
+    }
+
+    /// <summary>
+    /// The characters AppKit gives a key event of <paramref name="key"/>, for keys whose characters don't come from
+    /// the layout (Enter, Tab, the arrows, the function keys), and the flags AppKit sets on their events (the arrows
+    /// are on the numeric pad and function keys; Home, End and the like are function keys).
+    /// </summary>
+    /// <returns>False for a key whose characters the layout gives, or that has none.</returns>
+    public static bool FixedCharacters(Key key, out string characters, out nint flags)
+    {
+        const nint Function = NS.ModifierFunction, Arrow = NS.ModifierFunction | NS.ModifierNumericPad;
+        (characters, flags) = key switch
+        {
+            Key.Enter => ("\r", 0),
+            Key.NumpadEnter => ("\u0003", NS.ModifierNumericPad),
+            Key.Tab => ("\t", 0),
+            Key.Space => (" ", 0),
+            Key.Backspace => ("\u007F", 0),
+            Key.Escape => ("\u001B", 0),
+            Key.ArrowUp => ("\uF700", Arrow),
+            Key.ArrowDown => ("\uF701", Arrow),
+            Key.ArrowLeft => ("\uF702", Arrow),
+            Key.ArrowRight => ("\uF703", Arrow),
+            >= Key.F1 and <= Key.F20 => (((char)(0xF704 + (key - Key.F1))).ToString(), Function),
+            Key.Delete => ("\uF728", Function),
+            Key.Home => ("\uF729", Function),
+            Key.End => ("\uF72B", Function),
+            Key.PageUp => ("\uF72C", Function),
+            Key.PageDown => ("\uF72D", Function),
+            Key.Help => ("\uF746", Function),
+            Key.ContextMenu => ("\uF735", Function),
+            Key.NumpadClear => ("\uF739", NS.ModifierNumericPad),
+            _ => ("", 0),
+        };
+        return characters.Length > 0;
+    }
+
     private static Key[] BuildPhysical()
     {
         var map = new Key[0x80];
