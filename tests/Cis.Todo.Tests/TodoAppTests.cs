@@ -87,6 +87,8 @@ public class TodoAppTests
         ui.Press(Key.N, ui.Shortcut);
         Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
         Assert.Equal(("Title", ""), (ui.Focused().Label, ui.Focused().Value));
+        // Its details button is named as the row is, not after the empty title.
+        Assert.True(ui.Driver.Has("Details of New Reminder", AccessibilityRole.Button));
 
         ui.Type("Butter");
         ui.Press(Key.Enter);
@@ -227,7 +229,7 @@ public class TodoAppTests
         ui.Click("Priority: None", AccessibilityRole.Button);
         ui.Click("Priority: Low", AccessibilityRole.Button);
         Assert.Equal(Priority.Medium, eggs.Priority.Value);
-        Assert.Contains("!! ", ui.Labels(AccessibilityRole.Text));
+        Assert.Contains("Medium priority", ui.Labels(AccessibilityRole.Text));
         Assert.Equal(1, ui.Store.Count(SmartList.Flagged) - 3);
 
         ui.Click("Delete", AccessibilityRole.Button);

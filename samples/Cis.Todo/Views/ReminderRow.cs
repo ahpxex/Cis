@@ -57,7 +57,7 @@ public static class ReminderRow
                     Icons.Draw(Icon.Flag, 14, color: Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
                         margin: new Thickness(0, 2, 0, 0), visible: reminder.Flagged);
                     Button(column: 3, style: ButtonStyle.Borderless, verticalAlignment: Alignment.Start, padding: new Thickness(2),
-                        visible: Bind(() => hovered.Value || chosen.Value), accessibilityLabel: Bind(() => $"Details of {reminder.Title.Value}"),
+                        visible: Bind(() => hovered.Value || chosen.Value), accessibilityLabel: Bind(() => $"Details of {label.Value}"),
                         onClick: () => view.ToggleChosen(reminder),
                         content: () => Icons.Draw(Icon.Info, 16, color: Bind(() => Palette.Of(reminder.List.Color.Value))));
                 });
@@ -104,8 +104,9 @@ public static class ReminderRow
         var window = UseWindow();
         Grid(columns: [Auto, Fill()], content: () =>
         {
+            // Marks to the eye, words to the ear: "!!!" read out is no help.
             Label(() => Words.Marks(reminder.Priority.Value) + " ", fontWeight: 700, foreground: Bind(() => Palette.Of(reminder.List.Color.Value)),
-                visible: Bind(() => reminder.Priority.Value != Priority.None));
+                visible: Bind(() => reminder.Priority.Value != Priority.None), accessibilityLabel: Bind(() => Words.PriorityName(reminder.Priority.Value)));
             TextBox(reminder.Title, column: 1, style: TextBoxStyle.Plain, wrapping: TextWrapping.Wrap, selectAllOnFocus: true,
                 focused: view.Focus.Is(new Focus.Title(reminder)), accessibilityLabel: "Title",
                 foreground: Themed(t => reminder.IsDone ? t.SecondaryForeground : t.Foreground),

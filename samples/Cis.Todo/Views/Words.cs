@@ -43,4 +43,13 @@ public static class Words
         Priority.High => "!!!",
         _ => "",
     };
+
+    /// <summary>What the marks say, for assistive technology: "High priority".</summary>
+    public static string PriorityName(Priority priority) => priority switch
+    {
+        Priority.Low => "Low priority",
+        Priority.Medium => "Medium priority",
+        Priority.High => "High priority",
+        _ => "No priority",
+    };
 }
