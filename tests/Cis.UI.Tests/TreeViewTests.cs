@@ -29,6 +29,9 @@ public class TreeViewTests
 
         public List<(int Index, bool Expand)> Asked { get; } = [];
 
+        /// <summary>The indices the tree told the pointer moved over, -1 off the rows.</summary>
+        public List<int> Hovered { get; } = [];
+
         public void Expand(int index, bool expand)
         {
             Asked.Add((index, expand));
@@ -86,6 +89,7 @@ public class TreeViewTests
                 itemKey: model.At,
                 selected: selected,
                 onExpand: model.Expand,
+                onHover: model.Hovered.Add,
                 accessibilityLabel: "Elements")), checkFrames: checkFrames);
         ui.Frames();
         return (ui, tree!, outline, selected);
@@ -232,6 +236,76 @@ public class TreeViewTests
         ui.Press(Key.Home);
         ui.Frames();
         Assert.Equal(0, tree.Offset.Y);
+    }
+
+    /// <summary>
+    /// The app moving the selection to another item (one found elsewhere) shows it, once the rows are laid out with the
+    /// items that hold it; the same item at another index, as items expanded above it, leaves the scroll as it is.
+    /// </summary>
+    [Fact]
+    public void The_app_selecting_another_item_scrolls_to_it_but_the_same_item_moving_down_doesnt()
+    {
+        var group = new Item("Group", Enumerable.Range(0, 50).Select(i => new Item($"Child {i}")).ToArray());
+        var items = Enumerable.Range(0, 100).Select(i => new Item($"Item {i}")).Prepend(group).ToArray();
+        var outline = new Outline(items);
+        var (ui, tree, _, selected) = Open(outline, size: new Size(240, 120));
+        using var _ = ui;
+        bool InView(string name) => Shown(tree).Any(r => Text(r) == name && tree.BoundsInWindow.Contains(r.BoundsInWindow.Center));
+
+        selected.Value = 81;
+        ui.Frames();
+        Assert.True(InView("Item 80"));
+
+        tree.Offset = Point.Zero;
+        ui.Frames();
+        Assert.False(InView("Item 80"));
+        // Expanded above it, the item selected moves 50 rows down, and the app moves the selection with it.
+        outline.Open("Group");
+        selected.Value = 131;
+        ui.Frames();
+        Assert.Equal(0, tree.Offset.Y);
+        Assert.True(InView("Group"));
+
+        // Another item, with the items that hold it given at once: shown.
+        outline.Expand(0, false);
+        selected.Value = 61;
+        ui.Frames();
+        Assert.True(InView("Item 60"));
+    }
+
+    [Fact]
+    public void The_tree_tells_which_items_row_the_pointer_is_over_as_it_moves_and_as_the_rows_scroll()
+    {
+        var (ui, tree, outline, _) = Open();
+        using (ui)
+        {
+            var rows = Shown(tree);
+            ui.Move(Middle(rows[0]).X, Middle(rows[0]).Y);
+            ui.Move(Middle(rows[2]).X, Middle(rows[2]).Y);
+            ui.Frames();
+            Assert.Equal(2, tree.HoveredIndex);
+            // Below the rows, in the tree: over none.
+            ui.Move(100, 190);
+            ui.Frames();
+            Assert.Equal(-1, tree.HoveredIndex);
+            Assert.Equal([0, 2], outline.Hovered.Where(h => h >= 0));
+            Assert.Equal(-1, outline.Hovered[^1]);
+        }
+
+        var items = Enumerable.Range(0, 100).Select(i => new Item($"Item {i}")).ToArray();
+        (ui, tree, outline, _) = Open(new Outline(items), size: new Size(240, 120));
+        using (ui)
+        {
+            var row = Shown(tree)[3];
+            ui.Move(Middle(row).X, Middle(row).Y);
+            ui.Frames();
+            Assert.Equal(3, tree.HoveredIndex);
+            // The pointer stays where it is while the rows under it show other items.
+            tree.ScrollBy(0, 10 * tree.RowHeight);
+            ui.Frames();
+            Assert.Equal(13, tree.HoveredIndex);
+            Assert.Equal(13, outline.Hovered[^1]);
+        }
     }
 
     /// <summary>

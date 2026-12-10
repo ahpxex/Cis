@@ -26,6 +26,11 @@ namespace Cis.UI;
 /// (<see cref="VirtualList.ItemKey"/>), so that a row showing another item at the same index (one expanded above it)
 /// reads as a new item.
 /// </para>
+/// <para>
+/// When the selection moves to another item (by the user, or by the app: an item found elsewhere), the tree scrolls as
+/// little as needed to show it, once its items are laid out; the same item at another index (items expanded above
+/// it) doesn't scroll. Items are told apart by their keys, or by their indices without keys.
+/// </para>
 /// </remarks>
 public class TreeView : VirtualList
 {
@@ -41,6 +46,12 @@ public class TreeView : VirtualList
     private Func<int, bool?>? _expanded;
     // Bumped when the functions above are replaced, so that the rows read them again.
     private readonly Signal<int> _functions = new(0);
+    // The item selected when the rows were last arranged, by its key (or its index without keys): the selection moved
+    // to another item when it differs, and the tree scrolls to show it.
+    private object? _arrangedKey;
+    private int _arrangedIndex = -1;
+    private TreeViewRow? _hoveredRow;
+    private int _hovered = -1;
 
     /// <param name="createContent">
     /// Makes what a row shows (beside its indent and triangle) for the item whose index the signal holds.
@@ -86,8 +97,8 @@ public class TreeView : VirtualList
     }
 
     /// <summary>
-    /// The index of the item selected, or -1 for none. Changing it doesn't scroll; the user's changes do, as little as
-    /// needed to show it.
+    /// The index of the item selected, or -1 for none. Set to another item, the tree scrolls to show it when it lays out
+    /// its rows (see the remarks).
     /// </summary>
     public int SelectedIndex
     {
@@ -97,9 +108,19 @@ public class TreeView : VirtualList
             ArgumentOutOfRangeException.ThrowIfLessThan(value, -1);
             if (_selected.Peek() == value) return;
             _selected.Value = value;
+            InvalidateContentArrange();
             SelectedIndexChanged?.Invoke(value);
         }
     }
+
+    /// <summary>The index of the item whose row the pointer is over, or -1 for none.</summary>
+    public int HoveredIndex => _hovered;
+
+    /// <summary>
+    /// Raised with the new index whenever <see cref="HoveredIndex"/> changes: the pointer moved to another row or off
+    /// the rows, or the row under it shows another item (the tree scrolled, or its items changed).
+    /// </summary>
+    public event Action<int>? HoveredIndexChanged;
 
     /// <summary>Raised with the new index whenever <see cref="SelectedIndex"/> changes, by the user or by the app.</summary>
     public event Action<int>? SelectedIndexChanged;
@@ -136,6 +157,34 @@ public class TreeView : VirtualList
         if (ExpandedOf(index) is not { } expanded || expanded == expand) return false;
         ExpandRequested?.Invoke(index, expand);
         return true;
+    }
+
+    private protected override int IndexToShow()
+    {
+        var selected = _selected.Peek();
+        if (selected < 0 || selected >= Count)
+        {
+            _arrangedIndex = -1;
+            _arrangedKey = null;
+            return -1;
+        }
+        // Layout runs outside any computation, so what the key reads isn't tracked by anything here.
+        var key = ItemKey is { } keyOf ? keyOf(selected) : null;
+        var same = _arrangedIndex >= 0 && (ItemKey is null ? _arrangedIndex == selected : Equals(_arrangedKey, key));
+        _arrangedIndex = selected;
+        _arrangedKey = key;
+        return same ? -1 : selected;
+    }
+
+    /// <summary>A row's hover changed: the pointer is over it showing the item at <paramref name="index"/>, or (-1) not.</summary>
+    internal void OnRowHover(TreeViewRow row, int index)
+    {
+        if (index >= 0) _hoveredRow = row;
+        else if (_hoveredRow == row) _hoveredRow = null;
+        else return;
+        if (_hovered == index) return;
+        _hovered = index;
+        HoveredIndexChanged?.Invoke(index);
     }
 
     /// <summary>Selects the item at <paramref name="index"/> as the user does, and shows it.</summary>
@@ -263,6 +312,7 @@ public sealed class TreeViewRow : Element
             IsAccessibilitySelected = selected;
             InvalidateVisual();
         }, "whether its item is selected");
+        Bind(() => IsPointerOver ? index.Value : -1, hovered => tree.OnRowHover(this, hovered), "which item the pointer is over");
     }
 
     /// <summary>What the app made for the row.</summary>

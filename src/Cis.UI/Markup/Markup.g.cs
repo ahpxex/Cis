@@ -1299,8 +1299,9 @@ public static partial class Markup
     /// <param name="level">How deep the item at an index lies, 0 at the top; signals it reads are followed.</param>
     /// <param name="expanded">Whether the item at an index shows its children (true), hides them (false) or has none (null); signals it reads are followed.</param>
     /// <param name="itemKey">What stands for the item at an index (the item, or an id it holds), so that a row showing another item at the same index (one expanded above it) reads as a new item.</param>
-    /// <param name="selected">The index of the item selected, -1 for none: a signal binds both ways (it follows the user's clicks and keys); a read and a write keep the selection by the app's own key.</param>
+    /// <param name="selected">The index of the item selected, -1 for none: a signal binds both ways (it follows the user's clicks and keys); a read and a write keep the selection by the app's own key. Moved to another item, the tree scrolls to show it.</param>
     /// <param name="onExpand">Called with an index and true when the user asks to expand its item, false to collapse it.</param>
+    /// <param name="onHover">Called with the index of the item whose row the pointer moved over, and -1 when it left the rows.</param>
     /// <param name="rowHeight">The height of every row; 24 without one.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -1358,6 +1359,7 @@ public static partial class Markup
         Func<int, object?>? itemKey = null,
         Binding<int>? selected = null,
         Action<int, bool>? onExpand = null,
+        Action<int>? onHover = null,
         float? rowHeight = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
@@ -1407,7 +1409,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewTreeView(count, template, level, expanded, itemKey, selected, onExpand, rowHeight, theme));
+        var element = Builder.Place(NewTreeView(count, template, level, expanded, itemKey, selected, onExpand, onHover, rowHeight, theme));
         ApplyCommon(
             element,
             width,

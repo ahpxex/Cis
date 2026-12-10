@@ -173,6 +173,7 @@ public static partial class Markup
         Func<int, object?>? itemKey,
         Binding<int>? selected,
         Action<int, bool>? onExpand,
+        Action<int>? onHover,
         float? rowHeight,
         Prop<Theme>? theme)
     {
@@ -191,6 +192,7 @@ public static partial class Markup
         count.Apply(tree, static (t, v) => t.Count = v);
         if (selected is { } chosen && chosen.Apply(tree, static (t, v) => t.SelectedIndex = v) is { } write) tree.SelectedIndexChanged += write;
         if (onExpand is not null) tree.ExpandRequested += onExpand;
+        if (onHover is not null) tree.HoveredIndexChanged += onHover;
         return tree;
     }
 

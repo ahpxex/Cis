@@ -164,6 +164,12 @@ public class VirtualList : Scroller
     /// <summary>The row at <paramref name="index"/> among those made (<see cref="RowCount"/>), in no order.</summary>
     private protected Element RowAt(int index) => _rows[index].Element;
 
+    /// <summary>
+    /// Asked each time the rows are arranged, before those in view are found: an item to scroll to, as little as
+    /// needed, now that the items are known; -1 (the default) for none.
+    /// </summary>
+    private protected virtual int IndexToShow() => -1;
+
     /// <summary>Scrolls as little as needed to show the item at <paramref name="index"/>.</summary>
     public void ScrollToIndex(int index)
     {
@@ -238,6 +244,16 @@ public class VirtualList : Scroller
                 MoveOffsetWhileArranging(new Point(Offset.X, (item / columns * height) + (top - (line * height))), extent);
             }
             _columns = columns;
+            if (IndexToShow() is var shown && shown >= 0 && shown < _count)
+            {
+                // Shown as little as needed, within the extent being arranged to (the items may have just changed).
+                var height = LaidRowHeight;
+                var top = shown / columns * height;
+                var offset = Offset.Y;
+                if (top < offset) offset = top;
+                else if (top + height > offset + size.Height) offset = MathF.Min(top, top + height - size.Height);
+                if (offset != Offset.Y) MoveOffsetWhileArranging(new Point(Offset.X, offset), extent);
+            }
             var (first, last) = Visible(size.Height);
             Realize(first, last, size.Width);
         }
