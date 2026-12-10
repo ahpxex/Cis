@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 
 namespace Cis.UI;
@@ -64,7 +65,12 @@ public partial class Window
         {
             var element = _content is { } content ? focusPath.Find(content) : null;
             focusRestored = element is not null && CanFocus(element);
-            if (focusRestored == true) SetFocus(element, place.FocusVisible);
+            if (focusRestored == true)
+            {
+                SetFocus(element, place.FocusVisible);
+                // Typing in a box when the code changed: the caret stays where it was, not where taking focus puts it.
+                if (place.Text is { } text && element is TextBox box && box.Text == text.Content) box.Selection = text.Selection;
+            }
         }
         Ask("its content was rebuilt");
         return new WindowReload(this, Rebuilt: true, focusRestored, scrolls, place.Offsets.Count - scrolls, null);
@@ -74,10 +80,11 @@ public partial class Window
     private WindowPlace Place()
     {
         var offsets = new List<(ElementPath, Point)>();
-        if (_content is not { } content) return new WindowPlace(null, false, offsets);
+        if (_content is not { } content) return new WindowPlace(null, false, null, offsets);
         var focus = _focused is { } focused ? ElementPath.Of(focused, content) : null;
+        var text = _focused is TextBox box ? new FocusedText(box.Text, box.Selection) : null;
         CollectOffsets(content, content, offsets);
-        return new WindowPlace(focus, _focusVisible, offsets);
+        return new WindowPlace(focus, _focusVisible, text, offsets);
     }
 
     private static void CollectOffsets(Element element, Element root, List<(ElementPath, Point)> offsets)
@@ -87,8 +94,14 @@ public partial class Window
     }
 }
 
-/// <summary>Where a window's keyboard and scrollers were, by place in its tree, to put them back after a rebuild.</summary>
-internal sealed record WindowPlace(ElementPath? Focus, bool FocusVisible, IReadOnlyList<(ElementPath Path, Point Offset)> Offsets);
+/// <summary>
+/// Where a window's keyboard and scrollers were, by place in its tree, to put them back after a rebuild; and, when the
+/// keyboard was in a text box, its text and selection.
+/// </summary>
+internal sealed record WindowPlace(ElementPath? Focus, bool FocusVisible, FocusedText? Text, IReadOnlyList<(ElementPath Path, Point Offset)> Offsets);
+
+/// <summary>The text of the text box that had the keyboard, and what was selected in it (the caret, if nothing).</summary>
+internal sealed record FocusedText(string Content, TextRange Selection);
 
 /// <summary>What rebuilding a window's content did (<see cref="Window.Reload"/>).</summary>
 /// <param name="Rebuilt">Whether its content was built again: not for a window with no content block, or whose block threw.</param>

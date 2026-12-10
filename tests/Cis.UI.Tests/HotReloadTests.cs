@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
 using Cis.UI.Testing;
@@ -161,6 +162,28 @@ public class HotReloadTests
         Assert.NotSame(old, notes);
         Assert.Same(notes, ui.Window.FocusedElement);
         Assert.Equal(Field.Notes, focus.Value);
+    }
+
+    [Fact]
+    public void A_text_box_being_typed_in_keeps_its_caret_rather_than_selecting_all_as_taking_focus_does()
+    {
+        var query = new Signal<string>("");
+        var window = Window("Search", size: new Size(300, 120), content: () => TextBox(query, selectAllOnFocus: true, accessibilityLabel: "Search"));
+        using var ui = new UIHarness(window);
+        ui.Frames();
+        ui.Driver.Click("Search");
+        ui.Driver.Type("milk");
+        ui.Frames();
+        var before = (TextBox)ui.Window.Content!;
+        Assert.Equal(new TextRange(4, 4), before.Selection);
+
+        Assert.True(ui.Window.Reload().FocusRestored);
+        ui.Frames();
+
+        var after = Assert.IsType<TextBox>(ui.Window.FocusedElement);
+        Assert.NotSame(before, after);
+        Assert.Equal("milk", after.Text);
+        Assert.Equal(new TextRange(4, 4), after.Selection);
     }
 
     [Fact]
