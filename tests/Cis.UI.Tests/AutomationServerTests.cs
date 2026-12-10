@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
 using Cis.UI.Automation;
@@ -249,6 +250,65 @@ public sealed class AutomationServerTests : IDisposable
         var after = Pump(client.SendAsync("""{"command": "windows"}""", Cancel));
         Assert.Equal(1, JsonDocument.Parse(after.Json).RootElement.GetProperty("reloads").GetInt32());
         Assert.Contains("Hot reloads so far: 1.", after.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_highlight_shows_over_the_window_but_not_in_screenshots_unless_asked_and_goes_with_its_connection()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        var plain = Path.Combine(_folder, "plain.png");
+        var bare = Path.Combine(_folder, "bare.png");
+        var drawn = Path.Combine(_folder, "drawn.png");
+        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{plain}}"}""", Cancel)).Ok);
+
+        var highlighted = Pump(client.SendAsync("""{"command": "highlight", "label": "Name"}""", Cancel));
+        Assert.True(highlighted.Ok, highlighted.Error);
+        Assert.StartsWith("Highlighted TextBox \"Name\"", highlighted.Text, StringComparison.Ordinal);
+        Assert.Same(_name, _window.Overlay?.Highlighted);
+        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{bare}}"}""", Cancel)).Ok);
+        Assert.True(Pump(client.SendAsync($$"""{"command": "screenshot", "path": "{{drawn}}", "overlay": true}""", Cancel)).Ok);
+        Assert.Equal(File.ReadAllBytes(plain), File.ReadAllBytes(bare));
+        Assert.NotEqual(File.ReadAllBytes(plain), File.ReadAllBytes(drawn));
+        Assert.Equal("Say whether to flash what each frame redraws: \"on\", true or false.",
+            Pump(client.SendAsync("""{"command": "flash"}""", Cancel)).Error);
+        Assert.True(Pump(client.SendAsync("""{"command": "flash", "on": true}""", Cancel)).Ok);
+        Assert.True(_window.Overlay?.FlashesDamage);
+
+        // The connection ends: what it drew goes.
+        client.Dispose();
+        _platform.RunUntil(() => _window.Overlay is null);
+    }
+
+    [Fact]
+    public void A_pick_replies_with_the_element_clicked_which_the_app_never_sees_and_ends_when_its_client_goes()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        var view = _platform.Views[^1];
+        var add = _window.Content!.GetChild(0);
+        var point = add.BoundsInWindow.Center;
+
+        var pick = client.SendAsync("""{"command": "pick", "timeout": 10}""", Cancel);
+        _platform.RunUntil(() => _window.Overlay is { IsPicking: true });
+        view.SendPointer(new PointerEvent(PointerEventKind.Move, PointerType.Mouse, 1, point, PointerButtons.None, PointerButtons.None, KeyModifiers.None, 0, _platform.Time, 0));
+        view.SendPointer(new PointerEvent(PointerEventKind.Down, PointerType.Mouse, 1, point, PointerButtons.Primary, PointerButtons.Primary, KeyModifiers.None, 0.5f, _platform.Time, 1));
+        view.SendPointer(new PointerEvent(PointerEventKind.Up, PointerType.Mouse, 1, point, PointerButtons.None, PointerButtons.Primary, KeyModifiers.None, 0.5f, _platform.Time, 1));
+        var picked = Pump(pick);
+
+        Assert.True(picked.Ok, picked.Error);
+        var element = JsonDocument.Parse(picked.Json).RootElement.GetProperty("element");
+        // The innermost element drawn there: the button's label, or the button.
+        Assert.True(element.GetProperty("type").GetString() is "Button" or "Label", element.ToString());
+        Assert.Equal("0 added", _count.Text);
+        Assert.Null(_window.Overlay);
+
+        // A client gone mid-pick ends it, without waiting out its time.
+        var other = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        _ = other.SendAsync("""{"command": "pick", "timeout": 60}""", Cancel);
+        _platform.RunUntil(() => _window.Overlay is { IsPicking: true });
+        other.Dispose();
+        _platform.RunUntil(() => _window.Overlay is null, TimeSpan.FromSeconds(10));
     }
 
     [Fact]

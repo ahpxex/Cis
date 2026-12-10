@@ -27,6 +27,9 @@ namespace Cis.UI.Automation;
 /// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard; with ids in <c>"windows"</c>, and in <c>"reloads"</c> how many hot reloads there were.</description></item>
 /// <item><term>elements</term><description>The window's element tree as JSON (<c>"elements"</c>): each element's id, type, name, bounds, flags and children; from <c>element</c> down (else the window's content), <c>depth</c> levels deep (else all).</description></item>
 /// <item><term>element</term><description>One element (<c>element</c>, or the innermost drawn at <c>x</c>, <c>y</c>, whether or not it takes the pointer) in detail: its own properties, layout, look, state, accessibility and bindings, as text and as JSON (<c>"element"</c>). A password field's text is never read out.</description></item>
+/// <item><term>highlight</term><description>Draws an element (<c>element</c>, <c>label</c>, or the innermost at <c>x</c>, <c>y</c>) over the window as browser developer tools do: its content, padding and margin, each in its color; <c>clear</c> true (or naming none) takes it away. The overlay isn't part of the window's elements or its accessibility tree, and screenshots leave it out unless asked.</description></item>
+/// <item><term>flash</term><description>With <c>on</c> true, flashes the area each frame redraws, fading (paint flashing); false stops.</description></item>
+/// <item><term>pick</term><description>Lets the user pick an element in the window: the one under the pointer is highlighted, and a click picks it (the app gets neither the moves nor the click); Escape ends with none. Replies once picked, with the element as <c>element</c> does, or after <c>timeout</c> seconds (60) with an error.</description></item>
 /// <item><term>subscribe</term><description>Sends <c>events</c> (frames, tree, focus, windows, reload, or all; a list or a string separated by commas) on this connection from now on, as lines with <c>"event"</c> between the replies (see <see cref="AutomationEventKinds"/>); again to change them.</description></item>
 /// <item><term>unsubscribe</term><description>Sends no more events on this connection.</description></item>
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
@@ -42,7 +45,7 @@ namespace Cis.UI.Automation;
 /// <item><term>type</term><description>Commits <c>text</c> to what has focus, as an input method does.</description></item>
 /// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
 /// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
-/// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute); covered or hidden windows too.</description></item>
+/// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute); covered or hidden windows too. A highlight or flashing drawn over the window is left out, unless <c>overlay</c> is true.</description></item>
 /// <item><term>wait</term><description>Waits until a node is there as sought (<c>value</c>: its text, or a slider's number as the tree writes it; <c>checked</c>: true or false), or with <c>gone</c> true until none is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
 /// <item><term>settle</term><description>Waits until the window has shown everything it was told, for up to <c>timeout</c> seconds (5).</description></item>
 /// <item><term>close</term><description>Closes the window, as its close button does, once the reply is sent (closing the last window ends the app).</description></item>
@@ -80,7 +83,12 @@ internal sealed class AutomationCommands : IDisposable
             connection.Complete();
             return;
         }
-        dispatcher.Post(() => _events.Remove(connection));
+        dispatcher.Post(() =>
+        {
+            _events.Remove(connection);
+            // What it drew over windows, and a pick it started, go with it.
+            foreach (var window in _app.Windows.ToArray()) window.ClearOverlay(connection);
+        });
     }
 
     /// <summary>
@@ -192,6 +200,38 @@ internal sealed class AutomationCommands : IDisposable
                     }, cancellation).ConfigureAwait(false);
                     return;
                 }
+            case "highlight":
+                {
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    reply.Text = await Ui(() =>
+                    {
+                        var current = Current(window);
+                        if (Bool(request, "clear") == true || !Names(request))
+                        {
+                            current.ChangeOverlay(connection, static overlay => overlay.Highlighted = null);
+                            return "Nothing is highlighted.";
+                        }
+                        var element = ElementTargeted(current, request);
+                        current.ChangeOverlay(connection, overlay => overlay.Highlighted = element);
+                        return $"Highlighted {LayoutDescription.NameOf(element)} #{_ids.IdOf(element)}: its content, padding and margin over the window, until another is, \"highlight clear=true\", or this connection ends.";
+                    }, cancellation).ConfigureAwait(false);
+                    return;
+                }
+            case "flash":
+                {
+                    var on = Bool(request, "on") ?? throw new AutomationException("Say whether to flash what each frame redraws: \"on\", true or false.");
+                    var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+                    await Ui(() =>
+                    {
+                        Current(window).ChangeOverlay(connection, overlay => overlay.FlashesDamage = on);
+                        return 0;
+                    }, cancellation).ConfigureAwait(false);
+                    reply.Text = on ? "Each frame's redrawn area flashes, until \"flash on=false\" or this connection ends." : "Redrawn areas don't flash.";
+                    return;
+                }
+            case "pick":
+                await PickAsync(request, connection, reply, cancellation).ConfigureAwait(false);
+                return;
             case "tree":
                 {
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
@@ -251,8 +291,23 @@ internal sealed class AutomationCommands : IDisposable
                     if (!Path.IsPathFullyQualified(path)) throw new AutomationException($"The image's path must be absolute: '{path}'.");
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
                     await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
-                    var capture = await Ui(() => Capture(Current(window)).CaptureAsync(), cancellation).ConfigureAwait(false);
-                    var frame = await capture.WaitAsync(s_uiPatience, cancellation).ConfigureAwait(false);
+                    // The window as the app draws it: what tools draw over it is left out of this frame, unless asked.
+                    var hide = Bool(request, "overlay") != true;
+                    CapturedFrame frame;
+                    try
+                    {
+                        var capture = await Ui(() =>
+                        {
+                            var current = Current(window);
+                            if (hide) current.HideOverlay(true);
+                            return Capture(current).CaptureAsync();
+                        }, cancellation).ConfigureAwait(false);
+                        frame = await capture.WaitAsync(s_uiPatience, cancellation).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        if (hide && !_app.Dispatcher.HasShutDown) _app.Dispatcher.Post(() => window.HideOverlay(false));
+                    }
                     await File.WriteAllBytesAsync(path, frame.EncodePng(), cancellation).ConfigureAwait(false);
                     reply.Text = string.Create(CultureInfo.InvariantCulture, $"Wrote {path}: {frame.PixelWidth}×{frame.PixelHeight} pixels at scale {frame.Scale:0.##}.");
                     reply.Number("width", frame.PixelWidth);
@@ -292,7 +347,7 @@ internal sealed class AutomationCommands : IDisposable
                 }
             default:
                 throw new AutomationException(
-                    $"There is no command \"{command}\". The commands: windows, elements, element, subscribe, unsubscribe, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
+                    $"There is no command \"{command}\". The commands: windows, elements, element, highlight, flash, pick, subscribe, unsubscribe, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
         }
     }
 
@@ -661,6 +716,73 @@ internal sealed class AutomationCommands : IDisposable
             throw new AutomationException("\"window\" is an index or a title.");
         }
         return windows.FirstOrDefault(w => w.View is IViewInput { Focus: not InputFocus.None }) ?? windows[0];
+    }
+
+    /// <summary>Whether the request names an element or a point: an id, a label, or x and y.</summary>
+    private static bool Names(JsonElement request) =>
+        Int(request, "element") is not null || String(request, "label") is not null || (Double(request, "x") is not null && Double(request, "y") is not null);
+
+    /// <summary>The element a request names: by id, by the label of its node, or the innermost drawn at a point.</summary>
+    private Element ElementTargeted(Window window, JsonElement request)
+    {
+        if (Int(request, "element") is not null) return ElementNamed(window, request);
+        if (String(request, "label") is not null)
+        {
+            return FindNode(window, request) is ElementAccessibilityNode { Element: { } element }
+                ? element
+                : throw new AutomationException("That node is part of an element, not one itself (a link in a text, say): name the element by its id from \"elements\".");
+        }
+        if (Double(request, "x") is { } x && Double(request, "y") is { } y)
+        {
+            return ElementInspector.ElementAt(window, new Point((float)x, (float)y))
+                ?? throw new AutomationException(string.Create(CultureInfo.InvariantCulture, $"Nothing is drawn at ({x:0.##}, {y:0.##})."));
+        }
+        throw new AutomationException("Say which element: an \"element\" id, a \"label\" (and \"role\"), or \"x\" and \"y\".");
+    }
+
+    /// <summary>
+    /// Lets the user pick an element: replies with it once clicked, or fails when picking ends without one (Escape,
+    /// another pick, the window closing) or the time given runs out, which ends picking.
+    /// </summary>
+    private async Task PickAsync(JsonElement request, AutomationConnection connection, Reply reply, CancellationToken cancellation)
+    {
+        var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
+        var picked = new TaskCompletionSource<Element?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Ui(() =>
+        {
+            Current(window).ChangeOverlay(connection, overlay => overlay.StartPicking(element => picked.TrySetResult(element)));
+            return 0;
+        }, cancellation).ConfigureAwait(false);
+        var limit = Seconds(request, "timeout", 60);
+        Element? element;
+        try
+        {
+            element = await picked.Task.WaitAsync(limit, cancellation).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+            if (!_app.Dispatcher.HasShutDown)
+            {
+                _app.Dispatcher.Post(() =>
+                {
+                    if (window.IsOpen && window.Overlay?.Owner == connection) window.ChangeOverlay(connection, static overlay => overlay.EndPicking(null));
+                });
+            }
+            if (ex is OperationCanceledException) throw;
+            throw new AutomationException(string.Create(CultureInfo.InvariantCulture, $"Nothing was picked in {limit.TotalSeconds:0.#} s; picking ended."));
+        }
+        if (element is null) throw new AutomationException("Picking ended with nothing picked (Escape, another pick, or the window closed).");
+        reply.Text = await Ui(() =>
+        {
+            if (element.Window != window) throw new AutomationException("The element picked left the window.");
+            reply.Json("element", json =>
+            {
+                json.WriteStartObject();
+                ElementInspector.WriteDetails(json, element, window, _ids);
+                json.WriteEndObject();
+            });
+            return ElementInspector.DescribeDetails(element, window, _ids);
+        }, cancellation).ConfigureAwait(false);
     }
 
     /// <summary>The element <c>"element"</c> names by its id, which must be in <paramref name="window"/>.</summary>

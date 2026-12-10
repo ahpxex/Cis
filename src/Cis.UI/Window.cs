@@ -484,6 +484,11 @@ public partial class Window : IViewHandler
     {
         _view = null;
         _phase = FramePhase.None;
+        if (_overlay is { } overlay)
+        {
+            _overlay = null;
+            overlay.EndPicking(null);
+        }
         ResetInput();
         var content = _content;
         Content = null;
@@ -513,6 +518,7 @@ public partial class Window : IViewHandler
         // Renderers are done with every scene but the last one produced (see IViewHandler.OnFrame): what elements
         // released while producing it is free now.
         _recycler.NextFrame();
+        _frameTime = timing.TargetTime;
         _frameRequested = false;
         _nextFrameRequested = false;
         _askedBecause = null;
@@ -650,11 +656,8 @@ public partial class Window : IViewHandler
         var background = _theme.Peek().Background;
         if (background != _lastBackground) _fullDamage = true;
         _lastBackground = background;
-        if (_content is { } content)
-        {
-            var view = new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height);
-            _ = ComposeElement(content, 0, 0, view, 1);
-        }
+        var view = new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height);
+        if (_content is { } content) _ = ComposeElement(content, 0, 0, view, 1);
         // What was drawn before and isn't now (hidden, scrolled out of a clip) leaves its pixels to repaint. What left
         // the tree was accounted for as it left, and may since be drawn by another window, in the state read here.
         for (var i = 0; i < _drawnBeforeCount; i++)
@@ -666,6 +669,7 @@ public partial class Window : IViewHandler
             element.Composition = default;
         }
         _drawnBeforeCount = 0;
+        if (_overlay is { } overlay) ComposeOverlay(overlay, view);
         _composer.FinishScene(target, background);
 
         if (_fullDamage)

@@ -93,8 +93,11 @@ public partial class Window
         return WindowRegion.TitleBar;
     }
 
-    void IViewHandler.OnPointer(in PointerEvent e) =>
+    void IViewHandler.OnPointer(in PointerEvent e)
+    {
+        if (_overlay is { IsPicking: true } overlay && PickWithPointer(overlay, e)) return;
         Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
+    }
 
     private void DispatchPointer(in PointerEvent e)
     {
@@ -387,6 +390,13 @@ public partial class Window
 
     bool IViewHandler.OnKey(in KeyEvent e)
     {
+        // Escape ends picking an element without one, as in browser developer tools.
+        if (_overlay is { IsPicking: true } overlay && e.Kind == KeyEventKind.Down && e.Key == Key.Escape)
+        {
+            overlay.EndPicking(null);
+            if (!DropOverlayIfEmpty()) Ask("picking an element ended");
+            return true;
+        }
         Reactive.Reactive.Batch((this, e), static state => state.Item1._keyHandled = state.Item1.DispatchKey(state.e));
         return _keyHandled;
     }

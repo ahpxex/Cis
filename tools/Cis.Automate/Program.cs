@@ -28,6 +28,8 @@ using Cis.UI.Automation;
 //   elements depth=2 (the element tree as JSON, with ids)              element element=12 (one in detail)
 //   element x=40 y=120 (what is drawn there)  click element=12
 //   frames (why the window keeps asking for frames, when settle doesn't)
+//   highlight element=12 (its content, padding and margin over the window)   highlight clear=true   flash on=true
+//   pick timeout=60 (waits for a click in the window, and prints what was clicked)   screenshot path=/tmp/w.png overlay=true
 //
 // events prints the events the app sends, one JSON object a line, after subscribing to them (frames, tree, focus,
 // windows, reload, or all; default all but frames): until the event named by until= comes, or count= of them, or for

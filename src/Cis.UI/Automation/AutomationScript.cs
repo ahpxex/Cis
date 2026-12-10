@@ -19,7 +19,7 @@ namespace Cis.UI.Automation;
 /// <para>
 /// An argument whose name has dots sets a field of an object: <c>from.label=Books to.x=40</c>. Arguments the
 /// commands read as numbers (<c>x</c>, <c>y</c>, <c>dx</c>, <c>dy</c>, <c>width</c>, <c>height</c>, <c>count</c>,
-/// <c>steps</c>, <c>timeout</c>, <c>settle</c>, <c>element</c>, <c>windowId</c>, <c>depth</c>) or as true and false (<c>gone</c>, <c>checked</c>, <c>selected</c>) are sent as such;
+/// <c>steps</c>, <c>timeout</c>, <c>settle</c>, <c>element</c>, <c>windowId</c>, <c>depth</c>) or as true and false (<c>gone</c>, <c>checked</c>, <c>selected</c>, <c>clear</c>, <c>on</c>, <c>overlay</c>) are sent as such;
 /// <c>window</c> is a number if it is one (an index) and a title otherwise; everything else is text.
 /// </para>
 /// </remarks>
@@ -179,7 +179,7 @@ public static class AutomationScript
             case "window":
                 // A window is an index, or else a title.
                 return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? (double)index : value;
-            case "gone" or "checked" or "selected":
+            case "gone" or "checked" or "selected" or "clear" or "on" or "overlay":
                 return value switch
                 {
                     "true" => true,

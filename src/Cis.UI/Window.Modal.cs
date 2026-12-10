@@ -179,7 +179,7 @@ public partial class Window
         NotifyAccessibilityFocus();
     }
 
-    private static bool IsShownInTree(Element element)
+    internal static bool IsShownInTree(Element element)
     {
         for (var e = element; e is not null; e = e.Parent)
         {
