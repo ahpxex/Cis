@@ -104,7 +104,13 @@ public sealed class StandardEbooksTests : IDisposable
             ui.WaitUntil(() => !ui.State.SigningIn.Peek());
             Assert.True(ui.Has("Standard Ebooks didn't take “stranger@example.com” as a Patrons Circle member's address."));
             Assert.Null(ui.State.Patron.Peek());
+            // Escape puts the box and the refusal away, as Cancel does.
+            ui.Press(Key.Escape);
+            Assert.False(ui.Has("Standard Ebooks didn't take “stranger@example.com” as a Patrons Circle member's address."));
+            Assert.Null(ui.State.SignInProblem.Peek());
+            Assert.True(ui.Has("Sign In…"));
 
+            ui.Click("Sign In…");
             Type(ui, "member@example.com");
             ui.WaitUntil(() => ui.State.Patron.Peek() is not null && catalog.Books.Peek().Length == 4 && !catalog.Loading.Peek());
             Assert.True(ui.Has("Signed in to the Patrons Circle as member@example.com: everything Standard Ebooks has can be searched."));

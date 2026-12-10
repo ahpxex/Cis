@@ -68,6 +68,13 @@ public static class DiscoverView
     {
         var editing = new Signal<bool>(false);
         var address = new Signal<string>("");
+        // Escape in the box does what the button does, and neither while the address is being checked.
+        void Cancel()
+        {
+            if (state.SigningIn.Peek()) return;
+            editing.Value = false;
+            state.SignInProblem.Value = null;
+        }
         StackPanel(spacing: 6, content: () =>
         {
             Show(() => editing.Value,
@@ -77,14 +84,10 @@ public static class DiscoverView
                     // submit meanwhile is ignored).
                     TextBox(address, placeholder: "Patrons Circle email address", width: 260, autoFocus: true, accessibilityLabel: "Patrons Circle email address",
                         onSubmit: () => _ = state.SignIn(address.Peek()),
-                        onCancel: () => editing.Value = false);
+                        onCancel: Cancel);
                     Button(() => state.SigningIn.Value ? "Signing In…" : "Sign In", column: 1, enabled: Bind(() => !state.SigningIn.Value),
                         onClick: () => _ = state.SignIn(address.Peek()));
-                    Button("Cancel", column: 2, enabled: Bind(() => !state.SigningIn.Value), onClick: () =>
-                    {
-                        editing.Value = false;
-                        state.SignInProblem.Value = null;
-                    });
+                    Button("Cancel", column: 2, enabled: Bind(() => !state.SigningIn.Value), onClick: Cancel);
                 }),
                 () => Grid(columns: [Fill(), Auto], columnSpacing: 12, content: () =>
                 {
