@@ -244,6 +244,29 @@ public class FlexTests
         Assert.Equal(0, Allocations.Measure(Resizes));
     }
 
+    [Fact]
+    public void Children_keep_what_they_asked_for_when_the_panel_is_arranged_in_other_room_across()
+    {
+        // A column measured 300 wide puts its words on one line; arranged 100 wide (squeezed, or a slot rounded to
+        // device pixels), the length it gives the words is still that one line's, so measuring them at 100 would only
+        // make them ask for two lines they don't get.
+        var words = new Words(10, 20, 10);
+        var flex = new Flex(Orientation.Vertical) { words };
+        flex.Measure(new Size(300, 200));
+        Assert.Equal(new Size(200, 10), words.DesiredSize);
+        flex.Arrange(new Rect(0, 0, 100, 200));
+        Assert.Equal(new Size(200, 10), words.DesiredSize);
+        Assert.Equal(10, words.Bounds.Height);
+
+        // Along the line, other room does measure again: a row given less shrinks its words, which then wrap.
+        var shrinking = new Words(10, 20, 10);
+        var row = new Flex { shrinking };
+        row.Measure(new Size(300, 200));
+        row.Arrange(new Rect(0, 0, 100, 200));
+        Assert.Equal(new Size(100, 20), shrinking.DesiredSize);
+        Assert.Equal(new Rect(0, 0, 100, 200), shrinking.Bounds);
+    }
+
     /// <summary>
     /// Text as boxes: <c>count</c> words of one width, as many to a line as fit the width offered (at least one), so it
     /// wraps when shrunk and its least width is one word.

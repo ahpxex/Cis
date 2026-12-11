@@ -69,9 +69,9 @@ public class Flex : Panel
     private int[] _lineStart = [];
     private float[] _lineCross = [];
     private int _lines;
-    // The room the lines were last laid out in.
+    // The room along the lines they were last laid out in, and the room across the children were measured in.
     private float _laidMain = float.NaN;
-    private float _laidCross = float.NaN;
+    private float _measuredCross = float.NaN;
 
     public Flex()
     {
@@ -283,6 +283,7 @@ public class Flex : Panel
             if (shown > 1) used += _spacing * (shown - 1);
             var (lead, between) = Distribute(MathF.Max(0, main - used), shown);
             var position = mainStart + lead;
+            var first = true;
             for (var i = start; i < end; i++)
             {
                 var child = children[i];
@@ -291,6 +292,14 @@ public class Flex : Panel
                     child.Arrange(Slot(horizontal, position, lineTop, 0, 0));
                     continue;
                 }
+                // Each step added on its own, in order: edges are rounded to device pixels, and a sum taken in another
+                // order can round the other way.
+                if (!first)
+                {
+                    position += _spacing;
+                    position += between;
+                }
+                first = false;
                 var alignment = horizontal ? child.VerticalAlignment : child.HorizontalAlignment;
                 var (offset, extent) = (0f, lineCross);
                 if (alignment == Alignment.Stretch && _alignItems != Alignment.Stretch)
@@ -306,7 +315,7 @@ public class Flex : Panel
                     };
                 }
                 child.Arrange(Slot(horizontal, position, lineTop + offset, _length[i], extent));
-                position += _length[i] + _spacing + between;
+                position += _length[i];
             }
             lineTop += lineCross + _lineSpacing;
         }
@@ -334,8 +343,16 @@ public class Flex : Panel
     /// Breaks the children into lines for <paramref name="main"/> room along them and <paramref name="cross"/> across,
     /// gives each child its length on its line (<see cref="_length"/>), measures it at that length, and finds how tall
     /// each line is. Measuring finds what each child asks for first; arranging in the room it was measured in keeps
-    /// what measuring found, and in other room starts from what the children asked for then.
+    /// what measuring found, and in other room along the lines starts from what the children asked for then.
     /// </summary>
+    /// <remarks>
+    /// Arranging measures again only the children whose lengths along the line change (text wraps at the width it
+    /// gets), and in the room across the panel was measured in, not the room it is arranged in: a slot differs from
+    /// the room offered by its rounding to device pixels, or is the size the panel asked for when it is aligned, and
+    /// measuring in it would change what children ask for without changing the lengths they get, which came from
+    /// measuring (as WPF's panels, a stack's children keep the sizes they asked for whatever slot the stack is placed
+    /// in).
+    /// </remarks>
     private void Lay(float main, float cross, bool measuring)
     {
         var horizontal = _orientation == Orientation.Horizontal;
@@ -344,6 +361,7 @@ public class Flex : Panel
         EnsureCapacity(count);
         if (measuring)
         {
+            _measuredCross = cross;
             // Each child's length to start from: what it asks for with unlimited room along the line.
             for (var i = 0; i < count; i++)
             {
@@ -352,12 +370,15 @@ public class Flex : Panel
                 _basis[i] = child.IsVisible ? Main(horizontal, child.DesiredSize) : 0;
             }
         }
-        else if (main.Equals(_laidMain) && cross.Equals(_laidCross))
+        else if (main.Equals(_laidMain))
         {
             return;
         }
+        else
+        {
+            cross = _measuredCross;
+        }
         _laidMain = main;
-        _laidCross = cross;
         var bounded = float.IsFinite(main);
 
         // Lines: as many children as fit, each line at least one; hidden children go with the line they follow.
