@@ -43,6 +43,37 @@ public sealed class InspectorTests : IDisposable
     }
 
     [Fact]
+    public void The_apps_process_is_sampled_and_what_it_writes_to_its_console_comes_with_what_it_wrote_before()
+    {
+        // The target serves in this process, so the test's own writes are the app's.
+        var marker = Guid.NewGuid().ToString("N");
+        _devTools.Await(() => Inspector.Connection.Peek() == ConnectionState.Connected && Inspector.Console.Count > 0);
+        Assert.Equal(ConsoleKind.Note, Inspector.Console[0].Kind);
+        Assert.StartsWith("Connected", Inspector.Console[0].Text, StringComparison.Ordinal);
+
+        Console.WriteLine($"out {marker}");
+        Console.Error.WriteLine($"error {marker}");
+        _devTools.Await(() => Lines().Any(l => l.Text == $"error {marker}"));
+        Assert.Equal(ConsoleKind.Out, Lines().Single(l => l.Text == $"out {marker}").Kind);
+        Assert.Equal(ConsoleKind.Error, Lines().Single(l => l.Text == $"error {marker}").Kind);
+        Assert.True(Inspector.Console.Errors >= 1);
+
+        _devTools.Await(() => Inspector.Process.Count >= 1);
+        var sample = Inspector.Process.Latest!;
+        Assert.True(Inspector.AppReportsProcess.Peek());
+        Assert.True(sample.Resident > 0 && sample.Heap > 0 && sample.Threads > 0);
+        Assert.Contains(sample.Windows, w => w.WindowId == Inspector.WindowId.Peek());
+        Assert.False(sample.AfterGap);
+    }
+
+    private List<ConsoleEntry> Lines()
+    {
+        var lines = new List<ConsoleEntry>();
+        for (var i = 0; i < Inspector.Console.Count; i++) lines.Add(Inspector.Console[i]);
+        return lines;
+    }
+
+    [Fact]
     public void The_tree_follows_what_the_user_does_in_the_app_including_a_list_row_showing_another_item()
     {
         _devTools.Await(() => Find("Label", "0 added") is not null);

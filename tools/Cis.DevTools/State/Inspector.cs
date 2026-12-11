@@ -144,6 +144,18 @@ public sealed class Inspector : IDisposable
     /// <summary>How many hot reloads the app has had.</summary>
     public Signal<int> Reloads { get; } = new(0);
 
+    /// <summary>The samples of the app's process (CPU, memory, collections, threads, the UI thread's wait), one a second.</summary>
+    public ProcessHistory Process { get; } = new();
+
+    /// <summary>What the app wrote to its console.</summary>
+    public ConsoleLog Console { get; } = new();
+
+    /// <summary>
+    /// Whether the app reports its process and console (a Cis from before they were reported doesn't); true until an
+    /// app connected to says it doesn't.
+    /// </summary>
+    public Signal<bool> AppReportsProcess { get; } = new(true);
+
     /// <summary>Whether <paramref name="id"/>'s children are shown; reading it tracks the rows open.</summary>
     public bool IsExpanded(long id)
     {
@@ -263,6 +275,8 @@ public sealed class Inspector : IDisposable
             }
             // The app quit or restarts: what was asked of it went with the connection.
             Connection.Value = ConnectionState.Connecting;
+            Process.Break();
+            Console.Note(_now(), "The connection ended; waiting for the app to serve again.");
             Picking.Value = false;
             Highlighted.Value = null;
             Add(LogKind.Connection, "The connection ended; waiting for the app to serve again.");
@@ -283,7 +297,16 @@ public sealed class Inspector : IDisposable
     {
         if (connection != _connection || _client is null) return;
         var kinds = WatchingFrames.Peek() ? "tree,focus,windows,reload,frames" : "tree,focus,windows,reload";
-        _ = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds)));
+        var reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds + ",process,console")));
+        if (reply is null || reply.Ok || connection != _connection)
+        {
+            if (reply is { Ok: true }) AppReportsProcess.Value = true;
+            return;
+        }
+        // An app from before the process and the console were told of refuses the lot: the rest it still tells.
+        AppReportsProcess.Value = false;
+        reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds)));
+        if (reply is { Ok: false }) Add(LogKind.Error, $"The app refused the events DevTools asked for: {reply.Error}");
     }
 
     private async Task RefreshWindowsAsync()
@@ -327,6 +350,12 @@ public sealed class Inspector : IDisposable
                 break;
             case "frames":
                 Frames.Add(json);
+                break;
+            case "process":
+                Process.Add(json, _now());
+                break;
+            case "console":
+                Console.Add(json, _now());
                 break;
             case "dropped":
                 Add(LogKind.Connection, $"The app left out {json.GetProperty("count").GetInt64()} events DevTools didn't read in time.");
