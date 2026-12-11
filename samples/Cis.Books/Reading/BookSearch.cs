@@ -23,7 +23,8 @@ public sealed record SearchHit(ReadingPosition Position, int Length, string Befo
 /// <remarks>
 /// The book's text is kept in the library the first time it is searched (each part as the reader lays it out, so an
 /// offset found in it is a place to go to); the library's index then picks the parts that may hold the words, and
-/// each place in them is found here. A later search takes the place of one still running.
+/// each place in them is found here. A search for other words takes the place of one still running (it stops, and its
+/// places are never shown); asked for the same words again, a search runs once the one running is done.
 /// </remarks>
 public sealed class BookSearch : IDisposable
 {
@@ -38,9 +39,9 @@ public sealed class BookSearch : IDisposable
     private readonly ReadingSession _session;
     private readonly Dispatcher _dispatcher;
     private readonly Effect _watch;
+    private readonly Resource<string, Found> _found;
     private IDisposable? _typing;
     private Task? _indexing;
-    private int _generation;
 
     public BookSearch(ReadingSession session, Dispatcher dispatcher)
     {
@@ -48,6 +49,10 @@ public sealed class BookSearch : IDisposable
         ArgumentNullException.ThrowIfNull(dispatcher);
         _session = session;
         _dispatcher = dispatcher;
+        _found = new Resource<string, Found>(dispatcher, () => Searched.Value, Search, Found.Nothing,
+            e => e is Data.SqliteException ? $"The book couldn't be searched: {e.Message}" : null);
+        Hits = new Computed<ImmutableArray<SearchHit>>(() => _found.Current.Value.Hits);
+        HasMore = new Computed<bool>(() => _found.Current.Value.More);
         // What is typed is searched for once typing pauses.
         _watch = new Effect(() =>
         {
@@ -60,85 +65,65 @@ public sealed class BookSearch : IDisposable
     /// <summary>What is typed to search for.</summary>
     public Signal<string> Query { get; } = new("");
 
-    /// <summary>What the places shown were searched for (the query without the spaces around it); empty before a search.</summary>
+    /// <summary>
+    /// What the places shown are searched for (the query without the spaces around it); empty before a search. Set, it
+    /// is searched for at once.
+    /// </summary>
     public Signal<string> Searched { get; } = new("");
 
-    /// <summary>The places found, in reading order: at most <see cref="MaxHits"/>.</summary>
-    public Signal<ImmutableArray<SearchHit>> Hits { get; } = new([]);
+    /// <summary>The places found, in reading order: at most <see cref="MaxHits"/>; none while other words are searched for.</summary>
+    public IReadOnlySignal<ImmutableArray<SearchHit>> Hits { get; }
 
     /// <summary>Whether there were more places than <see cref="Hits"/> holds.</summary>
-    public Signal<bool> HasMore { get; } = new(false);
+    public IReadOnlySignal<bool> HasMore { get; }
 
     /// <summary>The place last gone to from the places found, if any: marked more strongly than the rest.</summary>
     public Signal<SearchHit?> Chosen { get; } = new(null);
 
     /// <summary>Whether a search is running.</summary>
-    public Signal<bool> Searching { get; } = new(false);
+    public IReadOnlySignal<bool> Searching => _found.Loading;
 
     /// <summary>Whether the book's text is being kept for searching: the first search of a book, which takes longer.</summary>
     public Signal<bool> Indexing { get; } = new(false);
 
     /// <summary>Why the search couldn't be made, if it couldn't; null otherwise.</summary>
-    public Signal<string?> Problem { get; } = new(null);
+    public IReadOnlySignal<string?> Problem => _found.Problem;
 
-    /// <summary>Searches for <see cref="Query"/> now; done once its places are shown, or it was taken over by a later one.</summary>
-    public async Task Run()
+    /// <summary>
+    /// Searches for <see cref="Query"/> now; done once its places are shown, or it was taken over by a search for other
+    /// words. The places shown stay while the same words are searched for again.
+    /// </summary>
+    public Task Run()
     {
         _typing?.Dispose();
         _typing = null;
-        var query = Query.Peek().Trim();
-        var generation = ++_generation;
-        Searched.Value = query;
-        Hits.Value = [];
         Chosen.Value = null;
-        HasMore.Value = false;
-        Problem.Value = null;
-        if (query.Length == 0 || _session.IsClosed)
-        {
-            Searching.Value = false;
-            return;
-        }
-        Searching.Value = true;
-        try
-        {
-            var library = _session.Library;
-            if (!await library.HasText(_session.Book))
-            {
-                Indexing.Value = true;
-                try
-                {
-                    _indexing ??= Index(library);
-                    await _indexing;
-                }
-                finally
-                {
-                    Indexing.Value = false;
-                }
-            }
-            if (generation != _generation) return;
-            var parts = await library.TextHolding(_session.Book, query);
-            if (generation != _generation) return;
-            var (hits, more) = await Task.Run(() => Find(parts, query));
-            if (generation != _generation) return;
-            Hits.Value = hits;
-            HasMore.Value = more;
-        }
-        catch (Data.SqliteException ex)
-        {
-            if (generation == _generation) Problem.Value = $"The book couldn't be searched: {ex.Message}";
-        }
-        catch (ObjectDisposedException) when (_session.IsClosed)
-        {
-            // The book closed during the search: nobody is waiting for it.
-        }
-        finally
-        {
-            if (generation == _generation) Searching.Value = false;
-        }
+        var query = Query.Peek().Trim();
+        if (query == Searched.Peek()) return _found.Reload();
+        Searched.Value = query;
+        return _found.Settled;
+    }
+
+    /// <summary>What a search found: the places, and whether there were more.</summary>
+    private sealed record Found(ImmutableArray<SearchHit> Hits, bool More)
+    {
+        public static readonly Found Nothing = new([], false);
+    }
+
+    private async Task<Found> Search(string query, CancellationToken cancellation)
+    {
+        if (query.Length == 0 || _session.IsClosed) return Found.Nothing;
+        var library = _session.Library;
+        // The book's text is kept by the first search to find it missing; one asked for meanwhile waits for it too.
+        if (!await library.HasText(_session.Book)) await (_indexing ??= Index(library));
+        cancellation.ThrowIfCancellationRequested();
+        var parts = await library.TextHolding(_session.Book, query);
+        return await Task.Run(() => Find(parts, query, cancellation), cancellation);
     }
 
     private async Task Index(BookLibrary library)
     {
+        Indexing.Value = true;
         try
         {
             await library.StoreText(_session.Book, await _session.PartTexts());
@@ -147,17 +132,20 @@ public sealed class BookSearch : IDisposable
         {
             // Asked again on the next search, if this one failed.
             _indexing = null;
+            Indexing.Value = false;
         }
     }
 
     /// <summary>The places <paramref name="query"/> is in <paramref name="parts"/>' text, folded alike (see <see cref="TextFolding"/>), in order, as many as fit.</summary>
-    private (ImmutableArray<SearchHit> Hits, bool More) Find(ImmutableArray<(int Part, string Text)> parts, string query)
+    private Found Find(ImmutableArray<(int Part, string Text)> parts, string query, CancellationToken cancellation)
     {
         var hits = ImmutableArray.CreateBuilder<SearchHit>();
         var folded = TextFolding.Fold(query);
-        if (folded.Length == 0) return (hits.ToImmutable(), false);
+        if (folded.Length == 0) return Found.Nothing;
         foreach (var (part, text) in parts)
         {
+            // Taken over by a search for other words: its places would never be shown.
+            cancellation.ThrowIfCancellationRequested();
             var where = _session.TitleOfPart(part);
             var foldedText = TextFolding.Fold(text, out var map);
             var from = 0;
@@ -165,14 +153,14 @@ public sealed class BookSearch : IDisposable
             {
                 var index = foldedText.IndexOf(folded, from, StringComparison.Ordinal);
                 if (index < 0) break;
-                if (hits.Count == MaxHits) return (hits.ToImmutable(), true);
+                if (hits.Count == MaxHits) return new Found(hits.ToImmutable(), true);
                 var (start, end) = TextFolding.Original(text, map, index, index + folded.Length);
                 hits.Add(new SearchHit(new ReadingPosition(part, start), end - start, Before(text, start), OneLine(text.AsSpan(start, end - start)),
                     After(text, end), where));
                 from = index + folded.Length;
             }
         }
-        return (hits.ToImmutable(), false);
+        return new Found(hits.ToImmutable(), false);
     }
 
     /// <summary>
@@ -228,6 +216,6 @@ public sealed class BookSearch : IDisposable
         _watch.Dispose();
         _typing?.Dispose();
         _typing = null;
-        _generation++;
+        _found.Dispose();
     }
 }
