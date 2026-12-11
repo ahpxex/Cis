@@ -404,6 +404,9 @@ public partial class Window : IViewHandler
     /// <summary>Runs <paramref name="handler"/> at the start of every frame, with the <see cref="Rendering"/> handlers, until removed: for an <see cref="Animation{T}"/> while it moves.</summary>
     internal void AddTransition(Action<FrameTiming> handler) => _transitions.Add(handler);
 
+    /// <summary>Whether an animation is moving to a target: the window asks for frames until it arrives, whatever else animates.</summary>
+    internal bool IsTransitioning => !_transitions.IsEmpty;
+
     internal void RemoveTransition(Action<FrameTiming> handler) => _transitions.Remove(handler);
 
     public void RequestFrame() => Ask("RequestFrame was called");

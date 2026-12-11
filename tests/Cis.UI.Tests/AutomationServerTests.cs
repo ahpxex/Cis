@@ -537,7 +537,7 @@ public sealed class AutomationServerTests : IDisposable
 
     /// <summary>
     /// An animation moving to a target ends by itself, so settling waits for it to arrive rather than calling the
-    /// window settled with something animating (as it does for a clock, which runs for good).
+    /// window settled with something animating (as it does for a clock, which runs for good), also beside a clock.
     /// </summary>
     [Fact]
     public void Settling_waits_for_an_animation_to_arrive()
@@ -554,6 +554,15 @@ public sealed class AutomationServerTests : IDisposable
         Assert.Equal("Settled.", Text(settle));
         Assert.False(animation.IsMoving);
         Assert.Equal(0, box.Opacity);
+
+        var clock = new Clock();
+        ((StackPanel)_window.Content!).Add(clock);
+        animation.Target = 1;
+        settle = Send(client, """{"command": "settle", "timeout": 5}""", realTime: true);
+        Assert.True(settle.GetProperty("settled").GetBoolean());
+        Assert.Equal("Settled; something animates.", Text(settle));
+        Assert.False(animation.IsMoving);
+        Assert.Equal(1, box.Opacity);
     }
 
     [Fact]
