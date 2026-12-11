@@ -71,8 +71,7 @@ public sealed class Inspector : IDisposable
     private bool _fetchingTree;
     private bool _treeAgain;
     private readonly DispatcherTimer _treeTimer;
-    private bool _fetchingDetails;
-    private bool _detailsAgain;
+    private readonly Resource<long?, ElementDetails?> _details;
     private bool _highlighting;
     private int _pick;
 
@@ -88,6 +87,8 @@ public sealed class Inspector : IDisposable
         _now = now ?? dispatcher.Time.GetLocalNow;
         _treeTimer = dispatcher.CreateTimer(() => RequestTree());
         Rows = new Computed<IReadOnlyList<TreeRow>>(ListRows);
+        // Fetched for the element selected; fetched again with each tree the app sends (see Adopt).
+        _details = new(dispatcher, () => Selected.Value, FetchDetailsAsync, null);
     }
 
     /// <summary>The app's automation socket.</summary>
@@ -110,8 +111,11 @@ public sealed class Inspector : IDisposable
     /// <summary>The element selected, whose details are shown.</summary>
     public Signal<long?> Selected { get; } = new(null);
 
-    /// <summary>The details of the element selected, as last fetched; null while none is.</summary>
-    public Signal<ElementDetails?> Details { get; } = new(null);
+    /// <summary>
+    /// The details of the element selected, as last fetched (those of the element selected before while another's are
+    /// fetched); null while none is selected.
+    /// </summary>
+    public IReadOnlySignal<ElementDetails?> Details => _details.Latest;
 
     /// <summary>The element under the pointer in DevTools, highlighted in the app's window.</summary>
     public Signal<long?> Hovered { get; } = new(null);
@@ -167,10 +171,10 @@ public sealed class Inspector : IDisposable
     /// <summary>Selects an element (null for none), showing the rows its ancestors are in, and fetches its details.</summary>
     public void Select(long? id)
     {
+        // Selected again, an element's details are fetched again: they may have changed since.
+        if (Selected.Peek() == id) _ = _details.Reload();
         Selected.Value = id;
         if (id is { } shown && Tree.Peek()?.Find(shown) is { } node && Reveal(node)) _expansion.Value++;
-        if (id is null) Details.Value = null;
-        RequestDetails();
     }
 
     /// <summary>Shows or hides the children of an element's row.</summary>
@@ -214,6 +218,7 @@ public sealed class Inspector : IDisposable
     {
         _closing.Cancel();
         _treeTimer.Dispose();
+        _details.Dispose();
         _client?.Dispose();
         _client = null;
     }
@@ -381,7 +386,10 @@ public sealed class Inspector : IDisposable
     /// Takes a fetched tree in place of the last: rows open and the selection stay on the same elements, or where ids
     /// changed (a hot reload) on the elements in the same places.
     /// </summary>
-    private void Adopt(ElementTree tree)
+    private void Adopt(ElementTree tree) => Reactive.Reactive.Batch(tree, AdoptNow);
+
+    // In one batch, so the details are fetched once, for the selection as it ends up (a new one, or the same again).
+    private void AdoptNow(ElementTree tree)
     {
         var old = Tree.Peek();
         if (!_treeCame)
@@ -403,12 +411,13 @@ public sealed class Inspector : IDisposable
             var now = old?.Find(selected) is { } was ? tree.FindByPath(was.Path()) : null;
             Selected.Value = now?.Id;
             if (now is not null) Reveal(now);
-            else Details.Value = null;
         }
         if (Hovered.Peek() is { } hovered && tree.Find(hovered) is null) Hover(null);
         Tree.Value = tree;
         _expansion.Value++;
-        RequestDetails();
+        // The element selected may have changed with the tree. A fetch under way isn't cancelled: one more follows it,
+        // so an app whose tree changes faster than it answers still gets its details shown, one request at a time.
+        _ = _details.Reload();
     }
 
     private void OpenLevelsOf(ElementNode? node)
@@ -433,7 +442,6 @@ public sealed class Inspector : IDisposable
         _expanded.Clear();
         _expansion.Value++;
         Selected.Value = null;
-        Details.Value = null;
         Hovered.Value = null;
         Highlighted.Value = null;
     }
@@ -456,46 +464,16 @@ public sealed class Inspector : IDisposable
 
     // ---- The element selected ------------------------------------------------------------------------------------
 
-    private void RequestDetails()
+    private async Task<ElementDetails?> FetchDetailsAsync(long? selected, CancellationToken cancellation)
     {
-        if (_fetchingDetails)
-        {
-            _detailsAgain = true;
-            return;
-        }
-        Watch(FetchDetailsAsync());
-    }
-
-    private async Task FetchDetailsAsync()
-    {
-        _fetchingDetails = true;
-        try
-        {
-            do
-            {
-                _detailsAgain = false;
-                if (Selected.Peek() is not { } id)
-                {
-                    Details.Value = null;
-                    continue;
-                }
-                var reply = await SendAsync(Request("element", window: true, json => json.WriteNumber("element", id)));
-                if (reply is null || Selected.Peek() != id) continue;
-                if (!reply.Ok)
-                {
-                    // Gone since the tree was fetched: the next tree, which the app tells of, moves the selection.
-                    Details.Value = null;
-                    continue;
-                }
-                using var json = JsonDocument.Parse(reply.Json);
-                Details.Value = ElementDetails.Read(json.RootElement);
-            }
-            while (_detailsAgain);
-        }
-        finally
-        {
-            _fetchingDetails = false;
-        }
+        if (selected is not { } id) return null;
+        var reply = await SendAsync(Request("element", window: true, json => json.WriteNumber("element", id)), cancellation);
+        // No connection: the details shown stay until the app answers again.
+        if (reply is null) return _details.Latest.Peek();
+        // Gone since the tree was fetched: the next tree, which the app tells of, moves the selection.
+        if (!reply.Ok) return null;
+        using var json = JsonDocument.Parse(reply.Json);
+        return ElementDetails.Read(json.RootElement);
     }
 
     // ---- The overlay in the app's window ---------------------------------------------------------------------------
@@ -586,13 +564,17 @@ public sealed class Inspector : IDisposable
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    /// <summary>Sends a request on the connection; null if there is none, or it ended before the reply came.</summary>
-    private async Task<AutomationReply?> SendAsync(string request)
+    /// <summary>
+    /// Sends a request on the connection; null if there is none, it ended before the reply came, or the request was
+    /// cancelled (its reply, when it comes, is skipped).
+    /// </summary>
+    private async Task<AutomationReply?> SendAsync(string request, CancellationToken cancellation = default)
     {
         if (_client is not { } client) return null;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token, cancellation);
         try
         {
-            return await client.SendAsync(request, _closing.Token);
+            return await client.SendAsync(request, cancel.Token);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
         {
