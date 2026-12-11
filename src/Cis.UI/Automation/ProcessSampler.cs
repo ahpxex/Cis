@@ -11,9 +11,15 @@ namespace Cis.UI.Automation;
 /// threads, each window's GPU memory and frames, and how long work posted to the UI thread waited to run.
 /// </summary>
 /// <remarks>
+/// <para>
 /// It runs on a timer's thread, not the UI thread, so an app whose UI thread is stuck still reports, and says how long
-/// it has been stuck (<see cref="Probe"/>). Each sample is the change since the one before it; the first is taken
-/// when sampling starts and isn't told.
+/// it has been stuck (<see cref="Probe"/>, called ten times a second so that short stalls between samples are seen).
+/// Each sample is the change since the one before it; the first is taken when sampling starts and isn't told.
+/// </para>
+/// <para>
+/// What it allocates to sample (reading the threads, writing the event) is left out of what the app allocated: an app
+/// that allocates nothing reads as allocating nothing while it is watched.
+/// </para>
 /// </remarks>
 internal sealed class ProcessSampler : IDisposable
 {
@@ -25,9 +31,16 @@ internal sealed class ProcessSampler : IDisposable
     private TimeSpan _pause;
     private readonly int[] _collections = new int[3];
     private readonly Dictionary<IPlatformView, long> _produced = new(ReferenceEqualityComparer.Instance);
-    // The probe posted to the UI thread and not yet run (its timestamp), or 0; the wait of the last one that ran.
+    // The probe posted to the UI thread and not yet run (its timestamp), or 0; the longest wait of those that ran since
+    // the last sample (its bits, so it can be swapped atomically).
     private long _probePosted;
-    private double _lastWait;
+    private long _longestWait;
+    private readonly Action _probe;
+    // What sampling allocated after reading the total, left out of the next sample's allocation; this sample's start
+    // on its thread's count, and what it allocated before reading the total, left out of this one's.
+    private long _carried;
+    private long _sampleStart;
+    private long _beforeTotal;
     // Sampling and disposing take turns: the timer may fire again while a sample is taken, or as sampling stops.
     private readonly Lock _lock = new();
     private bool _disposed;
@@ -35,9 +48,10 @@ internal sealed class ProcessSampler : IDisposable
     public ProcessSampler(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
+        _probe = ProbeRan;
         _time = Stopwatch.GetTimestamp();
         _cpu = Environment.CpuUsage.TotalTime;
-        _allocated = GC.GetTotalAllocatedBytes();
+        _allocated = GC.GetTotalAllocatedBytes(precise: true);
         _pause = GC.GetTotalPauseDuration();
         for (var generation = 0; generation < 3; generation++) _collections[generation] = GC.CollectionCount(generation);
     }
@@ -50,7 +64,12 @@ internal sealed class ProcessSampler : IDisposable
     {
         lock (_lock)
         {
-            return _disposed ? null : AutomationEvents.Line("process", json => Write(json, views));
+            if (_disposed) return null;
+            _sampleStart = GC.GetAllocatedBytesForCurrentThread();
+            var line = AutomationEvents.Line("process", json => Write(json, views));
+            // What it allocated from reading the total on comes into the next sample's total.
+            _carried = GC.GetAllocatedBytesForCurrentThread() - _sampleStart - _beforeTotal;
+            return line;
         }
     }
 
@@ -60,7 +79,9 @@ internal sealed class ProcessSampler : IDisposable
         var seconds = Stopwatch.GetElapsedTime(_time, now).TotalSeconds;
         _time = now;
         var cpu = Environment.CpuUsage.TotalTime;
-        var allocated = GC.GetTotalAllocatedBytes();
+        var allocated = GC.GetTotalAllocatedBytes(precise: true);
+        _beforeTotal = GC.GetAllocatedBytesForCurrentThread() - _sampleStart;
+        var own = _carried + _beforeTotal;
         var pause = GC.GetTotalPauseDuration();
         _process.Refresh();
 
@@ -71,7 +92,7 @@ internal sealed class ProcessSampler : IDisposable
         json.WriteNumber("resident", Environment.WorkingSet);
         json.WriteNumber("heap", GC.GetTotalMemory(false));
         json.WriteNumber("committed", GC.GetGCMemoryInfo().TotalCommittedBytes);
-        json.WriteNumber("allocated", allocated - _allocated);
+        json.WriteNumber("allocated", Math.Max(0, allocated - _allocated - own));
         json.WriteStartArray("collections");
         for (var generation = 0; generation < 3; generation++)
         {
@@ -82,7 +103,7 @@ internal sealed class ProcessSampler : IDisposable
         json.WriteEndArray();
         json.WriteNumber("pause", Math.Round((pause - _pause).TotalMilliseconds, 2));
         json.WriteNumber("threads", _process.Threads.Count);
-        json.WriteNumber("uiWait", Math.Round(Probe(now), 1));
+        json.WriteNumber("uiWait", Math.Round(LongestWait(now), 1));
         _cpu = cpu;
         _allocated = allocated;
         _pause = pause;
@@ -113,25 +134,41 @@ internal sealed class ProcessSampler : IDisposable
     }
 
     /// <summary>
-    /// How long, in milliseconds, work posted to the UI thread waits to run: the wait of the last probe that ran, or,
-    /// while one posted is still waiting, how long it has waited if that is longer (a stuck UI thread shows a growing
-    /// wait). Posts the next probe once the last has run.
+    /// Posts a probe to the UI thread, unless the last is still waiting to run: how long each waits is what the
+    /// samples tell. On any thread, about ten times a second; allocates nothing.
     /// </summary>
-    private double Probe(long now)
+    public void Probe()
+    {
+        if (Interlocked.Read(ref _probePosted) != 0 || _dispatcher.HasShutDown) return;
+        Interlocked.Exchange(ref _probePosted, Stopwatch.GetTimestamp());
+        _dispatcher.Post(_probe);
+    }
+
+    // On the UI thread: the probe ran; its wait counts towards the longest since the last sample.
+    private void ProbeRan()
+    {
+        var sent = Interlocked.Exchange(ref _probePosted, 0);
+        if (sent == 0) return;
+        var wait = Stopwatch.GetElapsedTime(sent).TotalMilliseconds;
+        var longest = Interlocked.Read(ref _longestWait);
+        while (wait > BitConverter.Int64BitsToDouble(longest))
+        {
+            var was = Interlocked.CompareExchange(ref _longestWait, BitConverter.DoubleToInt64Bits(wait), longest);
+            if (was == longest) break;
+            longest = was;
+        }
+    }
+
+    /// <summary>
+    /// The longest, in milliseconds, work posted to the UI thread waited since the last sample: of the probes that ran,
+    /// and the one still waiting (a stuck UI thread shows a wait that grows from sample to sample). Starts over.
+    /// </summary>
+    private double LongestWait(long now)
     {
         var posted = Interlocked.Read(ref _probePosted);
         var waiting = posted == 0 ? 0 : Stopwatch.GetElapsedTime(posted, now).TotalMilliseconds;
-        var wait = Math.Max(Volatile.Read(ref _lastWait), waiting);
-        if (posted == 0 && !_dispatcher.HasShutDown)
-        {
-            Interlocked.Exchange(ref _probePosted, now);
-            _dispatcher.Post(() =>
-            {
-                var sent = Interlocked.Exchange(ref _probePosted, 0);
-                if (sent != 0) Volatile.Write(ref _lastWait, Stopwatch.GetElapsedTime(sent).TotalMilliseconds);
-            });
-        }
-        return wait;
+        var ran = BitConverter.Int64BitsToDouble(Interlocked.Exchange(ref _longestWait, 0));
+        return Math.Max(ran, waiting);
     }
 
     public void Dispose()

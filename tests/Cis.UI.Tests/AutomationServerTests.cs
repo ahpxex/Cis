@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -406,32 +407,44 @@ public sealed class AutomationServerTests : IDisposable
         var second = NextEvent(client, "process");
         Assert.True(Assert.Single(second.GetProperty("windows").EnumerateArray()).GetProperty("frames").GetInt64() >= 1);
 
-        // Allocating shows in the next sample.
+        // Allocating shows in the next sample; sampling's own allocation doesn't (the app here allocates little
+        // meanwhile: the headless platform's pumping, the server's replies).
         var kept = new byte[4 << 20];
         GC.KeepAlive(kept);
         Assert.True(NextEvent(client, "process").GetProperty("allocated").GetInt64() >= 4 << 20);
+        Assert.InRange(NextEvent(client, "process").GetProperty("allocated").GetInt64(), 0, 64 << 10);
     }
 
     [Fact]
-    public async Task A_stuck_UI_thread_shows_as_a_growing_wait_while_the_samples_keep_coming()
+    public void A_stuck_UI_thread_shows_as_a_growing_wait_while_the_samples_keep_coming()
     {
         using var server = AutomationServer.Start(_app, SocketPath);
         using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
         Assert.True(Pump(client.SendAsync("""{"command": "subscribe", "events": "process"}""", Cancel)).Ok);
         _ = NextEvent(client, "process");
 
-        // The test's thread is the app's UI thread: not pumping it is the UI thread being stuck.
+        // The test's thread is the app's UI thread: not pumping it is the UI thread being stuck. Samples keep coming,
+        // each saying the probe has waited longer (however the timer's ticks fall on a busy machine).
         var samples = new List<double>();
         var reading = Task.Run(async () =>
         {
-            while (samples.Count < 2)
+            while (samples.Count < 2 || samples[^1] < 1000)
             {
                 var received = await client.ReadEventAsync(Cancel) ?? throw new InvalidOperationException("The connection closed.");
                 if (received.Name == "process") samples.Add(JsonDocument.Parse(received.Json).RootElement.GetProperty("uiWait").GetDouble());
             }
         }, Cancel);
-        await reading.WaitAsync(TimeSpan.FromSeconds(20), Cancel);
-        Assert.True(samples[1] >= 900, $"The UI thread was stuck for more than a second, but the sample says it waited {samples[1]} ms.");
+        // Waited for on this thread, which stays the UI thread and stays stuck meanwhile.
+        Assert.True(SpinWait.SpinUntil(() => reading.IsCompleted, TimeSpan.FromSeconds(30)), "The samples stopped while the UI thread was stuck.");
+        if (reading.Exception is { } failed) throw failed;
+        Assert.True(samples[^1] > samples[0], $"The waits told didn't grow while the UI thread was stuck: {string.Join(", ", samples)}.");
+
+        // Pumped again, the probes run, and a short stall between two samples still shows in the next.
+        _ = NextEvent(client, "process");
+        Assert.InRange(NextEvent(client, "process").GetProperty("uiWait").GetDouble(), 0, 500);
+        var stall = Stopwatch.StartNew();
+        while (stall.ElapsedMilliseconds < 300) Thread.SpinWait(1000);
+        Assert.InRange(NextEvent(client, "process").GetProperty("uiWait").GetDouble(), 200, 2000);
     }
 
     [Fact]

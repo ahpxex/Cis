@@ -43,8 +43,9 @@ internal enum AutomationEventKinds
     /// <summary>
     /// The app's process, once a second (<c>{"event": "process", "cpu": 12.5, "resident": ..., ...}</c>): the processor
     /// it used since the last one (percent of one core), its resident memory, the managed heap, the bytes it allocated
-    /// and the collections and pauses since, its threads, how long work posted to the UI thread waited, and each
-    /// window's frames a second and GPU memory. Measured off the UI thread, so a stuck one still reports.
+    /// (less what sampling allocated) and the collections and pauses since, its threads, the longest that work posted
+    /// to the UI thread waited (probed ten times a second), and each window's frames a second and GPU memory. Measured
+    /// off the UI thread, so a stuck one still reports.
     /// </summary>
     Process = 32,
 
@@ -198,6 +199,7 @@ internal sealed class AutomationEvents : IDisposable
             if (sampling && _sampling is null)
             {
                 _sampler = new ProcessSampler(_app.Dispatcher);
+                _sampler.Probe();
                 _sampling = new Timer(static hub => ((AutomationEvents)hub!).SendSample(), this, s_sampleInterval, s_sampleInterval);
             }
             else if (!sampling && _sampling is not null)
@@ -370,6 +372,10 @@ internal sealed class AutomationEvents : IDisposable
     /// <summary>Sends the frames noted since the last batch to the connections subscribed to frames. On the timer's thread.</summary>
     private void SendFrames()
     {
+        // The UI thread is probed at this pace, so that a stall shorter than the time between samples shows in them.
+        ProcessSampler? sampler;
+        lock (_lock) sampler = _sampler;
+        sampler?.Probe();
         // Text that has waited for a line break long enough is told as it is, into this batch.
         ConsoleCapture.TellWaiting();
         ConsoleLine[]? console = null;
