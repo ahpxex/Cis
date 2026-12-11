@@ -1,102 +1,34 @@
 namespace Cis.UI;
 
 /// <summary>
-/// A panel that places its children one after another, top to bottom (or left to right), with
-/// <see cref="Spacing"/> between them. Across, each child is placed by its own alignment.
+/// A <see cref="Flex"/> set up as a stack: its children one after another, top to bottom (or left to right), with
+/// <see cref="Flex.Spacing"/> between them, each at the length it asks for. Across, each child is placed by its own
+/// alignment.
 /// </summary>
 /// <remarks>
-/// Children are measured with unlimited length along the stack, so each takes the length it asks for; a stack panel in a
-/// scroll view grows with its content.
+/// <para>
+/// It differs from a flex panel only in where it starts: a column rather than a row, and children that keep their
+/// lengths when there isn't room for them all (their shrink factor is 0 rather than 1), so a stack in a scroll view
+/// grows with its content and one in too little room overflows rather than squeezing a list or a scroll view in it to
+/// nothing. Everything else is the flex panel's: a child's <c>grow:</c> takes room left over, its <c>shrink:</c> lets
+/// it give way, and a <see cref="Spacer"/> pushes what follows it to the far end.
+/// </para>
+/// <para>
+/// A stack places its children exactly where the stack panel did before it was a flex panel (checked against that
+/// layout on random trees).
+/// </para>
 /// </remarks>
-public class StackPanel : Panel
+public class StackPanel : Flex
 {
-    private Orientation _orientation;
-    private float _spacing;
-
     public StackPanel()
+        : base(Orientation.Vertical)
     {
     }
 
     public StackPanel(Orientation orientation)
+        : base(orientation)
     {
-        _orientation = orientation;
     }
 
-    public Orientation Orientation
-    {
-        get => _orientation;
-        set
-        {
-            if (_orientation == value) return;
-            _orientation = value;
-            InvalidateMeasure();
-        }
-    }
-
-    /// <summary>The space between neighboring children, in logical units.</summary>
-    public float Spacing
-    {
-        get => _spacing;
-        set
-        {
-            if (!(value >= 0) || !float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, "Spacing is zero or more.");
-            if (_spacing == value) return;
-            _spacing = value;
-            InvalidateMeasure();
-        }
-    }
-
-    protected override Size MeasureOverride(Size available)
-    {
-        var horizontal = _orientation == Orientation.Horizontal;
-        var childAvailable = horizontal ? new Size(float.PositiveInfinity, available.Height) : new Size(available.Width, float.PositiveInfinity);
-        var length = 0f;
-        var across = 0f;
-        var shown = 0;
-        foreach (var child in Children)
-        {
-            child.Measure(childAvailable);
-            if (!child.IsVisible) continue;
-            var size = child.DesiredSize;
-            length += horizontal ? size.Width : size.Height;
-            across = MathF.Max(across, horizontal ? size.Height : size.Width);
-            shown++;
-        }
-        if (shown > 1) length += _spacing * (shown - 1);
-        return horizontal ? new Size(length, across) : new Size(across, length);
-    }
-
-    protected override void ArrangeOverride(Rect content)
-    {
-        var horizontal = _orientation == Orientation.Horizontal;
-        var position = horizontal ? content.X : content.Y;
-        var first = true;
-        foreach (var child in Children)
-        {
-            if (!child.IsVisible)
-            {
-                child.Arrange(new Rect(horizontal ? position : content.X, horizontal ? content.Y : position, 0, 0));
-                continue;
-            }
-            if (!first) position += _spacing;
-            first = false;
-            var size = child.DesiredSize;
-            if (horizontal)
-            {
-                child.Arrange(new Rect(position, content.Y, size.Width, content.Height));
-                position += size.Width;
-            }
-            else
-            {
-                child.Arrange(new Rect(content.X, position, content.Width, size.Height));
-                position += size.Height;
-            }
-        }
-    }
-
-    internal override void AddDetails(ElementDetails details)
-    {
-        details.Add("Orientation", Orientation.ToString());
-        details.Add("Spacing", ElementDetails.Number(Spacing));
-    }
+    private protected override float DefaultShrink => 0;
 }

@@ -60,8 +60,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Box Box(
         Content? content = null,
@@ -167,7 +167,7 @@ public static partial class Markup
         return element;
     }
 
-    /// <summary>A panel that puts its children one after another, down or across.</summary>
+    /// <summary>A <c>Flex</c> set up as a stack: its children one after another, down (the default) or across, each at the length it asks for (they don't shrink unless given <c>shrink:</c>).</summary>
     /// <param name="orientation">Down (vertical) or across (horizontal).</param>
     /// <param name="spacing">The space between children.</param>
     /// <param name="content">The block that builds the element's children.</param>
@@ -216,8 +216,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static StackPanel StackPanel(
         Orientation orientation = Orientation.Vertical,
@@ -378,8 +378,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Flex Flex(
         Orientation orientation = Orientation.Horizontal,
@@ -537,8 +537,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Spacer Spacer(
         Prop<float>? width = null,
@@ -693,8 +693,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Grid Grid(
         IReadOnlyList<GridLength>? columns = null,
@@ -854,8 +854,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static ScrollView ScrollView(
         bool horizontal = false,
@@ -1017,8 +1017,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static SplitView SplitView(
         Orientation orientation = Orientation.Horizontal,
@@ -1182,8 +1182,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static VirtualList VirtualList(
         Prop<int> count,
@@ -1348,8 +1348,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static TreeView TreeView(
         Prop<int> count,
@@ -1509,8 +1509,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Paint Paint(
         Action<DrawingContext, Size> draw,
@@ -1664,8 +1664,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Image Image(
         Prop<Bitmap?> source,
@@ -1820,8 +1820,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Clock Clock(
         Prop<bool>? running = null,
@@ -1982,8 +1982,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Label Label(
         Prop<string> text,
@@ -2149,8 +2149,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Label Label(
         Func<string> text,
@@ -2316,8 +2316,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Label Label(
         Action<TextBuilder> text,
@@ -2478,8 +2478,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Button Button(
         Prop<string> text,
@@ -2635,8 +2635,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Button Button(
         Func<string> text,
@@ -2792,8 +2792,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Button Button(
         Action? onClick = null,
@@ -2951,8 +2951,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static CheckBox CheckBox(
         Binding<bool> isChecked,
@@ -3109,8 +3109,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static ProgressBar ProgressBar(
         Prop<double>? value = null,
@@ -3269,8 +3269,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Slider Slider(
         Binding<double> value,
@@ -3441,8 +3441,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static FlowDocumentReader FlowDocumentReader(
         Prop<FlowDocumentLayout?> layout,
@@ -3620,8 +3620,8 @@ public static partial class Markup
     /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
     /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
     /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
-    /// <param name="grow">In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
-    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static TextBox TextBox(
         Binding<string> text,

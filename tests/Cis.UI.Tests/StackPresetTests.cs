@@ -69,6 +69,37 @@ public class StackPresetTests
         }
     }
 
+    [Fact]
+    public void A_stacks_children_keep_their_lengths_unless_told_to_shrink_and_grow_into_room_over_when_told_to()
+    {
+        // Too little room: they overflow at the lengths they ask for, as the stack panel always had them.
+        var a = new ScrollView(new TestBox(10, 60));
+        var b = new TestBox(10, 60);
+        var stack = new StackPanel { a, b };
+        using var ui = new UIHarness(stack, new Size(50, 100), auditLayout: false);
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 50, 60), a.Bounds);
+        Assert.Equal(new Rect(0, 60, 50, 60), b.Bounds);
+
+        // One told to shrink gives way: a scroll view, which can be as short as anything.
+        stack.SetShrink(a, 1);
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 50, 40), a.Bounds);
+        Assert.Equal(new Rect(0, 40, 50, 60), b.Bounds);
+
+        // Room over: one told to grow takes it, and a spacer pushes what follows it to the end.
+        var top = new TestBox(10, 10);
+        var bottom = new TestBox(10, 10);
+        var grown = new TestBox(10, 10);
+        var row = new StackPanel(Orientation.Horizontal) { grown, new TestBox(10, 10) };
+        row.SetGrow(grown, 1);
+        ui.Window.Content = new StackPanel { top, new Spacer(), row, bottom };
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 50, 10), top.Bounds);
+        Assert.Equal(new Rect(0, 90, 50, 10), bottom.Bounds);
+        Assert.Equal(new Rect(0, 0, 40, 10), grown.Bounds);
+    }
+
     private static void Compare(Element expected, Element actual, string path, string where)
     {
         Assert.True(expected.IsVisible == actual.IsVisible, $"{where}: {path} is {(actual.IsVisible ? "shown" : "hidden")}.");
@@ -135,10 +166,9 @@ public class StackPresetTests
                 foreach (var child in children) reference.Add(child);
                 return reference;
             }
-            var flex = new Flex(orientation) { Spacing = spacing };
-            foreach (var child in children) flex.Add(child);
-            foreach (var child in children) flex.SetShrink(child, 0);
-            return flex;
+            var stack = new StackPanel(orientation) { Spacing = spacing };
+            foreach (var child in children) stack.Add(child);
+            return stack;
         }
 
         private Element NewElement(int depth)

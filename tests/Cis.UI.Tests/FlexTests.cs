@@ -219,9 +219,9 @@ public class FlexTests
 
         var error = Assert.Throws<InvalidOperationException>(() =>
         {
-            using var other = new UIHarness(Window("Flex", content: () => StackPanel(content: () => Box(grow: 1))));
+            using var other = new UIHarness(Window("Flex", content: () => Grid(content: () => Box(grow: 1))));
         });
-        Assert.Contains("grow: and shrink: size an element in a Flex, but this Box is in StackPanel", error.Message, StringComparison.Ordinal);
+        Assert.Contains("grow: and shrink: size an element in a Flex, but this Box is in Grid", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

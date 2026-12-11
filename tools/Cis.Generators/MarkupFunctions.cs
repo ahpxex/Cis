@@ -81,8 +81,8 @@ internal static class MarkupFunctions
         new("int? column = null", "In a <c>Grid</c>, the column of the element's cell, from 0."),
         new("int? rowSpan = null", "In a <c>Grid</c>, how many rows the element spans."),
         new("int? columnSpan = null", "In a <c>Grid</c>, how many columns the element spans."),
-        new("float? grow = null", "In a <c>Flex</c>, how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>)."),
-        new("float? shrink = null", "In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default) as the others do, 0 to keep its length."),
+        new("float? grow = null", "In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>)."),
+        new("float? shrink = null", "In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length."),
     ];
 
     private static readonly Param s_content = new("Content? content = null", "The block that builds the element's children.");
@@ -103,7 +103,7 @@ internal static class MarkupFunctions
         new("Box", "Box",
             "A panel that draws its children over one another, each placed by its own alignment: a background, border and padding around content, or layers.",
             "new Box()", [s_content]),
-        new("StackPanel", "StackPanel", "A panel that puts its children one after another, down or across.",
+        new("StackPanel", "StackPanel", "A <c>Flex</c> set up as a stack: its children one after another, down (the default) or across, each at the length it asks for (they don't shrink unless given <c>shrink:</c>).",
             "NewStackPanel(orientation, spacing)",
             [
                 new("Orientation orientation = Orientation.Vertical", "Down (vertical) or across (horizontal)."),

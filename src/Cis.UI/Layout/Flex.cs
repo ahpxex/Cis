@@ -178,7 +178,8 @@ public class Flex : Panel
 
     /// <summary>
     /// How much <paramref name="child"/> gives up when its line is too long, as a share among the children that
-    /// shrink, weighted by their lengths: 1 (the default) to shrink as the others do, 0 to keep its length.
+    /// shrink, weighted by their lengths: 1 (the default, but 0 in a <see cref="StackPanel"/>) to shrink as the others
+    /// do, 0 to keep its length.
     /// </summary>
     /// <exception cref="ArgumentException">It isn't a child of the panel.</exception>
     public void SetShrink(Element child, float shrink)
@@ -214,8 +215,11 @@ public class Flex : Panel
         var count = ChildCount;
         if (_items.Length < count) Array.Resize(ref _items, Math.Max(4, _items.Length * 2));
         Array.Copy(_items, index, _items, index + 1, count - 1 - index);
-        _items[index] = new Item(child is Spacer ? 1 : 0, 1);
+        _items[index] = new Item(child is Spacer ? 1 : 0, DefaultShrink);
     }
+
+    /// <summary>The shrink factor a child starts with (see <see cref="SetShrink"/>).</summary>
+    private protected virtual float DefaultShrink => 1;
 
     protected override void OnChildRemoved(int index, Element child)
     {
