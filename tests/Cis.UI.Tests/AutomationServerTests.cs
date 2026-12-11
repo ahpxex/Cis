@@ -418,16 +418,27 @@ public sealed class AutomationServerTests : IDisposable
     {
         // The process's total moves with every test running beside this one: this thread's count stands for it, and
         // the samples are taken on this thread.
-        // Between samples the test allocates nothing but the array on purpose: its lines are read afterwards.
+        // Between samples the test allocates nothing but the array on purpose: its lines are read afterwards. The
+        // thread's count now and then grows by a few kilobytes while nothing is allocated (see Allocations.Measure),
+        // so each sample is the fewest of a few runs, as Allocations.Measure takes.
         (long, IPlatformView)[] views = [(1, _window.View!)];
-        var lines = new byte[4][];
-        using var sampler = new ProcessSampler(_platform.Dispatcher, GC.GetAllocatedBytesForCurrentThread);
-        for (var i = 0; i < lines.Length; i++)
+        var samples = new long[] { long.MaxValue, long.MaxValue, long.MaxValue, long.MaxValue };
+        for (var attempt = 0; attempt < 4; attempt++)
         {
-            if (i == 2) GC.KeepAlive(new byte[100_000]);
-            lines[i] = sampler.Sample(views)!;
+            var lines = new byte[samples.Length][];
+            using (var sampler = new ProcessSampler(_platform.Dispatcher, GC.GetAllocatedBytesForCurrentThread))
+            {
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    if (i == 2) GC.KeepAlive(new byte[100_000]);
+                    lines[i] = sampler.Sample(views)!;
+                }
+            }
+            for (var i = 0; i < lines.Length; i++)
+            {
+                samples[i] = Math.Min(samples[i], JsonDocument.Parse(lines[i]).RootElement.GetProperty("allocated").GetInt64());
+            }
         }
-        var samples = lines.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("allocated").GetInt64()).ToList();
         // Each sample's own allocation (its JSON, its reading of the threads) isn't counted; what the app did is.
         Assert.Equal(0, samples[0]);
         Assert.Equal(0, samples[1]);
@@ -505,6 +516,37 @@ public sealed class AutomationServerTests : IDisposable
         do partial = NextEvent(client, "console").GetProperty("lines").EnumerateArray().FirstOrDefault(l => l.GetProperty("text").GetString() == $"waiting {marker}");
         while (partial.ValueKind == JsonValueKind.Undefined);
         Assert.True(partial.GetProperty("partial").GetBoolean());
+    }
+
+    [Fact]
+    public void A_failure_goes_to_the_console_at_once_and_what_was_written_last_reaches_the_client_before_the_server_stops()
+    {
+        var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        // Another connection, subscribed to nothing: the server doesn't wait on it to stop.
+        using var idle = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        Assert.True(Pump(client.SendAsync("""{"command": "subscribe", "events": "console"}""", Cancel)).Ok);
+        _ = NextEvent(client, "console");
+        var marker = Guid.NewGuid().ToString("N");
+
+        // As the platform tells the app it failed, after its loop stopped.
+        ((IApplication)_app).OnUnhandledException(new InvalidOperationException($"boom {marker}"));
+        var failed = NextEvent(client, "console").GetProperty("lines");
+        Assert.Equal($"The app failed: System.InvalidOperationException: boom {marker}", failed[0].GetProperty("text").GetString());
+        Assert.Equal("error", failed[0].GetProperty("stream").GetString());
+
+        // Written just before the server stops: sent before the connection closes, not lost with the batch.
+        Console.WriteLine($"last {marker}");
+        var stopping = Stopwatch.StartNew();
+        server.Dispose();
+        Assert.True(stopping.Elapsed < TimeSpan.FromSeconds(1), $"Stopping took {stopping.Elapsed}.");
+        var texts = new List<string>();
+        while (Pump(client.ReadEventAsync(Cancel)) is { } received)
+        {
+            if (received.Name != "console") continue;
+            foreach (var line in JsonDocument.Parse(received.Json).RootElement.GetProperty("lines").EnumerateArray()) texts.Add(line.GetProperty("text").GetString()!);
+        }
+        Assert.Contains($"last {marker}", texts);
     }
 
     [Fact]

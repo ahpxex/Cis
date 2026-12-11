@@ -18,7 +18,11 @@ namespace Cis.UI.Automation;
 /// </para>
 /// <para>
 /// What it allocates to sample (reading the threads, writing the event) is left out of what the app allocated: an app
-/// that allocates nothing reads as allocating nothing while it is watched.
+/// that allocates nothing reads as allocating nothing while it is watched. That takes the process's count with
+/// <c>precise: true</c>, which stops the app's threads to add up what each has allocated in the block it was last
+/// given: measured with six threads allocating, 0.14 ms (median) to 0.58 ms (worst of 200), once a second, and only
+/// while a client is subscribed to the process. The count without it leaves out up to a block (about 8 KB) a thread,
+/// more than an idle app allocates in a second, so the samples would say little.
 /// </para>
 /// </remarks>
 internal sealed class ProcessSampler : IDisposable

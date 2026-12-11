@@ -64,7 +64,8 @@ public static class DesktopApp
 
         public void OnLowMemory() => app.OnLowMemory();
 
-        public void OnUnhandledException(Exception exception) => app.OnUnhandledException(exception);
+        // Through the interface, so that the automation server hears of it as well as the app.
+        public void OnUnhandledException(Exception exception) => ((IApplication)app).OnUnhandledException(exception);
 
         public void Dispose() => _server?.Dispose();
     }

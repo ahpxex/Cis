@@ -166,7 +166,14 @@ internal sealed class AutomationEvents : IDisposable
         _ids = ids;
         _watcher = new Watcher(this);
         _console = ConsoleCapture.Listen(OnConsoleLine);
+        _onFailed = OnFailed;
+        _app.Failed += _onFailed;
     }
+
+    private readonly Action<Exception> _onFailed;
+
+    /// <summary>The most lines of an exception's report that go to the console.</summary>
+    private const int FailureLines = 200;
 
     /// <summary>Sets what <paramref name="connection"/> is subscribed to (none, to unsubscribe). On the UI thread.</summary>
     public void Subscribe(AutomationConnection connection, AutomationEventKinds kinds)
@@ -220,9 +227,14 @@ internal sealed class AutomationEvents : IDisposable
         if (any) ListViews();
     }
 
-    /// <summary>The server stops: no more events, and the app is watched no longer. On any thread.</summary>
+    /// <summary>
+    /// The server stops: what was noted and not yet sent goes to the connections (their queues end with it, so each is
+    /// written out before its connection closes), no more events, and the app is watched no longer. On any thread.
+    /// </summary>
     public void Dispose()
     {
+        _app.Failed -= _onFailed;
+        SendFrames();
         lock (_lock)
         {
             _disposed = true;
@@ -321,6 +333,36 @@ internal sealed class AutomationEvents : IDisposable
         }
     }
 
+    /// <summary>
+    /// The app failed: its exception goes to the console's lines, on standard error, at once. The runtime writes its own
+    /// report as the process dies, past <see cref="Console"/>, where the capture can't see it; and the app is about to
+    /// stop serving, so this doesn't wait for the next batch.
+    /// </summary>
+    private void OnFailed(Exception exception)
+    {
+        string report;
+        try
+        {
+            report = exception.ToString();
+        }
+        catch (Exception)
+        {
+            // Its message or stack trace threw: the type is all there is.
+            report = exception.GetType().FullName ?? "An exception";
+        }
+        var now = DateTimeOffset.UtcNow;
+        var lines = report.Split('\n');
+        var count = Math.Min(lines.Length, FailureLines);
+        for (var i = 0; i < count; i++)
+        {
+            var text = lines[i].TrimEnd('\r');
+            if (text.Length > ConsoleCapture.MaxLine) text = text[..ConsoleCapture.MaxLine] + " […]";
+            OnConsoleLine(new ConsoleLine(now, ConsoleStream.Error, i == 0 ? "The app failed: " + text : text));
+        }
+        if (lines.Length > count) OnConsoleLine(new ConsoleLine(now, ConsoleStream.Error, $"[… {lines.Length - count} more lines]"));
+        SendFrames();
+    }
+
     /// <summary>Sends the connections subscribed to the process a sample of it. On the sampling timer's thread.</summary>
     private void SendSample()
     {
@@ -369,8 +411,19 @@ internal sealed class AutomationEvents : IDisposable
         }));
     }
 
-    /// <summary>Sends the frames noted since the last batch to the connections subscribed to frames. On the timer's thread.</summary>
+    /// <summary>
+    /// Sends what was noted since the last batch (console lines, frames) to the connections subscribed to them. On the
+    /// timer's thread, or wherever a failure is told or the server stops.
+    /// </summary>
     private void SendFrames()
+    {
+        // The timer's batches, a failure told and the server stopping may come at once: one batch at a time, in order.
+        lock (_sending) SendBatch();
+    }
+
+    private readonly Lock _sending = new();
+
+    private void SendBatch()
     {
         // The UI thread is probed at this pace, so that a stall shorter than the time between samples shows in them.
         ProcessSampler? sampler;

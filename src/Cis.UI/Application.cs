@@ -155,4 +155,17 @@ public class Application : IApplication
     public virtual void OnUnhandledException(Exception exception)
     {
     }
+
+    /// <summary>
+    /// The platform tells of the failure: development tools hear of it first (an automation server shows it with the
+    /// app's console output), then <see cref="OnUnhandledException"/>.
+    /// </summary>
+    void IApplication.OnUnhandledException(Exception exception)
+    {
+        Failed?.Invoke(exception);
+        OnUnhandledException(exception);
+    }
+
+    /// <summary>The app failed (see <see cref="IApplication.OnUnhandledException"/>); raised on the thread the platform tells it on.</summary>
+    internal event Action<Exception>? Failed;
 }

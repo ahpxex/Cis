@@ -37,6 +37,11 @@ public sealed class AutomationServer : IDisposable
     private readonly AutomationCommands _commands;
     private readonly CancellationTokenSource _stop = new();
     private readonly List<Socket> _clients = new();
+    // Each connection, and its task writing its events, which ends once its queue ends and is written out.
+    private readonly List<(AutomationConnection Connection, Task Sender)> _senders = new();
+
+    /// <summary>How long stopping waits for what is queued to the connections to be written out.</summary>
+    private static readonly TimeSpan s_drain = TimeSpan.FromSeconds(1);
     private readonly Task _accepting;
     private bool _disposed;
 
@@ -153,6 +158,7 @@ public sealed class AutomationServer : IDisposable
             using var stream = new NetworkStream(client, ownsSocket: true);
             using var reader = new StreamReader(stream, new UTF8Encoding(false));
             events = Task.Run(() => SendEventsAsync(connection, stream, writing, ended.Token));
+            lock (_clients) _senders.Add((connection, events));
             // The next line is read while a command runs: a client that goes away mid-command (during a pick, a long
             // wait) ends it then, and one that sends its next request early has it run after this one's reply.
             var next = reader.ReadLineAsync(_stop.Token).AsTask();
@@ -189,7 +195,11 @@ public sealed class AutomationServer : IDisposable
             _commands.Disconnected(connection);
             await ended.CancelAsync().ConfigureAwait(false);
             if (events is not null) await events.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            lock (_clients) _clients.Remove(client);
+            lock (_clients)
+            {
+                _clients.Remove(client);
+                if (events is not null) _senders.Remove((connection, events));
+            }
             client.Dispose();
         }
     }
@@ -219,19 +229,38 @@ public sealed class AutomationServer : IDisposable
         }
     }
 
-    /// <summary>Stops serving: closes the socket and the clients' connections, and removes the socket file.</summary>
+    /// <summary>
+    /// Stops serving: sends the connections what was noted for them (the last console lines, the failure that stopped
+    /// the app), waiting a moment for them to be written, then closes the socket and the clients' connections, and
+    /// removes the socket file.
+    /// </summary>
     public void Dispose()
     {
+        (AutomationConnection Connection, Task Sender)[] senders;
         lock (_clients)
         {
             if (_disposed) return;
             _disposed = true;
+            senders = _senders.ToArray();
+        }
+        // Sends what was noted, then ends each connection's queue after what is in it: its sender writes it out and stops.
+        _commands.Dispose();
+        foreach (var (connection, _) in senders) connection.Complete();
+        try
+        {
+            Task.WaitAll(senders.Select(s => s.Sender).ToArray(), s_drain);
+        }
+        catch (AggregateException)
+        {
+            // A sender ended on its connection's error: the connection is closed below either way.
+        }
+        lock (_clients)
+        {
             foreach (var client in _clients) client.Dispose();
             _clients.Clear();
         }
         _stop.Cancel();
         _listener.Dispose();
-        _commands.Dispose();
         try
         {
             _accepting.Wait(TimeSpan.FromSeconds(5));
