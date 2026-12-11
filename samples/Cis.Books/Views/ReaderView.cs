@@ -145,47 +145,17 @@ public static class ReaderView
         return (pages[first].Start, next < pages.Length ? pages[next].Start : shown.Chapter.Document.Text.Length + 1);
     }
 
-    /// <summary>How long the title and toolbar take to fade in or out, in seconds.</summary>
-    private const float ChromeFade = 0.2f;
+    /// <summary>How long the title and toolbar take to fade in or out.</summary>
+    private static readonly TimeSpan s_chromeFade = TimeSpan.FromSeconds(0.2);
 
     /// <summary>
     /// The title and toolbar <paramref name="content"/> builds, over the first two rows: at full strength while
-    /// <paramref name="bar"/> shows them and faded out otherwise, easing from one to the other. The pointer over them
-    /// holds them.
+    /// <paramref name="bar"/> shows them and faded out otherwise, quick to start and gentle to settle. The pointer over
+    /// them holds them.
     /// </summary>
-    private static void TitleAndToolbar(ReaderChrome bar, Content content)
-    {
-        // Where the fade under way starts from, and when (on the clock's time). The clock runs only while one is.
-        var fade = new Signal<(float From, float Start)>((1, -ChromeFade));
-        var clockTime = new Signal<IReadOnlySignal<float>?>(null);
-        Clock(rowSpan: 2, running: Bind(() => clockTime.Value is { } time && FadeProgress(fade.Value, time.Value) < 1),
-            onPointerEnter: () => bar.PointerOver(true), onPointerLeave: () => bar.PointerOver(false), content: time =>
-            {
-                clockTime.Value = time;
-                var shownBefore = bar.Shown.Peek();
-                _ = new Effect(() =>
-                {
-                    var shown = bar.Shown.Value;
-                    if (shown == shownBefore) return;
-                    // From where it is now, which may be part way through the last fade.
-                    var now = time.Peek();
-                    var from = FadeOpacity(fade.Peek(), shownBefore, now);
-                    shownBefore = shown;
-                    fade.Value = (from, now);
-                });
-                StackPanel(opacity: Bind(() => FadeOpacity(fade.Value, bar.Shown.Value, time.Value)), content: content);
-            });
-    }
-
-    private static float FadeProgress((float From, float Start) fade, float now) => Math.Clamp((now - fade.Start) / ChromeFade, 0, 1);
-
-    /// <summary>How opaque the title and toolbar are at <paramref name="now"/>, fading toward <paramref name="shown"/>: quick to start, gentle to settle.</summary>
-    private static float FadeOpacity((float From, float Start) fade, bool shown, float now)
-    {
-        var p = FadeProgress(fade, now);
-        var target = shown ? 1f : 0f;
-        return fade.From + ((target - fade.From) * (1 - ((1 - p) * (1 - p))));
-    }
+    private static void TitleAndToolbar(ReaderChrome bar, Content content) =>
+        Box(rowSpan: 2, onPointerEnter: () => bar.PointerOver(true), onPointerLeave: () => bar.PointerOver(false), content: () =>
+            StackPanel(opacity: Animate(() => bar.Shown.Value ? 1 : 0, s_chromeFade, Easing.EaseOut), content: content));
 
     private static void Toolbar(AppState state, ReadingSession session, ReaderChrome bar, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
         Signal<bool> settingsOpen, Signal<bool> searchOpen, Computed<(int Start, int End)?> pageShown, Signal<bool> selected, Action highlight)
