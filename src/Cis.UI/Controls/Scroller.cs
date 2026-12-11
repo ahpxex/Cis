@@ -33,6 +33,7 @@ public abstract class Scroller : Element
     private Size _extent;
     private bool _horizontal;
     private bool _vertical = true;
+    private bool _followsEnd;
     // How the window shows scroll bars, as last laid out; and, where they always show, whether a track is set aside
     // beside the viewport (right) and under it (bottom) for content that runs past it.
     private ScrollBarStyle _style;
@@ -84,6 +85,22 @@ public abstract class Scroller : Element
             _vertical = value;
             InvalidateMeasure();
             NotifyAccessibilityChanged(AccessibilityChanges.States);
+        }
+    }
+
+    /// <summary>
+    /// Whether, scrolled to the bottom, the scroller stays at the bottom as the content grows: a log, a console, a
+    /// chat, where what comes last is what to see. Scrolled up, it stays where it is; scrolled back to the bottom, it
+    /// follows again. Content that fits counts as at the bottom.
+    /// </summary>
+    public bool FollowsEnd
+    {
+        get => _followsEnd;
+        set
+        {
+            if (_followsEnd == value) return;
+            _followsEnd = value;
+            if (value) InvalidateArrange();
         }
     }
 
@@ -210,6 +227,8 @@ public abstract class Scroller : Element
     /// </remarks>
     protected override void ArrangeOverride(Rect content)
     {
+        // At the bottom as last laid out (before the content and the viewport change), it stays at the bottom.
+        var following = _followsEnd && _vertical && _offset.Y >= MaxOffset.Y - 0.5f;
         var viewport = ViewportIn(content);
         _viewport.Arrange(viewport);
         var changed = false;
@@ -228,7 +247,7 @@ public abstract class Scroller : Element
         // What the scroller asks for changed with its tracks: measured again, in the window's next layout pass.
         if (changed) InvalidateMeasure();
         // The extent may have shrunk under the offset.
-        SetOffset(_offset);
+        SetOffset(following ? new Point(_offset.X, float.MaxValue) : _offset);
         var width = TrackWidth;
         _verticalTrack.IsVisible = _trackRight;
         _horizontalTrack.IsVisible = _trackBottom;

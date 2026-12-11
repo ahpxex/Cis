@@ -87,6 +87,9 @@ internal static class MarkupFunctions
 
     private static readonly Param s_content = new("Content? content = null", "The block that builds the element's children.");
 
+    private static readonly string s_followEnd =
+        "Whether, scrolled to the bottom, it stays at the bottom as the content grows (a log, a console): scrolled up, it stays where it is, and follows again once back at the bottom.";
+
     private static readonly Param[] s_labelText =
     [
         new("FontDescription? font = null", "The font; the theme's without one."),
@@ -136,11 +139,12 @@ internal static class MarkupFunctions
                 s_content,
             ]),
         new("ScrollView", "ScrollView", "Shows one element, scrolling it when it is larger than the view.",
-            "NewScrollView(horizontal, vertical, minContentWidth)",
+            "NewScrollView(horizontal, vertical, minContentWidth, followEnd)",
             [
                 new("bool horizontal = false", "Whether it scrolls across."),
                 new("bool vertical = true", "Whether it scrolls down."),
                 new("float? minContentWidth = null", "Scrolling across, the least width the content is laid out at: as wide as the view until the view is narrower, then this wide and scrolled, as a web page with a least width; without one, as wide as the content asks for."),
+                new("bool followEnd = false", s_followEnd),
                 new("Content? content = null", "The block that builds the one element it shows."),
             ]),
         new("SplitView", "SplitView",
@@ -158,7 +162,7 @@ internal static class MarkupFunctions
             "BuildPanes(element, first, second, theme);"),
         new("VirtualList", "VirtualList",
             "A list of many rows of one height that makes only the rows in view, reusing them as it scrolls: a row is given the index of the item it shows, which changes. With an item width, a grid of tiles, as many to a row as fit.",
-            "NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, itemKey, theme)",
+            "NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, itemKey, followEnd, theme)",
             [
                 new("Prop<int> count", "How many items there are."),
                 new("[ContentBlock] Action<IReadOnlySignal<int>> template", "Builds a row (one element) showing the item whose index the signal holds."),
@@ -166,6 +170,7 @@ internal static class MarkupFunctions
                 new("float? itemWidth = null", "The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row."),
                 new("float columnSpacing = 0", "The space between the items of a row, when there are several."),
                 new("Func<int, object?>? itemKey = null", "What stands for the item at an index (the item, or an id it holds): a row that keeps its index but shows another item (one inserted above it) is then a new item to assistive technology. Without one, items stay at their indices."),
+                new("bool followEnd = false", s_followEnd),
             ]),
         new("TreeView", "TreeView",
             "A hierarchy shown as an outline: rows indented by how deep their items lie, with a triangle beside those with children. The app keeps the hierarchy and which items are expanded, and gives the items showing, in order, by index; the tree asks it to expand and collapse them. Give it an accessibilityLabel.",

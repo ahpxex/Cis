@@ -26,6 +26,29 @@ public class ScrollTests
     }
 
     [Fact]
+    public void Following_the_end_a_scroll_view_at_the_bottom_stays_there_as_its_content_grows()
+    {
+        var (ui, scroll, _) = Open(rows: 2);
+        using var __ = ui;
+        scroll.FollowsEnd = true;
+        var stack = (StackPanel)scroll.Content!;
+        stack.Add(new TestBox(50, 30));
+        stack.Add(new TestBox(50, 30));
+        ui.Frames();
+        Assert.Equal(new Point(0, 20), scroll.Offset);
+        // Scrolled up by the wheel, it stays; at the bottom again, it follows.
+        ui.View.SendScroll(Wheel(50, 50, -10));
+        ui.Frames();
+        stack.Add(new TestBox(50, 30));
+        ui.Frames();
+        Assert.Equal(new Point(0, 10), scroll.Offset);
+        ui.View.SendScroll(Wheel(50, 50, 1000));
+        stack.Add(new TestBox(50, 30));
+        ui.Frames();
+        Assert.Equal(new Point(0, 80), scroll.Offset);
+    }
+
+    [Fact]
     public void Scrolling_moves_the_content_and_stops_at_its_ends()
     {
         var (ui, scroll, rows) = Open();

@@ -808,6 +808,7 @@ public static partial class Markup
     /// <param name="horizontal">Whether it scrolls across.</param>
     /// <param name="vertical">Whether it scrolls down.</param>
     /// <param name="minContentWidth">Scrolling across, the least width the content is laid out at: as wide as the view until the view is narrower, then this wide and scrolled, as a web page with a least width; without one, as wide as the content asks for.</param>
+    /// <param name="followEnd">Whether, scrolled to the bottom, it stays at the bottom as the content grows (a log, a console): scrolled up, it stays where it is, and follows again once back at the bottom.</param>
     /// <param name="content">The block that builds the one element it shows.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -861,6 +862,7 @@ public static partial class Markup
         bool horizontal = false,
         bool vertical = true,
         float? minContentWidth = null,
+        bool followEnd = false,
         Content? content = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
@@ -910,7 +912,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewScrollView(horizontal, vertical, minContentWidth));
+        var element = Builder.Place(NewScrollView(horizontal, vertical, minContentWidth, followEnd));
         ApplyCommon(
             element,
             width,
@@ -1137,6 +1139,7 @@ public static partial class Markup
     /// <param name="itemWidth">The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row.</param>
     /// <param name="columnSpacing">The space between the items of a row, when there are several.</param>
     /// <param name="itemKey">What stands for the item at an index (the item, or an id it holds): a row that keeps its index but shows another item (one inserted above it) is then a new item to assistive technology. Without one, items stay at their indices.</param>
+    /// <param name="followEnd">Whether, scrolled to the bottom, it stays at the bottom as the content grows (a log, a console): scrolled up, it stays where it is, and follows again once back at the bottom.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -1192,6 +1195,7 @@ public static partial class Markup
         float? itemWidth = null,
         float columnSpacing = 0,
         Func<int, object?>? itemKey = null,
+        bool followEnd = false,
         Prop<float>? width = null,
         Prop<float>? height = null,
         Prop<float>? minWidth = null,
@@ -1240,7 +1244,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, itemKey, theme));
+        var element = Builder.Place(NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, itemKey, followEnd, theme));
         ApplyCommon(
             element,
             width,

@@ -132,8 +132,8 @@ public static partial class Markup
         return grid;
     }
 
-    private static ScrollView NewScrollView(bool horizontal, bool vertical, float? minContentWidth) =>
-        new() { HorizontalScroll = horizontal, VerticalScroll = vertical, MinContentWidth = minContentWidth ?? float.NaN };
+    private static ScrollView NewScrollView(bool horizontal, bool vertical, float? minContentWidth, bool followEnd) =>
+        new() { HorizontalScroll = horizontal, VerticalScroll = vertical, MinContentWidth = minContentWidth ?? float.NaN, FollowsEnd = followEnd };
 
     private static SplitView NewSplitView(
         Orientation orientation, Binding<float>? position, Prop<float>? minFirst, Prop<float>? minSecond, Action<float>? onPositionChanged)
@@ -148,7 +148,7 @@ public static partial class Markup
 
     private static VirtualList NewVirtualList(
         Prop<int> count, Action<IReadOnlySignal<int>> template, float? rowHeight, float? itemWidth, float columnSpacing, Func<int, object?>? itemKey,
-        Prop<Theme>? theme)
+        bool followEnd, Prop<Theme>? theme)
     {
         ArgumentNullException.ThrowIfNull(template);
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
@@ -160,6 +160,7 @@ public static partial class Markup
             ItemWidth = itemWidth ?? float.NaN,
             ColumnSpacing = columnSpacing,
             ItemKey = itemKey,
+            FollowsEnd = followEnd,
         };
         count.Apply(list, static (l, v) => l.Count = v);
         return list;

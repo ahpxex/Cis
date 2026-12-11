@@ -192,6 +192,44 @@ public class VirtualListTests
     }
 
     [Fact]
+    public void Following_the_end_a_list_at_the_bottom_stays_there_as_items_come_and_one_scrolled_up_stays_put()
+    {
+        var (ui, list, rows) = Open(5);
+        using var _ = ui;
+        list.FollowsEnd = true;
+        ui.Frames();
+        // Items that fit count as at the bottom: as they run past the view, the last stays in view.
+        list.Count = 40;
+        ui.Frames();
+        Assert.Equal(40 * 30 - 300, list.Offset.Y);
+        Assert.Contains(rows, r => r.IsVisible && ShownIndex(r) == 39);
+        list.Count = 41;
+        ui.Frames();
+        Assert.Equal(41 * 30 - 300, list.Offset.Y);
+        Assert.Contains(rows, r => r.IsVisible && ShownIndex(r) == 40);
+
+        // Scrolled up, it stays where the user put it.
+        list.Offset = new Point(0, 120);
+        ui.Frames();
+        list.Count = 60;
+        ui.Frames();
+        Assert.Equal(120, list.Offset.Y);
+
+        // Back at the bottom, it follows again.
+        list.Offset = new Point(0, float.MaxValue);
+        ui.Frames();
+        list.Count = 70;
+        ui.Frames();
+        Assert.Equal(70 * 30 - 300, list.Offset.Y);
+
+        // Without it, a list at the bottom stays at the offset it had.
+        list.FollowsEnd = false;
+        list.Count = 80;
+        ui.Frames();
+        Assert.Equal(70 * 30 - 300, list.Offset.Y);
+    }
+
+    [Fact]
     public void A_wheel_over_the_list_scrolls_it_and_a_still_pointer_hovers_the_row_brought_under_it()
     {
         var (ui, list, rows) = Open(10_000);
