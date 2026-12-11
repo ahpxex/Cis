@@ -1,0 +1,131 @@
+using System.Globalization;
+using System.Text;
+using Cis.Reactive;
+using Cis.UI;
+using static Cis.UI.Markup;
+
+namespace Cis.DevTools;
+
+/// <summary>
+/// What the app wrote to its console: a line a row, the newest at the bottom, followed as lines come while the list is
+/// at the bottom; what went to standard error tinted and marked. Lines can be filtered by words and to standard error
+/// only; the line clicked shows in full under the list, to read or copy.
+/// </summary>
+public static class ConsolePane
+{
+    /// <summary>Copy and clear: on the lower pane's strip while the console shows.</summary>
+    public static void Actions(Inspector inspector, ViewState view)
+    {
+        var window = UseWindow();
+        Button("Copy Lines", style: ButtonStyle.Borderless, enabled: Bind(() => view.ShownConsole.Value.Count > 0),
+            onClick: () => window.Clipboard?.SetText(Text(view.ShownConsole.Peek())));
+        Button("Clear", style: ButtonStyle.Borderless, onClick: () =>
+        {
+            inspector.Console.Clear();
+            view.ConsoleLine.Value = null;
+        });
+    }
+
+    public static void Build(Inspector inspector, ViewState view)
+    {
+        var log = inspector.Console;
+        Show(() => !inspector.AppReportsProcess.Value,
+            then: () => Message("This app's Cis is older than DevTools and doesn't send its console output: rebuild it to see it here."),
+            otherwise: () => Grid(rows: [Auto, Fill()], content: () =>
+            {
+                // Wraps in a narrow pane: the filter, the switch and the count each keep their words whole.
+                Flex(alignItems: Alignment.Center, spacing: 10, lineSpacing: 4, wrap: true, padding: new Thickness(10, 6), row: 0, content: () =>
+                {
+                    TextBox(view.ConsoleFilter, placeholder: "Filter", width: 200, fontSize: Palette.SmallSize,
+                        accessibilityLabel: "Filter the console");
+                    CheckBox(view.ConsoleErrorsOnly, text: "Standard error only");
+                    Spacer();
+                    Label(() => Summary(log, view.ShownConsole.Value.Count), fontSize: Palette.SmallSize, maxLines: 1,
+                        foreground: Themed(t => t.SecondaryForeground));
+                });
+                Box(row: 1, content: () =>
+                    Show(() => log.Count > 0,
+                        then: () => Lines(view),
+                        otherwise: () => Message(
+                            "Nothing yet: what the app writes with Console.Write and Console.Error shows here, starting with what it wrote before DevTools connected.")));
+            }));
+    }
+
+    private static string Summary(ConsoleLog log, int shown)
+    {
+        var count = log.Count;
+        var lines = count == 1 ? "1 line" : $"{count} lines";
+        var errors = log.Errors == 0 ? "" : $", {log.Errors} to standard error";
+        return shown == count ? lines + errors : $"{shown} of {lines}{errors}";
+    }
+
+    // Scrolls in a pane too short for it.
+    private static void Message(string text) =>
+        ScrollView(content: () => Label(text, wrapping: TextWrapping.Wrap, foreground: Themed(t => t.SecondaryForeground), margin: 16));
+
+    private static void Lines(ViewState view)
+    {
+        var window = UseWindow();
+        var shown = view.ShownConsole;
+        Grid(rows: [Fill(), Auto], content: () =>
+        {
+            Box(row: 0, content: () =>
+                Show(() => shown.Value.Count > 0,
+                    then: () => VirtualList(Bind(() => shown.Value.Count), template: index =>
+                        Row(view, Bind(() => shown.Value is var lines && index.Value < lines.Count ? lines[index.Value] : null)),
+                        followEnd: true, accessibilityLabel: "Console"),
+                    otherwise: () => Message("No line matches the filter.")));
+            // The line clicked, in full: the list cuts each to one row.
+            Grid(columns: [Fill(), Auto], columnSpacing: 8, padding: new Thickness(10, 6), row: 1, background: Themed(Palette.Bar),
+                visible: Bind(() => view.ConsoleLine.Value is not null), content: () =>
+                {
+                    Label(() => view.ConsoleLine.Value is { } line ? $"{Time(line)}  {line.Text}" : "", font: Palette.Code,
+                        fontSize: Palette.SmallSize, wrapping: TextWrapping.Wrap, maxLines: 8, column: 0,
+                        foreground: Themed(t => t.Foreground));
+                    Flex(spacing: 4, column: 1, alignItems: Alignment.Start, content: () =>
+                    {
+                        Button("Copy Line", style: ButtonStyle.Borderless, onClick: () =>
+                        {
+                            if (view.ConsoleLine.Peek() is { } line) window.Clipboard?.SetText(line.Text);
+                        });
+                        Button("Close", style: ButtonStyle.Borderless, onClick: () => view.ConsoleLine.Value = null);
+                    });
+                });
+        });
+    }
+
+    private static void Row(ViewState view, Computed<ConsoleEntry?> entry)
+    {
+        Grid(columns: [GridLength.Pixels(88), GridLength.Pixels(26), Fill()], columnSpacing: 6, padding: new Thickness(10, 2),
+            background: Themed(t => entry.Value switch
+            {
+                { } line when ReferenceEquals(line, view.ConsoleLine.Value) => Palette.Selection(t),
+                { Kind: ConsoleKind.Error } => Palette.ErrorRow(t),
+                _ => Colors.Transparent,
+            }),
+            onPointerDown: _ =>
+            {
+                if (entry.Peek() is { } line) view.ConsoleLine.Value = line;
+            },
+            content: () =>
+            {
+                Label(() => entry.Value is { } line ? Time(line) : "", font: Palette.Code, fontSize: Palette.SmallSize,
+                    foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0);
+                // Standard error is often a log, not a failure: marked, not alarming.
+                Label(() => entry.Value?.Kind == ConsoleKind.Error ? "err" : "", font: Palette.Code, fontSize: Palette.SmallSize - 1, maxLines: 1,
+                    column: 1, foreground: Themed(Palette.ErrorText), accessibilityLabel: Bind(() => entry.Value?.Kind == ConsoleKind.Error ? "standard error" : ""));
+                Label(() => entry.Value?.Text ?? "", font: Palette.Code, fontSize: Palette.SmallSize, maxLines: 1, column: 2,
+                    foreground: Themed(t => entry.Value?.Kind == ConsoleKind.Note ? t.SecondaryForeground : t.Foreground));
+            });
+    }
+
+    private static string Time(ConsoleEntry line) => line.Time.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+
+    /// <summary>The lines as text, for the clipboard: each with its time, and a "!" for standard error.</summary>
+    public static string Text(IReadOnlyList<ConsoleEntry> lines)
+    {
+        var text = new StringBuilder();
+        foreach (var line in lines) text.Append(Time(line)).Append(line.Kind == ConsoleKind.Error ? " ! " : "   ").AppendLine(line.Text);
+        return text.ToString();
+    }
+}

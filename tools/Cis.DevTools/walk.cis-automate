@@ -1,6 +1,6 @@
 # A walk through DevTools inspecting an app: the tree selected and opened with the keys, an element's details, the
-# frames and the events, paint flashing and picking started and ended, the divider moved, the layout checked at two
-# sizes, and screenshots in ${OUT}. It needs no particular app: any Cis app that serves automation, Gallery here.
+# frames, the events, the app's process and console, paint flashing and picking started and ended, the divider moved,
+# the layout checked at two sizes, and screenshots in ${OUT}. It needs no particular app: any Cis app that serves automation, Gallery here.
 #
 #   dir=$(mktemp -d); CIS_AUTOMATION=$dir/app dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll &
 #   CIS_AUTOMATION=$dir/dt dotnet artifacts/bin/Cis.DevTools/release/Cis.DevTools.dll --target $dir/app &
@@ -40,6 +40,18 @@ audit
 screenshot path=${OUT}/devtools-frames.png
 click label=Events role=Button
 wait "label=Clear Log" role=Button
+
+# The app's process, charted once a second, and what it wrote to its console (a desktop app's first line, on standard
+# error, says where it serves automation).
+click label=Performance role=Button
+wait label=CPU role=Group
+wait label=Memory role=Group
+audit
+screenshot path=${OUT}/devtools-performance.png
+click label=Console role=Button
+wait "label=Filter the console" role=TextField
+audit
+screenshot path=${OUT}/devtools-console.png
 
 # Paint flashing and picking in the app's window, turned on and off from here.
 click "label=Flash Repaints" role=CheckBox

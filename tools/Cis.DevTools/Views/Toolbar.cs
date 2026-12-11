@@ -1,3 +1,4 @@
+using System.Globalization;
 using Cis.UI;
 using static Cis.UI.Markup;
 
@@ -29,8 +30,19 @@ public static class Toolbar
                             onClick: () => inspector.InspectWindow(window.Id)),
                         key: window => window.Id));
                 Spacer();
+                Vitals(inspector);
                 Status(inspector);
             });
+    }
+
+    /// <summary>The app's CPU and memory as last sampled, always in view; the Performance tab charts them.</summary>
+    private static void Vitals(Inspector inspector)
+    {
+        var history = inspector.Process;
+        Label(() => history.Latest is { } s ? $"CPU {s.Cpu.ToString("0", CultureInfo.InvariantCulture)} %  ·  {PerformancePane.Bytes(s.Resident)}" : "",
+            font: Palette.Code, fontSize: Palette.SmallSize, maxLines: 1, shrink: 0, foreground: Themed(t => t.SecondaryForeground),
+            visible: Bind(() => inspector.Connection.Value == ConnectionState.Connected && history.Count > 0),
+            accessibilityLabel: Bind(() => history.Latest is { } s ? $"The app uses {s.Cpu.ToString("0", CultureInfo.InvariantCulture)} percent of a core and {PerformancePane.Bytes(s.Resident)} of memory" : ""));
     }
 
     private static void Status(Inspector inspector)

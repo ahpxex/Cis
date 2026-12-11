@@ -6,35 +6,65 @@ using static Cis.UI.Markup;
 
 namespace Cis.DevTools;
 
-/// <summary>The pane under the details: the events log, or the frames the app makes.</summary>
+/// <summary>The pane under the details: the app's console, the events log, the frames the app makes, or its process over time.</summary>
 public static class LowerPaneView
 {
     public static void Build(Inspector inspector, ViewState view)
     {
         Grid(rows: [Auto, Fill()], content: () =>
         {
-            Flex(alignItems: Alignment.Center, spacing: 4, padding: new Thickness(8, 0), height: Palette.HeaderHeight, row: 0, background: Themed(Palette.Bar), content: () =>
+            // In a narrow pane the tab's actions wrap under the tabs.
+            Flex(alignItems: Alignment.Center, spacing: 4, wrap: true, padding: new Thickness(8, 2), minHeight: Palette.HeaderHeight, row: 0,
+                background: Themed(Palette.Bar), content: () =>
             {
-                Tab(view, LowerPane.Events, "Events");
-                Tab(view, LowerPane.Frames, "Frames");
+                Tab(view, LowerPane.Console, () => "Console");
+                Tab(view, LowerPane.Events, () => "Events");
+                Tab(view, LowerPane.Frames, () => "Frames");
+                Tab(view, LowerPane.Performance, () => "Performance");
                 Spacer();
                 Switch(() => view.Pane.Value, pane =>
                 {
-                    if (pane == LowerPane.Events) Button("Clear Log", style: ButtonStyle.Borderless, onClick: inspector.ClearLog);
-                    else FrameActions(inspector);
+                    switch (pane)
+                    {
+                        case LowerPane.Console:
+                            ConsolePane.Actions(inspector, view);
+                            break;
+                        case LowerPane.Events:
+                            Button("Clear Log", style: ButtonStyle.Borderless, onClick: inspector.ClearLog);
+                            break;
+                        case LowerPane.Frames:
+                            FrameActions(inspector);
+                            break;
+                        default:
+                            PerformancePane.Actions(inspector);
+                            break;
+                    }
                 });
             });
             Box(row: 1, content: () =>
                 Switch(() => view.Pane.Value, pane =>
                 {
-                    if (pane == LowerPane.Events) Events(inspector);
-                    else Frames(inspector);
+                    switch (pane)
+                    {
+                        case LowerPane.Console:
+                            ConsolePane.Build(inspector, view);
+                            break;
+                        case LowerPane.Events:
+                            Events(inspector);
+                            break;
+                        case LowerPane.Frames:
+                            Frames(inspector);
+                            break;
+                        default:
+                            PerformancePane.Build(inspector);
+                            break;
+                    }
                 }));
         });
     }
 
-    private static void Tab(ViewState view, LowerPane pane, string text) =>
-        Button(text, style: Bind(() => view.Pane.Value == pane ? ButtonStyle.Accent : ButtonStyle.Borderless),
+    private static void Tab(ViewState view, LowerPane pane, Func<string> text) =>
+        Button(text, shrink: 0, style: Bind(() => view.Pane.Value == pane ? ButtonStyle.Accent : ButtonStyle.Borderless),
             accessibilitySelected: Bind(() => view.Pane.Value == pane), onClick: () => view.Show(pane));
 
     // ---- Events ------------------------------------------------------------------------------------------------

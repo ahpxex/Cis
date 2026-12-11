@@ -53,4 +53,33 @@ public static class Palette
 
     /// <summary>The line at a frame's budget at 60 Hz.</summary>
     public static readonly Color Budget = Color.FromRgb(255, 69, 58);
+
+    /// <summary>The mark on what the app wrote to standard error, and the ground of its row; a warning's red.</summary>
+    public static Color ErrorText(Theme theme) => IsDark(theme) ? Color.FromRgb(255, 120, 110) : Color.FromRgb(200, 30, 30);
+
+    public static Color ErrorRow(Theme theme) => IsDark(theme) ? new Color(1, 0.62f, 0.04f, 0.10f) : new Color(1, 0.62f, 0.04f, 0.08f);
+
+    /// <summary>The row clicked in a list that isn't a tree.</summary>
+    public static Color Selection(Theme theme) => theme.Selection;
+
+    /// <summary>The cards of the performance pane, a shade off the pane.</summary>
+    public static Color Card(Theme theme) => IsDark(theme) ? Color.FromRgb(44, 44, 48) : Color.FromRgb(255, 255, 255);
+
+    // The charts' series: one color for each measure, and a second for the second line of a chart.
+    public static readonly Color CpuSeries = Color.FromRgb(10, 132, 255);
+
+    public static readonly Color MemorySeries = Color.FromRgb(175, 82, 222);
+
+    public static readonly Color HeapSeries = Color.FromRgb(255, 159, 10);
+
+    public static readonly Color AllocationSeries = Color.FromRgb(48, 176, 90);
+
+    public static readonly Color WaitSeries = Color.FromRgb(255, 69, 58);
+
+    public static readonly Color FpsSeries = Color.FromRgb(90, 200, 250);
+
+    public static readonly Color ThreadSeries = Color.FromRgb(142, 142, 147);
+
+    /// <summary>A chart's grid lines.</summary>
+    public static Color Grid(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.08f) : new Color(0, 0, 0, 0.07f);
 }

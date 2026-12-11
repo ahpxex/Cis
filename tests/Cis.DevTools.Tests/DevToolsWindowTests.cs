@@ -193,6 +193,58 @@ public sealed class DevToolsWindowTests : IDisposable
     }
 
     [Fact]
+    public void The_console_shows_what_the_app_wrote_filtered_by_words_or_to_standard_error_and_a_line_clicked_in_full()
+    {
+        var marker = Guid.NewGuid().ToString("N")[..8];
+        _devTools.Await(() => Inspector.Connection.Peek() == ConnectionState.Connected && Inspector.Console.Count > 0);
+        Console.WriteLine($"apple {marker}");
+        Console.Error.WriteLine($"pear {marker}");
+        _devTools.Await(() => Inspector.Console.Errors > 0);
+        Assert.True(Driver.Has($"pear {marker}"), Driver.DescribeTree());
+        Assert.True(Driver.Has($"apple {marker}"));
+        Assert.True(Driver.Has("standard error"));
+
+        Driver.Click("Filter the console", AccessibilityRole.TextField);
+        Driver.Type($"apple {marker}");
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has($"apple {marker}"));
+        Assert.False(Driver.Has($"pear {marker}"));
+        Driver.Retype("");
+        Driver.Click("Standard error only", AccessibilityRole.CheckBox);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has($"pear {marker}"));
+        Assert.False(Driver.Has($"apple {marker}"));
+
+        // Clicked, the line shows in full under the list, to copy.
+        Driver.Click($"pear {marker}");
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Copy Line", AccessibilityRole.Button));
+        Assert.Contains(Driver.Nodes(), n => n.Label?.EndsWith($"  pear {marker}", StringComparison.Ordinal) == true);
+        Driver.Click("Close", AccessibilityRole.Button);
+        Driver.Click("Clear", AccessibilityRole.Button);
+        Assert.Equal(0, Inspector.Console.Count);
+    }
+
+    [Fact]
+    public void The_performance_tab_charts_the_apps_process_and_the_toolbar_keeps_its_CPU_and_memory_in_view()
+    {
+        _devTools.Await(() => Inspector.Process.Count >= 2);
+        Driver.Click("Performance", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("CPU", AccessibilityRole.Group), Driver.DescribeTree());
+        Assert.True(Driver.Has("Memory", AccessibilityRole.Group));
+        Assert.Contains(Driver.Nodes(), n => n.Label?.EndsWith(" %", StringComparison.Ordinal) == true);
+        // The cards are tiles of a list: those out of view are scrolled to.
+        Driver.Scroll(Driver.Find("Performance", AccessibilityRole.List), 1000);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Threads", AccessibilityRole.Group), Driver.DescribeTree());
+        Assert.Contains(Driver.Nodes(), n => n.Label?.EndsWith(" fps", StringComparison.Ordinal) == true);
+        Assert.Contains(Driver.Nodes(), n => n.Label?.StartsWith("The app uses ", StringComparison.Ordinal) == true);
+        Driver.Click("Clear", AccessibilityRole.Button);
+        Assert.Equal(0, Inspector.Process.Count);
+    }
+
+    [Fact]
     public void A_password_in_the_app_shows_nowhere_in_DevTools()
     {
         _devTools.Await(() => Find("TextBox", "Password") is not null);

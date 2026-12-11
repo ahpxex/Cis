@@ -26,7 +26,7 @@ public sealed class WalkTests : IDisposable
 
             Assert.Equal("close", replies[^1].Step.Words[0]);
             _devTools.Platform.RunUntil(() => _devTools.View.IsClosed);
-            Assert.Equal(4, Directory.GetFiles(output, "*.png").Length);
+            Assert.Equal(6, Directory.GetFiles(output, "*.png").Length);
             // What the walk turned on in the app is off again: flashing, picking, the frames told.
             var inspector = _devTools.Inspector;
             Assert.False(inspector.Flashing.Peek());
