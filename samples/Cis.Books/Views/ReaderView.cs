@@ -148,6 +148,9 @@ public static class ReaderView
     /// <summary>How long the title and toolbar take to fade in or out.</summary>
     private static readonly TimeSpan s_chromeFade = TimeSpan.FromSeconds(0.2);
 
+    /// <summary>How they fade: quick to start, gentle to settle (the quadratic ease-out 2t − t², as a cubic curve).</summary>
+    private static readonly Easing s_chromeEasing = Easing.CubicBezier(1 / 3f, 2 / 3f, 2 / 3f, 1);
+
     /// <summary>
     /// The title and toolbar <paramref name="content"/> builds, over the first two rows: at full strength while
     /// <paramref name="bar"/> shows them and faded out otherwise, quick to start and gentle to settle. The pointer over
@@ -155,7 +158,7 @@ public static class ReaderView
     /// </summary>
     private static void TitleAndToolbar(ReaderChrome bar, Content content) =>
         Box(rowSpan: 2, onPointerEnter: () => bar.PointerOver(true), onPointerLeave: () => bar.PointerOver(false), content: () =>
-            StackPanel(opacity: Animate(() => bar.Shown.Value ? 1 : 0, s_chromeFade, Easing.EaseOut), content: content));
+            StackPanel(opacity: Animate(() => bar.Shown.Value ? 1 : 0, s_chromeFade, s_chromeEasing), content: content));
 
     private static void Toolbar(AppState state, ReadingSession session, ReaderChrome bar, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
         Signal<bool> settingsOpen, Signal<bool> searchOpen, Computed<(int Start, int End)?> pageShown, Signal<bool> selected, Action highlight)
