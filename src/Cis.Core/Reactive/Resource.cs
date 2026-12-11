@@ -176,6 +176,7 @@ public sealed class Resource<TKey, TValue> : IDisposable
     /// <summary>Starts loading the key now, taking the place of a load under way.</summary>
     private void Load()
     {
+        if (_disposed) return;
         _cancel?.Cancel();
         _again = false;
         var generation = ++_generation;
@@ -204,7 +205,10 @@ public sealed class Resource<TKey, TValue> : IDisposable
         _ = task.ContinueWith(static (task, state) =>
         {
             var (resource, generation, cancel) = ((Resource<TKey, TValue>, int, CancellationTokenSource))state!;
-            resource._dispatcher!.Post(() => resource.Complete(generation, cancel, task));
+            // Applied in a batch: the effects of what it sets run once the resource is in order again (one may change
+            // the key, or dispose the resource), never between its value and the end of its loading.
+            resource._dispatcher!.Post(() => Reactive.Batch((resource, generation, cancel, task),
+                static outcome => outcome.resource.Complete(outcome.generation, outcome.cancel, outcome.task)));
         }, (this, generation, cancel), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 

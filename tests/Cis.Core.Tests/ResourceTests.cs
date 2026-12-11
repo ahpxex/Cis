@@ -267,6 +267,62 @@ public sealed class ResourceTests
     }
 
     [Fact]
+    public void An_effect_of_the_value_that_changes_the_key_leaves_the_next_load_under_way()
+    {
+        using var resource = Make();
+        // Shown "A", the app moves on to the next key, as a list that selects the item after the one loaded.
+        using var follow = new Effect(() =>
+        {
+            if (resource.Current.Value == "A") _key.Value = "b";
+        });
+        _loads[0].Answer.SetResult("A");
+        _dispatcher.RunPending();
+        Assert.Equal(("b", 2), (_loads[1].Key, _loads.Count));
+        Assert.True(resource.Loading.Peek());
+        Assert.False(resource.Settled.IsCompleted);
+
+        // That load is the one a newer key cancels.
+        _key.Value = "c";
+        Assert.True(_loads[1].Token.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void An_effect_of_the_loading_ending_that_changes_the_key_leaves_the_next_load_under_way()
+    {
+        using var resource = Make(e => e.Message);
+        using var follow = new Effect(() =>
+        {
+            if (!resource.Loading.Value && resource.Problem.Peek() is not null) _key.Value = "b";
+        });
+        _loads[0].Answer.SetException(new IOException("gone"));
+        _dispatcher.RunPending();
+        Assert.Equal(2, _loads.Count);
+        Assert.True(resource.Loading.Peek());
+        Assert.False(resource.Settled.IsCompleted);
+    }
+
+    [Fact]
+    public void An_effect_of_the_value_that_disposes_it_cancels_the_reload_asked_for()
+    {
+        var resource = Make();
+        _ = resource.Reload();
+        using var close = new Effect(() =>
+        {
+            if (resource.Current.Value == "A") resource.Dispose();
+        });
+        _loads[0].Answer.SetResult("A");
+        _dispatcher.RunPending();
+        // The reload began with the value, before the effects ran; disposed, the resource cancelled it.
+        Assert.Equal(2, _loads.Count);
+        Assert.True(_loads[1].Token.IsCancellationRequested);
+        Assert.False(resource.Loading.Peek());
+        Assert.True(resource.Settled.IsCompleted);
+        _loads[1].Answer.SetResult("A2");
+        _dispatcher.RunPending();
+        Assert.Equal("A", resource.Current.Peek());
+    }
+
+    [Fact]
     public void Disposed_it_cancels_the_load_under_way_and_applies_nothing_after()
     {
         var resource = Make();
