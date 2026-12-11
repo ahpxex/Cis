@@ -43,6 +43,8 @@ public partial class Window : IViewHandler
     private readonly Signal<float> _scale = new(1);
     private bool _extendsIntoSafeArea;
     private Dispatcher? _dispatcher;
+    // What waits for the window to open to know its dispatcher (data a block loads), in the order it came.
+    private List<Action<Dispatcher>>? _whenOpened;
     private bool _themeFollowsSystem = true;
     private IPlatformView? _view;
     private bool _isTopmost;
@@ -357,7 +359,23 @@ public partial class Window : IViewHandler
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;
         if (_isTopmost) _ = _view.TrySetTopmost(true);
+        if (_whenOpened is { } waiting)
+        {
+            _whenOpened = null;
+            foreach (var start in waiting) start(_dispatcher);
+        }
         _content?.InvalidateMeasure();
+    }
+
+    /// <summary>
+    /// Runs <paramref name="start"/> with the window's dispatcher: now if the window is open, else when it opens,
+    /// before its first frame. For what a block starts that needs the UI thread's work queue, which a window built
+    /// before it opens doesn't know yet.
+    /// </summary>
+    internal void WhenOpened(Action<Dispatcher> start)
+    {
+        if (_dispatcher is { } dispatcher) start(dispatcher);
+        else (_whenOpened ??= []).Add(start);
     }
 
     /// <summary>The platform's clipboard, while the window is open.</summary>

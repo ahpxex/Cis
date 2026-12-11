@@ -86,6 +86,34 @@ public static partial class Markup
     }
 
     /// <summary>
+    /// A value loaded for the key <paramref name="key"/> works out, loaded again whenever that gives another:
+    /// <c>var details = Load(() =&gt; selected.Value, (id, cancel) =&gt; store.FetchAsync(id, cancel)); Label(() =&gt;
+    /// details.Current.Value?.Name ?? "")</c>. A load for a new key takes the place of the one under way, which is
+    /// cancelled and never shown; <see cref="Resource{TKey, TValue}"/> tells the rest (loading, failures, reloads).
+    /// </summary>
+    /// <remarks>
+    /// It belongs to the block: when what the block built goes, the load under way is cancelled and whatever it
+    /// answers is dropped. Its outcomes are applied on the window's thread. Built before the window opens, it loads
+    /// when the window opens (before its first frame), as only then is the window's thread known; till then its values
+    /// are <paramref name="initial"/>.
+    /// </remarks>
+    /// <param name="key">What to load for: a function of signals.</param>
+    /// <param name="load">Loads the value for a key; the token is cancelled when the load is superseded or the block goes.</param>
+    /// <param name="initial">The value before anything was loaded, and while a new key's value loads.</param>
+    /// <param name="describe">The text telling why a load failed, for an exception the app expects; null for one that is a bug, which fails the app.</param>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one not built for a window.</exception>
+    [RequiresContentBlock]
+    public static Resource<TKey, TValue> Load<TKey, TValue>(Func<TKey> key, Func<TKey, CancellationToken, Task<TValue>> load,
+        TValue initial, Func<Exception, string?>? describe = null)
+    {
+        var window = UseWindow();
+        // Created with the block's owner current, so disposed with it; disposed before the window opens, it never starts.
+        var resource = Resource<TKey, TValue>.Unstarted(key, load, initial, describe);
+        window.WhenOpened(resource.Start);
+        return resource;
+    }
+
+    /// <summary>
     /// The theme of the block being built, as a signal: the <c>theme:</c> of the nearest enclosing element given one,
     /// else its window's. A component reads it in what it binds, to follow a change of theme (<see cref="Themed{T}"/>
     /// does that for a single value): <c>var theme = UseTheme(); Paint((context, size) =&gt; context.FillRectangle(...,
