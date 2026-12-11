@@ -11,14 +11,19 @@ namespace Cis.DevTools;
 /// </summary>
 public static class ElementsPane
 {
-    public static void Build(Inspector inspector)
+    public static void Build(Inspector inspector, ViewState view)
     {
         Grid(rows: [Auto, Fill()], content: () =>
         {
-            PaneHeader.Build("Elements", () => inspector.Tree.Value is { } tree ? Count(tree.Count) : "", row: 0);
+            PaneHeader.Build("Elements", () => Note(inspector, view), row: 0, actions: () =>
+                // Typing selects the first element whose type or name holds the words; Return the next.
+                TextBox(view.ElementSearch, placeholder: "Find", width: 130, shrink: 1, minWidth: 70, fontSize: Palette.SmallSize,
+                    accessibilityLabel: "Find elements", enabled: Bind(() => inspector.Tree.Value is not null),
+                    onTextChanged: query => inspector.FindNext(query, fromStart: true),
+                    onSubmit: () => inspector.FindNext(view.ElementSearch.Peek())));
             Box(row: 1, content: () =>
                 Show(() => inspector.Tree.Value?.Root is not null,
-                    then: () => Tree(inspector),
+                    then: () => Tree(inspector, view),
                     otherwise: () => Label(() => inspector.Connection.Value == ConnectionState.Connected
                             ? inspector.WindowId.Value is null ? "The app has no window open." : "Fetching the elements…"
                             : "Start the app with CIS_AUTOMATION set to the socket DevTools was given; it connects when the app serves.",
@@ -28,11 +33,22 @@ public static class ElementsPane
 
     private static string Count(int elements) => elements == 1 ? "1 element" : $"{elements} elements";
 
-    private static void Tree(Inspector inspector)
+    /// <summary>The header's note: how many elements, or, while searching, which match is selected of how many.</summary>
+    private static string Note(Inspector inspector, ViewState view)
+    {
+        if (inspector.Tree.Value is not { } tree) return "";
+        if (view.ElementSearch.Value.Trim().Length == 0) return Count(tree.Count);
+        var matches = view.ElementMatches.Value;
+        if (matches.Count == 0) return "no match";
+        var at = matches.FindIndex(n => n.Id == inspector.Selected.Value);
+        return at < 0 ? $"{matches.Count} found" : $"{at + 1} of {matches.Count}";
+    }
+
+    private static void Tree(Inspector inspector, ViewState view)
     {
         var rows = inspector.Rows;
         TreeView(Bind(() => rows.Value.Count),
-            template: index => Row(inspector, index),
+            template: index => Row(inspector, view, index),
             level: i => NodeAt(rows, i)?.Depth ?? 0,
             expanded: i => rows.Value is var shown && i < shown.Count && shown[i].Node.Children.Count > 0 ? shown[i].Expanded : null,
             itemKey: i => NodeAt(rows, i)?.Key,
@@ -67,16 +83,19 @@ public static class ElementsPane
         return -1;
     }
 
-    /// <summary>A row: the element's type, its name, and its flags; dimmed while hidden or disabled.</summary>
-    private static void Row(Inspector inspector, IReadOnlySignal<int> index)
+    /// <summary>A row: the element's type, its name, and its flags; dimmed while hidden or disabled, bold when it matches the search.</summary>
+    private static void Row(Inspector inspector, ViewState view, IReadOnlySignal<int> index)
     {
         var node = Bind(() => NodeAt(inspector.Rows, index.Value));
+        var matches = Bind(() => node.Value is { } n && view.ElementMatches.Value.Contains(n));
         Flex(alignItems: Alignment.Center, spacing: 6, padding: new Thickness(0, 0, 8, 0),
             opacity: Bind(() => node.Value is { } n && (n.Has("hidden") || n.Has("disabled")) ? 0.5f : 1f),
             content: () =>
             {
-                Label(() => node.Value?.Type ?? "", foreground: Themed(Palette.TypeName), maxLines: 1, shrink: 0);
+                Label(() => node.Value?.Type ?? "", foreground: Themed(Palette.TypeName), maxLines: 1, shrink: 0,
+                    fontWeight: Bind(() => matches.Value ? 700f : 400f));
                 Label(() => node.Value?.Name is { } name ? $"\"{name}\"" : "", maxLines: 1, shrink: 1, minWidth: 0,
+                    fontWeight: Bind(() => matches.Value ? 700f : 400f),
                     visible: Bind(() => node.Value?.Name is not null));
                 Label(() => node.Value is { Flags.Count: > 0 } n ? string.Join(" ", n.Flags) : "",
                     fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, shrink: 1, minWidth: 0,

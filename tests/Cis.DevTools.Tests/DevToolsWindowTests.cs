@@ -245,6 +245,31 @@ public sealed class DevToolsWindowTests : IDisposable
     }
 
     [Fact]
+    public void Finding_selects_the_first_element_whose_type_or_name_holds_the_words_and_Return_the_next()
+    {
+        _devTools.Await(() => Find("Label", "Item 0") is not null);
+        Driver.Click("Find elements", AccessibilityRole.TextField);
+        Driver.Type("item ");
+        _devTools.Session.Frames();
+        var first = Inspector.Selected.Peek();
+        Assert.Equal("Item 0", Inspector.Tree.Peek()!.Find(first!.Value)!.Name);
+        Assert.Contains(Driver.Nodes(), n => n.Label?.StartsWith("1 of ", StringComparison.Ordinal) == true);
+
+        Driver.Press(Key.Enter);
+        _devTools.Session.Frames();
+        Assert.Equal("Item 1", Inspector.Tree.Peek()!.Find(Inspector.Selected.Peek()!.Value)!.Name);
+        Assert.Contains(Driver.Nodes(), n => n.Label?.StartsWith("2 of ", StringComparison.Ordinal) == true);
+
+        // By type too, and nothing for words no element has.
+        Driver.Retype("progressbar");
+        _devTools.Session.Frames();
+        Assert.Equal("ProgressBar", Inspector.Tree.Peek()!.Find(Inspector.Selected.Peek()!.Value)!.Type);
+        Driver.Retype("nothing has this");
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("no match"));
+    }
+
+    [Fact]
     public void A_password_in_the_app_shows_nowhere_in_DevTools()
     {
         _devTools.Await(() => Find("TextBox", "Password") is not null);

@@ -189,6 +189,43 @@ public sealed class Inspector : IDisposable
         if (id is { } shown && Tree.Peek()?.Find(shown) is { } node && Reveal(node)) _expansion.Value++;
     }
 
+    /// <summary>
+    /// The elements of the tree whose type or name holds <paramref name="query"/> (case aside), in the tree's order;
+    /// none for an empty query. Reading it tracks the tree.
+    /// </summary>
+    public List<ElementNode> Matches(string query)
+    {
+        var found = new List<ElementNode>();
+        var words = query.Trim();
+        if (words.Length == 0 || Tree.Value?.Root is not { } root) return found;
+        Collect(root);
+        return found;
+
+        void Collect(ElementNode node)
+        {
+            if (node.Type.Contains(words, StringComparison.OrdinalIgnoreCase) ||
+                node.Name?.Contains(words, StringComparison.OrdinalIgnoreCase) == true)
+            {
+                found.Add(node);
+            }
+            foreach (var child in node.Children) Collect(child);
+        }
+    }
+
+    /// <summary>
+    /// Selects the next element matching <paramref name="query"/> after the one selected (the first, if the selection
+    /// doesn't match or <paramref name="fromStart"/>), wrapping round; <paramref name="backward"/> for the one before.
+    /// Its rows' ancestors open, and the tree scrolls to it.
+    /// </summary>
+    public void FindNext(string query, bool fromStart = false, bool backward = false)
+    {
+        var matches = Reactive.Reactive.Untracked(() => Matches(query));
+        if (matches.Count == 0) return;
+        var at = fromStart ? -1 : matches.FindIndex(n => n.Id == Selected.Peek());
+        var next = at < 0 ? (backward ? matches.Count - 1 : 0) : (at + (backward ? matches.Count - 1 : 1)) % matches.Count;
+        Select(matches[next].Id);
+    }
+
     /// <summary>Shows or hides the children of an element's row.</summary>
     public void Expand(long id, bool expanded)
     {

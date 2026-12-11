@@ -31,7 +31,14 @@ public sealed class ViewState
         _inspector = inspector;
         // Made with the state, not by the block that first reads it: blocks come and go (the strip's actions with the tab).
         ShownConsole = new(FilterConsole);
+        ElementMatches = new(() => _inspector.Matches(ElementSearch.Value));
     }
+
+    /// <summary>What the element tree is searched for: words in elements' types or names.</summary>
+    public Signal<string> ElementSearch { get; } = new("");
+
+    /// <summary>The elements matching <see cref="ElementSearch"/>, in the tree's order.</summary>
+    public Computed<List<ElementNode>> ElementMatches { get; }
 
     /// <summary>The width of the elements pane, beside the details.</summary>
     public Signal<float> TreeWidth { get; } = new(400);

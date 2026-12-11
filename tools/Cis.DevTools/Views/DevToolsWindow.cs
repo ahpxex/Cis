@@ -20,7 +20,7 @@ public static class DevToolsWindow
         {
             Toolbar.Build(inspector, row: 0);
             SplitView(position: view.TreeWidth, minFirst: 240, minSecond: 360, row: 1, accessibilityLabel: "Elements and details",
-                first: () => ElementsPane.Build(inspector),
+                first: () => ElementsPane.Build(inspector, view),
                 second: () => SplitView(Orientation.Vertical, position: view.DetailsHeight, minFirst: 140, minSecond: 160,
                     accessibilityLabel: "Details and events",
                     first: () => DetailsPane.Build(inspector),
