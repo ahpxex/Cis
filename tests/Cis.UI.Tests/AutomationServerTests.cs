@@ -407,12 +407,32 @@ public sealed class AutomationServerTests : IDisposable
         var second = NextEvent(client, "process");
         Assert.True(Assert.Single(second.GetProperty("windows").EnumerateArray()).GetProperty("frames").GetInt64() >= 1);
 
-        // Allocating shows in the next sample; sampling's own allocation doesn't (the app here allocates little
-        // meanwhile: the headless platform's pumping, the server's replies).
+        // Allocating shows in the next sample.
         var kept = new byte[4 << 20];
         GC.KeepAlive(kept);
         Assert.True(NextEvent(client, "process").GetProperty("allocated").GetInt64() >= 4 << 20);
-        Assert.InRange(NextEvent(client, "process").GetProperty("allocated").GetInt64(), 0, 64 << 10);
+    }
+
+    [Fact]
+    public void What_sampling_allocates_is_left_out_of_what_the_app_allocated()
+    {
+        // The process's total moves with every test running beside this one: this thread's count stands for it, and
+        // the samples are taken on this thread.
+        // Between samples the test allocates nothing but the array on purpose: its lines are read afterwards.
+        (long, IPlatformView)[] views = [(1, _window.View!)];
+        var lines = new byte[4][];
+        using var sampler = new ProcessSampler(_platform.Dispatcher, GC.GetAllocatedBytesForCurrentThread);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i == 2) GC.KeepAlive(new byte[100_000]);
+            lines[i] = sampler.Sample(views)!;
+        }
+        var samples = lines.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("allocated").GetInt64()).ToList();
+        // Each sample's own allocation (its JSON, its reading of the threads) isn't counted; what the app did is.
+        Assert.Equal(0, samples[0]);
+        Assert.Equal(0, samples[1]);
+        Assert.InRange(samples[2], 100_000, 100_200);
+        Assert.Equal(0, samples[3]);
     }
 
     [Fact]

@@ -36,6 +36,7 @@ internal sealed class ProcessSampler : IDisposable
     private long _probePosted;
     private long _longestWait;
     private readonly Action _probe;
+    private readonly Func<long> _totalAllocated;
     // What sampling allocated after reading the total, left out of the next sample's allocation; this sample's start
     // on its thread's count, and what it allocated before reading the total, left out of this one's.
     private long _carried;
@@ -45,13 +46,18 @@ internal sealed class ProcessSampler : IDisposable
     private readonly Lock _lock = new();
     private bool _disposed;
 
-    public ProcessSampler(Dispatcher dispatcher)
+    /// <param name="totalAllocated">
+    /// What the process has allocated in all, in bytes: <see cref="GC.GetTotalAllocatedBytes"/> unless given (a test
+    /// gives its own thread's count, which other tests running beside it don't move).
+    /// </param>
+    public ProcessSampler(Dispatcher dispatcher, Func<long>? totalAllocated = null)
     {
         _dispatcher = dispatcher;
+        _totalAllocated = totalAllocated ?? (static () => GC.GetTotalAllocatedBytes(precise: true));
         _probe = ProbeRan;
         _time = Stopwatch.GetTimestamp();
         _cpu = Environment.CpuUsage.TotalTime;
-        _allocated = GC.GetTotalAllocatedBytes(precise: true);
+        _allocated = _totalAllocated();
         _pause = GC.GetTotalPauseDuration();
         for (var generation = 0; generation < 3; generation++) _collections[generation] = GC.CollectionCount(generation);
     }
@@ -66,12 +72,15 @@ internal sealed class ProcessSampler : IDisposable
         {
             if (_disposed) return null;
             _sampleStart = GC.GetAllocatedBytesForCurrentThread();
-            var line = AutomationEvents.Line("process", json => Write(json, views));
+            var line = Line(views);
             // What it allocated from reading the total on comes into the next sample's total.
             _carried = GC.GetAllocatedBytesForCurrentThread() - _sampleStart - _beforeTotal;
             return line;
         }
     }
+
+    // A method of its own: the closure the lambda needs is made on entry, after the sample's start is read.
+    private byte[] Line(IReadOnlyList<(long Id, IPlatformView View)> views) => AutomationEvents.Line("process", json => Write(json, views));
 
     private void Write(Utf8JsonWriter json, IReadOnlyList<(long Id, IPlatformView View)> views)
     {
@@ -79,7 +88,7 @@ internal sealed class ProcessSampler : IDisposable
         var seconds = Stopwatch.GetElapsedTime(_time, now).TotalSeconds;
         _time = now;
         var cpu = Environment.CpuUsage.TotalTime;
-        var allocated = GC.GetTotalAllocatedBytes(precise: true);
+        var allocated = _totalAllocated();
         _beforeTotal = GC.GetAllocatedBytesForCurrentThread() - _sampleStart;
         var own = _carried + _beforeTotal;
         var pause = GC.GetTotalPauseDuration();
