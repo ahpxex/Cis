@@ -234,7 +234,7 @@ public sealed class AutomationServerTests : IDisposable
             Assert.ThrowsAny<OperationCanceledException>(() => Pump(none));
         }
 
-        Assert.Equal("There is no event \"clicks\": frames, tree, focus, windows, reload, or all.",
+        Assert.Equal("There is no event \"clicks\": frames, tree, focus, windows, reload, process, console, or all.",
             Pump(watching.SendAsync("""{"command": "subscribe", "events": ["clicks"]}""", Cancel)).Error);
 
         // Unsubscribed, or gone, the app isn't watched any more.
@@ -375,6 +375,134 @@ public sealed class AutomationServerTests : IDisposable
         Assert.StartsWith("0: \"Main\"", Pump(client.SendAsync("""{"command": "windows"}""", Cancel)).Text, StringComparison.Ordinal);
         // A request with its own id keeps it.
         Assert.Contains("\"id\":\"mine\"", Pump(client.SendAsync("""{"id": "mine", "command": "windows"}""", Cancel)).Json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_process_is_sampled_once_a_second_off_the_UI_thread_with_each_windows_frames()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        Assert.True(Pump(client.SendAsync("""{"command": "subscribe", "events": "process"}""", Cancel)).Ok);
+
+        var first = NextEvent(client, "process");
+        Assert.InRange(first.GetProperty("interval").GetDouble(), 500, 5000);
+        Assert.True(first.GetProperty("cpu").GetDouble() >= 0);
+        Assert.Equal(Environment.ProcessorCount, first.GetProperty("cores").GetInt32());
+        Assert.True(first.GetProperty("resident").GetInt64() > 0);
+        Assert.True(first.GetProperty("heap").GetInt64() > 0);
+        Assert.True(first.GetProperty("committed").GetInt64() > 0);
+        Assert.True(first.GetProperty("allocated").GetInt64() >= 0);
+        Assert.Equal(3, first.GetProperty("collections").GetArrayLength());
+        Assert.True(first.GetProperty("threads").GetInt32() > 0);
+        Assert.True(first.GetProperty("uiWait").GetDouble() >= 0);
+        var window = Assert.Single(first.GetProperty("windows").EnumerateArray());
+        Assert.Equal("Software", window.GetProperty("renderer").GetString());
+
+        // Frames the window draws between two samples are counted in the second.
+        var before = _window.View!.Statistics.Produced;
+        _count.Text = "changed";
+        _platform.RenderFrames();
+        Assert.True(_window.View.Statistics.Produced > before);
+        var second = NextEvent(client, "process");
+        Assert.True(Assert.Single(second.GetProperty("windows").EnumerateArray()).GetProperty("frames").GetInt64() >= 1);
+
+        // Allocating shows in the next sample.
+        var kept = new byte[4 << 20];
+        GC.KeepAlive(kept);
+        Assert.True(NextEvent(client, "process").GetProperty("allocated").GetInt64() >= 4 << 20);
+    }
+
+    [Fact]
+    public async Task A_stuck_UI_thread_shows_as_a_growing_wait_while_the_samples_keep_coming()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        Assert.True(Pump(client.SendAsync("""{"command": "subscribe", "events": "process"}""", Cancel)).Ok);
+        _ = NextEvent(client, "process");
+
+        // The test's thread is the app's UI thread: not pumping it is the UI thread being stuck.
+        var samples = new List<double>();
+        var reading = Task.Run(async () =>
+        {
+            while (samples.Count < 2)
+            {
+                var received = await client.ReadEventAsync(Cancel) ?? throw new InvalidOperationException("The connection closed.");
+                if (received.Name == "process") samples.Add(JsonDocument.Parse(received.Json).RootElement.GetProperty("uiWait").GetDouble());
+            }
+        }, Cancel);
+        await reading.WaitAsync(TimeSpan.FromSeconds(20), Cancel);
+        Assert.True(samples[1] >= 900, $"The UI thread was stuck for more than a second, but the sample says it waited {samples[1]} ms.");
+    }
+
+    [Fact]
+    public void What_the_app_writes_to_its_console_comes_as_lines_after_the_ones_written_before_subscribing()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        var marker = Guid.NewGuid().ToString("N");
+        Console.WriteLine($"before {marker}");
+        Assert.True(Pump(client.SendAsync("""{"command": "subscribe", "events": "console"}""", Cancel)).Ok);
+
+        var backlog = NextEvent(client, "console");
+        Assert.True(backlog.GetProperty("backlog").GetBoolean());
+        var before = Assert.Single(backlog.GetProperty("lines").EnumerateArray(), l => l.GetProperty("text").GetString() == $"before {marker}");
+        Assert.Equal("out", before.GetProperty("stream").GetString());
+        Assert.InRange(DateTimeOffset.FromUnixTimeMilliseconds(before.GetProperty("time").GetInt64()), DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
+
+        // Lines as they are written, split at their breaks; the error stream says so; a long one is cut.
+        Console.Error.Write($"error {marker}\r\nsecond ");
+        Console.Error.WriteLine("half");
+        Console.WriteLine(new string('x', ConsoleCapture.MaxLine + 10) + marker);
+        var lines = new List<JsonElement>();
+        while (!lines.Any(l => l.GetProperty("text").GetString()!.StartsWith("xxx", StringComparison.Ordinal)))
+        {
+            var batch = NextEvent(client, "console");
+            Assert.False(batch.TryGetProperty("backlog", out _));
+            lines.AddRange(batch.GetProperty("lines").EnumerateArray());
+        }
+        var error = Assert.Single(lines, l => l.GetProperty("text").GetString() == $"error {marker}");
+        Assert.Equal("error", error.GetProperty("stream").GetString());
+        Assert.Contains(lines, l => l.GetProperty("text").GetString() == "second half");
+        var cut = lines.Single(l => l.GetProperty("text").GetString()!.StartsWith("xxx", StringComparison.Ordinal)).GetProperty("text").GetString()!;
+        Assert.Equal(new string('x', ConsoleCapture.MaxLine) + " […]", cut);
+
+        // Text with no line break is told as it is once it has waited a while for one.
+        Console.Write($"waiting {marker}");
+        JsonElement partial;
+        do partial = NextEvent(client, "console").GetProperty("lines").EnumerateArray().FirstOrDefault(l => l.GetProperty("text").GetString() == $"waiting {marker}");
+        while (partial.ValueKind == JsonValueKind.Undefined);
+        Assert.True(partial.GetProperty("partial").GetBoolean());
+    }
+
+    [Fact]
+    public void The_console_still_writes_where_it_did_and_a_listener_gone_hears_nothing_more()
+    {
+        var heard = new List<string>();
+        var original = new StringWriter();
+        var was = Console.Out;
+        Console.SetOut(original);
+        try
+        {
+            var listening = ConsoleCapture.Listen(line =>
+            {
+                lock (heard) heard.Add(line.Text);
+            });
+            var marker = Guid.NewGuid().ToString("N");
+            Console.WriteLine($"one {marker}");
+            listening.Dispose();
+            Console.WriteLine($"two {marker}");
+            Assert.Contains($"one {marker}", original.ToString(), StringComparison.Ordinal);
+            Assert.Contains($"two {marker}", original.ToString(), StringComparison.Ordinal);
+            lock (heard)
+            {
+                Assert.Contains($"one {marker}", heard);
+                Assert.DoesNotContain($"two {marker}", heard);
+            }
+        }
+        finally
+        {
+            Console.SetOut(was);
+        }
     }
 
     [Fact]

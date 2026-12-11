@@ -33,12 +33,14 @@ using Cis.UI.Automation;
 //   screenshot path=/tmp/w.png overlay=true
 //
 // events prints the events the app sends, one JSON object a line, after subscribing to them (frames, tree, focus,
-// windows, reload, or all; default all but frames): until the event named by until= comes, or count= of them, or for
+// windows, reload, process, console, or all; default tree, focus, windows and reload): until the event named by until= comes, or count= of them, or for
 // timeout= seconds, or until interrupted. It exits 1 if until= doesn't come in time. With until=reload, after=N waits
 // for a hot reload after the Nth (windows says how many there were), so one that comes before the subscription counts.
 //
 //   events                                  events kinds=frames timeout=2    events kinds=tree until=tree timeout=30
 //   events until=reload after=0 timeout=60  (save a change under dotnet watch, then wait for the app to rebuild)
+//   events kinds=process count=5            (CPU, memory, GC, threads, UI thread wait, each window's frames, once a second)
+//   events kinds=console                    (what the app writes to its console, the lines before first)
 //
 // A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside
 // '…' is the environment variable NAME, so a script can write its screenshots where it's told. It stops at the first

@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Channels;
+using Cis.Platform;
 
 namespace Cis.UI.Automation;
 
@@ -39,7 +40,22 @@ internal enum AutomationEventKinds
     /// </summary>
     Reload = 16,
 
-    All = Frames | Tree | Focus | Windows | Reload,
+    /// <summary>
+    /// The app's process, once a second (<c>{"event": "process", "cpu": 12.5, "resident": ..., ...}</c>): the processor
+    /// it used since the last one (percent of one core), its resident memory, the managed heap, the bytes it allocated
+    /// and the collections and pauses since, its threads, how long work posted to the UI thread waited, and each
+    /// window's frames a second and GPU memory. Measured off the UI thread, so a stuck one still reports.
+    /// </summary>
+    Process = 32,
+
+    /// <summary>
+    /// What the app wrote to its console (<c>{"event": "console", "lines": [{"time": ..., "stream": "out", "text": ...}]}</c>),
+    /// in batches (at most ten a second). The first batch after subscribing holds the last lines written before it
+    /// (<c>"backlog": true</c>). Only what goes through <see cref="System.Console"/>: see <see cref="ConsoleCapture"/>.
+    /// </summary>
+    Console = 64,
+
+    All = Frames | Tree | Focus | Windows | Reload | Process | Console,
 }
 
 /// <summary>
@@ -101,13 +117,23 @@ internal sealed class AutomationConnection
 /// were left out.
 /// </para>
 /// <para>
-/// With no connection subscribed, the app has no watcher: producing a frame does nothing for the hub.
+/// With no connection subscribed, the app has no watcher: producing a frame does nothing for the hub. The one thing
+/// it does while nobody listens is keep the last <see cref="ConsoleBacklog"/> lines the app wrote to its console (from
+/// when the server started), so a client that comes later sees what came before it.
 /// </para>
 /// </remarks>
 internal sealed class AutomationEvents : IDisposable
 {
     private const int FrameBuffer = 512;
+
+    /// <summary>How many lines the app wrote to its console are kept for a client that subscribes later.</summary>
+    public const int ConsoleBacklog = 500;
+
+    /// <summary>The most lines a console batch holds; lines past it are left out and counted.</summary>
+    private const int ConsoleBatch = 500;
+
     private static readonly TimeSpan s_batchInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan s_sampleInterval = TimeSpan.FromSeconds(1);
 
     private readonly Application _app;
     private readonly AutomationIds _ids;
@@ -119,6 +145,17 @@ internal sealed class AutomationEvents : IDisposable
     private int _frameCount;
     private long _framesLeftOut;
     private Timer? _batches;
+    // The console lines kept, and those written since the last batch, and how many of those didn't fit: under the lock.
+    private readonly Queue<ConsoleLine> _consoleKept = new();
+    private readonly List<ConsoleLine> _consolePending = new();
+    private long _consoleLeftOut;
+    private readonly IDisposable _console;
+    // The process's sampler and its timer, while a connection is subscribed to the process; the open windows' views,
+    // as the UI thread last listed them, for the timer's thread to read: under the lock.
+    private ProcessSampler? _sampler;
+    private Timer? _sampling;
+    private (long Id, IPlatformView View)[] _views = [];
+    private bool _disposed;
     // On the UI thread: the structure version each window last showed.
     private readonly Dictionary<Window, int> _seen = new(ReferenceEqualityComparer.Instance);
 
@@ -127,6 +164,7 @@ internal sealed class AutomationEvents : IDisposable
         _app = app;
         _ids = ids;
         _watcher = new Watcher(this);
+        _console = ConsoleCapture.Listen(OnConsoleLine);
     }
 
     /// <summary>Sets what <paramref name="connection"/> is subscribed to (none, to unsubscribe). On the UI thread.</summary>
@@ -135,7 +173,10 @@ internal sealed class AutomationEvents : IDisposable
         bool any;
         lock (_lock)
         {
+            var had = connection.Kinds;
             connection.Kinds = kinds;
+            // The lines written before: first, under the lock, so no batch comes ahead of them.
+            if ((kinds & ~had & AutomationEventKinds.Console) != 0) connection.Post(ConsoleLines(_consoleKept.ToArray(), 0, backlog: true));
             var listed = _subscribers.Contains(connection);
             if (kinds == AutomationEventKinds.None && listed) _subscribers.Remove(connection);
             else if (kinds != AutomationEventKinds.None && !listed) _subscribers.Add(connection);
@@ -150,6 +191,21 @@ internal sealed class AutomationEvents : IDisposable
                 _batches = null;
                 _frameCount = 0;
                 _framesLeftOut = 0;
+                _consolePending.Clear();
+                _consoleLeftOut = 0;
+            }
+            var sampling = _subscribers.Any(c => (c.Kinds & AutomationEventKinds.Process) != 0);
+            if (sampling && _sampling is null)
+            {
+                _sampler = new ProcessSampler(_app.Dispatcher);
+                _sampling = new Timer(static hub => ((AutomationEvents)hub!).SendSample(), this, s_sampleInterval, s_sampleInterval);
+            }
+            else if (!sampling && _sampling is not null)
+            {
+                _sampling.Dispose();
+                _sampling = null;
+                _sampler!.Dispose();
+                _sampler = null;
             }
         }
         if (any && _app.Watcher is null)
@@ -159,6 +215,7 @@ internal sealed class AutomationEvents : IDisposable
             foreach (var window in _app.Windows) _seen[window] = window.ListingVersion;
         }
         _app.Watcher = any ? _watcher : null;
+        if (any) ListViews();
     }
 
     /// <summary>The server stops: no more events, and the app is watched no longer. On any thread.</summary>
@@ -166,11 +223,18 @@ internal sealed class AutomationEvents : IDisposable
     {
         lock (_lock)
         {
+            _disposed = true;
             _batches?.Dispose();
             _batches = null;
+            _sampling?.Dispose();
+            _sampling = null;
+            _sampler?.Dispose();
+            _sampler = null;
             foreach (var connection in _subscribers) connection.Complete();
             _subscribers.Clear();
         }
+        // Outside the lock: a thread writing to the console holds the writer's lock and then wants this one.
+        _console.Dispose();
         var dispatcher = _app.Dispatcher;
         if (!dispatcher.HasShutDown)
         {
@@ -226,7 +290,46 @@ internal sealed class AutomationEvents : IDisposable
     {
         // A closed window's last state goes with it.
         foreach (var window in _seen.Keys.Where(w => !w.IsOpen).ToList()) _seen.Remove(window);
+        ListViews();
         Send(AutomationEventKinds.Windows, Line("windows", static _ => { }));
+    }
+
+    /// <summary>Notes the open windows' views for the sampler, which reads them off the UI thread. On the UI thread.</summary>
+    private void ListViews()
+    {
+        var views = new List<(long, IPlatformView)>();
+        foreach (var window in _app.Windows)
+        {
+            if (window.View is { } view) views.Add((_ids.IdOf(window), view));
+        }
+        lock (_lock) _views = views.ToArray();
+    }
+
+    /// <summary>A line the app wrote to its console: kept, and sent with the next batch. On the thread that wrote it.</summary>
+    private void OnConsoleLine(ConsoleLine line)
+    {
+        lock (_lock)
+        {
+            if (_disposed) return;
+            if (_consoleKept.Count == ConsoleBacklog) _consoleKept.Dequeue();
+            _consoleKept.Enqueue(line);
+            if (_subscribers.Count == 0) return;
+            if (_consolePending.Count < ConsoleBatch) _consolePending.Add(line);
+            else _consoleLeftOut++;
+        }
+    }
+
+    /// <summary>Sends the connections subscribed to the process a sample of it. On the sampling timer's thread.</summary>
+    private void SendSample()
+    {
+        ProcessSampler? sampler;
+        (long, IPlatformView)[] views;
+        lock (_lock)
+        {
+            sampler = _sampler;
+            views = _views;
+        }
+        if (sampler?.Sample(views) is { } line) Send(AutomationEventKinds.Process, line);
     }
 
     private void Send(AutomationEventKinds kind, byte[] line)
@@ -267,6 +370,22 @@ internal sealed class AutomationEvents : IDisposable
     /// <summary>Sends the frames noted since the last batch to the connections subscribed to frames. On the timer's thread.</summary>
     private void SendFrames()
     {
+        // Text that has waited for a line break long enough is told as it is, into this batch.
+        ConsoleCapture.TellWaiting();
+        ConsoleLine[]? console = null;
+        long consoleLeftOut;
+        lock (_lock)
+        {
+            if (_consolePending.Count > 0 || _consoleLeftOut > 0)
+            {
+                console = _consolePending.ToArray();
+                _consolePending.Clear();
+            }
+            consoleLeftOut = _consoleLeftOut;
+            _consoleLeftOut = 0;
+        }
+        if (console is not null) Send(AutomationEventKinds.Console, ConsoleLines(console, consoleLeftOut, backlog: false));
+
         FrameRecord[] frames;
         long leftOut;
         lock (_lock)
@@ -286,6 +405,24 @@ internal sealed class AutomationEvents : IDisposable
         });
         Send(AutomationEventKinds.Frames, line);
     }
+
+    /// <summary>A <c>console</c> event: lines the app wrote, and how many more were left out of the batch.</summary>
+    private static byte[] ConsoleLines(ConsoleLine[] lines, long leftOut, bool backlog) => Line("console", json =>
+    {
+        if (backlog) json.WriteBoolean("backlog", true);
+        json.WriteStartArray("lines");
+        foreach (var line in lines)
+        {
+            json.WriteStartObject();
+            json.WriteNumber("time", line.Time.ToUnixTimeMilliseconds());
+            json.WriteString("stream", line.Stream == ConsoleStream.Error ? "error" : "out");
+            json.WriteString("text", line.Text);
+            if (line.Partial) json.WriteBoolean("partial", true);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+        if (leftOut > 0) json.WriteNumber("leftOut", leftOut);
+    });
 
     /// <summary>An event line: <c>{"event": name, ...}</c> and a line break.</summary>
     public static byte[] Line(string name, Action<Utf8JsonWriter> write)
@@ -321,6 +458,8 @@ internal sealed class AutomationEvents : IDisposable
                 "focus" => AutomationEventKinds.Focus,
                 "windows" => AutomationEventKinds.Windows,
                 "reload" => AutomationEventKinds.Reload,
+                "process" => AutomationEventKinds.Process,
+                "console" => AutomationEventKinds.Console,
                 "all" => AutomationEventKinds.All,
                 _ => throw Unknown(name),
             };
@@ -328,7 +467,7 @@ internal sealed class AutomationEvents : IDisposable
         return kinds;
 
         static AutomationException Unknown(string name) =>
-            new($"There is no event \"{name}\": frames, tree, focus, windows, reload, or all.");
+            new($"There is no event \"{name}\": frames, tree, focus, windows, reload, process, console, or all.");
     }
 
     /// <summary>A frame as noted on the UI thread: numbers only, written out on the timer's thread.</summary>

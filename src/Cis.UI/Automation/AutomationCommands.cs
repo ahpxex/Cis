@@ -31,7 +31,7 @@ namespace Cis.UI.Automation;
 /// <item><term>highlight</term><description>Draws an element (<c>element</c>, <c>label</c>, or the innermost at <c>x</c>, <c>y</c>) over the window as browser developer tools do: its content, padding and margin, each in its color; <c>clear</c> true (or naming none) takes it away. The overlay isn't part of the window's elements or its accessibility tree, and screenshots leave it out unless asked.</description></item>
 /// <item><term>flash</term><description>With <c>on</c> true, flashes the area each frame redraws, fading (paint flashing); false stops.</description></item>
 /// <item><term>pick</term><description>Lets the user pick an element in the window: the one under the pointer is highlighted, and a click picks it (the app gets neither the moves nor the click). Replies at once; the element picked comes as a <c>"pick"</c> event on this connection (its id, type and name; null if picking ended without one: Escape, <c>cancel</c> true, another pick, the connection ending). The reply and the event carry the pick's number in <c>"pick"</c>.</description></item>
-/// <item><term>subscribe</term><description>Sends <c>events</c> (frames, tree, focus, windows, reload, or all; a list or a string separated by commas) on this connection from now on, as lines with <c>"event"</c> between the replies (see <see cref="AutomationEventKinds"/>); again to change them.</description></item>
+/// <item><term>subscribe</term><description>Sends <c>events</c> (frames, tree, focus, windows, reload, process, console, or all; a list or a string separated by commas) on this connection from now on, as lines with <c>"event"</c> between the replies (see <see cref="AutomationEventKinds"/>); again to change them.</description></item>
 /// <item><term>unsubscribe</term><description>Sends no more events on this connection.</description></item>
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
 /// <item><term>layout</term><description>The window's element tree and the layout problems found (<see cref="Window.DescribeLayout"/>).</description></item>
@@ -138,7 +138,7 @@ internal sealed class AutomationCommands : IDisposable
                 {
                     var kinds = request.TryGetProperty("events", out var events)
                         ? AutomationEvents.Parse(events)
-                        : throw new AutomationException("Say which events: \"events\", as [\"frames\", \"tree\"] or \"frames,tree\" (frames, tree, focus, windows, reload, all).");
+                        : throw new AutomationException("Say which events: \"events\", as [\"frames\", \"tree\"] or \"frames,tree\" (frames, tree, focus, windows, reload, process, console, all).");
                     await Ui(() =>
                     {
                         _events.Subscribe(connection, kinds);
