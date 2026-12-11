@@ -8,6 +8,13 @@ namespace Cis.Text.Tests;
 /// hundred kilobytes would otherwise cost billions of steps. Each test builds such data by hand and requires it to
 /// load quickly.
 /// </summary>
+/// <remarks>
+/// The limit tells work bounded by a budget (a few hundred milliseconds unoptimized) from work per reference (minutes),
+/// but it is wall-clock time: beside other test assemblies on a busy machine the bounded work took over two seconds, so
+/// these run with the timed tests.
+/// </remarks>
+[Collection(nameof(Timed))]
+[Trait("Category", "Timed")]
 public sealed class AmplificationTests
 {
     private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(2);
