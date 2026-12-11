@@ -57,6 +57,9 @@ public partial class Window : IViewHandler
     // arrays take without allocating, as a multicast delegate wouldn't.
     private readonly FrameHandlers<Action<FrameTiming>> _rendering = new();
     private readonly FrameHandlers<Action> _layoutUpdated = new();
+    // The animations moving to a target (Animation<T>), each run every frame until it arrives: apart from the Rendering
+    // handlers because they end by themselves, so the window isn't animating for good while they move (IsAnimating).
+    private readonly FrameHandlers<Action<FrameTiming>> _transitions = new();
     private bool _nextFrameRequested;
     // Why the frame asked for since the last one began was asked for, the last reason given (see
     // DescribeFrameRequests): the window's own change, RequestFrame, or an element invalidated (_invalidatedBy).
@@ -391,8 +394,17 @@ public partial class Window : IViewHandler
     /// </summary>
     internal bool IsFrameRequested => _frameRequested || _nextFrameRequested;
 
-    /// <summary>Whether something in the window animates (<see cref="Element.IsAnimating"/>, or a <see cref="Rendering"/> handler): it asks for every frame.</summary>
+    /// <summary>
+    /// Whether something in the window animates for as long as it runs (<see cref="Element.IsAnimating"/>, or a
+    /// <see cref="Rendering"/> handler): it asks for every frame. An animation moving to a target isn't such a thing:
+    /// it asks for frames until it arrives, so waiting for the window to settle waits for it.
+    /// </summary>
     internal bool IsAnimating => _animatedCount > 0 || !_rendering.IsEmpty;
+
+    /// <summary>Runs <paramref name="handler"/> at the start of every frame, with the <see cref="Rendering"/> handlers, until removed: for an <see cref="Animation{T}"/> while it moves.</summary>
+    internal void AddTransition(Action<FrameTiming> handler) => _transitions.Add(handler);
+
+    internal void RemoveTransition(Action<FrameTiming> handler) => _transitions.Remove(handler);
 
     public void RequestFrame() => Ask("RequestFrame was called");
 
@@ -535,6 +547,12 @@ public partial class Window : IViewHandler
             {
                 _phase = FramePhase.Rendering;
                 Reactive.Reactive.Batch((this, timing), static state => state.Item1.RunAnimations(state.timing));
+            }
+            if (!_transitions.IsEmpty)
+            {
+                _phase = FramePhase.Rendering;
+                Reactive.Reactive.Batch((this, timing),
+                    static state => state.Item1._transitions.Raise(state.timing, static (handler, timing) => handler(timing)));
             }
             if (!_rendering.IsEmpty)
             {

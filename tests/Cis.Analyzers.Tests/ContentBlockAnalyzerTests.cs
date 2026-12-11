@@ -17,6 +17,7 @@ public class ContentBlockAnalyzerTests
                     var theme = UseTheme();
                     OnCleanup(() => { });
                     Box(background: Themed(t => t.Accent));
+                    Box(opacity: Animate(() => 1, TimeSpan.FromSeconds(0.2)));
                 }));
         }
         """);
@@ -71,6 +72,7 @@ public class ContentBlockAnalyzerTests
                 Action later = () => StackPanel(); // CIS0001
                 Task.Run(() => Show(() => true, () => { })); // CIS0001
                 Rows(() => Label("Row")); // CIS0001
+                Button(onClick: () => Animate(() => 1, TimeSpan.FromSeconds(0.2)), content: () => Label("Fade")); // CIS0001
             }
 
             static void Rows(Action row) => row();
@@ -206,7 +208,7 @@ public class ContentBlockAnalyzerTests
         var methods = markup.GetMembers().OfType<IMethodSymbol>()
             .Where(m => m.DeclaredAccessibility == Accessibility.Public && m.MethodKind == MethodKind.Ordinary)
             .ToArray();
-        string[] flow = ["Show", "Switch", "For", "UseTheme", "UseWindow", "OnCleanup", "Themed"];
+        string[] flow = ["Show", "Switch", "For", "UseTheme", "UseWindow", "OnCleanup", "Themed", "Animate"];
         foreach (var method in methods)
         {
             var needs = IsElement(method.ReturnType) || flow.Contains(method.Name);

@@ -535,6 +535,27 @@ public sealed class AutomationServerTests : IDisposable
         Assert.True(Send(client, """{"command": "settle", "timeout": 2}""").GetProperty("settled").GetBoolean());
     }
 
+    /// <summary>
+    /// An animation moving to a target ends by itself, so settling waits for it to arrive rather than calling the
+    /// window settled with something animating (as it does for a clock, which runs for good).
+    /// </summary>
+    [Fact]
+    public void Settling_waits_for_an_animation_to_arrive()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+        using var animation = new Animation<float>(_window, 1, TimeSpan.FromSeconds(0.25), Easing.Linear, static (a, b, t) => Interpolate.Number(a, b, t), "a fade");
+        var box = new TestBox(10, 10).With(() => animation.Value.Value, static (b, v) => b.Opacity = v);
+        ((StackPanel)_window.Content!).Add(box);
+        animation.Target = 0;
+
+        var settle = Send(client, """{"command": "settle", "timeout": 5}""", realTime: true);
+        Assert.True(settle.GetProperty("settled").GetBoolean());
+        Assert.Equal("Settled.", Text(settle));
+        Assert.False(animation.IsMoving);
+        Assert.Equal(0, box.Opacity);
+    }
+
     [Fact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void The_socket_is_the_users_alone_and_goes_away_with_the_server()
@@ -574,7 +595,8 @@ public sealed class AutomationServerTests : IDisposable
     /// Sends a request and pumps the app's UI thread until the reply comes: the client posts it to the UI thread, as
     /// the headless platform waits for work other threads post.
     /// </summary>
-    private JsonElement Send(Socket client, string request)
+    /// <summary>Sends <paramref name="request"/> and waits for the reply, the clock standing still, or following real time if <paramref name="realTime"/>.</summary>
+    private JsonElement Send(Socket client, string request, bool realTime = false)
     {
         string? reply = null;
         _ = Task.Run(() =>
@@ -587,7 +609,8 @@ public sealed class AutomationServerTests : IDisposable
             var text = Encoding.UTF8.GetString(bytes.ToArray());
             _platform.Dispatcher.Post(() => reply = text);
         }, TestContext.Current.CancellationToken);
-        _platform.RunUntil(() => reply is not null, TimeSpan.FromSeconds(20));
+        if (realTime) _platform.RunInRealTime(() => reply is not null, TimeSpan.FromSeconds(20));
+        else _platform.RunUntil(() => reply is not null, TimeSpan.FromSeconds(20));
         return JsonDocument.Parse(reply!).RootElement.Clone();
     }
 

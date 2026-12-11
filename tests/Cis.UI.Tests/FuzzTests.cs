@@ -248,9 +248,10 @@ internal sealed class UIFuzzer : IDisposable
             {
                 var content = Window.Content;
                 Window.Content = null;
-                _ui.Frames();
+                // Frames with time passing: an animation of an element taken out moves on until it arrives.
+                Frames();
                 content?.Dispose();
-                _ui.Frames();
+                Frames();
             }
             if (IsOpen) Window.Close();
             foreach (var element in _mine) element.Dispose();
@@ -376,12 +377,35 @@ internal sealed class UIFuzzer : IDisposable
             element.With(() => _count.Value % 2 == 0 ? shadow : (BoxShadow?)null, static (e, v) => e.Shadow = v);
         }
         if (_random.Next(10) == 0) element.With(() => _count.Value % 3 != 0, static (e, v) => e.IsEnabled = v);
+        if (_random.Next(8) == 0) AnimateOpacity(element);
         // Focus handlers that change the tree or move focus again, as an editor committing when focus leaves it.
         if (element.Focusable && _random.Next(3) == 0) element.LostFocus += () => React(element, "lost focus");
         if (element.Focusable && _random.Next(5) == 0) element.GotFocus += () => React(element, "got focus");
         // Hover handlers that change the tree under the pointer, as a row showing its buttons while hovered.
         if (_random.Next(6) == 0) TrackHover(element);
         return Track(element);
+    }
+
+    /// <summary>
+    /// Fades <paramref name="element"/> as the flag and shade change, over a random duration (zero now and then), with
+    /// an easing that may overshoot; the animation goes with the element, as <c>Animate</c>'s goes with its block, so
+    /// it may be retargeted, cut short or left moving by whatever happens to the element.
+    /// </summary>
+    private void AnimateOpacity(Element element)
+    {
+        var duration = TimeSpan.FromMilliseconds(_random.Next(4) == 0 ? 0 : _random.Next(1, 400));
+        var easing = _random.Next(5) switch
+        {
+            0 => Easing.Linear,
+            1 => Easing.EaseIn,
+            2 => Easing.EaseOut,
+            3 => Easing.CubicBezier(0.3f, 1.6f, 0.7f, -0.4f),
+            _ => Easing.Ease,
+        };
+        var animation = new Animation<float>(Window, 1, duration, easing, static (a, b, t) => Interpolate.Number(a, b, t), Name(element) + " opacity");
+        element.Bind(() => _flag.Value ? 0.2f + (_shade.Value * 0.6f) : 1f, value => animation.Target = value);
+        element.With(() => Math.Clamp(animation.Value.Value, 0, 1), static (e, v) => e.Opacity = v);
+        using (element.Enter()) Reactive.Reactive.OnCleanup(animation.Dispose);
     }
 
     /// <summary>

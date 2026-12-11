@@ -35,7 +35,8 @@ public partial class Window
     /// <summary>
     /// Why the window asks for frames, as text: for a window that keeps asking (a test waiting for it to be idle, an
     /// automation <c>settle</c> that doesn't), what to look at. It lists the elements that animate where they were last
-    /// drawn and the <see cref="Rendering"/> handlers, which both ask for every frame; what asked for the next frame
+    /// drawn and the <see cref="Rendering"/> handlers, which both ask for every frame, and the animations moving to a
+    /// target (<see cref="Animation{T}"/>), which ask for frames until they arrive; what asked for the next frame
     /// since the last one began (an element invalidated, with its path, <see cref="RequestFrame"/>, or a change of the
     /// window's own); and whether the last frame's layout kept invalidating itself, with the element still to lay out.
     /// </summary>
@@ -48,6 +49,15 @@ public partial class Window
         {
             text.Append("Animating where drawn, so asking for every frame:\n");
             for (var i = 0; i < _animatedCount; i++) text.Append("  ").Append(LayoutDescription.PathOf(_animated[i])).Append('\n');
+        }
+        var transitions = _transitions.Handlers;
+        if (transitions.Length > 0)
+        {
+            text.Append("Animations moving to a target, asking for frames until they arrive:\n");
+            foreach (var handler in transitions)
+            {
+                text.Append("  ").Append(handler.Target is IAnimation animation ? "an animation of " + animation.Description : HandlerOwner(handler)).Append('\n');
+            }
         }
         var handlers = _rendering.Handlers;
         if (handlers.Length > 0)

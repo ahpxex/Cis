@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Cis.Reactive;
 
 namespace Cis.UI;
@@ -28,6 +29,60 @@ public static partial class Markup
         ArgumentNullException.ThrowIfNull(pick);
         var theme = UseTheme();
         return new Computed<T>(() => pick(theme.Value));
+    }
+
+    /// <summary>
+    /// A number that moves to the value <paramref name="target"/> works out, over <paramref name="duration"/>, whenever
+    /// that changes: <c>opacity: Animate(() =&gt; toolbar.Shown.Value ? 1 : 0, TimeSpan.FromSeconds(0.2))</c>. It starts at
+    /// the first value, and each change starts a transition from where it is (part way through the last one or not).
+    /// </summary>
+    /// <remarks>
+    /// It moves with the window's frames, asking for them only while it moves (see <see cref="Animation{T}"/>), and stops
+    /// when what the block built goes. Call it while the block is built, not in a callback that runs later.
+    /// </remarks>
+    /// <param name="target">Where the number goes; the signals it reads start a transition when they change.</param>
+    /// <param name="duration">How long a transition takes.</param>
+    /// <param name="easing">How it moves over the duration: CSS's default, <see cref="Easing.Ease"/>, unless given.</param>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one that isn't built for a window.</exception>
+    [RequiresContentBlock]
+    public static Computed<float> Animate(Func<float> target, TimeSpan duration, Easing? easing = null,
+        [CallerArgumentExpression(nameof(target))] string? what = null) =>
+        Animate(target, static (from, to, fraction) => Interpolate.Number(from, to, fraction), duration, easing, what);
+
+    /// <summary>
+    /// A color that moves to the one <paramref name="target"/> works out, over <paramref name="duration"/>, whenever that
+    /// changes, mixed as <see cref="Interpolate.Color"/> says: <c>background: Animate(() =&gt; hovered.Value ? hover : rest, TimeSpan.FromSeconds(0.15))</c>.
+    /// </summary>
+    /// <inheritdoc cref="Animate(Func{float}, TimeSpan, Easing?, string?)"/>
+    [RequiresContentBlock]
+    public static Computed<Color> Animate(Func<Color> target, TimeSpan duration, Easing? easing = null,
+        [CallerArgumentExpression(nameof(target))] string? what = null) =>
+        Animate(target, static (from, to, fraction) => Interpolate.Color(from, to, fraction), duration, easing, what);
+
+    /// <summary>
+    /// A value of any type that moves to the one <paramref name="target"/> works out, over <paramref name="duration"/>,
+    /// whenever that changes, by <paramref name="interpolate"/>: the value a fraction of the way from one to another
+    /// (pass a static lambda, so a frame allocates nothing).
+    /// </summary>
+    /// <inheritdoc cref="Animate(Func{float}, TimeSpan, Easing?, string?)"/>
+    [RequiresContentBlock]
+    public static Computed<T> Animate<T>(Func<T> target, Func<T, T, float, T> interpolate, TimeSpan duration, Easing? easing = null,
+        [CallerArgumentExpression(nameof(target))] string? what = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(interpolate);
+        var window = UseWindow();
+        Animation<T>? animation = null;
+        _ = new Effect(() =>
+        {
+            var value = target();
+            if (animation is null) animation = new Animation<T>(window, value, duration, easing ?? Easing.Ease, interpolate, what);
+            // Applied as a binding applies its value: the transition it starts is no part of this computation.
+            else Reactive.Reactive.Detached((animation, value), static state => state.animation.Target = state.value);
+        });
+        var started = animation!;
+        Reactive.Reactive.OnCleanup(started.Dispose);
+        return new Computed<T>(() => started.Value.Value);
     }
 
     /// <summary>
