@@ -93,7 +93,8 @@ internal static class ElementInspector
 
     private static IEnumerable<string> Flags(Element element, Window window)
     {
-        if (!element.IsVisible) yield return "hidden";
+        if (Toolbar.IsOffered(element)) yield return "put away (in its toolbar's More menu)";
+        else if (!element.IsVisible) yield return "hidden";
         if (!element.IsEnabled) yield return "disabled";
         if (ReferenceEquals(window.FocusedElement, element)) yield return "focused";
         if (element.ClipToBounds) yield return "clips";

@@ -48,6 +48,18 @@ public static partial class Markup
         return button;
     }
 
+    private static Toolbar NewToolbar(Prop<float>? spacing)
+    {
+        var toolbar = new Toolbar();
+        spacing?.Apply(toolbar, static (t, v) => t.Spacing = v);
+        return toolbar;
+    }
+
+    private static void BuildContent(Toolbar toolbar, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(toolbar.Items, content, Builder.ThemeFor(theme));
+    }
+
     private static MenuItem NewMenuItem(Prop<string> text, Action? onClick, Prop<VectorIcon?>? icon, KeyGesture? shortcut, Prop<bool>? isChecked,
         Content? submenu, Prop<Theme>? theme)
     {

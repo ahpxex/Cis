@@ -42,7 +42,10 @@ public abstract partial class Element : Owner
     private float _maxHeight = float.PositiveInfinity;
     private Alignment _horizontalAlignment;
     private Alignment _verticalAlignment;
+    // Whether the element is shown: the app wants it shown, and the panel holding it hasn't put it away.
     private bool _isVisible = true;
+    private bool _wantsVisible = true;
+    private bool _isPutAway;
     private bool _isEnabled = true;
     private Brush? _foreground;
     private Brush? _background;
@@ -389,26 +392,66 @@ public abstract partial class Element : Owner
         }
     }
 
-    /// <summary>Whether the element is shown. A hidden element takes no space, draws nothing and gets no input.</summary>
+    /// <summary>
+    /// Whether the element is shown. A hidden element takes no space, draws nothing and gets no input. It reads false
+    /// too while the panel holding it has put it away (a toolbar's command that didn't fit, offered in its "More" menu
+    /// instead), whatever it was set to; set to true, it shows again once the panel has room for it.
+    /// </summary>
     public bool IsVisible
     {
         get => _isVisible;
         set
         {
-            if (_isVisible == value) return;
-            _isVisible = value;
-            if (Window is { } listing) listing.ListingVersion++;
-            InvalidateMeasure();
-            if (!value) Window?.OnHidden(this);
-            // Shown where it was, it may be under a still pointer without moving.
-            else Window?.OnElementsMoved();
-            Window?.OnAccessibilityExposureChanged(this);
-            // Showing or hiding it, or what it is in, may change which modal is active.
-            if (Window is { HasModals: true } window)
-            {
-                if (value && ActsModal) window.OnModalShown(this);
-                else window.OnModalsChanged();
-            }
+            if (_wantsVisible == value) return;
+            _wantsVisible = value;
+            Show(value && !_isPutAway, byPanel: false);
+        }
+    }
+
+    /// <summary>
+    /// Whether the panel holding the element has put it away for want of room (<see cref="Toolbar"/>): hidden then
+    /// (<see cref="IsVisible"/> reads false) but measured still, at the size it would ask for shown, so that the panel
+    /// knows when it fits again.
+    /// </summary>
+    /// <remarks>
+    /// Only the panel holding it sets it, while measuring itself: nothing above it is told, as the panel lays it out
+    /// (and hides or shows it) in the same measure.
+    /// </remarks>
+    internal bool IsPutAway
+    {
+        get => _isPutAway;
+        set
+        {
+            if (_isPutAway == value) return;
+            _isPutAway = value;
+            Show(_wantsVisible && !value, byPanel: true);
+        }
+    }
+
+    /// <summary>Whether the element wants to be shown, as the app set <see cref="IsVisible"/>, though put away.</summary>
+    internal bool WantsVisible => _wantsVisible;
+
+    /// <summary>
+    /// Shows or hides the element, telling the window. Put away or back by the panel holding it (<paramref name="byPanel"/>),
+    /// what it asks for doesn't change (it is measured either way) and the panel, measuring, lays it out: only where it
+    /// goes is to be found again.
+    /// </summary>
+    private void Show(bool value, bool byPanel)
+    {
+        if (_isVisible == value) return;
+        _isVisible = value;
+        if (Window is { } listing) listing.ListingVersion++;
+        if (byPanel) _dirty |= Dirty.Arrange;
+        else InvalidateMeasure();
+        if (!value) Window?.OnHidden(this);
+        // Shown where it was, it may be under a still pointer without moving.
+        else Window?.OnElementsMoved();
+        Window?.OnAccessibilityExposureChanged(this);
+        // Showing or hiding it, or what it is in, may change which modal is active.
+        if (Window is { HasModals: true } window)
+        {
+            if (value && ActsModal) window.OnModalShown(this);
+            else window.OnModalsChanged();
         }
     }
 
@@ -655,7 +698,8 @@ public abstract partial class Element : Owner
         _lastLeast = least;
         _hasMeasured = true;
         _dirty &= ~Dirty.Measure;
-        DesiredSize = _isVisible ? MeasureCore(available) : Size.Zero;
+        // Put away, it is measured still (see IsPutAway).
+        DesiredSize = _wantsVisible ? MeasureCore(available) : Size.Zero;
         // Where it goes in its slot depends on what it asked for, and where its children go on what they did: arrange
         // again, even in the same slot.
         _dirty |= Dirty.Arrange;

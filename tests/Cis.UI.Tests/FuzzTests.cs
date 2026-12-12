@@ -103,6 +103,8 @@ internal sealed class UIFuzzer : IDisposable
     private readonly Signal<bool> _busy = new(false);
     // Elements the fuzzer made and hasn't seen disposed; those out of any tree it may put back.
     private readonly List<Element> _mine = new();
+    // Panels inside controls (a toolbar's items) that the fuzzer adds to and removes from, though it didn't make them.
+    private readonly List<Panel> _hosts = new();
     private readonly List<(WeakReference<Element> Element, string Name)> _made = new();
     private readonly List<(WeakReference<Element> Element, string Name)> _disposed = new();
     private readonly Queue<string> _log = new();
@@ -306,6 +308,26 @@ internal sealed class UIFuzzer : IDisposable
             default: Do("request close", RequestClose); break;
         }
         Do("check the tooltip", CheckToolTip);
+        Do("check the toolbars", CheckToolbars);
+    }
+
+    /// <summary>What a toolbar puts away is a command or a separator, and never holds focus.</summary>
+    private void CheckToolbars()
+    {
+        if (!IsOpen) return;
+        foreach (var toolbar in TreeElements().OfType<Toolbar>())
+        {
+            foreach (var child in toolbar.Items)
+            {
+                if (!child.IsPutAway) continue;
+                Assert.True(Toolbar.IsCommand(child) || child is Separator, $"{Name(child)} was put away by {Name(toolbar)}");
+                Assert.False(child.IsVisible);
+                if (Window.FocusedElement is { } focused)
+                {
+                    for (var e = focused; e is not null; e = e.Parent) Assert.NotSame(child, e);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -410,6 +432,7 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 => Fill(new Card(), depth),
                 5 => NewNavigationList(),
+                6 => NewToolbar(depth),
                 1 => NewGroup(depth),
                 2 => NewKeyValueList(depth),
                 3 => NewEmptyState(depth),
@@ -539,6 +562,30 @@ internal sealed class UIFuzzer : IDisposable
     }
 
     /// <summary>A group of rows, some of them form rows holding elements of any kind, its heading and note coming and going.</summary>
+    /// <summary>
+    /// A toolbar of commands and separators with other things among them, now and then given a width that changes
+    /// with the shade, so that commands go into its "More" menu and come back.
+    /// </summary>
+    private Toolbar NewToolbar(int depth)
+    {
+        var toolbar = new Toolbar { Spacing = Next(0, 8) };
+        _hosts.Add(toolbar.Items);
+        for (var i = _random.Next(1, 7); i > 0; i--)
+        {
+            var item = _random.Next(6) switch
+            {
+                0 or 1 => NewButton(),
+                2 => NewMenuButton(),
+                3 => new Separator { Orientation = Orientation.Vertical },
+                4 => _random.Next(2) == 0 ? new Spacer() : NewToggleButton(),
+                _ => NewElement(depth + 1),
+            };
+            AddTo(toolbar.Items, _mine.Contains(item) ? item : Track(item));
+        }
+        if (_random.Next(2) == 0) toolbar.With(() => 40 + (_shade.Value * 320), static (t, v) => t.Width = v);
+        return toolbar;
+    }
+
     private Group NewGroup(int depth)
     {
         var group = new Group().With(() => _flag.Value ? "" : _text.Value, static (g, v) => g.Header = v);
@@ -1071,6 +1118,9 @@ internal sealed class UIFuzzer : IDisposable
 
     private bool Owns(Element element) => _mine.Contains(element) && !element.IsDisposed;
 
+    /// <summary>Whether the fuzzer adds to and removes from <paramref name="panel"/>: one it made, or one inside a control it made.</summary>
+    private bool Hosts(Panel panel) => Owns(panel) || (_hosts.Contains(panel) && !panel.IsDisposed);
+
     private void Dispose(Element element)
     {
         if (element.IsDisposed) return;
@@ -1123,14 +1173,14 @@ internal sealed class UIFuzzer : IDisposable
 
     private Panel? RandomPanel()
     {
-        var panels = TreeElements().OfType<Panel>().Where(Owns).ToList();
+        var panels = TreeElements().OfType<Panel>().Where(Hosts).ToList();
         return panels.Count == 0 ? null : panels[_random.Next(panels.Count)];
     }
 
     /// <summary>A random element the fuzzer made that sits in one of its panels.</summary>
     private Element? RandomChild()
     {
-        var children = TreeElements().Where(e => Owns(e) && e.Parent is Panel p && Owns(p)).ToList();
+        var children = TreeElements().Where(e => Owns(e) && e.Parent is Panel p && Hosts(p)).ToList();
         return children.Count == 0 ? null : children[_random.Next(children.Count)];
     }
 

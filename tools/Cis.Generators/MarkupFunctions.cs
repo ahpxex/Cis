@@ -518,6 +518,13 @@ internal static class MarkupFunctions
                 new("PopupPlacement placement = PopupPlacement.Below", "Which side of the button the menu goes on where there is room."),
                 new("Content? content = null", "The block that builds what it shows, when it has no text."),
             ]),
+        new("Toolbar", "Toolbar",
+            "A row of commands along the top of a window or a pane: its content builds them (buttons, toggles, menu buttons, combo boxes, separators) with whatever else goes there (a title, a search box, a <c>Spacer</c>), laid out as a flex row's and stretched to its height. A press on a button in it leaves focus where it is; Tab still stops at each. When the row is too narrow, commands are put away from its end and offered by a \"More\" button's menu instead, what isn't a command shrinking first. Name every command, an icon-only one with an accessibilityLabel: assistive technology reads it, and the menu lists it by it. It reads as a toolbar; give it an accessibilityLabel.",
+            "NewToolbar(spacing)",
+            [
+                new("Prop<float>? spacing = null", "The space between neighboring children, and before the \"More\" button; 4 without one."),
+                new("Content? content = null", "The block that builds what is in it."),
+            ]),
         new("MenuItem", "MenuItem",
             "A command in a menu: its text, with an icon or a check before it and the keys that do the same after it, highlighted in the accent color while the keyboard or the pointer is at it. Choosing it (a click, Enter or Space) closes the whole menu and then calls <paramref name=\"onClick\"/>, with focus back where it was. With a <paramref name=\"submenu\"/> it opens that instead, beside it, as Right or the pointer resting on it do. It reads as a menu item, checked while <paramref name=\"isChecked\"/> holds.",
             "NewMenuItem(text, onClick, icon, shortcut, isChecked, submenu, theme)",

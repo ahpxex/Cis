@@ -11,7 +11,7 @@ public abstract partial class Element
     private PointerCursor? _cursor;
     private Func<Menu>? _contextMenu;
     private string? _toolTip;
-    private bool _focusOnPress = true;
+    private bool? _focusOnPress;
     private bool _isModal;
     private bool _isHitTestVisible = true;
 
@@ -165,12 +165,16 @@ public abstract partial class Element
     /// take focus or says not to: true focuses it if it can take focus, else takes focus away; false leaves focus where
     /// it is. The Mac's toolbars work so: a click on one of their buttons, or between them, leaves the keyboard with the
     /// document. Tab still reaches a focusable element either way, and a text box inside still takes focus when pressed.
+    /// Unless set, it is true but for a <see cref="Toolbar"/> and a button (anything pressed) in one.
     /// </summary>
     public bool FocusOnPress
     {
-        get => _focusOnPress;
+        get => _focusOnPress ?? DefaultFocusOnPress;
         set => _focusOnPress = value;
     }
+
+    /// <summary>What <see cref="FocusOnPress"/> is unless set: true but for a toolbar and a button in one.</summary>
+    private protected virtual bool DefaultFocusOnPress => true;
 
     /// <summary>
     /// Whether the element is modal: while it is shown, it is all of its window that takes part. Tab moves among what

@@ -44,6 +44,9 @@ public abstract class ButtonBase : Element
     /// <summary>Whether the control shows as pressed: held by a pointer that is over it, or by the Space key.</summary>
     public bool IsPressed => (_pointerPressed && _pointerInside) || _keyPressed;
 
+    /// <summary>In a toolbar, a press leaves focus where it is, as the Mac's toolbar buttons do: with the document.</summary>
+    private protected override bool DefaultFocusOnPress => !Toolbar.IsWithinToolbar(this);
+
     /// <summary>Raises <see cref="Click"/>.</summary>
     protected virtual void OnClick() => Click?.Invoke();
 

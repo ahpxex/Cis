@@ -24,6 +24,14 @@ public enum LayoutProblemKind
     /// word is wider than the label) or has lines below its bottom, cut off or drawn over what is below.
     /// </summary>
     ContentOverflow,
+
+    /// <summary>
+    /// A command in a <see cref="Toolbar"/> (a button, a menu button, a combo box) has nothing naming it: no text, no
+    /// accessibility label, no tooltip, as an icon-only button has none of its own. Assistive technology has nothing
+    /// to read for it, and the toolbar's "More" menu nothing to list it by when there is no room for it. Give it an
+    /// accessibility label (or a tooltip). Reported whether it is shown or put away.
+    /// </summary>
+    UnnamedCommand,
 }
 
 /// <summary>
@@ -106,6 +114,8 @@ internal static class LayoutAuditor
             }
         }
 
+        if (element is Toolbar toolbar) AuditCommands(toolbar, inWindow, problems);
+
         var childOrigin = new Point(inWindow.X - element.ChildOffset.X, inWindow.Y - element.ChildOffset.Y);
         var own = new Rect(0, 0, bounds.Width, bounds.Height);
         var spilled = Rect.Empty;
@@ -135,6 +145,20 @@ internal static class LayoutAuditor
             var which = spilledCount == 1 ? $"its child {LayoutDescription.NameOf(first!)}" : $"{spilledCount} of its children, the first {LayoutDescription.NameOf(first!)},";
             problems.Add(new LayoutProblem(element, LayoutProblemKind.ChildrenOutside, spilled.Offset(inWindow.Position), inWindow,
                 $"is {Size(bounds)} and puts {which} outside itself, as far as {Edges(amount)} it; it is smaller than what it holds and doesn't clip: give it room, or let its content scroll, wrap or end in an ellipsis"));
+        }
+    }
+
+    /// <summary>Reports the commands of <paramref name="toolbar"/> with nothing to name them, put away or not.</summary>
+    private static void AuditCommands(Toolbar toolbar, Rect inWindow, List<LayoutProblem> problems)
+    {
+        foreach (var child in toolbar.Items)
+        {
+            if (!child.WantsVisible || !Toolbar.IsCommand(child)) continue;
+            if (!string.IsNullOrEmpty(child.ResolveAccessibilityLabel())) continue;
+            var bounds = child.IsVisible ? child.BoundsInWindow : inWindow;
+            problems.Add(new LayoutProblem(child, LayoutProblemKind.UnnamedCommand, bounds, inWindow,
+                "is a toolbar command with nothing naming it (no text, accessibility label or tooltip): assistive technology has nothing to read for it, " +
+                "and the toolbar's More menu nothing to list it by; give it an accessibilityLabel"));
         }
     }
 

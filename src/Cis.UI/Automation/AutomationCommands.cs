@@ -837,6 +837,10 @@ internal sealed class AutomationCommands : IDisposable
     {
         var bounds = element.BoundsInWindow;
         var visible = element.VisibleInWindow(bounds);
+        if (Toolbar.IsOffered(element))
+        {
+            throw new AutomationException($"{LayoutDescription.NameOf(element)} is put away for want of room: its toolbar offers it in its More menu. Choose it there, or make the window wider.");
+        }
         if (!element.IsVisible || visible.IsEmpty)
         {
             throw new AutomationException($"{LayoutDescription.NameOf(element)} is not shown: it is hidden or scrolled out of sight. Bring it into view first.");
