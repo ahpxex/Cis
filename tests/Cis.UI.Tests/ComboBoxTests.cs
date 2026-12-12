@@ -151,7 +151,7 @@ public class ComboBoxTests
     }
 
     [Fact]
-    public void It_is_as_wide_as_its_widest_item_whatever_is_chosen_and_shows_a_placeholder_while_nothing_is()
+    public void It_is_as_wide_as_its_widest_item_whatever_is_chosen_and_shows_a_placeholder_in_its_own_color_while_nothing_is()
     {
         var (ui, choice, combo) = Open(start: "Apple", placeholder: "Pick a fruit");
         using var _ = ui;
@@ -169,6 +169,14 @@ public class ComboBoxTests
         Assert.Equal("Pick a fruit", label.Text);
         Assert.Equal((Cis.Graphics.Brush)Theme.Light.SecondaryForeground, label.InheritedForeground);
         Assert.Null(combo.SelectedItem);
+
+        // The placeholder's color is its own: the list it opens draws its items in the foreground.
+        ClickOn(ui, combo);
+        ui.Frames();
+        var row = Rows(ui)[1];
+        Assert.False(row.IsFocused);
+        Assert.Equal((Cis.Graphics.Brush)Theme.Light.Foreground, ((Label)row.GetChild(0)).InheritedForeground);
+        Assert.Equal((Cis.Graphics.Brush)Theme.Light.Foreground, combo.InheritedForeground);
     }
 
     [Fact]

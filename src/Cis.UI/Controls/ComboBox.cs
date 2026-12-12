@@ -33,7 +33,7 @@ public class ComboBox : Element
     private static readonly Graphics.Path s_chevron = new PathBuilder()
         .MoveTo(new Point(0, 0)).LineTo(new Point(ChevronWidth / 2, ChevronHeight)).LineTo(new Point(ChevronWidth, 0)).Build();
 
-    private readonly Label _text = new() { MaxLines = 1, IsAccessibilityHidden = true };
+    private readonly ChoiceText _text = new() { MaxLines = 1, IsAccessibilityHidden = true, IsPlaceholder = true };
     private IReadOnlyList<string> _items = [];
     private int _selectedIndex = -1;
     private string? _placeholder;
@@ -163,8 +163,7 @@ public class ComboBox : Element
     private void ShowChoice()
     {
         _text.Text = SelectedItem ?? _placeholder ?? "";
-        // The placeholder is drawn in the secondary foreground.
-        InvalidateVisualTree();
+        _text.IsPlaceholder = _selectedIndex < 0;
         NotifyAccessibilityChanged(AccessibilityChanges.Value);
     }
 
@@ -182,9 +181,6 @@ public class ComboBox : Element
             return new Thickness(padding.Left, padding.Top, padding.Right + ChevronRoom, padding.Bottom);
         }
     }
-
-    protected internal override Brush? ContentForeground =>
-        base.ContentForeground ?? (_selectedIndex < 0 ? Theme.SecondaryForeground : null);
 
     /// <summary>As wide as the widest of its texts, as tall as its text.</summary>
     protected override Size MeasureOverride(Size available)
@@ -279,6 +275,26 @@ public class ComboBox : Element
         if (SelectedItem is { } chosen) details.Add("SelectedItem", ElementDetails.Quote(chosen));
         if (_placeholder is { } placeholder) details.Add("Placeholder", ElementDetails.Quote(placeholder));
         details.Add("IsDropDownOpen", IsDropDownOpen ? "true" : "false");
+    }
+
+    /// <summary>
+    /// The choice shown, or the placeholder in the secondary foreground. The placeholder's color is the text's, not the
+    /// combo box's, so that the list it opens (which takes its foreground from the combo box) isn't drawn in it.
+    /// </summary>
+    private sealed class ChoiceText : Label
+    {
+        public bool IsPlaceholder
+        {
+            get;
+            set
+            {
+                if (field == value) return;
+                field = value;
+                InvalidateVisual();
+            }
+        }
+
+        protected internal override Brush? ContentForeground => base.ContentForeground ?? (IsPlaceholder ? Theme.SecondaryForeground : null);
     }
 }
 
