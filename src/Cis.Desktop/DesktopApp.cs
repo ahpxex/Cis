@@ -23,14 +23,8 @@ public static class DesktopApp
     public static void Run(IApplication application, DesktopOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(application);
-        var socket = options?.AllowAutomation == true ? Environment.GetEnvironmentVariable(AutomationVariable) : null;
-        AutomatedApplication? automated = null;
-        if (!string.IsNullOrEmpty(socket))
-        {
-            if (application is not Application app)
-                throw new ArgumentException($"Automation drives apps built on Cis.UI's {nameof(Application)}.", nameof(application));
-            application = automated = new AutomatedApplication(app, socket);
-        }
+        var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, ActivateProcess);
+        if (development is not null) application = development;
         try
         {
             if (OperatingSystem.IsMacOS())
@@ -42,32 +36,88 @@ public static class DesktopApp
         }
         finally
         {
-            automated?.Dispose();
+            development?.Dispose();
         }
     }
 
-    /// <summary>The app, with the automation server started once it has launched.</summary>
-    private sealed class AutomatedApplication(Application app, string socket) : IApplication, IDisposable
+    /// <summary>Brings another process's app to the front, as the active app may for the user (see <see cref="DevToolsLauncher"/>).</summary>
+    private static bool ActivateProcess(int processId) => !OperatingSystem.IsMacOS() || MacPlatform.ActivateProcess(processId);
+}
+
+/// <summary>
+/// The app, with what development adds once it has launched: the automation server, at the socket
+/// <see cref="DesktopApp.AutomationVariable"/> names or else at a private one (<see cref="DevelopmentServer"/>), and
+/// DevTools on the developer tools' shortcut when the build or the environment names a DevTools.
+/// </summary>
+/// <param name="temporaryFolder">Where a private socket's folder goes (<see cref="DevelopmentServer"/>): the system's temporary folder unless given.</param>
+internal sealed class DevelopmentApplication(Application app, string? socket, DevToolsCommand? devTools, Func<int, bool> activate, string? temporaryFolder = null) : IApplication, IDisposable
+{
+    /// <summary>
+    /// The app as <see cref="DesktopApp.Run"/> runs it under <paramref name="options"/>: with what development adds when
+    /// automation is allowed and either a socket is named (<see cref="DesktopApp.AutomationVariable"/>) or a DevTools is
+    /// (<see cref="DevToolsCommand.Find(Func{string, string?}, Func{string, object?})"/>); null to run it as it is.
+    /// </summary>
+    /// <exception cref="ArgumentException">A socket is named for an app that isn't built on Cis.UI's <see cref="Application"/>.</exception>
+    public static DevelopmentApplication? For(IApplication application, DesktopOptions? options, Func<string, string?> environment,
+        Func<string, object?> runtimeOption, Func<int, bool> activate, string? temporaryFolder = null)
     {
-        private AutomationServer? _server;
-
-        public void OnLaunched(IPlatform platform)
+        if (options?.AllowAutomation != true) return null;
+        var socket = environment(DesktopApp.AutomationVariable);
+        var devTools = DevToolsCommand.Find(environment, runtimeOption);
+        if (!string.IsNullOrEmpty(socket))
         {
-            app.OnLaunched(platform);
-            _server = AutomationServer.Start(app, socket);
-            Console.Error.WriteLine($"cis: automation served at {_server.SocketPath}");
+            if (application is not Application app)
+                throw new ArgumentException($"Automation drives apps built on Cis.UI's {nameof(Application)}.", nameof(application));
+            return new DevelopmentApplication(app, socket, devTools, activate, temporaryFolder);
         }
+        // DevTools inspects apps built on Cis.UI: another app simply runs without it.
+        return devTools is not null && application is Application inspected
+            ? new DevelopmentApplication(inspected, socket: null, devTools, activate, temporaryFolder)
+            : null;
+    }
 
-        public void OnSuspended() => app.OnSuspended();
+    private AutomationServer? _server;
+    private DevToolsLauncher? _launcher;
 
-        public void OnResumed() => app.OnResumed();
+    /// <summary>The automation server, once the app launched (null if a private one couldn't start).</summary>
+    public AutomationServer? Server => _server;
 
-        public void OnLowMemory() => app.OnLowMemory();
+    /// <summary>What opens DevTools, once the app launched with a DevTools named and a server to point it at.</summary>
+    public DevToolsLauncher? Launcher => _launcher;
 
-        // Through the interface, so that the automation server hears of it as well as the app.
-        public void OnUnhandledException(Exception exception) => ((IApplication)app).OnUnhandledException(exception);
+    public void OnLaunched(IPlatform platform)
+    {
+        app.OnLaunched(platform);
+        // A socket named outright fails loudly, as the one asked for can't be served; a private one is a development
+        // aid, and the app runs on without it.
+        _server = socket is not null
+            ? AutomationServer.Start(app, socket)
+            : DevelopmentServer.Start(app, AppDomain.CurrentDomain.FriendlyName, Environment.ProcessId, temporaryFolder ?? Path.GetTempPath(), Environment.UserName);
+        if (_server is null) return;
+        Console.Error.WriteLine($"cis: automation served at {_server.SocketPath}");
+        if (devTools is null) return;
+        _launcher = new DevToolsLauncher(devTools, _server.SocketPath, platform.Dispatcher, activate);
+        app.DeveloperTools = _launcher;
+        Console.Error.WriteLine($"cis: {DeveloperToolsShortcut.Describe(platform.KeyBindings)} opens DevTools");
+    }
 
-        public void Dispose() => _server?.Dispose();
+    public void OnSuspended() => app.OnSuspended();
+
+    public void OnResumed() => app.OnResumed();
+
+    public void OnLowMemory() => app.OnLowMemory();
+
+    // Through the interface, so that the automation server hears of it as well as the app.
+    public void OnUnhandledException(Exception exception) => ((IApplication)app).OnUnhandledException(exception);
+
+    /// <summary>
+    /// Stops serving, telling DevTools whether the app quit or failed (it closes or stays), and lets go of its process.
+    /// </summary>
+    public void Dispose()
+    {
+        if (ReferenceEquals(app.DeveloperTools, _launcher)) app.DeveloperTools = null;
+        _launcher?.Dispose();
+        _server?.Dispose();
     }
 }
 
@@ -75,11 +125,24 @@ public static class DesktopApp
 public sealed class DesktopOptions
 {
     /// <summary>
-    /// Lets an automation client drive the app's windows (<see cref="AutomationServer"/>) when the environment
-    /// variable <see cref="DesktopApp.AutomationVariable"/> names the socket to serve on, a path in a folder only the
-    /// user can open. Without the variable the app serves nothing; an app that doesn't allow it serves nothing
-    /// whatever the environment says. For development builds, tests and agents checking the app: a shipped app leaves
-    /// it off.
+    /// Lets development tools see and drive the app's windows, through an automation server
+    /// (<see cref="AutomationServer"/>). For development builds, tests and agents checking the app: a shipped app
+    /// leaves it off, and an app that doesn't allow it serves nothing whatever the environment says.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The app serves when the environment variable <see cref="DesktopApp.AutomationVariable"/> names the socket to
+    /// serve on, a path in a folder only the user can open; or, without it, in a development build: one that names the
+    /// DevTools to open (<c>CisDevTools</c> or <c>CisDevToolsProject</c> in the project, written into the build's
+    /// runtimeconfig.json by the Cis package's <c>build/Cis.targets</c>; a publish names none), or run with
+    /// <c>CIS_DEVTOOLS</c> naming one. That one serves at a socket of the user's alone in the temporary folder, named
+    /// after the app.
+    /// </para>
+    /// <para>
+    /// With a DevTools named, the developer tools' shortcut (<see cref="DeveloperToolsShortcut"/>: Option-Command-I on
+    /// the Mac) in any of the app's windows opens it, in a process of its own connected to the app; again, it brings
+    /// that one to the front. It closes when the app quits, and stays when the app fails, to show what it wrote last.
+    /// </para>
+    /// </remarks>
     public bool AllowAutomation { get; init; }
 }

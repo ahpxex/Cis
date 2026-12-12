@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Desktop.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Cis.UI/Cis.UI.csproj" />
     <ProjectReference Include="../Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
   </ItemGroup>
