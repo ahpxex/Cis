@@ -87,6 +87,47 @@ public sealed class AutomationServerTests : IDisposable
         Assert.StartsWith("Nothing in the window is read as \"Remove\". It has:\n", missing.GetProperty("error").GetString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_elements_of_a_window_list_its_open_popups_each_with_its_anchor()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+        var tip = new Label("A tip");
+        var popup = _window.ShowPopup(new Box(tip), _count, takesFocus: false);
+        _platform.RenderFrames();
+
+        var reply = Send(client, """{"command": "elements"}""");
+        // The content's seven, and the popup's box and label.
+        Assert.Equal(9, reply.GetProperty("count").GetInt32());
+        var count = FindId(reply.GetProperty("elements"), "0 added");
+        var listed = Assert.Single(reply.GetProperty("popups").EnumerateArray().ToList());
+        Assert.Equal(count, listed.GetProperty("anchor").GetInt64());
+        Assert.False(listed.GetProperty("takesFocus").GetBoolean());
+        var root = listed.GetProperty("element");
+        Assert.Equal("Box", root.GetProperty("type").GetString());
+        Assert.Equal("A tip", Assert.Single(root.GetProperty("children").EnumerateArray().ToList()).GetProperty("name").GetString());
+
+        // The popup's root has no parent: its details name its anchor instead.
+        var details = Send(client, $$"""{"command": "element", "element": {{root.GetProperty("id").GetInt64()}}}""").GetProperty("element");
+        Assert.False(details.TryGetProperty("parent", out _));
+        Assert.Equal(count, details.GetProperty("anchor").GetInt64());
+
+        // An element's own tree, or a window without popups, has none.
+        Assert.False(Send(client, $$"""{"command": "elements", "element": {{count}}}""").TryGetProperty("popups", out _));
+        popup.Close();
+        Assert.False(Send(client, """{"command": "elements"}""").TryGetProperty("popups", out _));
+
+        static long FindId(JsonElement element, string name)
+        {
+            if (element.TryGetProperty("name", out var n) && n.GetString() == name) return element.GetProperty("id").GetInt64();
+            foreach (var child in element.GetProperty("children").EnumerateArray())
+            {
+                if (FindId(child, name) is var id and > 0) return id;
+            }
+            return 0;
+        }
+    }
+
     private static double[] Numbers(JsonElement array) => array.EnumerateArray().Select(v => v.GetDouble()).ToArray();
 
     [Fact]
