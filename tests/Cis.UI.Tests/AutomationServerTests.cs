@@ -475,7 +475,12 @@ public sealed class AutomationServerTests : IDisposable
         Assert.InRange(NextEvent(client, "process").GetProperty("uiWait").GetDouble(), 0, 500);
         var stall = Stopwatch.StartNew();
         while (stall.ElapsedMilliseconds < 300) Thread.SpinWait(1000);
-        Assert.InRange(NextEvent(client, "process").GetProperty("uiWait").GetDouble(), 200, 2000);
+        // The probe posted early in the stall ran at its end, having waited most of it, and its wait is in the first
+        // sample taken after that. A sample taken during the stall (one may also have been on its way already) tells
+        // only the part waited so far; so one of the next three tells it whole.
+        var after = new[] { NextEvent(client, "process"), NextEvent(client, "process"), NextEvent(client, "process") }
+            .Select(sample => sample.GetProperty("uiWait").GetDouble()).ToList();
+        Assert.InRange(after.Max(), 200, 2000);
     }
 
     [Fact]
