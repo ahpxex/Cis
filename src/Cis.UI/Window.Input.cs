@@ -578,9 +578,10 @@ public partial class Window
     internal bool Focus(Element element)
     {
         if (!CanFocus(element)) return false;
+        var moves = _focused != element;
         SetFocus(element, _lastInputWasKeyboard);
-        // Unless what focus moving ran moved it on.
-        if (_focused == element) BringIntoView(element);
+        // Unless it had focus already, or what focus moving ran moved it on.
+        if (moves && _focused == element) BringIntoView(element);
         return true;
     }
 
