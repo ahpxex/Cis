@@ -147,7 +147,7 @@ public static partial class Markup
         var block = Builder.Target;
         var theme = block.Theme;
         var blockWindow = block.Window;
-        Popup? shown = null;
+        UI.Dialog? shown = null;
         var again = new Signal<int>(0);
         var lookedAgain = false;
         // What a run shows belongs to the run: the next run (closing it) or the block going disposes it, which closes it.
@@ -181,20 +181,21 @@ public static partial class Markup
             if (onConfirm is not null) dialog.Confirmed += onConfirm;
             if (onCancel is not null) dialog.Cancelled += onCancel;
             // Told before it shows: showing it moves focus, whose handlers may close it at once.
-            Popup? popup = null;
             dialog.Closed += reason =>
             {
-                if (popup is not null && ReferenceEquals(shown, popup))
+                if (ReferenceEquals(shown, dialog))
                 {
                     shown = null;
-                    // Answered by the user, or gone with the window's content: it no longer shows. Gone because the
-                    // dialog let go of what it built (the signal set, the block going), the signal says what the app wants.
+                    // Answered by the user, closed with its window: it no longer shows. Disposed because the run that
+                    // showed it let go of what it built (the signal set, the block going), the signal says what the app wants.
                     if (reason != PopupCloseReason.ContentGone && open.Peek()) open.Value = false;
                 }
                 onClosed?.Invoke();
             };
-            popup = dialog.Show(window);
-            shown = popup;
+            shown = dialog;
+            _ = dialog.Show(window);
+            // Closed already by what focus moving out ran: nothing of the app's is built into it.
+            if (!dialog.IsOpen) return;
             // Built once it is in the window, so what it builds is too: what asks for focus gets it.
             if (content is not null) Builder.Fill(new Region(new PanelHost(dialog.Body), theme, window), content);
             if (buttons is not null) Builder.Fill(new Region(new PanelHost(dialog.ExtraButtons), theme, window), buttons);

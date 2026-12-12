@@ -16,7 +16,7 @@ public class DialogTests
     }
 
     /// <summary>A window with an Open button and a Behind button, and a dialog the app shows while <see cref="App.Open"/> holds.</summary>
-    private static UIHarness Make(App app, Action<App> dialog, Theme? theme = null, Size? size = null)
+    private static UIHarness Make(App app, Action<App> dialog, Theme? theme = null, Size? size = null, bool checkFrames = true)
     {
         var ui = new UIHarness(Window("Dialogs", size: size ?? new Size(480, 320), theme: theme is { } given ? (Prop<Theme>?)given : null, content: () =>
             StackPanel(padding: 20, spacing: 8, horizontalAlignment: Alignment.Start, content: () =>
@@ -24,7 +24,7 @@ public class DialogTests
                 Button("Open", onClick: () => app.Open.Value = true);
                 Button("Behind", onClick: () => app.Log.Add("behind"));
                 dialog(app);
-            })));
+            })), checkFrames: checkFrames);
         ui.Frames();
         return ui;
     }
@@ -211,6 +211,71 @@ public class DialogTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Closed_by_what_focus_moving_in_runs_it_is_told_once_sets_the_signal_back_and_builds_nothing_of_the_app_s(bool closeWindow)
+    {
+        var app = new App();
+        var built = 0;
+        var closed = 0;
+        UIHarness? harness = null;
+        using var ui = harness = new UIHarness(Window("Dialogs", size: new Size(480, 320), content: () =>
+            StackPanel(padding: 20, spacing: 8, horizontalAlignment: Alignment.Start, content: () =>
+            {
+                Button("Open", onClick: () => app.Open.Value = true, onLostFocus: () =>
+                {
+                    if (closeWindow) harness!.Window.Close();
+                    else app.Open.Value = false;
+                });
+                Dialog(app.Open, "Name", confirm: "Save", onClosed: () => closed++, content: () =>
+                {
+                    built++;
+                    TextBox(app.Name, accessibilityLabel: "Name", autoFocus: true);
+                });
+            })));
+        ui.Frames();
+        ui.Driver.Click(ui.Driver.Find("Open", AccessibilityRole.Button));
+        if (!closeWindow) ui.Frames();
+        Assert.False(app.Open.Value);
+        Assert.Empty(ui.Window.Popups);
+        Assert.Equal(1, closed);
+        // Closing the window, the handler closed the dialog while it was showing: nothing was built into it. Setting
+        // the signal, the dialog went once what was under way was done.
+        Assert.Equal(closeWindow ? 0 : 1, built);
+    }
+
+    [Fact]
+    public void Going_with_its_block_leaves_the_signal_as_the_app_set_it_and_it_shows_again_with_the_block()
+    {
+        var app = new App();
+        var block = new Signal<bool>(true);
+        var closed = 0;
+        using var ui = new UIHarness(Window("Dialogs", size: new Size(480, 320), content: () =>
+            StackPanel(padding: 20, spacing: 8, horizontalAlignment: Alignment.Start, content: () =>
+            {
+                Button("Open", onClick: () => app.Open.Value = true);
+                Show(() => block.Value, () => Confirm(app.Open, "Leave?", confirm: "Leave", onConfirm: () => app.Log.Add("leave")));
+            })));
+        ui.Frames();
+        Open(ui);
+        Assert.Single(ui.Window.Popups);
+        Shown(ui).Closed += _ => closed++;
+        block.Value = false;
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+        Assert.Equal(1, closed);
+        Assert.True(app.Open.Value);
+        block.Value = true;
+        ui.Frames();
+        Assert.Equal("Leave?", Shown(ui).Title);
+        Assert.Equal("Leave", FocusedName(ui));
+        ui.Press(Key.Enter);
+        ui.Frames();
+        Assert.Equal(["leave"], app.Log);
+        Assert.False(app.Open.Value);
+    }
+
+    [Theory]
     [InlineData("light", false)]
     [InlineData("dark", false)]
     [InlineData("light", true)]
@@ -225,5 +290,27 @@ public class DialogTests
             theme: scheme == "dark" ? Theme.Dark : Theme.Light);
         Open(ui);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"dialog-{(destructive ? "destructive" : "field")}-{scheme}");
+    }
+
+    [Fact]
+    public void Moving_focus_around_an_open_dialog_allocates_nothing()
+    {
+        var app = new App();
+        using var ui = Make(app, a => Dialog(a.Open, "New List", confirm: "Create", confirmEnabled: Bind(() => a.Name.Value.Length > 0),
+            content: () => TextBox(a.Name, accessibilityLabel: "Name")), checkFrames: false);
+        app.Name.Value = "Groceries";
+        Open(ui);
+        Assert.Equal("Name", FocusedName(ui));
+        void Move()
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                ui.Press(Key.Tab, i < 3 ? KeyModifiers.None : KeyModifiers.Shift);
+                ui.Platform.RenderFrames();
+            }
+        }
+        for (var i = 0; i < 40; i++) Move();
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(Move));
     }
 }

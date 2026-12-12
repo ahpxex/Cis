@@ -242,9 +242,10 @@ public class Dialog : Element
         return true;
     }
 
+    /// <summary>Disposed while it shows, it closes as a popup whose element went (<see cref="PopupCloseReason.ContentGone"/>).</summary>
     protected override void OnDisposed()
     {
-        Close();
+        if (_popup is { IsOpen: true } popup) popup.Window.ClosePopup(popup, PopupCloseReason.ContentGone);
         base.OnDisposed();
     }
 
