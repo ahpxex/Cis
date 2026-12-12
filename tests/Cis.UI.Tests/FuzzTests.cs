@@ -441,9 +441,10 @@ internal sealed class UIFuzzer : IDisposable
             4 => new Box { Margin = Next(0, 6) }.With(() => 0.4f + (_shade.Value * 0.6f), static (b, v) => b.Opacity = v),
             5 => Fill(new StackPanel { Orientation = _random.Next(2) == 0 ? Orientation.Vertical : Orientation.Horizontal, Spacing = Next(0, 8) }, depth),
             6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Fill(), 30], Columns = [GridLength.Fill(), GridLength.Auto] }, depth),
-            7 => _random.Next(7) switch
+            7 => _random.Next(8) switch
             {
                 0 => Fill(new Card(), depth),
+                7 => NewExpander(depth),
                 5 => NewNavigationList(),
                 6 => NewToolbar(depth),
                 1 => NewGroup(depth),
@@ -597,6 +598,21 @@ internal sealed class UIFuzzer : IDisposable
         }
         if (_random.Next(2) == 0) toolbar.With(() => 40 + (_shade.Value * 320), static (t, v) => t.Width = v);
         return toolbar;
+    }
+
+    /// <summary>
+    /// An expander holding elements of any kind, shown and hidden by its heading and now and then by the count, and
+    /// sometimes something after its heading's words.
+    /// </summary>
+    private Expander NewExpander(int depth)
+    {
+        var expander = new Expander { IsExpanded = _random.Next(2) == 0 }.With(() => _text.Value, static (e, v) => e.Header = v);
+        _hosts.Add(expander.Content);
+        for (var i = _random.Next(1, 4); i > 0; i--) AddTo(expander.Content, NewElement(depth + 1));
+        if (_random.Next(2) == 0) expander.HeaderContent.Add(Track(NewLabel()));
+        if (_random.Next(3) == 0) expander.With(() => _count.Value % 2 == 0, static (e, v) => e.IsExpanded = v);
+        expander.ExpandedChanged += _ => React(expander, "expanded changed");
+        return expander;
     }
 
     private Group NewGroup(int depth)
