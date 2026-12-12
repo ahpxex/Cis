@@ -905,6 +905,13 @@ public abstract partial class Element : Owner
     }
 
     /// <summary>
+    /// Has the element's next <see cref="Measure"/> measure it again even at the same size, without telling its
+    /// ancestors: for a panel that, while measuring, changed what its child's measure reads besides the size it is
+    /// given (the width of a column its children share), just before measuring the child.
+    /// </summary>
+    internal void RemeasureNextTime() => _dirty |= Dirty.Measure | Dirty.Arrange;
+
+    /// <summary>
     /// Whether what the element asks for depends on what its children ask for. An element whose size doesn't (a
     /// virtualized list of fixed-height rows) answers false: a child measured again is then only arranged again,
     /// and nothing above the element is laid out again for it.

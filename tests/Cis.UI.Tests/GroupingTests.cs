@@ -256,4 +256,108 @@ public class GroupingTests
         Assert.Equal((Brush?)Colors.White, neutral.ContentForeground);
         Assert.Throws<ArgumentOutOfRangeException>(() => neutral.Style = (BadgeStyle)7);
     }
+
+    /// <summary>A page header with an action, facts in two columns, and an empty state with an icon and a button: in both themes at 2×.</summary>
+    [Fact]
+    public void Page_headers_key_value_lists_and_empty_states_draw_in_both_themes()
+    {
+        void Sheet(Theme theme) => StackPanel(spacing: 18, padding: 16, background: theme.Background, theme: theme, content: () =>
+        {
+            PageHeader("Library", subtitle: "Every book you have added, newest first.", content: () => Button("Add Books…", style: ButtonStyle.Accent));
+            Card(content: () => KeyValueList(content: () =>
+            {
+                KeyValue("Author", value: "Edwin A. Abbott");
+                KeyValue("Published", value: "1884");
+                KeyValue("Subjects", value: "Mathematics, fiction, satire, geometry, Victorian society and its classes");
+                KeyValue("Status", content: () => Badge("Finished", style: BadgeStyle.Accent, horizontalAlignment: Alignment.Start));
+            }));
+            Card(padding: 0, content: () => EmptyState(title: "No books yet", message: "Add EPUB books with “Add Books…”, or open one with Books.",
+                icon: Icons.Document, content: () => Button("Add Books…")));
+        });
+        using var ui = new UIHarness(Window("Pages", size: new Size(420, 1012), content: () => StackPanel(content: () =>
+        {
+            Sheet(Theme.Light);
+            Sheet(Theme.Dark);
+        })), TestSystemFonts.With(new HeadlessOptions { Scale = 2 }, TestSystemFonts.SansWeights));
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "page-parts");
+    }
+
+    [Fact]
+    public void A_key_value_lists_values_line_up_past_the_widest_key_which_wraps_past_two_fifths_of_the_width()
+    {
+        var longest = new Signal<string>("Published");
+        var shown = new Signal<bool>(true);
+        KeyValue? author = null;
+        KeyValue? published = null;
+        KeyValue? hidden = null;
+        using var ui = new UIHarness(Window("Facts", size: new Size(300, 300), content: () => StackPanel(content: () =>
+            KeyValueList(content: () =>
+            {
+                author = KeyValue("By", value: "Edwin A. Abbott");
+                published = KeyValue(longest, value: "1884");
+                hidden = KeyValue("A key wider than all the others", value: "Hidden", visible: Bind(() => !shown.Value));
+            }))));
+        ui.Frames();
+        var authorValue = author!.Values.BoundsInWindow.X;
+        Assert.Equal(authorValue, published!.Values.BoundsInWindow.X);
+        Assert.Equal(published.KeyLabel.DesiredSize.Width + 12, authorValue, 0.5f);
+
+        // The widest key grows: every row's value moves past it, though no row was given another size.
+        longest.Value = "First published";
+        ui.Frames();
+        Assert.Equal(author.Values.BoundsInWindow.X, published.Values.BoundsInWindow.X);
+        Assert.True(author.Values.BoundsInWindow.X > authorValue);
+
+        // A key too wide is held to two fifths of the width and wraps; a hidden row doesn't count.
+        shown.Value = false;
+        ui.Frames();
+        Assert.Equal((300 - 12) * 0.4f + 12, author.Values.BoundsInWindow.X, 0.5f);
+        Assert.True(hidden!.KeyLabel.Bounds.Height > author.KeyLabel.Bounds.Height, "The long key wraps onto a second line.");
+    }
+
+    [Fact]
+    public void An_empty_state_is_centered_in_its_room_and_its_actions_take_space_only_with_something_in_them()
+    {
+        var withAction = new Signal<bool>(false);
+        EmptyState? empty = null;
+        using var ui = new UIHarness(Window("Empty", size: new Size(400, 400), content: () =>
+            empty = EmptyState(title: "No results", message: "Try other words.", content: () => Show(() => withAction.Value, () => Button("Clear Search")))));
+        ui.Frames();
+        var nodes = Nodes(ui.View.Accessibility!);
+        Assert.Contains(nodes, node => node.Role == AccessibilityRole.Text && node.Label == "No results");
+        Assert.Contains(nodes, node => node.Role == AccessibilityRole.Text && node.Label == "Try other words.");
+        var stack = empty!.Children[0];
+        var bare = stack.Bounds;
+        Assert.Equal(200, bare.Y + (bare.Height / 2), 0.5f);
+        Assert.Equal(200, bare.X + (bare.Width / 2), 0.5f);
+
+        withAction.Value = true;
+        ui.Frames();
+        Assert.True(stack.Bounds.Height > bare.Height + 20);
+        Assert.Contains(Nodes(ui.View.Accessibility!), node => node.Role == AccessibilityRole.Button && node.Label == "Clear Search");
+        withAction.Value = false;
+        ui.Frames();
+        Assert.Equal(bare, stack.Bounds);
+    }
+
+    [Fact]
+    public void A_page_headers_actions_sit_at_its_trailing_end_and_its_subtitle_shows_only_when_it_has_one()
+    {
+        var subtitle = new Signal<string>("");
+        PageHeader? header = null;
+        Button? add = null;
+        using var ui = new UIHarness(Window("Header", size: new Size(400, 200), content: () => StackPanel(content: () =>
+            header = PageHeader("Library", subtitle: subtitle, content: () => add = Button("Add")))));
+        ui.Frames();
+        Assert.Equal(400, add!.BoundsInWindow.Right, 0.01f);
+        var bare = header!.Bounds.Height;
+        subtitle.Value = "Every book you have added.";
+        ui.Frames();
+        Assert.True(header.Bounds.Height > bare);
+        Assert.Contains(Nodes(ui.View.Accessibility!), node => node.Role == AccessibilityRole.Text && node.Label == "Every book you have added.");
+        subtitle.Value = "";
+        ui.Frames();
+        Assert.Equal(bare, header.Bounds.Height);
+    }
 }

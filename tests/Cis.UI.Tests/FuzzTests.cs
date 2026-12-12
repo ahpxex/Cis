@@ -375,10 +375,12 @@ internal sealed class UIFuzzer : IDisposable
             4 => new Box { Margin = Next(0, 6) }.With(() => 0.4f + (_shade.Value * 0.6f), static (b, v) => b.Opacity = v),
             5 => Fill(new StackPanel { Orientation = _random.Next(2) == 0 ? Orientation.Vertical : Orientation.Horizontal, Spacing = Next(0, 8) }, depth),
             6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Fill(), 30], Columns = [GridLength.Fill(), GridLength.Auto] }, depth),
-            7 => _random.Next(4) switch
+            7 => _random.Next(6) switch
             {
                 0 => Fill(new Card(), depth),
                 1 => NewGroup(depth),
+                2 => NewKeyValueList(depth),
+                3 => NewEmptyState(depth),
                 _ => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
             },
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
@@ -468,6 +470,35 @@ internal sealed class UIFuzzer : IDisposable
 
     private Badge NewBadge() =>
         new Badge { Style = (BadgeStyle)_random.Next(3) }.With(() => _count.Value % 4 == 0 ? "" : $"{_count.Value}", static (b, v) => b.Text = v);
+
+    /// <summary>Facts in two columns, their keys changing width with the text, now and then with other elements among the rows.</summary>
+    private KeyValueList NewKeyValueList(int depth)
+    {
+        var list = new KeyValueList { RowSpacing = Next(0, 8) };
+        for (var i = _random.Next(5); i > 0; i--)
+        {
+            if (_random.Next(4) == 0)
+            {
+                AddTo(list, NewElement(depth + 1));
+                continue;
+            }
+            var row = Track(new KeyValue { Key = s_texts[_random.Next(s_texts.Length)] }.With(() => _flag.Value ? $"{_text.Value} {_count.Value}" : "", static (r, v) => r.Value = v));
+            if (_random.Next(2) == 0) row.With(() => _count.Value % 3 == 0 ? _text.Value : "Key", static (r, v) => r.Key = v);
+            if (_random.Next(3) == 0) Fill(row.Values, depth + 1);
+            AddTo(list, row);
+        }
+        return list;
+    }
+
+    /// <summary>An empty state whose title, message and icon come and go, with actions of any kind.</summary>
+    private EmptyState NewEmptyState(int depth)
+    {
+        var empty = new EmptyState { Icon = _random.Next(2) == 0 ? Icons.Document : null }
+            .With(() => _flag.Value ? "" : _text.Value, static (e, v) => e.Title = v)
+            .With(() => _count.Value % 2 == 0 ? "Nothing here yet." : "", static (e, v) => e.Message = v);
+        Fill(empty.Actions, depth + 1);
+        return empty;
+    }
 
     /// <summary>A group of rows, some of them form rows holding elements of any kind, its heading and note coming and going.</summary>
     private Group NewGroup(int depth)
@@ -1185,6 +1216,14 @@ internal sealed class UIFuzzer : IDisposable
             case Group group:
                 group.SeparatorInset = Next(0, 24);
                 Note($"inset {group.SeparatorInset}");
+                break;
+            case KeyValueList facts:
+                facts.ColumnSpacing = Next(0, 20);
+                Note($"column spacing {facts.ColumnSpacing}");
+                break;
+            case EmptyState empty:
+                empty.Icon = empty.Icon is null ? Icons.Search : null;
+                Note(empty.Icon is null ? "icon removed" : "icon");
                 break;
             case VirtualList list:
                 if (_random.Next(2) == 0)

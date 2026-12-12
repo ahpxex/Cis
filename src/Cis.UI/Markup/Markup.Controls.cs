@@ -166,6 +166,53 @@ public static partial class Markup
         if (content is not null) Builder.FillPanel(row.Controls, content, Builder.ThemeFor(theme));
     }
 
+    private static PageHeader NewPageHeader(Prop<string> title, Prop<string>? subtitle)
+    {
+        var header = new PageHeader();
+        title.Apply(header, static (h, v) => h.Title = v);
+        subtitle?.Apply(header, static (h, v) => h.Subtitle = v);
+        return header;
+    }
+
+    private static void BuildContent(PageHeader header, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(header.Actions, content, Builder.ThemeFor(theme));
+    }
+
+    private static EmptyState NewEmptyState(Prop<string>? title, Prop<string>? message, VectorIcon? icon)
+    {
+        var empty = new EmptyState { Icon = icon };
+        title?.Apply(empty, static (e, v) => e.Title = v);
+        message?.Apply(empty, static (e, v) => e.Message = v);
+        return empty;
+    }
+
+    private static void BuildContent(EmptyState empty, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(empty.Actions, content, Builder.ThemeFor(theme));
+    }
+
+    private static KeyValueList NewKeyValueList(Prop<float>? rowSpacing, Prop<float>? columnSpacing)
+    {
+        var list = new KeyValueList();
+        rowSpacing?.Apply(list, static (l, v) => l.RowSpacing = v);
+        columnSpacing?.Apply(list, static (l, v) => l.ColumnSpacing = v);
+        return list;
+    }
+
+    private static KeyValue NewKeyValue(Prop<string> key, Prop<string>? value)
+    {
+        var row = new KeyValue();
+        key.Apply(row, static (r, v) => r.Key = v);
+        value?.Apply(row, static (r, v) => r.Value = v);
+        return row;
+    }
+
+    private static void BuildContent(KeyValue row, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(row.Values, content, Builder.ThemeFor(theme));
+    }
+
     private static Badge NewBadge(Prop<string> text, Prop<BadgeStyle>? style)
     {
         var badge = new Badge();
