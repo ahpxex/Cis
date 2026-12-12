@@ -286,6 +286,10 @@ public class AccessibilityBridgeTests
         var toggle = new Node(AccessibilityRole.Switch);
         Assert.Equal("AXCheckBox", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Switch))));
         Assert.Equal("AXSwitch", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(toggle)!)));
+        // A toggle button is a check box of the toggle subrole, as an NSButton that pushes on and off reads.
+        var held = new Node(AccessibilityRole.ToggleButton);
+        Assert.Equal("AXCheckBox", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.ToggleButton))));
+        Assert.Equal("AXToggle", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(held)!)));
         Assert.Equal("AXRadioButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.RadioButton))));
         Assert.Equal("AXPopUpButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.PopUpButton))));
         Assert.Equal("AXMenu", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Menu))));
@@ -362,6 +366,9 @@ public class AccessibilityBridgeTests
         Assert.True(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.RadioButton) { States = AccessibilityStates.Checked }));
         Assert.False(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.Switch)));
         Assert.True(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.Switch) { States = AccessibilityStates.Checked }));
+        Assert.False(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.ToggleButton)));
+        Assert.True(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.ToggleButton) { States = AccessibilityStates.Checked }));
+        Assert.Null(AccessibilityBridge.ValueOf(new Node(AccessibilityRole.ToggleButton) { Label = "Bold", Value = "on" }));
         Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.RadioButton), "accessibilityValue"));
         Assert.Null(AccessibilityBridge.ValueOf(new Node(AccessibilityRole.Switch) { Label = "Wi-Fi", Value = "on" }));
         // Its label is its own, not its value.

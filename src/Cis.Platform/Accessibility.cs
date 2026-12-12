@@ -111,6 +111,13 @@ public enum AccessibilityRole : byte
     Switch,
 
     /// <summary>
+    /// A button that stays in or out, as a toolbar's bold or sidebar button does: in is its
+    /// <see cref="AccessibilityStates.Checked"/> state, and pressing it switches that. A leaf: what it contains is read as
+    /// its label.
+    /// </summary>
+    ToggleButton,
+
+    /// <summary>
     /// A button showing the choice made among several, which pressing opens a <see cref="Menu"/> of: its label says
     /// what is chosen (a country), its value the choice (the country chosen). A leaf.
     /// </summary>
