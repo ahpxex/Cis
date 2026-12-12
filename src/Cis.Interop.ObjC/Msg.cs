@@ -141,6 +141,12 @@ internal static unsafe class Msg
         return ((delegate* unmanaged<ObjCSuper*, nint, nint>)SuperHandle)(&sup, sel);
     }
 
+    public static nint SendSuper(nint obj, nint superClass, nint sel, nint a)
+    {
+        var sup = new ObjCSuper(obj, superClass);
+        return ((delegate* unmanaged<ObjCSuper*, nint, nint, nint>)SuperHandle)(&sup, sel, a);
+    }
+
     public static void SendSuperVoid(nint obj, nint superClass, nint sel)
     {
         var sup = new ObjCSuper(obj, superClass);

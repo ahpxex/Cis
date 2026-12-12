@@ -451,6 +451,43 @@ public class AccessibilityBridgeTests
     }
 
     /// <summary>
+    /// A menu item's element marks it checked as AppKit's own do, by <c>AXMenuItemMarkChar</c> (listed among its
+    /// attributes, beside those AppKit lists), and has no mark unchecked; other elements have no mark.
+    /// </summary>
+    [Fact]
+    public void A_checked_menu_items_element_is_marked_with_a_check()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var wrap = new Node(AccessibilityRole.MenuItem) { Label = "Wrap Lines", States = AccessibilityStates.Checked, Actions = AccessibilityActions.Press };
+        var undo = new Node(AccessibilityRole.MenuItem) { Label = "Undo", Actions = AccessibilityActions.Press };
+        var done = new Node(AccessibilityRole.Button) { Label = "Done", Actions = AccessibilityActions.Press };
+        tree.Top.Add(wrap);
+        tree.Top.Add(undo);
+        tree.Top.Add(done);
+        try
+        {
+            var elements = Items(bridge.ChildrenOf(null));
+            nint Value(nint element, string attribute) => Msg.Send(element, Sel.Get("accessibilityAttributeValue:"), NSString.Create(attribute));
+            List<string?> Names(nint element) => [.. Items(Msg.Send(element, Sel.Get("accessibilityAttributeNames"))).Select(Read)];
+            Assert.Equal("✓", Read(Value(elements[0], "AXMenuItemMarkChar")));
+            Assert.Contains("AXMenuItemMarkChar", Names(elements[0]));
+            Assert.Equal(0, Value(elements[1], "AXMenuItemMarkChar"));
+            // The attributes AppKit lists stay listed.
+            Assert.Contains("AXRole", Names(elements[0]));
+            Assert.DoesNotContain("AXMenuItemMarkChar", Names(elements[2]));
+            Assert.Equal(0, Value(elements[2], "AXMenuItemMarkChar"));
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    /// <summary>
     /// A node with a context menu lists showing it among its actions (AXShowMenu), shows it by method and by name, and
     /// allows the method; a node without one doesn't.
     /// </summary>

@@ -405,6 +405,16 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     public static AccessibilityRange? RangeOf(IAccessibilityNode node) =>
         IsNumeric(node) ? node.Range : null;
 
+    /// <summary>The attribute AppKit's menu items mark a checked item with, in place of a value.</summary>
+    public const string MenuItemMarkChar = "AXMenuItemMarkChar";
+
+    /// <summary>
+    /// The mark a menu item shows (<c>AXMenuItemMarkChar</c>), as AppKit's own menu items answer: a check while checked,
+    /// none otherwise; null for nodes that aren't menu items, which have no such attribute.
+    /// </summary>
+    public static string? MarkCharOf(IAccessibilityNode node) =>
+        node.Role != AccessibilityRole.MenuItem ? null : (node.States & AccessibilityStates.Checked) != 0 ? "✓" : "";
+
     /// <summary>
     /// The value AppKit reads as a boolean <c>NSNumber</c>, as its own controls answer: a check box's 1 ticked, 0 not
     /// (a radio button's chosen, a switch's on); a busy indicator's 1 (it is busy); null for other nodes.

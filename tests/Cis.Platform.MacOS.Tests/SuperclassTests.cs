@@ -27,6 +27,8 @@ public class SuperclassTests
         { "view", "accessibilityHitTest:" },
         { "view", "accessibilityFocusedUIElement" },
         { "element", "isAccessibilitySelectorAllowed:" },
+        { "element", "accessibilityAttributeNames" },
+        { "element", "accessibilityAttributeValue:" },
     };
 
     [Theory]

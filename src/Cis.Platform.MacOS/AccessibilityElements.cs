@@ -54,6 +54,8 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityPerformIncrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformIncrement, Bool)
             .AddMethod("accessibilityPerformDecrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformDecrement, Bool)
             .AddMethod("accessibilityPerformShowMenu", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformShowMenu, Bool)
+            .AddMethod("accessibilityAttributeNames", (nint)(delegate* unmanaged<nint, nint, nint>)&AttributeNames, Object)
+            .AddMethod("accessibilityAttributeValue:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&AttributeValue, "@@:@")
             .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&HitTest, "@@:" + TypeEncodings.CGPoint)
             .AddMethod("accessibilityRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
             .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
@@ -393,6 +395,50 @@ internal static unsafe class AccessibilityElements
         try
         {
             return ToBool(Resolve(self, out var node, out _) && node.Perform(AccessibilityActions.ShowMenu));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    // ---- attributes the protocol has no method for ------------------------------------------------------------
+
+    /// <summary>
+    /// The attributes AppKit lists from the protocol's methods, and a menu item's mark (<c>AXMenuItemMarkChar</c>),
+    /// which no method of the protocol gives: assistive technology reads a checked item by it, as it does AppKit's own.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    private static nint AttributeNames(nint self, nint cmd)
+    {
+        try
+        {
+            var names = Msg.SendSuper(self, Class.SuperClass, cmd);
+            if (!Resolve(self, out var node, out _) || AccessibilityBridge.MarkCharOf(node) is null) return names;
+            var all = names == 0 ? Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"))
+                : Msg.Send(Msg.Send(names, Sel.Get("mutableCopy")), Sel.Get("autorelease"));
+            Msg.SendVoid(all, Sel.Get("addObject:"), NSString.Create(AccessibilityBridge.MenuItemMarkChar));
+            return all;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    /// <summary>A menu item's mark; every other attribute as AppKit answers it from the protocol's methods.</summary>
+    [UnmanagedCallersOnly]
+    private static nint AttributeValue(nint self, nint cmd, nint name)
+    {
+        try
+        {
+            if (name != 0 && NSString.ToManaged(name) == AccessibilityBridge.MenuItemMarkChar)
+            {
+                return Resolve(self, out var node, out _) && AccessibilityBridge.MarkCharOf(node) is { Length: > 0 } mark ? NSString.Create(mark) : 0;
+            }
+            return Msg.SendSuper(self, Class.SuperClass, cmd, name);
         }
         catch (Exception ex)
         {
