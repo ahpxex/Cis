@@ -2,7 +2,8 @@ namespace Cis.Platform.MacOS.WindowTests;
 
 /// <summary>
 /// A small accessibility tree for the window tests: a button and a text field side by side, and under them a text area
-/// with a link in its text.
+/// with a link in its text; beside those a radio group of two radio buttons (the first chosen), and a toggle button
+/// that is in.
 /// </summary>
 internal sealed class ScriptTree : IAccessibilityTree
 {
@@ -50,13 +51,32 @@ internal sealed class ScriptTree : IAccessibilityTree
 
     public Node Link { get; }
 
-    public ScriptTree() => Link = Area.Add(new Node(AccessibilityRole.Link, "on to the lamps", new Rect(30, 90, 100, 20)) { Actions = AccessibilityActions.Press });
+    public Node Choice { get; } = new(AccessibilityRole.RadioGroup, "View", new Rect(260, 40, 120, 24));
+
+    public Node Grid { get; }
+
+    public Node List { get; }
+
+    public Node Bold { get; } = new(AccessibilityRole.ToggleButton, "Bold", new Rect(260, 80, 60, 24))
+    {
+        States = AccessibilityStates.Checked,
+        Actions = AccessibilityActions.Press,
+    };
+
+    public ScriptTree()
+    {
+        Link = Area.Add(new Node(AccessibilityRole.Link, "on to the lamps", new Rect(30, 90, 100, 20)) { Actions = AccessibilityActions.Press });
+        Grid = Choice.Add(new Node(AccessibilityRole.RadioButton, "Grid", new Rect(262, 42, 58, 20)) { States = AccessibilityStates.Checked, Actions = AccessibilityActions.Press });
+        List = Choice.Add(new Node(AccessibilityRole.RadioButton, "List", new Rect(320, 42, 58, 20)) { Actions = AccessibilityActions.Press });
+    }
 
     public void GetChildren(List<IAccessibilityNode> children)
     {
         children.Add(Button);
         if (Field.IsAlive) children.Add(Field);
         children.Add(Area);
+        children.Add(Choice);
+        children.Add(Bold);
     }
 
     public IAccessibilityNode? NodeAt(Point point) =>
@@ -64,6 +84,10 @@ internal sealed class ScriptTree : IAccessibilityTree
         : Field.IsAlive && Field.Bounds.Contains(point) ? Field
         : Link.Bounds.Contains(point) ? Link
         : Area.Bounds.Contains(point) ? Area
+        : Grid.Bounds.Contains(point) ? Grid
+        : List.Bounds.Contains(point) ? List
+        : Choice.Bounds.Contains(point) ? Choice
+        : Bold.Bounds.Contains(point) ? Bold
         : null;
 
     public IAccessibilityNode? Focused => Field.IsAlive ? Field : null;
