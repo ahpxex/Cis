@@ -179,6 +179,9 @@ internal sealed class UIFuzzer : IDisposable
             _peakObservers = Math.Max(_peakObservers, Observers());
         }
         _step = steps;
+        // What was posted (a popup the tree closed being told) runs, as the platform's dispatcher goes on to run it
+        // whether the window is open or not.
+        Do("run what was posted", () => _ui.Platform.RunPending());
         // Elements out of the tree go, and the window draws once more, so nothing should hold the disposed ones.
         Do("dispose the elements out of the tree", () =>
         {
@@ -294,7 +297,8 @@ internal sealed class UIFuzzer : IDisposable
             case < 91: Do("resize", Resize); break;
             case < 93: Do("view focus or visibility", ViewState); break;
             case < 95: Do("swap content", SwapContent); break;
-            case < 99: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
+            case < 97: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
+            case < 99: Do("popup", ShowOrClosePopup); break;
             default: Do("request close", RequestClose); break;
         }
     }
@@ -814,6 +818,8 @@ internal sealed class UIFuzzer : IDisposable
             for (var i = 0; i < element.ChildCount; i++) Walk(element.GetChild(i));
         }
         if (Window.Content is { } content) Walk(content);
+        // The popups' elements are the window's too: what the operations do to elements, they do to them.
+        foreach (var popup in Window.Popups) Walk(popup.Content);
         return elements;
     }
 
@@ -990,6 +996,12 @@ internal sealed class UIFuzzer : IDisposable
         if (RandomChild() is not { } child || RandomPanel() is not { } panel || IsAncestor(child, panel)) return;
         Note($"{Name(child)} from {Name(child.Parent)} to {Name(panel)}");
         ((Panel)child.Parent!).Remove(child);
+        // Leaving ran handlers (a popup anchored in it closing), which may have disposed either.
+        if (child.IsDisposed || panel.IsDisposed)
+        {
+            Note("disposed as it left");
+            return;
+        }
         AddTo(panel, child);
     }
 
@@ -1187,6 +1199,55 @@ internal sealed class UIFuzzer : IDisposable
             Note($"disposed {Name(old)}");
             Dispose(old);
         }
+    }
+
+    /// <summary>
+    /// Shows a popup beside an element in the tree (one in a popup, too), taking focus or not, dismissed lightly or
+    /// not; or closes one, or disposes its element. When one closes its handler may react as any, or dispose its element.
+    /// </summary>
+    private void ShowOrClosePopup()
+    {
+        if (Window.Popups.Count > 0 && _random.Next(3) == 0)
+        {
+            var open = Window.Popups[_random.Next(Window.Popups.Count)];
+            if (_random.Next(2) == 0)
+            {
+                Note($"close the popup of {Name(open.Content)}");
+                open.Close();
+            }
+            else
+            {
+                Note($"dispose the popup's {Name(open.Content)}");
+                Dispose(open.Content);
+            }
+            return;
+        }
+        var anchors = TreeElements();
+        if (anchors.Count == 0) return;
+        var anchor = anchors[_random.Next(anchors.Count)];
+        var detached = Detached();
+        var content = detached.Count > 0 && _random.Next(3) == 0 ? detached[_random.Next(detached.Count)] : NewElement(1);
+        if (_random.Next(2) == 0) content.Background = Colors.White;
+        var popup = Window.ShowPopup(content, anchor, (PopupPlacement)_random.Next(2), takesFocus: _random.Next(2) == 0,
+            lightDismiss: _random.Next(4) != 0, matchAnchorWidth: _random.Next(2) == 0);
+        Note($"{Name(content)} beside {Name(anchor)}, {(popup.TakesFocus ? "taking focus" : "not taking focus")}, " +
+            $"{(popup.LightDismiss ? "dismissed lightly" : "not dismissed lightly")}");
+        popup.Closed += reason =>
+        {
+            Log($"{_step}: popup of {Name(content)} closed: {reason}");
+            Assert.False(popup.IsOpen);
+            Assert.DoesNotContain(popup, Window.Popups);
+            switch (_random.Next(3))
+            {
+                case 0:
+                    React(content, "popup closed");
+                    break;
+                case 1:
+                    Note($"dispose {Name(content)}");
+                    Dispose(content);
+                    break;
+            }
+        };
     }
 
     private void RequestClose()
