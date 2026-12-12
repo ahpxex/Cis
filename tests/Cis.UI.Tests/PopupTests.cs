@@ -347,7 +347,6 @@ public class PopupTests
         menu.Background = Colors.White;
         var popup = ui.Window.ShowPopup(menu, anchor);
         ui.Frames();
-        Assert.True(menu.IsModal);
         Assert.Same(menu, ui.Window.ActiveModal);
         Assert.Same(first, ui.Window.FocusedElement);
         ui.Press(Key.Tab);
@@ -359,6 +358,40 @@ public class PopupTests
         Assert.True(ui.Press(Key.Escape));
         ui.Frames();
         Assert.False(popup.IsOpen);
+        Assert.Null(ui.Window.ActiveModal);
+        Assert.Same(behind, ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void A_popup_is_modal_while_open_without_writing_the_apps_own_setting_which_stands_whatever_it_is_set_to_meanwhile()
+    {
+        var (ui, anchor, behind) = Open();
+        using var _ = ui;
+        Assert.True(behind.Focus());
+        var menu = new Box(new Button("Item") { AccessibilityLabel = "Item" }) { Background = Colors.White };
+        var popup = ui.Window.ShowPopup(menu, anchor);
+        ui.Frames();
+        // The popup's modality is its own: the element's setting is untouched.
+        Assert.False(menu.IsModal);
+        Assert.Same(menu, ui.Window.ActiveModal);
+
+        // Set off and on by the app while open, it stays modal: the popup holds it so.
+        menu.IsModal = true;
+        menu.IsModal = false;
+        ui.Frames();
+        Assert.Same(menu, ui.Window.ActiveModal);
+        Assert.False(behind.Focus());
+
+        // Set by the app while open, the setting outlives the popup rather than being put back to what it was.
+        var other = new Box(new Button("Other") { AccessibilityLabel = "Other" }) { Background = Colors.White };
+        var second = ui.Window.ShowPopup(other, anchor);
+        ui.Frames();
+        other.IsModal = true;
+        // Both closed in one go: focus goes back past the first, where it was before either.
+        second.Close();
+        popup.Close();
+        ui.Frames();
+        Assert.True(other.IsModal);
         Assert.False(menu.IsModal);
         Assert.Null(ui.Window.ActiveModal);
         Assert.Same(behind, ui.Window.FocusedElement);

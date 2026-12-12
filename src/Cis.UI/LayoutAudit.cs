@@ -237,7 +237,7 @@ internal static class LayoutDescription
             }
             if (!element.IsEnabled) text.Append(" disabled");
             if (ReferenceEquals(window.FocusedElement, element)) text.Append(" focused");
-            if (element.IsModal) text.Append(" modal");
+            if (element.ActsModal) text.Append(" modal");
             if (element is Label { IsTruncated: true } cut)
             {
                 text.Append(" truncated");

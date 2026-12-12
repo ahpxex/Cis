@@ -113,6 +113,10 @@ public abstract partial class Element
     /// The pointer still reaches what is outside it, to be covered as the app sees fit (a dimmed backdrop that puts it
     /// away when pressed). With several shown, the last in tree order (or one inside another) is the one; see
     /// <see cref="Window.ActiveModal"/>.
+    /// <para>
+    /// This is the app's own setting. A popup that takes focus is modal while it is open whatever this says, and leaves
+    /// it as it was: the popup doesn't write it, so a value the app sets (or binds) while the popup is open stands.
+    /// </para>
     /// </remarks>
     public bool IsModal
     {
@@ -120,12 +124,25 @@ public abstract partial class Element
         set
         {
             if (_isModal == value) return;
+            var was = ActsModal;
             _isModal = value;
-            if (Window is not { } window) return;
-            if (value) window.AddModal(this);
-            else window.RemoveModal(this);
-            window.OnAccessibilityExposureChanged(this);
+            if (ActsModal != was) OnActsModalChanged();
         }
+    }
+
+    /// <summary>
+    /// Whether the window treats the element as modal: set so (<see cref="IsModal"/>), or the content of an open popup
+    /// that takes focus.
+    /// </summary>
+    internal bool ActsModal => _isModal || HostPopup is { TakesFocus: true };
+
+    /// <summary>Tells the window the element became modal to it, or stopped being.</summary>
+    private void OnActsModalChanged()
+    {
+        if (Window is not { } window) return;
+        if (ActsModal) window.AddModal(this);
+        else window.RemoveModal(this);
+        window.OnAccessibilityExposureChanged(this);
     }
 
     /// <summary>

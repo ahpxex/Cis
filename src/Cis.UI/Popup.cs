@@ -34,8 +34,6 @@ namespace Cis.UI;
 /// </remarks>
 public sealed class Popup
 {
-    private readonly bool _wasModal;
-
     internal Popup(Window window, Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
         bool holdsAnchorFocus)
     {
@@ -47,7 +45,6 @@ public sealed class Popup
         LightDismiss = lightDismiss;
         MatchAnchorWidth = matchAnchorWidth;
         HoldsAnchorFocus = holdsAnchorFocus;
-        _wasModal = content.IsModal;
     }
 
     /// <summary>The window it shows in.</summary>
@@ -93,12 +90,7 @@ public sealed class Popup
     public void Close() => Window.ClosePopup(this, PopupCloseReason.Closed);
 
     /// <summary>Marks it closed; the window has taken its element out.</summary>
-    internal void OnClosed()
-    {
-        IsOpen = false;
-        // It was made modal only for as long as it was open.
-        if (TakesFocus) Content.IsModal = _wasModal;
-    }
+    internal void OnClosed() => IsOpen = false;
 
     internal void RaiseClosed(PopupCloseReason reason) => Closed?.Invoke(reason);
 

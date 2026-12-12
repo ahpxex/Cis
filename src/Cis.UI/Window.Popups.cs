@@ -39,10 +39,9 @@ public partial class Window
         if (anchor.Window != this) throw new InvalidOperationException("A popup's anchor must be in the window that shows it.");
         var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus);
         _popups.Add(popup);
+        // Hosted before it joins, so one that takes focus joins as the modal in charge (Element.ActsModal; focus moves in
+        // once the block showing it is built, as for any modal).
         content.HostPopup = popup;
-        // Made modal before it joins, so it joins as the modal in charge (focus moves in once the block showing it is
-        // built, as for any modal).
-        if (takesFocus) content.IsModal = true;
         content.Attach(this);
         OnAccessibilityStructureChanged(null);
         // It may have come under a still pointer.

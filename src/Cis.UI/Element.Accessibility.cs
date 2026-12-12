@@ -148,7 +148,7 @@ public abstract partial class Element
     /// <summary>The element's role as a node, or null when it has none (it is left out, or hidden).</summary>
     internal AccessibilityRole? EffectiveAccessibilityRole =>
         _isAccessibilityHidden ? null
-        : _accessibilityRole ?? (ListItemIndex is not null ? ListItemRole : DefaultAccessibilityRole ?? (_isModal ? Platform.AccessibilityRole.Dialog : null));
+        : _accessibilityRole ?? (ListItemIndex is not null ? ListItemRole : DefaultAccessibilityRole ?? (ActsModal ? Platform.AccessibilityRole.Dialog : null));
 
     /// <summary>Whether a role ends the tree: what is inside is read as the node's label, not visited.</summary>
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or

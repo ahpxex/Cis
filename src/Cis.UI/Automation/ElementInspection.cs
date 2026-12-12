@@ -98,7 +98,7 @@ internal static class ElementInspector
         if (ReferenceEquals(window.FocusedElement, element)) yield return "focused";
         if (element.ClipToBounds) yield return "clips";
         if (element.ChildOffset != Cis.Point.Zero) yield return "scrolled";
-        if (element.IsModal) yield return "modal";
+        if (element.ActsModal) yield return "modal";
         if (element is Label { IsTruncated: true }) yield return "truncated";
         if (element.MayOverflow) yield return "may-overflow";
         if (element.IsAnimating) yield return "animating";
@@ -177,7 +177,7 @@ internal static class ElementInspector
         details.Add("Focused", ElementDetails.Bool(ReferenceEquals(window.FocusedElement, element)));
         details.Add("UnderPointer", ElementDetails.Bool(window.IsUnderPointer(element)));
         details.Add("Cursor", element.Cursor?.ToString() ?? "its parent's");
-        details.Add("Modal", ElementDetails.Bool(element.IsModal));
+        details.Add("Modal", ElementDetails.Bool(element.ActsModal));
         details.Add("MayOverflow", ElementDetails.Bool(element.MayOverflow));
         details.Add("Animating", ElementDetails.Bool(element.IsAnimating));
 
