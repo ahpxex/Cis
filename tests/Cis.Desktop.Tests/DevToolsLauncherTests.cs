@@ -21,12 +21,14 @@ public sealed class DevToolsLauncherTests : IDisposable
     public DevToolsLauncherTests()
     {
         Script = Path.Combine(_folder.Path, "devtools");
+        // It records only the variables the launcher withholds and the test's own, not every CIS_ one: the test run's
+        // own (CIS_REQUIRE_METAL, CIS_WAIT_SCALE) pass to DevTools as they should.
         File.WriteAllText(Script, """
             #!/bin/sh
             out="$(dirname "$0")/runs.txt"
             {
               echo "args:$*"
-              env | grep -E '^(CIS_|DOTNET_WATCH|DOTNET_STARTUP_HOOKS|DOTNET_MODIFIABLE_ASSEMBLIES|DOTNET_HOTRELOAD|CISTEST_)' | sort | sed 's/^/env:/'
+              env | grep -E '^(CIS_AUTOMATION|CIS_DEVTOOLS|DOTNET_WATCH[A-Z_]*|DOTNET_STARTUP_HOOKS|DOTNET_MODIFIABLE_ASSEMBLIES|DOTNET_HOTRELOAD[A-Z_]*|CISTEST_[A-Z_]*)=' | sort | sed 's/^/env:/'
               echo "end"
             } >> "$out"
             exec sleep 60
