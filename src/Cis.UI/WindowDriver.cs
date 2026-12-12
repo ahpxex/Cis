@@ -202,9 +202,17 @@ public sealed class WindowDriver
     public void MoveTo(Point point, KeyModifiers modifiers = KeyModifiers.None) =>
         Input.SendMouse(PointerEventKind.Move, point, PointerButtons.None, modifiers, 0);
 
-    /// <summary>Presses <paramref name="button"/> at <paramref name="point"/>; <paramref name="clickCount"/> 2 makes it a double click's second press.</summary>
-    public void Down(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1) =>
+    /// <summary>
+    /// Presses <paramref name="button"/> at <paramref name="point"/>; <paramref name="clickCount"/> 2 makes it a double
+    /// click's second press. A primary press gives the window the keyboard first if it hasn't it, as a click on a window
+    /// makes it the one with the keyboard (<see cref="IViewInput.TakeFocus"/>: without bringing it forward), so that
+    /// what the press focuses shows it has focus as it would for the user.
+    /// </summary>
+    public void Down(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1)
+    {
+        if (button == PointerButtons.Primary && Input.Focus == InputFocus.None) _ = Input.TakeFocus();
         Input.SendMouse(PointerEventKind.Down, point, button, modifiers, clickCount);
+    }
 
     /// <summary>Releases <paramref name="button"/> at <paramref name="point"/>.</summary>
     public void Up(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1) =>

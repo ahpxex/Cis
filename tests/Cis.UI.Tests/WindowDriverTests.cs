@@ -29,6 +29,29 @@ public class WindowDriverTests
         Assert.StartsWith("2 nodes in the window are read as \"Save\". It has:\n", two.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A click gives the window the keyboard, as the user's click on a window does, so what it focuses has focus; the
+    /// other button's press leaves it as it was.
+    /// </summary>
+    [Fact]
+    public void A_click_gives_a_window_without_the_keyboard_the_keyboard_and_focuses_what_it_presses()
+    {
+        var box = new TextBox { AccessibilityLabel = "Name", Width = 120, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(box, new Size(200, 100));
+        ui.View.SetFocus(false);
+        ui.Frames();
+        Assert.False(ui.Window.HasFocus);
+
+        ui.Driver.Click(ui.Driver.Find("Name"), button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.False(ui.Window.HasFocus);
+
+        ui.Driver.Click(ui.Driver.Find("Name"));
+        ui.Frames();
+        Assert.True(ui.Window.HasFocus);
+        Assert.True(box.IsFocused);
+    }
+
     [Fact]
     public void Clicking_a_node_moves_the_mouse_to_its_middle_first_and_a_drag_holds_the_button_down_on_the_way()
     {
