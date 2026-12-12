@@ -364,11 +364,14 @@ internal sealed class ComboBoxList : Element
 
     public void Choose(int index) => _owner.Choose(index);
 
+    /// <summary>Rounder than a control, so the shadow it casts rounds with the surface it draws.</summary>
+    protected override CornerRadius DefaultCornerRadius => new(Theme.ControlCornerRadius + 2);
+
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var radius = new CornerRadius(theme.ControlCornerRadius + 2);
+        var radius = CornerRadius;
         context.FillRectangle(bounds, theme.Surface, radius);
         context.DrawBorder(bounds, 1, theme.Border, radius);
     }

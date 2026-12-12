@@ -49,6 +49,7 @@ public abstract partial class Element : Owner
     private Brush? _borderBrush;
     private float _borderWidth;
     private CornerRadius _cornerRadius;
+    private bool _hasCornerRadius;
     private BoxShadow? _shadow;
     private float _opacity = 1;
     private bool _clipToBounds;
@@ -439,18 +440,29 @@ public abstract partial class Element : Owner
         set => SetMeasured(ref _borderWidth, CheckLength(value, allowNaN: false), redraw: true);
     }
 
-    /// <summary>The radii of the background's, border's and shadow's corners, and of the clip when <see cref="ClipToBounds"/>.</summary>
+    /// <summary>
+    /// The radii of the background's, border's and shadow's corners, and of the clip when <see cref="ClipToBounds"/>;
+    /// until set, the element's default (see <see cref="DefaultCornerRadius"/>).
+    /// </summary>
     public CornerRadius CornerRadius
     {
-        get => _cornerRadius;
+        get => _hasCornerRadius ? _cornerRadius : DefaultCornerRadius;
         set
         {
-            if (_cornerRadius == value) return;
+            if (_hasCornerRadius && _cornerRadius == value) return;
             _cornerRadius = value;
+            _hasCornerRadius = true;
             InvalidateVisual();
             InvalidateComposition();
         }
     }
+
+    /// <summary>
+    /// The corner radius of an element whose <see cref="CornerRadius"/> wasn't set: square, unless a control takes it
+    /// from its theme, so that its background, border, shadow and clip round as the surface it draws does. A new theme
+    /// draws the element again.
+    /// </summary>
+    protected virtual CornerRadius DefaultCornerRadius => default;
 
     /// <summary>
     /// The shadow the element's bounds (within <see cref="CornerRadius"/>) cast, drawn under its background; null for
@@ -913,6 +925,8 @@ public abstract partial class Element : Owner
     {
         InvalidateMeasure();
         InvalidateVisual();
+        // A clip rounded by the theme's radius changes with it.
+        if (_clipToBounds && !_hasCornerRadius) InvalidateComposition();
         for (var i = 0; i < _childCount; i++) _children[i].InvalidateThemeSubtree();
     }
 
@@ -948,8 +962,9 @@ public abstract partial class Element : Owner
         _dirty &= ~Dirty.Render;
         recorder.Reset();
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        if (_shadow is { } shadow) recorder.DrawBoxShadow(bounds, _cornerRadius, shadow, outsideOnly: true);
-        if (_background is { } background) recorder.FillRectangle(bounds, background, _cornerRadius);
+        var corners = CornerRadius;
+        if (_shadow is { } shadow) recorder.DrawBoxShadow(bounds, corners, shadow, outsideOnly: true);
+        if (_background is { } background) recorder.FillRectangle(bounds, background, corners);
         if (_renderReaction is null)
         {
             using (Enter()) _renderReaction = new Reaction(InvalidateVisual, "Drawing");
@@ -964,7 +979,7 @@ public abstract partial class Element : Owner
         {
             _recorder = null;
         }
-        if (_borderBrush is { } border && _borderWidth > 0) recorder.DrawBorder(bounds, _borderWidth, border, _cornerRadius);
+        if (_borderBrush is { } border && _borderWidth > 0) recorder.DrawBorder(bounds, _borderWidth, border, CornerRadius);
         var previous = _display;
         var previousRecorder = _displayRecorder;
         _display = recorder.FinishDisplayList();

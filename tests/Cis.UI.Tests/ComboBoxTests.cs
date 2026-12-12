@@ -173,6 +173,8 @@ public class ComboBoxTests
         // The placeholder's color is its own: the list it opens draws its items in the foreground.
         ClickOn(ui, combo);
         ui.Frames();
+        // The list rounds its corners by the theme's radius, and so does the shadow it casts.
+        Assert.Equal(new CornerRadius(Theme.Light.ControlCornerRadius + 2), ui.Window.Popups[0].Content.CornerRadius);
         var row = Rows(ui)[1];
         Assert.False(row.IsFocused);
         Assert.Equal((Cis.Graphics.Brush)Theme.Light.Foreground, ((Label)row.GetChild(0)).InheritedForeground);
