@@ -45,6 +45,7 @@ public partial class TextBox : Element
     private TextBoxStyle _boxStyle;
     private bool _isPassword;
     private bool _isReadOnly;
+    private bool _isInvalid;
 
     // The layout of what is shown (the text, or a bullet for each of its graphemes), and of the placeholder.
     private TextLayout? _layout;
@@ -251,6 +252,21 @@ public partial class TextBox : Element
         }
     }
 
+    /// <summary>
+    /// Whether the text isn't acceptable (a form found it wrong): the border, and the focus ring, are drawn in the
+    /// theme's <see cref="Theme.Error"/>. Saying why is the app's, in words beside the box.
+    /// </summary>
+    public bool IsInvalid
+    {
+        get => _isInvalid;
+        set
+        {
+            if (_isInvalid == value) return;
+            _isInvalid = value;
+            InvalidateVisual();
+        }
+    }
+
     /// <summary>Whether the text can't be edited (it can still be selected and copied).</summary>
     public bool IsReadOnly
     {
@@ -310,14 +326,15 @@ public partial class TextBox : Element
         if (!plain)
         {
             context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
-            context.DrawBorder(bounds, 1, theme.Border, radius);
+            context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : theme.Border, radius);
         }
         // A plain box shows focus by its caret alone, as text edited in place.
         if (focused && !plain)
         {
-            // Where typing goes, whatever moved the focus: just outside the box.
+            // Where typing goes, whatever moved the focus: just outside the box, in the error's color while invalid.
             var width = theme.FocusRingWidth;
-            context.DrawBorder(bounds.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
+            var ring = _isInvalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;
+            context.DrawBorder(bounds.Inflate(width), width, ring, new CornerRadius(radius.TopLeft + width));
         }
         if (ViewLayout() is not { } layout) return;
         KeepCaretInView(layout);
@@ -621,6 +638,7 @@ public partial class TextBox : Element
         details.Add("Multiline", ElementDetails.Bool(IsMultiline));
         details.Add("Password", ElementDetails.Bool(IsPassword));
         details.Add("ReadOnly", ElementDetails.Bool(IsReadOnly));
+        details.Add("Invalid", ElementDetails.Bool(IsInvalid));
     }
 }
 

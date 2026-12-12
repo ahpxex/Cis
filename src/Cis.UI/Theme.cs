@@ -70,6 +70,12 @@ public sealed record Theme
     /// <summary>Behind selected text in an editable without focus, which keeps its selection.</summary>
     public Color InactiveSelection { get; init; }
 
+    /// <summary>
+    /// What is wrong: the border of a text box whose text isn't acceptable (<see cref="TextBox.IsInvalid"/>), and the
+    /// words saying why. Readable as text on <see cref="Background"/> and <see cref="Surface"/>.
+    /// </summary>
+    public Color Error { get; init; }
+
     /// <summary>The families and style of text, unless a control is given its own.</summary>
     public FontDescription Font { get; init; } = FontDescription.Default;
 
@@ -117,6 +123,7 @@ public sealed record Theme
         ScrollTrack = Color.FromRgba(28, 31, 38, 12),
         Selection = Color.FromRgba(46, 104, 224, 70),
         InactiveSelection = Color.FromRgba(28, 31, 38, 30),
+        Error = Color.FromRgb(200, 38, 38),
     };
 
     /// <summary>A dark theme.</summary>
@@ -140,5 +147,6 @@ public sealed record Theme
         ScrollTrack = Color.FromRgba(232, 234, 240, 14),
         Selection = Color.FromRgba(92, 140, 245, 95),
         InactiveSelection = Color.FromRgba(232, 234, 240, 40),
+        Error = Color.FromRgb(255, 122, 112),
     };
 }

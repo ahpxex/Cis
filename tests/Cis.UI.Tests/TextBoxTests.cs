@@ -286,6 +286,34 @@ public class TextBoxTests
         Assert.Equal(oneLine, box.Bounds.Height);
     }
 
+    /// <summary>An invalid box draws its border, and its focus ring, in the theme's error color, in light and dark.</summary>
+    [Theory]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public void An_invalid_box_has_its_border_and_focus_ring_in_the_error_color(ColorScheme scheme)
+    {
+        var focused = new TextBox("not an address") { IsInvalid = true };
+        var stack = new StackPanel
+        {
+            new TextBox("valid"),
+            new TextBox("at rest") { IsInvalid = true },
+            focused,
+        };
+        stack.Spacing = 10;
+        stack.Padding = 12;
+        using var ui = new UIHarness(stack, new Size(200, 130));
+        ui.Window.Theme = Theme.For(scheme);
+        ui.Frames();
+        Assert.True(focused.Focus());
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"text-box-invalid-{scheme.ToString().ToLowerInvariant()}");
+
+        // Valid again, it draws as any box.
+        focused.IsInvalid = false;
+        ui.Frames();
+        Assert.False(focused.IsInvalid);
+    }
+
     /// <summary>Standard and plain boxes, at rest and with focus, empty and with text, one line and wrapped.</summary>
     [Fact]
     public void Plain_boxes_draw_only_their_text_selection_and_caret()
