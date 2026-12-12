@@ -1,7 +1,7 @@
-# A walk through the sign-up form: sending it empty shows what is wrong with every field and takes the keyboard to the
-# first, each error goes as the field is put right, a field left wrong shows its error, the password's strength shows as
-# it is typed, and sent, the form shows the account made; then a fresh form, the layout checked at a small size, and
-# screenshots in ${OUT}. Run it against a real window:
+# A walk through the sign-up form: opening a list isn't leaving its field, sending it empty shows what is wrong with
+# every field and takes the keyboard to the first, each error goes as the field is put right, a field left wrong shows
+# its error, the password's strength shows as it is typed, and sent, the form shows the account made; then a fresh form,
+# the layout checked at a small size, and screenshots in ${OUT}. Run it against a real window:
 #
 #   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Form/release/Cis.Form.dll &
 #   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Form/walk.cis-automate
@@ -11,6 +11,14 @@
 wait "label=Create your account" role=Text
 audit
 screenshot path=${OUT}/form.png
+
+# Opening the country list and closing it again isn't leaving the country: nothing is said about it yet (while the
+# list is open, only the list is read, so this is checked once it closes).
+click label=Country role=PopUpButton
+wait label=Japan role=MenuItem
+press key=Escape
+wait label=Japan role=MenuItem gone=true
+wait "label=Choose your country." role=Text gone=true
 
 # Sent empty: every field says what it needs, and the keyboard goes to the first.
 click "label=Create Account" role=Button

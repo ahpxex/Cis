@@ -118,6 +118,44 @@ public sealed class FormTests
     }
 
     [Fact]
+    public void Opening_the_country_list_on_a_fresh_form_doesnt_count_as_leaving_the_country_but_leaving_it_does()
+    {
+        using var ui = new Harness();
+        for (var i = 0; i < 4; i++) ui.Press(Key.Tab);
+        Assert.Equal("Country", ui.Focused);
+        ui.Press(Key.ArrowDown);
+        Assert.True(ui.Driver.Has("Japan", AccessibilityRole.MenuItem));
+        ui.Press(Key.Escape);
+        Assert.Equal("Country", ui.Focused);
+        Assert.DoesNotContain("Choose your country.", ui.Errors);
+
+        // Chosen from the list, it is right; emptied again and left, it says so.
+        ui.Press(Key.ArrowDown);
+        ui.Click("Japan", AccessibilityRole.MenuItem);
+        Assert.Equal("Japan", ui.Form.Country.Peek());
+        ui.Form.Country.Value = "";
+        ui.Press(Key.Tab);
+        Assert.Contains("Choose your country.", ui.Errors);
+    }
+
+    [Fact]
+    public void Sent_from_the_bottom_of_a_small_window_the_form_scrolls_back_to_the_first_field_that_is_wrong()
+    {
+        using var ui = new Harness();
+        ui.View.Resize(new Size(340, 420));
+        ui.Session.Frames();
+        for (var i = 0; i < 8; i++) ui.Press(Key.Tab);
+        Assert.Equal("Create Account", ui.Focused);
+        // The button was scrolled to; the name is out of sight above.
+        Assert.Throws<InvalidOperationException>(() => ui.Driver.Click("Name", AccessibilityRole.TextField));
+        ui.Press(Key.Space);
+        Assert.Equal("Name", ui.Focused);
+        // In sight again: a click reaches it.
+        ui.Click("Name", AccessibilityRole.TextField);
+        Assert.Equal("Name", ui.Focused);
+    }
+
+    [Fact]
     public void Every_control_is_named_and_reached_with_Tab_in_order()
     {
         using var ui = new Harness();
