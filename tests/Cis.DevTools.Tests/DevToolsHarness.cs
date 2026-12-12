@@ -15,7 +15,7 @@ namespace Cis.DevTools.Tests;
 /// </remarks>
 internal sealed class DevToolsHarness : IDisposable
 {
-    public DevToolsHarness(string targetSocket, Size? size = null)
+    public DevToolsHarness(string targetSocket, Size? size = null, bool closeWithTarget = false)
     {
         Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
         {
@@ -23,7 +23,7 @@ internal sealed class DevToolsHarness : IDisposable
             CheckSceneLifetime = true,
             CheckAccessibility = true,
         }));
-        App = new DevToolsApp(targetSocket);
+        App = new DevToolsApp(targetSocket, closeWithTarget);
         Platform.Launch(App);
         View = Platform.Views[^1];
         if (size is { } resized) View.Resize(resized);

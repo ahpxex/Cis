@@ -18,7 +18,7 @@ public enum LogKind
     /// <summary>An element was picked in the app's window, or picking ended.</summary>
     Pick,
 
-    /// <summary>A command the app refused, which the user should see.</summary>
+    /// <summary>What the user should see: a command the app refused, or the app failing.</summary>
     Error,
 }
 

@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
 using Cis.UI;
@@ -61,6 +62,16 @@ internal sealed class TargetApp : IDisposable
     {
         _server!.Dispose();
         _server = AutomationServer.Start(_app!, SocketPath);
+    });
+
+    /// <summary>Stops serving automation as an app that quits does (<c>DesktopApp.Run</c> returning).</summary>
+    public void Quit() => OnAppThread(() => _server!.Dispose());
+
+    /// <summary>Fails as an app does: the platform tells it of the exception, then it stops serving.</summary>
+    public void Fail(Exception exception) => OnAppThread(() =>
+    {
+        ((IApplication)_app!).OnUnhandledException(exception);
+        _server!.Dispose();
     });
 
     private void OnAppThread(Action action)

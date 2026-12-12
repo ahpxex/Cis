@@ -156,6 +156,13 @@ public sealed class Inspector : IDisposable
     /// </summary>
     public Signal<bool> AppReportsProcess { get; } = new(true);
 
+    /// <summary>
+    /// The app said it quit (it stops serving, not having failed): raised on the UI thread, before the connection ends
+    /// and DevTools waits for the app to serve again. Not raised when the app failed, nor when the connection just ends
+    /// (the process was killed, or <c>dotnet watch</c> restarts it), nor by an app from before it told of stopping.
+    /// </summary>
+    public event Action? AppQuit;
+
     /// <summary>Whether <paramref name="id"/>'s children are shown; reading it tracks the rows open.</summary>
     public bool IsExpanded(long id)
     {
@@ -334,13 +341,16 @@ public sealed class Inspector : IDisposable
     {
         if (connection != _connection || _client is null) return;
         var kinds = WatchingFrames.Peek() ? "tree,focus,windows,reload,frames" : "tree,focus,windows,reload";
-        var reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds + ",process,console")));
+        var reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds + ",process,console,stopping")));
+        // An app from before it told of stopping refuses the lot: the process and the console it may still tell.
+        if (reply is { Ok: false } && connection == _connection)
+            reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds + ",process,console")));
         if (reply is null || reply.Ok || connection != _connection)
         {
             if (reply is { Ok: true }) AppReportsProcess.Value = true;
             return;
         }
-        // An app from before the process and the console were told of refuses the lot: the rest it still tells.
+        // An app from before the process and the console were told of refuses those too: the rest it still tells.
         AppReportsProcess.Value = false;
         reply = await SendAsync(Request("subscribe", window: false, json => json.WriteString("events", kinds)));
         if (reply is { Ok: false }) Add(LogKind.Error, $"The app refused the events DevTools asked for: {reply.Error}");
@@ -393,6 +403,17 @@ public sealed class Inspector : IDisposable
                 break;
             case "console":
                 Console.Add(json, _now());
+                break;
+            case "stopping":
+                if (json.GetProperty("failed").GetBoolean())
+                {
+                    Add(LogKind.Error, "The app failed: what it wrote last is in the console.");
+                }
+                else
+                {
+                    Add(LogKind.Connection, "The app quit.");
+                    AppQuit?.Invoke();
+                }
                 break;
             case "dropped":
                 Add(LogKind.Connection, $"The app left out {json.GetProperty("count").GetInt64()} events DevTools didn't read in time.");
