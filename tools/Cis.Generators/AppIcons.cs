@@ -44,6 +44,7 @@ internal static class AppIcons
         ("samples/Cis.Todo", Todo),
         ("samples/Cis.Books", Books),
         ("samples/Cis.Counter", Counter),
+        ("samples/Cis.Form", Form),
         ("tools/Cis.DevTools", DevTools),
     ];
 
@@ -150,6 +151,38 @@ internal static class AppIcons
             context.StrokePath(strokes, stroke, Brush.Solid(Color.FromRgba(0x9A, 0x3A, 0x00, 70)));
         }
         context.StrokePath(strokes, stroke, Brush.Solid(Colors.White));
+    }
+
+    /// <summary>The form: a card with two fields, the second checked, and the button that sends it, on a violet tile.</summary>
+    private static void Form(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0x8B, 0x6C, 0xF6), Color.FromRgb(0x5B, 0x3D, 0xD6)), s_tileCorners);
+        var card = new Rect(242, 222, 540, 580);
+        var cardCorners = new CornerRadius(56);
+        context.DrawBoxShadow(card, cardCorners, new BoxShadow(Color.FromRgba(0x20, 0x08, 0x60, 100), 0, 16, 36));
+        context.FillRectangle(card, Vertical(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xF1, 0xEE, 0xFB)), cardCorners);
+        // Two fields, each a caption over a box; the second's box holds a tick.
+        var caption = Brush.Solid(Color.FromRgb(0xB3, 0xA8, 0xD8));
+        var edge = Brush.Solid(Color.FromRgb(0xC9, 0xC0, 0xEA));
+        var boxFill = Brush.Solid(Colors.White);
+        for (var i = 0; i < 2; i++)
+        {
+            var top = 292 + (i * 172);
+            context.FillRectangle(new Rect(312, top, 150, 24), caption, new CornerRadius(12));
+            var field = new Rect(312, top + 48, 400, 78);
+            context.FillRectangle(field, edge, new CornerRadius(22));
+            context.FillRectangle(field.Inflate(-7, -7), boxFill, new CornerRadius(15));
+        }
+        var tick = new PathBuilder().MoveTo(636, 553).LineTo(658, 575).LineTo(694, 533).Build();
+        context.StrokePath(tick, new StrokeStyle(16, LineCap.Round, LineJoin.Round), Brush.Solid(Color.FromRgb(0x2E, 0xB8, 0x72)));
+        // The text typed into the fields.
+        var typed = Brush.Solid(Color.FromRgb(0x6E, 0x62, 0x9A));
+        context.FillRectangle(new Rect(340, 380, 210, 22), typed, new CornerRadius(11));
+        context.FillRectangle(new Rect(340, 552, 250, 22), typed, new CornerRadius(11));
+        // The button.
+        context.FillRectangle(new Rect(312, 664, 400, 80), Brush.LinearGradient(new Point(312, 664), new Point(712, 744),
+            Color.FromRgb(0x8B, 0x6C, 0xF6), Color.FromRgb(0x6A, 0x4A, 0xE6)), new CornerRadius(26));
+        context.FillRectangle(new Rect(442, 694, 140, 20), Brush.Solid(Colors.White), new CornerRadius(10));
     }
 
     /// <summary>The books: a page of text, a ribbon marking the place, on an ink-blue tile.</summary>

@@ -1,0 +1,78 @@
+# A walk through the sign-up form: sending it empty shows what is wrong with every field and takes the keyboard to the
+# first, each error goes as the field is put right, a field left wrong shows its error, the password's strength shows as
+# it is typed, and sent, the form shows the account made; then a fresh form, the layout checked at a small size, and
+# screenshots in ${OUT}. Run it against a real window:
+#
+#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Form/release/Cis.Form.dll &
+#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Form/walk.cis-automate
+#
+# Cis.Form.Tests runs it on the headless platform, so it stays true to the app.
+
+wait "label=Create your account" role=Text
+audit
+screenshot path=${OUT}/form.png
+
+# Sent empty: every field says what it needs, and the keyboard goes to the first.
+click "label=Create Account" role=Button
+wait "label=Enter your name." role=Text
+wait "label=Choose your country." role=Text
+wait "label=Accept the terms to create the account." role=Text
+audit
+screenshot path=${OUT}/form-errors.png
+type "text=Ada Lovelace"
+wait "label=Enter your name." role=Text gone=true
+wait label=Name role=TextField "value=Ada Lovelace"
+
+# An address that isn't one says so; put right, it doesn't.
+click label=Email role=TextField
+type text=ada@example
+wait "label=That doesn't look like an email address." role=Text
+type text=.com
+wait "label=That doesn't look like an email address." role=Text gone=true
+
+# The password's strength as it is typed, and the same again to confirm it.
+click label=Password role=TextField
+type text=Correct
+wait "label=Use at least 8 characters." role=Text
+type "text= horse 7!"
+wait "label=Use at least 8 characters." role=Text gone=true
+wait label=Strong role=Text
+click "label=Confirm Password" role=TextField
+type "text=Correct horse"
+wait "label=The passwords don't match." role=Text
+type "text= 7!"
+wait "label=The passwords don't match." role=Text gone=true
+
+# The rest: a country from the list, a plan, the newsletter and the terms.
+click label=Country role=PopUpButton
+click label=Japan role=MenuItem
+wait label=Country role=PopUpButton value=Japan
+wait "label=Choose your country." role=Text gone=true
+click label=Pro role=RadioButton
+wait label=Pro role=RadioButton checked=true
+click "label=Send me the monthly newsletter" role=CheckBox
+click "label=I accept the terms of service" role=CheckBox
+wait "label=Accept the terms to create the account." role=Text gone=true
+audit
+screenshot path=${OUT}/form-filled.png
+
+# Sent right: the account made.
+click "label=Create Account" role=Button
+wait "label=Welcome, Ada Lovelace!" role=Text
+wait label=ada@example.com role=Text
+wait label=Japan role=Text
+wait label=Monthly role=Text
+audit
+screenshot path=${OUT}/form-sent.png
+
+# Another account starts from an empty form, nothing said wrong yet.
+click "label=Create Another Account" role=Button
+wait "label=Create your account" role=Text
+wait label=Free role=RadioButton checked=true
+wait "label=Enter your name." role=Text gone=true
+
+# A small window scrolls the form and still holds everything.
+resize width=340 height=420
+audit
+screenshot path=${OUT}/form-small.png
+close
