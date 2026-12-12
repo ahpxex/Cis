@@ -60,7 +60,7 @@ public class SwatchPickerTests
         };
     }
 
-    /// <summary>One chosen, larger discs, the background's own color chosen, none chosen, disabled; both themes at 2×.</summary>
+    /// <summary>One chosen and focused, larger discs, the background's own color chosen, none chosen, disabled; both themes at 2×.</summary>
     [Fact]
     public void Swatch_pickers_draw_in_both_themes()
     {
@@ -84,12 +84,15 @@ public class SwatchPickerTests
             Sheet(Theme.Light);
             Sheet(Theme.Dark);
         })), TestSystemFonts.With(new HeadlessOptions { Scale = 2 }, TestSystemFonts.SansWeights));
+        ui.Frames();
+        // The first, focused from the keyboard: its ring is around the chosen disc.
+        Assert.True(ui.Press(Key.Tab));
         ui.Settle();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "swatch-pickers");
     }
 
     [Fact]
-    public void The_discs_wrap_onto_more_lines_when_the_width_needs()
+    public void The_discs_wrap_onto_more_lines_when_the_width_needs_and_up_and_down_move_between_them()
     {
         SwatchPicker? picker = null;
         using var ui = new UIHarness(Window("Swatches", size: new Size(300, 200), content: () => StackPanel(padding: 10, content: () =>
@@ -100,6 +103,21 @@ public class SwatchPickerTests
         Assert.Equal(new Rect(0, 28, 22, 22), picker.GetChild(3).Bounds);
         Assert.Equal(new Rect(0, 56, 22, 22), picker.GetChild(6).Bounds);
         Assert.Equal(78, picker.Bounds.Height);
+
+        // Up and down go to the disc above or below, staying where there is none.
+        Assert.True(picker.Focus());
+        ui.Press(Key.ArrowDown);
+        Assert.Equal(3, picker.SelectedIndex);
+        ui.Press(Key.ArrowDown);
+        Assert.Equal(6, picker.SelectedIndex);
+        ui.Press(Key.ArrowDown);
+        Assert.Equal(6, picker.SelectedIndex);
+        ui.Press(Key.ArrowUp);
+        Assert.Equal(3, picker.SelectedIndex);
+        ui.Press(Key.ArrowRight);
+        ui.Press(Key.ArrowRight);
+        ui.Press(Key.ArrowDown);
+        Assert.Equal(5, picker.SelectedIndex);
     }
 
     [Fact]

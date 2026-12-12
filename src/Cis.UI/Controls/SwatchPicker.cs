@@ -13,8 +13,9 @@ namespace Cis.UI;
 /// given needs. Each is named (<see cref="Names"/>) for assistive technology, as a color shows nothing to read.
 /// </para>
 /// <para>
-/// It is one stop for Tab, as a set of radio buttons is: the arrow keys choose the previous or next color, Home and
-/// End the first and last. A press on a disc chooses it once released over it, as a button's does. It reads as a radio
+/// It is one stop for Tab, as a set of radio buttons is: the left and right arrow keys choose the previous or next
+/// color, the up and down ones the color above or below (the previous or next, in one line), Home and End the first
+/// and last. A press on a disc chooses it once released over it, as a button's does. It reads as a radio
 /// group (give it an <see cref="Element.AccessibilityLabel"/> saying what the color is for) of radio buttons, the
 /// chosen one checked; pressing one from assistive technology chooses it.
 /// </para>
@@ -173,7 +174,8 @@ public class SwatchPicker : Element
         var swatch = GetChild(Math.Max(0, _selectedIndex)).Bounds;
         var theme = Theme;
         var width = theme.FocusRingWidth;
-        context.DrawCircleOutline(swatch.Center, (swatch.Width / 2) + (width / 2), width, theme.FocusRing);
+        // A point clear of the disc's own ring, so the two read apart.
+        context.DrawCircleOutline(swatch.Center, (swatch.Width / 2) + 1 + (width / 2), width, theme.FocusRing);
     }
 
     protected internal override void OnKeyDown(KeyEventArgs e)
@@ -181,10 +183,16 @@ public class SwatchPicker : Element
         base.OnKeyDown(e);
         if (e.Handled || e.Modifiers != KeyModifiers.None || _colors.Count == 0) return;
         var last = _colors.Count - 1;
+        // In one line, up and down step as left and right do; in several, they go to the disc above or below.
+        var line = _columns < _colors.Count ? _columns : 1;
         int? next = e.Key switch
         {
-            Key.ArrowRight or Key.ArrowDown => _selectedIndex < 0 ? 0 : Math.Min(last, _selectedIndex + 1),
-            Key.ArrowLeft or Key.ArrowUp => _selectedIndex < 0 ? last : Math.Max(0, _selectedIndex - 1),
+            _ when _selectedIndex < 0 && e.Key is Key.ArrowRight or Key.ArrowDown => 0,
+            _ when _selectedIndex < 0 && e.Key is Key.ArrowLeft or Key.ArrowUp => last,
+            Key.ArrowRight => Math.Min(last, _selectedIndex + 1),
+            Key.ArrowLeft => Math.Max(0, _selectedIndex - 1),
+            Key.ArrowDown => _selectedIndex + line <= last ? _selectedIndex + line : _selectedIndex,
+            Key.ArrowUp => _selectedIndex - line >= 0 ? _selectedIndex - line : _selectedIndex,
             Key.Home => 0,
             Key.End => last,
             _ => null,
