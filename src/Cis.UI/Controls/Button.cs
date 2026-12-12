@@ -54,8 +54,14 @@ public class Button : ButtonBase
 
     protected override Thickness DefaultPadding => _style == ButtonStyle.Plain ? default : Theme.ControlPadding;
 
+    /// <summary>
+    /// Whether the button shows as held in (a toggle button that is on): drawn as while pressed, its text and icons in
+    /// the accent color unless it is filled with it.
+    /// </summary>
+    private protected virtual bool IsHeldIn => false;
+
     protected internal override Brush? ContentForeground =>
-        base.ContentForeground ?? (_style == ButtonStyle.Accent ? Theme.AccentForeground : null);
+        base.ContentForeground ?? (_style == ButtonStyle.Accent ? Theme.AccentForeground : IsHeldIn && IsEffectivelyEnabled ? Theme.Accent : null);
 
     protected override void OnRender(DrawingContext context)
     {
@@ -63,7 +69,7 @@ public class Button : ButtonBase
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         var radius = _style == ButtonStyle.Plain ? CornerRadius : new CornerRadius(theme.ControlCornerRadius);
         var enabled = IsEffectivelyEnabled;
-        var pressed = enabled && IsPressed;
+        var pressed = enabled && (IsPressed || IsHeldIn);
         var over = enabled && IsPointerOver;
         switch (_style)
         {

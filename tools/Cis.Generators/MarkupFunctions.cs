@@ -434,6 +434,16 @@ internal static class MarkupFunctions
                 new("Action<string>? onTextChanged = null", "Called with the text whenever the user changes it, clearing it included."),
                 new("Action? onSubmit = null", "What Enter does."),
             ]),
+        new("ToggleButton", "ToggleButton",
+            "A button that stays in or out: pressing it switches <paramref name=\"isChecked\"/>. While in it is drawn held down, its text and icons in the accent color; it reads as a toggle button.",
+            "NewToggleButton(isChecked, text, onCheckedChanged, style)",
+            [
+                new("Binding<bool> isChecked", "Whether it is in: a signal binds both ways; a plain value is where it starts."),
+                new("Prop<string>? text = null", "The words on it; without them, its content (an icon: give it an accessibilityLabel)."),
+                new("Action<bool>? onCheckedChanged = null", "Called with the new state whenever it changes."),
+                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Borderless</c> on a toolbar, <c>Accent</c> or <c>Plain</c>."),
+                new("Content? content = null", "The block that builds what it shows, when it has no text."),
+            ]),
     ];
 
     public static string Run(string[] args)

@@ -364,7 +364,7 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 or 1 => NewCheckBox(),
                 6 => NewRadioButton(),
-                7 => NewComboBox(),
+                7 => _random.Next(2) == 0 ? NewComboBox() : NewToggleButton(),
                 2 => NewSlider(),
                 3 => NewProgressBar(),
                 _ => NewButton(),
@@ -530,6 +530,10 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(3) == 0) icon.With(() => _count.Value % 3 == 0 ? null : _text.Value, static (i, v) => i.AccessibilityLabel = v);
         return icon;
     }
+
+    private ToggleButton NewToggleButton() =>
+        new ToggleButton(s_texts[_random.Next(s_texts.Length)]) { Style = (ButtonStyle)_random.Next(4) }
+            .With(() => _flag.Value, static (b, v) => b.IsChecked = v);
 
     private Button NewButton()
     {

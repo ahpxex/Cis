@@ -675,4 +675,20 @@ public static partial class Markup
         if (onSubmit is not null) box.Submitted += onSubmit;
         return box;
     }
+
+    private static ToggleButton NewToggleButton(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged, Prop<ButtonStyle>? style)
+    {
+        var button = new ToggleButton();
+        style?.Apply(button, static (b, v) => b.Style = v);
+        if (text is { } t)
+        {
+            var label = UI.Button.TextContent();
+            t.Apply(label, static (l, v) => l.Text = v);
+            button.Content = label;
+        }
+        // The button setting back what it reported changes nothing.
+        if (isChecked.Apply(button, static (b, v) => b.IsChecked = v) is { } write) button.CheckedChanged += write;
+        if (onCheckedChanged is not null) button.CheckedChanged += onCheckedChanged;
+        return button;
+    }
 }
