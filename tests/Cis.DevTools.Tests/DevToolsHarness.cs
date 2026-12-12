@@ -11,7 +11,9 @@ namespace Cis.DevTools.Tests;
 /// <remarks>
 /// DevTools waits on the app in real time: its requests go over the socket, and it fetches the tree again at most every
 /// <see cref="Inspector.TreeInterval"/> on its dispatcher's clock. So the test waits for it with <see cref="Await"/>,
-/// which runs DevTools' work and timers in real time until the condition holds, then its window's frames.
+/// which runs DevTools' work and timers in real time until the condition holds, then its window's frames until what
+/// moves by itself has run its course (a scroll bar shows as the tree grows past its view, and fades a second after:
+/// longer than the frames a window is allowed to ask for in a row).
 /// </remarks>
 internal sealed class DevToolsHarness : IDisposable
 {
@@ -46,11 +48,14 @@ internal sealed class DevToolsHarness : IDisposable
 
     public WindowDriver Driver => Session.Driver;
 
-    /// <summary>Runs DevTools in real time until <paramref name="condition"/> holds, then the frames its window asks for.</summary>
+    /// <summary>
+    /// Runs DevTools in real time until <paramref name="condition"/> holds, then the frames its window asks for until it
+    /// is still.
+    /// </summary>
     public void Await(Func<bool> condition, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? expression = null)
     {
         Platform.RunInRealTime(condition, expression: expression);
-        Session.Frames();
+        Session.Settle();
     }
 
     /// <summary>Runs DevTools in real time for <paramref name="time"/>.</summary>
@@ -59,7 +64,7 @@ internal sealed class DevToolsHarness : IDisposable
         var done = false;
         using var timer = Platform.Dispatcher.PostDelayed(time, () => done = true);
         Platform.RunInRealTime(() => done, time + HeadlessPlatform.DefaultWait);
-        Session.Frames();
+        Session.Settle();
     }
 
     /// <summary>Does something on DevTools' UI thread, as its own events do.</summary>
