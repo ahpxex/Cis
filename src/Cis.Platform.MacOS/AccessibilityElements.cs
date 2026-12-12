@@ -53,6 +53,7 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityPerformPress", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformPress, Bool)
             .AddMethod("accessibilityPerformIncrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformIncrement, Bool)
             .AddMethod("accessibilityPerformDecrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformDecrement, Bool)
+            .AddMethod("accessibilityPerformShowMenu", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformShowMenu, Bool)
             .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&HitTest, "@@:" + TypeEncodings.CGPoint)
             .AddMethod("accessibilityRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
             .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
@@ -378,6 +379,20 @@ internal static unsafe class AccessibilityElements
         try
         {
             return ToBool(Resolve(self, out var node, out _) && node.Perform(AccessibilityActions.Decrement));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte PerformShowMenu(nint self, nint cmd)
+    {
+        try
+        {
+            return ToBool(Resolve(self, out var node, out _) && node.Perform(AccessibilityActions.ShowMenu));
         }
         catch (Exception ex)
         {

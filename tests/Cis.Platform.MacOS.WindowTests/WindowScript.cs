@@ -556,6 +556,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1, "pressing the element presses the node");
         Check(Msg.SendBool(button, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "pressing is allowed for a button");
         Check(!Msg.SendBool(field, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "but not for a field");
+        var buttonActions = Msg.Send(button, Sel.Get("accessibilityActionNames"));
+        Check(buttonActions != 0 && Msg.SendBool(buttonActions, Sel.Get("containsObject:"), NSString.Create("AXShowMenu")),
+            "a node with a context menu lists showing it among its actions");
+        Check(Msg.SendBool(button, Sel.Get("accessibilityPerformShowMenu")) && tree.Button.MenusShown == 1, "showing the element's menu shows the node's");
+        Msg.SendVoid(button, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXShowMenu"));
+        Check(tree.Button.MenusShown == 2, "and so does performing the action by name");
+        Check(!Msg.SendBool(field, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformShowMenu")), "a node without one doesn't allow it");
 
         // Removed, the field's element stays valid but answers with nothing.
         tree.Field.IsAlive = false;

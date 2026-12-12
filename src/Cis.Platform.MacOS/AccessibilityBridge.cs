@@ -431,6 +431,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         ("AXScrollUpByPage", AccessibilityActions.ScrollBackward),
         ("AXIncrement", AccessibilityActions.Increment),
         ("AXDecrement", AccessibilityActions.Decrement),
+        ("AXShowMenu", AccessibilityActions.ShowMenu),
     ];
 
     /// <summary>
@@ -448,6 +449,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             "accessibilityPerformPress" => (node.Actions & AccessibilityActions.Press) != 0,
             "accessibilityPerformIncrement" => (node.Actions & AccessibilityActions.Increment) != 0,
             "accessibilityPerformDecrement" => (node.Actions & AccessibilityActions.Decrement) != 0,
+            "accessibilityPerformShowMenu" => (node.Actions & AccessibilityActions.ShowMenu) != 0,
             "accessibilityValue" => ValueOf(node) is not null || BooleanOf(node) is not null || NumberOf(node) is not null,
             "accessibilityValueDescription" => ValueDescriptionOf(node) is not null,
             "accessibilityMinValue" or "accessibilityMaxValue" => RangeOf(node) is not null,

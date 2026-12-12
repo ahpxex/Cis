@@ -451,6 +451,40 @@ public class AccessibilityBridgeTests
     }
 
     /// <summary>
+    /// A node with a context menu lists showing it among its actions (AXShowMenu), shows it by method and by name, and
+    /// allows the method; a node without one doesn't.
+    /// </summary>
+    [Fact]
+    public void An_element_with_a_context_menu_shows_it_by_method_and_by_name()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var row = new Node(AccessibilityRole.Button) { Label = "Chapter 1", Actions = AccessibilityActions.Press | AccessibilityActions.ShowMenu };
+        var plain = new Node(AccessibilityRole.Button) { Label = "Done", Actions = AccessibilityActions.Press };
+        tree.Top.Add(row);
+        tree.Top.Add(plain);
+        try
+        {
+            var elements = Items(bridge.ChildrenOf(null));
+            var (rowElement, plainElement) = (elements[0], elements[1]);
+            Assert.Equal(["AXPress", "AXShowMenu"], Items(Msg.Send(rowElement, Sel.Get("accessibilityActionNames"))).Select(Read));
+            Assert.True(Msg.SendBool(rowElement, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformShowMenu")));
+            Assert.True(Msg.SendBool(rowElement, Sel.Get("accessibilityPerformShowMenu")));
+            Msg.SendVoid(rowElement, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXShowMenu"));
+            Assert.Equal([AccessibilityActions.ShowMenu, AccessibilityActions.ShowMenu], row.Performed);
+            Assert.False(Msg.SendBool(plainElement, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformShowMenu")));
+            Assert.Equal(["AXPress"], Items(Msg.Send(plainElement, Sel.Get("accessibilityActionNames"))).Select(Read));
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    /// <summary>
     /// A real element of a splitter answers as an AppKit split view's divider does: its position as a number within its
     /// bounds, read out by its description, moved by its actions.
     /// </summary>

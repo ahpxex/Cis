@@ -1,7 +1,7 @@
 namespace Cis.Platform.MacOS.WindowTests;
 
 /// <summary>
-/// A small accessibility tree for the window tests: a button and a text field side by side, and under them a text area
+/// A small accessibility tree for the window tests: a button (with a context menu) and a text field side by side, and under them a text area
 /// with a link in its text; beside those a radio group of two radio buttons (the first chosen), and a toggle button
 /// that is in.
 /// </summary>
@@ -26,6 +26,8 @@ internal sealed class ScriptTree : IAccessibilityTree
         public IAccessibilityText? Text => null;
         public int Presses { get; private set; }
 
+        public int MenusShown { get; private set; }
+
         public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Children);
 
         public Node Add(Node child)
@@ -37,13 +39,25 @@ internal sealed class ScriptTree : IAccessibilityTree
 
         public bool Perform(AccessibilityActions action)
         {
-            if (!IsAlive || action != AccessibilityActions.Press) return false;
-            Presses++;
-            return true;
+            if (!IsAlive || (Actions & action) == 0) return false;
+            switch (action)
+            {
+                case AccessibilityActions.Press:
+                    Presses++;
+                    return true;
+                case AccessibilityActions.ShowMenu:
+                    MenusShown++;
+                    return true;
+                default:
+                    return false;
+            }
         }
     }
 
-    public Node Button { get; } = new(AccessibilityRole.Button, "Press me", new Rect(20, 40, 80, 24)) { Actions = AccessibilityActions.Press };
+    public Node Button { get; } = new(AccessibilityRole.Button, "Press me", new Rect(20, 40, 80, 24))
+    {
+        Actions = AccessibilityActions.Press | AccessibilityActions.ShowMenu,
+    };
 
     public Node Field { get; } = new(AccessibilityRole.TextField, "Name", new Rect(120, 40, 120, 24)) { Value = "abc", States = AccessibilityStates.Focused };
 

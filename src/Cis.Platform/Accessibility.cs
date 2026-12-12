@@ -221,6 +221,9 @@ public enum AccessibilityActions : ushort
 
     /// <summary>Hides the items under an <see cref="AccessibilityStates.Expanded"/> <see cref="AccessibilityRole.TreeItem"/>.</summary>
     Collapse = 1 << 8,
+
+    /// <summary>Shows the node's context menu, the commands for it, as a secondary click or the Menu key does.</summary>
+    ShowMenu = 1 << 9,
 }
 
 /// <summary>What changed in an accessible node, told through <see cref="IPlatformView.NotifyAccessibilityChanged"/>.</summary>
