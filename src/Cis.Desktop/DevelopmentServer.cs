@@ -9,6 +9,12 @@ namespace Cis.Desktop;
 /// shortcut opens. A folder of the user's alone in the temporary folder, and a socket named after the app, so that the
 /// app restarted (by <c>dotnet watch</c>) serves at the same path and the DevTools it opened connects again.
 /// </summary>
+/// <remarks>
+/// The temporary folder is the user's own on macOS (<c>$TMPDIR</c>), never a shared one such as <c>/tmp</c>, where
+/// another user could make the folder first. The folder must be a real one, not a link, and only the user may open it
+/// (<see cref="AutomationServer.Start"/> checks the mode); one another user made can't be opened by this one at all, so
+/// serving fails rather than serve somewhere it doesn't own.
+/// </remarks>
 internal static class DevelopmentServer
 {
     // A socket's path is limited by sockaddr_un (104 bytes on macOS, 108 on Linux), less the terminating zero.
@@ -21,19 +27,28 @@ internal static class DevelopmentServer
     /// </summary>
     public static AutomationServer? Start(Application app, string appName, int processId, string temporaryFolder, string userName)
     {
-        string folder;
+        var folder = Folder(temporaryFolder, userName);
+        if (NameRoom(folder) is not { } room)
+        {
+            Console.Error.WriteLine($"cis: DevTools is off: the temporary folder's path is too long for a socket in it ({folder}).");
+            return null;
+        }
         try
         {
-            folder = Folder(temporaryFolder, userName, appName);
             if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
             else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (new DirectoryInfo(folder).LinkTarget is not null)
+            {
+                Console.Error.WriteLine($"cis: DevTools is off: {folder} is a link, not a folder of the user's own.");
+                return null;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"cis: DevTools is off: no folder to serve automation in ({e.Message}).");
             return null;
         }
-        var name = SocketName(appName);
+        var name = SocketName(appName, room);
         try
         {
             return AutomationServer.Start(app, Path.Combine(folder, name + ".sock"));
@@ -58,29 +73,32 @@ internal static class DevelopmentServer
         }
     }
 
-    /// <summary>
-    /// The folder: <c>cis-&lt;user&gt;</c> in the temporary folder (macOS's is the user's own already; elsewhere it may
-    /// be shared, hence the user's name), or in <c>/tmp</c> when a socket's path there would be too long.
-    /// </summary>
-    internal static string Folder(string temporaryFolder, string userName, string appName)
-    {
-        var folder = Path.Combine(temporaryFolder, "cis-" + SocketName(userName));
-        // Room for the longest name a socket gets there: the app's, a dash, a process id, ".sock".
-        var longest = Path.Combine(folder, $"{SocketName(appName)}-{int.MaxValue}.sock");
-        if (Encoding.UTF8.GetByteCount(longest) <= MaxPathBytes || OperatingSystem.IsWindows()) return folder;
-        return Path.Combine("/tmp", "cis-" + SocketName(userName));
-    }
+    /// <summary>The folder: <c>cis-&lt;user&gt;</c> in the temporary folder.</summary>
+    internal static string Folder(string temporaryFolder, string userName) => Path.Combine(temporaryFolder, "cis-" + SocketName(userName));
 
     /// <summary>
-    /// A name made safe for a file: letters, digits, dots, dashes and underscores kept, anything else a dash, and cut
-    /// to 40 characters so that a long one leaves room in a socket's path.
+    /// How long the app's part of a socket's name in <paramref name="folder"/> may be, leaving room for a dash, a process
+    /// id and ".sock" within a socket path's limit; null when there is no room for a name of a few characters.
     /// </summary>
-    internal static string SocketName(string name)
+    internal static int? NameRoom(string folder)
     {
-        var safe = new StringBuilder(Math.Min(name.Length, 40));
+        var room = MaxPathBytes - Encoding.UTF8.GetByteCount(Path.Combine(folder, $"-{int.MaxValue}.sock"));
+        return room >= MinNameLength ? Math.Min(room, MaxNameLength) : null;
+    }
+
+    private const int MinNameLength = 4;
+    private const int MaxNameLength = 40;
+
+    /// <summary>
+    /// A name made safe for a file: letters, digits, dots, dashes and underscores kept, anything else a dash, and cut to
+    /// <paramref name="length"/> characters (all of them ASCII, so as many bytes) to fit in a socket's path.
+    /// </summary>
+    internal static string SocketName(string name, int length = MaxNameLength)
+    {
+        var safe = new StringBuilder(Math.Min(name.Length, length));
         foreach (var c in name)
         {
-            if (safe.Length == 40) break;
+            if (safe.Length == length) break;
             safe.Append(char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '-');
         }
         return safe.Length == 0 ? "app" : safe.ToString();

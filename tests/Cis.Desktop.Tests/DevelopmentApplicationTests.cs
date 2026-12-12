@@ -140,7 +140,7 @@ public sealed class DevelopmentApplicationTests : IDisposable
         var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
         var app = App();
         platform.Launch(app);
-        var folder = DevelopmentServer.Folder(_folder.Path, "someone", "app");
+        var folder = DevelopmentServer.Folder(_folder.Path, "someone");
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
         else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         File.WriteAllText(Path.Combine(folder, "app.sock"), "");
@@ -152,16 +152,39 @@ public sealed class DevelopmentApplicationTests : IDisposable
     }
 
     [Fact]
-    public void Names_are_made_safe_and_short_and_a_folder_too_deep_for_a_socket_moves_to_tmp()
+    public void Names_are_made_safe_and_cut_to_fit_a_sockets_path()
     {
         Assert.Equal("Cis.Books", DevelopmentServer.SocketName("Cis.Books"));
         Assert.Equal("My-App--1-", DevelopmentServer.SocketName("My App (1)"));
         Assert.Equal("app", DevelopmentServer.SocketName(""));
         Assert.Equal(40, DevelopmentServer.SocketName(new string('a', 100)).Length);
+        Assert.Equal("Cis.B", DevelopmentServer.SocketName("Cis.Books", 5));
 
-        Assert.Equal("/var/t/cis-me", DevelopmentServer.Folder("/var/t", "me", "Cis.Books"));
-        var deep = "/" + string.Join('/', Enumerable.Repeat("folder", 12));
-        Assert.Equal("/tmp/cis-me", DevelopmentServer.Folder(deep, "me", "Cis.Books"));
+        Assert.Equal("/var/t/cis-me", DevelopmentServer.Folder("/var/t", "me"));
+        Assert.Equal(40, DevelopmentServer.NameRoom("/var/t/cis-me"));
+        // 103 bytes in all: the folder, a slash, the name, "-2147483647.sock".
+        var folder = "/" + new string('f', 103 - 1 - 1 - 10 - 16);
+        Assert.Equal(10, DevelopmentServer.NameRoom(folder));
+        Assert.Null(DevelopmentServer.NameRoom(folder + "ffffff/x"));
+    }
+
+    [Fact]
+    public void A_folder_too_deep_for_a_socket_or_a_link_in_its_place_serves_nothing()
+    {
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
+        var app = App();
+        platform.Launch(app);
+        var deep = Path.Combine(_folder.Path, new string('d', 90));
+        Directory.CreateDirectory(deep);
+        Assert.Null(DevelopmentServer.Start(app, "app", 7, deep, "someone"));
+
+        // A link where the folder goes, as another user could leave in a shared temporary folder: not used, wherever it leads.
+        var elsewhere = Directory.CreateDirectory(Path.Combine(_folder.Path, "elsewhere")).FullName;
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(elsewhere, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Directory.CreateSymbolicLink(DevelopmentServer.Folder(_folder.Path, "someone"), elsewhere);
+        Assert.Null(DevelopmentServer.Start(app, "app", 7, _folder.Path, "someone"));
+        Assert.Empty(Directory.GetFiles(elsewhere));
+        app.MainWindow!.Close();
     }
 
     /// <summary>
