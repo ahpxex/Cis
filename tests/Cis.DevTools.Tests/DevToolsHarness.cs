@@ -28,7 +28,9 @@ internal sealed class DevToolsHarness : IDisposable
         View = Platform.Views[^1];
         if (size is { } resized) View.Resize(resized);
         View.SetFocus(true);
-        Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.SameTime, auditLayout: true);
+        // A refresh interval apart: DevTools runs in real time, so a timer may have started something moving (a scroll
+        // bar fading) by the time frames are made; frames at one moment would never let it finish.
+        Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.RefreshInterval, auditLayout: true);
         Session.Frames();
     }
 

@@ -62,6 +62,8 @@ public sealed class DevToolsWindowTests : IDisposable
     [Fact]
     public void Its_theme_follows_the_system_between_light_and_dark()
     {
+        // The tree shows once it is fetched.
+        _devTools.Await(() => Find("Button", "Add") is not null);
         var content = _devTools.App.MainWindow!.Content!;
         Assert.Same(Palette.ThemeFor(ColorScheme.Light), content.Theme);
 
