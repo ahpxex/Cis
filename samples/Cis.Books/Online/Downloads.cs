@@ -482,6 +482,11 @@ public sealed class Downloads
         string.Create(CultureInfo.InvariantCulture, $"The book is larger than {(_maxBytes >= 1 << 20 ? $"{_maxBytes >> 20} MB" : $"{_maxBytes} bytes")}.");
 
     /// <summary>Tells the UI thread how far the download got: at most one update waits there at a time.</summary>
+    /// <remarks>
+    /// The update clears the flag before it reads how far the download got, and both sides use full fences: a plain
+    /// (release) write of the flag could be seen after the read, so a report made between them would see the flag still
+    /// set, post nothing, and leave its progress unshown (a download held at half showed 49%, or never showed 50%).
+    /// </remarks>
     private void Report(Download download, long received, long? total)
     {
         Interlocked.Exchange(ref download.LatestReceived, received);
@@ -489,7 +494,7 @@ public sealed class Downloads
         if (Interlocked.Exchange(ref download.ReportPending, 1) == 1) return;
         _dispatcher.Post(() =>
         {
-            Volatile.Write(ref download.ReportPending, 0);
+            Interlocked.Exchange(ref download.ReportPending, 0);
             if (download.Status.Peek() != DownloadStatus.Downloading) return;
             download.Total.Value = Interlocked.Read(ref download.LatestTotal) is >= 0 and var known ? known : null;
             download.Received.Value = Interlocked.Read(ref download.LatestReceived);
