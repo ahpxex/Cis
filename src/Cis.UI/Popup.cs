@@ -94,6 +94,12 @@ public sealed class Popup
     /// </summary>
     public bool HoldsAnchorFocus { get; }
 
+    /// <summary>
+    /// Whether input passes through it to what is under it, as through a tooltip: it isn't hit, a press on it is outside
+    /// it (closing popups dismissed lightly), and assistive technology doesn't read it.
+    /// </summary>
+    internal bool PassesThrough { get; init; }
+
     /// <summary>Whether it is still shown: it hasn't closed.</summary>
     public bool IsOpen { get; private set; } = true;
 

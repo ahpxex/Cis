@@ -10,6 +10,7 @@ public abstract partial class Element
     private bool _focusable;
     private PointerCursor? _cursor;
     private Func<Menu>? _contextMenu;
+    private string? _toolTip;
     private bool _focusOnPress = true;
     private bool _isModal;
     private bool _isHitTestVisible = true;
@@ -68,6 +69,37 @@ public abstract partial class Element
             _contextMenu = value;
             // Showing it is among the actions of its node and of the nodes in it, when it comes or goes.
             if (had != value is not null) Window?.NotifyAccessibilityStatesWithin(this);
+        }
+    }
+
+    /// <summary>
+    /// A few words on what the element does, shown beside the mouse pointer once it has rested on the element, or on
+    /// what is in it that has none of its own (a toolbar button's "Show the sidebar"); null (the default) for none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It shows once the pointer has rested on the element for a little over half a second, below the pointer (above it where there is no room), and at
+    /// once on moving to another element with one while one shows or just after. It goes when the pointer leaves the
+    /// element, presses, scrolls, or a key is pressed, and doesn't come back until the pointer has left the element;
+    /// nor does it show while a button is held, for touch, or outside a modal that is shown. It shows for a disabled
+    /// element too, which may say why it is. Shown, it draws over the content but takes no input: the pointer reaches
+    /// what is under it, and nothing it is over is told the pointer left.
+    /// </para>
+    /// <para>
+    /// The keyboard doesn't show it, as on macOS and Windows: assistive technology reads it as the help of the
+    /// element's own node (where it doesn't only repeat the element's label), so give it to the element that is read
+    /// (the button, not the icon in it).
+    /// </para>
+    /// </remarks>
+    public string? ToolTip
+    {
+        get => _toolTip;
+        set
+        {
+            if (_toolTip == value) return;
+            _toolTip = value;
+            NotifyAccessibilityChanged(AccessibilityChanges.Label);
+            Window?.OnToolTipChanged(this);
         }
     }
 
@@ -211,11 +243,11 @@ public abstract partial class Element
     /// <summary>
     /// Whether a pointer at <paramref name="point"/> (in the element's coordinates, within its bounds) hits the element
     /// itself rather than passing through to what is under it. Children are tested first. The default hits where the
-    /// element has a background, someone handles its pointer events, or it has a context menu to show there.
+    /// element has a background, someone handles its pointer events, or it has a context menu or a tooltip to show there.
     /// </summary>
     protected internal virtual bool HitTestCore(Point point) =>
         _background is not null || PointerDown is not null || PointerMove is not null || PointerUp is not null ||
-        PointerEnter is not null || PointerLeave is not null || _contextMenu is not null;
+        PointerEnter is not null || PointerLeave is not null || _contextMenu is not null || _toolTip is not null;
 
     /// <summary>
     /// Whether the element uses a press that reaches it: it takes focus, or handles pointer presses or their release.

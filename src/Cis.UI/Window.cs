@@ -570,6 +570,7 @@ public partial class Window : IViewHandler
         // The popups close first, told it was the window (their elements are their makers' to dispose), before the
         // input is forgotten: what they let go of as they leave (hover, captures) is then forgotten with the rest.
         while (_popups.Count > 0) ClosePopup(_popups[^1], PopupCloseReason.WindowClosed);
+        ReleaseToolTips();
         ResetInput();
         var content = _content;
         Content = null;

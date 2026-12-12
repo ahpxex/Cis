@@ -118,12 +118,17 @@ public partial class Window
         {
             if (e.Kind is not (PointerEventKind.Leave or PointerEventKind.Cancel)) _cursorPointer = e.PointerId;
             else if (_cursorPointer == e.PointerId) _cursorPointer = null;
+            if (_cursorPointer == e.PointerId) _cursorPressed = e.Buttons != PointerButtons.None;
+            else if (_cursorPointer is null) _cursorPressed = false;
         }
+        // A press puts the tooltip away, wherever it is.
+        if (e.Kind == PointerEventKind.Down) DismissToolTip();
         if (_overlay is not { IsPicking: true } overlay || !PickWithPointer(overlay, e))
         {
             Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
         }
         UpdateCursor();
+        UpdateToolTip();
     }
 
     /// <summary>
@@ -439,6 +444,7 @@ public partial class Window
     {
         foreach (var (id, position) in _pointers) SetHovered(id, HitTest(position));
         UpdateCursor();
+        UpdateToolTip();
     }
 
     // ---- Scrolling and gestures --------------------------------------------------------------------------------
@@ -448,6 +454,7 @@ public partial class Window
 
     private void DispatchScroll(in ScrollEvent e)
     {
+        DismissToolTip();
         // Scrolling outside popups dismissed lightly closes them, and scrolls nothing.
         if (_popups.Count > 0 && DismissPopupsOutside(e.Position)) return;
         var target = HitTest(e.Position);
@@ -477,6 +484,7 @@ public partial class Window
 
     private void DispatchGesture(in GestureEvent e)
     {
+        DismissToolTip();
         if (_popups.Count > 0 && DismissPopupsOutside(e.Position)) return;
         var target = HitTest(e.Position);
         if (target is null || !target.IsEffectivelyEnabled) return;
@@ -517,6 +525,8 @@ public partial class Window
             if (!e.IsRepeat) tools.Open(this);
             return true;
         }
+        // A key puts the tooltip away.
+        if (e.Kind == KeyEventKind.Down) DismissToolTip();
         Reactive.Reactive.Batch((this, e), static state => state.Item1._keyHandled = state.Item1.DispatchKey(state.e));
         return _keyHandled;
     }
@@ -582,8 +592,12 @@ public partial class Window
     private void SetViewFocus(bool focused)
     {
         if (_viewFocused == focused) return;
-        // Turning to another window closes the popups dismissed lightly, as it does menus.
-        if (!focused && _popups.Count > 0) CloseLightPopups(PopupCloseReason.WindowDeactivated);
+        // Turning to another window closes the popups dismissed lightly, as it does menus, and puts the tooltip away.
+        if (!focused)
+        {
+            DismissToolTip();
+            if (_popups.Count > 0) CloseLightPopups(PopupCloseReason.WindowDeactivated);
+        }
         _viewFocused = focused;
         // The anchor holding focus has it, to the app, as much as the element in its popup does.
         if (_focusHolder is { } holder)

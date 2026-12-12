@@ -38,7 +38,12 @@ public partial class Window
     /// <exception cref="ArgumentException">The anchor rectangle isn't finite, or has a negative size; the gap is negative or not finite; the offset isn't finite.</exception>
     public Popup ShowPopup(Element content, Element anchor, PopupPlacement placement = PopupPlacement.Below, bool takesFocus = true,
         bool lightDismiss = true, bool matchAnchorWidth = false, bool holdsAnchorFocus = false, PopupAlignment alignment = PopupAlignment.Start,
-        Rect? anchorRect = null, float gap = 0, float offset = 0)
+        Rect? anchorRect = null, float gap = 0, float offset = 0) =>
+        ShowPopupCore(content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus, alignment, anchorRect, gap, offset, passesThrough: false);
+
+    /// <summary>Shows a popup as <see cref="ShowPopup"/> does; with <paramref name="passesThrough"/>, one input passes through (<see cref="Popup.PassesThrough"/>).</summary>
+    internal Popup ShowPopupCore(Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
+        bool holdsAnchorFocus, PopupAlignment alignment, Rect? anchorRect, float gap, float offset, bool passesThrough)
     {
         if (!(gap >= 0) || !float.IsFinite(gap)) throw new ArgumentException("A gap is zero or more, and finite.", nameof(gap));
         if (!float.IsFinite(offset)) throw new ArgumentException("An offset is finite.", nameof(offset));
@@ -56,13 +61,16 @@ public partial class Window
             throw new InvalidOperationException("The popup's element is already in a tree; remove it from there first.");
         }
         if (anchor.Window != this) throw new InvalidOperationException("A popup's anchor must be in the window that shows it.");
-        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus, alignment, anchorRect, gap, offset);
+        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus, alignment, anchorRect, gap, offset)
+        {
+            PassesThrough = passesThrough,
+        };
         _popups.Add(popup);
         // Hosted before it joins, so one that takes focus joins as the modal in charge (Element.ActsModal; focus moves in
         // once the block showing it is built, as for any modal).
         content.HostPopup = popup;
         content.Attach(this);
-        OnAccessibilityStructureChanged(null);
+        if (!passesThrough) OnAccessibilityStructureChanged(null);
         // It may have come under a still pointer.
         OnElementsMoved();
         Ask("a popup opened");
@@ -109,7 +117,8 @@ public partial class Window
         var content = popup.Content;
         if (content.Window is not null) content.Detach();
         content.HostPopup = null;
-        OnAccessibilityStructureChanged(null);
+        if (popup == _toolTipPopup) _toolTipPopup = null;
+        if (!popup.PassesThrough) OnAccessibilityStructureChanged(null);
         Ask("a popup closed");
         popup.OnClosed();
         // Closed by the tree, maybe while it changes or is laid out: told once that is done (see Popup).
@@ -156,6 +165,7 @@ public partial class Window
         {
             if (i >= _popups.Count) continue;
             var popup = _popups[i];
+            if (popup.PassesThrough) continue;
             if (popup.Content.IsVisible && popup.Content.Bounds.Contains(point)) break;
             if (!popup.LightDismiss) continue;
             ClosePopup(popup, PopupCloseReason.PressedOutside);
@@ -273,7 +283,7 @@ public partial class Window
         for (var i = _popups.Count - 1; i >= 0; i--)
         {
             var content = _popups[i].Content;
-            if (!content.IsVisible) continue;
+            if (!content.IsVisible || _popups[i].PassesThrough) continue;
             if (HitTest(content, point) is { } hit) return (hit, true);
             if (content.Bounds.Contains(point)) return (null, true);
         }

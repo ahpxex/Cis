@@ -169,6 +169,9 @@ public abstract partial class Element
         return text.Length == 0 ? null : text.ToString();
     }
 
+    /// <summary>The help of the element's node: its tooltip, unless that only repeats its label.</summary>
+    internal string? ResolveAccessibilityHelp() => _toolTip is { Length: > 0 } help && help != ResolveAccessibilityLabel() ? help : null;
+
     private void AppendAccessibleText(System.Text.StringBuilder text)
     {
         if (!_isVisible || _isAccessibilityHidden) return;
@@ -289,7 +292,7 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
 
     public string? Value => _element?.AccessibilityValue;
 
-    public string? Help => null;
+    public string? Help => _element?.ResolveAccessibilityHelp();
 
     public AccessibilityStates States =>
         _element is { Window: { } window } e ? e.ResolveAccessibilityStates(ReferenceEquals(window.AccessibilityFocus(), this)) : AccessibilityStates.None;

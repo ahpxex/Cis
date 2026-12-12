@@ -52,6 +52,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -103,6 +104,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -155,6 +157,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -211,6 +214,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -264,6 +268,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -316,6 +321,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -376,6 +382,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -433,6 +440,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -485,6 +493,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -538,6 +547,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -588,6 +598,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -640,6 +651,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -697,6 +709,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -752,6 +765,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -804,6 +818,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -862,6 +877,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -917,6 +933,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -969,6 +986,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -1031,6 +1049,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -1090,6 +1109,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -1142,6 +1162,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -1202,6 +1223,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -1259,6 +1281,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -1311,6 +1334,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -1371,6 +1395,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -1428,6 +1453,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -1480,6 +1506,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -1541,6 +1568,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -1599,6 +1627,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -1651,6 +1680,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -1712,6 +1742,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -1771,6 +1802,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -1823,6 +1855,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -1876,6 +1909,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -1927,6 +1961,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -1979,6 +2014,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -2034,6 +2070,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -2087,6 +2124,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -2139,6 +2177,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -2193,6 +2232,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -2245,6 +2285,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -2297,6 +2338,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -2350,6 +2392,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -2401,6 +2444,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -2453,6 +2497,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -2509,6 +2554,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -2562,6 +2608,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -2614,6 +2661,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -2670,6 +2718,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -2723,6 +2772,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -2775,6 +2825,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -2829,6 +2880,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -2880,6 +2932,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -2932,6 +2985,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -2993,6 +3047,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -3050,6 +3105,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -3102,6 +3158,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -3156,6 +3213,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -3207,6 +3265,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -3259,6 +3318,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -3314,6 +3374,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -3367,6 +3428,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -3419,6 +3481,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -3476,6 +3539,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -3530,6 +3594,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -3582,6 +3647,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -3638,6 +3704,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -3691,6 +3758,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -3743,6 +3811,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -3799,6 +3868,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -3852,6 +3922,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -3904,6 +3975,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -3959,6 +4031,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -4011,6 +4084,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -4063,6 +4137,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -4117,6 +4192,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -4169,6 +4245,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -4221,6 +4298,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -4275,6 +4353,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -4327,6 +4406,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -4379,6 +4459,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -4433,6 +4514,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -4485,6 +4567,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -4537,6 +4620,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -4599,6 +4683,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -4658,6 +4743,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -4710,6 +4796,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -4771,6 +4858,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -4830,6 +4918,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -4882,6 +4971,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -4943,6 +5033,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -5002,6 +5093,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -5054,6 +5146,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -5109,6 +5202,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -5162,6 +5256,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -5214,6 +5309,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -5269,6 +5365,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -5322,6 +5419,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -5374,6 +5472,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -5429,6 +5528,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -5482,6 +5582,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -5534,6 +5635,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -5591,6 +5693,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -5645,6 +5748,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -5697,6 +5801,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -5754,6 +5859,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -5808,6 +5914,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -5860,6 +5967,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -5919,6 +6027,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -5975,6 +6084,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -6027,6 +6137,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -6086,6 +6197,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -6142,6 +6254,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -6194,6 +6307,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -6254,6 +6368,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -6311,6 +6426,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -6363,6 +6479,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -6418,6 +6535,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -6471,6 +6589,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -6523,6 +6642,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -6581,6 +6701,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -6637,6 +6758,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -6689,6 +6811,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -6756,6 +6879,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -6821,6 +6945,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -6873,6 +6998,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -6939,6 +7065,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -7003,6 +7130,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -7055,6 +7183,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -7113,6 +7242,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -7169,6 +7299,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -7221,6 +7352,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -7278,6 +7410,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -7333,6 +7466,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -7385,6 +7519,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -7444,6 +7579,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -7500,6 +7636,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -7552,6 +7689,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -7611,6 +7749,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -7667,6 +7806,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -7719,6 +7859,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,
@@ -7771,6 +7912,7 @@ public static partial class Markup
     /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
     /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
     /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
     /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
@@ -7821,6 +7963,7 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp = null,
         Action? onGotFocus = null,
         Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
         AccessibilityRole? accessibilityRole = null,
@@ -7873,6 +8016,7 @@ public static partial class Markup
             onKeyUp,
             onGotFocus,
             onLostFocus,
+            toolTip,
             contextMenu,
             accessibilityLabel,
             accessibilityRole,

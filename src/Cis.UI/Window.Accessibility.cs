@@ -228,7 +228,7 @@ public partial class Window
             // Then the popups that are part of what is read, as they opened: those shown from inside it.
             foreach (var popup in window._popups)
             {
-                if (popup.Content != root && IsLogicallyWithin(popup.Content, root)) popup.Content.CollectAccessible(children);
+                if (popup.Content != root && !popup.PassesThrough && IsLogicallyWithin(popup.Content, root)) popup.Content.CollectAccessible(children);
             }
         }
 
@@ -242,7 +242,7 @@ public partial class Window
             for (var i = window._popups.Count - 1; i >= 0 && element is null && !covered; i--)
             {
                 var content = window._popups[i].Content;
-                if (!content.IsVisible || (content != root && !IsLogicallyWithin(content, root))) continue;
+                if (!content.IsVisible || window._popups[i].PassesThrough || (content != root && !IsLogicallyWithin(content, root))) continue;
                 element = AccessibleAt(content, point, Rect.Infinite);
                 covered = content.Bounds.Contains(point);
             }

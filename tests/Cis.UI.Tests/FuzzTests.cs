@@ -300,10 +300,25 @@ internal sealed class UIFuzzer : IDisposable
             case < 91: Do("resize", Resize); break;
             case < 93: Do("view focus or visibility", ViewState); break;
             case < 95: Do("swap content", SwapContent); break;
-            case < 97: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
+            case < 96: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
+            case < 97: Do("rest on a tooltip", RestOnToolTip); break;
             case < 99: Do("popup", _random.Next(3) == 0 ? OpenMenu : ShowOrClosePopup); break;
             default: Do("request close", RequestClose); break;
         }
+        Do("check the tooltip", CheckToolTip);
+    }
+
+    /// <summary>A tooltip shown is in the window's popups, says what its element's tooltip says, and shows only while the window has the keyboard.</summary>
+    private void CheckToolTip()
+    {
+        if (!IsOpen || Window.ToolTipPopup is not { } popup) return;
+        Assert.True(popup.IsOpen && popup.PassesThrough);
+        Assert.Contains(popup, Window.Popups);
+        var owner = Assert.IsType<Element>(Window.ToolTipOwner, exactMatch: false);
+        Assert.Same(owner, popup.Anchor);
+        Assert.Same(Window, owner.Window);
+        Assert.Equal(owner.ToolTip, Assert.IsType<ToolTipView>(popup.Content).Text);
+        Assert.True(Window.HasFocus);
     }
 
     private void Do(string operation, Action action)
@@ -410,6 +425,11 @@ internal sealed class UIFuzzer : IDisposable
         }
         if (_random.Next(10) == 0) element.With(() => _count.Value % 3 != 0, static (e, v) => e.IsEnabled = v);
         if (_random.Next(8) == 0) element.ContextMenu = () => NewMenu(0);
+        if (_random.Next(6) == 0)
+        {
+            var tip = s_texts[_random.Next(1, s_texts.Length)];
+            element.With(() => _count.Value % 5 == 0 ? null : tip, static (e, v) => e.ToolTip = v);
+        }
         if (_random.Next(8) == 0) AnimateOpacity(element);
         // Focus handlers that change the tree or move focus again, as an editor committing when focus leaves it.
         if (element.Focusable && _random.Next(3) == 0) element.LostFocus += () => React(element, "lost focus");
@@ -1119,6 +1139,20 @@ internal sealed class UIFuzzer : IDisposable
             ? new Point(Next(-20, size.Width + 20), Next(-20, size.Height + 20))
             : new Point(Next(0, size.Width), Next(0, size.Height));
         _ui.Move(_pointer.X, _pointer.Y, buttons: _down ? PointerButtons.Primary : PointerButtons.None);
+    }
+
+    /// <summary>Moves the mouse onto an element with a tooltip and rests there until it shows.</summary>
+    private void RestOnToolTip()
+    {
+        var owners = TreeElements().Where(e => e.ToolTip is { Length: > 0 } && e.Bounds.Width > 0 && e.Bounds.Height > 0).ToList();
+        if (owners.Count == 0) return;
+        var owner = owners[_random.Next(owners.Count)];
+        var bounds = owner.BoundsInWindow;
+        _pointer = new Point(bounds.X + Next(0, bounds.Width), bounds.Y + Next(0, bounds.Height));
+        Note($"rest on {Name(owner)} at {_pointer}");
+        _ui.Move(_pointer.X, _pointer.Y, buttons: _down ? PointerButtons.Primary : PointerButtons.None);
+        if (_ui.View.IsClosed) return;
+        _ui.Platform.AdvanceTime(ToolTipView.InitialDelay);
     }
 
     private void PressOrRelease()
