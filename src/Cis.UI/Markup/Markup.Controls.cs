@@ -367,6 +367,45 @@ public static partial class Markup
         return radio;
     }
 
+    private static ComboBox NewComboBox<T>(Signal<T> selection, IReadOnlyList<T> items, Func<T, string>? itemText, Prop<string>? placeholder,
+        Action<T>? onChanged)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(items);
+        var combo = new ComboBox();
+        placeholder?.Apply(combo, static (c, v) => c.Placeholder = v);
+        var text = itemText ?? (static item => item?.ToString() ?? "");
+        // The texts and the choice in one binding, so the choice is never set against texts it doesn't match: both
+        // follow the items (when reading them tracks), the choice the selection too.
+        combo.Bind(() =>
+        {
+            var count = items.Count;
+            var texts = new string[count];
+            var chosen = -1;
+            var selected = selection.Value;
+            for (var i = 0; i < count; i++)
+            {
+                var item = items[i];
+                texts[i] = text(item);
+                if (chosen < 0 && EqualityComparer<T>.Default.Equals(item, selected)) chosen = i;
+            }
+            return (texts, chosen);
+        }, shown =>
+        {
+            combo.Items = shown.texts;
+            combo.SelectedIndex = shown.chosen;
+        });
+        // Choosing puts the item in the selection; the selection setting it back changes nothing.
+        combo.SelectedIndexChanged += index =>
+        {
+            if (index < 0) return;
+            var item = items[index];
+            selection.Value = item;
+            onChanged?.Invoke(item);
+        };
+        return combo;
+    }
+
     private static ProgressBar NewProgressBar(Prop<double>? value, Prop<bool>? indeterminate, Func<double, string>? valueText)
     {
         var bar = new ProgressBar();

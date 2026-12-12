@@ -55,6 +55,8 @@ public class Label : Element
     private int _minLines;
 
     private TextLayout? _layout;
+    // Lays out other texts in the label's style, to measure them (WidthOf).
+    private TextLayout? _sizer;
     private bool _textChanged = true;
     // The width the layout's lines were last fitted to (NaN when they have to be fitted again).
     private float _fittedWidth = float.NaN;
@@ -320,6 +322,21 @@ public class Label : Element
     {
         InvalidateMeasure();
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// The width <paramref name="text"/> takes on one line in the label's style: for a control that shows one of several
+    /// texts in the label at a time and keeps to the width of the widest (a combo box). Laid out in a layout of its own,
+    /// kept for the next; 0 outside an open window.
+    /// </summary>
+    internal float WidthOf(string text)
+    {
+        if (Prepare() is null) return 0;
+        var fonts = Window!.Fonts;
+        if (_sizer is null || _sizer.Fonts != fonts) _sizer = new TextLayout(fonts);
+        _sizer.MaxWidth = float.PositiveInfinity;
+        _sizer.SetText(text, _style!);
+        return _sizer.Width;
     }
 
     /// <summary>The layout, with the label's text in its current style; null outside an open window.</summary>

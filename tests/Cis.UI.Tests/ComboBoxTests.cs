@@ -1,0 +1,325 @@
+using Cis.Platform;
+using Cis.Reactive;
+using Cis.Testing;
+using static Cis.UI.Markup;
+
+namespace Cis.UI.Tests;
+
+/// <summary>
+/// How a combo box opens its list, how the list is moved through and chosen from with the pointer and the keys, how it
+/// closes and gives focus back, how the combo box sizes itself, follows its items and selection, and reads and shows.
+/// </summary>
+public class ComboBoxTests
+{
+    private static readonly string[] s_fruit = ["Apple", "Banana", "Cherry", "Dragon fruit"];
+
+    /// <summary>A combo box of fruit bound to a signal, with a button before it for focus to come from.</summary>
+    private static (UIHarness Ui, Signal<string> Choice, ComboBox Combo) Open(string start = "Banana", IReadOnlyList<string>? items = null,
+        Size? size = null, string? placeholder = null)
+    {
+        var choice = new Signal<string>(start);
+        ComboBox? combo = null;
+        var ui = new UIHarness(Window("Test", size: size ?? new Size(300, 260), content: () =>
+            StackPanel(horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start, spacing: 8, margin: 12, content: () =>
+            {
+                Button("Before");
+                combo = placeholder is null
+                    ? ComboBox(choice, items ?? s_fruit, accessibilityLabel: "Fruit")
+                    : ComboBox(choice, items ?? s_fruit, placeholder: placeholder, accessibilityLabel: "Fruit");
+            })));
+        ui.Frames();
+        return (ui, choice, combo!);
+    }
+
+    private static void ClickOn(UIHarness ui, Element element)
+    {
+        var center = element.BoundsInWindow.Center;
+        ui.Click(center.X, center.Y);
+    }
+
+    private static List<ComboBoxItem> Rows(UIHarness ui) =>
+        ui.Window.Popups is [{ Content: ComboBoxList list }] ? [.. Descendants(list).OfType<ComboBoxItem>()] : [];
+
+    private static IEnumerable<Element> Descendants(Element element)
+    {
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            var child = element.GetChild(i);
+            yield return child;
+            foreach (var inner in Descendants(child)) yield return inner;
+        }
+    }
+
+    [Fact]
+    public void A_press_opens_the_list_below_with_focus_on_the_choice_and_choosing_an_item_sets_it_and_gives_focus_back()
+    {
+        var (ui, choice, combo) = Open();
+        using var _ = ui;
+        Assert.False(combo.IsDropDownOpen);
+        ClickOn(ui, combo);
+        ui.Frames();
+        Assert.True(combo.IsDropDownOpen);
+        var list = Assert.IsType<ComboBoxList>(Assert.Single(ui.Window.Popups).Content);
+        // Below it, at least as wide.
+        Assert.True(list.BoundsInWindow.Y >= combo.BoundsInWindow.Bottom);
+        Assert.True(list.BoundsInWindow.Width >= combo.BoundsInWindow.Width);
+        var rows = Rows(ui);
+        Assert.Equal(s_fruit, rows.Select(row => ((Label)row.Content!).Text));
+        Assert.Same(rows[1], ui.Window.FocusedElement);
+        Assert.Equal([false, true, false, false], rows.Select(row => row.IsChosen));
+
+        ClickOn(ui, rows[2]);
+        ui.Frames();
+        Assert.Equal("Cherry", choice.Value);
+        Assert.Equal(2, combo.SelectedIndex);
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Empty(ui.Window.Popups);
+        Assert.Same(combo, ui.Window.FocusedElement);
+        // Its elements went with it.
+        Assert.True(rows[2].IsDisposed);
+    }
+
+    [Fact]
+    public void The_keys_open_the_list_move_through_it_and_choose_and_escape_closes_it_with_the_choice_as_it_was()
+    {
+        var (ui, choice, combo) = Open();
+        using var _ = ui;
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab);
+        Assert.Same(combo, ui.Window.FocusedElement);
+
+        Assert.True(ui.Press(Key.ArrowDown));
+        ui.Frames();
+        var rows = Rows(ui);
+        Assert.Same(rows[1], ui.Window.FocusedElement);
+        ui.Press(Key.ArrowDown);
+        Assert.Same(rows[2], ui.Window.FocusedElement);
+        ui.Press(Key.End);
+        Assert.Same(rows[3], ui.Window.FocusedElement);
+        // At the end it stays there.
+        ui.Press(Key.ArrowDown);
+        Assert.Same(rows[3], ui.Window.FocusedElement);
+        ui.Press(Key.Home);
+        Assert.Same(rows[0], ui.Window.FocusedElement);
+        // The items are one stop for Tab.
+        ui.Press(Key.Tab);
+        Assert.Same(rows[0], ui.Window.FocusedElement);
+        // Moving doesn't choose.
+        Assert.Equal("Banana", choice.Value);
+
+        ui.Press(Key.Escape);
+        ui.Frames();
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Equal("Banana", choice.Value);
+        Assert.Same(combo, ui.Window.FocusedElement);
+
+        // Space opens it too, and Enter chooses.
+        ui.Press(Key.Space);
+        ui.Frames();
+        ui.Press(Key.ArrowUp);
+        ui.Press(Key.Enter);
+        ui.Frames();
+        Assert.Equal("Apple", choice.Value);
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Same(combo, ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void A_press_on_the_combo_box_while_the_list_is_open_only_closes_it_and_the_pointer_moves_the_highlight()
+    {
+        var (ui, choice, combo) = Open();
+        using var _ = ui;
+        ClickOn(ui, combo);
+        ui.Frames();
+        var rows = Rows(ui);
+        var over = rows[3].BoundsInWindow.Center;
+        ui.Move(over.X, over.Y);
+        ui.Frames();
+        Assert.Same(rows[3], ui.Window.FocusedElement);
+
+        ClickOn(ui, combo);
+        ui.Frames();
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Equal("Banana", choice.Value);
+        // A press outside does the same.
+        ClickOn(ui, combo);
+        ui.Frames();
+        ui.Click(290, 250);
+        ui.Frames();
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Same(combo, ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void It_is_as_wide_as_its_widest_item_whatever_is_chosen_and_shows_a_placeholder_while_nothing_is()
+    {
+        var (ui, choice, combo) = Open(start: "Apple", placeholder: "Pick a fruit");
+        using var _ = ui;
+        var width = combo.Bounds.Width;
+        choice.Value = "Dragon fruit";
+        ui.Frames();
+        Assert.Equal(width, combo.Bounds.Width);
+        var label = (Label)combo.GetChild(0);
+        Assert.Equal("Dragon fruit", label.Text);
+        Assert.False(label.IsTruncated);
+
+        choice.Value = "Durian";
+        ui.Frames();
+        Assert.Equal(-1, combo.SelectedIndex);
+        Assert.Equal("Pick a fruit", label.Text);
+        Assert.Equal((Cis.Graphics.Brush)Theme.Light.SecondaryForeground, label.InheritedForeground);
+        Assert.Null(combo.SelectedItem);
+    }
+
+    [Fact]
+    public void It_follows_a_reactive_list_of_items_and_a_choice_taken_away_leaves_none()
+    {
+        var items = new ReactiveList<string>(["Red", "Green"]);
+        var choice = new Signal<string>("Green");
+        ComboBox? combo = null;
+        using var ui = new UIHarness(Window("Test", size: new Size(300, 200), content: () =>
+            StackPanel(horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start, margin: 12, content: () =>
+                combo = ComboBox(choice, items, itemText: c => c.ToUpperInvariant(), accessibilityLabel: "Colour"))));
+        ui.Frames();
+        Assert.Equal(["RED", "GREEN"], combo!.Items);
+        Assert.Equal(1, combo.SelectedIndex);
+
+        items.Insert(0, "Blue");
+        ui.Frames();
+        Assert.Equal(["BLUE", "RED", "GREEN"], combo.Items);
+        Assert.Equal(2, combo.SelectedIndex);
+
+        // Open while the items change: the list closes.
+        ClickOn(ui, combo);
+        ui.Frames();
+        Assert.True(combo.IsDropDownOpen);
+        items.RemoveAt(2);
+        ui.Frames();
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Equal(-1, combo.SelectedIndex);
+        Assert.Equal("Green", choice.Value);
+    }
+
+    [Fact]
+    public void A_long_list_is_cut_to_the_room_and_scrolls_with_the_choice_in_view()
+    {
+        var many = Enumerable.Range(1, 60).Select(i => $"Item {i}").ToArray();
+        var (ui, _, combo) = Open(start: "Item 50", items: many, size: new Size(300, 600));
+        using var __ = ui;
+        ClickOn(ui, combo);
+        ui.Frames();
+        var list = Assert.IsType<ComboBoxList>(Assert.Single(ui.Window.Popups).Content);
+        Assert.True(list.Bounds.Height <= ComboBoxList.MaxListHeight + 0.5f, $"{list.Bounds.Height}");
+        var rows = Rows(ui);
+        var chosen = rows[49].BoundsInWindow;
+        Assert.True(list.BoundsInWindow.Contains(chosen), $"{chosen} isn't inside {list.BoundsInWindow}");
+        Assert.Empty(ui.Window.AuditLayout());
+
+        // A short one isn't stretched.
+        ui.Press(Key.Escape);
+        ui.Frames();
+        var (small, _, smallCombo) = Open();
+        using var ___ = small;
+        ClickOn(small, smallCombo);
+        small.Frames();
+        var smallList = small.Window.Popups[0].Content;
+        Assert.True(smallList.Bounds.Height < 4 * 40, $"{smallList.Bounds.Height}");
+    }
+
+    [Fact]
+    public void It_reads_as_a_pop_up_button_with_its_choice_as_its_value_and_its_list_as_a_menu_of_items()
+    {
+        var (ui, _, combo) = Open();
+        using var _ = ui;
+        var button = ui.Driver.Find("Fruit", AccessibilityRole.PopUpButton);
+        Assert.Equal("Banana", button.Value);
+        Assert.DoesNotContain(ui.Driver.FindAll(role: AccessibilityRole.Text), node => node.Label == "Banana");
+
+        ui.Driver.Click(button);
+        ui.Frames();
+        var tree = ui.View.Accessibility!;
+        var children = new List<IAccessibilityNode>();
+        tree.GetChildren(children);
+        var menu = Assert.Single(children);
+        Assert.Equal(AccessibilityRole.Menu, menu.Role);
+        Assert.Equal(s_fruit, ui.Driver.Labels(AccessibilityRole.MenuItem));
+        var banana = ui.Driver.Find("Banana", AccessibilityRole.MenuItem);
+        Assert.True((banana.States & AccessibilityStates.Checked) != 0);
+        Assert.Same(banana, ui.Driver.Focused());
+
+        // Pressing an item through assistive technology chooses it.
+        Assert.True(ui.Driver.Find("Cherry", AccessibilityRole.MenuItem).Perform(AccessibilityActions.Press));
+        ui.Frames();
+        Assert.Equal("Cherry", ui.Driver.Find("Fruit", AccessibilityRole.PopUpButton).Value);
+        Assert.False(combo.IsDropDownOpen);
+    }
+
+    [Fact]
+    public void A_list_the_tree_closes_late_doesnt_close_one_opened_since_and_a_disposed_combo_box_closes_its_list()
+    {
+        var (ui, _, combo) = Open();
+        using var _ = ui;
+        ClickOn(ui, combo);
+        ui.Frames();
+        var first = Rows(ui)[0];
+        // Hidden and shown again before the closing is told: opened again meanwhile.
+        combo.IsVisible = false;
+        combo.IsVisible = true;
+        Assert.False(combo.IsDropDownOpen);
+        ui.Frames();
+        combo.OpenDropDown();
+        Assert.True(combo.IsDropDownOpen);
+        ui.Platform.RunPending();
+        ui.Frames();
+        Assert.True(combo.IsDropDownOpen);
+        Assert.True(first.IsDisposed);
+
+        var second = Rows(ui)[0];
+        combo.Dispose();
+        Assert.Empty(ui.Window.Popups);
+        Assert.True(second.IsDisposed);
+        ui.Frames();
+    }
+
+    /// <summary>Taking focus as it opens runs the app's handlers: what they do to the combo box is heeded, not undone.</summary>
+    [Fact]
+    public void A_focus_handler_that_disposes_or_disables_the_combo_box_as_it_opens_leaves_the_list_closed()
+    {
+        var (ui, _, combo) = Open();
+        using var _ = ui;
+        combo.GotFocus += combo.Dispose;
+        ClickOn(ui, combo);
+        ui.Frames();
+        Assert.True(combo.IsDisposed);
+        Assert.Empty(ui.Window.Popups);
+
+        var (other, _, disabled) = Open();
+        using (other)
+        {
+            disabled.GotFocus += () => disabled.IsEnabled = false;
+            disabled.OpenDropDown();
+            other.Frames();
+            Assert.False(disabled.IsDropDownOpen);
+            Assert.Empty(other.Window.Popups);
+        }
+    }
+
+    [Fact]
+    public void An_open_combo_box_looks_right_in_light_and_dark()
+    {
+        foreach (var (theme, name) in new[] { (Theme.Light, "combo-box-open"), (Theme.Dark, "combo-box-open-dark") })
+        {
+            var (ui, _, combo) = Open(size: new Size(220, 240));
+            using var _ = ui;
+            ui.Window.Theme = theme;
+            ui.Press(Key.Tab);
+            ui.Press(Key.Tab);
+            ui.Press(Key.ArrowDown);
+            ui.Frames();
+            ui.Press(Key.ArrowDown);
+            ui.Frames();
+            Assert.True(combo.IsDropDownOpen);
+            Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, name);
+        }
+    }
+}
