@@ -47,6 +47,11 @@ public sealed class DevToolsWindowTests : IDisposable
         return texts;
     }
 
+    /// <summary>The element tree's view, failing with what the inspector holds when none shows.</summary>
+    private TreeView ShownTree() => Element<TreeView>() ?? throw new Xunit.Sdk.XunitException(
+        $"No element tree shows. The inspector is {Inspector.Connection.Peek()}, inspecting window {Inspector.WindowId.Peek()?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"} " +
+        $"of {Inspector.Windows.Peek().Count}, with {(Inspector.Tree.Peek() is { } tree ? $"a tree of window {tree.WindowId} rooted at {tree.Root?.Type ?? "nothing"}" : "no tree")}.");
+
     private T? Element<T>()
         where T : Element => Elements(_devTools.App.MainWindow!.Content!).OfType<T>().FirstOrDefault();
 
@@ -70,11 +75,11 @@ public sealed class DevToolsWindowTests : IDisposable
         _devTools.View.SetColorScheme(ColorScheme.Dark);
         _devTools.Session.Frames();
         Assert.Same(Palette.ThemeFor(ColorScheme.Dark), content.Theme);
-        Assert.Same(Palette.ThemeFor(ColorScheme.Dark), Element<TreeView>()!.Theme);
+        Assert.Same(Palette.ThemeFor(ColorScheme.Dark), ShownTree().Theme);
 
         _devTools.View.SetColorScheme(ColorScheme.Light);
         _devTools.Session.Frames();
-        Assert.Same(Palette.ThemeFor(ColorScheme.Light), Element<TreeView>()!.Theme);
+        Assert.Same(Palette.ThemeFor(ColorScheme.Light), ShownTree().Theme);
     }
 
     [Fact]
