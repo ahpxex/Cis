@@ -340,6 +340,33 @@ public static partial class Markup
         return box;
     }
 
+    private static RadioButton NewRadioButton<T>(Signal<T> selection, T value, Prop<string>? text, Action? onChecked)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        // The radio buttons bound to one signal are one set.
+        var radio = new RadioButton { Group = selection };
+        if (text is { } t)
+        {
+            var label = new Label();
+            t.Apply(label, static (l, v) => l.Text = v);
+            radio.Content = label;
+        }
+        radio.Bind(() => EqualityComparer<T>.Default.Equals(selection.Value, value), chosen => radio.IsChecked = chosen);
+        // Choosing it sets the selection; the selection setting it back changes nothing.
+        radio.CheckedChanged += chosen =>
+        {
+            if (chosen) selection.Value = value;
+        };
+        if (onChecked is not null)
+        {
+            radio.CheckedChanged += chosen =>
+            {
+                if (chosen) onChecked();
+            };
+        }
+        return radio;
+    }
+
     private static ProgressBar NewProgressBar(Prop<double>? value, Prop<bool>? indeterminate, Func<double, string>? valueText)
     {
         var bar = new ProgressBar();

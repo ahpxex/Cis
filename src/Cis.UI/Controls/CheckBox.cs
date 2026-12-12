@@ -7,11 +7,18 @@ namespace Cis.UI;
 /// <summary>
 /// A box the user ticks or clears, with what it is about beside it: pressing it (anywhere, its content included) with
 /// the pointer, Space or Enter switches <see cref="IsChecked"/>. Assistive technology reads it as a check box, ticked
-/// or not, labeled by its content.
+/// or not, labeled by its content; drawn as a switch (<see cref="CheckBoxStyle.Switch"/>), as a switch, on or off.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The box is drawn at the start of the control, centered across its height; the content follows it after a gap. A
 /// check box without content is the box alone (give it an <see cref="Element.AccessibilityLabel"/>).
+/// </para>
+/// <para>
+/// A switch is drawn the other way round, as the rows of a settings page are: the content at the start and the switch
+/// at the end of the control, so one stretched across a row puts its words on the left and the switch on the right.
+/// Its knob slides between the ends when it is switched (<see cref="SwitchTime"/>).
+/// </para>
 /// </remarks>
 public class CheckBox : ButtonBase
 {
@@ -29,6 +36,18 @@ public class CheckBox : ButtonBase
 
     /// <summary>The diameter of a round box.</summary>
     public const float RoundSize = 20;
+
+    /// <summary>The width of a switch's track.</summary>
+    public const float SwitchWidth = 36;
+
+    /// <summary>The height of a switch's track, and the diameter of its ends.</summary>
+    public const float SwitchHeight = 20;
+
+    /// <summary>How long a switch's knob takes to slide from one end to the other.</summary>
+    public static readonly TimeSpan SwitchTime = TimeSpan.FromMilliseconds(150);
+
+    // Where a switch's knob is, from 0 (off) to 1 (on): moving while the window shows it, else at its end.
+    private Animation<float>? _knob;
 
     public CheckBox()
     {
@@ -48,6 +67,7 @@ public class CheckBox : ButtonBase
         {
             if (_isChecked == value) return;
             _isChecked = value;
+            _knob?.Target = value ? 1 : 0;
             InvalidateVisual();
             NotifyAccessibilityChanged(AccessibilityChanges.States);
             CheckedChanged?.Invoke(value);
@@ -64,13 +84,52 @@ public class CheckBox : ButtonBase
         set
         {
             if (_style == value) return;
+            var wasSwitch = _style == CheckBoxStyle.Switch;
             _style = value;
             InvalidateMeasure();
             InvalidateVisual();
+            if (wasSwitch == (value == CheckBoxStyle.Switch)) return;
+            UpdateKnob();
+            // It reads as another kind of node: the one standing for it ends.
+            Window?.OnAccessibilityExposureChanged(this);
         }
     }
 
-    private float MarkSize => _style == CheckBoxStyle.Round ? RoundSize : BoxSize;
+    private float MarkSize => _style switch
+    {
+        CheckBoxStyle.Round => RoundSize,
+        CheckBoxStyle.Switch => SwitchHeight,
+        _ => BoxSize,
+    };
+
+    protected override void OnAttached()
+    {
+        base.OnAttached();
+        UpdateKnob();
+    }
+
+    protected override void OnDetached()
+    {
+        DropKnob();
+        base.OnDetached();
+    }
+
+    /// <summary>A switch in a window has a knob that slides; anything else has none.</summary>
+    private void UpdateKnob()
+    {
+        if (_style != CheckBoxStyle.Switch || Window is not { } window)
+        {
+            DropKnob();
+            return;
+        }
+        _knob ??= new Animation<float>(window, _isChecked ? 1 : 0, SwitchTime, Easing.EaseInOut, static (from, to, t) => Interpolate.Number(from, to, t), "a switch's knob");
+    }
+
+    private void DropKnob()
+    {
+        _knob?.Dispose();
+        _knob = null;
+    }
 
     /// <summary>Switches <see cref="IsChecked"/>, then raises <see cref="ButtonBase.Click"/>.</summary>
     protected override void OnClick()
@@ -79,8 +138,10 @@ public class CheckBox : ButtonBase
         base.OnClick();
     }
 
-    // The box takes the start of the content area.
-    protected override Thickness DefaultPadding => new(Content is null ? MarkSize : MarkSize + Gap, 0, 0, 0);
+    // The box takes the start of the content area; a switch, the end.
+    protected override Thickness DefaultPadding => _style == CheckBoxStyle.Switch
+        ? new(0, 0, Content is null ? SwitchWidth : SwitchWidth + Gap, 0)
+        : new(Content is null ? MarkSize : MarkSize + Gap, 0, 0, 0);
 
     protected override Size MeasureOverride(Size available)
     {
@@ -88,7 +149,8 @@ public class CheckBox : ButtonBase
         return new Size(content.Width, MathF.Max(content.Height, MarkSize));
     }
 
-    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.CheckBox;
+    protected internal override AccessibilityRole? DefaultAccessibilityRole =>
+        _style == CheckBoxStyle.Switch ? Platform.AccessibilityRole.Switch : Platform.AccessibilityRole.CheckBox;
 
     protected internal override AccessibilityStates DefaultAccessibilityStates => _isChecked ? AccessibilityStates.Checked : AccessibilityStates.None;
 
@@ -97,6 +159,11 @@ public class CheckBox : ButtonBase
         if (_style == CheckBoxStyle.Round)
         {
             RenderRound(context);
+            return;
+        }
+        if (_style == CheckBoxStyle.Switch)
+        {
+            RenderSwitch(context);
             return;
         }
         var theme = Theme;
@@ -153,6 +220,40 @@ public class CheckBox : ButtonBase
         }
     }
 
+    /// <summary>
+    /// A track with round ends at the end of the control, filled with the accent when on (the control's fill and a
+    /// border when off), and a white knob with a soft shadow that slides from end to end.
+    /// </summary>
+    private void RenderSwitch(DrawingContext context)
+    {
+        var theme = Theme;
+        var track = new Rect(MathF.Max(0, Bounds.Width - SwitchWidth), MathF.Round((Bounds.Height - SwitchHeight) / 2), SwitchWidth, SwitchHeight);
+        var radius = new CornerRadius(SwitchHeight / 2);
+        var enabled = IsEffectivelyEnabled;
+        // Read in drawing, so the switch draws again as the knob moves.
+        var at = _knob?.Value.Value ?? (_isChecked ? 1 : 0);
+        var off = !enabled ? theme.ControlFillDisabled : IsPressed ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
+        context.FillRectangle(track, off, radius);
+        if (at > 0)
+        {
+            // The accent fills in as the knob goes over, so a switch half way is half lit.
+            var on = enabled ? theme.Accent : theme.DisabledForeground;
+            using (context.PushOpacity(at)) context.FillRectangle(track, on, radius);
+        }
+        if (at < 1) context.DrawBorder(track, 1, theme.Border, radius);
+        const float Inset = 2;
+        var diameter = SwitchHeight - (2 * Inset);
+        var knob = new Point(track.X + Inset + (diameter / 2) + (at * (SwitchWidth - SwitchHeight)), track.Y + (SwitchHeight / 2));
+        context.FillCircle(new Point(knob.X, knob.Y + 0.5f), (diameter / 2) + 0.5f, new Color(0, 0, 0, 0.18f));
+        context.FillCircle(knob, diameter / 2, enabled ? new Color(1, 1, 1) : theme.ControlFill);
+        if (enabled && IsPressed) context.FillCircle(knob, diameter / 2, new Color(0, 0, 0, 0.08f));
+        if (IsFocusVisible)
+        {
+            var width = theme.FocusRingWidth;
+            context.DrawBorder(track.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
+        }
+    }
+
     internal override void AddDetails(ElementDetails details) => details.Add("Checked", ElementDetails.Bool(IsChecked));
 }
 
@@ -164,4 +265,10 @@ public enum CheckBoxStyle
 
     /// <summary>A ring, with a dot in the accent once checked: items in a list of things to do.</summary>
     Round,
+
+    /// <summary>
+    /// A switch at the end of the control, after its content, lit with the accent when on: a setting that takes effect
+    /// at once. Assistive technology reads it as a switch.
+    /// </summary>
+    Switch,
 }

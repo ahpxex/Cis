@@ -517,7 +517,8 @@ public partial class Window
         return true;
     }
 
-    private bool CanFocus(Element element)
+    /// <summary>Whether <paramref name="element"/> can take focus now: in this window, focusable, enabled, shown, and inside the modal shown if there is one.</summary>
+    internal bool CanFocus(Element element)
     {
         if (element.Window != this || !element.Focusable || !element.IsEffectivelyEnabled) return false;
         // While a modal is shown, nothing outside it takes focus.
@@ -631,8 +632,9 @@ public partial class Window
     }
 
     /// <summary>
-    /// Moves focus to the next (or previous) focusable element in tree order, wrapping around, and shows it. With only
-    /// the focused element focusable, focus stays there and shows.
+    /// Moves focus to the next (or previous) focusable element in tree order that is a stop for Tab
+    /// (<see cref="Element.IsTabStop"/>), wrapping around, and shows it. With only the focused element focusable, focus
+    /// stays there and shows.
     /// </summary>
     /// <returns>Whether an element has focus now.</returns>
     public bool MoveFocus(bool forward)
@@ -653,7 +655,7 @@ public partial class Window
             }
             if (element is null || element == first) return false;
             first ??= element;
-            if (CanFocus(element))
+            if (CanFocus(element) && element.IsTabStop)
             {
                 SetFocus(element, visible: true);
                 // Unless what focus moving away ran moved it again.

@@ -97,6 +97,8 @@ internal sealed class UIFuzzer : IDisposable
     private readonly Signal<float> _shade = new(0.5f);
     private readonly Signal<bool> _readOnly = new(false);
     private readonly Signal<double> _level = new(0.5);
+    // Which of the radio buttons bound to it is chosen.
+    private readonly Signal<int> _choice = new(0);
     // Whether the progress bars sweep: the window doesn't rest while one does, so the frames stop it (see Frames).
     private readonly Signal<bool> _busy = new(false);
     // Elements the fuzzer made and hasn't seen disposed; those out of any tree it may put back.
@@ -265,12 +267,12 @@ internal sealed class UIFuzzer : IDisposable
         Assert.True(_peakObservers > 0, $"Seed {Seed}: no element ever bound the signals, so their observers say nothing");
         Assert.True(Observers() == 0, $"Seed {Seed}: the signals still have observers ({_text.ObserverCount} text, {_count.ObserverCount} count, " +
             $"{_flag.ObserverCount} flag, {_shade.ObserverCount} shade, {_readOnly.ObserverCount} read-only, {_level.ObserverCount} level, " +
-            $"{_busy.ObserverCount} busy) once every element is gone. {Recent}");
+            $"{_busy.ObserverCount} busy, {_choice.ObserverCount} choice) once every element is gone. {Recent}");
     }
 
     private int Observers() =>
         _text.ObserverCount + _count.ObserverCount + _flag.ObserverCount + _shade.ObserverCount + _readOnly.ObserverCount + _level.ObserverCount +
-        _busy.ObserverCount;
+        _busy.ObserverCount + _choice.ObserverCount;
 
     private void Step()
     {
@@ -348,9 +350,10 @@ internal sealed class UIFuzzer : IDisposable
         Element element = (depth >= 3 ? _random.Next(5) : _random.Next(13)) switch
         {
             0 => NewLabel(),
-            1 => _random.Next(6) switch
+            1 => _random.Next(7) switch
             {
                 0 or 1 => NewCheckBox(),
+                6 => NewRadioButton(),
                 2 => NewSlider(),
                 3 => NewProgressBar(),
                 _ => NewButton(),
@@ -458,7 +461,8 @@ internal sealed class UIFuzzer : IDisposable
     private CheckBox NewCheckBox()
     {
         var box = _random.Next(2) == 0 ? new CheckBox(s_texts[_random.Next(s_texts.Length)]) : new CheckBox { Content = Track(NewLabel()) };
-        box.Style = (CheckBoxStyle)_random.Next(2);
+        // A switch's knob slides when it is switched in a window.
+        box.Style = (CheckBoxStyle)_random.Next(3);
         // Bound both ways to the flag that hides elements, as the CheckBox function binds a signal: a tick can hide the
         // box itself.
         if (_random.Next(2) == 0)
@@ -468,6 +472,27 @@ internal sealed class UIFuzzer : IDisposable
         }
         box.Click += () => React(box, "click");
         return box;
+    }
+
+    /// <summary>
+    /// A radio button chosen while the choice holds its number, choosing sets it, as the RadioButton function binds a
+    /// signal; bound ones are one set wherever they are, the others a set with their siblings.
+    /// </summary>
+    private RadioButton NewRadioButton()
+    {
+        var radio = _random.Next(2) == 0 ? new RadioButton(s_texts[_random.Next(s_texts.Length)]) : new RadioButton { Content = Track(NewLabel()) };
+        if (_random.Next(3) > 0)
+        {
+            var value = _random.Next(3);
+            radio.Group = _choice;
+            radio.With(() => _choice.Value == value, static (r, v) => r.IsChecked = v);
+            radio.CheckedChanged += chosen =>
+            {
+                if (chosen) _choice.Value = value;
+            };
+        }
+        radio.Click += () => React(radio, "click");
+        return radio;
     }
 
     private Slider NewSlider()

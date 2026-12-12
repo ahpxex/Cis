@@ -85,6 +85,13 @@ public abstract partial class Element
     }
 
     /// <summary>
+    /// Whether Tab stops at the element when it can take focus: true unless the element is one of a group that is one
+    /// stop, as a set of radio buttons is (the chosen one is the stop, and the arrow keys move within the set). A click
+    /// or the app still focuses it.
+    /// </summary>
+    protected internal virtual bool IsTabStop => true;
+
+    /// <summary>
     /// Whether a press moves keyboard focus when this is the nearest element, at or above what the press hit, that can
     /// take focus or says not to: true focuses it if it can take focus, else takes focus away; false leaves focus where
     /// it is. The Mac's toolbars work so: a click on one of their buttons, or between them, leaves the keyboard with the
