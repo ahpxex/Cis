@@ -496,13 +496,15 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         using var pool = AutoreleasePool.Push();
         var content = view.ContentView;
         var children = Msg.Send(content, Sel.Get("accessibilityChildren"));
-        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 5, "the view's accessibility children are the tree's five top nodes");
-        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 5) return;
+        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 7, "the view's accessibility children are the tree's seven top nodes");
+        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 7) return;
         var button = Msg.Send(children, Sel.Get("objectAtIndex:"), 0);
         var field = Msg.Send(children, Sel.Get("objectAtIndex:"), 1);
         var area = Msg.Send(children, Sel.Get("objectAtIndex:"), 2);
         var choice = Msg.Send(children, Sel.Get("objectAtIndex:"), 3);
         var formatting = Msg.Send(children, Sel.Get("objectAtIndex:"), 4);
+        var panels = Msg.Send(children, Sel.Get("objectAtIndex:"), 5);
+        var details = Msg.Send(children, Sel.Get("objectAtIndex:"), 6);
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityRole"))) == "AXButton", "the button reads as one");
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityLabel"))) == "Press me", "the button reads its label");
         Check(NSString.ToManaged(Msg.Send(field, Sel.Get("accessibilityValue"))) == "abc", "the field reads its value");
@@ -559,6 +561,30 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             NSString.ToManaged(Msg.Send(bold, Sel.Get("accessibilitySubrole"))) == "AXToggle", "the toggle button reads as a check box of the toggle subrole");
         var boldValue = Msg.Send(bold, Sel.Get("accessibilityValue"));
         Check(boldValue != 0 && Msg.Send(boldValue, Sel.Get("integerValue")) == 1, "the toggle button that is in has the value 1");
+        // A tab group of tabs, read as NSTabView's are: radio buttons of the tab button subrole, the chosen one's value 1.
+        Check(NSString.ToManaged(Msg.Send(panels, Sel.Get("accessibilityRole"))) == "AXTabGroup" &&
+            NSString.ToManaged(Msg.Send(panels, Sel.Get("accessibilityLabel"))) == "Panels", "the tab group reads as one, by its label");
+        var tabs = Msg.Send(panels, Sel.Get("accessibilityChildren"));
+        Check(tabs != 0 && Msg.Send(tabs, Sel.Get("count")) == 2, "the tab group's children are its two tabs");
+        if (tabs != 0 && Msg.Send(tabs, Sel.Get("count")) == 2)
+        {
+            var console = Msg.Send(tabs, Sel.Get("objectAtIndex:"), 0);
+            var events = Msg.Send(tabs, Sel.Get("objectAtIndex:"), 1);
+            Check(NSString.ToManaged(Msg.Send(console, Sel.Get("accessibilityRole"))) == "AXRadioButton" &&
+                NSString.ToManaged(Msg.Send(console, Sel.Get("accessibilitySubrole"))) == "AXTabButton" &&
+                NSString.ToManaged(Msg.Send(console, Sel.Get("accessibilityLabel"))) == "Console", "a tab reads as a radio button of the tab button subrole, by its label");
+            var consoleValue = Msg.Send(console, Sel.Get("accessibilityValue"));
+            var eventsValue = Msg.Send(events, Sel.Get("accessibilityValue"));
+            Check(consoleValue != 0 && eventsValue != 0 && Msg.Send(consoleValue, Sel.Get("integerValue")) == 1 &&
+                Msg.Send(eventsValue, Sel.Get("integerValue")) == 0, "the chosen tab's value is 1, the other's 0");
+            Check(Msg.SendBool(events, Sel.Get("accessibilityPerformPress")) && tree.Events.Presses == 1, "pressing a tab's element presses its node");
+        }
+        // A disclosure triangle, its value 1 while it shows what is under it.
+        Check(NSString.ToManaged(Msg.Send(details, Sel.Get("accessibilityRole"))) == "AXDisclosureTriangle" &&
+            NSString.ToManaged(Msg.Send(details, Sel.Get("accessibilityLabel"))) == "Details", "the disclosure triangle reads as one, by its label");
+        var detailsValue = Msg.Send(details, Sel.Get("accessibilityValue"));
+        Check(detailsValue != 0 && Msg.Send(detailsValue, Sel.Get("integerValue")) == 1, "the disclosure triangle showing what is under it has the value 1");
+        Check(Msg.SendBool(details, Sel.Get("accessibilityPerformPress")) && tree.Details.Presses == 1, "pressing the disclosure triangle's element presses its node");
 
         Check(Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1, "pressing the element presses the node");
         Check(Msg.SendBool(button, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "pressing is allowed for a button");
@@ -578,7 +604,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         view.NotifyAccessibilityChanged(tree.Field, AccessibilityChanges.Removed);
         view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
         Check(!Msg.SendBool(field, Sel.Get("isAccessibilityElement")) && Msg.Send(field, Sel.Get("accessibilityValue")) == 0, "a removed node's element answers with nothing");
-        Check(Msg.Send(Msg.Send(content, Sel.Get("accessibilityChildren")), Sel.Get("count")) == 4, "the view has four children left");
+        Check(Msg.Send(Msg.Send(content, Sel.Get("accessibilityChildren")), Sel.Get("count")) == 6, "the view has six children left");
         _tree = null;
     }
 

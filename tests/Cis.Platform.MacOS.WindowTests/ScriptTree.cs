@@ -3,7 +3,8 @@ namespace Cis.Platform.MacOS.WindowTests;
 /// <summary>
 /// A small accessibility tree for the window tests: a button (with a context menu) and a text field side by side, and under them a text area
 /// with a link in its text; beside those a radio group of two radio buttons (the first chosen), and a toolbar holding
-/// a toggle button that is in.
+/// a toggle button that is in; under all of them a tab group of two tabs (the first chosen) and a disclosure triangle
+/// showing what is under it.
 /// </summary>
 internal sealed class ScriptTree : IAccessibilityTree
 {
@@ -49,6 +50,12 @@ internal sealed class ScriptTree : IAccessibilityTree
                 case AccessibilityActions.ShowMenu:
                     MenusShown++;
                     return true;
+                case AccessibilityActions.Collapse:
+                    States &= ~AccessibilityStates.Expanded;
+                    return true;
+                case AccessibilityActions.Expand:
+                    States |= AccessibilityStates.Expanded;
+                    return true;
                 default:
                     return false;
             }
@@ -77,6 +84,18 @@ internal sealed class ScriptTree : IAccessibilityTree
 
     public Node Bold { get; }
 
+    public Node Panels { get; } = new(AccessibilityRole.TabGroup, "Panels", new Rect(20, 140, 150, 24));
+
+    public Node Console { get; }
+
+    public Node Events { get; }
+
+    public Node Details { get; } = new(AccessibilityRole.Disclosure, "Details", new Rect(200, 142, 80, 20))
+    {
+        States = AccessibilityStates.Expandable | AccessibilityStates.Expanded,
+        Actions = AccessibilityActions.Press | AccessibilityActions.Expand | AccessibilityActions.Collapse,
+    };
+
     public ScriptTree()
     {
         Link = Area.Add(new Node(AccessibilityRole.Link, "on to the lamps", new Rect(30, 90, 100, 20)) { Actions = AccessibilityActions.Press });
@@ -87,6 +106,8 @@ internal sealed class ScriptTree : IAccessibilityTree
             States = AccessibilityStates.Checked,
             Actions = AccessibilityActions.Press,
         });
+        Console = Panels.Add(new Node(AccessibilityRole.Tab, "Console", new Rect(22, 142, 70, 20)) { States = AccessibilityStates.Selected, Actions = AccessibilityActions.Press });
+        Events = Panels.Add(new Node(AccessibilityRole.Tab, "Events", new Rect(94, 142, 70, 20)) { Actions = AccessibilityActions.Press });
     }
 
     public void GetChildren(List<IAccessibilityNode> children)
@@ -96,6 +117,8 @@ internal sealed class ScriptTree : IAccessibilityTree
         children.Add(Area);
         children.Add(Choice);
         children.Add(Formatting);
+        children.Add(Panels);
+        children.Add(Details);
     }
 
     public IAccessibilityNode? NodeAt(Point point) =>
@@ -108,6 +131,10 @@ internal sealed class ScriptTree : IAccessibilityTree
         : Choice.Bounds.Contains(point) ? Choice
         : Bold.Bounds.Contains(point) ? Bold
         : Formatting.Bounds.Contains(point) ? Formatting
+        : Console.Bounds.Contains(point) ? Console
+        : Events.Bounds.Contains(point) ? Events
+        : Panels.Bounds.Contains(point) ? Panels
+        : Details.Bounds.Contains(point) ? Details
         : null;
 
     public IAccessibilityNode? Focused => Field.IsAlive ? Field : null;

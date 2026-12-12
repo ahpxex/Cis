@@ -243,8 +243,12 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         var text = node.Role == AccessibilityRole.Text;
         if ((changes & AccessibilityChanges.Label) != 0) host.Post(element, text ? AccessibilityNotification.ValueChanged : AccessibilityNotification.TitleChanged);
         if ((changes & AccessibilityChanges.Value) != 0 && !text) host.Post(element, AccessibilityNotification.ValueChanged);
-        // A check box's, radio button's or switch's value is whether it is ticked, chosen or on.
-        if ((changes & AccessibilityChanges.States) != 0 && IsToggle(node)) host.Post(element, AccessibilityNotification.ValueChanged);
+        // A check box's, radio button's or switch's value is whether it is ticked, chosen or on; a tab's whether it is
+        // chosen, a disclosure triangle's whether it shows what is under it.
+        if ((changes & AccessibilityChanges.States) != 0 && (IsToggle(node) || node.Role is AccessibilityRole.Tab or AccessibilityRole.Disclosure))
+        {
+            host.Post(element, AccessibilityNotification.ValueChanged);
+        }
         // Which of its children is selected is the parent's to tell: a list's are its selected rows.
         if ((changes & AccessibilityChanges.States) != 0 && ((node.States & AccessibilityStates.Selected) != 0) != peer.WasSelected)
         {
@@ -257,7 +261,10 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         if ((changes & AccessibilityChanges.States) != 0 && ((node.States & AccessibilityStates.Expanded) != 0) != peer.WasExpanded)
         {
             peer.WasExpanded = !peer.WasExpanded;
-            host.Post(element, peer.WasExpanded ? AccessibilityNotification.RowExpanded : AccessibilityNotification.RowCollapsed);
+            if (node.Role == AccessibilityRole.TreeItem)
+            {
+                host.Post(element, peer.WasExpanded ? AccessibilityNotification.RowExpanded : AccessibilityNotification.RowCollapsed);
+            }
         }
         if ((changes & AccessibilityChanges.Selection) != 0) host.Post(element, AccessibilityNotification.SelectedTextChanged);
         if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(element, AccessibilityNotification.LayoutChanged);
@@ -320,6 +327,10 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.RadioButton => "NSAccessibilityRadioButtonRole",
         AccessibilityRole.RadioGroup => "NSAccessibilityRadioGroupRole",
         AccessibilityRole.Toolbar => "NSAccessibilityToolbarRole",
+        AccessibilityRole.TabGroup => "NSAccessibilityTabGroupRole",
+        // AppKit's own tabs are radio buttons of the tab button subrole.
+        AccessibilityRole.Tab => "NSAccessibilityRadioButtonRole",
+        AccessibilityRole.Disclosure => "NSAccessibilityDisclosureTriangleRole",
         // NSSwitch reads so: a check box of the switch subrole.
         AccessibilityRole.Switch => "NSAccessibilityCheckBoxRole",
         // An NSButton that pushes on and off reads so: a check box of the toggle subrole.
@@ -341,6 +352,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.TreeItem => "NSAccessibilityOutlineRowSubrole",
         AccessibilityRole.Switch => "NSAccessibilitySwitchSubrole",
         AccessibilityRole.ToggleButton => "NSAccessibilityToggleSubrole",
+        AccessibilityRole.Tab => "NSAccessibilityTabButtonSubrole",
         _ => null,
     };
 
@@ -368,13 +380,14 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
 
     /// <summary>
     /// What AppKit reads as the node's value (<c>accessibilityValue</c>) when it is text: its value, or static text's
-    /// words. A check box's, radio button's, switch's and busy indicator's value is a boolean instead (<see cref="BooleanOf"/>), and a slider's,
+    /// words. A check box's, radio button's, switch's, tab's, disclosure triangle's and busy indicator's value is a boolean instead (<see cref="BooleanOf"/>), and a slider's,
     /// a progress indicator's and a splitter's a number (<see cref="NumberOf"/>), whose text is its description.
     /// </summary>
     public static string? ValueOf(IAccessibilityNode node) => node.Role switch
     {
         AccessibilityRole.Text => node.Label,
         AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.ToggleButton or
+            AccessibilityRole.Tab or AccessibilityRole.Disclosure or
             AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter or AccessibilityRole.BusyIndicator => null,
         _ => node.Value,
     };
@@ -424,6 +437,9 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     {
         AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.ToggleButton =>
             (node.States & AccessibilityStates.Checked) != 0,
+        // A tab's 1 chosen, as AppKit's tab buttons answer; a disclosure triangle's 1 showing what is under it.
+        AccessibilityRole.Tab => (node.States & AccessibilityStates.Selected) != 0,
+        AccessibilityRole.Disclosure => (node.States & AccessibilityStates.Expanded) != 0,
         AccessibilityRole.BusyIndicator => true,
         _ => null,
     };

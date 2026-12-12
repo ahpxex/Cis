@@ -135,6 +135,25 @@ public enum AccessibilityRole : byte
     /// </summary>
     Toolbar,
 
+    /// <summary>
+    /// A row of <see cref="Tab"/>s, one of them chosen, that choose what shows under them, as a window's tabs: the tabs
+    /// are its children, and it is where the keyboard is while the user moves among them.
+    /// </summary>
+    TabGroup,
+
+    /// <summary>
+    /// One of a <see cref="TabGroup"/>'s tabs: the chosen one is <see cref="AccessibilityStates.Selected"/>, and pressing
+    /// one chooses it. Not a leaf: a button that closes it is among its children.
+    /// </summary>
+    Tab,
+
+    /// <summary>
+    /// The heading of a part that shows or hides what is under it, as a disclosure triangle does: shown is its
+    /// <see cref="AccessibilityStates.Expanded"/> state, and pressing it (or expanding and collapsing it) switches that.
+    /// A leaf: what it contains is read as its label.
+    /// </summary>
+    Disclosure,
+
     /// <summary>A list of <see cref="MenuItem"/>s to choose one from, open over the window: what a <see cref="PopUpButton"/> opens.</summary>
     Menu,
 

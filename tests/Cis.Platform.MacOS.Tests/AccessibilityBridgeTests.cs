@@ -294,9 +294,36 @@ public class AccessibilityBridgeTests
         Assert.Equal("AXRadioButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.RadioButton))));
         Assert.Equal("AXRadioGroup", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.RadioGroup))));
         Assert.Equal("AXToolbar", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Toolbar))));
+        // Tabs are radio buttons of the tab button subrole in a tab group, as NSTabView's read.
+        Assert.Equal("AXTabGroup", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.TabGroup))));
+        Assert.Equal("AXRadioButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Tab))));
+        Assert.Equal("AXTabButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(new Node(AccessibilityRole.Tab))!)));
+        Assert.Equal("AXDisclosureTriangle", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Disclosure))));
         Assert.Equal("AXPopUpButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.PopUpButton))));
         Assert.Equal("AXMenu", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Menu))));
         Assert.Equal("AXMenuItem", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.MenuItem))));
+    }
+
+    [Fact]
+    public void A_tab_reads_whether_it_is_chosen_and_a_disclosure_triangle_whether_it_shows_as_their_values()
+    {
+        var tab = new Node(AccessibilityRole.Tab) { Label = "Console", Actions = AccessibilityActions.Press };
+        Assert.Equal("Console", AccessibilityBridge.LabelOf(tab));
+        Assert.False(AccessibilityBridge.BooleanOf(tab));
+        tab.States = AccessibilityStates.Selected;
+        Assert.True(AccessibilityBridge.BooleanOf(tab));
+        Assert.Null(AccessibilityBridge.ValueOf(tab));
+        Assert.True(AccessibilityBridge.Allows(tab, "accessibilityValue"));
+        var disclosure = new Node(AccessibilityRole.Disclosure)
+        {
+            Label = "Advanced",
+            States = AccessibilityStates.Expandable,
+            Actions = AccessibilityActions.Press | AccessibilityActions.Expand,
+        };
+        Assert.False(AccessibilityBridge.BooleanOf(disclosure));
+        disclosure.States |= AccessibilityStates.Expanded;
+        Assert.True(AccessibilityBridge.BooleanOf(disclosure));
+        Assert.True(AccessibilityBridge.Allows(disclosure, "accessibilityPerformPress"));
     }
 
     [Fact]
