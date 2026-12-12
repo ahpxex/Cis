@@ -158,15 +158,22 @@ public abstract partial class Element
         Platform.AccessibilityRole.Switch or Platform.AccessibilityRole.ToggleButton or Platform.AccessibilityRole.PopUpButton or
         Platform.AccessibilityRole.MenuItem;
 
-    /// <summary>The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it.</summary>
+    /// <summary>
+    /// The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it; failing
+    /// those, its tooltip (as the web names an element by its title), which names an icon-only button.
+    /// </summary>
     internal string? ResolveAccessibilityLabel()
     {
         if (_accessibilityLabel is { } label) return label;
         if (DefaultAccessibilityLabel is { } own) return own;
-        if (EffectiveAccessibilityRole is not { } role || !IsLeaf(role)) return null;
-        var text = new System.Text.StringBuilder();
-        for (var i = 0; i < _childCount; i++) _children[i].AppendAccessibleText(text);
-        return text.Length == 0 ? null : text.ToString();
+        if (EffectiveAccessibilityRole is not { } role) return null;
+        if (IsLeaf(role))
+        {
+            var text = new System.Text.StringBuilder();
+            for (var i = 0; i < _childCount; i++) _children[i].AppendAccessibleText(text);
+            if (text.Length > 0) return text.ToString();
+        }
+        return _toolTip is { Length: > 0 } tip ? tip : null;
     }
 
     /// <summary>The help of the element's node: its tooltip, unless that only repeats its label.</summary>

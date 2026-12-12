@@ -242,6 +242,25 @@ public class ToolTipTests
     }
 
     [Fact]
+    public void An_element_with_nothing_else_naming_it_is_named_by_its_tooltip_with_no_help_repeating_it()
+    {
+        var tip = new Signal<string?>("Share");
+        using var ui = new UIHarness(Window("Icons", size: new Size(300, 100), content: () =>
+            Button(style: ButtonStyle.Borderless, toolTip: Bind(() => tip.Value!), horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start,
+                content: () => Icon(Icons.Share))));
+        ui.Frames();
+        var node = ui.Driver.Find("Share", AccessibilityRole.Button);
+        Assert.Null(node.Help);
+        // Changed, the name follows (assistive technology was told: the harness checks).
+        tip.Value = "Send a copy";
+        ui.Frames();
+        Assert.True(ui.Driver.Has("Send a copy", AccessibilityRole.Button));
+        tip.Value = null;
+        ui.Frames();
+        Assert.Null(Assert.Single(ui.Driver.FindAll(role: AccessibilityRole.Button)).Label);
+    }
+
+    [Fact]
     public void Inside_a_menu_its_items_show_theirs_the_content_outside_shows_none_and_a_press_on_the_bubble_still_closes_the_menu()
     {
         var log = new List<string>();

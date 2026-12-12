@@ -103,7 +103,7 @@ public abstract partial class Element
     /// <para>
     /// The keyboard doesn't show it, as on macOS and Windows: assistive technology reads it as the help of the
     /// element's own node (where it doesn't only repeat the element's label), so give it to the element that is read
-    /// (the button, not the icon in it).
+    /// (the button, not the icon in it). An element with nothing else to name it (an icon-only button) is named by it.
     /// </para>
     /// </remarks>
     public string? ToolTip
