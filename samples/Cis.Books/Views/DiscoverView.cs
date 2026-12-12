@@ -198,7 +198,7 @@ public static class DiscoverView
     {
         if (book is null || state.Downloads.Value is not { } downloads) return null;
         // A new download is told by the list growing.
-        _ = downloads.All.Value;
+        _ = downloads.All.Count;
         return downloads.Find(book);
     }
 

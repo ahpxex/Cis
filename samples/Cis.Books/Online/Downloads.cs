@@ -145,7 +145,7 @@ public sealed class Downloads
     }
 
     /// <summary>Every download asked for since the library opened, the latest last. Reactive.</summary>
-    public Signal<IReadOnlyList<Download>> All { get; } = new([]);
+    public ReactiveList<Download> All { get; } = new();
 
     /// <summary>The download of <paramref name="book"/>, if one was asked for.</summary>
     public Download? Find(CatalogBook book)
@@ -169,7 +169,7 @@ public sealed class Downloads
         }
         download = new Download(book);
         _downloads.Add((book.Source, book.SourceId), download);
-        All.Value = [.. All.Peek(), download];
+        All.Add(download);
         Queue(download);
         return download;
     }

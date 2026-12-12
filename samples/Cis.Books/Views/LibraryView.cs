@@ -124,7 +124,7 @@ public static class LibraryView
     private static void CatalogRow(AppState state, CatalogBrowser catalog)
     {
         var shown = Bind(() => !state.Searching && state.Browsing.Value == catalog);
-        var coming = Bind(() => state.Downloads.Value?.All.Value.Count(d => d.Book.Source == catalog.Catalog.Source && d.Active) ?? 0);
+        var coming = Bind(() => state.Downloads.Value?.All.Count(d => d.Book.Source == catalog.Catalog.Source && d.Active) ?? 0);
         // Read as the catalog, and how many of its books are coming.
         Button(style: ButtonStyle.Plain, cornerRadius: 6, focusOnPress: false, accessibilitySelected: shown,
             accessibilityLabel: Bind(() => coming.Value switch
