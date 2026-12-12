@@ -144,7 +144,10 @@ public sealed class Dispatcher
     public int RunPending()
     {
         VerifyAccess();
-        Volatile.Write(ref _wakePending, 0);
+        // A full fence, not a plain (release) write: the flag has to be cleared before the queue is read. Otherwise the
+        // write could be seen after this reads an empty queue, while a post in between still sees the flag set and
+        // doesn't wake the loop, leaving its work queued until something else does.
+        Interlocked.Exchange(ref _wakePending, 0);
         var count = 0;
         // Bound the drain to what is queued now so callbacks that re-post cannot starve the event loop.
         var budget = _queue.Count;
