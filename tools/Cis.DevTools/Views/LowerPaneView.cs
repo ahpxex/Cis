@@ -14,32 +14,36 @@ public static class LowerPaneView
         Grid(rows: [Auto, Fill()], content: () =>
         {
             // In a narrow pane the tab's actions wrap under the tabs.
-            Flex(alignItems: Alignment.Center, spacing: 4, wrap: true, padding: new Thickness(8, 2), minHeight: Palette.HeaderHeight, row: 0,
-                background: Themed(Palette.Bar), content: () =>
+            StackPanel(row: 0, content: () =>
             {
-                Tab(view, LowerPane.Console, () => "Console");
-                Tab(view, LowerPane.Events, () => "Events");
-                Tab(view, LowerPane.Frames, () => "Frames");
-                Tab(view, LowerPane.Performance, () => "Performance");
-                Spacer();
-                Switch(() => view.Pane.Value, pane =>
+                Flex(alignItems: Alignment.Center, spacing: 2, wrap: true, padding: new Thickness(4, 0, 6, 0), minHeight: Palette.HeaderHeight,
+                    background: Themed(Palette.Bar), content: () =>
                 {
-                    switch (pane)
+                    Tab(view, LowerPane.Console, "Console");
+                    Tab(view, LowerPane.Events, "Events");
+                    Tab(view, LowerPane.Frames, "Frames");
+                    Tab(view, LowerPane.Performance, "Performance");
+                    Spacer();
+                    Switch(() => view.Pane.Value, pane =>
                     {
-                        case LowerPane.Console:
-                            ConsolePane.Actions(inspector, view);
-                            break;
-                        case LowerPane.Events:
-                            Button("Clear Log", style: ButtonStyle.Borderless, onClick: inspector.ClearLog);
-                            break;
-                        case LowerPane.Frames:
-                            FrameActions(inspector);
-                            break;
-                        default:
-                            PerformancePane.Actions(inspector);
-                            break;
-                    }
+                        switch (pane)
+                        {
+                            case LowerPane.Console:
+                                ConsolePane.Actions(inspector, view);
+                                break;
+                            case LowerPane.Events:
+                                Button("Clear Log", style: ButtonStyle.Borderless, onClick: inspector.ClearLog);
+                                break;
+                            case LowerPane.Frames:
+                                FrameActions(inspector);
+                                break;
+                            default:
+                                PerformancePane.Actions(inspector);
+                                break;
+                        }
+                    });
                 });
+                PaneHeader.Rule();
             });
             Box(row: 1, content: () =>
                 Switch(() => view.Pane.Value, pane =>
@@ -63,9 +67,19 @@ public static class LowerPaneView
         });
     }
 
-    private static void Tab(ViewState view, LowerPane pane, Func<string> text) =>
-        Button(text, shrink: 0, style: Bind(() => view.Pane.Value == pane ? ButtonStyle.Accent : ButtonStyle.Borderless),
-            accessibilitySelected: Bind(() => view.Pane.Value == pane), onClick: () => view.Show(pane));
+    /// <summary>A tab: its name, in the foreground and underlined in the accent while its pane shows.</summary>
+    private static void Tab(ViewState view, LowerPane pane, string text)
+    {
+        var chosen = Bind(() => view.Pane.Value == pane);
+        Button(style: ButtonStyle.Plain, shrink: 0, height: Palette.HeaderHeight, accessibilityLabel: text, accessibilitySelected: chosen,
+            onClick: () => view.Show(pane), content: () =>
+                Grid(rows: [Fill(), GridLength.Pixels(2)], padding: new Thickness(10, 0), content: () =>
+                {
+                    Label(text, maxLines: 1, row: 0, verticalAlignment: Alignment.Center,
+                        foreground: Themed(t => chosen.Value ? t.Foreground : t.SecondaryForeground));
+                    Box(row: 1, cornerRadius: 1, background: Themed(t => chosen.Value ? t.Accent : Colors.Transparent), accessibilityHidden: true);
+                }));
+    }
 
     // ---- Events ------------------------------------------------------------------------------------------------
 
@@ -77,17 +91,21 @@ public static class LowerPaneView
             then: () => VirtualList(Bind(() => log.Value.Count), template: index =>
             {
                 var entry = Bind(() => log.Value is var entries && index.Value < entries.Count ? entries[entries.Count - 1 - index.Value] : null);
-                Grid(columns: [GridLength.Pixels(96), GridLength.Pixels(84), Fill()], columnSpacing: 8, padding: new Thickness(10, 3), content: () =>
+                Grid(columns: [GridLength.Pixels(88), GridLength.Pixels(78), Fill()], columnSpacing: 8, padding: new Thickness(10, 3),
+                    background: Themed(t => entry.Value?.Kind == LogKind.Error ? Palette.ErrorRow(t) : Colors.Transparent), content: () =>
                 {
                     Label(() => entry.Value?.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "", font: Palette.Code,
-                        fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0);
-                    Label(() => entry.Value?.Kind.ToString() ?? "", fontSize: Palette.SmallSize, foreground: Themed(Palette.TypeName),
-                        maxLines: 1, column: 1);
-                    Label(() => entry.Value?.Text ?? "", fontSize: Palette.SmallSize, maxLines: 2, column: 2);
+                        fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0,
+                        verticalAlignment: Alignment.Center);
+                    // The kind as a badge, at the start of its column.
+                    Label(() => entry.Value?.Kind.ToString() ?? "", fontSize: 10, maxLines: 1, column: 1, horizontalAlignment: Alignment.Start,
+                        verticalAlignment: Alignment.Center, padding: new Thickness(5, 0), cornerRadius: 3,
+                        background: Themed(t => entry.Value?.Kind == LogKind.Error ? Palette.ErrorText(t).WithAlpha(0.14f) : Palette.Badge(t)),
+                        foreground: Themed(t => entry.Value?.Kind == LogKind.Error ? Palette.ErrorText(t) : Palette.BadgeText(t)));
+                    Label(() => entry.Value?.Text ?? "", maxLines: 2, column: 2, verticalAlignment: Alignment.Center);
                 });
             }, accessibilityLabel: "Events"),
-            otherwise: () => Label("Nothing yet: connections, focus, windows, hot reloads and picks show here.", wrapping: TextWrapping.Wrap,
-                foreground: Themed(t => t.SecondaryForeground), margin: 16));
+            otherwise: () => PaneHeader.EmptyMessage("Nothing yet: connections, focus, windows, hot reloads and picks show here."));
     }
 
     // ---- Frames ------------------------------------------------------------------------------------------------

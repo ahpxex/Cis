@@ -34,14 +34,17 @@ public static class ConsolePane
             otherwise: () => Grid(rows: [Auto, Fill()], content: () =>
             {
                 // Wraps in a narrow pane: the filter, the switch and the count each keep their words whole.
-                Flex(alignItems: Alignment.Center, spacing: 10, lineSpacing: 4, wrap: true, padding: new Thickness(10, 6), row: 0, content: () =>
+                StackPanel(row: 0, content: () =>
                 {
-                    TextBox(view.ConsoleFilter, placeholder: "Filter", width: 200, fontSize: Palette.SmallSize,
-                        accessibilityLabel: "Filter the console");
-                    CheckBox(view.ConsoleErrorsOnly, text: "Standard error only");
-                    Spacer();
-                    Label(() => Summary(log, view.ShownConsole.Value.Count), fontSize: Palette.SmallSize, maxLines: 1,
-                        foreground: Themed(t => t.SecondaryForeground));
+                    Flex(alignItems: Alignment.Center, spacing: 10, lineSpacing: 4, wrap: true, padding: new Thickness(8, 5, 10, 5), content: () =>
+                    {
+                        PaneHeader.SearchField(view.ConsoleFilter, "Filter", "Filter the console", true, width: 220);
+                        CheckBox(view.ConsoleErrorsOnly, text: "Standard error only", shrink: 0);
+                        Spacer();
+                        Label(() => Summary(log, view.ShownConsole.Value.Count), fontSize: Palette.SmallSize, maxLines: 1,
+                            foreground: Themed(t => t.SecondaryForeground));
+                    });
+                    PaneHeader.Rule();
                 });
                 Box(row: 1, content: () =>
                     Show(() => log.Count > 0,
@@ -59,9 +62,7 @@ public static class ConsolePane
         return shown == count ? lines + errors : $"{shown} of {lines}{errors}";
     }
 
-    // Scrolls in a pane too short for it.
-    private static void Message(string text) =>
-        ScrollView(content: () => Label(text, wrapping: TextWrapping.Wrap, foreground: Themed(t => t.SecondaryForeground), margin: 16));
+    private static void Message(string text) => PaneHeader.EmptyMessage(text);
 
     private static void Lines(ViewState view)
     {
@@ -77,6 +78,7 @@ public static class ConsolePane
                     otherwise: () => Message("No line matches the filter.")));
             // The line clicked, in full: the list cuts each to one row.
             Grid(columns: [Fill(), Auto], columnSpacing: 8, padding: new Thickness(10, 6), row: 1, background: Themed(Palette.Bar),
+                borderBrush: Themed(Palette.Separator), borderWidth: 1,
                 visible: Bind(() => view.ConsoleLine.Value is not null), content: () =>
                 {
                     Label(() => view.ConsoleLine.Value is { } line ? $"{Time(line)}  {line.Text}" : "", font: Palette.Code,
@@ -96,7 +98,7 @@ public static class ConsolePane
 
     private static void Row(ViewState view, Computed<ConsoleEntry?> entry)
     {
-        Grid(columns: [GridLength.Pixels(88), GridLength.Pixels(26), Fill()], columnSpacing: 6, padding: new Thickness(10, 2),
+        Grid(columns: [GridLength.Pixels(86), GridLength.Pixels(28), Fill()], columnSpacing: 6, padding: new Thickness(10, 2),
             background: Themed(t => entry.Value switch
             {
                 { } line when ReferenceEquals(line, view.ConsoleLine.Value) => Palette.Selection(t),
@@ -112,8 +114,10 @@ public static class ConsolePane
                 Label(() => entry.Value is { } line ? Time(line) : "", font: Palette.Code, fontSize: Palette.SmallSize,
                     foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0);
                 // Standard error is often a log, not a failure: marked, not alarming.
-                Label(() => entry.Value?.Kind == ConsoleKind.Error ? "err" : "", font: Palette.Code, fontSize: Palette.SmallSize - 1, maxLines: 1,
-                    column: 1, foreground: Themed(Palette.ErrorText), accessibilityLabel: Bind(() => entry.Value?.Kind == ConsoleKind.Error ? "standard error" : ""));
+                Label(() => entry.Value?.Kind == ConsoleKind.Error ? "err" : "", font: Palette.Code, fontSize: 10, maxLines: 1,
+                    column: 1, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center, padding: new Thickness(4, 0), cornerRadius: 3,
+                    background: Themed(t => entry.Value?.Kind == ConsoleKind.Error ? Palette.ErrorText(t).WithAlpha(0.14f) : Colors.Transparent),
+                    foreground: Themed(Palette.ErrorText), accessibilityLabel: Bind(() => entry.Value?.Kind == ConsoleKind.Error ? "standard error" : ""));
                 Label(() => entry.Value?.Text ?? "", font: Palette.Code, fontSize: Palette.SmallSize, maxLines: 1, column: 2,
                     foreground: Themed(t => entry.Value?.Kind == ConsoleKind.Note ? t.SecondaryForeground : t.Foreground));
             });

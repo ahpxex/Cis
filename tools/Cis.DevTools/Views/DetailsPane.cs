@@ -27,34 +27,56 @@ public static class DetailsPane
                     {
                         if (inspector.Details.Peek() is { } details) window.Clipboard?.SetText(details.Text);
                     }));
-            ScrollView(row: 1, content: () =>
+            Box(row: 1, content: () =>
                 Show(() => inspector.Details.Value is not null,
-                    then: () => Body(inspector),
-                    otherwise: () => Label("Select an element in the tree, or pick one in the app's window.", wrapping: TextWrapping.Wrap,
-                        foreground: Themed(t => t.SecondaryForeground), margin: 16)));
+                    then: () => ScrollView(content: () => Body(inspector)),
+                    otherwise: () => PaneHeader.EmptyMessage("Select an element in the tree, or pick one in the app's window.")));
         });
     }
 
     private static void Body(Inspector inspector)
     {
         var details = inspector.Details;
-        StackPanel(spacing: 10, padding: new Thickness(14, 12), content: () =>
+        StackPanel(spacing: 14, padding: new Thickness(14, 12, 14, 16), content: () =>
         {
-            Label(() => details.Value is { } d ? d.Name is { } name ? $"{d.Type} \"{name}\"" : d.Type : "",
-                fontSize: 16, fontWeight: 600, wrapping: TextWrapping.Wrap);
-            Label(() => details.Value?.Path ?? "", font: Palette.Code, fontSize: Palette.SmallSize, wrapping: TextWrapping.Wrap,
-                foreground: Themed(t => t.SecondaryForeground));
-            Label(() => details.Value is { } d ? $"At {Number(d.Bounds.X)}, {Number(d.Bounds.Y)}, {Number(d.Bounds.Width)} × {Number(d.Bounds.Height)}" : "",
-                font: Palette.Code, fontSize: Palette.SmallSize);
-            BoxModel(inspector);
-            Heading("Properties");
-            Properties(inspector);
-            Heading("Bindings");
-            Bindings(inspector);
+            StackPanel(spacing: 4, content: () =>
+            {
+                // The element as the tree shows it: its type as a tag, its name as a string.
+                Flex(wrap: true, spacing: 6, content: () =>
+                {
+                    Label(() => details.Value?.Type ?? "", font: Palette.Code, fontSize: 13, fontWeight: 600, foreground: Themed(Palette.TypeName),
+                        maxLines: 1);
+                    Label(() => details.Value?.Name is { } name ? $"\"{name}\"" : "", font: Palette.Code, fontSize: 13,
+                        foreground: Themed(Palette.NameText), wrapping: TextWrapping.Wrap, shrink: 1, minWidth: 0,
+                        visible: Bind(() => details.Value?.Name is not null));
+                });
+                Label(() => details.Value?.Path ?? "", font: Palette.Code, fontSize: Palette.SmallSize, wrapping: TextWrapping.Wrap,
+                    foreground: Themed(t => t.SecondaryForeground));
+            });
+            Section("Box", () =>
+            {
+                BoxModel(inspector);
+                Label(() => details.Value is { } d ? $"At {Number(d.Bounds.X)}, {Number(d.Bounds.Y)}, {Number(d.Bounds.Width)} × {Number(d.Bounds.Height)}" : "",
+                    font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground));
+            });
+            Section("Properties", () => Properties(inspector));
+            Section("Bindings", () => Bindings(inspector));
         });
     }
 
-    private static void Heading(string text) => Label(text, fontWeight: 600, margin: new Thickness(0, 6, 0, 0));
+    /// <summary>A part of the details: its heading, a line to the right edge, and what it holds under them.</summary>
+    private static void Section(string title, Content content)
+    {
+        StackPanel(spacing: 8, content: () =>
+        {
+            Flex(alignItems: Alignment.Center, spacing: 8, content: () =>
+            {
+                Label(title, fontWeight: 600, maxLines: 1, shrink: 0);
+                Box(height: 1, grow: 1, background: Themed(Palette.Separator), accessibilityHidden: true);
+            });
+            content();
+        });
+    }
 
     // ---- The box -------------------------------------------------------------------------------------------------
 
@@ -67,28 +89,30 @@ public static class DetailsPane
                 Layer("padding", Palette.PaddingBox, () => details.Value?.Box.Padding ?? default, () =>
                     Label(() => details.Value is { Box.Content: var content } ? $"{Number(content.Width)} × {Number(content.Height)}" : "",
                         font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(Palette.OnBox), background: Themed(Palette.ContentBox),
-                        padding: new Thickness(14, 8), textAlignment: TextAlignment.Center, accessibilityLabel: Bind(() =>
+                        padding: new Thickness(10, 5), cornerRadius: 2, textAlignment: TextAlignment.Center, accessibilityLabel: Bind(() =>
                             details.Value is { Box.Content: var content } ? $"Content {Number(content.Width)} by {Number(content.Height)}" : "Content")))),
-            horizontalAlignment: Alignment.Start);
+            horizontalAlignment: Alignment.Start, maxWidth: 380);
     }
 
     /// <summary>A layer of the box: its name in its corner, its four sides' widths around what it holds.</summary>
-    private static void Layer(string name, Func<Theme, Color> color, Func<Thickness> sides, Content inner, Alignment? horizontalAlignment = null)
+    private static void Layer(string name, Func<Theme, Color> color, Func<Thickness> sides, Content inner, Alignment? horizontalAlignment = null,
+        float? maxWidth = null)
     {
-        Grid(columns: [Auto, Fill(), Auto], rows: [Auto, Fill(), Auto], columnSpacing: 6, rowSpacing: 2, padding: new Thickness(6, 4),
-            background: Themed(color), borderBrush: Themed(Palette.Separator), borderWidth: 1,
-            horizontalAlignment: horizontalAlignment ?? Alignment.Stretch, accessibilityLabel: name, content: () =>
+        Grid(columns: [Auto, Fill(), Auto], rows: [Auto, Fill(), Auto], columnSpacing: 6, rowSpacing: 1, padding: new Thickness(6, 3),
+            background: Themed(color), borderBrush: Themed(Palette.BoxEdge), borderWidth: 1, cornerRadius: 3,
+            horizontalAlignment: horizontalAlignment ?? Alignment.Stretch, maxWidth: maxWidth ?? float.PositiveInfinity, accessibilityLabel: name,
+            content: () =>
             {
                 var text = Themed(Palette.OnBox);
-                Label(name, fontSize: 10, foreground: text, row: 0, column: 0);
-                Label(() => Side(sides().Top), font: Palette.Code, fontSize: Palette.SmallSize, foreground: text, row: 0, column: 1,
+                Label(name, fontSize: 9.5f, foreground: text, opacity: 0.75f, row: 0, column: 0);
+                Label(() => Side(sides().Top), font: Palette.Code, fontSize: 10.5f, foreground: text, row: 0, column: 1,
                     horizontalAlignment: Alignment.Center, accessibilityLabel: Bind(() => $"{name} top {Number(sides().Top)}"));
-                Label(() => Side(sides().Left), font: Palette.Code, fontSize: Palette.SmallSize, foreground: text, row: 1, column: 0,
+                Label(() => Side(sides().Left), font: Palette.Code, fontSize: 10.5f, foreground: text, row: 1, column: 0,
                     verticalAlignment: Alignment.Center, accessibilityLabel: Bind(() => $"{name} left {Number(sides().Left)}"));
                 Box(row: 1, column: 1, content: inner);
-                Label(() => Side(sides().Right), font: Palette.Code, fontSize: Palette.SmallSize, foreground: text, row: 1, column: 2,
+                Label(() => Side(sides().Right), font: Palette.Code, fontSize: 10.5f, foreground: text, row: 1, column: 2,
                     verticalAlignment: Alignment.Center, accessibilityLabel: Bind(() => $"{name} right {Number(sides().Right)}"));
-                Label(() => Side(sides().Bottom), font: Palette.Code, fontSize: Palette.SmallSize, foreground: text, row: 2, column: 1,
+                Label(() => Side(sides().Bottom), font: Palette.Code, fontSize: 10.5f, foreground: text, row: 2, column: 1,
                     horizontalAlignment: Alignment.Center, accessibilityLabel: Bind(() => $"{name} bottom {Number(sides().Bottom)}"));
             });
     }
@@ -106,16 +130,16 @@ public static class DetailsPane
     private static void Properties(Inspector inspector)
     {
         var details = inspector.Details;
-        StackPanel(spacing: 2, content: () =>
+        StackPanel(spacing: 3, content: () =>
             For(() => LinesOf(details.Value), line =>
             {
                 if (line.Name is not { } name)
                 {
                     Label(line.Group, fontSize: Palette.SmallSize, fontWeight: 600, foreground: Themed(t => t.SecondaryForeground),
-                        margin: new Thickness(0, 6, 0, 2));
+                        margin: new Thickness(0, 6, 0, 1));
                     return;
                 }
-                Grid(columns: [GridLength.Pixels(150), Fill()], columnSpacing: 10, content: () =>
+                Grid(columns: [GridLength.Pixels(130), Fill()], columnSpacing: 10, padding: new Thickness(8, 0, 0, 0), content: () =>
                 {
                     Label(name, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0);
                     // The value as the last fetch gave it, in the same row while the property is there.

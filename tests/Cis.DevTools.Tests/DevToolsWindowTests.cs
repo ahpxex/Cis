@@ -69,7 +69,8 @@ public sealed class DevToolsWindowTests : IDisposable
         Driver.Click(Row("Button", "Add"));
         _devTools.Await(() => Inspector.Details.Peek()?.Id == add.Id);
         Assert.Equal(add.Id, Inspector.Selected.Peek());
-        Assert.True(Driver.Has("Button \"Add\""));
+        // The title: the type as the tree colors a tag, the name as a string.
+        Assert.True(Driver.Has("\"Add\"", AccessibilityRole.Text));
         Assert.True(Driver.Has("margin top 6"));
         Assert.True(Driver.Has("margin right 8"));
         Assert.True(Driver.Has("margin bottom 10"));

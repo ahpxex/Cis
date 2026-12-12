@@ -17,17 +17,15 @@ public static class ElementsPane
         {
             PaneHeader.Build("Elements", () => Note(inspector, view), row: 0, actions: () =>
                 // Typing selects the first element whose type or name holds the words; Return the next.
-                TextBox(view.ElementSearch, placeholder: "Find", width: 130, shrink: 1, minWidth: 70, fontSize: Palette.SmallSize,
-                    accessibilityLabel: "Find elements", enabled: Bind(() => inspector.Tree.Value is not null),
+                PaneHeader.SearchField(view.ElementSearch, "Find", "Find elements", Bind(() => inspector.Tree.Value is not null), width: 150,
                     onTextChanged: query => inspector.FindNext(query, fromStart: true),
                     onSubmit: () => inspector.FindNext(view.ElementSearch.Peek())));
             Box(row: 1, content: () =>
                 Show(() => inspector.Tree.Value?.Root is not null,
                     then: () => Tree(inspector, view),
-                    otherwise: () => Label(() => inspector.Connection.Value == ConnectionState.Connected
+                    otherwise: () => PaneHeader.EmptyMessage(() => inspector.Connection.Value == ConnectionState.Connected
                             ? inspector.WindowId.Value is null ? "The app has no window open." : "Fetching the elements…"
-                            : "Start the app with CIS_AUTOMATION set to the socket DevTools was given; it connects when the app serves.",
-                        wrapping: TextWrapping.Wrap, foreground: Themed(t => t.SecondaryForeground), margin: 16)));
+                            : "Start the app with CIS_AUTOMATION set to the socket DevTools was given; it connects when the app serves.")));
         });
     }
 
@@ -63,6 +61,7 @@ public static class ElementsPane
                 if (NodeAt(rows, i) is { } node) inspector.Expand(node.Id, expand);
             },
             onHover: i => inspector.Hover(NodeAt(rows, i)?.Id),
+            rowHeight: Palette.RowHeight, padding: new Thickness(4, 4, 4, 4),
             accessibilityLabel: "Elements");
     }
 
@@ -83,7 +82,10 @@ public static class ElementsPane
         return -1;
     }
 
-    /// <summary>A row: the element's type, its name, and its flags; dimmed while hidden or disabled, bold when it matches the search.</summary>
+    /// <summary>
+    /// A row: the element's type and its name, colored as a web inspector colors a tag and a string, and its flags as
+    /// badges; dimmed while hidden or disabled, bold when it matches the search.
+    /// </summary>
     private static void Row(Inspector inspector, ViewState view, IReadOnlySignal<int> index)
     {
         var node = Bind(() => NodeAt(inspector.Rows, index.Value));
@@ -92,14 +94,18 @@ public static class ElementsPane
             opacity: Bind(() => node.Value is { } n && (n.Has("hidden") || n.Has("disabled")) ? 0.5f : 1f),
             content: () =>
             {
-                Label(() => node.Value?.Type ?? "", foreground: Themed(Palette.TypeName), maxLines: 1, shrink: 0,
-                    fontWeight: Bind(() => matches.Value ? 700f : 400f));
-                Label(() => node.Value?.Name is { } name ? $"\"{name}\"" : "", maxLines: 1, shrink: 1, minWidth: 0,
+                Label(() => node.Value?.Type ?? "", font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(Palette.TypeName),
+                    maxLines: 1, shrink: 0, fontWeight: Bind(() => matches.Value ? 700f : 400f));
+                Label(() => node.Value?.Name is { } name ? $"\"{name}\"" : "", font: Palette.Code, fontSize: Palette.SmallSize,
+                    foreground: Themed(Palette.NameText), maxLines: 1, shrink: 1, minWidth: 0,
                     fontWeight: Bind(() => matches.Value ? 700f : 400f),
                     visible: Bind(() => node.Value?.Name is not null));
-                Label(() => node.Value is { Flags.Count: > 0 } n ? string.Join(" ", n.Flags) : "",
-                    fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, shrink: 1, minWidth: 0,
-                    visible: Bind(() => node.Value is { Flags.Count: > 0 }));
+                For(() => node.Value?.Flags ?? [], Badge, key: flag => flag);
             });
     }
+
+    /// <summary>A flag, as a small rounded badge.</summary>
+    internal static void Badge(string text) =>
+        Label(text, fontSize: 10, maxLines: 1, shrink: 0, padding: new Thickness(5, 0), cornerRadius: 3,
+            background: Themed(Palette.Badge), foreground: Themed(Palette.BadgeText));
 }

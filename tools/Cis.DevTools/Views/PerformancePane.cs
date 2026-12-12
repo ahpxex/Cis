@@ -33,9 +33,7 @@ public static class PerformancePane
                     otherwise: () => Message("Waiting for the app's first sample: it sends one a second while DevTools is connected.")));
     }
 
-    // Scrolls in a pane too short for it.
-    private static void Message(string text) =>
-        ScrollView(content: () => Label(text, wrapping: TextWrapping.Wrap, foreground: Themed(t => t.SecondaryForeground), margin: 16));
+    private static void Message(string text) => PaneHeader.EmptyMessage(text);
 
     private static void Cards(Inspector inspector)
     {
