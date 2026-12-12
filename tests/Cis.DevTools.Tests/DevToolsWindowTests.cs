@@ -242,6 +242,112 @@ public sealed class DevToolsWindowTests : IDisposable
     }
 
     [Fact]
+    public void Each_part_of_the_details_closes_to_its_heading_and_opens_again_with_its_rows_as_they_were()
+    {
+        _devTools.Await(() => Find("Button", "Add") is not null);
+        Driver.Click(Row("Button", "Add"));
+        _devTools.Await(() => Inspector.Details.Peek() is not null);
+        var margin = Elements(_devTools.App.MainWindow!.Content!).OfType<Label>().Single(label => label.Text == "Margin");
+        Assert.True(Driver.Has("Margin"));
+        Assert.True(Driver.Has("Drawing"));
+
+        Driver.Click("Properties", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.False(Driver.Has("Margin"));
+        Assert.True(Driver.Has("Drawing"));
+        Assert.False(_devTools.App.View!.PropertiesOpen.Peek());
+
+        Driver.Click("Bindings", AccessibilityRole.Button);
+        Driver.Click("Box", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.False(Driver.Has("Drawing"));
+        Assert.False(Driver.Has("margin top 6"));
+
+        // Opened again, the same rows: kept while closed, they followed the fetches.
+        Driver.Click("Properties", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Margin"));
+        Assert.Same(margin, Elements(_devTools.App.MainWindow!.Content!).OfType<Label>().Single(label => label.Text == "Margin"));
+    }
+
+    [Fact]
+    public void The_drawer_closes_to_its_tabs_giving_the_elements_the_window_and_a_tab_chosen_opens_it()
+    {
+        _devTools.Await(() => Find("Button", "Add") is not null);
+        var tree = Driver.Find("Elements", AccessibilityRole.Tree);
+        var open = tree.Bounds.Height;
+        Driver.Click("Frames", AccessibilityRole.Button);
+        Assert.True(Inspector.WatchingFrames.Peek());
+
+        // Closed, nothing of the tab shows and the frames aren't watched; the elements take the height.
+        Driver.Click("Close Drawer", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.False(Inspector.WatchingFrames.Peek());
+        Assert.False(Driver.Has("Timeline of the frames: how long each took, by its parts", AccessibilityRole.Image));
+        Assert.False(Driver.Has("Why Frames?", AccessibilityRole.Button));
+        Assert.True(Driver.Has("Open Drawer", AccessibilityRole.Button));
+        Assert.True(tree.Bounds.Height > open + 150, $"{tree.Bounds.Height} against {open}");
+
+        // Opened by its button, the tab it had; by a tab, that tab.
+        Driver.Click("Open Drawer", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.True(Inspector.WatchingFrames.Peek());
+        Assert.Equal(open, tree.Bounds.Height);
+        Driver.Click("Close Drawer", AccessibilityRole.Button);
+        Driver.Click("Events", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Clear Log", AccessibilityRole.Button));
+        Assert.Equal(open, tree.Bounds.Height);
+
+        // Its divider dragged down to its tabs closes it, keeping the height it had open.
+        var splitter = Driver.Find("Elements and drawer", AccessibilityRole.Splitter);
+        Driver.Drag(Driver.PointOn(splitter), new Point(Driver.PointOn(splitter).X, 10_000));
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Open Drawer", AccessibilityRole.Button));
+        Driver.Click("Open Drawer", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.Equal(open, tree.Bounds.Height);
+    }
+
+    [Fact]
+    public void The_console_tab_counts_the_lines_to_standard_error_that_came_while_it_did_not_show()
+    {
+        var marker = Guid.NewGuid().ToString("N")[..8];
+        _devTools.Await(() => Inspector.Connection.Peek() == ConnectionState.Connected && Inspector.Console.Count > 0);
+        // The tab reads its count after its name.
+        static bool Badge(IAccessibilityNode node) => node.Label?.StartsWith("Console, ", StringComparison.Ordinal) == true;
+
+        var written = Inspector.Console.ErrorsWritten;
+
+        // Showing, what comes is seen.
+        Console.Error.WriteLine($"seen {marker}");
+        _devTools.Await(() => Inspector.Console.ErrorsWritten == written + 1);
+        Assert.True(Driver.Has($"seen {marker}"));
+        Assert.DoesNotContain(Driver.Nodes(), Badge);
+
+        Driver.Click("Events", AccessibilityRole.Button);
+        Console.Error.WriteLine($"unseen {marker}");
+        Console.WriteLine($"output {marker}");
+        _devTools.Await(() => Inspector.Console.ErrorsWritten == written + 2 && Inspector.Console.Count > 0);
+        _devTools.RunFor(TimeSpan.FromMilliseconds(200));
+        Assert.True(Driver.Has("Console, 1 new line to standard error", AccessibilityRole.Button), Driver.DescribeTree());
+
+        Driver.Click("Console, 1 new line to standard error", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.DoesNotContain(Driver.Nodes(), Badge);
+
+        // The drawer closed hides the console as well.
+        Driver.Click("Close Drawer", AccessibilityRole.Button);
+        Console.Error.WriteLine($"one {marker}");
+        Console.Error.WriteLine($"two {marker}");
+        _devTools.Await(() => Inspector.Console.ErrorsWritten == written + 4);
+        Assert.True(Driver.Has("Console, 2 new lines to standard error", AccessibilityRole.Button), Driver.DescribeTree());
+        Driver.Click("Open Drawer", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        Assert.DoesNotContain(Driver.Nodes(), Badge);
+    }
+
+    [Fact]
     public void The_performance_tab_charts_the_apps_process_and_the_toolbar_keeps_its_CPU_and_memory_in_view()
     {
         _devTools.Await(() => Inspector.Process.Count >= 2);

@@ -6,8 +6,8 @@ using Path = Cis.Graphics.Path;
 namespace Cis.DevTools;
 
 /// <summary>
-/// The few glyphs DevTools draws beside words: picking an element and finding one. Each is drawn in a square of
-/// <see cref="Size"/> logical units, its paths made once.
+/// The few glyphs DevTools draws beside words: picking an element, finding one, and chevrons for what opens and closes.
+/// Each is drawn in a square of <see cref="Size"/> logical units, its paths made once.
 /// </summary>
 public static class Icons
 {
@@ -33,6 +33,11 @@ public static class Icons
         .MoveTo(8.6f, 8.6f).LineTo(12.5f, 12.5f)
         .Build();
 
+    // Chevrons, pointing down, up and right.
+    private static readonly Path s_chevronDown = new PathBuilder().MoveTo(3.5f, 5.25f).LineTo(7, 8.75f).LineTo(10.5f, 5.25f).Build();
+    private static readonly Path s_chevronUp = new PathBuilder().MoveTo(3.5f, 8.75f).LineTo(7, 5.25f).LineTo(10.5f, 8.75f).Build();
+    private static readonly Path s_chevronRight = new PathBuilder().MoveTo(5.25f, 3.5f).LineTo(8.75f, 7).LineTo(5.25f, 10.5f).Build();
+
     /// <summary>The picking glyph, in the color <paramref name="color"/> gives (read while drawing, so it follows).</summary>
     public static void Pick(Func<Theme, Color> color)
     {
@@ -51,5 +56,28 @@ public static class Icons
         var theme = UseTheme();
         Paint(width: Size, height: Size, accessibilityHidden: true, shrink: 0,
             draw: (context, _) => context.StrokePath(s_search, s_stroke, theme.Value.SecondaryForeground));
+    }
+
+    /// <summary>
+    /// What a drawer's button draws: a chevron pointing down while <paramref name="open"/> says the drawer is open (to
+    /// put it away), up while it is closed (to bring it up); in the theme's secondary text color.
+    /// </summary>
+    public static void Drawer(Func<bool> open)
+    {
+        var theme = UseTheme();
+        // A button's content, alone in it: not in a Flex, so no shrink: to say.
+        Paint(width: Size, height: Size, accessibilityHidden: true,
+            draw: (context, _) => context.StrokePath(open() ? s_chevronDown : s_chevronUp, s_stroke, theme.Value.SecondaryForeground));
+    }
+
+    /// <summary>
+    /// What a heading that shows and hides what is under it draws: a chevron pointing down while <paramref name="open"/>
+    /// says it shows, right while it doesn't; in the theme's secondary text color.
+    /// </summary>
+    public static void Disclosure(Func<bool> open)
+    {
+        var theme = UseTheme();
+        Paint(width: Size, height: Size, accessibilityHidden: true, shrink: 0,
+            draw: (context, _) => context.StrokePath(open() ? s_chevronDown : s_chevronRight, s_stroke, theme.Value.SecondaryForeground));
     }
 }

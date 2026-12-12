@@ -1,5 +1,6 @@
 using System.Globalization;
 using Cis.Platform;
+using Cis.Reactive;
 using Cis.Text;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -8,7 +9,8 @@ namespace Cis.DevTools;
 
 /// <summary>
 /// The details of the element selected: what it is and where, its box (margin, border, padding, content) as browsers'
-/// developer tools draw it, its properties in groups, and its bindings.
+/// developer tools draw it, its bindings, and its properties in groups; each part under a heading that shows or hides
+/// it, the bindings before the long list of properties.
 /// </summary>
 /// <remarks>
 /// The details are fetched again whenever the app's tree changes (as often as five times a second in an app that never
@@ -17,7 +19,7 @@ namespace Cis.DevTools;
 /// </remarks>
 public static class DetailsPane
 {
-    public static void Build(Inspector inspector)
+    public static void Build(Inspector inspector, ViewState view)
     {
         var window = UseWindow();
         Grid(rows: [Auto, Fill()], content: () =>
@@ -30,12 +32,12 @@ public static class DetailsPane
                     }));
             Box(row: 1, content: () =>
                 Show(() => inspector.Details.Value is not null,
-                    then: () => ScrollView(content: () => Body(inspector)),
+                    then: () => ScrollView(content: () => Body(inspector, view)),
                     otherwise: () => PaneHeader.EmptyMessage("Select an element in the tree, or pick one in the app's window.")));
         });
     }
 
-    private static void Body(Inspector inspector)
+    private static void Body(Inspector inspector, ViewState view)
     {
         var details = inspector.Details;
         StackPanel(spacing: 14, padding: new Thickness(14, 12, 14, 16), content: () =>
@@ -55,28 +57,39 @@ public static class DetailsPane
                 Label(() => details.Value?.Path ?? "", font: Palette.Code, fontSize: Palette.SmallSize, wrapping: TextWrapping.Wrap,
                     foreground: Themed(t => t.SecondaryForeground));
             });
-            Section("Box", () =>
+            Section("Box", view.BoxOpen, null, () =>
             {
                 BoxModel(inspector);
                 Label(() => details.Value is { } d ? $"At {Number(d.Bounds.X)}, {Number(d.Bounds.Y)}, {Number(d.Bounds.Width)} × {Number(d.Bounds.Height)}" : "",
                     font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground));
             });
-            Section("Properties", () => Properties(inspector));
-            Section("Bindings", () => Bindings(inspector));
+            Section("Bindings", view.BindingsOpen, () => details.Value?.Bindings.Count ?? 0, () => Bindings(inspector));
+            Section("Properties", view.PropertiesOpen, () => details.Value?.Properties.Count ?? 0, () => Properties(inspector));
         });
     }
 
-    /// <summary>A part of the details: its heading, a line to the right edge, and what it holds under them.</summary>
-    private static void Section(string title, Content content)
+    /// <summary>
+    /// A part of the details: a heading (a chevron, its title, how many it holds, a line to the right edge) that shows or
+    /// hides what it holds as <paramref name="open"/> says. Hidden, what it holds stays built, so its rows keep following
+    /// the fetches and are there at once when it opens again.
+    /// </summary>
+    private static void Section(string title, Signal<bool> open, Func<int>? count, Content content)
     {
-        StackPanel(spacing: 8, content: () =>
+        StackPanel(spacing: 6, content: () =>
         {
-            Flex(alignItems: Alignment.Center, spacing: 8, content: () =>
-            {
-                Label(title, fontWeight: 600, maxLines: 1, shrink: 0);
-                Box(height: 1, grow: 1, background: Themed(Palette.Separator), accessibilityHidden: true);
-            });
-            content();
+            Button(style: ButtonStyle.Plain, focusOnPress: false, onClick: () => open.Value = !open.Peek(), accessibilityLabel: title,
+                content: () => Flex(alignItems: Alignment.Center, spacing: 6, padding: new Thickness(0, 2), content: () =>
+                {
+                    Icons.Disclosure(() => open.Value);
+                    Label(title, fontWeight: 600, maxLines: 1, shrink: 0);
+                    if (count is not null)
+                    {
+                        Label(() => count().ToString(CultureInfo.InvariantCulture), font: Palette.Code, fontSize: Palette.SmallSize,
+                            foreground: Themed(t => t.SecondaryForeground), maxLines: 1, shrink: 0);
+                    }
+                    Box(height: 1, grow: 1, margin: new Thickness(2, 0, 0, 0), background: Themed(Palette.Separator), accessibilityHidden: true);
+                }));
+            StackPanel(spacing: 8, visible: open, content: content);
         });
     }
 

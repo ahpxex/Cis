@@ -1,6 +1,7 @@
-# A walk through DevTools inspecting an app: the tree selected and opened with the keys, an element's details, the
-# frames, the events, the app's process and console, paint flashing and picking started and ended, the divider moved,
-# the layout checked at two sizes, and screenshots in ${OUT}. It needs no particular app: any Cis app that serves automation, Gallery here.
+# A walk through DevTools inspecting an app: the tree selected and opened with the keys, an element's details and their
+# parts closed and opened, the drawer's tabs (frames, events, the app's process and console) and the drawer closed and
+# opened, paint flashing and picking started and ended, the divider moved, the layout checked at two sizes, and
+# screenshots in ${OUT}. It needs no particular app: any Cis app that serves automation, Gallery here.
 #
 #   dir=$(mktemp -d); CIS_AUTOMATION=$dir/app dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll &
 #   CIS_AUTOMATION=$dir/dt dotnet artifacts/bin/Cis.DevTools/release/Cis.DevTools.dll --target $dir/app &
@@ -19,8 +20,8 @@ screenshot path=${OUT}/devtools-tree.png
 # The keys: Home selects the window's content, its details come; Left closes it, Right opens it and goes in.
 perform label=Elements role=Tree action=Focus
 press key=Home
-wait label=Properties role=Text
-wait label=Bindings role=Text
+wait label=Bindings role=Button
+wait label=Properties role=Button
 wait "label=Content" match=prefix role=Text
 press key=ArrowLeft
 wait label= match=prefix role=TreeItem level=0 expanded=false
@@ -28,9 +29,17 @@ press key=ArrowRight
 wait label= match=prefix role=TreeItem level=0 expanded=true
 press key=ArrowRight
 wait label= match=prefix role=TreeItem level=1 selected=true
-wait label=Properties role=Text
+wait label=Properties role=Button
 audit
 screenshot path=${OUT}/devtools-details.png
+
+# A part of the details closed to its heading, then opened again.
+click label=Box role=Button
+wait "label=Content" match=prefix role=Text gone=true
+audit
+screenshot path=${OUT}/devtools-details-closed.png
+click label=Box role=Button
+wait "label=Content" match=prefix role=Text
 
 # The frames, the app telling of them while they show, and why its window asks for them.
 click label=Frames role=Button
@@ -48,10 +57,21 @@ wait label=CPU role=Group
 wait label=Memory role=Group
 audit
 screenshot path=${OUT}/devtools-performance.png
-click label=Console role=Button
+click label=Console match=prefix role=Button
 wait "label=Filter the console" role=TextField
 audit
 screenshot path=${OUT}/devtools-console.png
+
+# The drawer closed to its tabs, the elements and details taking the window; a tab chosen opens it again.
+click "label=Close Drawer" role=Button
+wait "label=Open Drawer" role=Button
+wait "label=Filter the console" role=TextField gone=true
+audit
+screenshot path=${OUT}/devtools-drawer-closed.png
+click label=Events role=Button
+wait "label=Close Drawer" role=Button
+wait "label=Clear Log" role=Button
+click label=Console match=prefix role=Button
 
 # Paint flashing and picking in the app's window, turned on and off from here.
 click "label=Flash Repaints" role=CheckBox

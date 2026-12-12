@@ -2,8 +2,8 @@ using Cis.Reactive;
 
 namespace Cis.DevTools;
 
-/// <summary>What the pane under an element's details shows.</summary>
-public enum LowerPane
+/// <summary>What the drawer under the elements and their details shows: what is the app's as a whole, not an element's.</summary>
+public enum DrawerTab
 {
     /// <summary>What the app wrote to its console.</summary>
     Console,
@@ -19,10 +19,11 @@ public enum LowerPane
 }
 
 /// <summary>
-/// How DevTools' window is arranged: where its dividers are and what its lower pane shows. Made with the window and
-/// outside its content, as the <see cref="Inspector"/> is, so a hot reload of DevTools keeps them.
+/// How DevTools' window is arranged: where its dividers are, which parts of an element's details are open, and what its
+/// drawer shows and whether it is open. Made with the window and outside its content, as the <see cref="Inspector"/>
+/// is, so a hot reload of DevTools keeps them; disposed with the window.
 /// </summary>
-public sealed class ViewState
+public sealed class ViewState : IDisposable
 {
     private readonly Inspector _inspector;
 
@@ -32,7 +33,28 @@ public sealed class ViewState
         // Made with the state, not by the block that first reads it: blocks come and go (the strip's actions with the tab).
         ShownConsole = new(FilterConsole);
         ElementMatches = new(() => _inspector.Matches(ElementSearch.Value));
+        // What the console shows counts as seen; the count left is what came while it didn't show.
+        _consoleSeen = new(() =>
+        {
+            var written = _inspector.Console.ErrorsWritten;
+            if (Tab.Value == DrawerTab.Console && DrawerOpen.Value) _errorsSeen.Value = written;
+        });
+        UnseenErrors = new(() => (int)Math.Min(int.MaxValue, _inspector.Console.ErrorsWritten - _errorsSeen.Value));
     }
+
+    private readonly Signal<long> _errorsSeen = new(0);
+
+    // Marks the console's lines seen while they show, for the state's life.
+    private readonly Effect _consoleSeen;
+
+    /// <summary>Stops following the console.</summary>
+    public void Dispose() => _consoleSeen.Dispose();
+
+    /// <summary>
+    /// How many lines the app wrote to standard error while the console didn't show (another tab, or the drawer
+    /// closed): what the console's tab counts in its badge.
+    /// </summary>
+    public Computed<int> UnseenErrors { get; }
 
     /// <summary>What the element tree is searched for: words in elements' types or names.</summary>
     public Signal<string> ElementSearch { get; } = new("");
@@ -40,14 +62,27 @@ public sealed class ViewState
     /// <summary>The elements matching <see cref="ElementSearch"/>, in the tree's order.</summary>
     public Computed<List<ElementNode>> ElementMatches { get; }
 
-    /// <summary>The width of the elements pane, beside the details.</summary>
-    public Signal<float> TreeWidth { get; } = new(400);
+    /// <summary>The width of the details, beside the element tree, which takes the rest as the window grows.</summary>
+    public Signal<float> DetailsWidth { get; } = new(420);
 
-    /// <summary>The height of the details pane, over the lower pane.</summary>
-    public Signal<float> DetailsHeight { get; } = new(380);
+    /// <summary>The height of the drawer while it is open, under the elements, which take the rest as the window grows.</summary>
+    public Signal<float> DrawerHeight { get; } = new(250);
 
-    /// <summary>What the lower pane shows; change it with <see cref="Show"/>.</summary>
-    public Signal<LowerPane> Pane { get; } = new(LowerPane.Console);
+    /// <summary>
+    /// Whether the drawer shows what its tab holds, or only its tabs, the elements and details taking the window's
+    /// height; a tab chosen opens it.
+    /// </summary>
+    public Signal<bool> DrawerOpen { get; } = new(true);
+
+    /// <summary>What the drawer shows; change it with <see cref="Show"/>.</summary>
+    public Signal<DrawerTab> Tab { get; } = new(DrawerTab.Console);
+
+    /// <summary>Whether the details show the element's box, its bindings and its properties, or only their headings.</summary>
+    public Signal<bool> BoxOpen { get; } = new(true);
+
+    public Signal<bool> BindingsOpen { get; } = new(true);
+
+    public Signal<bool> PropertiesOpen { get; } = new(true);
 
     /// <summary>The words the console's lines are filtered by (case aside); empty for all.</summary>
     public Signal<string> ConsoleFilter { get; } = new("");
@@ -79,12 +114,32 @@ public sealed class ViewState
     }
 
     /// <summary>
-    /// Shows <paramref name="pane"/> in the lower pane. The app tells of every frame only while the timeline shows them
-    /// (it costs the app a little for each), so showing the frames starts that and showing the log stops it.
+    /// Shows <paramref name="tab"/> in the drawer, opening it. The app tells of every frame only while the timeline
+    /// shows them (it costs the app a little for each), so showing the frames starts that and anything else stops it.
     /// </summary>
-    public void Show(LowerPane pane)
+    public void Show(DrawerTab tab)
     {
-        Pane.Value = pane;
-        _inspector.WatchFrames(pane == LowerPane.Frames);
+        Tab.Value = tab;
+        DrawerOpen.Value = true;
+        _inspector.WatchFrames(tab == DrawerTab.Frames);
+    }
+
+    /// <summary>
+    /// The drawer's divider dragged to make it <paramref name="height"/> tall: down to (nearly) <paramref name="closed"/>,
+    /// the height of its tabs alone, closes it, keeping the height it had open; up from there opens it again.
+    /// </summary>
+    public void DragDrawer(float height, float closed)
+    {
+        var open = height > closed + 12;
+        if (open) DrawerHeight.Value = height;
+        if (open != DrawerOpen.Peek()) ToggleDrawer();
+    }
+
+    /// <summary>Opens the drawer or closes it to its tabs; closed, it doesn't watch the frames.</summary>
+    public void ToggleDrawer()
+    {
+        var open = !DrawerOpen.Peek();
+        DrawerOpen.Value = open;
+        _inspector.WatchFrames(open && Tab.Peek() == DrawerTab.Frames);
     }
 }

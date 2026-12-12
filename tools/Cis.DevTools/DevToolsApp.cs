@@ -35,7 +35,11 @@ public sealed class DevToolsApp(string targetSocket, bool closeWithTarget = fals
         var view = new ViewState(inspector);
         Inspector = inspector;
         View = view;
-        var window = DevToolsWindow.Create(inspector, view, onClosed: inspector.Dispose);
+        var window = DevToolsWindow.Create(inspector, view, onClosed: () =>
+        {
+            view.Dispose();
+            inspector.Dispose();
+        });
         if (_closeWithTarget) inspector.AppQuit += window.Close;
         inspector.Start();
         return window;

@@ -30,6 +30,7 @@ public sealed class ConsoleLog
     private int _start;
     private int _count;
     private int _errors;
+    private long _errorsWritten;
     private readonly Signal<int> _version = new(0);
 
     public ConsoleLog(int capacity = 5000)
@@ -57,6 +58,19 @@ public sealed class ConsoleLog
         {
             _ = _version.Value;
             return _errors;
+        }
+    }
+
+    /// <summary>
+    /// How many lines the app wrote to standard error since the log was made: kept or not, cleared or not, so the count
+    /// at one time taken from the count at another is how many came between.
+    /// </summary>
+    public long ErrorsWritten
+    {
+        get
+        {
+            _ = _version.Value;
+            return _errorsWritten;
         }
     }
 
@@ -123,7 +137,11 @@ public sealed class ConsoleLog
             _entries[_start] = entry;
             _start = (_start + 1) % _entries.Length;
         }
-        if (entry.Kind == ConsoleKind.Error) _errors++;
+        if (entry.Kind == ConsoleKind.Error)
+        {
+            _errors++;
+            _errorsWritten++;
+        }
     }
 
     /// <summary>Forgets every line.</summary>
