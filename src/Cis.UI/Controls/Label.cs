@@ -498,12 +498,18 @@ public class Label : Element
         return weighted;
     }
 
+    /// <summary>The size the text is set in without a <see cref="FontSize"/> of its own: the theme's.</summary>
+    private protected virtual float DefaultFontSize(Theme theme) => theme.FontSize;
+
+    /// <summary>The weight the text is set in without a <see cref="FontWeight"/> of its own: the font's.</summary>
+    private protected virtual float DefaultFontWeight(FontDescription font) => font.Weight;
+
     private TextStyle CurrentTextStyle()
     {
         var theme = Theme;
         var font = _font ?? theme.Font;
-        var weight = float.IsNaN(_fontWeight) ? font.Weight : _fontWeight;
-        var size = float.IsNaN(_fontSize) ? theme.FontSize : _fontSize;
+        var weight = float.IsNaN(_fontWeight) ? DefaultFontWeight(font) : _fontWeight;
+        var size = float.IsNaN(_fontSize) ? DefaultFontSize(theme) : _fontSize;
         if (_style is { } style && ReferenceEquals(_styleFont, font) && _styleWeight == weight && style.Size == size && style.Language == _language)
         {
             return style;

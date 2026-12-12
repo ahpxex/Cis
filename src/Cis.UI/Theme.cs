@@ -76,6 +76,9 @@ public sealed record Theme
     /// </summary>
     public Color Error { get; init; }
 
+    /// <summary>Text and icons drawn on <see cref="Error"/> (an error badge): white on the light theme's deep red, near-black on the dark theme's light one.</summary>
+    public Color ErrorForeground { get; init; }
+
     /// <summary>The families and style of text, unless a control is given its own.</summary>
     public FontDescription Font { get; init; } = FontDescription.Default;
 
@@ -90,6 +93,9 @@ public sealed record Theme
 
     /// <summary>The corner radius of buttons and other controls.</summary>
     public float ControlCornerRadius { get; init; } = 6;
+
+    /// <summary>The corner radius of a card and of a group's card of rows.</summary>
+    public float CardCornerRadius { get; init; } = 10;
 
     /// <summary>The space between a control's edge and its content.</summary>
     public Thickness ControlPadding { get; init; } = new(12, 6);
@@ -124,6 +130,7 @@ public sealed record Theme
         Selection = Color.FromRgba(46, 104, 224, 70),
         InactiveSelection = Color.FromRgba(28, 31, 38, 30),
         Error = Color.FromRgb(200, 38, 38),
+        ErrorForeground = Color.FromRgb(255, 255, 255),
     };
 
     /// <summary>A dark theme.</summary>
@@ -148,5 +155,6 @@ public sealed record Theme
         Selection = Color.FromRgba(92, 140, 245, 95),
         InactiveSelection = Color.FromRgba(232, 234, 240, 40),
         Error = Color.FromRgb(255, 122, 112),
+        ErrorForeground = Color.FromRgb(38, 10, 8),
     };
 }

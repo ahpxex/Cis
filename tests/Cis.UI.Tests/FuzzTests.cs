@@ -353,7 +353,13 @@ internal sealed class UIFuzzer : IDisposable
     {
         Element element = (depth >= 3 ? _random.Next(5) : _random.Next(13)) switch
         {
-            0 => _random.Next(4) == 0 ? NewIcon() : NewLabel(),
+            0 => _random.Next(8) switch
+            {
+                0 or 1 => NewIcon(),
+                2 => NewBadge(),
+                3 => new Separator { Orientation = _random.Next(2) == 0 ? Orientation.Horizontal : Orientation.Vertical, Thickness = Next(1, 3) },
+                _ => NewLabel(),
+            },
             1 => _random.Next(8) switch
             {
                 0 or 1 => NewCheckBox(),
@@ -369,7 +375,12 @@ internal sealed class UIFuzzer : IDisposable
             4 => new Box { Margin = Next(0, 6) }.With(() => 0.4f + (_shade.Value * 0.6f), static (b, v) => b.Opacity = v),
             5 => Fill(new StackPanel { Orientation = _random.Next(2) == 0 ? Orientation.Vertical : Orientation.Horizontal, Spacing = Next(0, 8) }, depth),
             6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Fill(), 30], Columns = [GridLength.Fill(), GridLength.Auto] }, depth),
-            7 => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
+            7 => _random.Next(4) switch
+            {
+                0 => Fill(new Card(), depth),
+                1 => NewGroup(depth),
+                _ => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
+            },
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
             9 => NewReader(),
             10 => NewSplitView(depth),
@@ -454,6 +465,30 @@ internal sealed class UIFuzzer : IDisposable
             Wrapping = _random.Next(2) == 0 ? TextWrapping.Wrap : TextWrapping.NoWrap,
             FontSize = _random.Next(3) == 0 ? 9 : 14,
         }.With(() => $"{_text.Value} {_count.Value}", static (l, v) => l.Text = v);
+
+    private Badge NewBadge() =>
+        new Badge { Style = (BadgeStyle)_random.Next(3) }.With(() => _count.Value % 4 == 0 ? "" : $"{_count.Value}", static (b, v) => b.Text = v);
+
+    /// <summary>A group of rows, some of them form rows holding elements of any kind, its heading and note coming and going.</summary>
+    private Group NewGroup(int depth)
+    {
+        var group = new Group().With(() => _flag.Value ? "" : _text.Value, static (g, v) => g.Header = v);
+        if (_random.Next(2) == 0) group.With(() => _count.Value % 2 == 0 ? "A note." : "", static (g, v) => g.Footer = v);
+        for (var i = _random.Next(4); i > 0; i--)
+        {
+            if (_random.Next(2) == 0)
+            {
+                AddTo(group.Rows, NewElement(depth + 1));
+            }
+            else
+            {
+                var row = Track(new FormRow { Title = s_texts[_random.Next(s_texts.Length)] }.With(() => _flag.Value ? _text.Value : "", static (r, v) => r.Description = v));
+                Fill(row.Controls, depth + 1);
+                AddTo(group.Rows, row);
+            }
+        }
+        return group;
+    }
 
     private Icon NewIcon()
     {
@@ -1138,6 +1173,18 @@ internal sealed class UIFuzzer : IDisposable
             case Icon icon:
                 icon.Size = Next(0, 40);
                 Note($"size {icon.Size}");
+                break;
+            case Badge badge:
+                badge.Style = (BadgeStyle)_random.Next(3);
+                Note($"style {badge.Style}");
+                break;
+            case Separator separator:
+                separator.Orientation = separator.Orientation == Orientation.Horizontal ? Orientation.Vertical : Orientation.Horizontal;
+                Note($"orientation {separator.Orientation}");
+                break;
+            case Group group:
+                group.SeparatorInset = Next(0, 24);
+                Note($"inset {group.SeparatorInset}");
                 break;
             case VirtualList list:
                 if (_random.Next(2) == 0)

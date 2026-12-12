@@ -133,6 +133,49 @@ public static partial class Markup
         return clock;
     }
 
+    private static Separator NewSeparator(Orientation orientation, Prop<float>? thickness)
+    {
+        var separator = new Separator { Orientation = orientation };
+        thickness?.Apply(separator, static (e, v) => e.Thickness = v);
+        return separator;
+    }
+
+    private static Group NewGroup(Prop<string>? header, Prop<string>? footer)
+    {
+        var group = new Group();
+        header?.Apply(group, static (g, v) => g.Header = v);
+        footer?.Apply(group, static (g, v) => g.Footer = v);
+        return group;
+    }
+
+    private static void BuildContent(Group group, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(group.Rows, content, Builder.ThemeFor(theme));
+    }
+
+    private static FormRow NewFormRow(Prop<string> title, Prop<string>? description)
+    {
+        var row = new FormRow();
+        title.Apply(row, static (r, v) => r.Title = v);
+        description?.Apply(row, static (r, v) => r.Description = v);
+        return row;
+    }
+
+    private static void BuildContent(FormRow row, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(row.Controls, content, Builder.ThemeFor(theme));
+    }
+
+    private static Badge NewBadge(Prop<string> text, Prop<BadgeStyle>? style)
+    {
+        var badge = new Badge();
+        text.Apply(badge, static (b, v) => b.Text = v);
+        style?.Apply(badge, static (b, v) => b.Style = v);
+        return badge;
+    }
+
+    private static Badge NewBadge(Func<string> text, Prop<BadgeStyle>? style) => NewBadge(Bind(text), style);
+
     private static Icon NewIcon(Prop<VectorIcon> icon, Prop<float>? size)
     {
         var element = new Icon();
