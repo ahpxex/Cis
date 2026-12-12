@@ -502,7 +502,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         var field = Msg.Send(children, Sel.Get("objectAtIndex:"), 1);
         var area = Msg.Send(children, Sel.Get("objectAtIndex:"), 2);
         var choice = Msg.Send(children, Sel.Get("objectAtIndex:"), 3);
-        var bold = Msg.Send(children, Sel.Get("objectAtIndex:"), 4);
+        var formatting = Msg.Send(children, Sel.Get("objectAtIndex:"), 4);
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityRole"))) == "AXButton", "the button reads as one");
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityLabel"))) == "Press me", "the button reads its label");
         Check(NSString.ToManaged(Msg.Send(field, Sel.Get("accessibilityValue"))) == "abc", "the field reads its value");
@@ -548,6 +548,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
                 Msg.Send(listValue, Sel.Get("integerValue")) == 0, "the chosen radio button's value is 1, the other's 0");
             Check(Msg.SendBool(list, Sel.Get("accessibilityPerformPress")) && tree.List.Presses == 1, "pressing a radio button's element presses its node");
         }
+        // A toolbar, read as AppKit's own is, whose children are its controls.
+        Check(NSString.ToManaged(Msg.Send(formatting, Sel.Get("accessibilityRole"))) == "AXToolbar" &&
+            NSString.ToManaged(Msg.Send(formatting, Sel.Get("accessibilityLabel"))) == "Formatting", "the toolbar reads as one, by its label");
+        var tools = Msg.Send(formatting, Sel.Get("accessibilityChildren"));
+        Check(tools != 0 && Msg.Send(tools, Sel.Get("count")) == 1, "the toolbar's child is its toggle button");
+        var bold = tools != 0 && Msg.Send(tools, Sel.Get("count")) == 1 ? Msg.Send(tools, Sel.Get("objectAtIndex:"), 0) : 0;
+        Check(bold != 0 && Msg.Send(bold, Sel.Get("accessibilityParent")) == formatting, "the toggle button's parent is the toolbar");
         Check(NSString.ToManaged(Msg.Send(bold, Sel.Get("accessibilityRole"))) == "AXCheckBox" &&
             NSString.ToManaged(Msg.Send(bold, Sel.Get("accessibilitySubrole"))) == "AXToggle", "the toggle button reads as a check box of the toggle subrole");
         var boldValue = Msg.Send(bold, Sel.Get("accessibilityValue"));

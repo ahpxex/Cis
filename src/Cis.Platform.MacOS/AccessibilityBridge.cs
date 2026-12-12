@@ -319,6 +319,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.Link => "NSAccessibilityLinkRole",
         AccessibilityRole.RadioButton => "NSAccessibilityRadioButtonRole",
         AccessibilityRole.RadioGroup => "NSAccessibilityRadioGroupRole",
+        AccessibilityRole.Toolbar => "NSAccessibilityToolbarRole",
         // NSSwitch reads so: a check box of the switch subrole.
         AccessibilityRole.Switch => "NSAccessibilityCheckBoxRole",
         // An NSButton that pushes on and off reads so: a check box of the toggle subrole.
