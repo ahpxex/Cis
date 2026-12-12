@@ -52,6 +52,22 @@ public class WindowDriverTests
         Assert.True(box.IsFocused);
     }
 
+    /// <summary>An app closing the window as it gets the keyboard: the click's press reaches nothing, as the user's would.</summary>
+    [Fact]
+    public void A_click_on_a_window_that_closes_as_it_gets_the_keyboard_presses_nothing()
+    {
+        var box = new TextBox { AccessibilityLabel = "Name", Width = 120, HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(box, new Size(200, 100));
+        Assert.True(box.Focus());
+        ui.View.SetFocus(false);
+        ui.Frames();
+        var point = ui.Driver.PointOn(ui.Driver.Find("Name"));
+        box.GotFocus += () => ui.Window.Close();
+
+        ui.Driver.Click(point);
+        Assert.False(ui.Window.IsOpen);
+    }
+
     [Fact]
     public void Clicking_a_node_moves_the_mouse_to_its_middle_first_and_a_drag_holds_the_button_down_on_the_way()
     {

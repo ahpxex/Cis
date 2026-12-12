@@ -206,11 +206,16 @@ public sealed class WindowDriver
     /// Presses <paramref name="button"/> at <paramref name="point"/>; <paramref name="clickCount"/> 2 makes it a double
     /// click's second press. A primary press gives the window the keyboard first if it hasn't it, as a click on a window
     /// makes it the one with the keyboard (<see cref="IViewInput.TakeFocus"/>: without bringing it forward), so that
-    /// what the press focuses shows it has focus as it would for the user.
+    /// what the press focuses shows it has focus as it would for the user. A window that closes as it gets the keyboard
+    /// (an app's handler closing it) gets no press, as the user's press reaches nothing there.
     /// </summary>
     public void Down(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1)
     {
-        if (button == PointerButtons.Primary && Input.Focus == InputFocus.None) _ = Input.TakeFocus();
+        if (button == PointerButtons.Primary && Input.Focus == InputFocus.None)
+        {
+            _ = Input.TakeFocus();
+            if (!Window.IsOpen) return;
+        }
         Input.SendMouse(PointerEventKind.Down, point, button, modifiers, clickCount);
     }
 
