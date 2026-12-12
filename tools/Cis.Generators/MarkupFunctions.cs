@@ -101,6 +101,7 @@ internal static class MarkupFunctions
         new("TextWrapping? wrapping = null", "Whether lines break to fit the width."),
         new("Prop<int>? maxLines = null", "The most lines shown: text that needs more is cut short, with an ellipsis at the end of the last; all of them without one."),
         new("Prop<int>? minLines = null", "The fewest lines the label takes room for, so labels with less text stand as tall as those with more: two-line titles over tiles keep what is under them level."),
+        new("Prop<LabelStyle>? style = null", "Which of the theme's text colors it draws in without a <paramref name=\"foreground\"/>: <c>Standard</c>, or <c>Secondary</c> for text of less importance (a setting's description), which still turns the disabled color while disabled."),
     ];
 
     private static readonly Function[] s_functions =
@@ -223,14 +224,14 @@ internal static class MarkupFunctions
                 new("[ContentBlock] Action<IReadOnlySignal<float>>? content = null", "The block that builds what the clock holds, given its time in seconds."),
             ]),
         new("Label", "Label", "Text, laid out by the label: lines broken to fit, bidirectional, with fonts falling back.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines, style)",
             [new("Prop<string> text", "The text, or a signal of it."), .. s_labelText]),
         new("Label", "Label", "Text that follows <paramref name=\"text\"/>: the label shows what it returns, again whenever what it reads changes.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines, style)",
             [new("Func<string> text", "Works out the text."), .. s_labelText]),
         new("Label", "Label",
             "Text that <paramref name=\"text\"/> writes into a buffer the label keeps, again whenever what it reads changes: for text that changes often (a page number), as showing a new value makes no string. Parts may be given weights of their own.",
-            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines)",
+            "NewLabel(text, font, fontSize, fontWeight, textAlignment, wrapping, maxLines, minLines, style)",
             [new("Action<TextBuilder> text", "Writes the text: <c>text =&gt; text.Append($\"Page {page} of {count}\")</c>."), .. s_labelText]),
         new("Button", "Button", "A button showing text; clicked with the pointer, or Space or Enter with focus.",
             "NewButton(text, onClick, style)",

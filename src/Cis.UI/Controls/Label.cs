@@ -14,6 +14,20 @@ public enum TextWrapping
     NoWrap,
 }
 
+/// <summary>Which of the theme's text colors a <see cref="Label"/> draws in when it isn't given a foreground.</summary>
+public enum LabelStyle
+{
+    /// <summary>The foreground it inherits: the theme's, or what the control it is in suggests (an accent button's).</summary>
+    Standard,
+
+    /// <summary>
+    /// The theme's <see cref="Theme.SecondaryForeground"/>: what is said about something else, smaller in importance
+    /// (a setting's description, a date under a title). Like inherited text, and unlike a foreground of its own, it
+    /// gives way to the theme's disabled foreground while the label is disabled.
+    /// </summary>
+    Secondary,
+}
+
 /// <summary>
 /// Text, laid out and drawn by the framework (<see cref="TextLayout"/>): shaped, broken into lines, ordered for
 /// bidirectional text, set in the theme's font unless given its own.
@@ -53,6 +67,7 @@ public class Label : Element
     private TextWrapping _wrapping;
     private int _maxLines;
     private int _minLines;
+    private LabelStyle _labelStyle;
 
     private TextLayout? _layout;
     // Lays out other texts in the label's style, to measure them (WidthOf).
@@ -78,6 +93,32 @@ public class Label : Element
         _string = text;
         _exposedEmpty = text.Length == 0;
     }
+
+    /// <summary>
+    /// Which of the theme's text colors the label draws in when it has no <see cref="Element.Foreground"/> of its own;
+    /// <see cref="LabelStyle.Standard"/> by default.
+    /// </summary>
+    public LabelStyle Style
+    {
+        get => _labelStyle;
+        set
+        {
+            if (_labelStyle == value) return;
+            _labelStyle = value;
+            InvalidateVisualTree();
+        }
+    }
+
+    /// <summary>
+    /// The brush the text is drawn in: the label's own foreground even while disabled; else, while disabled, the
+    /// theme's disabled foreground; else the foreground it inherits (a secondary label's own suggestion first).
+    /// </summary>
+    internal Brush TextBrush => Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
+
+    // A secondary label suggests the theme's secondary color for itself, ahead of what the controls around it suggest;
+    // a foreground of its own comes first.
+    protected internal override Brush? ContentForeground =>
+        base.ContentForeground ?? (_labelStyle == LabelStyle.Secondary ? Theme.SecondaryForeground : null);
 
     /// <summary>
     /// The text. Given as characters (<see cref="SetText(TextBuilder)"/>), it is made into a string the first time it
@@ -298,8 +339,7 @@ public class Label : Element
         var fits = _wrapping == TextWrapping.Wrap || content.Width >= _naturalWidth;
         Fit(layout, fits ? content.Width : float.PositiveInfinity);
         layout.Alignment = _textAlignment;
-        var brush = Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
-        layout.Draw(context, content.Position, brush);
+        layout.Draw(context, content.Position, TextBrush);
     }
 
     /// <summary>The text's size, fitted to the width it is drawn at, as <see cref="OnRender"/> fits it.</summary>
@@ -348,7 +388,7 @@ public class Label : Element
             _layout = new TextLayout(window.Fonts);
             _textChanged = true;
         }
-        var style = Style();
+        var style = CurrentTextStyle();
         if (_textChanged || !ReferenceEquals(style, _style))
         {
             if (!ReferenceEquals(style, _style)) _weightedCount = 0;
@@ -452,7 +492,7 @@ public class Label : Element
         return weighted;
     }
 
-    private TextStyle Style()
+    private TextStyle CurrentTextStyle()
     {
         var theme = Theme;
         var font = _font ?? theme.Font;

@@ -240,6 +240,48 @@ public class MarkupTests
     }
 
     [Fact]
+    public void A_secondary_label_draws_in_the_themes_secondary_color_and_dims_with_what_holds_it()
+    {
+        var enabled = new Signal<bool>(true);
+        var style = new Signal<LabelStyle>(LabelStyle.Secondary);
+        Label? secondary = null;
+        Label? own = null;
+        Label? inAccent = null;
+        Label? standard = null;
+        using var ui = Open(() => StackPanel(foreground: Colors.Red, enabled: enabled, content: () =>
+        {
+            secondary = Label("secondary", style: style);
+            own = Label("own", style: LabelStyle.Secondary, foreground: Colors.Blue);
+            Button(style: ButtonStyle.Accent, content: () => inAccent = Label("accent", style: LabelStyle.Secondary));
+            standard = Label("standard");
+        }));
+        ui.Frames();
+        var theme = ui.Window.Theme;
+        // Its own suggestion is nearer than the panel's foreground or an accent button's.
+        Assert.Equal(theme.SecondaryForeground, secondary!.TextBrush);
+        Assert.Equal(theme.SecondaryForeground, inAccent!.TextBrush);
+        Assert.Equal(Colors.Blue, own!.TextBrush);
+        Assert.Equal(Colors.Red, standard!.TextBrush);
+
+        // Disabled, it gives way to the disabled color as inherited text does; a foreground of its own doesn't.
+        enabled.Value = false;
+        ui.Frames();
+        Assert.Equal(theme.DisabledForeground, secondary.TextBrush);
+        Assert.Equal(theme.DisabledForeground, standard.TextBrush);
+        Assert.Equal(Colors.Blue, own.TextBrush);
+
+        // The style follows its signal, and the theme.
+        enabled.Value = true;
+        style.Value = LabelStyle.Standard;
+        ui.Frames();
+        Assert.Equal(Colors.Red, secondary.TextBrush);
+        style.Value = LabelStyle.Secondary;
+        ui.Window.Theme = Theme.Dark;
+        ui.Frames();
+        Assert.Equal(Theme.Dark.SecondaryForeground, secondary.TextBrush);
+    }
+
+    [Fact]
     public void A_text_box_bound_to_a_signal_shows_it_and_sets_it()
     {
         var name = new Signal<string>("Ada");
