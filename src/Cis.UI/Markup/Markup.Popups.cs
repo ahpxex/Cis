@@ -103,4 +103,122 @@ public static partial class Markup
             Builder.Fill(new Region(new PanelHost(panel), theme, window), content);
         }
     }
+
+    /// <summary>
+    /// Shows a <see cref="UI.Dialog"/> over the dimmed window while <paramref name="open"/> holds: its title, message,
+    /// what <paramref name="content"/> builds, and Cancel with the button that goes ahead at the bottom. The user
+    /// answering it (the buttons, Escape, Enter) closes it, sets <paramref name="open"/> back and then calls
+    /// <paramref name="onConfirm"/> or <paramref name="onCancel"/>, with focus back where it was; setting the signal
+    /// closes it from the app, answering nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is built each time it opens, in the theme of the block it is declared in, and disposed with what it built
+    /// when it closes; what it should keep between openings (what a field in it edits) lives outside it. It goes with
+    /// the block: when what the block built goes, it closes. Opened before its window is, it shows once the window opens.
+    /// </para>
+    /// <para>
+    /// Focus starts on the first thing <paramref name="content"/> builds that takes it (or on what asks for it with
+    /// <c>autoFocus</c>), else on the default button: the one that goes ahead, or Cancel when it is
+    /// <paramref name="destructive"/>. Enter presses the default button where what has focus doesn't use it.
+    /// </para>
+    /// </remarks>
+    /// <param name="open">Whether it shows; set back to false when the user answers it.</param>
+    /// <param name="title">What it asks, bold at its top; what assistive technology calls it.</param>
+    /// <param name="content">What else it holds, in a column under the message: a field, a choice.</param>
+    /// <param name="message">What it says under the title, in the secondary color.</param>
+    /// <param name="confirm">The words on the button that goes ahead ("Save", "Delete"); without them, only Cancel.</param>
+    /// <param name="onConfirm">Called when the user goes ahead, after it closed.</param>
+    /// <param name="confirmEnabled">Whether going ahead is allowed now (a name is filled in); true without one.</param>
+    /// <param name="destructive">Whether going ahead destroys something: its button in the error color, and Cancel the default.</param>
+    /// <param name="cancel">The words on the button that cancels; "Cancel" without them.</param>
+    /// <param name="onCancel">Called when the user cancels (Cancel, Escape), after it closed.</param>
+    /// <param name="buttons">Builds buttons of the app's own at the start of the row ("Don't Save").</param>
+    /// <param name="width">Its width; as wide as its content asks (260 to 440) without one.</param>
+    /// <param name="cancelOnOutsidePress">Whether a press on the dimmed window around it cancels it.</param>
+    /// <param name="onClosed">Called whenever it has closed: answered, closed by the app, or with the block.</param>
+    /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    [RequiresContentBlock]
+    public static void Dialog(Signal<bool> open, Prop<string> title, Content? content = null, Prop<string>? message = null, Prop<string>? confirm = null,
+        Action? onConfirm = null, Prop<bool>? confirmEnabled = null, bool destructive = false, Prop<string>? cancel = null, Action? onCancel = null,
+        Content? buttons = null, Prop<float>? width = null, bool cancelOnOutsidePress = false, Action? onClosed = null)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        var block = Builder.Target;
+        var theme = block.Theme;
+        var blockWindow = block.Window;
+        Popup? shown = null;
+        var again = new Signal<int>(0);
+        var lookedAgain = false;
+        // What a run shows belongs to the run: the next run (closing it) or the block going disposes it, which closes it.
+        _ = new Effect(() =>
+        {
+            _ = again.Value;
+            if (!open.Value)
+            {
+                lookedAgain = false;
+                return;
+            }
+            Reactive.Reactive.Untracked(Show);
+        });
+
+        void Show()
+        {
+            if (blockWindow is not { IsOpen: true, Content: not null } window)
+            {
+                if (lookedAgain || blockWindow is null) return;
+                lookedAgain = true;
+                blockWindow.WhenOpened(dispatcher => dispatcher.Post(() => again.Value++));
+                return;
+            }
+            var dialog = new UI.Dialog { IsDestructive = destructive, CancelsOnOutsidePress = cancelOnOutsidePress };
+            title.Apply(dialog, static (d, v) => d.Title = v);
+            message?.Apply(dialog, static (d, v) => d.Message = v);
+            confirm?.Apply(dialog, static (d, v) => d.ConfirmText = v);
+            confirmEnabled?.Apply(dialog.ConfirmButton, static (b, v) => b.IsEnabled = v);
+            cancel?.Apply(dialog, static (d, v) => d.CancelText = v);
+            width?.Apply(dialog, static (d, v) => d.Width = v);
+            if (onConfirm is not null) dialog.Confirmed += onConfirm;
+            if (onCancel is not null) dialog.Cancelled += onCancel;
+            // Told before it shows: showing it moves focus, whose handlers may close it at once.
+            Popup? popup = null;
+            dialog.Closed += reason =>
+            {
+                if (popup is not null && ReferenceEquals(shown, popup))
+                {
+                    shown = null;
+                    // Answered by the user, or gone with the window's content: it no longer shows. Gone because the
+                    // dialog let go of what it built (the signal set, the block going), the signal says what the app wants.
+                    if (reason != PopupCloseReason.ContentGone && open.Peek()) open.Value = false;
+                }
+                onClosed?.Invoke();
+            };
+            popup = dialog.Show(window);
+            shown = popup;
+            // Built once it is in the window, so what it builds is too: what asks for focus gets it.
+            if (content is not null) Builder.Fill(new Region(new PanelHost(dialog.Body), theme, window), content);
+            if (buttons is not null) Builder.Fill(new Region(new PanelHost(dialog.ExtraButtons), theme, window), buttons);
+            dialog.FocusFirst();
+        }
+    }
+
+    /// <summary>
+    /// Asks the user to confirm something before the app does it, in a <see cref="UI.Dialog"/> over the dimmed window
+    /// while <paramref name="open"/> holds: its title and message, Cancel, and the button that goes ahead, which calls
+    /// <paramref name="onConfirm"/> once it has closed. For an action that destroys something, say so
+    /// (<paramref name="destructive"/>): its button is in the error color and Cancel is the default (see <c>Dialog</c>).
+    /// </summary>
+    /// <param name="open">Whether it shows; set back to false when the user answers it.</param>
+    /// <param name="title">What it asks ("Delete this list?").</param>
+    /// <param name="message">What it means, under the title ("Its 4 reminders are deleted too.").</param>
+    /// <param name="confirm">The words on the button that goes ahead: "OK" without them; better, what it does ("Delete").</param>
+    /// <param name="onConfirm">What the app does once the user confirms.</param>
+    /// <param name="destructive">Whether going ahead destroys something.</param>
+    /// <param name="cancel">The words on the button that cancels; "Cancel" without them.</param>
+    /// <param name="onCancel">Called when the user cancels, after it closed.</param>
+    /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    [RequiresContentBlock]
+    public static void Confirm(Signal<bool> open, Prop<string> title, Prop<string>? message = null, Prop<string>? confirm = null,
+        Action? onConfirm = null, bool destructive = false, Prop<string>? cancel = null, Action? onCancel = null) =>
+        Dialog(open, title, message: message, confirm: confirm ?? "OK", onConfirm: onConfirm, destructive: destructive, cancel: cancel, onCancel: onCancel);
 }
