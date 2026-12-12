@@ -37,6 +37,7 @@ public class ComboBox : Element
     private IReadOnlyList<string> _items = [];
     private int _selectedIndex = -1;
     private string? _placeholder;
+    private bool _isInvalid;
     private Popup? _popup;
     private ComboBoxList? _list;
     // The widest text, and what it was measured for: the items (by version), the theme and the fonts.
@@ -104,6 +105,21 @@ public class ComboBox : Element
             _itemsVersion++;
             InvalidateMeasure();
             ShowChoice();
+        }
+    }
+
+    /// <summary>
+    /// Whether the choice isn't acceptable (a form found it wrong, or missing): the border, and the focus ring, are
+    /// drawn in the theme's <see cref="Theme.Error"/>, as a <see cref="TextBox"/>'s are. Saying why is the app's.
+    /// </summary>
+    public bool IsInvalid
+    {
+        get => _isInvalid;
+        set
+        {
+            if (_isInvalid == value) return;
+            _isInvalid = value;
+            InvalidateVisual();
         }
     }
 
@@ -212,7 +228,7 @@ public class ComboBox : Element
         var enabled = IsEffectivelyEnabled;
         var fill = !enabled ? theme.ControlFillDisabled : IsDropDownOpen ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
         context.FillRectangle(bounds, fill, radius);
-        context.DrawBorder(bounds, 1, theme.Border, radius);
+        context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : theme.Border, radius);
         // The chevron, centered in the room at the end.
         var x = bounds.Width - theme.ControlPadding.Right - ((ChevronRoom + ChevronWidth) / 2);
         var y = MathF.Round((bounds.Height - ChevronHeight) / 2);
@@ -223,7 +239,8 @@ public class ComboBox : Element
         if (IsFocusVisible)
         {
             var width = theme.FocusRingWidth;
-            context.DrawBorder(bounds.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
+            var ring = _isInvalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;
+            context.DrawBorder(bounds.Inflate(width), width, ring, new CornerRadius(radius.TopLeft + width));
         }
     }
 
@@ -275,6 +292,7 @@ public class ComboBox : Element
         if (SelectedItem is { } chosen) details.Add("SelectedItem", ElementDetails.Quote(chosen));
         if (_placeholder is { } placeholder) details.Add("Placeholder", ElementDetails.Quote(placeholder));
         details.Add("IsDropDownOpen", IsDropDownOpen ? "true" : "false");
+        details.Add("Invalid", ElementDetails.Bool(IsInvalid));
     }
 
     /// <summary>

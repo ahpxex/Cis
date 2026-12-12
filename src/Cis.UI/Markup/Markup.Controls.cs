@@ -368,12 +368,13 @@ public static partial class Markup
     }
 
     private static ComboBox NewComboBox<T>(Signal<T> selection, IReadOnlyList<T> items, Func<T, string>? itemText, Prop<string>? placeholder,
-        Action<T>? onChanged)
+        Prop<bool>? invalid, Action<T>? onChanged)
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(items);
         var combo = new ComboBox();
         placeholder?.Apply(combo, static (c, v) => c.Placeholder = v);
+        invalid?.Apply(combo, static (c, v) => c.IsInvalid = v);
         var text = itemText ?? (static item => item?.ToString() ?? "");
         // The texts and the choice in one binding, so the choice is never set against texts it doesn't match: both
         // follow the items (when reading them tracks), the choice the selection too.

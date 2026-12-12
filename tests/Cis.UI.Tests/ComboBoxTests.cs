@@ -332,4 +332,36 @@ public class ComboBoxTests
             Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, name);
         }
     }
+
+    /// <summary>A form's missing choice: the markup's <c>invalid:</c> draws the border, and the focus ring, in the error color.</summary>
+    [Theory]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public void An_invalid_combo_box_has_its_border_and_focus_ring_in_the_error_color(ColorScheme scheme)
+    {
+        var choice = new Signal<string>("");
+        var invalid = new Signal<bool>(true);
+        ComboBox? focused = null;
+        using var ui = new UIHarness(Window("Test", size: new Size(220, 144), content: () =>
+            StackPanel(horizontalAlignment: Alignment.Start, spacing: 10, margin: 12, content: () =>
+            {
+                ComboBox(new Signal<string>("Apple"), s_fruit, accessibilityLabel: "Valid");
+                ComboBox(new Signal<string>(""), s_fruit, placeholder: "At rest", invalid: true, accessibilityLabel: "At rest");
+                focused = ComboBox(choice, s_fruit, placeholder: "Choose a fruit", invalid: invalid, accessibilityLabel: "Fruit");
+            })));
+        ui.Window.Theme = Theme.For(scheme);
+        ui.Frames();
+        Assert.True(focused!.IsInvalid);
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab);
+        ui.Frames();
+        Assert.True(focused.IsFocusVisible);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"combo-box-invalid-{scheme.ToString().ToLowerInvariant()}");
+
+        // Chosen, the form finds it right again, and it draws as any combo box.
+        invalid.Value = false;
+        ui.Frames();
+        Assert.False(focused.IsInvalid);
+    }
 }

@@ -3400,6 +3400,7 @@ public static partial class Markup
     /// <param name="items">What to choose from, in order. A <c>ReactiveList</c> is followed as it changes; so is any list whose count and items are read through signals.</param>
     /// <param name="itemText">How an item reads, in the button and in the list; its <c>ToString()</c> without one.</param>
     /// <param name="placeholder">What it shows while the selection holds none of the items ("Choose a country").</param>
+    /// <param name="invalid">Whether the choice isn't acceptable: the border is drawn in the theme's error color (say why in words beside it).</param>
     /// <param name="onChanged">Called with the item whenever the choice changes to one of the items, by the user or by the selection changing.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -3454,6 +3455,7 @@ public static partial class Markup
         IReadOnlyList<T> items,
         Func<T, string>? itemText = null,
         Prop<string>? placeholder = null,
+        Prop<bool>? invalid = null,
         Action<T>? onChanged = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
@@ -3503,7 +3505,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewComboBox(selection, items, itemText, placeholder, onChanged));
+        var element = Builder.Place(NewComboBox(selection, items, itemText, placeholder, invalid, onChanged));
         ApplyCommon(
             element,
             width,
