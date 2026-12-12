@@ -218,13 +218,23 @@ public class AccessibilityBridgeTests
         ], host.Posted);
         host.Posted.Clear();
 
-        // A check box's value is whether it is ticked, so a change of its states is a new value; other nodes' states
-        // are read when asked.
+        // A check box's value is whether it is ticked (a radio button's chosen, a switch's on), so a change of its
+        // states is a new value; other nodes' states are read when asked.
         var box = new Node(AccessibilityRole.CheckBox);
         var boxElement = bridge.ElementOf(box);
+        var radio = new Node(AccessibilityRole.RadioButton);
+        var radioElement = bridge.ElementOf(radio);
+        var toggle = new Node(AccessibilityRole.Switch);
+        var toggleElement = bridge.ElementOf(toggle);
         bridge.Notify(box, AccessibilityChanges.States);
+        bridge.Notify(radio, AccessibilityChanges.States);
+        bridge.Notify(toggle, AccessibilityChanges.States);
         bridge.Notify(met, AccessibilityChanges.States);
-        Assert.Equal([(boxElement, AccessibilityNotification.ValueChanged)], host.Posted);
+        Assert.Equal([
+            (boxElement, AccessibilityNotification.ValueChanged),
+            (radioElement, AccessibilityNotification.ValueChanged),
+            (toggleElement, AccessibilityNotification.ValueChanged),
+        ], host.Posted);
         host.Posted.Clear();
 
         // A node becoming selected, or no longer, is told to its parent: a list's as its selected rows too, and the
@@ -272,6 +282,11 @@ public class AccessibilityBridgeTests
         Assert.Equal("AXGroup", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Dialog))));
         Assert.Equal("AXDialog", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(dialog)!)));
         Assert.Equal("AXButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Button))));
+        // A switch is a check box of the switch subrole, as NSSwitch reads.
+        var toggle = new Node(AccessibilityRole.Switch);
+        Assert.Equal("AXCheckBox", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Switch))));
+        Assert.Equal("AXSwitch", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(toggle)!)));
+        Assert.Equal("AXRadioButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.RadioButton))));
     }
 
     [Fact]
@@ -322,6 +337,13 @@ public class AccessibilityBridgeTests
         Assert.False(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.CheckBox)));
         Assert.True(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.CheckBox) { States = AccessibilityStates.Checked | AccessibilityStates.Focused }));
         Assert.Null(AccessibilityBridge.BooleanOf(new Node { States = AccessibilityStates.Checked }));
+        // So do a radio button, chosen or not, and a switch, on or off.
+        Assert.False(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.RadioButton)));
+        Assert.True(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.RadioButton) { States = AccessibilityStates.Checked }));
+        Assert.False(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.Switch)));
+        Assert.True(AccessibilityBridge.BooleanOf(new Node(AccessibilityRole.Switch) { States = AccessibilityStates.Checked }));
+        Assert.True(AccessibilityBridge.Allows(new Node(AccessibilityRole.RadioButton), "accessibilityValue"));
+        Assert.Null(AccessibilityBridge.ValueOf(new Node(AccessibilityRole.Switch) { Label = "Wi-Fi", Value = "on" }));
         // Its label is its own, not its value.
         var box = new Node(AccessibilityRole.CheckBox) { Label = "Done" };
         Assert.Equal("Done", AccessibilityBridge.LabelOf(box));

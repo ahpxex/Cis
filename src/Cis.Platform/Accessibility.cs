@@ -97,6 +97,18 @@ public enum AccessibilityRole : byte
     /// link in a book's chapter does: a child of the <see cref="TextArea"/> they are in. A leaf: its label is its words.
     /// </summary>
     Link,
+
+    /// <summary>
+    /// One of a set of choices of which one is chosen at a time: the chosen one is <see cref="AccessibilityStates.Checked"/>,
+    /// and pressing one chooses it. A leaf: what it contains is read as its label.
+    /// </summary>
+    RadioButton,
+
+    /// <summary>
+    /// Something turned on or off, shown as a switch: on is its <see cref="AccessibilityStates.Checked"/> state, and
+    /// pressing it switches that. A leaf: what it contains is read as its label.
+    /// </summary>
+    Switch,
 }
 
 /// <summary>
@@ -130,7 +142,10 @@ public enum AccessibilityStates : ushort
     /// </summary>
     Protected = 1 << 4,
 
-    /// <summary>It is ticked (a <see cref="AccessibilityRole.CheckBox"/>).</summary>
+    /// <summary>
+    /// It is ticked (a <see cref="AccessibilityRole.CheckBox"/>), chosen (a <see cref="AccessibilityRole.RadioButton"/>)
+    /// or on (a <see cref="AccessibilityRole.Switch"/>).
+    /// </summary>
     Checked = 1 << 5,
 
     /// <summary>

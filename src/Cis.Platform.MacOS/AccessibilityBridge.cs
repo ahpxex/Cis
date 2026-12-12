@@ -243,8 +243,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         var text = node.Role == AccessibilityRole.Text;
         if ((changes & AccessibilityChanges.Label) != 0) host.Post(element, text ? AccessibilityNotification.ValueChanged : AccessibilityNotification.TitleChanged);
         if ((changes & AccessibilityChanges.Value) != 0 && !text) host.Post(element, AccessibilityNotification.ValueChanged);
-        // A check box's value is whether it is ticked.
-        if ((changes & AccessibilityChanges.States) != 0 && node.Role == AccessibilityRole.CheckBox) host.Post(element, AccessibilityNotification.ValueChanged);
+        // A check box's, radio button's or switch's value is whether it is ticked, chosen or on.
+        if ((changes & AccessibilityChanges.States) != 0 && IsToggle(node)) host.Post(element, AccessibilityNotification.ValueChanged);
         // Which of its children is selected is the parent's to tell: a list's are its selected rows.
         if ((changes & AccessibilityChanges.States) != 0 && ((node.States & AccessibilityStates.Selected) != 0) != peer.WasSelected)
         {
@@ -317,18 +317,22 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.BusyIndicator => "NSAccessibilityBusyIndicatorRole",
         AccessibilityRole.Splitter => "NSAccessibilitySplitterRole",
         AccessibilityRole.Link => "NSAccessibilityLinkRole",
+        AccessibilityRole.RadioButton => "NSAccessibilityRadioButtonRole",
+        // NSSwitch reads so: a check box of the switch subrole.
+        AccessibilityRole.Switch => "NSAccessibilityCheckBoxRole",
         _ => "NSAccessibilityGroupRole",
     };
 
     /// <summary>
-    /// The name of the AppKit constant for the node's subrole, or null: a password field is a secure one, and a dialog
-    /// is a group that reads as one.
+    /// The name of the AppKit constant for the node's subrole, or null: a password field is a secure one, a dialog is a
+    /// group that reads as one, and a switch is a check box that reads as one.
     /// </summary>
     public static string? SubroleConstant(IAccessibilityNode node) => node.Role switch
     {
         AccessibilityRole.TextField when (node.States & AccessibilityStates.Protected) != 0 => "NSAccessibilitySecureTextFieldSubrole",
         AccessibilityRole.Dialog => "NSAccessibilityDialogSubrole",
         AccessibilityRole.TreeItem => "NSAccessibilityOutlineRowSubrole",
+        AccessibilityRole.Switch => "NSAccessibilitySwitchSubrole",
         _ => null,
     };
 
@@ -356,16 +360,20 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
 
     /// <summary>
     /// What AppKit reads as the node's value (<c>accessibilityValue</c>) when it is text: its value, or static text's
-    /// words. A check box's and a busy indicator's value is a boolean instead (<see cref="BooleanOf"/>), and a slider's,
+    /// words. A check box's, radio button's, switch's and busy indicator's value is a boolean instead (<see cref="BooleanOf"/>), and a slider's,
     /// a progress indicator's and a splitter's a number (<see cref="NumberOf"/>), whose text is its description.
     /// </summary>
     public static string? ValueOf(IAccessibilityNode node) => node.Role switch
     {
         AccessibilityRole.Text => node.Label,
-        AccessibilityRole.CheckBox or AccessibilityRole.Slider or AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter or
-            AccessibilityRole.BusyIndicator => null,
+        AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.Slider or
+            AccessibilityRole.ProgressIndicator or AccessibilityRole.Splitter or AccessibilityRole.BusyIndicator => null,
         _ => node.Value,
     };
+
+    /// <summary>Whether the node's value is whether it is checked: a check box, a radio button, a switch.</summary>
+    private static bool IsToggle(IAccessibilityNode node) =>
+        node.Role is AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or AccessibilityRole.Switch;
 
     /// <summary>Whether AppKit reads the node's value as a number within bounds: a slider's, a progress indicator's, a splitter's.</summary>
     private static bool IsNumeric(IAccessibilityNode node) =>
@@ -391,12 +399,12 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         IsNumeric(node) ? node.Range : null;
 
     /// <summary>
-    /// The value AppKit reads as a boolean <c>NSNumber</c>, as its own controls answer: a check box's 1 ticked, 0 not;
-    /// a busy indicator's 1 (it is busy); null for other nodes.
+    /// The value AppKit reads as a boolean <c>NSNumber</c>, as its own controls answer: a check box's 1 ticked, 0 not
+    /// (a radio button's chosen, a switch's on); a busy indicator's 1 (it is busy); null for other nodes.
     /// </summary>
     public static bool? BooleanOf(IAccessibilityNode node) => node.Role switch
     {
-        AccessibilityRole.CheckBox => (node.States & AccessibilityStates.Checked) != 0,
+        AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or AccessibilityRole.Switch => (node.States & AccessibilityStates.Checked) != 0,
         AccessibilityRole.BusyIndicator => true,
         _ => null,
     };

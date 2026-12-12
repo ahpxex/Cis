@@ -154,7 +154,8 @@ public abstract partial class Element
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or
         Platform.AccessibilityRole.TextField or Platform.AccessibilityRole.TextArea or Platform.AccessibilityRole.Image or
         Platform.AccessibilityRole.CheckBox or Platform.AccessibilityRole.Slider or Platform.AccessibilityRole.ProgressIndicator or
-        Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter;
+        Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter or Platform.AccessibilityRole.RadioButton or
+        Platform.AccessibilityRole.Switch;
 
     /// <summary>The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it.</summary>
     internal string? ResolveAccessibilityLabel()
