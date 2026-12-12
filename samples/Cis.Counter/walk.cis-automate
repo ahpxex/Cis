@@ -1,0 +1,30 @@
+# A walk through the counter: counting up and down by the step chosen, resetting, the layout checked at its size and
+# at a small one, and screenshots in ${OUT}. Run it against a real window:
+#
+#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Counter/release/Cis.Counter.dll &
+#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Counter/walk.cis-automate
+#
+# Cis.Counter.Tests runs it on the headless platform, so it stays true to the app.
+
+wait label=0 role=Text
+click label=Increase
+click label=Increase
+wait label=2 role=Text
+click label=Step role=PopUpButton
+wait label=1 role=MenuItem checked=true                  # the step chosen is ticked
+audit
+screenshot path=${OUT}/counter-step.png
+click label=10 role=MenuItem
+wait label=Step role=PopUpButton value=10
+click label=Decrease
+wait label=-8 role=Text
+audit
+screenshot path=${OUT}/counter.png
+click label=Reset
+wait label=0 role=Text
+
+# A small window still holds everything.
+resize width=280 height=240
+audit
+screenshot path=${OUT}/counter-small.png
+close

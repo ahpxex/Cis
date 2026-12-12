@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Numerics;
 using Cis.Graphics;
 using Cis.Rendering.Software;
 
@@ -42,6 +43,7 @@ internal static class AppIcons
         ("samples/Cis.Gallery", Gallery),
         ("samples/Cis.Todo", Todo),
         ("samples/Cis.Books", Books),
+        ("samples/Cis.Counter", Counter),
         ("tools/Cis.DevTools", DevTools),
     ];
 
@@ -127,6 +129,27 @@ internal static class AppIcons
         context.FillRectangle(box, Vertical(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xEE, 0xF6, 0xF2)), corners);
         var tick = new PathBuilder().MoveTo(392, 526).LineTo(484, 616).LineTo(648, 418).Build();
         context.StrokePath(tick, new StrokeStyle(70, LineCap.Round, LineJoin.Round), Brush.Solid(Color.FromRgb(0x12, 0xA5, 0x80)));
+    }
+
+    /// <summary>The counter: five counted as a tally, four strokes and one across them, on an orange tile.</summary>
+    private static void Counter(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0xFF, 0xA9, 0x3A), Color.FromRgb(0xF0, 0x6A, 0x1E)), s_tileCorners);
+        var tally = new PathBuilder();
+        for (var i = 0; i < 4; i++)
+        {
+            var x = 342 + (i * 113);
+            tally.MoveTo(x, 300).LineTo(x, 724);
+        }
+        tally.MoveTo(262, 640).LineTo(762, 384);
+        var strokes = tally.Build();
+        var stroke = new StrokeStyle(64, LineCap.Round, LineJoin.Round);
+        // A soft shadow under the strokes, then the strokes.
+        using (context.PushTransform(Matrix3x2.CreateTranslation(0, 12)))
+        {
+            context.StrokePath(strokes, stroke, Brush.Solid(Color.FromRgba(0x9A, 0x3A, 0x00, 70)));
+        }
+        context.StrokePath(strokes, stroke, Brush.Solid(Colors.White));
     }
 
     /// <summary>The books: a page of text, a ribbon marking the place, on an ink-blue tile.</summary>
