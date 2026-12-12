@@ -102,6 +102,15 @@ public static class Icons
     /// <summary>A window with a sidebar: show or hide the sidebar.</summary>
     public static VectorIcon Sidebar { get; } = VectorIcon.Stroked("M3.5 2.75H12.5Q14 2.75 14 4.25V11.75Q14 13.25 12.5 13.25H3.5Q2 13.25 2 11.75V4.25Q2 2.75 3.5 2.75ZM6.25 2.75V13.25");
 
+    /// <summary>Four squares: show as a grid (of tiles, covers).</summary>
+    public static VectorIcon Grid { get; } = VectorIcon.Stroked("M2.75 2.75H6.75V6.75H2.75ZM9.25 2.75H13.25V6.75H9.25ZM2.75 9.25H6.75V13.25H2.75ZM9.25 9.25H13.25V13.25H9.25Z");
+
+    /// <summary>Three lines with bullets: show as a list.</summary>
+    public static VectorIcon List { get; } = new(IconPart.Stroke("M6 4H13.75M6 8H13.75M6 12H13.75"), IconPart.Fill(Circle(2.75f, 4, 1) + Circle(2.75f, 8, 1) + Circle(2.75f, 12, 1)));
+
+    /// <summary>A window in three columns: show in columns.</summary>
+    public static VectorIcon Columns { get; } = VectorIcon.Stroked("M3.5 2.75H12.5Q14 2.75 14 4.25V11.75Q14 13.25 12.5 13.25H3.5Q2 13.25 2 11.75V4.25Q2 2.75 3.5 2.75ZM6 2.75V13.25M10 2.75V13.25");
+
     /// <summary>An i in a circle: information, details.</summary>
     public static VectorIcon Info { get; } = new(IconPart.Stroke(Circle(8, 8, 6.25f) + "M8 7.25V11.5"), IconPart.Fill(Circle(8, 4.85f, 1)));
 
@@ -151,6 +160,9 @@ public static class Icons
         new("Download", Download),
         new("Share", Share),
         new("Sidebar", Sidebar),
+        new("Grid", Grid),
+        new("List", List),
+        new("Columns", Columns),
         new("Info", Info),
         new("Warning", Warning),
         new("Error", Error),
