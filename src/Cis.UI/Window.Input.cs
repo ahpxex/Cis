@@ -571,11 +571,16 @@ public partial class Window
         SyncTextInput();
     }
 
-    /// <summary>Gives <paramref name="element"/> focus, shown if the last input was from the keyboard.</summary>
+    /// <summary>
+    /// Gives <paramref name="element"/> focus, shown if the last input was from the keyboard, and shows it in its
+    /// scrollers once laid out (it may be just built), as <see cref="MoveFocus"/> does at once.
+    /// </summary>
     internal bool Focus(Element element)
     {
         if (!CanFocus(element)) return false;
         SetFocus(element, _lastInputWasKeyboard);
+        // Unless what focus moving ran moved it on.
+        if (_focused == element) BringIntoView(element);
         return true;
     }
 

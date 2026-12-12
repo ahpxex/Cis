@@ -162,7 +162,10 @@ public abstract partial class Element
     /// </summary>
     public void BringIntoView() => Window?.BringIntoView(this);
 
-    /// <summary>Gives the element keyboard focus, if it is focusable, shown, enabled and in a window.</summary>
+    /// <summary>
+    /// Gives the element keyboard focus, if it is focusable, shown, enabled and in a window, and brings it into view
+    /// (<see cref="BringIntoView"/>), as Tab does: focus the user can't see is lost to them.
+    /// </summary>
     /// <returns>Whether it has focus now.</returns>
     public bool Focus() => Window?.Focus(this) ?? false;
 

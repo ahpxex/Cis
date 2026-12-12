@@ -1,5 +1,7 @@
 using System.Numerics;
 using Cis.Platform;
+using Cis.Reactive;
+using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
 
@@ -229,6 +231,50 @@ public class ScrollTests
         Assert.Equal(80, scroll.Offset.Y);
         for (var i = 0; i < 3; i++) ui.Press(Key.Tab, KeyModifiers.Shift);
         Assert.Equal(0, scroll.Offset.Y);
+    }
+
+    /// <summary>
+    /// Focus given in code is shown as Tab's is: by <see cref="Element.Focus"/>, by a focus signal (a form taking the
+    /// user to what is wrong), and by <c>autoFocus</c> on an element just built, shown once it is laid out.
+    /// </summary>
+    [Fact]
+    public void Focus_given_in_code_scrolls_into_view_even_to_an_element_just_built()
+    {
+        var focus = new Signal<int?>(null);
+        var more = new Signal<bool>(false);
+        ScrollView? scroll = null;
+        var buttons = new List<Button>();
+        using var ui = new UIHarness(Window("Test", size: new Size(200, 150), content: () =>
+            scroll = ScrollView(height: 100, verticalAlignment: Alignment.Start, content: () =>
+                StackPanel(content: () =>
+                {
+                    for (var i = 0; i < 10; i++)
+                    {
+                        var index = i;
+                        buttons.Add(Button($"Row {i}", height: 40, focused: focus.Is<int?>(index)));
+                    }
+                    Show(() => more.Value, () => Button("Added", height: 40, autoFocus: true));
+                }))));
+        ui.Frames();
+        Assert.Equal(0, scroll!.Offset.Y);
+
+        // Rows are 40 tall in a viewport 100 tall: row 7 spans 280..320.
+        focus.Value = 7;
+        ui.Frames();
+        Assert.Same(buttons[7], ui.Window.FocusedElement);
+        Assert.Equal(220, scroll.Offset.Y);
+
+        Assert.True(buttons[1].Focus());
+        ui.Frames();
+        Assert.Same(buttons[1], ui.Window.FocusedElement);
+        Assert.Equal(40, scroll.Offset.Y);
+
+        // Built at the end (400..440), below everything, and focused as it is built.
+        more.Value = true;
+        ui.Frames();
+        var added = Assert.IsType<Button>(ui.Window.FocusedElement);
+        Assert.DoesNotContain(added, buttons);
+        Assert.Equal(340, scroll.Offset.Y);
     }
 
     /// <summary>
