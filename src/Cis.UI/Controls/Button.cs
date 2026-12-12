@@ -60,6 +60,9 @@ public class Button : ButtonBase
     /// </summary>
     private protected virtual bool IsHeldIn => false;
 
+    /// <summary>Whether the button is drawn as while pressed, its content as it is (a menu button whose menu is open).</summary>
+    private protected virtual bool ShowsPressed => false;
+
     protected internal override Brush? ContentForeground =>
         base.ContentForeground ?? (_style == ButtonStyle.Accent ? Theme.AccentForeground : IsHeldIn && IsEffectivelyEnabled ? Theme.Accent : null);
 
@@ -69,7 +72,7 @@ public class Button : ButtonBase
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         var radius = _style == ButtonStyle.Plain ? CornerRadius : new CornerRadius(theme.ControlCornerRadius);
         var enabled = IsEffectivelyEnabled;
-        var pressed = enabled && (IsPressed || IsHeldIn);
+        var pressed = enabled && (IsPressed || IsHeldIn || ShowsPressed);
         var over = enabled && IsPointerOver;
         switch (_style)
         {

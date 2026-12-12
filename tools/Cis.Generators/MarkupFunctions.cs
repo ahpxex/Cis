@@ -505,6 +505,32 @@ internal static class MarkupFunctions
                 new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Borderless</c> on a toolbar, <c>Accent</c> or <c>Plain</c>."),
                 new("Content? content = null", "The block that builds what it shows, when it has no text."),
             ]),
+        new("MenuButton", "MenuButton",
+            "A button that opens a menu of commands below it (above where there is more room): a press opens it, nothing highlighted; Space, Enter or Down open it with the first item highlighted. The menu is built from <paramref name=\"menu\"/> each time it opens and disposed when it closes; focus comes back to the button before what a chosen item does runs. A chevron after its text says it opens a menu. It reads as a pop-up button, expanded while the menu is open.",
+            "NewMenuButton(menu, text, style, chevron, placement, theme)",
+            [
+                new("[ContentBlock] Content menu", "The block that builds the menu's items (<c>MenuItem</c>) and separators (<c>MenuSeparator</c>), each time it opens."),
+                new("Prop<string>? text = null", "The words on it; without them, its content (an icon: give it an accessibilityLabel)."),
+                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Borderless</c> on a toolbar, <c>Accent</c> or <c>Plain</c>."),
+                new("Prop<bool>? chevron = null", "Whether a chevron after the content says it opens a menu: true without one; false for an icon that says so itself (\"More\")."),
+                new("PopupPlacement placement = PopupPlacement.Below", "Which side of the button the menu goes on where there is room."),
+                new("Content? content = null", "The block that builds what it shows, when it has no text."),
+            ]),
+        new("MenuItem", "MenuItem",
+            "A command in a menu: its text, with an icon or a check before it and the keys that do the same after it, highlighted in the accent color while the keyboard or the pointer is at it. Choosing it (a click, Enter or Space) closes the whole menu and then calls <paramref name=\"onClick\"/>, with focus back where it was. With a <paramref name=\"submenu\"/> it opens that instead, beside it, as Right or the pointer resting on it do. It reads as a menu item, checked while <paramref name=\"isChecked\"/> holds.",
+            "NewMenuItem(text, onClick, icon, shortcut, isChecked, submenu, theme)",
+            [
+                new("Prop<string> text", "What it says."),
+                new("Action? onClick = null", "What choosing it does, once the menu has closed."),
+                new("Prop<VectorIcon?>? icon = null", "An icon before the text (<c>Icons</c> has some); a check takes its place while checked."),
+                new("KeyGesture? shortcut = null", "The keys that do the same, shown after the text as the platform writes them (<c>KeyGesture.Shortcut(Key.N)</c> shows ⌘N or Ctrl+N). Only shown: the app handles the keys."),
+                new("Prop<bool>? isChecked = null", "Whether it shows a check, for a setting that is on; choosing it doesn't change it (<paramref name=\"onClick\"/> does)."),
+                new("[ContentBlock] Content? submenu = null", "The block that builds the items of a submenu it opens instead of doing something, each time that opens."),
+            ]),
+        new("MenuSeparator", "MenuSeparator",
+            "A line between groups of items in a menu, in the theme's border color. Assistive technology skips it.",
+            "new MenuSeparator()",
+            []),
     ];
 
     public static string Run(string[] args)

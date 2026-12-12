@@ -140,6 +140,16 @@ public partial class Window
         OnModalsChanged();
     }
 
+    /// <summary>
+    /// Settles focus now, after a modal closed, rather than once the work under way is done: a control that closes
+    /// its own modal (a menu when an item is chosen) and then runs the app's code, which expects focus back where it
+    /// was. The settle posted earlier finds nothing left to do.
+    /// </summary>
+    internal void SettleModalFocus()
+    {
+        if (_modalSettlePosted) SettleModal();
+    }
+
     private void SettleModal()
     {
         _modalSettlePosted = false;

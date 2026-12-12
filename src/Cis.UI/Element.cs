@@ -632,7 +632,8 @@ public abstract partial class Element : Owner
         }
     }
 
-    private Thickness Chrome => Padding + new Thickness(_borderWidth > 0 ? _borderWidth : DefaultBorderWidth);
+    /// <summary>The room inside the edge before the content: the padding and the border.</summary>
+    internal Thickness Chrome => Padding + new Thickness(_borderWidth > 0 ? _borderWidth : DefaultBorderWidth);
 
     /// <summary>Whether the element (or one below it) must be measured or arranged again.</summary>
     public bool IsLayoutDirty => (_dirty & (Dirty.Measure | Dirty.Arrange)) != 0;

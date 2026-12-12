@@ -301,7 +301,7 @@ internal sealed class UIFuzzer : IDisposable
             case < 93: Do("view focus or visibility", ViewState); break;
             case < 95: Do("swap content", SwapContent); break;
             case < 97: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
-            case < 99: Do("popup", ShowOrClosePopup); break;
+            case < 99: Do("popup", _random.Next(3) == 0 ? OpenMenu : ShowOrClosePopup); break;
             default: Do("request close", RequestClose); break;
         }
     }
@@ -367,11 +367,12 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 or 1 => NewCheckBox(),
                 6 => NewRadioButton(),
-                7 => _random.Next(4) switch
+                7 => _random.Next(5) switch
                 {
                     0 => NewComboBox(),
                     1 => NewToggleButton(),
                     2 => NewSwatchPicker(),
+                    3 => NewMenuButton(),
                     _ => NewSegmentedControl(),
                 },
                 2 => NewSlider(),
@@ -675,6 +676,49 @@ internal sealed class UIFuzzer : IDisposable
         }
         if (_random.Next(3) == 0) picker.SelectedIndexChanged += _ => React(picker, "selection changed");
         return picker;
+    }
+
+    /// <summary>A menu button whose menu, made anew at each opening, holds items, separators and submenus; choosing may react as any handler.</summary>
+    private MenuButton NewMenuButton()
+    {
+        var button = new MenuButton(s_texts[_random.Next(s_texts.Length)])
+        {
+            ShowsChevron = _random.Next(3) != 0,
+            Placement = (PopupPlacement)_random.Next(4),
+            Style = _random.Next(2) == 0 ? ButtonStyle.Standard : ButtonStyle.Borderless,
+        };
+        button.Menu = () => NewMenu(0);
+        return button;
+    }
+
+    /// <summary>
+    /// A menu of up to eight entries: items (an icon, a check, keys, some disabled or hidden by the flag, some opening a
+    /// submenu two deep at most) and separators. An item chosen counts, or reacts as any handler.
+    /// </summary>
+    private Menu NewMenu(int level)
+    {
+        var menu = Watch(new Menu());
+        Log($"{_step}: made {Name(menu)}");
+        var entries = _random.Next(0, 9);
+        for (var i = 0; i < entries; i++)
+        {
+            if (_random.Next(5) == 0)
+            {
+                menu.Add(Watch(new MenuSeparator()));
+                continue;
+            }
+            var item = Watch(new MenuItem(s_texts[_random.Next(s_texts.Length)]));
+            if (_random.Next(3) == 0) item.Icon = Icons.All[_random.Next(Icons.All.Count)].Value;
+            if (_random.Next(4) == 0) item.With(() => _count.Value % 2 == 0, static (m, v) => m.IsChecked = v);
+            if (_random.Next(3) == 0) item.Shortcut = KeyGesture.Shortcut(s_keys[_random.Next(s_keys.Length)], _random.Next(3) == 0 ? KeyModifiers.Shift : KeyModifiers.None);
+            if (_random.Next(6) == 0) item.With(() => _flag.Value, static (m, v) => m.IsEnabled = v);
+            if (_random.Next(8) == 0) item.With(() => !_flag.Value, static (m, v) => m.IsVisible = v);
+            if (level < 2 && _random.Next(3) == 0) item.Submenu = () => NewMenu(level + 1);
+            if (_random.Next(2) == 0) item.Click += () => React(item, "menu item chosen");
+            else item.Click += () => _count.Value++;
+            menu.Add(item);
+        }
+        return menu;
     }
 
     private NavigationList NewNavigationList()
@@ -1544,6 +1588,48 @@ internal sealed class UIFuzzer : IDisposable
                     break;
             }
         };
+    }
+
+    /// <summary>
+    /// Opens a menu: a submenu of an item in a menu open, a menu button's (as a press or the keys would), or a menu at a
+    /// point in any element or beside it (as a context menu opens), disposed once it has closed.
+    /// </summary>
+    private void OpenMenu()
+    {
+        var open = Window.Popups.Select(p => p.Content).OfType<Menu>().ToList();
+        if (open.Count > 0 && _random.Next(2) == 0)
+        {
+            var menu = open[_random.Next(open.Count)];
+            var items = menu.Entries.Children.ToArray().OfType<MenuItem>().Where(i => i.HasSubmenu).ToList();
+            if (items.Count > 0)
+            {
+                var item = items[_random.Next(items.Count)];
+                Note($"open the submenu of {Name(item)} in {Name(menu)}");
+                menu.ShowSubmenu(item, highlightFirst: _random.Next(2) == 0);
+                return;
+            }
+        }
+        var buttons = TreeElements().OfType<MenuButton>().ToList();
+        if (buttons.Count > 0 && _random.Next(2) == 0)
+        {
+            var button = buttons[_random.Next(buttons.Count)];
+            Note($"open the menu of {Name(button)}");
+            button.ShowMenu(highlightFirst: _random.Next(2) == 0);
+            return;
+        }
+        var anchors = TreeElements();
+        if (anchors.Count == 0) return;
+        var anchor = anchors[_random.Next(anchors.Count)];
+        var made = NewMenu(0);
+        Point? at = _random.Next(2) == 0 ? new Point(Next(-10, 80), Next(-10, 60)) : null;
+        Note($"open {Name(made)} at {Name(anchor)}{(at is { } p ? $" {p}" : "")}");
+        var window = Window;
+        made.Closed += reason =>
+        {
+            Log($"{_step}: {Name(made)} closed: {reason}");
+            window.Dispatcher.Post(made.Dispose);
+        };
+        _ = made.Open(anchor, (PopupPlacement)_random.Next(4), at, highlightFirst: _random.Next(2) == 0, holdsAnchorFocus: _random.Next(3) == 0);
     }
 
     private void RequestClose()
