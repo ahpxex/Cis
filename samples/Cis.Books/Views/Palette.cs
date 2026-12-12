@@ -32,11 +32,27 @@ public static class Palette
         Selection = Color.FromRgba(10, 132, 255, 90),
     };
 
+    // The same, for a window whose own parts (its buttons) are drawn the other way, over a page of the other kind.
+    private static readonly Theme s_lightUnderDark = s_light with { ColorScheme = ColorScheme.Dark };
+
+    private static readonly Theme s_darkUnderLight = s_dark with { ColorScheme = ColorScheme.Light };
+
     /// <summary>
     /// The app's theme in the system's appearance: the framework's, with the system's blue for emphasis, so its
     /// controls (a slider, a check box, a progress bar) take the blue the app's own icons and marks are drawn in.
     /// </summary>
     public static Theme App(ColorScheme scheme) => scheme == ColorScheme.Dark ? s_dark : s_light;
+
+    /// <summary>
+    /// The app's theme in the system's appearance, with the system drawing the window's own parts (its buttons, over
+    /// the page while a book is read) as <paramref name="window"/> says.
+    /// </summary>
+    public static Theme App(ColorScheme scheme, ColorScheme window) => (scheme, window) switch
+    {
+        (ColorScheme.Dark, ColorScheme.Light) => s_darkUnderLight,
+        (ColorScheme.Light, ColorScheme.Dark) => s_lightUnderDark,
+        _ => App(scheme),
+    };
 
     /// <summary>The colors of the page a book is read on, and of what is around it.</summary>
     /// <param name="Ground">The page.</param>
@@ -81,6 +97,7 @@ public static class Palette
     /// </summary>
     public static Theme PaperTheme(Theme theme, PageColors page) => theme with
     {
+        ColorScheme = page.Dark ? ColorScheme.Dark : ColorScheme.Light,
         Background = page.Ground,
         Surface = page.Ground,
         Foreground = page.Ink,
@@ -106,7 +123,7 @@ public static class Palette
     /// <summary>The blank a cover is drawn in until it is read.</summary>
     public static Color CoverBlank(Theme theme) => IsDark(theme) ? Color.FromRgb(52, 50, 48) : Color.FromRgb(230, 227, 221);
 
-    /// <summary>What is new, and the app's icons: the system's blue, as in the light theme (see <see cref="App"/>).</summary>
+    /// <summary>What is new, and the app's icons: the system's blue, as in the light theme (see <see cref="App(ColorScheme)"/>).</summary>
     public static readonly Color Accent = Color.FromRgb(0, 122, 255);
 
     /// <summary>The track a progress bar runs in.</summary>

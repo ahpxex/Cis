@@ -114,5 +114,25 @@ public sealed class ReadingSettingsTests : IDisposable
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"reader-{look.ToString().ToLowerInvariant()}");
     }
 
+    [Theory]
+    [InlineData(ColorScheme.Light, PageLook.Night, ColorScheme.Dark)]
+    [InlineData(ColorScheme.Dark, PageLook.Sepia, ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark, PageLook.Paper, ColorScheme.Dark)]
+    public void While_a_book_is_read_the_windows_buttons_are_drawn_as_its_page_is_light_or_dark(ColorScheme system, PageLook look,
+        ColorScheme buttons)
+    {
+        using var ui = Open(system);
+        ui.Click("Reading Settings", AccessibilityRole.Button);
+        ui.Click(look.ToString());
+        ui.Frames();
+        Assert.Equal(buttons, ui.View.Appearance);
+        Assert.Equal(system, ui.App.MainWindow!.ColorScheme);
+
+        // Back in the library they are drawn in the system's appearance again.
+        ui.State.CloseBook();
+        ui.Frames();
+        Assert.Equal(system, ui.View.Appearance);
+    }
+
     public void Dispose() => _folder.Delete(recursive: true);
 }
