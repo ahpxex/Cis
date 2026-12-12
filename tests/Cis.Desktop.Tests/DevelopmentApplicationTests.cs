@@ -59,6 +59,11 @@ public sealed class DevelopmentApplicationTests : IDisposable
         // Allowed, but a published app (no DevTools) run without CIS_AUTOMATION serves nothing.
         Assert.Null(DevelopmentApplication.For(App(), s_allowed, Environment(), Options(null), Activate));
 
+        // A measured run opts out of DevTools: it serves only where it is told to.
+        var measured = new DesktopOptions { AllowAutomation = true, AllowDeveloperTools = false };
+        Assert.Null(DevelopmentApplication.For(App(), measured, Environment(), Options("/opt/devtools"), Activate));
+        Assert.NotNull(DevelopmentApplication.For(App(), measured, named, Options("/opt/devtools"), Activate));
+
         Assert.NotNull(DevelopmentApplication.For(App(), s_allowed, named, Options(null), Activate));
         Assert.NotNull(DevelopmentApplication.For(App(), s_allowed, Environment(), Options("/opt/devtools"), Activate));
         Assert.NotNull(DevelopmentApplication.For(App(), s_allowed, Environment((DevToolsCommand.Variable, "/opt/devtools")), Options(null), Activate));

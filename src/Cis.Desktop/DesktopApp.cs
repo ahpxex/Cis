@@ -63,7 +63,7 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
     {
         if (options?.AllowAutomation != true) return null;
         var socket = environment(DesktopApp.AutomationVariable);
-        var devTools = DevToolsCommand.Find(environment, runtimeOption);
+        var devTools = options.AllowDeveloperTools ? DevToolsCommand.Find(environment, runtimeOption) : null;
         if (!string.IsNullOrEmpty(socket))
         {
             if (application is not Application app)
@@ -145,4 +145,13 @@ public sealed class DesktopOptions
     /// </para>
     /// </remarks>
     public bool AllowAutomation { get; init; }
+
+    /// <summary>
+    /// Whether a development build of an app that allows automation serves at its private socket from launch and opens
+    /// DevTools with the shortcut (see <see cref="AllowAutomation"/>); true by default. A run that measures the app (a
+    /// smoke run, a soak) turns it off so that nothing it didn't ask for attaches to it: a DevTools left open waits on
+    /// the app's private socket for the app to come back, and would connect to the next run. A socket named by
+    /// <see cref="DesktopApp.AutomationVariable"/> is served either way.
+    /// </summary>
+    public bool AllowDeveloperTools { get; init; } = true;
 }

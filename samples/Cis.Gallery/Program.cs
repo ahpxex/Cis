@@ -25,6 +25,8 @@ else if (Array.IndexOf(args, "--soak") is var soak and >= 0)
 }
 var app = new GalleryApp(run);
 using var watchdog = run is null ? null : new Timer(_ => run.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-// Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window.
-DesktopApp.Run(app, new DesktopOptions { AllowAutomation = true });
+// Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window, and a build
+// that isn't published opens DevTools with Option-Command-I. Not in a smoke run or a soak, which measure the app: a
+// DevTools left open from an earlier run would attach to them.
+DesktopApp.Run(app, new DesktopOptions { AllowAutomation = true, AllowDeveloperTools = run is null });
 return run?.ExitCode ?? 0;
