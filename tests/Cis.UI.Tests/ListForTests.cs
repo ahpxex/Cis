@@ -202,6 +202,26 @@ public class ListForTests
         ui.Window.Close();
     }
 
+    [Fact]
+    public void A_template_failing_as_it_is_first_built_leaves_the_list_followed_by_nothing_once_its_block_goes()
+    {
+        var items = new ReactiveList<string>(["a"]);
+        var owner = new Owner();
+        var region = new Region(new PanelHost(new StackPanel()), new Signal<Theme>(Theme.Light), window: null);
+        Assert.Throws<InvalidOperationException>(() => owner.Run(() => Builder.Fill(region, () =>
+            For(items, item => throw new InvalidOperationException("The new code fails")))));
+        owner.Dispose();
+        Assert.Equal(0, items.FollowerCount);
+    }
+
+    [Fact]
+    public void A_list_written_out_in_place_is_a_reactive_list_and_may_hold_one_key_twice()
+    {
+        StackPanel? panel = null;
+        using var ui = Open(() => panel = StackPanel(content: () => For([1, 2, 1], i => Label($"{i}"))));
+        Assert.Equal(["1", "2", "1"], Texts(panel!));
+    }
+
     [Theory]
     [MemberData(nameof(Seeds))]
     public void Random_changes_leave_the_elements_in_the_lists_order(int seed)

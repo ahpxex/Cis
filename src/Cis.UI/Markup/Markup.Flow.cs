@@ -298,6 +298,11 @@ public static partial class Markup
     }
 
     /// <inheritdoc cref="For{T}(Func{IEnumerable{T}}, Action{T}, Func{T, object}?)"/>
+    /// <remarks>
+    /// A list written out in place (<c>For([a, b], ...)</c>) is made into a <see cref="ReactiveList{T}"/>, as C# picks
+    /// the more specific overload: built once, it is no different, but it may hold one key twice, as a reactive list
+    /// may (its keys tell items apart only when it is reset), where a sequence's keys must be unique.
+    /// </remarks>
     [RequiresContentBlock]
     public static void For<T>(IEnumerable<T> items, [ContentBlock] Action<T> template, Func<T, object>? key = null)
     {

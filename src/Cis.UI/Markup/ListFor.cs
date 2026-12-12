@@ -51,14 +51,15 @@ internal sealed class ListFor<T>
         _key = key;
         _owner = Owner.Current;
         _apply = Apply;
+        // The list may outlive what was built from it (a store's list): it lets go of this when the block goes, the
+        // cleanup registered before the first build, which may throw (code being hot reloaded).
         var following = items.Follow(Record);
+        Reactive.Reactive.OnCleanup(following.Dispose);
         _ = new Effect(() =>
         {
             _ = _recorded.Value;
             Reactive.Reactive.Untracked(_apply);
         });
-        // The list may outlive what was built from it (a store's list): it lets go of this when the block goes.
-        Reactive.Reactive.OnCleanup(following.Dispose);
     }
 
     private void Record(ListChange change)
