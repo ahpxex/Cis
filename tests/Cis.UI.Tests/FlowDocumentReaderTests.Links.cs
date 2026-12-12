@@ -125,6 +125,36 @@ public sealed partial class FlowDocumentReaderTests
     }
 
     [Fact]
+    public void Links_offer_the_readers_context_menu_shown_below_them_once_it_has_one()
+    {
+        var (ui, reader) = Open(new Size(400, 300), BookWithPicture());
+        using var _ = ui;
+        var start = reader.Layout!.Document.BlockStart(1);
+        reader.Links = [new TextLink(new TextRange(start, start + 25))];
+        ui.Settle();
+        var link = Assert.Single(ChildrenOf(ReaderNode(ui)));
+        Assert.Equal(AccessibilityActions.None, link.Actions & AccessibilityActions.ShowMenu);
+        Assert.False(link.Perform(AccessibilityActions.ShowMenu));
+        // Given one, the reader's node and its links offer it, as the harness checks they were told.
+        reader.ContextMenu = () => new Menu { new MenuItem { Text = "Copy" } };
+        ui.Settle();
+        Assert.Equal(AccessibilityActions.ShowMenu, link.Actions & AccessibilityActions.ShowMenu);
+        Assert.Equal(AccessibilityActions.ShowMenu, ReaderNode(ui).Actions & AccessibilityActions.ShowMenu);
+        var bounds = link.Bounds;
+        Assert.True(link.Perform(AccessibilityActions.ShowMenu));
+        ui.Settle();
+        var menu = Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
+        Assert.Equal(bounds.X, menu.BoundsInWindow.X, 0.5f);
+        Assert.Equal(bounds.Bottom, menu.BoundsInWindow.Y, 0.5f);
+        Assert.Equal("Copy", menu.Highlighted?.Text);
+        Assert.True(ui.Press(Key.Escape));
+        ui.Settle();
+        reader.ContextMenu = null;
+        ui.Settle();
+        Assert.Equal(AccessibilityActions.None, link.Actions & AccessibilityActions.ShowMenu);
+    }
+
+    [Fact]
     public void Link_nodes_end_with_the_links_the_document_or_the_reader_and_are_made_only_when_read()
     {
         var (ui, reader) = Open(new Size(400, 300), BookWithPicture());

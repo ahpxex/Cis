@@ -953,7 +953,7 @@ public partial class Window : IViewHandler
             OnDisabled(element);
             if (_popups.Count > 0) ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone);
         }
-        NotifyAccessibilityEnabled(element);
+        NotifyAccessibilityStatesWithin(element);
         // A disabled element's pointer shape doesn't count.
         UpdateCursor();
     }

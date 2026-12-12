@@ -55,7 +55,8 @@ public abstract partial class Element
     /// delete), each time the user asks for it: a secondary press (a right click, or a Control-click on Apple
     /// platforms) the element's handlers leave alone shows it where the pointer pressed; Shift+F10 or the Menu key,
     /// while focus is in the element, under its first line; assistive technology's Show Menu (offered on the element
-    /// itself), below it. It is disposed once it has closed. Null (the default) for its parent's.
+    /// and on what is in it, as the pointer reaches it from there), below the node it was asked on. It is disposed
+    /// once it has closed. Null (the default) for its parent's.
     /// </summary>
     public Func<Menu>? ContextMenu
     {
@@ -63,9 +64,10 @@ public abstract partial class Element
         set
         {
             if (_contextMenu == value) return;
+            var had = _contextMenu is not null;
             _contextMenu = value;
-            // Showing it is among the node's actions.
-            NotifyAccessibilityChanged(AccessibilityChanges.States);
+            // Showing it is among the actions of its node and of the nodes in it, when it comes or goes.
+            if (had != value is not null) Window?.NotifyAccessibilityStatesWithin(this);
         }
     }
 

@@ -191,7 +191,8 @@ public sealed partial class FlowDocumentReader
 
         public AccessibilityStates States => _reader is { IsEffectivelyEnabled: false } ? AccessibilityStates.Disabled : AccessibilityStates.None;
 
-        public AccessibilityActions Actions => _reader is null ? AccessibilityActions.None : AccessibilityActions.Press | AccessibilityActions.ScrollIntoView;
+        public AccessibilityActions Actions => _reader is null ? AccessibilityActions.None :
+            AccessibilityActions.Press | AccessibilityActions.ScrollIntoView | (Window.ContextMenuOwner(_reader) is null ? AccessibilityActions.None : AccessibilityActions.ShowMenu);
 
         public Rect Bounds => _reader?.BoundsInView(link.Range, whole: false) ?? default;
 
@@ -220,6 +221,11 @@ public sealed partial class FlowDocumentReader
                 case AccessibilityActions.ScrollIntoView:
                     reader.BringIntoView(link.Range);
                     return true;
+                case AccessibilityActions.ShowMenu:
+                    // The reader's menu (as a secondary press on the link shows), below the link's first line.
+                    if (reader.Window is not { } window) return false;
+                    var bounds = reader.BoundsInView(link.Range, whole: false);
+                    return window.ShowContextMenu(reader, new Point(bounds.Left, bounds.Bottom) - reader.BoundsInWindow.TopLeft, highlightFirst: true);
                 default:
                     return false;
             }

@@ -73,7 +73,7 @@ public partial class Window
     private const float ContextMenuLine = 32;
 
     /// <summary>The nearest of <paramref name="element"/> and its ancestors that makes a context menu (<see cref="Element.ContextMenu"/>).</summary>
-    private static Element? ContextMenuOwner(Element? element)
+    internal static Element? ContextMenuOwner(Element? element)
     {
         for (var each = element; each is not null; each = each.Parent)
         {

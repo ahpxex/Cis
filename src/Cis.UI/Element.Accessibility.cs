@@ -239,14 +239,13 @@ public abstract partial class Element
     {
         var actions = DefaultAccessibilityActions & ~(AccessibilityActions.Focus | AccessibilityActions.ScrollIntoView);
         if (_focusable) actions |= AccessibilityActions.Focus;
+        // The menu a secondary press on it would show: its own, or its nearest ancestor's.
         if (ContextMenu is not null) actions |= AccessibilityActions.ShowMenu;
         for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
-            if (ancestor is Scroller)
-            {
-                actions |= AccessibilityActions.ScrollIntoView;
-                break;
-            }
+            if (ancestor is Scroller) actions |= AccessibilityActions.ScrollIntoView;
+            if (ancestor.ContextMenu is not null) actions |= AccessibilityActions.ShowMenu;
+            if ((actions & (AccessibilityActions.ScrollIntoView | AccessibilityActions.ShowMenu)) == (AccessibilityActions.ScrollIntoView | AccessibilityActions.ShowMenu)) break;
         }
         return actions;
     }

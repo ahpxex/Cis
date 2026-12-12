@@ -1474,11 +1474,16 @@ internal sealed class UIFuzzer : IDisposable
                 }
                 break;
             default:
-                switch (_random.Next(4))
+                switch (_random.Next(5))
                 {
                     case 0: element.IsVisible = !element.IsVisible; Note($"visible {element.IsVisible}"); break;
                     case 1: element.IsEnabled = !element.IsEnabled; Note($"enabled {element.IsEnabled}"); break;
                     case 2: element.Margin = Next(0, 12); Note($"margin {element.Margin}"); break;
+                    case 3:
+                        // Its menu given or taken while shown: the actions of the nodes in it change.
+                        element.ContextMenu = element.ContextMenu is null ? () => NewMenu(0) : null;
+                        Note($"context menu {(element.ContextMenu is null ? "taken" : "given")}");
+                        break;
                     default: element.Width = _random.Next(3) == 0 ? float.NaN : Next(10, 300); Note($"width {element.Width}"); break;
                 }
                 break;

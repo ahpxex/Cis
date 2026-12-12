@@ -117,6 +117,30 @@ public class ContextMenuTests
     }
 
     [Fact]
+    public void A_menu_given_or_taken_later_comes_and_goes_from_the_actions_of_the_nodes_in_its_element()
+    {
+        using var ui = new UIHarness(Window("Later", size: new Size(300, 200), content: () =>
+            Card(accessibilityRole: AccessibilityRole.Group, accessibilityLabel: "Row", content: () =>
+                StackPanel(content: () =>
+                {
+                    Label("Chapter");
+                    Button("Open");
+                }))));
+        ui.Frames();
+        var card = Assert.IsType<Card>(ui.Window.Content);
+        var open = ui.Driver.Find("Open", AccessibilityRole.Button);
+        Assert.Equal(AccessibilityActions.None, open.Actions & AccessibilityActions.ShowMenu);
+        // The harness checks each frame that what assistive technology was told matches the tree.
+        card.ContextMenu = () => new Menu { new MenuItem { Text = "Rename" } };
+        ui.Frames();
+        Assert.Equal(AccessibilityActions.ShowMenu, open.Actions & AccessibilityActions.ShowMenu);
+        Assert.Equal(AccessibilityActions.ShowMenu, ui.Driver.Find("Row", AccessibilityRole.Group).Actions & AccessibilityActions.ShowMenu);
+        card.ContextMenu = null;
+        ui.Frames();
+        Assert.Equal(AccessibilityActions.None, open.Actions & AccessibilityActions.ShowMenu);
+    }
+
+    [Fact]
     public void A_Control_click_is_a_secondary_press_on_Apple_platforms_where_there_is_a_menu_and_a_click_elsewhere()
     {
         var log = new List<string>();
@@ -182,7 +206,27 @@ public class ContextMenuTests
         var row = ui.Driver.Find("Chapter 1", AccessibilityRole.Group);
         Assert.True((row.Actions & AccessibilityActions.ShowMenu) != 0);
         Assert.True((ui.Driver.Find("Done", AccessibilityRole.Button).Actions & AccessibilityActions.ShowMenu) == 0);
-        Assert.True(row.Perform(AccessibilityActions.ShowMenu));
+        // What is in the row offers the row's menu, as a secondary press on it shows; what has one of its own, its own.
+        var open = ui.Driver.Find("Open", AccessibilityRole.Button);
+        Assert.Equal(AccessibilityActions.Press | AccessibilityActions.Focus | AccessibilityActions.ShowMenu, open.Actions);
+        var openBounds = open.Bounds;
+        Assert.True(ui.Driver.Find("Bookmark", AccessibilityRole.Button).Perform(AccessibilityActions.ShowMenu));
+        ui.Frames();
+        Assert.Equal(["Remove Bookmark"], ui.Driver.Labels(AccessibilityRole.MenuItem));
+        Assert.True(ui.Press(Key.Escape));
+        ui.Frames();
+        // Found again: while a menu is shown, only it is read, and the nodes outside end.
+        Assert.True(ui.Driver.Find("Open", AccessibilityRole.Button).Perform(AccessibilityActions.ShowMenu));
+        ui.Frames();
+        // Below the node it was asked on, as a menu button's menu is.
+        var shown = OpenMenu(ui);
+        Assert.Equal(openBounds.X, shown.BoundsInWindow.X, 0.5f);
+        Assert.Equal(openBounds.Bottom + Menu.Gap, shown.BoundsInWindow.Y, 0.5f);
+        Assert.Equal(["Rename", "Delete"], ui.Driver.Labels(AccessibilityRole.MenuItem));
+        Assert.True(ui.Press(Key.Escape));
+        ui.Frames();
+        log.Clear();
+        Assert.True(ui.Driver.Find("Chapter 1", AccessibilityRole.Group).Perform(AccessibilityActions.ShowMenu));
         ui.Frames();
         Assert.Equal(["Rename", "Delete"], ui.Driver.Labels(AccessibilityRole.MenuItem));
         Assert.Equal("Rename", ui.Driver.Focused()?.Label);

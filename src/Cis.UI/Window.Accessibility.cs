@@ -165,8 +165,11 @@ public partial class Window
         if (_accessibilityActive) _view?.NotifyAccessibilityChanged(AccessibilityFocus(), AccessibilityChanges.Focus);
     }
 
-    /// <summary><paramref name="element"/> was enabled or disabled: the nodes in its subtree change state.</summary>
-    private void NotifyAccessibilityEnabled(Element element)
+    /// <summary>
+    /// The states or actions of the nodes in <paramref name="element"/>'s subtree changed: it was enabled or disabled,
+    /// or what it offers them (its context menu) came or went.
+    /// </summary>
+    internal void NotifyAccessibilityStatesWithin(Element element)
     {
         if (!_accessibilityActive || _view is null) return;
         if (element.AccessibilityNode is { } node)
@@ -174,7 +177,7 @@ public partial class Window
             _view.NotifyAccessibilityChanged(node, AccessibilityChanges.States);
             element.NotifyOwnAccessibilityNodes(AccessibilityChanges.States);
         }
-        foreach (var child in element.Children) NotifyAccessibilityEnabled(child);
+        foreach (var child in element.Children) NotifyAccessibilityStatesWithin(child);
     }
 
     /// <summary>
