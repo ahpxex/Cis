@@ -23,9 +23,10 @@ public partial class Window
     /// <param name="takesFocus">Whether it is modal while open: focus moves into it, Tab stays in it, and goes back after.</param>
     /// <param name="lightDismiss">Whether a press or scroll outside it, Escape, or turning to another window closes it.</param>
     /// <param name="matchAnchorWidth">Whether it is at least as wide as its anchor (a list dropping from a field), room allowing.</param>
+    /// <param name="holdsAnchorFocus">Whether it is part of its anchor, which keeps focus to the app while focus is in it (see <see cref="Popup.HoldsAnchorFocus"/>).</param>
     /// <exception cref="InvalidOperationException">The window isn't open, the content is in a tree, or the anchor isn't in this window.</exception>
     public Popup ShowPopup(Element content, Element anchor, PopupPlacement placement = PopupPlacement.Below, bool takesFocus = true,
-        bool lightDismiss = true, bool matchAnchorWidth = false)
+        bool lightDismiss = true, bool matchAnchorWidth = false, bool holdsAnchorFocus = false)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(anchor);
@@ -36,7 +37,7 @@ public partial class Window
             throw new InvalidOperationException("The popup's element is already in a tree; remove it from there first.");
         }
         if (anchor.Window != this) throw new InvalidOperationException("A popup's anchor must be in the window that shows it.");
-        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth);
+        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus);
         _popups.Add(popup);
         content.HostPopup = popup;
         // Made modal before it joins, so it joins as the modal in charge (focus moves in once the block showing it is

@@ -142,7 +142,8 @@ public class ComboBox : Element
         // taken it out of the window.
         if (IsDropDownOpen || _items.Count == 0 || !IsEffectivelyEnabled || Window != window || !window.IsOpen) return;
         var list = new ComboBoxList(this, _items, _selectedIndex);
-        var popup = window.ShowPopup(list, this, PopupPlacement.Below, takesFocus: true, lightDismiss: true, matchAnchorWidth: true);
+        var popup = window.ShowPopup(list, this, PopupPlacement.Below, takesFocus: true, lightDismiss: true, matchAnchorWidth: true,
+            holdsAnchorFocus: true);
         _popup = popup;
         _list = list;
         popup.Closed += _ => OnDropDownClosed(popup, list);
@@ -360,15 +361,13 @@ internal sealed class ComboBoxList : Element
         }
     }
 
-    /// <summary>Focuses the chosen item, or the first, and scrolls to it.</summary>
+    /// <summary>Focuses the chosen item, or the first (focusing scrolls to it).</summary>
     public void FocusFirst() => FocusRow(Math.Max(0, _chosen));
 
     public void FocusRow(int index)
     {
         if (index < 0 || index >= _rows.Length) return;
-        var row = _rows[index];
-        _ = row.Focus();
-        row.BringIntoView();
+        _ = _rows[index].Focus();
     }
 
     /// <summary>The choice changed while the list is open: the check moves to it.</summary>

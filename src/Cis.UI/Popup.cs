@@ -36,7 +36,8 @@ public sealed class Popup
 {
     private readonly bool _wasModal;
 
-    internal Popup(Window window, Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth)
+    internal Popup(Window window, Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
+        bool holdsAnchorFocus)
     {
         Window = window;
         Content = content;
@@ -45,6 +46,7 @@ public sealed class Popup
         TakesFocus = takesFocus;
         LightDismiss = lightDismiss;
         MatchAnchorWidth = matchAnchorWidth;
+        HoldsAnchorFocus = holdsAnchorFocus;
         _wasModal = content.IsModal;
     }
 
@@ -68,6 +70,15 @@ public sealed class Popup
 
     /// <summary>Whether it is at least as wide as its anchor, room allowing.</summary>
     public bool MatchAnchorWidth { get; }
+
+    /// <summary>
+    /// Whether the popup is part of its anchor, as a combo box's list is part of the combo box: while focus is in it,
+    /// the anchor keeps focus to the app. Focus going in from the anchor, moving in it and coming back, the anchor isn't
+    /// told it lost focus or got it again (its <c>onLostFocus</c> doesn't run, its focus binding stays), as a native
+    /// pop-up button keeps focus while its menu is open; it is told it lost focus once focus goes anywhere else. The
+    /// elements in the popup have focus as usual, and assistive technology follows them.
+    /// </summary>
+    public bool HoldsAnchorFocus { get; }
 
     /// <summary>Whether it is still shown: it hasn't closed.</summary>
     public bool IsOpen { get; private set; } = true;

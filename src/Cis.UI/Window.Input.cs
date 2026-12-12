@@ -28,6 +28,10 @@ public partial class Window
     private readonly GestureEventArgs _gestureArgs = new();
     private int _dispatchDepth;
     private Element? _focused;
+    // The anchor of a popup that holds its focus (Popup.HoldsAnchorFocus) while focus is in that popup: to the app it
+    // keeps focus, so it is told it lost it only once focus goes elsewhere. Also kept while the popup closes, focus
+    // nowhere for a moment on its way back to it.
+    private Element? _focusHolder;
     // Counts the moves of focus, to tell when what a move told moved it again.
     private int _focusMoves;
     private bool _viewFocused;
@@ -41,6 +45,9 @@ public partial class Window
 
     /// <summary>The element that receives key events, if any; it has visible focus only while the view has the platform's.</summary>
     public Element? FocusedElement => _focused;
+
+    /// <summary>The anchor holding focus to the app while focus is in its popup (see <see cref="Popup.HoldsAnchorFocus"/>); null for none.</summary>
+    internal Element? FocusHolder => _focusHolder;
 
     /// <summary>Whether the view has the platform's keyboard focus (its window is the active one).</summary>
     public bool HasFocus => _viewFocused;
@@ -555,6 +562,12 @@ public partial class Window
         // Turning to another window closes the popups dismissed lightly, as it does menus.
         if (!focused && _popups.Count > 0) CloseLightPopups(PopupCloseReason.WindowDeactivated);
         _viewFocused = focused;
+        // The anchor holding focus has it, to the app, as much as the element in its popup does.
+        if (_focusHolder is { } holder)
+        {
+            if (focused) holder.RaiseGotFocus();
+            else holder.RaiseLostFocus();
+        }
         if (_focused is not { } element) return;
         element.SetState(InteractionStates.Focused, focused);
         element.SetState(InteractionStates.FocusVisible, focused && _focusVisible);
@@ -604,10 +617,18 @@ public partial class Window
     /// out of the tree (its virtual is still called).
     /// </param>
     /// <remarks>
+    /// <para>
     /// What is told may run code that moves focus again or changes the tree. The element losing focus is told while
     /// no element has it; if its handlers move focus, their move wins and this one ends there, so an element is only
     /// ever told it lost focus after it was told it got it. The element getting focus is checked again afterwards, as
     /// they may have removed, hidden or disabled it.
+    /// </para>
+    /// <para>
+    /// Focus going from an anchor into its popup that holds its focus (<see cref="Popup.HoldsAnchorFocus"/>), moving
+    /// in it, and coming back, the anchor isn't told it lost focus or got it again, nor does its focus binding follow:
+    /// only the element's own virtuals and state follow where the keyboard really is. Once focus goes anywhere else,
+    /// the anchor is told it lost focus, after the element in the popup.
+    /// </para>
     /// </remarks>
     private void SetFocus(Element? element, bool visible, bool tell = true)
     {
@@ -618,31 +639,65 @@ public partial class Window
             return;
         }
         var move = ++_focusMoves;
+        var holder = _focusHolder;
+        var heldBy = element is null ? null : FocusHolderOf(element);
+        // The holder keeps focus while it goes to the holder's popup, back to the holder, or nowhere as the popup
+        // closes on the way back.
+        var keepsHolder = holder is not null && (element == holder || heldBy == holder || (element is null && !tell));
         if (_focused is { } old)
         {
             _focused = null;
             old.SetState(InteractionStates.Focused | InteractionStates.FocusVisible, false);
-            old.OnFocusReleased();
+            // Into its own popup: it holds focus.
+            var holds = heldBy == old;
+            if (holds)
+            {
+                // A holder before it, whose popup it is in, is let go of below.
+                _focusHolder = old;
+            }
+            else
+            {
+                old.OnFocusReleased();
+            }
             if (_viewFocused)
             {
                 old.OnLostFocus();
-                if (tell) old.RaiseLostFocus();
+                if (tell && !holds) old.RaiseLostFocus();
             }
             if (_focusMoves != move) return;
             if (element is not null && !CanFocus(element)) element = null;
+            // Its popup can't take focus after all: focus goes nowhere, and it did lose it.
+            if (holds && element is null)
+            {
+                _focusHolder = null;
+                old.OnFocusReleased();
+                if (_viewFocused && tell) old.RaiseLostFocus();
+                if (_focusMoves != move) return;
+            }
         }
+        if (holder is not null && !keepsHolder)
+        {
+            if (_focusHolder == holder) _focusHolder = null;
+            holder.OnFocusReleased();
+            if (_viewFocused) holder.RaiseLostFocus();
+            if (_focusMoves != move) return;
+            if (element is not null && !CanFocus(element)) element = null;
+        }
+        // Back at the holder: it had focus all along, to the app.
+        var returning = element is not null && element == holder && keepsHolder;
+        if (returning) _focusHolder = null;
         _focusVisible = element is not null && visible;
         _focused = element;
         if (element is not null)
         {
             element.SetState(InteractionStates.Focused, _viewFocused);
             element.SetState(InteractionStates.FocusVisible, _viewFocused && _focusVisible);
-            element.OnFocusAssigned();
+            if (!returning) element.OnFocusAssigned();
             if (_focusMoves != move) return;
             if (_viewFocused)
             {
                 element.OnGotFocus();
-                element.RaiseGotFocus();
+                if (!returning) element.RaiseGotFocus();
                 // Its handlers moved focus on, and that move finished the work.
                 if (_focusMoves != move) return;
             }
@@ -650,6 +705,14 @@ public partial class Window
         SyncTextInput();
         NotifyAccessibilityFocus();
         Application?.Watcher?.OnFocusChanged(this);
+    }
+
+    /// <summary>The anchor that holds focus for <paramref name="element"/>, in an open popup that holds its anchor's focus; null if none does.</summary>
+    private static Element? FocusHolderOf(Element element)
+    {
+        var root = element;
+        while (root.Parent is { } parent) root = parent;
+        return root.HostPopup is { HoldsAnchorFocus: true, IsOpen: true } popup ? popup.Anchor : null;
     }
 
     /// <summary>
@@ -788,6 +851,12 @@ public partial class Window
     /// <summary><paramref name="element"/> can't keep focus any more (it stopped being focusable).</summary>
     internal void OnFocusLost(Element element)
     {
+        // An anchor holding focus is let go of as the focused element would be: its binding follows, it isn't told.
+        if (_focusHolder is { } holder && IsWithin(holder, element))
+        {
+            _focusHolder = null;
+            holder.OnFocusReleased();
+        }
         if (_focused is not { } focused || !IsWithin(focused, element)) return;
         SetFocus(null, visible: false, tell: false);
         // Within a modal, focus goes back into it.
@@ -862,6 +931,7 @@ public partial class Window
         }
         _hoverChanges.Clear();
         _focused = null;
+        _focusHolder = null;
         _viewFocused = false;
         SyncTextInput();
     }

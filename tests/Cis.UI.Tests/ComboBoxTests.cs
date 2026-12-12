@@ -364,4 +364,110 @@ public class ComboBoxTests
         ui.Frames();
         Assert.False(focused.IsInvalid);
     }
+
+    /// <summary>
+    /// The list is part of the combo box: while it is open, the combo box keeps focus to the app (no lost and got focus,
+    /// its focus binding stays), as a native pop-up button does; a form checking a field as the user leaves it doesn't
+    /// find the combo box left as its list opens. It loses focus when focus really goes elsewhere, or the window goes.
+    /// </summary>
+    [Fact]
+    public void While_its_list_is_open_the_combo_box_keeps_focus_to_the_app()
+    {
+        var choice = new Signal<string>("Banana");
+        var focus = new Signal<string?>(null);
+        int got = 0, lost = 0;
+        ComboBox? combo = null;
+        using var ui = new UIHarness(Window("Test", size: new Size(300, 260), content: () =>
+            StackPanel(horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start, spacing: 8, margin: 12, content: () =>
+            {
+                Button("Before", focused: focus.Is<string?>("before"));
+                combo = ComboBox(choice, s_fruit, focused: focus.Is<string?>("combo"), onGotFocus: () => got++, onLostFocus: () => lost++,
+                    accessibilityLabel: "Fruit");
+                Button("After", focused: focus.Is<string?>("after"));
+            })));
+        ui.Frames();
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab);
+        Assert.Same(combo, ui.Window.FocusedElement);
+        Assert.Equal((1, 0, "combo"), (got, lost, focus.Peek()));
+
+        // Open, moved through, chosen from: focus went into the list and back, and the combo box was never left.
+        ui.Press(Key.ArrowDown);
+        ui.Frames();
+        Assert.IsType<ComboBoxItem>(ui.Window.FocusedElement);
+        Assert.Same(combo, ui.Window.FocusHolder);
+        Assert.Equal((1, 0, "combo"), (got, lost, focus.Peek()));
+        ui.Press(Key.ArrowDown);
+        ui.Press(Key.Enter);
+        ui.Frames();
+        Assert.Equal("Cherry", choice.Peek());
+        Assert.Same(combo, ui.Window.FocusedElement);
+        Assert.Null(ui.Window.FocusHolder);
+        Assert.Equal((1, 0, "combo"), (got, lost, focus.Peek()));
+
+        // Opened with the pointer and closed with Escape: the same.
+        ClickOn(ui, combo!);
+        ui.Frames();
+        Assert.True(combo!.IsDropDownOpen);
+        ui.Press(Key.Escape);
+        ui.Frames();
+        Assert.Same(combo, ui.Window.FocusedElement);
+        Assert.Equal((1, 0, "combo"), (got, lost, focus.Peek()));
+
+        // The window going while the list is open closes it; the combo box lost focus with the window, and gets it back with it.
+        ui.Press(Key.ArrowDown);
+        ui.Frames();
+        ui.View.SetFocus(false);
+        ui.Frames();
+        Assert.False(combo.IsDropDownOpen);
+        Assert.Equal((1, 1, "combo"), (got, lost, focus.Peek()));
+        ui.View.SetFocus(true);
+        ui.Frames();
+        Assert.Same(combo, ui.Window.FocusedElement);
+        Assert.Equal((2, 1, "combo"), (got, lost, focus.Peek()));
+
+        // Focus going elsewhere from the combo box, it is left.
+        ui.Press(Key.Tab);
+        Assert.Equal((2, 2, "after"), (got, lost, focus.Peek()));
+    }
+
+    /// <summary>A combo box taken away, hidden or disabled while its list is open lets go of focus as a focused element does: untold, its binding back to the default.</summary>
+    [Theory]
+    [InlineData("removed")]
+    [InlineData("hidden")]
+    [InlineData("disabled")]
+    public void A_combo_box_that_goes_while_its_list_is_open_lets_go_of_focus_untold(string how)
+    {
+        var focus = new Signal<string?>(null);
+        var shown = new Signal<bool>(true);
+        var lost = 0;
+        ComboBox? combo = null;
+        StackPanel? panel = null;
+        using var ui = new UIHarness(Window("Test", size: new Size(300, 260), content: () =>
+            panel = StackPanel(horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start, spacing: 8, margin: 12, content: () =>
+            {
+                Button("Before");
+                combo = ComboBox(new Signal<string>("Apple"), s_fruit, focused: focus.Is<string?>("combo"), onLostFocus: () => lost++,
+                    accessibilityLabel: "Fruit");
+            })));
+        ui.Frames();
+        focus.Value = "combo";
+        ui.Frames();
+        ui.Press(Key.ArrowDown);
+        ui.Frames();
+        Assert.Same(combo, ui.Window.FocusHolder);
+
+        switch (how)
+        {
+            case "removed": panel!.Remove(combo!); break;
+            case "hidden": combo!.IsVisible = false; break;
+            default: combo!.IsEnabled = false; break;
+        }
+        ui.Frames();
+        Assert.False(combo!.IsDropDownOpen);
+        Assert.Null(ui.Window.FocusHolder);
+        Assert.Equal(0, lost);
+        Assert.Null(focus.Peek());
+        if (how == "removed") combo.Dispose();
+    }
 }
