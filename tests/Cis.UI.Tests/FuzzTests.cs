@@ -1518,7 +1518,8 @@ internal sealed class UIFuzzer : IDisposable
         if (anchors.Count == 0) return;
         var anchor = anchors[_random.Next(anchors.Count)];
         var detached = Detached();
-        var content = detached.Count > 0 && _random.Next(3) == 0 ? detached[_random.Next(detached.Count)] : NewElement(1);
+        var content = detached.Count > 0 && _random.Next(3) == 0 ? detached[_random.Next(detached.Count)]
+            : _random.Next(4) == 0 ? Track(new Popover { NewElement(1), NewElement(1) }) : NewElement(1);
         if (_random.Next(2) == 0) content.Background = Colors.White;
         // Beside the whole anchor, or a point or stretch of it (a menu where the pointer is, a submenu beside its item).
         Rect? part = _random.Next(3) == 0 ? new Rect(Next(-10, 60), Next(-10, 60), _random.Next(2) == 0 ? 0 : Next(0, 40), Next(0, 20)) : null;
