@@ -228,10 +228,9 @@ public sealed class DiscoverTests : IDisposable
         ui.Click("Project Gutenberg");
         ui.WaitUntil(() => ui.Has("Get Emma"));
         ui.Click("Get Emma");
-        ui.WaitUntil(() => ui.Nodes().Any(n => n.Label is { } label && label.StartsWith("Stop getting Emma, ", StringComparison.Ordinal)
-            && label.EndsWith("% downloaded", StringComparison.Ordinal)));
+        // The catalog holds the download at half: the progress climbs to it as the bytes come, whatever it showed on the way.
+        ui.WaitUntil(() => ui.Has("Stop getting Emma, 50% downloaded"));
         var stop = Assert.Single(ui.Nodes(), n => n.Label?.StartsWith("Stop getting Emma", StringComparison.Ordinal) == true);
-        Assert.Equal("Stop getting Emma, 50% downloaded", stop.Label);
         // The sidebar says a book is coming from the catalog.
         Assert.True(ui.Has("Project Gutenberg, 1 book coming"));
 
