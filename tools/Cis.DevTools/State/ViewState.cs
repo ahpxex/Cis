@@ -120,25 +120,55 @@ public sealed class ViewState : IDisposable
     public void Show(DrawerTab tab)
     {
         Tab.Value = tab;
-        DrawerOpen.Value = true;
+        if (!DrawerOpen.Peek()) ToggleDrawer();
         _inspector.WatchFrames(tab == DrawerTab.Frames);
     }
 
     /// <summary>
-    /// The drawer's divider dragged to make it <paramref name="height"/> tall: down to (nearly) <paramref name="closed"/>,
-    /// the height of its tabs alone, closes it, keeping the height it had open; up from there opens it again.
+    /// The least height the drawer opens to by its button or a tab: one dragged or stepped shorter stays so while it is
+    /// open, but opened again it has room for a few lines.
     /// </summary>
-    public void DragDrawer(float height, float closed)
+    public const float LeastOpenHeight = 120;
+
+    private bool _draggingDrawer;
+    private float _heightBeforeDrag;
+
+    /// <summary>
+    /// The drawer's divider moved to make it <paramref name="height"/> tall, by a drag or a key: down to its tabs alone
+    /// (<paramref name="closed"/>) closes it, and up from there opens it. A drag follows the pointer; a key or assistive
+    /// technology opening it opens it to the height it had, as its button does.
+    /// </summary>
+    public void MoveDrawer(float height, float closed)
     {
-        var open = height > closed + 12;
-        if (open) DrawerHeight.Value = height;
-        if (open != DrawerOpen.Peek()) ToggleDrawer();
+        var open = height > closed + 0.5f;
+        if (open == DrawerOpen.Peek())
+        {
+            if (open) DrawerHeight.Value = height;
+            return;
+        }
+        if (open && _draggingDrawer) DrawerHeight.Value = height;
+        ToggleDrawer();
     }
 
-    /// <summary>Opens the drawer or closes it to its tabs; closed, it doesn't watch the frames.</summary>
+    /// <summary>
+    /// The drawer's divider taken or let go. A drag that ends with the drawer closed leaves it the height it had before
+    /// the drag, to open to again, not the heights it passed through on the way down.
+    /// </summary>
+    public void DraggingDrawer(bool dragging)
+    {
+        _draggingDrawer = dragging;
+        if (dragging) _heightBeforeDrag = DrawerHeight.Peek();
+        else if (!DrawerOpen.Peek()) DrawerHeight.Value = _heightBeforeDrag;
+    }
+
+    /// <summary>
+    /// Opens the drawer, at least <see cref="LeastOpenHeight"/> tall, or closes it to its tabs; closed, it doesn't watch
+    /// the frames.
+    /// </summary>
     public void ToggleDrawer()
     {
         var open = !DrawerOpen.Peek();
+        if (open && !_draggingDrawer && DrawerHeight.Peek() < LeastOpenHeight) DrawerHeight.Value = LeastOpenHeight;
         DrawerOpen.Value = open;
         _inspector.WatchFrames(open && Tab.Peek() == DrawerTab.Frames);
     }

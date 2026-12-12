@@ -27,7 +27,8 @@ public static class DevToolsWindow
                 // Closed, the drawer is as tall as its tabs; dragged down to them it closes, up from them it opens.
                 SplitView(Orientation.Vertical, fixedPane: SplitPane.Second, minFirst: 160, minSecond: DrawerView.ClosedHeight, row: 1,
                     position: new Binding<float>(() => view.DrawerOpen.Value ? view.DrawerHeight.Value : DrawerView.ClosedHeight,
-                        height => view.DragDrawer(height, DrawerView.ClosedHeight)),
+                        height => view.MoveDrawer(height, DrawerView.ClosedHeight)),
+                    onDraggingChanged: view.DraggingDrawer,
                     accessibilityLabel: "Elements and drawer",
                     first: () => SplitView(position: view.DetailsWidth, fixedPane: SplitPane.Second, minFirst: 240, minSecond: 300,
                         accessibilityLabel: "Elements and details",

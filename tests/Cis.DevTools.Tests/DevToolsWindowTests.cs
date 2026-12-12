@@ -299,14 +299,36 @@ public sealed class DevToolsWindowTests : IDisposable
         Assert.True(Driver.Has("Clear Log", AccessibilityRole.Button));
         Assert.Equal(open, tree.Bounds.Height);
 
-        // Its divider dragged down to its tabs closes it, keeping the height it had open.
+        // Its divider dragged down to its tabs closes it, step by step as a hand drags; opened again, it is as tall as
+        // it was before the drag, not the heights it passed through.
         var splitter = Driver.Find("Elements and drawer", AccessibilityRole.Splitter);
-        Driver.Drag(Driver.PointOn(splitter), new Point(Driver.PointOn(splitter).X, 10_000));
+        var from = Driver.PointOn(splitter);
+        var bottom = _devTools.View.Metrics.Size.Height - 2;
+        Driver.Drag(from, new Point(from.X, bottom), steps: 40);
         _devTools.Session.Frames();
         Assert.True(Driver.Has("Open Drawer", AccessibilityRole.Button));
         Driver.Click("Open Drawer", AccessibilityRole.Button);
         _devTools.Session.Frames();
         Assert.Equal(open, tree.Bounds.Height);
+
+        // Dragged up from its tabs, it follows the pointer and stays where it is let go.
+        Driver.Click("Close Drawer", AccessibilityRole.Button);
+        _devTools.Session.Frames();
+        from = Driver.PointOn(Driver.Find("Elements and drawer", AccessibilityRole.Splitter));
+        Driver.Drag(from, new Point(from.X, from.Y - 100), steps: 20);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Close Drawer", AccessibilityRole.Button));
+        Assert.Equal(open + 250 - 100 - DrawerView.ClosedHeight, tree.Bounds.Height, 1);
+
+        // The keys too: stepped down to its tabs it closes; a step up from there opens it to a height with room.
+        Driver.Find("Elements and drawer", AccessibilityRole.Splitter).Perform(AccessibilityActions.Focus);
+        Driver.Press(Key.End);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Open Drawer", AccessibilityRole.Button));
+        Driver.Press(Key.ArrowUp);
+        _devTools.Session.Frames();
+        Assert.True(Driver.Has("Close Drawer", AccessibilityRole.Button));
+        Assert.True(_devTools.App.View!.DrawerHeight.Peek() >= ViewState.LeastOpenHeight);
     }
 
     [Fact]
