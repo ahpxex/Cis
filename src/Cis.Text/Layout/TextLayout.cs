@@ -64,6 +64,7 @@ public sealed partial class TextLayout
     private float _lineHeight;
     private float _firstLineIndent;
     private bool _hyphenation;
+    private bool _breakWithinWords = true;
     private bool _shaped;
     private bool _broken;
 
@@ -223,6 +224,23 @@ public sealed partial class TextLayout
         {
             if (value == _hyphenation) return;
             _hyphenation = value;
+            _broken = false;
+        }
+    }
+
+    /// <summary>
+    /// Whether a word too long for its line breaks between grapheme clusters to fit (as CSS's
+    /// <c>overflow-wrap: break-word</c>); true by default. False keeps it whole, running past <see cref="MaxWidth"/>:
+    /// at a width of 0 the lines are then as narrow as the text can be set without breaking a word, and the widest is
+    /// its least width (CSS's min-content width). Hyphenation and soft hyphens still break words where they may.
+    /// </summary>
+    public bool BreakWithinWords
+    {
+        get => _breakWithinWords;
+        set
+        {
+            if (value == _breakWithinWords) return;
+            _breakWithinWords = value;
             _broken = false;
         }
     }
@@ -931,7 +949,8 @@ public sealed partial class TextLayout
 
     /// <summary>
     /// Where the line from <paramref name="start"/> ends: at the last break opportunity it fits up to (or a mandatory
-    /// one), or, where even the first doesn't fit, after the last grapheme cluster that does (at least one).
+    /// one), or, where even the first doesn't fit, after the last grapheme cluster that does (at least one), or with
+    /// <see cref="BreakWithinWords"/> off at that first opportunity.
     /// </summary>
     private int FindLineEnd(LayoutContext context, in Paragraph paragraph, int start)
     {
@@ -946,6 +965,9 @@ public sealed partial class TextLayout
         var hyphenAt = -1;
         var x = 0f;
         var visible = 0f;
+        // Whether the line's first word runs past the width, kept whole (BreakWithinWords off): it ends at the first
+        // opportunity after.
+        var overflowing = false;
         for (var e = start + 1; e <= limit; e++)
         {
             if (e - 1 >= headEnd && headEnd < headLimit)
@@ -956,7 +978,7 @@ public sealed partial class TextLayout
             x += Advance(e - 1, x);
             if (!IsHanging(e - 1)) visible = x;
             // Advances aren't negative: once past the width, no opportunity further on fits.
-            if (visible > _lineLimit + Tolerance)
+            if (!overflowing && visible > _lineLimit + Tolerance)
             {
                 // The word that doesn't fit, broken with a hyphen where it may be and that fits. A word that fits on no
                 // line is broken so even after two hyphens in a row: at a place its language allows, not anywhere.
@@ -964,20 +986,26 @@ public sealed partial class TextLayout
                 {
                     end = hyphenAt = at;
                 }
-                else if (end < 0)
+                else if (end < 0 && _breakWithinWords)
                 {
                     end = BreakWithinWord(start, limit);
                     // Spaces after where the word was cut hang at the end of its line, as they do after a word.
                     while (end < limit && IsHanging(end) && _items[_unitItems[end]].Kind != ItemKind.Break) end++;
                 }
+                else if (end < 0)
+                {
+                    overflowing = true;
+                    continue;
+                }
                 break;
             }
             if (e < limit && _breaks[e] == LineBreakOpportunity.None) continue;
-            // After a soft hyphen, the line ends with the hyphen it shows, which has to fit too; one that starts the line
-            // (cut before as a word that fits nowhere was) breaks nothing, and would be a line with only the hyphen.
-            if (e < limit && IsSoftHyphen(e - 1) && (e - 1 == start || visible + HyphenAdvance(e - 1) > _lineLimit + Tolerance)) continue;
+            // After a soft hyphen, the line ends with the hyphen it shows, which has to fit too (unless the word already
+            // runs past the width); one that starts the line (cut before as a word that fits nowhere was) breaks nothing,
+            // and would be a line with only the hyphen.
+            if (e < limit && IsSoftHyphen(e - 1) && (e - 1 == start || (!overflowing && visible + HyphenAdvance(e - 1) > _lineLimit + Tolerance))) continue;
             end = e;
-            if (e < limit && _breaks[e] == LineBreakOpportunity.Mandatory) break;
+            if (overflowing || (e < limit && _breaks[e] == LineBreakOpportunity.Mandatory)) break;
         }
 
         // Where breaking at the end isn't safe, the line's last item is shaped again up to it, which may make it too
@@ -991,6 +1019,8 @@ public sealed partial class TextLayout
             var earlier = PreviousOpportunity(start, end);
             if (earlier <= start)
             {
+                // A word kept whole stays whole, too wide as it is.
+                if (!_breakWithinWords) break;
                 earlier = PreviousGrapheme(start, end);
                 if (earlier <= start) break;
             }

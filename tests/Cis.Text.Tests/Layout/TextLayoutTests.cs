@@ -91,6 +91,38 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void Kept_whole_a_word_wider_than_the_line_runs_past_it_and_at_no_width_the_widest_word_is_the_least_width()
+    {
+        var layout = Layout("a supercalifragilistic word", 40);
+        layout.BreakWithinWords = false;
+        Assert.Equal(["a ", "supercalifragilistic ", "word"], LineTexts(layout));
+        var word = Layout("supercalifragilistic").Width;
+        Assert.Equal(word, layout.Lines[1].Width, Tolerance);
+        Assert.Equal(word, layout.Width, Tolerance);
+
+        // At no width, a word to a line: the widest is the least the text can be set in without breaking one.
+        layout.MaxWidth = 0;
+        Assert.Equal(["a ", "supercalifragilistic ", "word"], LineTexts(layout));
+        Assert.Equal(word, layout.Width, Tolerance);
+        // A mandatory break still ends a line, and the text's end ends the last.
+        Assert.Equal(["ab\n", "cd"], LineTexts(WholeWords("ab\ncd", 0)));
+        // Where a word may break (a soft hyphen), it does, with its hyphen, however wide.
+        Assert.Equal(["Ultra\u00AD", "marine"], LineTexts(WholeWords("Ultra\u00ADmarine", 0)));
+
+        // Breaking within words again, the same text breaks between grapheme clusters as before.
+        layout.BreakWithinWords = true;
+        layout.MaxWidth = 40;
+        Assert.Equal(["a ", "supe", "rcalif", "ragili", "stic ", "word"], LineTexts(layout));
+    }
+
+    private static TextLayout WholeWords(string text, float width)
+    {
+        var layout = Layout(text, width);
+        layout.BreakWithinWords = false;
+        return layout;
+    }
+
+    [Fact]
     public void Separators_end_lines_and_draw_nothing()
     {
         var text = "a\nb\r\nc\u2028d\u2029e\u000Bf\u0085";
