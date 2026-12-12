@@ -243,10 +243,23 @@ public partial class Window
             var content = popup.Content;
             var bounds = popup.Anchor.BoundsInWindow;
             var anchor = popup.AnchorRect is { } part ? new Rect(bounds.X + part.X, bounds.Y + part.Y, part.Width, part.Height) : bounds;
-            content.Arrange(popup.Placement is PopupPlacement.End or PopupPlacement.Start
-                ? Beside(popup, content, anchor, area)
-                : AboveOrBelow(popup, content, anchor, area));
+            content.Arrange(popup.Placement switch
+            {
+                PopupPlacement.End or PopupPlacement.Start => Beside(popup, content, anchor, area),
+                PopupPlacement.Over => Over(content, anchor, area),
+                _ => AboveOrBelow(popup, content, anchor, area),
+            });
         }
+    }
+
+    /// <summary>Where a popup over its anchor goes: on all of the anchor that is in the area, whatever it asks for.</summary>
+    private static Rect Over(Element content, Rect anchor, Rect area)
+    {
+        var left = MathF.Max(anchor.X, area.X);
+        var top = MathF.Max(anchor.Y, area.Y);
+        var covered = new Rect(left, top, MathF.Max(0, MathF.Min(anchor.Right, area.Right) - left), MathF.Max(0, MathF.Min(anchor.Bottom, area.Bottom) - top));
+        content.Measure(covered.Size);
+        return covered;
     }
 
     /// <summary>Where a popup going below or above its anchor goes, lined up with it along the anchor's width.</summary>

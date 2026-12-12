@@ -134,6 +134,12 @@ public enum PopupPlacement
 
     /// <summary>Beside the anchor at its start (left) side; at the end side where there is more room there.</summary>
     Start,
+
+    /// <summary>
+    /// Over the anchor, covering all of it that is in the window at whatever size it asks for: a dialog's dimmed layer
+    /// over the window's content. Alignment, gap and offset don't apply.
+    /// </summary>
+    Over,
 }
 
 /// <summary>How a <see cref="Popup"/> lines up with its anchor along the side it goes on (across for one above or below, down for one beside).</summary>

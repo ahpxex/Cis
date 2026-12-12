@@ -61,6 +61,29 @@ public class PopupTests
     }
 
     [Fact]
+    public void A_popup_over_its_anchor_covers_what_of_it_is_in_the_window_whatever_it_asks_for_and_follows_it()
+    {
+        var (ui, anchor, behind) = Open(top: 20, left: 20);
+        using var _ = ui;
+        var layer = Menu(10, 10);
+        ui.Window.ShowPopup(layer, ui.Window.Content!, PopupPlacement.Over, takesFocus: false, lightDismiss: false, alignment: PopupAlignment.Center, gap: 8, offset: 5);
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 300, 200), layer.BoundsInWindow);
+        // It covers the content: what is under it isn't hit.
+        Assert.Null(ui.Window.HitTest(behind.BoundsInWindow.Center));
+        ui.View.Resize(new Size(240, 160));
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 240, 160), layer.BoundsInWindow);
+
+        // Over an element partly out of the window, only the part in it.
+        var over = Menu(10, 10);
+        anchor.Margin = new Thickness(200, 120, 0, 0);
+        ui.Window.ShowPopup(over, anchor, PopupPlacement.Over, takesFocus: false, lightDismiss: false);
+        ui.Frames();
+        Assert.Equal(new Rect(200, 120, 40, 20), over.BoundsInWindow);
+    }
+
+    [Fact]
     public void A_popup_asked_to_go_above_goes_below_when_there_is_no_room_above_and_gets_only_the_room_of_its_side()
     {
         var (ui, anchor, _) = Open(top: 10);
