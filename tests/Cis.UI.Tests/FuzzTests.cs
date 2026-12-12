@@ -308,10 +308,16 @@ internal sealed class UIFuzzer : IDisposable
         Do("check the tooltip", CheckToolTip);
     }
 
-    /// <summary>A tooltip shown is in the window's popups, says what its element's tooltip says, and shows only while the window has the keyboard.</summary>
+    /// <summary>
+    /// A tooltip shown is in the window's popups, says what its element's tooltip says, and shows only while the window
+    /// has the keyboard; an element whose tooltip is marked has it shown or waiting.
+    /// </summary>
     private void CheckToolTip()
     {
-        if (!IsOpen || Window.ToolTipPopup is not { } popup) return;
+        if (!IsOpen) return;
+        // One waiting shows, or nothing does: no element is left marked with neither.
+        if (Window.ToolTipOwner is not null) Assert.True(Window.ToolTipPopup is not null || Window.IsToolTipPending, "A tooltip's element is marked, but none shows or waits to.");
+        if (Window.ToolTipPopup is not { } popup) return;
         Assert.True(popup.IsOpen && popup.PassesThrough);
         Assert.Contains(popup, Window.Popups);
         var owner = Assert.IsType<Element>(Window.ToolTipOwner, exactMatch: false);

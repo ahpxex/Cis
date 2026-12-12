@@ -952,7 +952,8 @@ public partial class Window : IViewHandler
         if (!element.IsEnabled)
         {
             OnDisabled(element);
-            if (_popups.Count > 0) ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone);
+            // A tooltip stays: a disabled element shows one too (which may say why it is).
+            if (_popups.Count > 0) ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone, keepPassingThrough: true);
         }
         NotifyAccessibilityStatesWithin(element);
         // A disabled element's pointer shape doesn't count.

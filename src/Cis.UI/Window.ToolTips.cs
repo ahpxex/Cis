@@ -32,6 +32,9 @@ public partial class Window
     /// <summary>The element whose tooltip shows or waits to, if any.</summary>
     internal Element? ToolTipOwner => _toolTipOwner;
 
+    /// <summary>Whether a tooltip waits to show.</summary>
+    internal bool IsToolTipPending => _toolTipTimer is { IsScheduled: true };
+
     /// <summary>
     /// The element whose tooltip may show now: the nearest with one under the mouse, while the window has the keyboard,
     /// no button is down and nothing holds the pointer, inside the modal shown if there is one; none while picking an
@@ -46,6 +49,17 @@ public partial class Window
         {
             if (at.ToolTip is not { Length: > 0 }) continue;
             return modal is null || IsLogicallyWithin(at, modal) ? at : null;
+        }
+        return null;
+    }
+
+    /// <summary>The nearest element with a tooltip under the mouse, as hover last found it, whether or not it may show.</summary>
+    private Element? ToolTipElementUnderCursor()
+    {
+        if (_cursorPointer is not { } id) return null;
+        for (var at = _hovered.GetValueOrDefault(id); at is not null; at = at.Parent)
+        {
+            if (at.ToolTip is { Length: > 0 }) return at;
         }
         return null;
     }
@@ -99,7 +113,8 @@ public partial class Window
     /// </summary>
     private void DismissToolTip()
     {
-        if (_toolTipOwner is not { } owner) return;
+        // The element under the mouse with a tooltip, even with none waiting yet: a press with no move before it.
+        if ((_toolTipOwner ?? ToolTipElementUnderCursor()) is not { } owner) return;
         _toolTipDismissed = owner;
         _toolTipOwner = null;
         _toolTipLeftAt = null;
@@ -110,9 +125,13 @@ public partial class Window
     /// <summary>Shows the tooltip of the element the mouse rests on, below the mouse (above it where there is no room).</summary>
     private void ShowToolTip()
     {
-        // What it was for may have gone, or changed, since it was asked for.
-        if (_toolTipPopup is not null || _toolTipOwner is not { } owner || ToolTipCandidate() != owner || owner.ToolTip is not { Length: > 0 } text) return;
-        if (_cursorPointer is not { } id || !_pointers.TryGetValue(id, out var position)) return;
+        if (_toolTipPopup is not null || _toolTipOwner is not { } owner) return;
+        // What it was for may have gone, or changed, since it was asked for: then none waits, and the next move looks again.
+        if (ToolTipCandidate() != owner || owner.ToolTip is not { Length: > 0 } text || _cursorPointer is not { } id || !_pointers.TryGetValue(id, out var position))
+        {
+            _toolTipOwner = null;
+            return;
+        }
         // Made outside any block, so it is the window's alone.
         if (_toolTipView is null) Reactive.Reactive.Detached(this, static window => window._toolTipView = new ToolTipView());
         _toolTipView!.Text = text;

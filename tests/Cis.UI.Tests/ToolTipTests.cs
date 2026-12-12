@@ -146,6 +146,48 @@ public class ToolTipTests
     }
 
     [Fact]
+    public void A_click_with_no_move_before_it_keeps_the_clicked_elements_tooltip_away()
+    {
+        var log = new List<string>();
+        using var ui = Toolbar(log);
+        var sidebar = Center(ui, "Sidebar");
+        ui.Click(sidebar.X, sidebar.Y);
+        ui.Frames();
+        Rest(ui);
+        Assert.Equal(["sidebar"], log);
+        Assert.Null(Shown(ui));
+        Assert.Null(ui.Window.ToolTipOwner);
+    }
+
+    [Fact]
+    public void Disabled_while_shown_it_stays_and_hidden_it_goes_and_comes_back_once_the_mouse_rests_again()
+    {
+        var log = new List<string>();
+        var shown = new Signal<bool>(true);
+        using var ui = Toolbar(log, sidebarShown: shown);
+        var sidebar = Center(ui, "Sidebar");
+        MoveTo(ui, sidebar);
+        Rest(ui);
+        Assert.NotNull(Shown(ui));
+        var button = Assert.IsType<Button>(ui.Window.ToolTipOwner);
+        button.IsEnabled = false;
+        ui.Frames();
+        Assert.Equal("Show or hide the sidebar", Shown(ui));
+        button.IsEnabled = true;
+        shown.Value = false;
+        ui.Frames();
+        Assert.Null(Shown(ui));
+        // What moved under the mouse in its place (Share) waits to show its own.
+        Assert.Equal("Share", ui.Window.ToolTipOwner?.ToolTip);
+        Assert.True(ui.Window.IsToolTipPending);
+        shown.Value = true;
+        ui.Frames();
+        MoveTo(ui, new Point(sidebar.X + 1, sidebar.Y));
+        Rest(ui);
+        Assert.Equal("Show or hide the sidebar", Shown(ui));
+    }
+
+    [Fact]
     public void None_shows_while_a_button_is_held_or_for_touch()
     {
         var log = new List<string>();

@@ -121,13 +121,13 @@ public partial class Window
             if (_cursorPointer == e.PointerId) _cursorPressed = e.Buttons != PointerButtons.None;
             else if (_cursorPointer is null) _cursorPressed = false;
         }
-        // A press puts the tooltip away, wherever it is.
-        if (e.Kind == PointerEventKind.Down) DismissToolTip();
         if (_overlay is not { IsPicking: true } overlay || !PickWithPointer(overlay, e))
         {
             Reactive.Reactive.Batch((this, e), static state => state.Item1.DispatchPointer(state.e));
         }
         UpdateCursor();
+        // A press puts the tooltip away: once dispatched, so hover has found what it pressed even with no move before.
+        if (e.Kind == PointerEventKind.Down) DismissToolTip();
         UpdateToolTip();
     }
 

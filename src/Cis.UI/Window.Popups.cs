@@ -125,7 +125,12 @@ public partial class Window
         var content = popup.Content;
         if (content.Window is not null) content.Detach();
         content.HostPopup = null;
-        if (popup == _toolTipPopup) _toolTipPopup = null;
+        // A tooltip closed from outside (its element went) waits for the mouse to rest again.
+        if (popup == _toolTipPopup)
+        {
+            _toolTipPopup = null;
+            _toolTipOwner = null;
+        }
         if (!popup.PassesThrough) OnAccessibilityStructureChanged(null);
         Ask("a popup closed");
         popup.OnClosed();
@@ -140,15 +145,18 @@ public partial class Window
         }
     }
 
-    /// <summary>Closes the popups anchored in <paramref name="element"/>'s subtree, the last opened first.</summary>
-    private void ClosePopupsAnchoredIn(Element element, PopupCloseReason reason)
+    /// <summary>
+    /// Closes the popups anchored in <paramref name="element"/>'s subtree, the last opened first; with
+    /// <paramref name="keepPassingThrough"/>, not those input passes through (a tooltip).
+    /// </summary>
+    private void ClosePopupsAnchoredIn(Element element, PopupCloseReason reason, bool keepPassingThrough = false)
     {
         // Closing one runs handlers, which may close or open others: each round looks again.
         for (var i = _popups.Count - 1; i >= 0; i--)
         {
             if (i >= _popups.Count) continue;
             var popup = _popups[i];
-            if (IsWithin(popup.Anchor, element)) ClosePopup(popup, reason);
+            if (IsWithin(popup.Anchor, element) && !(keepPassingThrough && popup.PassesThrough)) ClosePopup(popup, reason);
         }
     }
 
