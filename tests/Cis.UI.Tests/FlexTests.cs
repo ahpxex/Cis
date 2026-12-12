@@ -149,6 +149,81 @@ public class FlexTests
     }
 
     [Fact]
+    public void Real_controls_shrink_no_further_than_their_longest_word_and_a_button_keeps_its_text_on_one_line()
+    {
+        // A setting's row: a description that wraps, and a button, in a row too narrow for both on one line.
+        Label? description = null;
+        Label? title = null;
+        Button? button = null;
+        StackPanel? text = null;
+        // Audited by hand below: made narrower than its words allow, the row runs past the window.
+        using var ui = new UIHarness(Window("Flex", size: new Size(300, 200), content: () =>
+            Flex(spacing: 16, verticalAlignment: Alignment.Start, content: () =>
+            {
+                text = StackPanel(content: () =>
+                {
+                    title = Label("Reset all settings");
+                    description = Label("Put every setting back as it was when the app was installed.", wrapping: TextWrapping.Wrap);
+                });
+                button = Button("Reset…");
+            })), auditLayout: false);
+        ui.Frames();
+        Assert.Empty(ui.Window.AuditLayout());
+        var wanted = button!.WantedSize.Width;
+        // The button is the length it asks for; the text gives way, wrapping between words.
+        Assert.Equal(wanted, button.Bounds.Width);
+        Assert.Single(((Label)button.Children[0]).Layout!.Lines.ToArray());
+        Assert.True(description!.Layout!.Lines.Length > 1);
+        Assert.Equal(300 - 16 - wanted, text!.Bounds.Width, 0.5f);
+
+        // Narrower than the words allow, the text stops at its longest word ("installed." or "settings") and the row
+        // runs past the panel, as the layout audit says, rather than any word breaking inside.
+        ui.View.Resize(new Size(120, 200));
+        ui.Frames();
+        Assert.Equal(wanted, button.Bounds.Width);
+        Assert.Single(((Label)button.Children[0]).Layout!.Lines.ToArray());
+        var longest = MathF.Max(title!.Layout!.Width, LongestWord(description));
+        Assert.True(text.Bounds.Width >= longest - 0.5f, $"{text.Bounds.Width} < {longest}");
+        foreach (var line in description.Layout!.Lines) Assert.True(line.End == description.Text.Length || description.Text[line.End - 1] == ' ');
+        Assert.Contains(ui.Window.AuditLayout(), p => p.Kind == LayoutProblemKind.ChildrenOutside);
+    }
+
+    // The widest word of a label's text, set alone.
+    private static float LongestWord(Label label)
+    {
+        var widest = 0f;
+        var theme = label.Theme;
+        var layout = new Cis.Text.TextLayout(label.Window!.Fonts);
+        foreach (var word in label.Text.Split(' '))
+        {
+            layout.SetText(word, new Cis.Text.TextStyle(theme.Font, theme.FontSize, ""));
+            widest = MathF.Max(widest, layout.Width);
+        }
+        return widest;
+    }
+
+    [Fact]
+    public void A_label_that_ends_in_an_ellipsis_and_a_scroll_view_still_shrink_to_what_they_are_given()
+    {
+        Label? cut = null;
+        ScrollView? scroll = null;
+        using var ui = new UIHarness(Window("Flex", size: new Size(300, 200), content: () =>
+            Flex(spacing: 0, content: () =>
+            {
+                cut = Label("A path that is far too long for the row: /Users/someone/Library/Application Support", maxLines: 1);
+                Flex(orientation: Orientation.Vertical, width: 100, content: () =>
+                    scroll = ScrollView(shrink: 1, content: () => Box(height: 500)));
+                Box(width: 100);
+            })));
+        ui.Frames();
+        // The label ends in an ellipsis in what is left; the scroll view is as tall as the column, scrolling the rest.
+        Assert.Equal(100, cut!.Bounds.Width, 0.5f);
+        Assert.True(cut.Layout!.Lines.Length == 1);
+        Assert.Equal(200, scroll!.Bounds.Height);
+        Assert.Empty(ui.Window.AuditLayout());
+    }
+
+    [Fact]
     public void Wrapping_puts_children_that_dont_fit_on_the_next_line_each_line_as_tall_as_its_tallest()
     {
         var boxes = new[] { Fixed(40, 10), Fixed(40, 20), Fixed(40, 10), Fixed(40, 15), Fixed(40, 10) };

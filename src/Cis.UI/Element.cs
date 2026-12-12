@@ -60,6 +60,11 @@ public abstract partial class Element : Owner
     private Dirty _dirty = Dirty.Measure | Dirty.Arrange | Dirty.Render;
     private bool _hasMeasured;
     private Size _lastAvailable;
+    // Whether the last measuring was for the least size (MeasureLeast), which a measuring for the size wanted can't reuse.
+    private bool _lastLeast;
+    // Whether the measuring under way on this thread is for the least size: set around MeasureLeast, so it reaches the
+    // whole subtree measured.
+    [ThreadStatic] private static bool s_measuringLeast;
     private Rect _lastSlot;
     private Reaction? _measureReaction;
     private Action? _runMeasure;
@@ -635,8 +640,10 @@ public abstract partial class Element : Owner
         {
             throw new ArgumentException("The available size can't be NaN.", nameof(available));
         }
-        if ((_dirty & Dirty.Measure) == 0 && _hasMeasured && available == _lastAvailable) return;
+        var least = s_measuringLeast;
+        if ((_dirty & Dirty.Measure) == 0 && _hasMeasured && available == _lastAvailable && _lastLeast == least) return;
         _lastAvailable = available;
+        _lastLeast = least;
         _hasMeasured = true;
         _dirty &= ~Dirty.Measure;
         DesiredSize = _isVisible ? MeasureCore(available) : Size.Zero;
@@ -657,9 +664,41 @@ public abstract partial class Element : Owner
         var width = Clamp(content.Width + chrome.Horizontal, minWidth, maxWidth) + margin.Horizontal;
         var height = Clamp(content.Height + chrome.Vertical, minHeight, maxHeight) + margin.Vertical;
         _wanted = new Size(width, height);
-        // Never more than offered: what doesn't fit overflows the slot it gets.
+        // Never more than offered: what doesn't fit overflows the slot it gets. Measured for the least size, all of it,
+        // so that the elements around it count it in theirs.
+        if (s_measuringLeast) return _wanted;
         return new Size(MathF.Min(width, available.Width), MathF.Min(height, available.Height));
     }
+
+    /// <summary>
+    /// Measures the element as <see cref="Measure"/> does, but for the least size it can take in
+    /// <paramref name="available"/> without its content running past it (CSS's min-content size; offered no room along
+    /// an axis, that is the least it can be along it): text breaks only where it may (between words, not inside one
+    /// that is too long for the line), and <see cref="DesiredSize"/> is all the element asks for even where that is more
+    /// than offered, so the elements around it count it in theirs. Content that scrolls along an axis counts nothing
+    /// along it. A <see cref="Flex"/> asks this of a child it shrinks, to keep it from going shorter. The element is
+    /// measured again (for the size it wants) when next measured with <see cref="Measure"/>, even in the same space.
+    /// </summary>
+    public void MeasureLeast(Size available)
+    {
+        var outer = s_measuringLeast;
+        s_measuringLeast = true;
+        try
+        {
+            Measure(available);
+        }
+        finally
+        {
+            s_measuringLeast = outer;
+        }
+    }
+
+    /// <summary>
+    /// Whether the measuring under way is for the least size (<see cref="MeasureLeast"/>): a control that lays text out
+    /// in <see cref="MeasureOverride"/> keeps words whole then, and one whose content scrolls counts none of it along
+    /// the axes it scrolls.
+    /// </summary>
+    protected static bool IsMeasuringLeast => s_measuringLeast;
 
     private Size MeasureContent(Size available)
     {

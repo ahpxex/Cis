@@ -75,6 +75,8 @@ public class Label : Element
     private bool _textChanged = true;
     // The width the layout's lines were last fitted to (NaN when they have to be fitted again).
     private float _fittedWidth = float.NaN;
+    // Whether the lines were last fitted keeping words whole, as measuring for the least size does.
+    private bool _fittedWholeWords;
     // The style the layout was set in, and what it was made from, so that it is made again only when they change.
     private TextStyle? _style;
     private FontDescription? _styleFont;
@@ -322,7 +324,9 @@ public class Label : Element
     {
         if (Prepare() is not { } layout) return Size.Zero;
         var wrap = _wrapping == TextWrapping.Wrap && float.IsFinite(available.Width);
-        Fit(layout, wrap ? available.Width : float.PositiveInfinity);
+        // Measured for the least it can be, words stay whole, unless the label may end in an ellipsis: then it can be as
+        // narrow as that.
+        Fit(layout, wrap ? available.Width : float.PositiveInfinity, wholeWords: IsMeasuringLeast && _maxLines == 0);
         if (!wrap) _naturalWidth = layout.Width;
         var height = layout.Height;
         var lines = layout.Lines;
@@ -405,11 +409,13 @@ public class Label : Element
     /// layout holds as much of it as fits with an ellipsis after it. Done again only when the width, the text or its
     /// style changed, so drawing the same label again costs nothing.
     /// </summary>
-    private void Fit(TextLayout layout, float width)
+    private void Fit(TextLayout layout, float width, bool wholeWords = false)
     {
-        if (_fittedWidth.Equals(width)) return;
+        if (_fittedWidth.Equals(width) && _fittedWholeWords == wholeWords) return;
         _fittedWidth = width;
+        _fittedWholeWords = wholeWords;
         layout.MaxWidth = width;
+        layout.BreakWithinWords = !wholeWords;
         if (_showingCut) Show(layout, _content, cut: false);
         if (_maxLines == 0 || layout.Lines.Length <= _maxLines) return;
 

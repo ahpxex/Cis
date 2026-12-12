@@ -336,9 +336,14 @@ public abstract class Scroller : Element
             _owner.OnContentRemoved(child);
         }
 
-        protected override Size MeasureOverride(Size available) =>
-            _owner.MeasureContent(new Size(_owner._horizontal ? _owner.WidthAcross(available.Width) : available.Width,
+        protected override Size MeasureOverride(Size available)
+        {
+            var content = _owner.MeasureContent(new Size(_owner._horizontal ? _owner.WidthAcross(available.Width) : available.Width,
                 _owner._vertical ? float.PositiveInfinity : available.Height));
+            // At its least, a view counts none of what scrolls in it along the way it scrolls: it can be as short as
+            // anything there.
+            return IsMeasuringLeast ? new Size(_owner._horizontal ? 0 : content.Width, _owner._vertical ? 0 : content.Height) : content;
+        }
 
         protected override void ArrangeOverride(Rect content)
         {

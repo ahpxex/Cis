@@ -32,8 +32,9 @@ public enum FlexJustify : byte
 /// <para>
 /// Each child starts at the length it asks for along the line (measured with unlimited room there: its flex basis).
 /// With room over, children that grow share it by their grow factors; without enough, children shrink by their shrink
-/// factors weighted by their lengths (as CSS does), but no shorter than the least they can be (measured with no room:
-/// a label's longest word, a button's text) nor their own minimum. Neither takes a child past its own minimum or
+/// factors weighted by their lengths (as CSS does), but no shorter than the least they can be (measured for it with
+/// no room, <see cref="Element.MeasureLeast"/>: a label's longest word, a button's text; nothing of a scroll view
+/// along the way it scrolls) nor their own minimum. Neither takes a child past its own minimum or
 /// maximum length; what one can't take goes to the others. Each child is then measured at its length, so text wraps
 /// at the width it gets.
 /// </para>
@@ -470,8 +471,8 @@ public class Flex : Panel
             var (min, max) = child.LengthLimits(horizontal);
             if (!growing)
             {
-                // No shorter than the least it can be: what it asks for with no room along the line.
-                child.Measure(Size(horizontal, 0, cross));
+                // No shorter than the least it can be: what it asks for with no room along the line, words kept whole.
+                child.MeasureLeast(Size(horizontal, 0, cross));
                 var least = Main(horizontal, child.WantedSizeWithMargin);
                 min = MathF.Max(min, MathF.Min(least, _basis[i]));
             }
