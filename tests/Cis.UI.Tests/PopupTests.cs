@@ -148,6 +148,30 @@ public class PopupTests
     }
 
     [Fact]
+    public void A_popup_moves_along_its_anchors_side_by_its_offset_and_stays_inside()
+    {
+        var (ui, anchor, _) = Open(top: 20, left: 20);
+        using var _ = ui;
+        // Beside, risen by 6 (a submenu, its first item level with the item it hangs from).
+        var submenu = Menu(80, 50);
+        var popup = ui.Window.ShowPopup(submenu, anchor, PopupPlacement.End, takesFocus: false, offset: -6);
+        ui.Frames();
+        Assert.Equal(new Rect(80, 14, 80, 50), submenu.BoundsInWindow);
+        popup.Close();
+        // Below, moved right by 10; moved far left, kept inside the window.
+        var below = Menu(80, 30);
+        popup = ui.Window.ShowPopup(below, anchor, takesFocus: false, offset: 10);
+        ui.Frames();
+        Assert.Equal(new Rect(30, anchor.BoundsInWindow.Bottom, 80, 30), below.BoundsInWindow);
+        popup.Close();
+        var far = Menu(80, 30);
+        ui.Window.ShowPopup(far, anchor, takesFocus: false, offset: -100);
+        ui.Frames();
+        Assert.Equal(0, far.BoundsInWindow.X);
+        Assert.Throws<ArgumentException>(() => ui.Window.ShowPopup(Menu(), anchor, offset: float.NaN));
+    }
+
+    [Fact]
     public void A_popup_is_hit_before_the_content_and_covers_it()
     {
         var (ui, anchor, behind) = Open();

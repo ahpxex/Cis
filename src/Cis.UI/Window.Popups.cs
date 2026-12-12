@@ -30,13 +30,18 @@ public partial class Window
     /// rectangle) for a menu opened where the pointer is, an item's row for its submenu.
     /// </param>
     /// <param name="gap">The space to leave between it and the anchor, on whichever side it goes.</param>
+    /// <param name="offset">
+    /// How far it moves along the anchor's side from where <paramref name="alignment"/> puts it (right or down for more
+    /// than zero): a submenu rises by its own top padding, so its first item is level with the item it hangs from.
+    /// </param>
     /// <exception cref="InvalidOperationException">The window isn't open, the content is in a tree, or the anchor isn't in this window.</exception>
-    /// <exception cref="ArgumentException">The anchor rectangle isn't finite, or has a negative size; the gap is negative or not finite.</exception>
+    /// <exception cref="ArgumentException">The anchor rectangle isn't finite, or has a negative size; the gap is negative or not finite; the offset isn't finite.</exception>
     public Popup ShowPopup(Element content, Element anchor, PopupPlacement placement = PopupPlacement.Below, bool takesFocus = true,
         bool lightDismiss = true, bool matchAnchorWidth = false, bool holdsAnchorFocus = false, PopupAlignment alignment = PopupAlignment.Start,
-        Rect? anchorRect = null, float gap = 0)
+        Rect? anchorRect = null, float gap = 0, float offset = 0)
     {
         if (!(gap >= 0) || !float.IsFinite(gap)) throw new ArgumentException("A gap is zero or more, and finite.", nameof(gap));
+        if (!float.IsFinite(offset)) throw new ArgumentException("An offset is finite.", nameof(offset));
         if (anchorRect is { } rect && !(float.IsFinite(rect.X) && float.IsFinite(rect.Y) && float.IsFinite(rect.Width) && float.IsFinite(rect.Height)
             && rect.Width >= 0 && rect.Height >= 0))
         {
@@ -51,7 +56,7 @@ public partial class Window
             throw new InvalidOperationException("The popup's element is already in a tree; remove it from there first.");
         }
         if (anchor.Window != this) throw new InvalidOperationException("A popup's anchor must be in the window that shows it.");
-        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus, alignment, anchorRect, gap);
+        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus, alignment, anchorRect, gap, offset);
         _popups.Add(popup);
         // Hosted before it joins, so one that takes focus joins as the modal in charge (Element.ActsModal; focus moves in
         // once the block showing it is built, as for any modal).
@@ -202,7 +207,7 @@ public partial class Window
             : !(desired.Height <= above || above >= below);
         var height = MathF.Min(desired.Height, downward ? below : above);
         var width = MathF.Min(popup.MatchAnchorWidth ? MathF.Max(desired.Width, anchor.Width) : desired.Width, area.Width);
-        var x = Math.Clamp(Along(popup.Alignment, anchor.X, anchor.Width, width), area.X, area.Right - width);
+        var x = Math.Clamp(Along(popup.Alignment, anchor.X, anchor.Width, width) + popup.Offset, area.X, area.Right - width);
         var y = Math.Clamp(downward ? anchor.Bottom + gap : anchor.Y - gap - height, area.Y, MathF.Max(area.Y, area.Bottom - height));
         return new Rect(x, y, width, height);
     }
@@ -221,7 +226,7 @@ public partial class Window
         var width = MathF.Min(desired.Width, forward ? after : before);
         var height = MathF.Min(desired.Height, area.Height);
         var x = Math.Clamp(forward ? anchor.Right + gap : anchor.X - gap - width, area.X, MathF.Max(area.X, area.Right - width));
-        var y = Math.Clamp(Along(popup.Alignment, anchor.Y, anchor.Height, height), area.Y, MathF.Max(area.Y, area.Bottom - height));
+        var y = Math.Clamp(Along(popup.Alignment, anchor.Y, anchor.Height, height) + popup.Offset, area.Y, MathF.Max(area.Y, area.Bottom - height));
         return new Rect(x, y, width, height);
     }
 

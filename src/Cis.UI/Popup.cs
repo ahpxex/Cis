@@ -36,9 +36,10 @@ namespace Cis.UI;
 public sealed class Popup
 {
     internal Popup(Window window, Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
-        bool holdsAnchorFocus, PopupAlignment alignment, Rect? anchorRect, float gap)
+        bool holdsAnchorFocus, PopupAlignment alignment, Rect? anchorRect, float gap, float offset)
     {
         Gap = gap;
+        Offset = offset;
         Alignment = alignment;
         AnchorRect = anchorRect;
         Window = window;
@@ -71,6 +72,9 @@ public sealed class Popup
 
     /// <summary>The space it leaves between itself and the anchor, on whichever side it goes.</summary>
     public float Gap { get; }
+
+    /// <summary>How far it moves along the anchor's side from where its alignment puts it: right or down for more than zero.</summary>
+    public float Offset { get; }
 
     /// <summary>Whether it takes focus and is modal while open.</summary>
     public bool TakesFocus { get; }
