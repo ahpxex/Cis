@@ -54,8 +54,10 @@ public partial class Window : IViewHandler
 
     private FramePhase _phase;
     private bool _frameRequested;
-    // What Element.BringIntoView last asked to show, in the coming frame.
-    private Element? _bringIntoView;
+    // What Element.BringIntoView last asked to show, in the coming frame. Held weakly, so that asking keeps nothing
+    // alive (a hidden window has no frame to clear it); it is shown if it is in this window by then, wherever it moved.
+    // One reference, reused: asking allocates nothing.
+    private readonly WeakReference<Element?> _bringIntoView = new(null);
     // The per-frame events' handlers: controls add and remove theirs as they start and stop animating, which these
     // arrays take without allocating, as a multicast delegate wouldn't.
     private readonly FrameHandlers<Action<FrameTiming>> _rendering = new();
@@ -693,15 +695,15 @@ public partial class Window : IViewHandler
     /// <summary>From <see cref="Element.BringIntoView"/>: shows <paramref name="element"/> once the window is laid out.</summary>
     internal void BringIntoView(Element element)
     {
-        _bringIntoView = element;
+        _bringIntoView.SetTarget(element);
         Ask("an element asked to be brought into view");
     }
 
     /// <summary>Scrolls to show the element last asked for, if it is still here and shown, and lays out what that moved.</summary>
     private void ShowAskedFor()
     {
-        if (_bringIntoView is not { } element) return;
-        _bringIntoView = null;
+        if (!_bringIntoView.TryGetTarget(out var element) || element is null) return;
+        _bringIntoView.SetTarget(null);
         if (element.Window != this || !IsShownInTree(element)) return;
         ShowInScrollers(element);
         UpdateLayout();
@@ -888,10 +890,9 @@ public partial class Window : IViewHandler
         if (HoldsModalState) ForgetModalsWithin(element);
         if (!IsShown) ForgetDrawnThatLeft();
         if (_animatedCount > 0) ForgetAnimatedThatLeft();
-        // The element named as asking for the next frame, and the one waiting to be brought into view, are let go of
-        // if they leave: a hidden window has no frames to clear them, and would keep them alive meanwhile.
+        // The element named as asking for the next frame is let go of if it leaves: a hidden window has no frames to
+        // clear it, and would keep it alive meanwhile.
         if (_invalidatedBy is not null && IsWithin(_invalidatedBy, element)) _invalidatedBy = null;
-        if (_bringIntoView is not null && IsWithin(_bringIntoView, element)) _bringIntoView = null;
     }
 
     /// <summary>

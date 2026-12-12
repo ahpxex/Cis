@@ -25,6 +25,22 @@ public class ScrollTests
         return (ui, scroll, boxes);
     }
 
+    /// <summary>An element asked to be shown and then moved before the frame is shown where it went.</summary>
+    [Fact]
+    public void An_element_moved_after_asking_to_be_brought_into_view_is_shown_where_it_went()
+    {
+        var (ui, scroll, rows) = Open();
+        using var __ = ui;
+        var stack = (StackPanel)scroll.Content!;
+        var row = rows[1];
+        row.BringIntoView();
+        stack.Remove(row);
+        stack.Add(row);
+        ui.Frames();
+        // The last of ten 30-tall rows, in a view 100 tall: scrolled to the end.
+        Assert.Equal(new Point(0, 200), scroll.Offset);
+    }
+
     [Fact]
     public void Following_the_end_a_scroll_view_at_the_bottom_stays_there_as_its_content_grows()
     {
