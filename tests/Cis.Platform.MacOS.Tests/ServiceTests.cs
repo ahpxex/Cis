@@ -13,7 +13,9 @@ public class ServiceTests
     {
         var ran = new List<int>();
         var failures = new List<Exception>();
-        var throwNext = false;
+        // Asking for a throw is taken by one run, whichever it is: the second signal below may run again after the
+        // first run, as late as after the ask.
+        var throwNext = 0;
         RunLoopSource? source = null;
         using var ready = new ManualResetEventSlim();
         using var stop = new ManualResetEventSlim();
@@ -22,7 +24,7 @@ public class ServiceTests
             source = new RunLoopSource(CoreFoundation.CFRunLoopGetCurrent(), () =>
             {
                 ran.Add(Environment.CurrentManagedThreadId);
-                if (throwNext) throw new InvalidTimeZoneException();
+                if (Interlocked.Exchange(ref throwNext, 0) == 1) throw new InvalidTimeZoneException();
             }, failures.Add);
             ready.Set();
             while (!stop.IsSet) _ = CoreFoundation.CFRunLoopRunInMode(CoreFoundation.DefaultMode, 0.05, 1);
@@ -34,10 +36,9 @@ public class ServiceTests
         source!.Signal();
         source.Signal(); // coalesces with the first, or runs again: either way on the loop thread
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref ran).Count > 0, TimeSpan.FromSeconds(5)));
-        throwNext = true;
-        var before = ran.Count;
+        _ = Interlocked.Exchange(ref throwNext, 1);
         source.Signal();
-        Assert.True(SpinWait.SpinUntil(() => ran.Count > before, TimeSpan.FromSeconds(5)));
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref throwNext) == 0, TimeSpan.FromSeconds(5)));
         stop.Set();
         loopThread.Join();
 
