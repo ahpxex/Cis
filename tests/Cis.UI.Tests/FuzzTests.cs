@@ -1134,9 +1134,18 @@ internal sealed class UIFuzzer : IDisposable
         }
         else if (_random.Next(8) == 0)
         {
-            // A right click, which may show a context menu.
-            Note("secondary click");
-            _ui.Driver.Click(_pointer, button: PointerButtons.Secondary);
+            // A right click, or a Control-click (one on Apple platforms where there is a menu), which may show a
+            // context menu.
+            if (_random.Next(3) == 0)
+            {
+                Note("control click");
+                _ui.Driver.Click(_pointer, KeyModifiers.Control);
+            }
+            else
+            {
+                Note("secondary click");
+                _ui.Driver.Click(_pointer, button: PointerButtons.Secondary);
+            }
         }
         else
         {

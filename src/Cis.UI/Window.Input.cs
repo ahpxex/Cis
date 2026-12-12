@@ -204,11 +204,13 @@ public partial class Window
                     // reaches nothing, and nothing takes the pointer (a closed window would hold it for good).
                     if (hit is not null && hit.Window != this) hit = null;
                     // A Control-click on Apple platforms is a secondary press where there is a context menu for it,
-                    // and does only that.
+                    // and does only what one does: the elements see it as one (a row selects itself), neither taking
+                    // the pointer nor focus, and the menu shows unless they handle it.
                     if (captured is null && hit is not null && e.ChangedButton == PointerButtons.Primary && e.Modifiers == KeyModifiers.Control
                         && KeyBindings == KeyBindingStyle.Apple && ContextMenuOwner(hit) is not null)
                     {
-                        _ = ShowContextMenu(hit, e.Position - hit.BoundsInWindow.TopLeft, highlightFirst: false);
+                        var secondary = e with { Buttons = (e.Buttons & ~PointerButtons.Primary) | PointerButtons.Secondary, ChangedButton = PointerButtons.Secondary, Modifiers = KeyModifiers.None };
+                        if (!Route(hit, secondary) && hit.Window == this) _ = ShowContextMenu(hit, e.Position - hit.BoundsInWindow.TopLeft, highlightFirst: false);
                         break;
                     }
                     if (captured is null && hit is not null) _captures[id] = new PointerCapture(hit, e);

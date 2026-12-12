@@ -117,6 +117,35 @@ public class ContextMenuTests
     }
 
     [Fact]
+    public void A_Control_click_on_Apple_platforms_reaches_the_elements_as_a_secondary_press_without_taking_focus()
+    {
+        var log = new List<string>();
+        var presses = new List<(PointerButtons Button, KeyModifiers Modifiers)>();
+        var handle = true;
+        using var ui = Chapters(log, KeyBindingStyle.Apple, onRowPointerDown: e =>
+        {
+            presses.Add((e.ChangedButton, e.Modifiers));
+            if (handle) e.Handled = true;
+        });
+        var focused = ui.Window.FocusedElement;
+        var at = Center(ui, "Chapter 1", AccessibilityRole.Text);
+        ui.Driver.Click(at, KeyModifiers.Control);
+        ui.Frames();
+        // Handled: no menu.
+        Assert.Equal([(PointerButtons.Secondary, KeyModifiers.None)], presses);
+        Assert.Empty(ui.Window.Popups);
+        Assert.Same(focused, ui.Window.FocusedElement);
+        handle = false;
+        ui.Driver.Click(at, KeyModifiers.Control);
+        ui.Frames();
+        Assert.Equal(["Rename", "Delete"], Items(OpenMenu(ui)));
+        Assert.Equal(2, presses.Count);
+        Assert.True(ui.Press(Key.Escape));
+        ui.Frames();
+        Assert.Same(focused, ui.Window.FocusedElement);
+    }
+
+    [Fact]
     public void A_menu_given_or_taken_later_comes_and_goes_from_the_actions_of_the_nodes_in_its_element()
     {
         using var ui = new UIHarness(Window("Later", size: new Size(300, 200), content: () =>
