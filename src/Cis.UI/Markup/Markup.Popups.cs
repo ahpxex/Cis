@@ -198,7 +198,10 @@ public static partial class Markup
             if (!dialog.IsOpen) return;
             // Built once it is in the window, so what it builds is too: what asks for focus gets it.
             if (content is not null) Builder.Fill(new Region(new PanelHost(dialog.Body), theme, window), content);
+            // What asked for focus in it got it as that block ended, running what focus moving runs, which may have closed it.
+            if (!dialog.IsOpen) return;
             if (buttons is not null) Builder.Fill(new Region(new PanelHost(dialog.ExtraButtons), theme, window), buttons);
+            if (!dialog.IsOpen) return;
             dialog.FocusFirst();
         }
     }
