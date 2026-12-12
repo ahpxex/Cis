@@ -95,6 +95,38 @@ public class WindowTests
         GC.KeepAlive(ui.Window);
     }
 
+    [Fact]
+    public void Content_disposed_or_taken_elsewhere_as_the_old_content_leaves_leaves_the_window_with_none()
+    {
+        using var ui = new UIHarness();
+        var next = new Box();
+        var leaving = new LeavingElement { Left = next.Dispose };
+        ui.Window.Content = leaving;
+        ui.Frames();
+        ui.Window.Content = next;
+        Assert.Null(ui.Window.Content);
+        Assert.Null(next.Window);
+        ui.Frames();
+
+        var elsewhere = new Box();
+        var holder = new StackPanel();
+        ui.Window.Content = new LeavingElement { Left = () => holder.Add(elsewhere) };
+        ui.Frames();
+        ui.Window.Content = elsewhere;
+        Assert.Null(ui.Window.Content);
+        Assert.Same(holder, elsewhere.Parent);
+        Assert.Null(elsewhere.Window);
+        ui.Frames();
+    }
+
+    /// <summary>An element that runs <see cref="Left"/> as it leaves its window, as a control's own code may.</summary>
+    private sealed class LeavingElement : Element
+    {
+        public Action? Left { get; init; }
+
+        protected override void OnDetached() => Left?.Invoke();
+    }
+
     /// <summary>Clicks a button that closes the window; returns the button.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<Element> ClickToClose(UIHarness ui)

@@ -200,6 +200,9 @@ public partial class Window : IViewHandler
             _content = value;
             if (old is { Window: not null }) old.Detach();
             if (!ReferenceEquals(_content, value)) return;
+            // A handler run as the old one left may have disposed the new one, or put it in a tree of its own: then
+            // the window is left with none.
+            if (value is not null && (value.IsDisposed || value.Parent is not null || value.Window is not null)) _content = value = null;
             value?.Attach(this);
             OnAccessibilityStructureChanged(null);
             Ask("its content changed");
