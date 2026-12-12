@@ -349,6 +349,59 @@ public static partial class Markup
         };
     }
 
+    private static ListBox<T> NewListBox<T>(ReactiveList<T> items, Action<IReadOnlySignal<T>> template, Signal<T>? selected, ReactiveList<T>? selection,
+        Prop<bool>? multiple, Func<T, object?>? itemKey, Action<T>? onActivate, float? rowHeight, Prop<Theme>? theme)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(template);
+        // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
+        var rowTheme = Builder.ThemeFor(theme);
+        var rowWindow = Builder.Target.Window;
+        var list = new ListBox<T>(items, item => Builder.BuildOne(() => template(item), "A list box's row", rowTheme, rowWindow), itemKey)
+        {
+            RowHeight = rowHeight ?? float.NaN,
+        };
+        multiple?.Apply(list, static (l, v) => l.AllowsMultipleSelection = v);
+        if (onActivate is not null) list.ItemActivated += onActivate;
+        var comparer = EqualityComparer<T>.Default;
+        // While the selection the app set is being applied: the list isn't written back as it is followed.
+        var following = false;
+        list.SelectionChanged += () =>
+        {
+            if (selected is not null && list.HasCurrentItem && !comparer.Equals(selected.Peek(), list.CurrentItem)) selected.Value = list.CurrentItem;
+            if (selection is not null && !following && !selection.Peek().SequenceEqual(list.SelectedItems, comparer)) selection.Reset(list.SelectedItems);
+        };
+        if (selected is not null)
+        {
+            // The app's choice is selected alone, unless it is the current item already (one of many selected).
+            list.Bind(() => selected.Value, value =>
+            {
+                if (list.HasCurrentItem && comparer.Equals(list.CurrentItem, value)) return;
+                list.Select(value);
+            });
+        }
+        if (selection is not null)
+        {
+            void Apply()
+            {
+                if (selection.Peek().SequenceEqual(list.SelectedItems, comparer)) return;
+                following = true;
+                try
+                {
+                    list.SetSelection(selection.Peek());
+                }
+                finally
+                {
+                    following = false;
+                }
+            }
+            if (selection.Peek().Count > 0) Apply();
+            var follower = selection.Follow(_ => Apply());
+            Reactive.Reactive.OnCleanup(follower.Dispose);
+        }
+        return list;
+    }
+
     private static TreeView NewTreeView(
         Prop<int> count,
         Action<IReadOnlySignal<int>> template,

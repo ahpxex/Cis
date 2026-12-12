@@ -240,7 +240,7 @@ public abstract class VirtualListBase : Scroller
     private protected override bool ViewportSizeDependsOnContent => false;
 
     /// <summary>The height rows are laid out at: the one given, or the one they ask for (0 before any is made).</summary>
-    private float LaidRowHeight => float.IsNaN(_rowHeight) ? _measuredHeight : _rowHeight;
+    private protected float LaidRowHeight => float.IsNaN(_rowHeight) ? _measuredHeight : _rowHeight;
 
     private bool MeasuresRows => float.IsNaN(_rowHeight);
 

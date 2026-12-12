@@ -393,7 +393,7 @@ internal sealed class UIFuzzer : IDisposable
                 _ => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
             },
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
-            9 => NewReader(),
+            9 => _random.Next(3) == 0 ? NewListBox() : NewReader(),
             10 => NewSplitView(depth),
             11 => NewTree(),
             _ => NewList(),
@@ -773,6 +773,28 @@ internal sealed class UIFuzzer : IDisposable
     }
 
     /// <summary>
+    /// A list box over a reactive list of its own, as an app keeps one: one or many selected, keyed or not; its items
+    /// change under the selection as the steps go (<see cref="ChangeElement"/>), and choosing may react as any handler.
+    /// </summary>
+    private ListBox<int> NewListBox()
+    {
+        var items = new ReactiveList<int>(Enumerable.Range(0, _random.Next(0, 60)));
+        // Rows belong to the list; their content is only watched, to check it is collected once the list is gone.
+        var list = new ListBox<int>(items, item => Watch(new Label().With(() => $"{item.Value} {_text.Value}", static (l, v) => l.Text = v)),
+            _random.Next(2) == 0 ? null : static i => i)
+        {
+            AllowsMultipleSelection = _random.Next(2) == 0,
+            RowHeight = _random.Next(3) == 0 ? float.NaN : Next(14, 30),
+            AccessibilityLabel = "Items",
+        };
+        list.Height = Next(40, 180);
+        if (_random.Next(3) == 0) list.SelectionChanged += () => React(list, "selection changed");
+        if (_random.Next(4) == 0) list.ItemActivated += _ => React(list, "activated");
+        _listItems.Add(list, items);
+        return list;
+    }
+
+    /// <summary>
     /// A tree over an outline of its own, as an app keeps one: it expands and collapses what the user asks, and its
     /// items are keyed, so a row showing another item at the same index is a new node.
     /// </summary>
@@ -801,6 +823,8 @@ internal sealed class UIFuzzer : IDisposable
     }
 
     private readonly ConditionalWeakTable<TreeView, FuzzOutline> _outlines = new();
+    private readonly ConditionalWeakTable<ListBox<int>, ReactiveList<int>> _listItems = new();
+    private int _nextItem = 1000;
 
     /// <summary>A small random hierarchy, which items are expanded, and the items showing.</summary>
     private sealed class FuzzOutline
@@ -1253,6 +1277,47 @@ internal sealed class UIFuzzer : IDisposable
                         var shown = _random.Next(tree.Count);
                         Note($"scroll to {shown}");
                         tree.ScrollToIndex(shown);
+                        break;
+                }
+                break;
+            case ListBox<int> listBox when _listItems.TryGetValue(listBox, out var items):
+                var count = items.Peek().Count;
+                switch (_random.Next(7))
+                {
+                    case 0:
+                        var at = _random.Next(count + 1);
+                        items.Insert(at, _nextItem++);
+                        Note($"insert at {at}");
+                        break;
+                    case 1 when count > 0:
+                        var from = _random.Next(count);
+                        var taken = Math.Min(count - from, _random.Next(1, 4));
+                        items.RemoveRange(from, taken);
+                        Note($"remove {taken} at {from}");
+                        break;
+                    case 2 when count > 1:
+                        var source = _random.Next(count);
+                        var target = _random.Next(count);
+                        items.Move(source, target);
+                        Note($"move {source} to {target}");
+                        break;
+                    case 3 when count > 0:
+                        var replaced = _random.Next(count);
+                        items[replaced] = _random.Next(2) == 0 ? items[replaced] : _nextItem++;
+                        Note($"replace {replaced}");
+                        break;
+                    case 4:
+                        items.Reset(Enumerable.Range(_nextItem, _random.Next(0, 40)).Concat(items.Peek().Take(_random.Next(count + 1))));
+                        _nextItem += 40;
+                        Note($"reset to {items.Peek().Count}");
+                        break;
+                    case 5 when count > 0:
+                        listBox.SetSelection(Enumerable.Range(0, _random.Next(1, 5)).Select(_ => items[_random.Next(count)]));
+                        Note($"select {listBox.SelectedItems.Count}");
+                        break;
+                    default:
+                        listBox.AllowsMultipleSelection = !listBox.AllowsMultipleSelection;
+                        Note($"multiple {listBox.AllowsMultipleSelection}");
                         break;
                 }
                 break;

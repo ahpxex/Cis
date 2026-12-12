@@ -22,7 +22,7 @@ namespace Cis.UI;
 public class VirtualList<T> : VirtualListBase
 {
     private readonly ReactiveList<T> _items;
-    private readonly Func<IReadOnlySignal<T>, Element> _createRow;
+    private readonly Func<IReadOnlySignal<T>, Element>? _createRow;
     private readonly Func<T, object?>? _itemKey;
     // The item each row shows: handed to the row when it is made, and set as it is given another.
     private readonly Dictionary<Element, Signal<T>> _shown = new(ReferenceEqualityComparer.Instance);
@@ -38,11 +38,17 @@ public class VirtualList<T> : VirtualListBase
     /// without one.
     /// </param>
     public VirtualList(ReactiveList<T> items, Func<IReadOnlySignal<T>, Element> createRow, Func<T, object?>? itemKey = null)
+        : this(items, itemKey)
+    {
+        ArgumentNullException.ThrowIfNull(createRow);
+        _createRow = createRow;
+    }
+
+    /// <summary>For a list that makes its rows itself (<see cref="MakeRow"/>).</summary>
+    private protected VirtualList(ReactiveList<T> items, Func<T, object?>? itemKey)
     {
         ArgumentNullException.ThrowIfNull(items);
-        ArgumentNullException.ThrowIfNull(createRow);
         _items = items;
-        _createRow = createRow;
         _itemKey = itemKey;
         _itemCount = new Signal<int>(items.Peek().Count);
         ItemCount = _itemCount.Peek();
@@ -60,10 +66,16 @@ public class VirtualList<T> : VirtualListBase
     private protected override Element CreateRow(IReadOnlySignal<int> index)
     {
         var item = new Signal<T>(_items.Peek()[index.Peek()]);
-        var row = _createRow(item);
+        var row = MakeRow(item, index);
         _shown[row] = item;
         return row;
     }
+
+    /// <summary>
+    /// Makes a row showing the item the signal holds, at the index the other holds: the function given, unless a list
+    /// makes its rows itself.
+    /// </summary>
+    private protected virtual Element MakeRow(IReadOnlySignal<T> item, IReadOnlySignal<int> index) => _createRow!(item);
 
     private protected override void OnRowGiven(Element row, int index)
     {
@@ -123,5 +135,9 @@ public class VirtualList<T> : VirtualListBase
         }
     }
 
-    private object? KeyOf(T item) => _itemKey is null ? item : _itemKey(item);
+    /// <summary>What stands for an item: its key, or the item itself without keys.</summary>
+    private protected object? KeyOf(T item) => _itemKey is null ? item : _itemKey(item);
+
+    /// <summary>Whether the list tells its items apart by keys.</summary>
+    private protected bool HasItemKeys => _itemKey is not null;
 }
