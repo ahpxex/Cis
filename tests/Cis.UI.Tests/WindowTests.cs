@@ -142,7 +142,8 @@ public class WindowTests
 
     /// <summary>
     /// Elements that leave the tree are let go of at the next frame; a hidden view has none until it shows, so those
-    /// that left before it hid are let go of as it hides, and those that leave while it is hidden as they leave.
+    /// that left before it hid are let go of as it hides, and those that leave while it is hidden as they leave, even
+    /// when one asked to be brought into view in the frame that never came.
     /// </summary>
     [Fact]
     public void A_hidden_window_keeps_nothing_that_left_its_tree_alive()
@@ -155,6 +156,10 @@ public class WindowTests
         var whileHidden = ReplaceContent(ui);
         Collect();
         Assert.False(whileHidden.TryGetTarget(out _), "What left the tree while the view was hidden is still alive");
+
+        var askedToBeShown = AskToBeShownAndLeave(ui);
+        Collect();
+        Assert.False(askedToBeShown.TryGetTarget(out _), "What asked to be brought into view and then left is still alive");
 
         // Shown again, the window draws what it holds now, and repaints where the old content was.
         ui.View.SetVisible(true);
@@ -188,6 +193,18 @@ public class WindowTests
         var drawn = ui.Window.Content!.GetChild(0);
         ui.Window.Content = new Box(new TestBox(30, 30, Colors.Green));
         return new WeakReference<Element>(drawn);
+    }
+
+    /// <summary>Puts a box in a scroller in the hidden window, has it ask to be shown and removes it; returns it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> AskToBeShownAndLeave(UIHarness ui)
+    {
+        var box = new TestBox(30, 30, Colors.Green);
+        var panel = new StackPanel { new TestBox(30, 400, Colors.Blue), box };
+        ui.Window.Content = new ScrollView { Content = panel };
+        box.BringIntoView();
+        panel.Remove(box);
+        return new WeakReference<Element>(box);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

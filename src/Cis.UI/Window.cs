@@ -888,21 +888,10 @@ public partial class Window : IViewHandler
         if (HoldsModalState) ForgetModalsWithin(element);
         if (!IsShown) ForgetDrawnThatLeft();
         if (_animatedCount > 0) ForgetAnimatedThatLeft();
-        if (_invalidatedBy is not null) ForgetInvalidatedByIfWithin(element);
-    }
-
-    /// <summary>
-    /// Lets go of the element named as asking for the next frame if it is leaving: a hidden window has no frames to
-    /// clear it, and would keep it alive meanwhile.
-    /// </summary>
-    private void ForgetInvalidatedByIfWithin(Element leaving)
-    {
-        for (var at = _invalidatedBy; at is not null; at = at.Parent)
-        {
-            if (!ReferenceEquals(at, leaving)) continue;
-            _invalidatedBy = null;
-            return;
-        }
+        // The element named as asking for the next frame, and the one waiting to be brought into view, are let go of
+        // if they leave: a hidden window has no frames to clear them, and would keep them alive meanwhile.
+        if (_invalidatedBy is not null && IsWithin(_invalidatedBy, element)) _invalidatedBy = null;
+        if (_bringIntoView is not null && IsWithin(_bringIntoView, element)) _bringIntoView = null;
     }
 
     /// <summary>
