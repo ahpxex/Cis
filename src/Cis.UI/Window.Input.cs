@@ -14,6 +14,9 @@ public partial class Window
     private readonly List<Element> _hoverRaising = new();
     // Where each pointer in the view (not lifted, not gone) is, to hover again where it is when elements move under it.
     private readonly Dictionary<long, Point> _pointers = new();
+    // The pointers whose press closed popups (see Popup.LightDismiss): it did only that, so their events reach nothing
+    // until they go up.
+    private readonly HashSet<long> _dismissingPointers = new();
     private bool _elementsMoved;
     // The mouse or pen whose position shapes the pointer (the last that moved over the view; touch has no pointer to
     // shape), and the shape last given to the view.
@@ -62,7 +65,12 @@ public partial class Window
     /// The element a pointer at <paramref name="point"/> (in window coordinates) would hit: the topmost shown element
     /// that hit-tests there, as last arranged; null for none.
     /// </summary>
-    public Element? HitTest(Point point) => _content is { } content ? HitTest(content, point) : null;
+    public Element? HitTest(Point point)
+    {
+        // The popups are over the content: where one is, the content isn't hit.
+        if (_popups.Count > 0 && HitTestPopups(point) is { Covered: true } popup) return popup.Hit;
+        return _content is { } content ? HitTest(content, point) : null;
+    }
 
     private static Element? HitTest(Element element, Point point)
     {
@@ -151,6 +159,7 @@ public partial class Window
         {
             _pointers[id] = e.Position;
         }
+        if (_dismissingPointers.Count > 0 && _dismissingPointers.Contains(id) && DispatchDismissingPointer(e)) return;
         Element? captured = null;
         if (_captures.TryGetValue(id, out var capture))
         {
@@ -173,6 +182,14 @@ public partial class Window
                 }
             case PointerEventKind.Down:
                 {
+                    // A press outside popups dismissed lightly closes them, and does nothing else.
+                    if (captured is null && _popups.Count > 0 && DismissPopupsOutside(e.Position))
+                    {
+                        _dismissingPointers.Add(id);
+                        SetHovered(id, HitTest(e.Position));
+                        RaiseHoverChanges();
+                        break;
+                    }
                     var hit = HitTest(e.Position);
                     SetHovered(id, hit);
                     RaiseHoverChanges();
@@ -204,6 +221,35 @@ public partial class Window
                 SetHovered(id, null);
                 RaiseHoverChanges();
                 break;
+        }
+    }
+
+    /// <summary>
+    /// An event of a pointer whose press closed popups: it still hovers, but reaches nothing until it goes up.
+    /// </summary>
+    /// <returns>Whether that took care of it; false when it is the pointer's next press, dispatched as any.</returns>
+    private bool DispatchDismissingPointer(in PointerEvent e)
+    {
+        var id = e.PointerId;
+        switch (e.Kind)
+        {
+            case PointerEventKind.Move:
+                SetHovered(id, HitTest(e.Position));
+                RaiseHoverChanges();
+                return true;
+            case PointerEventKind.Up:
+                if (e.Buttons == PointerButtons.None) _dismissingPointers.Remove(id);
+                SetHovered(id, e.Type == PointerType.Touch ? null : HitTest(e.Position));
+                RaiseHoverChanges();
+                return true;
+            case PointerEventKind.Down:
+                // Another button of the same press.
+                if (e.Buttons != e.ChangedButton) return true;
+                _dismissingPointers.Remove(id);
+                return false;
+            default:
+                _dismissingPointers.Remove(id);
+                return false;
         }
     }
 
@@ -378,6 +424,8 @@ public partial class Window
 
     private void DispatchScroll(in ScrollEvent e)
     {
+        // Scrolling outside popups dismissed lightly closes them, and scrolls nothing.
+        if (_popups.Count > 0 && DismissPopupsOutside(e.Position)) return;
         var target = HitTest(e.Position);
         if (target is null || !target.IsEffectivelyEnabled) return;
         var args = _dispatchDepth == 0 ? _scrollArgs : new ScrollEventArgs();
@@ -405,6 +453,7 @@ public partial class Window
 
     private void DispatchGesture(in GestureEvent e)
     {
+        if (_popups.Count > 0 && DismissPopupsOutside(e.Position)) return;
         var target = HitTest(e.Position);
         if (target is null || !target.IsEffectivelyEnabled) return;
         var args = _dispatchDepth == 0 ? _gestureArgs : new GestureEventArgs();
@@ -483,6 +532,17 @@ public partial class Window
             MoveFocus(forward: (e.Modifiers & KeyModifiers.Shift) == 0);
             handled = true;
         }
+        // Escape nothing took closes the topmost popup dismissed lightly.
+        if (!handled && e.Kind == KeyEventKind.Down && e.Key == Key.Escape && e.Modifiers == KeyModifiers.None)
+        {
+            for (var i = _popups.Count - 1; i >= 0; i--)
+            {
+                if (!_popups[i].LightDismiss) continue;
+                ClosePopup(_popups[i], PopupCloseReason.Escape);
+                handled = true;
+                break;
+            }
+        }
         return handled;
     }
 
@@ -492,6 +552,8 @@ public partial class Window
     private void SetViewFocus(bool focused)
     {
         if (_viewFocused == focused) return;
+        // Turning to another window closes the popups dismissed lightly, as it does menus.
+        if (!focused && _popups.Count > 0) CloseLightPopups(PopupCloseReason.WindowDeactivated);
         _viewFocused = focused;
         if (_focused is not { } element) return;
         element.SetState(InteractionStates.Focused, focused);
@@ -522,7 +584,7 @@ public partial class Window
     {
         if (element.Window != this || !element.Focusable || !element.IsEffectivelyEnabled) return false;
         // While a modal is shown, nothing outside it takes focus.
-        if (_modals.Count > 0 && ActiveModal is { } modal && !IsWithin(element, modal)) return false;
+        if (_modals.Count > 0 && ActiveModal is { } modal && !IsLogicallyWithin(element, modal)) return false;
         for (var e = element; e is not null; e = e.Parent)
         {
             if (!e.IsVisible) return false;
@@ -618,7 +680,7 @@ public partial class Window
     private void FocusFromPointer(Element? hit)
     {
         // Outside the modal shown, a press leaves focus where it is.
-        if (_modals.Count > 0 && ActiveModal is { } modal && (hit is null || !IsWithin(hit, modal))) return;
+        if (_modals.Count > 0 && ActiveModal is { } modal && (hit is null || !IsLogicallyWithin(hit, modal))) return;
         for (var element = hit; element is not null; element = element.Parent)
         {
             if (!element.FocusOnPress) return;
@@ -711,7 +773,11 @@ public partial class Window
     // ---- Elements leaving ----------------------------------------------------------------------------------------
 
     /// <summary><paramref name="element"/> was hidden: it and its subtree let go of focus, captures and hover.</summary>
-    internal void OnHidden(Element element) => ReleaseInput(element);
+    internal void OnHidden(Element element)
+    {
+        ReleaseInput(element);
+        if (_popups.Count > 0) ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone);
+    }
 
     /// <summary><paramref name="element"/> can't keep focus any more (it stopped being focusable).</summary>
     internal void OnFocusLost(Element element)
@@ -782,6 +848,7 @@ public partial class Window
         if (_content is { } content) ReleaseInput(content);
         _captures.Clear();
         _pointers.Clear();
+        _dismissingPointers.Clear();
         // A closed view hovers nowhere, and tells no one.
         foreach (var element in _hoverChanges)
         {

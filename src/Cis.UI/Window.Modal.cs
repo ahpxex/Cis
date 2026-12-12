@@ -29,7 +29,8 @@ public partial class Window
 
     /// <summary>
     /// The modal element in charge: of those in the tree and shown (with every ancestor), the last in tree order, or
-    /// one inside another; null if there is none.
+    /// one inside another; null if there is none. A popup's element comes after the content, and after the popups opened
+    /// before it, and counts as inside its anchor: a popup that takes focus opened from a modal is in charge.
     /// </summary>
     public Element? ActiveModal
     {
@@ -39,7 +40,7 @@ public partial class Window
             foreach (var modal in _modals)
             {
                 if (!IsShownInTree(modal)) continue;
-                if (active is null || IsWithin(modal, active) || (!IsWithin(active, modal) && Precedes(active, modal))) active = modal;
+                if (active is null || IsLogicallyWithin(modal, active) || (!IsLogicallyWithin(active, modal) && Precedes(active, modal))) active = modal;
             }
             return active;
         }
@@ -68,7 +69,7 @@ public partial class Window
     /// </summary>
     internal void OnModalShown(Element element)
     {
-        if (_focused is { } focused && !IsWithin(focused, element) && IsShownInTree(element)) _focusBeforeModal[element] = focused;
+        if (_focused is { } focused && !IsLogicallyWithin(focused, element) && IsShownInTree(element)) _focusBeforeModal[element] = focused;
         OnModalsChanged();
     }
 
@@ -83,9 +84,10 @@ public partial class Window
         {
             _exposedModal = active;
             // Another part of the tree is read: what stood for the old part ends, and the window's children change.
-            if (_accessibilityActive && _content is { } content)
+            if (_accessibilityActive && (_content is not null || _popups.Count > 0))
             {
-                RetireAccessibility(content);
+                if (_content is { } content) RetireAccessibility(content);
+                foreach (var popup in _popups) RetireAccessibility(popup.Content);
                 _view?.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
             }
         }
@@ -161,7 +163,7 @@ public partial class Window
             else if (previous is not null && (!_modals.Contains(previous) || !IsShownInTree(previous)) && _focusBeforeModal.Remove(previous, out var kept))
             {
                 before = kept;
-                focusWasInIt = _focused is null || IsWithin(_focused, previous);
+                focusWasInIt = _focused is null || IsLogicallyWithin(_focused, previous);
             }
             if (before is not null && focusWasInIt && CanFocus(before))
             {
@@ -171,7 +173,7 @@ public partial class Window
         }
         if (!changed && !focusLost) return;
         // Focus is inside the active modal, or nowhere if nothing in it takes it.
-        if (active is not null && (_focused is null || !IsWithin(_focused, active)))
+        if (active is not null && (_focused is null || !IsLogicallyWithin(_focused, active)))
         {
             SetFocus(null, visible: false);
             _ = MoveFocus(forward: true);
@@ -188,15 +190,19 @@ public partial class Window
         return true;
     }
 
-    /// <summary>Whether <paramref name="first"/> comes before <paramref name="second"/> in tree order (neither inside the other).</summary>
-    private static bool Precedes(Element first, Element second)
+    /// <summary>
+    /// Whether <paramref name="first"/> comes before <paramref name="second"/> in tree order (neither inside the other):
+    /// under different roots, as their roots come (the content, then the popups as they opened).
+    /// </summary>
+    private bool Precedes(Element first, Element second)
     {
         var a = Ancestry(first);
         var b = Ancestry(second);
+        if (a[0] != b[0]) return RootOrder(a[0]) < RootOrder(b[0]);
         var depth = 0;
         while (depth < a.Count && depth < b.Count && a[depth] == b[depth]) depth++;
         // They part below a common ancestor: the child of it nearer the start comes first.
-        if (depth == 0 || depth >= a.Count || depth >= b.Count) return false;
+        if (depth >= a.Count || depth >= b.Count) return false;
         var parent = a[depth - 1];
         return parent.IndexOfChild(a[depth]) < parent.IndexOfChild(b[depth]);
 

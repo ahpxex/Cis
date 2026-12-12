@@ -18,19 +18,22 @@ public partial class Window
     public IReadOnlyList<LayoutProblem> AuditLayout()
     {
         CheckLaidOut();
-        return _content is { } content ? LayoutAuditor.Audit(content, ContentArea, LayoutScale) : [];
+        var problems = _content is { } content ? LayoutAuditor.Audit(content, ContentArea, LayoutScale) : [];
+        // Each popup in the room it was placed in.
+        foreach (var popup in _popups) problems.AddRange(LayoutAuditor.Audit(popup.Content, popup.Content.ArrangedSlot, LayoutScale));
+        return problems;
     }
 
     /// <summary>
     /// The window's elements as text, one a line, indented under their parents: each one's type, its text or the name
     /// assistive technology reads, its bounds in the window's coordinates, the size it needs where it got less, the
     /// room its parent gave it where that isn't its bounds, and whether it is hidden, clips, is scrolled, disabled,
-    /// focused, modal or cut short with an ellipsis; then the labels cut short, with their whole text, and the faults
+    /// focused, modal or cut short with an ellipsis; then each open popup's, under the anchor it is beside; then the labels cut short, with their whole text, and the faults
     /// <see cref="AuditLayout"/> finds, which also show under the elements at fault. For reading what a window shows
     /// without seeing it.
     /// </summary>
     /// <exception cref="InvalidOperationException">The window isn't open, or its layout is out of date (a frame will lay it out).</exception>
-    public string DescribeLayout() => LayoutDescription.Describe(this, _metrics.Size, _content, AuditLayout());
+    public string DescribeLayout() => LayoutDescription.Describe(this, _metrics.Size, _content, _popups, AuditLayout());
 
     /// <summary>
     /// Why the window asks for frames, as text: for a window that keeps asking (a test waiting for it to be idle, an
@@ -81,7 +84,7 @@ public partial class Window
         if (_layoutUnsettled)
         {
             text.Append("The last frame's layout kept invalidating itself for ").Append(MaxLayoutPasses).Append(" passes");
-            if (DeepestDirty(_content) is { } dirty) text.Append("; still to lay out: ").Append(LayoutDescription.PathOf(dirty));
+            if ((DeepestDirty(_content) ?? _popups.Select(popup => DeepestDirty(popup.Content)).FirstOrDefault(dirty => dirty is not null)) is { } dirty) text.Append("; still to lay out: ").Append(LayoutDescription.PathOf(dirty));
             text.Append(".\n");
         }
         return text.ToString();
@@ -124,7 +127,7 @@ public partial class Window
     private void CheckLaidOut()
     {
         if (!IsOpen) throw new InvalidOperationException("The window isn't open.");
-        if (_content is { IsLayoutDirty: true })
+        if (IsLayoutDirty)
         {
             throw new InvalidOperationException("The window's layout is out of date: produce a frame, which lays it out, before reading it.");
         }

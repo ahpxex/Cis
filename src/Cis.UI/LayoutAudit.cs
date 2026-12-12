@@ -169,7 +169,7 @@ internal static class LayoutDescription
 {
     private const int MaxText = 60;
 
-    public static string Describe(Window window, Size size, Element? root, IReadOnlyList<LayoutProblem> problems)
+    public static string Describe(Window window, Size size, Element? root, IReadOnlyList<Popup> popups, IReadOnlyList<LayoutProblem> problems)
     {
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Window {LayoutAuditor.Number(size.Width)}×{LayoutAuditor.Number(size.Height)}");
@@ -183,6 +183,11 @@ internal static class LayoutDescription
         }
         var truncated = new List<Label>();
         if (root is not null) Append(text, root, window, byElement, truncated, "", true, true);
+        foreach (var popup in popups)
+        {
+            text.Append("Popup beside ").Append(PathOf(popup.Anchor)).Append(popup.TakesFocus ? ", taking focus" : "").Append(":\n");
+            Append(text, popup.Content, window, byElement, truncated, "", true, true);
+        }
         if (truncated.Count > 0)
         {
             // Sometimes meant (a title kept to a line), sometimes not: listed with their whole text to judge.

@@ -111,6 +111,11 @@ internal static class ElementInspector
     /// </summary>
     public static Element? ElementAt(Window window, Point point)
     {
+        // The popups are over the content, the last opened on top.
+        for (var i = window.Popups.Count - 1; i >= 0; i--)
+        {
+            if (At(window.Popups[i].Content, point) is { } inPopup) return inPopup;
+        }
         return window.Content is { } content ? At(content, point) : null;
 
         static Element? At(Element element, Point point)

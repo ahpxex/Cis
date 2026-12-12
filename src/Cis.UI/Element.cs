@@ -94,6 +94,15 @@ public abstract partial class Element : Owner
     /// <summary>The window whose tree the element is in, or null.</summary>
     public Window? Window { get; private set; }
 
+    /// <summary>
+    /// The popup whose element this is, while it is open (see <see cref="UI.Popup"/>): a root of its window's, which takes
+    /// what it inherits (its theme, its text color) from the popup's anchor, as though it were inside it.
+    /// </summary>
+    internal Popup? HostPopup { get; set; }
+
+    /// <summary>What the element inherits from: its parent, or, for a popup's element, the popup's anchor.</summary>
+    private Element? InheritsFrom => Parent ?? HostPopup?.Anchor;
+
     /// <summary>How many children the element has.</summary>
     public int ChildCount => _childCount;
 
@@ -304,7 +313,7 @@ public abstract partial class Element : Owner
     {
         get
         {
-            for (var element = this; element is not null; element = element.Parent)
+            for (var element = this; element is not null; element = element.InheritsFrom)
             {
                 if (element.ContentForeground is { } brush) return brush;
             }
@@ -499,7 +508,7 @@ public abstract partial class Element : Owner
     {
         get
         {
-            for (var element = this; element is not null; element = element.Parent)
+            for (var element = this; element is not null; element = element.InheritsFrom)
             {
                 if (element._theme is { } theme) return theme;
             }
@@ -871,11 +880,19 @@ public abstract partial class Element : Owner
         Window?.OnElementInvalidated(this);
     }
 
-    /// <summary>Draws the element and its whole subtree again in the next frame.</summary>
-    protected void InvalidateVisualTree()
+    /// <summary>Draws the element and its whole subtree again in the next frame, and the popups anchored in it, which take their text color from it.</summary>
+    protected void InvalidateVisualTree() => InvalidateVisualTreeAndPopups();
+
+    internal void InvalidateVisualTreeAndPopups()
+    {
+        InvalidateVisualSubtree();
+        Window?.OnSubtreeRestyled(this, theme: false);
+    }
+
+    private void InvalidateVisualSubtree()
     {
         InvalidateVisual();
-        for (var i = 0; i < _childCount; i++) _children[i].InvalidateVisualTree();
+        for (var i = 0; i < _childCount; i++) _children[i].InvalidateVisualSubtree();
     }
 
     /// <summary>Arranges the whole subtree again (the pixels its edges are rounded to changed).</summary>
@@ -885,11 +902,18 @@ public abstract partial class Element : Owner
         for (var i = 0; i < _childCount; i++) _children[i].InvalidateArrangeTree();
     }
 
+    /// <summary>Lays out and draws the subtree again with its new theme, and the popups anchored in it, which take theirs from it.</summary>
     internal void InvalidateTheme()
+    {
+        InvalidateThemeSubtree();
+        Window?.OnSubtreeRestyled(this, theme: true);
+    }
+
+    private void InvalidateThemeSubtree()
     {
         InvalidateMeasure();
         InvalidateVisual();
-        for (var i = 0; i < _childCount; i++) _children[i].InvalidateTheme();
+        for (var i = 0; i < _childCount; i++) _children[i].InvalidateThemeSubtree();
     }
 
     // ---- Drawing ---------------------------------------------------------------------------------------------

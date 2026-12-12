@@ -178,6 +178,16 @@ internal sealed class AutomationCommands : IDisposable
                             if (root is null) json.WriteNullValue();
                             else ElementInspector.WriteTree(json, root, window, _ids, depth, ref count);
                         });
+                        // The whole window's: its open popups too, each a root of its own, as they opened.
+                        if (Int(request, "element") is null && Current(window).Popups is { Count: > 0 } popups)
+                        {
+                            reply.Json("popups", json =>
+                            {
+                                json.WriteStartArray();
+                                foreach (var popup in popups) ElementInspector.WriteTree(json, popup.Content, window, _ids, depth, ref count);
+                                json.WriteEndArray();
+                            });
+                        }
                         reply.Number("count", count);
                         return 0;
                     }, cancellation).ConfigureAwait(false);

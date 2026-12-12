@@ -1,0 +1,130 @@
+namespace Cis.UI;
+
+/// <summary>
+/// An element shown over a window's content beside another (its anchor), as a menu drops from the control that opened
+/// it: <see cref="Window.ShowPopup"/> shows one. It is laid out, drawn and hit first, above the content and outside
+/// whatever clips the anchor, until it closes.
+/// </summary>
+/// <remarks>
+/// <para>
+/// It is a root of its own in the window, as the content is: its element has no parent, its events go no further than
+/// it, and it is placed in the window's coordinates beside its anchor (below it, or above it where there is more room;
+/// moved along to stay inside the window, as native menus are moved inside the screen). It draws inside the window: a
+/// popup can't reach past the window's edges, as a native menu reaches past them, since the window draws everything in
+/// it itself. It takes the theme and the text color of its anchor, as though it were inside it.
+/// </para>
+/// <para>
+/// One that takes focus (<see cref="TakesFocus"/>) is modal while it is open (see <see cref="Element.IsModal"/>): Tab
+/// stays inside it, assistive technology reads only it, and focus goes back where it was when it closes. One that is
+/// dismissed lightly (<see cref="LightDismiss"/>) closes when the user presses or scrolls outside it (the press or the
+/// scroll goes no further: it only closes the popup), presses Escape, or turns to another window.
+/// </para>
+/// <para>
+/// It closes, too, when its anchor leaves the window, is hidden or disabled, when its element is disposed, and when the
+/// window closes; <see cref="Closed"/> says why. Closing takes its element out of the window and leaves it to whoever
+/// made it: to show again, or to dispose. Its members are for the UI thread, as the window's are.
+/// </para>
+/// <para>
+/// What the tree does closes it at once but tells it later: closed because its anchor went or its element was disposed,
+/// which may happen in the middle of a change to the tree or of laying it out, it raises <see cref="Closed"/> from work
+/// posted to the window's dispatcher, once the work under way is done, as no app code runs while elements leave the
+/// tree (an element losing focus on its way out isn't told either). Closed by the app, by the user, or with the window,
+/// it raises it at once.
+/// </para>
+/// </remarks>
+public sealed class Popup
+{
+    private readonly bool _wasModal;
+
+    internal Popup(Window window, Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth)
+    {
+        Window = window;
+        Content = content;
+        Anchor = anchor;
+        Placement = placement;
+        TakesFocus = takesFocus;
+        LightDismiss = lightDismiss;
+        MatchAnchorWidth = matchAnchorWidth;
+        _wasModal = content.IsModal;
+    }
+
+    /// <summary>The window it shows in.</summary>
+    public Window Window { get; }
+
+    /// <summary>What it shows: the root of its own tree in the window while it is open.</summary>
+    public Element Content { get; }
+
+    /// <summary>The element it is shown beside, whose theme and text color it takes.</summary>
+    public Element Anchor { get; }
+
+    /// <summary>Which side of the anchor it goes on, where there is room.</summary>
+    public PopupPlacement Placement { get; }
+
+    /// <summary>Whether it takes focus and is modal while open.</summary>
+    public bool TakesFocus { get; }
+
+    /// <summary>Whether a press or scroll outside it, Escape, or turning to another window closes it.</summary>
+    public bool LightDismiss { get; }
+
+    /// <summary>Whether it is at least as wide as its anchor, room allowing.</summary>
+    public bool MatchAnchorWidth { get; }
+
+    /// <summary>Whether it is still shown: it hasn't closed.</summary>
+    public bool IsOpen { get; private set; } = true;
+
+    /// <summary>
+    /// Raised once, when it has closed, with what closed it: at once, or, when the tree closed it
+    /// (<see cref="PopupCloseReason.AnchorGone"/>, <see cref="PopupCloseReason.ContentGone"/>), from posted work.
+    /// </summary>
+    public event Action<PopupCloseReason>? Closed;
+
+    /// <summary>Closes it, if it is open.</summary>
+    public void Close() => Window.ClosePopup(this, PopupCloseReason.Closed);
+
+    /// <summary>Marks it closed; the window has taken its element out.</summary>
+    internal void OnClosed()
+    {
+        IsOpen = false;
+        // It was made modal only for as long as it was open.
+        if (TakesFocus) Content.IsModal = _wasModal;
+    }
+
+    internal void RaiseClosed(PopupCloseReason reason) => Closed?.Invoke(reason);
+
+    public override string ToString() => $"Popup of {Content.GetType().Name} beside {Anchor.GetType().Name}";
+}
+
+/// <summary>Which side of its anchor a <see cref="Popup"/> goes on.</summary>
+public enum PopupPlacement
+{
+    /// <summary>Below the anchor, its start edge in line with the anchor's; above it where there is more room there.</summary>
+    Below,
+
+    /// <summary>Above the anchor, its start edge in line with the anchor's; below it where there is more room there.</summary>
+    Above,
+}
+
+/// <summary>What closed a <see cref="Popup"/>.</summary>
+public enum PopupCloseReason
+{
+    /// <summary>The app closed it (<see cref="Popup.Close"/>).</summary>
+    Closed,
+
+    /// <summary>The user pressed or scrolled outside it.</summary>
+    PressedOutside,
+
+    /// <summary>The user pressed Escape.</summary>
+    Escape,
+
+    /// <summary>The user turned to another window.</summary>
+    WindowDeactivated,
+
+    /// <summary>Its anchor left the window, was hidden or was disabled.</summary>
+    AnchorGone,
+
+    /// <summary>Its element was disposed.</summary>
+    ContentGone,
+
+    /// <summary>Its window closed.</summary>
+    WindowClosed,
+}

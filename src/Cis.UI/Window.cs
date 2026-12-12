@@ -143,7 +143,7 @@ public partial class Window : IViewHandler
         {
             if (_extendsIntoSafeArea == value) return;
             _extendsIntoSafeArea = value;
-            _content?.InvalidateArrange();
+            InvalidateRootsArrange();
             Ask("its safe area changed");
         }
     }
@@ -396,6 +396,13 @@ public partial class Window : IViewHandler
         _content?.InvalidateMeasure();
     }
 
+    /// <summary>Arranges each root (the content, the popups' elements) again: the area they are laid out in changed.</summary>
+    private void InvalidateRootsArrange()
+    {
+        _content?.InvalidateArrange();
+        foreach (var popup in _popups) popup.Content.InvalidateArrange();
+    }
+
     /// <summary>
     /// Runs <paramref name="start"/> with the window's dispatcher: now if the window is open, else when it opens,
     /// before its first frame. For what a block starts that needs the UI thread's work queue, which a window built
@@ -523,8 +530,15 @@ public partial class Window : IViewHandler
         });
         // The platform requests a frame itself; the content gets a new size to measure in, or new insets. Elements
         // are placed on device pixels, so a new scale places all of them again.
-        if (rescaled) _content?.InvalidateArrangeTree();
-        else _content?.InvalidateArrange();
+        if (rescaled)
+        {
+            _content?.InvalidateArrangeTree();
+            foreach (var popup in _popups) popup.Content.InvalidateArrangeTree();
+        }
+        else
+        {
+            InvalidateRootsArrange();
+        }
     }
 
     void IViewHandler.OnVisibilityChanged(bool visible)
@@ -551,6 +565,9 @@ public partial class Window : IViewHandler
             _overlay = null;
             overlay.EndPicking(null);
         }
+        // The popups close first, told it was the window (their elements are their makers' to dispose), before the
+        // input is forgotten: what they let go of as they leave (hover, captures) is then forgotten with the rest.
+        while (_popups.Count > 0) ClosePopup(_popups[^1], PopupCloseReason.WindowClosed);
         ResetInput();
         var content = _content;
         Content = null;
@@ -619,7 +636,7 @@ public partial class Window : IViewHandler
             {
                 Reactive.Reactive.Batch(this, static window => window._layoutUpdated.Raise(0, static (handler, _) => handler()));
                 ShowAskedFor();
-                if (_content is not { IsLayoutDirty: true }) break;
+                if (!IsLayoutDirty) break;
                 UpdateLayout();
             }
             if (_elementsMoved)
@@ -692,13 +709,18 @@ public partial class Window : IViewHandler
 
     private void UpdateLayout()
     {
-        if (_content is not { } content) return;
+        if (_content is null && _popups.Count == 0) return;
         var area = ContentArea;
         for (var pass = 0; pass < MaxLayoutPasses; pass++)
         {
-            content.Measure(area.Size);
-            content.Arrange(area);
-            if (!content.IsLayoutDirty) return;
+            if (_content is { } content)
+            {
+                content.Measure(area.Size);
+                content.Arrange(area);
+            }
+            // The popups go where the content's layout put their anchors.
+            if (_popups.Count > 0) LayOutPopups(area);
+            if (!IsLayoutDirty) return;
         }
         // Layout keeps invalidating itself: show it as it is, and carry on in the next frame.
         _nextFrameRequested = true;
@@ -731,6 +753,8 @@ public partial class Window : IViewHandler
         _lastBackground = background;
         var view = new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height);
         if (_content is { } content) _ = ComposeElement(content, 0, 0, view, 1);
+        // The popups over it, the last opened on top.
+        for (var i = 0; i < _popups.Count; i++) _ = ComposeElement(_popups[i].Content, 0, 0, view, 1);
         // What was drawn before and isn't now (hidden, scrolled out of a clip) leaves its pixels to repaint. What left
         // the tree was accounted for as it left, and may since be drawn by another window, in the state read here.
         for (var i = 0; i < _drawnBeforeCount; i++)
@@ -855,6 +879,8 @@ public partial class Window : IViewHandler
     /// <summary><paramref name="element"/> and its subtree are leaving the tree.</summary>
     internal void OnDetaching(Element element)
     {
+        // The popups shown beside what leaves go first, while their anchors are still in the tree.
+        if (_popups.Count > 0) ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone);
         ListingVersion++;
         ReleaseInput(element);
         RetireAccessibility(element);
@@ -922,16 +948,21 @@ public partial class Window : IViewHandler
         foreach (var child in element.Children) ForgetComposition(child);
     }
 
-    /// <summary>The content was disposed: it leaves the window.</summary>
+    /// <summary>A root of the window's was disposed: the content leaves the window, a popup's element closes its popup.</summary>
     internal void OnContentDisposed(Element element)
     {
         if (element == _content) Content = null;
+        else OnPopupContentDisposed(element);
     }
 
     /// <summary><paramref name="element"/> was enabled or disabled.</summary>
     internal void OnEnabledChanged(Element element)
     {
-        if (!element.IsEnabled) OnDisabled(element);
+        if (!element.IsEnabled)
+        {
+            OnDisabled(element);
+            if (_popups.Count > 0) ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone);
+        }
         NotifyAccessibilityEnabled(element);
         // A disabled element's pointer shape doesn't count.
         UpdateCursor();
