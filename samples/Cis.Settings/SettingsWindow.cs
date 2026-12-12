@@ -78,88 +78,64 @@ public static class SettingsWindow
                 groups();
             }));
 
-    /// <summary>Rows that belong together, in a card with a line between each, under a heading if it has one.</summary>
-    private static void Group(string? heading, Prop<bool>? enabled, params Content[] rows) =>
-        StackPanel(spacing: 8, enabled: enabled, content: () =>
-        {
-            if (heading is not null)
-                Label(heading, fontSize: Themed(t => t.FontSize - 1), fontWeight: 600, style: LabelStyle.Secondary, margin: new Thickness(4, 0));
-            Box(background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cornerRadius: 10, content: () =>
-                StackPanel(spacing: 0, content: () =>
-                {
-                    for (var i = 0; i < rows.Length; i++)
-                    {
-                        if (i > 0) Box(height: 1, background: Themed(t => t.Border), margin: new Thickness(16, 0, 0, 0));
-                        rows[i]();
-                    }
-                }));
-        });
-
-    /// <summary>A setting: what it is (and what it does, smaller) on the left, its control on the right.</summary>
-    private static void Row(string title, string? description, Content control, Prop<bool>? enabled = null) =>
-        Flex(spacing: 16, alignItems: Alignment.Center, padding: new Thickness(16, 11), enabled: enabled, content: () =>
-        {
-            StackPanel(spacing: 2, grow: 1, shrink: 1, minWidth: 0, content: () =>
-            {
-                Label(title);
-                if (description is not null)
-                    Label(description, fontSize: Themed(t => t.FontSize - 2), style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
-            });
-            control();
-        });
-
     /// <summary>A row whose control is a switch, named as the row is.</summary>
     private static void SwitchRow(string title, string? description, Signal<bool> value, Prop<bool>? enabled = null) =>
-        Row(title, description, () => CheckBox(value, style: CheckBoxStyle.Switch, accessibilityLabel: title), enabled);
+        FormRow(title, description: description ?? "", enabled: enabled, content: () => CheckBox(value, style: CheckBoxStyle.Switch, accessibilityLabel: title));
 
     // ---- The pages --------------------------------------------------------------------------------------------------
 
     private static void General(Preferences p) =>
         Page(Section.General, () =>
         {
-            Group("Profile", null,
-                () => Row("Name", "Shown to the people you share with.", () =>
-                    TextBox(p.DisplayName, placeholder: "Your name", width: 220, selectAllOnFocus: true, accessibilityLabel: "Name")),
-                () => Row("Language", "The language the app is shown in.", () =>
-                    ComboBox(p.Language, Preferences.Languages, accessibilityLabel: "Language")));
-            Group("Startup", null,
-                () => SwitchRow("Open at login", "Start the app when you log in to your Mac.", p.OpenAtLogin));
-            Group("Updates", null,
-                () => SwitchRow("Automatic updates", "Download and install new versions as they come out.", p.AutomaticUpdates),
-                () => Row("Update channel", "Beta versions come sooner, and may have problems.", () =>
+            Group(header: "Profile", content: () =>
+            {
+                FormRow("Name", description: "Shown to the people you share with.", content: () =>
+                    TextBox(p.DisplayName, placeholder: "Your name", width: 220, selectAllOnFocus: true, accessibilityLabel: "Name"));
+                FormRow("Language", description: "The language the app is shown in.", content: () =>
+                    ComboBox(p.Language, Preferences.Languages, accessibilityLabel: "Language"));
+            });
+            Group(header: "Startup", content: () =>
+                SwitchRow("Open at login", "Start the app when you log in to your Mac.", p.OpenAtLogin));
+            Group(header: "Updates", content: () =>
+            {
+                SwitchRow("Automatic updates", "Download and install new versions as they come out.", p.AutomaticUpdates);
+                FormRow("Update channel", description: "Beta versions come sooner, and may have problems.", enabled: p.AutomaticUpdates, content: () =>
                     Flex(spacing: 16, content: () =>
                     {
                         RadioButton(p.Channel, UpdateChannel.Stable, text: "Stable");
                         RadioButton(p.Channel, UpdateChannel.Beta, text: "Beta");
-                    }), enabled: p.AutomaticUpdates));
+                    }));
+            });
         });
 
     private static void Looks(Preferences p) =>
         Page(Section.Appearance, () =>
         {
-            Group(null, null,
-                () => Row("Appearance", null, () =>
+            Group(content: () =>
+            {
+                FormRow("Appearance", content: () =>
                     Flex(spacing: 16, content: () =>
                     {
                         RadioButton(p.Appearance, Appearance.System, text: "Auto");
                         RadioButton(p.Appearance, Appearance.Light, text: "Light");
                         RadioButton(p.Appearance, Appearance.Dark, text: "Dark");
-                    })),
-                () => Row("Accent color", null, () =>
+                    }));
+                FormRow("Accent color", content: () =>
                     Flex(spacing: 6, content: () =>
                     {
                         foreach (var accent in Enum.GetValues<AccentColor>()) Swatch(p, accent);
-                    })),
-                () => Row("Text size", null, () =>
+                    }));
+                FormRow("Text size", content: () =>
                     Flex(spacing: 10, alignItems: Alignment.Center, content: () =>
                     {
                         Label("A", fontSize: 11, accessibilityHidden: true);
                         Slider(p.TextSize, minimum: Preferences.MinTextSize, maximum: Preferences.MaxTextSize, step: 1, width: 150,
                             valueText: size => $"{size:0} points", accessibilityLabel: "Text size");
                         Label("A", fontSize: 18, accessibilityHidden: true);
-                    })));
+                    }));
+            });
             // What the choices look like, on controls of every kind.
-            Group("Preview", null, () =>
+            Group(header: "Preview", content: () =>
                 Flex(wrap: true, spacing: 12, lineSpacing: 12, alignItems: Alignment.Center, padding: 16, content: () =>
                 {
                     Button("Continue", style: ButtonStyle.Accent);
@@ -184,19 +160,23 @@ public static class SettingsWindow
     private static void Notifications(Preferences p) =>
         Page(Section.Notifications, () =>
         {
-            Group(null, null,
-                () => SwitchRow("Allow notifications", "Let the app tell you when something happens.", p.Notifications));
-            Group("Alerts", p.Notifications,
-                () => Row("Show previews", "What a notification shows of what it is about.", () =>
-                    ComboBox(p.Previews, Enum.GetValues<Previews>(), itemText: PreviewsText, accessibilityLabel: "Show previews")),
-                () => SwitchRow("Play sounds", null, p.Sounds),
-                () => SwitchRow("Badge app icon", "Show how many are waiting on the app's icon.", p.Badges));
-            Group("Quiet hours", p.Notifications,
-                () => SwitchRow("Quiet hours", "Hold notifications back every night.", p.QuietHours),
-                () => Row("From", null, () => ComboBox(p.QuietFrom, s_hours, itemText: Preferences.HourText, accessibilityLabel: "From"),
-                    enabled: p.QuietHours),
-                () => Row("Until", null, () => ComboBox(p.QuietTo, s_hours, itemText: Preferences.HourText, accessibilityLabel: "Until"),
-                    enabled: p.QuietHours));
+            Group(content: () =>
+                SwitchRow("Allow notifications", "Let the app tell you when something happens.", p.Notifications));
+            Group(header: "Alerts", enabled: p.Notifications, content: () =>
+            {
+                FormRow("Show previews", description: "What a notification shows of what it is about.", content: () =>
+                    ComboBox(p.Previews, Enum.GetValues<Previews>(), itemText: PreviewsText, accessibilityLabel: "Show previews"));
+                SwitchRow("Play sounds", null, p.Sounds);
+                SwitchRow("Badge app icon", "Show how many are waiting on the app's icon.", p.Badges);
+            });
+            Group(header: "Quiet hours", enabled: p.Notifications, content: () =>
+            {
+                SwitchRow("Quiet hours", "Hold notifications back every night.", p.QuietHours);
+                FormRow("From", enabled: p.QuietHours, content: () =>
+                    ComboBox(p.QuietFrom, s_hours, itemText: Preferences.HourText, accessibilityLabel: "From"));
+                FormRow("Until", enabled: p.QuietHours, content: () =>
+                    ComboBox(p.QuietTo, s_hours, itemText: Preferences.HourText, accessibilityLabel: "Until"));
+            });
         });
 
     private static string PreviewsText(Previews previews) => previews switch
@@ -213,15 +193,18 @@ public static class SettingsWindow
         var confirming = new Signal<bool>(false);
         Page(Section.Privacy, () =>
         {
-            Group("Sharing", null,
-                () => SwitchRow("Share usage data", "Help make the app better by sending anonymous statistics about how it is used.", p.ShareUsage),
-                () => SwitchRow("Send crash reports", "When the app crashes, send what it was doing so it can be fixed.", p.CrashReports));
-            Group("Start over", null, () =>
+            Group(header: "Sharing", content: () =>
             {
-                Row("Reset all settings", "Put every setting back as it was when the app was installed.", () =>
+                SwitchRow("Share usage data", "Help make the app better by sending anonymous statistics about how it is used.", p.ShareUsage);
+                SwitchRow("Send crash reports", "When the app crashes, send what it was doing so it can be fixed.", p.CrashReports);
+            });
+            Group(header: "Start over", content: () =>
+            {
+                FormRow("Reset all settings", description: "Put every setting back as it was when the app was installed.", content: () =>
                     Button("Reset…", enabled: Bind(() => !p.IsDefault && !confirming.Value), onClick: () => confirming.Value = true));
+                // The question, a row of its own under the one that asked it.
                 Show(() => confirming.Value, () =>
-                    Flex(spacing: 10, alignItems: Alignment.Center, padding: new Thickness(16, 0, 16, 12), content: () =>
+                    Flex(spacing: 10, alignItems: Alignment.Center, padding: new Thickness(16, 10), content: () =>
                     {
                         Label("Reset every setting? This can't be undone.", foreground: Themed(t => t.Error), wrapping: TextWrapping.Wrap,
                             grow: 1, shrink: 1, minWidth: 0);
