@@ -1,4 +1,4 @@
-using Cis.Graphics;
+using Cis.UI;
 
 namespace Cis.Settings;
 
@@ -42,47 +42,30 @@ public static class Sections
         _ => throw new ArgumentOutOfRangeException(nameof(section), section, null),
     };
 
-    private static readonly Graphics.Path s_sliders = new PathBuilder()
-        .MoveTo(2, 4).LineTo(14, 4).MoveTo(2, 8).LineTo(14, 8).MoveTo(2, 12).LineTo(14, 12).Build();
-
-    private static readonly Graphics.Path s_knobs = new PathBuilder()
-        .AddEllipse(new Rect(8, 2, 4, 4)).AddEllipse(new Rect(3, 6, 4, 4)).AddEllipse(new Rect(9, 10, 4, 4)).Build();
-
-    private static readonly Graphics.Path s_ring = new PathBuilder().AddEllipse(new Rect(2, 2, 12, 12)).Build();
-
-    private static readonly Graphics.Path s_half = new PathBuilder().MoveTo(8, 2).ArcTo(6, 6, 0, false, true, new Point(8, 14)).Close().Build();
-
-    private static readonly Graphics.Path s_bell = new PathBuilder()
-        .MoveTo(4, 11).LineTo(4, 7.5f).CubicTo(new Point(4, 4.8f), new Point(5.8f, 3), new Point(8, 3)).CubicTo(new Point(10.2f, 3), new Point(12, 4.8f), new Point(12, 7.5f)).LineTo(12, 11)
-        .LineTo(13.2f, 12.2f).LineTo(2.8f, 12.2f).Close()
-        .AddEllipse(new Rect(6.6f, 12.6f, 2.8f, 2.4f)).Build();
-
-    private static readonly Graphics.Path s_shackle = new PathBuilder()
-        .MoveTo(5.5f, 8).LineTo(5.5f, 5.5f).ArcTo(2.5f, 2.5f, 0, false, true, new Point(10.5f, 5.5f)).LineTo(10.5f, 8).Build();
-
-    private static readonly Graphics.Path s_lock = new PathBuilder().AddRoundedRect(new Rect(3.5f, 7.5f, 9, 7), new CornerRadius(1.6f)).Build();
-
-    /// <summary>Draws the section's glyph, 16 units across at the origin, in <paramref name="brush"/>.</summary>
-    public static void DrawGlyph(DrawingContext context, Section section, Brush brush)
+    /// <summary>The section's icon, drawn in white on its tile.</summary>
+    public static VectorIcon IconOf(Section section) => section switch
     {
-        var stroke = new StrokeStyle(1.6f, LineCap.Round, LineJoin.Round);
-        switch (section)
-        {
-            case Section.General:
-                context.StrokePath(s_sliders, stroke, brush);
-                context.FillPath(s_knobs, brush);
-                break;
-            case Section.Appearance:
-                context.StrokePath(s_ring, stroke, brush);
-                context.FillPath(s_half, brush);
-                break;
-            case Section.Notifications:
-                context.FillPath(s_bell, brush);
-                break;
-            case Section.Privacy:
-                context.StrokePath(s_shackle, stroke, brush);
-                context.FillPath(s_lock, brush);
-                break;
-        }
-    }
+        Section.General => s_general,
+        Section.Appearance => s_appearance,
+        Section.Notifications => s_notifications,
+        Section.Privacy => s_privacy,
+        _ => throw new ArgumentOutOfRangeException(nameof(section), section, null),
+    };
+
+    // Three sliders with their knobs.
+    private static readonly VectorIcon s_general = new(
+        IconPart.Stroke("M2 4H14M2 8H14M2 12H14"),
+        IconPart.Fill("M8 4A2 2 0 1 0 12 4A2 2 0 1 0 8 4ZM3 8A2 2 0 1 0 7 8A2 2 0 1 0 3 8ZM9 12A2 2 0 1 0 13 12A2 2 0 1 0 9 12Z"));
+
+    // A circle half filled: light and dark.
+    private static readonly VectorIcon s_appearance = new(IconPart.Stroke("M2 8A6 6 0 1 0 14 8A6 6 0 1 0 2 8Z"), IconPart.Fill("M8 2A6 6 0 0 1 8 14Z"));
+
+    // A bell, filled.
+    private static readonly VectorIcon s_notifications = new(
+        IconPart.Fill("M4 11V7.5C4 4.8 5.8 3 8 3C10.2 3 12 4.8 12 7.5V11L13.2 12.2H2.8ZM6.6 13.8A1.4 1.2 0 1 0 9.4 13.8A1.4 1.2 0 1 0 6.6 13.8Z"));
+
+    // A padlock, its body filled.
+    private static readonly VectorIcon s_privacy = new(
+        IconPart.Stroke("M5.5 8V5.5A2.5 2.5 0 0 1 10.5 5.5V8"),
+        IconPart.Fill("M5.1 7.5H10.9Q12.5 7.5 12.5 9.1V12.9Q12.5 14.5 10.9 14.5H5.1Q3.5 14.5 3.5 12.9V9.1Q3.5 7.5 5.1 7.5Z"));
 }

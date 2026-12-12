@@ -1,5 +1,3 @@
-using System.Numerics;
-using Cis.Graphics;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -61,20 +59,9 @@ public static class SettingsWindow
                 }
             })));
 
-    /// <summary>The section's glyph in white on its colored tile.</summary>
-    private static void Tile(Section section)
-    {
-        const float Size = 24;
-        Paint((context, _) =>
-        {
-            // The glyph fills the middle two thirds of the tile.
-            const float Scale = Size * 2 / 3 / 16;
-            using (context.PushTransform(Matrix3x2.CreateScale(Scale) * Matrix3x2.CreateTranslation(Size / 6, Size / 6)))
-            {
-                Sections.DrawGlyph(context, section, Brush.Solid(Colors.White));
-            }
-        }, width: Size, height: Size, cornerRadius: 6, background: Sections.TileOf(section), accessibilityHidden: true);
-    }
+    /// <summary>The section's icon in white on its colored tile, 24 points across: the icon fills the middle two thirds.</summary>
+    private static void Tile(Section section) =>
+        Icon(Sections.IconOf(section), padding: 4, cornerRadius: 6, background: Sections.TileOf(section), foreground: Colors.White);
 
     // ---- The parts of a page ----------------------------------------------------------------------------------------
 
