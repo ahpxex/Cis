@@ -13,6 +13,14 @@ namespace Cis.UI;
 /// </remarks>
 public sealed record Theme
 {
+    /// <summary>
+    /// Whether the theme is light or dark. A window whose theme the app set (rather than one following the system's
+    /// appearance) has the system draw its own parts in it: the title bar and its buttons, the dialogs attached to the
+    /// window. A theme made from another with <c>with</c> keeps the one it was made from; set it when changing a
+    /// theme's colors from light to dark or back.
+    /// </summary>
+    public ColorScheme ColorScheme { get; init; }
+
     /// <summary>The window's background.</summary>
     public Color Background { get; init; }
 
@@ -113,6 +121,7 @@ public sealed record Theme
     /// <summary>A dark theme.</summary>
     public static Theme Dark { get; } = Light with
     {
+        ColorScheme = ColorScheme.Dark,
         Background = Color.FromRgb(24, 26, 31),
         Surface = Color.FromRgb(36, 39, 46),
         Foreground = Color.FromRgb(232, 234, 240),

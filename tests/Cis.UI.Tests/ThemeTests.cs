@@ -121,4 +121,41 @@ public class ThemeTests
         ui.Frames();
         Assert.Same(Theme.Dark, label.Theme);
     }
+
+    [Fact]
+    public void The_system_draws_its_parts_of_a_window_in_the_theme_the_app_set_and_in_its_own_while_the_theme_follows_it()
+    {
+        using var ui = new UIHarness(new Label("Text"), new Size(100, 40), new HeadlessOptions { ColorScheme = ColorScheme.Light });
+        // Following the system, the window leaves its title bar and dialogs to the system's appearance.
+        Assert.Null(ui.View.Appearance);
+        Assert.Equal(ColorScheme.Light, Theme.Light.ColorScheme);
+        Assert.Equal(ColorScheme.Dark, Theme.Dark.ColorScheme);
+
+        // A dark theme of the app's own, in a light system: they are drawn dark, and the window still hears the system.
+        ui.Window.Theme = Theme.Dark with { FontSize = 20 };
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+        Assert.Equal(ColorScheme.Light, ui.Window.ColorScheme);
+        ui.View.SetColorScheme(ColorScheme.Dark);
+        ui.View.SetColorScheme(ColorScheme.Light);
+        ui.Frames();
+        Assert.Equal(ColorScheme.Light, ui.Window.ColorScheme);
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+
+        // Another theme of the app's, light: they follow it.
+        ui.Window.Theme = Theme.Light;
+        Assert.Equal(ColorScheme.Light, ui.View.Appearance);
+
+        // Following the system again hands them back to it, also when the theme it takes is the one already shown.
+        ui.Window.ThemeFollowsSystem = true;
+        Assert.Null(ui.View.Appearance);
+    }
+
+    [Fact]
+    public void A_window_given_a_theme_before_it_opens_opens_with_the_system_drawing_its_parts_in_it()
+    {
+        var window = new Window { InitialSize = new Size(100, 40), Content = new Label("Text"), Theme = Theme.Dark };
+        using var ui = new UIHarness(window, new HeadlessOptions { ColorScheme = ColorScheme.Light });
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+        Assert.Equal(ColorScheme.Light, ui.Window.ColorScheme);
+    }
 }
