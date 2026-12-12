@@ -50,4 +50,21 @@ public class GeometryTests
         var blue = Color.FromHsl(240, 1, 0.5f);
         Assert.Equal(1f, blue.B, 4);
     }
+
+    [Fact]
+    public void Color_contrast_is_as_WCAG_defines_it()
+    {
+        Assert.Equal(0f, Colors.Black.RelativeLuminance, 5);
+        Assert.Equal(1f, Colors.White.RelativeLuminance, 5);
+        Assert.Equal(21f, Color.ContrastRatio(Colors.Black, Colors.White), 3);
+        Assert.Equal(21f, Color.ContrastRatio(Colors.White, Colors.Black), 3);
+        Assert.Equal(1f, Color.ContrastRatio(Colors.Red, Colors.Red), 5);
+        // #767676 is the lightest gray with 4.5:1 on white; #777777 falls just short.
+        Assert.Equal(4.54f, Color.ContrastRatio(Color.Parse("#767676"), Colors.White), 2);
+        Assert.True(Color.ContrastRatio(Color.Parse("#777777"), Colors.White) < 4.5f);
+        // Pure red, green and blue on black, by their weights.
+        Assert.Equal(5.25f, Color.ContrastRatio(Color.FromRgb(255, 0, 0), Colors.Black), 2);
+        Assert.Equal(15.3f, Color.ContrastRatio(Color.FromRgb(0, 255, 0), Colors.Black), 1);
+        Assert.Equal(2.44f, Color.ContrastRatio(Color.FromRgb(0, 0, 255), Colors.Black), 2);
+    }
 }

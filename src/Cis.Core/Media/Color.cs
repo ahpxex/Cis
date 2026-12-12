@@ -95,6 +95,36 @@ public readonly record struct Color(float R, float G, float B, float A = 1f)
             a);
     }
 
+    /// <summary>
+    /// How light the color looks, as WCAG 2 defines it: the sRGB channels made linear and weighed by how bright each
+    /// looks, from 0 for black to 1 for white. Alpha is ignored: composite a translucent color over what is behind it
+    /// first (<see cref="Over"/>).
+    /// </summary>
+    public float RelativeLuminance
+    {
+        get
+        {
+            static float Linear(float channel)
+            {
+                var c = Math.Clamp(channel, 0, 1);
+                return c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
+            }
+            return (0.2126f * Linear(R)) + (0.7152f * Linear(G)) + (0.0722f * Linear(B));
+        }
+    }
+
+    /// <summary>
+    /// How far apart two colors look, as WCAG 2 defines it: from 1, for colors equally light, to 21, for black and white
+    /// (text wants at least 4.5, large text and the edges of controls at least 3). Alpha is ignored, as in
+    /// <see cref="RelativeLuminance"/>.
+    /// </summary>
+    public static float ContrastRatio(Color a, Color b)
+    {
+        var la = a.RelativeLuminance;
+        var lb = b.RelativeLuminance;
+        return (MathF.Max(la, lb) + 0.05f) / (MathF.Min(la, lb) + 0.05f);
+    }
+
     /// <summary>Returns (r*a, g*a, b*a, a), the representation used for GPU blending.</summary>
     public (float R, float G, float B, float A) ToPremultiplied() => (R * A, G * A, B * A, A);
 
