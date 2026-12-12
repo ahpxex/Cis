@@ -11,7 +11,7 @@ namespace Cis.UI;
 /// <remarks>
 /// <para>
 /// The selection is of items, not of indices: an item inserted, removed or moved elsewhere leaves the items selected
-/// as they were, and an item removed leaves the selection (<see cref="SelectionChanged"/> is raised). Items are told
+/// as they were, and an item removed leaves the selection (<see cref="SelectionChanged"/> is raised once the items have told of it). Items are told
 /// apart by their keys (<c>itemKey</c>), or by the items themselves without them.
 /// </para>
 /// <para>
@@ -35,6 +35,10 @@ public class ListBox<T> : VirtualList<T>
     private readonly HashSet<object?>? _selectedKeys;
     // Bumped whenever the selection or the current item changes: the rows read it.
     private readonly Signal<int> _version = new(0);
+    // Bumped when items going changed the selection, as the list told of it; SelectionChanged is raised once it has
+    // (up to _told), as a follower mustn't run the app's handlers while the list is being changed.
+    private readonly Signal<int> _wentWithItems = new(0);
+    private int _told;
     private bool _multiple;
     private T _current = default!;
     private bool _hasCurrent;
@@ -60,6 +64,12 @@ public class ListBox<T> : VirtualList<T>
         Focusable = true;
         var following = items.Follow(OnItemsChanged);
         using (Enter()) Reactive.Reactive.OnCleanup(following.Dispose);
+        Bind(() => _wentWithItems.Value, went =>
+        {
+            if (went == _told) return;
+            _told = went;
+            SelectionChanged?.Invoke();
+        }, "telling of the selection items going changed");
     }
 
     /// <summary>
@@ -161,8 +171,11 @@ public class ListBox<T> : VirtualList<T>
         _hasAnchor = true;
     }
 
-    /// <summary>Puts <paramref name="selected"/> in the selection and <paramref name="current"/> as the current item, telling of it if anything changed.</summary>
-    private void Change(List<T> selected, T? current, bool hasCurrent = true)
+    /// <summary>
+    /// Puts <paramref name="selected"/> in the selection and <paramref name="current"/> as the current item, telling of
+    /// it if anything changed: at once, or once the items have told of a change (<paramref name="tellLater"/>).
+    /// </summary>
+    private void Change(List<T> selected, T? current, bool hasCurrent = true, bool tellLater = false)
     {
         var same = hasCurrent == _hasCurrent && (!hasCurrent || Same(current!, _current)) && selected.Count == _selected.Count;
         if (same)
@@ -189,7 +202,8 @@ public class ListBox<T> : VirtualList<T>
         _current = hasCurrent ? current! : default!;
         _hasCurrent = hasCurrent;
         _version.Value++;
-        SelectionChanged?.Invoke();
+        if (tellLater) _wentWithItems.Value++;
+        else SelectionChanged?.Invoke();
     }
 
     /// <summary>The index of <paramref name="item"/> among the items, by its key; -1 if it isn't one of them.</summary>
@@ -226,7 +240,8 @@ public class ListBox<T> : VirtualList<T>
         }
         var currentStays = _hasCurrent && present.Contains(KeyOf(_current));
         if (kept.Count == _selected.Count && currentStays == _hasCurrent) return;
-        Change([.. kept], currentStays ? _current : default, currentStays);
+        // Told of once the items are: the app's handlers may change them, or dispose the list.
+        Change([.. kept], currentStays ? _current : default, currentStays, tellLater: true);
     }
 
     // ---- rows --------------------------------------------------------------------------------------------------

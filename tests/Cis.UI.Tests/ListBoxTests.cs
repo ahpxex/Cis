@@ -188,6 +188,40 @@ public class ListBoxTests
     }
 
     [Fact]
+    public void Told_of_items_going_from_the_selection_after_they_went_a_handler_may_change_the_items_or_remove_the_list()
+    {
+        var items = Names(5);
+        var shown = new Signal<bool>(true);
+        var told = new List<int>();
+        ListBox<string>? list = null;
+        using var ui = new UIHarness(Window("List", size: new Size(300, 300), content: () => StackPanel(padding: 10, content: () =>
+            Show(() => shown.Value, () => list = Build(items)))));
+        ui.Frames();
+        list!.Select("Item 2");
+        list.SelectionChanged += () =>
+        {
+            var count = items.Peek().Count;
+            told.Add(count);
+            // As an app might: put back an item where the one selected was; with none left, close the list.
+            if (count == 4) items.Insert(2, "Item 2b");
+            else if (count == 0) shown.Value = false;
+        };
+
+        items.RemoveAt(2);
+        ui.Frames();
+        Assert.Equal([4], told);
+        Assert.Empty(list.SelectedItems);
+        Assert.Equal(5, items.Peek().Count);
+
+        list.Select("Item 2b");
+        items.Clear();
+        ui.Frames();
+        // Told of the selection, then of its going with the items, which closed the list: it leaves the window.
+        Assert.Equal([4, 5, 0], told);
+        Assert.True(list.IsDisposed);
+    }
+
+    [Fact]
     public void It_reads_as_a_list_whose_items_assistive_technology_can_select()
     {
         var items = Names(5);
