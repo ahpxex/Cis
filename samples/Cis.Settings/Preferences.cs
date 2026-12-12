@@ -1,0 +1,173 @@
+using Cis.Platform;
+using Cis.Reactive;
+using Cis.UI;
+
+namespace Cis.Settings;
+
+/// <summary>Whether the app looks light, dark, or as the system does.</summary>
+public enum Appearance
+{
+    System,
+    Light,
+    Dark,
+}
+
+/// <summary>The color buttons, the focus ring and selections are drawn in.</summary>
+public enum AccentColor
+{
+    Blue,
+    Purple,
+    Pink,
+    Red,
+    Orange,
+    Green,
+    Graphite,
+}
+
+/// <summary>When a notification shows what it says.</summary>
+public enum Previews
+{
+    Always,
+    WhenUnlocked,
+    Never,
+}
+
+/// <summary>Which releases automatic updates bring.</summary>
+public enum UpdateChannel
+{
+    Stable,
+    Beta,
+}
+
+/// <summary>
+/// The app's settings: each a signal the window binds both ways and the file is written from. The theme follows
+/// those of them that say how the app looks (<see cref="ThemeFor"/>). Nothing here knows of the window, so it is
+/// tested on its own.
+/// </summary>
+public sealed class Preferences
+{
+    public const double MinTextSize = 12;
+    public const double MaxTextSize = 18;
+    public const double DefaultTextSize = 14;
+    public const int DefaultQuietFrom = 22;
+    public const int DefaultQuietTo = 7;
+    public const string DefaultLanguage = "English";
+
+    /// <summary>The languages to choose from, each in its own words.</summary>
+    public static readonly string[] Languages = ["English", "Deutsch", "Español", "Français", "日本語", "한국어", "Português", "简体中文"];
+
+    // General.
+    public Signal<string> DisplayName { get; } = new("");
+    public Signal<string> Language { get; } = new(DefaultLanguage);
+    public Signal<bool> OpenAtLogin { get; } = new(false);
+    public Signal<bool> AutomaticUpdates { get; } = new(true);
+    public Signal<UpdateChannel> Channel { get; } = new(UpdateChannel.Stable);
+
+    // Appearance.
+    public Signal<Appearance> Appearance { get; } = new(Settings.Appearance.System);
+    public Signal<AccentColor> Accent { get; } = new(AccentColor.Blue);
+    public Signal<double> TextSize { get; } = new(DefaultTextSize);
+
+    // Notifications.
+    public Signal<bool> Notifications { get; } = new(true);
+    public Signal<Previews> Previews { get; } = new(Settings.Previews.WhenUnlocked);
+    public Signal<bool> Sounds { get; } = new(true);
+    public Signal<bool> Badges { get; } = new(true);
+    public Signal<bool> QuietHours { get; } = new(false);
+
+    /// <summary>The hour quiet hours start, 0 to 23.</summary>
+    public Signal<int> QuietFrom { get; } = new(DefaultQuietFrom);
+
+    /// <summary>The hour quiet hours end, 0 to 23; before the start, they run past midnight.</summary>
+    public Signal<int> QuietTo { get; } = new(DefaultQuietTo);
+
+    // Privacy.
+    public Signal<bool> ShareUsage { get; } = new(false);
+    public Signal<bool> CrashReports { get; } = new(true);
+
+    /// <summary>
+    /// The theme for the system's appearance, <paramref name="system"/>, as these settings have it: light, dark, or
+    /// the system's; drawn in the accent chosen (its shade for light or dark), with text of the size chosen. Reading
+    /// it tracks the settings it depends on.
+    /// </summary>
+    public Theme ThemeFor(ColorScheme system)
+    {
+        var scheme = Appearance.Value switch
+        {
+            Settings.Appearance.Light => ColorScheme.Light,
+            Settings.Appearance.Dark => ColorScheme.Dark,
+            _ => system,
+        };
+        var basis = Theme.For(scheme);
+        var accent = ColorOf(Accent.Value, scheme);
+        var size = (float)Math.Clamp(TextSize.Value, MinTextSize, MaxTextSize);
+        return basis with
+        {
+            Accent = accent,
+            FocusRing = accent.WithAlpha(basis.FocusRing.A),
+            Selection = accent.WithAlpha(basis.Selection.A),
+            FontSize = size,
+            TitleFontSize = size + 6,
+        };
+    }
+
+    /// <summary>
+    /// <paramref name="accent"/> as it is drawn in <paramref name="scheme"/>: each a shade white text reads on, a
+    /// little lighter on dark backgrounds. Blue is the framework's own.
+    /// </summary>
+    public static Color ColorOf(AccentColor accent, ColorScheme scheme)
+    {
+        var dark = scheme == ColorScheme.Dark;
+        return accent switch
+        {
+            AccentColor.Blue => dark ? Color.FromRgb(92, 140, 245) : Color.FromRgb(46, 104, 224),
+            AccentColor.Purple => dark ? Color.FromRgb(160, 120, 245) : Color.FromRgb(124, 77, 216),
+            AccentColor.Pink => dark ? Color.FromRgb(236, 96, 166) : Color.FromRgb(208, 50, 130),
+            AccentColor.Red => dark ? Color.FromRgb(238, 96, 96) : Color.FromRgb(204, 50, 54),
+            AccentColor.Orange => dark ? Color.FromRgb(222, 120, 30) : Color.FromRgb(204, 98, 16),
+            AccentColor.Green => dark ? Color.FromRgb(60, 160, 90) : Color.FromRgb(30, 138, 72),
+            AccentColor.Graphite => dark ? Color.FromRgb(140, 146, 158) : Color.FromRgb(100, 104, 114),
+            _ => throw new ArgumentOutOfRangeException(nameof(accent), accent, null),
+        };
+    }
+
+    /// <summary>Whether every setting is as it starts. Reading it tracks them all.</summary>
+    public bool IsDefault =>
+        DisplayName.Value.Length == 0 && Language.Value == DefaultLanguage && !OpenAtLogin.Value && AutomaticUpdates.Value
+        && Channel.Value == UpdateChannel.Stable
+        && Appearance.Value == Settings.Appearance.System && Accent.Value == AccentColor.Blue && TextSize.Value == DefaultTextSize
+        && Notifications.Value && Previews.Value == Settings.Previews.WhenUnlocked && Sounds.Value && Badges.Value
+        && !QuietHours.Value && QuietFrom.Value == DefaultQuietFrom && QuietTo.Value == DefaultQuietTo
+        && !ShareUsage.Value && CrashReports.Value;
+
+    /// <summary>Puts every setting back as it starts, in one change.</summary>
+    public void Reset() => Reactive.Reactive.Batch(this, static p =>
+    {
+        p.DisplayName.Value = "";
+        p.Language.Value = DefaultLanguage;
+        p.OpenAtLogin.Value = false;
+        p.AutomaticUpdates.Value = true;
+        p.Channel.Value = UpdateChannel.Stable;
+        p.Appearance.Value = Settings.Appearance.System;
+        p.Accent.Value = AccentColor.Blue;
+        p.TextSize.Value = DefaultTextSize;
+        p.Notifications.Value = true;
+        p.Previews.Value = Settings.Previews.WhenUnlocked;
+        p.Sounds.Value = true;
+        p.Badges.Value = true;
+        p.QuietHours.Value = false;
+        p.QuietFrom.Value = DefaultQuietFrom;
+        p.QuietTo.Value = DefaultQuietTo;
+        p.ShareUsage.Value = false;
+        p.CrashReports.Value = true;
+    });
+
+    /// <summary>An hour of the day as the quiet hours read it: "10 PM".</summary>
+    public static string HourText(int hour) => hour switch
+    {
+        0 => "12 AM",
+        < 12 => $"{hour} AM",
+        12 => "12 PM",
+        _ => $"{hour - 12} PM",
+    };
+}

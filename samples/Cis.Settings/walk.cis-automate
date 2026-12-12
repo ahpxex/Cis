@@ -1,0 +1,86 @@
+# A walk through the settings: each section from the sidebar; a name typed and a language chosen; updates turned off,
+# which takes the channel with them; the app turned dark, purple and larger as it is chosen; notifications turned off,
+# which greys out what depends on them, and quiet hours set; then everything reset after asking once more, the layout
+# checked at a small size, and screenshots in ${OUT}. Start the app on the settings as they start, kept in memory only
+# (--defaults), so the walk never touches the user's own:
+#
+#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Settings/release/Cis.Settings.dll --defaults &
+#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Settings/walk.cis-automate
+#
+# Cis.Settings.Tests runs it on the headless platform, so it stays true to the app.
+
+wait label=General role=Button selected=true
+wait "label=Open at login" role=Switch
+audit
+screenshot path=${OUT}/settings-general.png
+
+# A name, and a language from the list.
+click label=Name role=TextField
+type "text=Ada Lovelace"
+wait label=Name role=TextField "value=Ada Lovelace"
+click label=Language role=PopUpButton
+click label=Deutsch role=MenuItem
+wait label=Language role=PopUpButton value=Deutsch
+
+# Updates off: the channel goes with them (it can't be chosen until they are on again).
+click label=Beta role=RadioButton
+wait label=Beta role=RadioButton checked=true
+click "label=Automatic updates" role=Switch
+wait "label=Automatic updates" role=Switch checked=false
+
+# Dark, purple and larger, each showing at once.
+click label=Appearance role=Button
+wait label=Appearance role=Button selected=true
+click label=Dark role=RadioButton
+wait label=Dark role=RadioButton checked=true
+click label=Purple role=Button
+wait label=Purple role=Button selected=true
+wait label=Blue role=Button selected=false
+perform "label=Text size" role=Slider action=Increment
+perform "label=Text size" role=Slider action=Increment
+wait "label=Text size" role=Slider "value=16 points"
+audit
+screenshot path=${OUT}/settings-appearance.png
+
+# Notifications off greys out the alerts and quiet hours; on again, quiet hours from eleven.
+click label=Notifications role=Button
+click "label=Allow notifications" role=Switch
+wait "label=Allow notifications" role=Switch checked=false
+audit
+screenshot path=${OUT}/settings-notifications-off.png
+click "label=Allow notifications" role=Switch
+click "label=Quiet hours" role=Switch
+wait "label=Quiet hours" role=Switch checked=true
+click label=From role=PopUpButton
+perform "label=11 PM" role=MenuItem action=ScrollIntoView   # the list shows the hour chosen, at its edge
+click "label=11 PM" role=MenuItem
+wait label=From role=PopUpButton "value=11 PM"
+audit
+
+# Reset asks once more; cancelled, nothing changes; confirmed, everything is as it started.
+click label=Privacy role=Button
+click label=Reset… role=Button
+wait "label=Reset every setting? This can't be undone." role=Text
+audit
+screenshot path=${OUT}/settings-reset.png
+click label=Cancel role=Button
+wait "label=Reset every setting? This can't be undone." role=Text gone=true
+click label=Reset… role=Button
+click label=Reset role=Button
+wait "label=Reset every setting? This can't be undone." role=Text gone=true
+click label=Appearance role=Button
+wait label=Auto role=RadioButton checked=true
+wait label=Blue role=Button selected=true
+wait "label=Text size" role=Slider "value=14 points"
+click label=General role=Button
+wait label=Name role=TextField value=
+wait label=Language role=PopUpButton value=English
+wait "label=Automatic updates" role=Switch checked=true
+
+# A small window scrolls each page, and still holds everything.
+resize width=420 height=360
+audit
+click label=Appearance role=Button
+audit
+screenshot path=${OUT}/settings-small.png
+close

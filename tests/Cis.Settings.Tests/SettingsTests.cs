@@ -1,0 +1,348 @@
+using Cis.Platform;
+using Cis.Platform.Headless;
+using Cis.Testing;
+using Cis.UI;
+using Cis.UI.Testing;
+
+namespace Cis.Settings.Tests;
+
+/// <summary>
+/// The app launched on the headless platform in the repository's test fonts, every frame checked (damage against a
+/// full redraw, the scene before left alone, every accessibility change told, the layout), and used as its user uses
+/// it: through what assistive technology reads and the view's input.
+/// </summary>
+public sealed class SettingsTests
+{
+    private sealed class Harness : IDisposable
+    {
+        public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null)
+        {
+            Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
+            {
+                ColorScheme = colorScheme,
+                CheckDamage = true,
+                CheckSceneLifetime = true,
+                CheckAccessibility = true,
+            }));
+            App = new SettingsApp(preferences ?? new Preferences(), storage);
+            Platform.Launch(App);
+            View = Platform.Views[^1];
+            View.SetFocus(true);
+            Session = new WindowSession(Platform, View, App.MainWindow!, FramePacing.SameTime, auditLayout: true);
+            Session.Settle();
+        }
+
+        public HeadlessPlatform Platform { get; }
+
+        public SettingsApp App { get; }
+
+        public Preferences Preferences => App.Preferences;
+
+        public Window Window => App.MainWindow!;
+
+        public HeadlessView View { get; }
+
+        public WindowSession Session { get; }
+
+        public WindowDriver Driver => Session.Driver;
+
+        public void Click(string label, AccessibilityRole? role = null)
+        {
+            Driver.Click(label, role);
+            Session.Settle();
+        }
+
+        public void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            Driver.Press(key, modifiers);
+            Session.Settle();
+        }
+
+        public void Show(Section section)
+        {
+            Click(Sections.TitleOf(section), AccessibilityRole.Button);
+            Assert.Equal(section, App.Section.Peek());
+        }
+
+        public bool IsEnabled(string label, AccessibilityRole role) =>
+            (Driver.Find(label, role).States & AccessibilityStates.Disabled) == 0;
+
+        public bool IsChecked(string label, AccessibilityRole role) =>
+            (Driver.Find(label, role).States & AccessibilityStates.Checked) != 0;
+
+        public bool IsSelected(string label, AccessibilityRole role) =>
+            (Driver.Find(label, role).States & AccessibilityStates.Selected) != 0;
+
+        public string? Focused => Driver.Focused()?.Label;
+
+        public void Dispose()
+        {
+            if (!View.IsClosed) Window.Close();
+        }
+    }
+
+    [Fact]
+    public void The_sidebar_shows_each_section_and_says_which_is_shown()
+    {
+        using var ui = new Harness();
+        Assert.True(ui.IsSelected("General", AccessibilityRole.Button));
+        Assert.True(ui.Driver.Has("Open at login", AccessibilityRole.Switch));
+        foreach (var section in Enum.GetValues<Section>())
+        {
+            ui.Show(section);
+            var title = Sections.TitleOf(section);
+            Assert.True(ui.IsSelected(title, AccessibilityRole.Button));
+            Assert.Single(Enum.GetValues<Section>(), s => ui.IsSelected(Sections.TitleOf(s), AccessibilityRole.Button));
+            Assert.True(ui.Driver.Has(Sections.DescriptionOf(section), AccessibilityRole.Text));
+        }
+        // Each page has only its own settings.
+        Assert.True(ui.Driver.Has("Share usage data", AccessibilityRole.Switch));
+        Assert.False(ui.Driver.Has("Open at login", AccessibilityRole.Switch));
+    }
+
+    [Fact]
+    public void How_the_app_looks_changes_as_it_is_chosen_and_follows_the_system_on_auto()
+    {
+        using var ui = new Harness();
+        ui.Show(Section.Appearance);
+        Assert.Equal(ColorScheme.Light, ui.Window.Theme.ColorScheme);
+        Assert.True(ui.IsChecked("Auto", AccessibilityRole.RadioButton));
+
+        // On auto, the system turning dark turns the app dark.
+        ui.View.SetColorScheme(ColorScheme.Dark);
+        ui.Session.Settle();
+        Assert.Equal(ColorScheme.Dark, ui.Window.Theme.ColorScheme);
+        ui.Click("Light", AccessibilityRole.RadioButton);
+        Assert.Equal(Appearance.Light, ui.Preferences.Appearance.Peek());
+        Assert.Equal(ColorScheme.Light, ui.Window.Theme.ColorScheme);
+        ui.Click("Dark", AccessibilityRole.RadioButton);
+        Assert.Equal(ColorScheme.Dark, ui.Window.Theme.ColorScheme);
+        // Told dark, the system turning light leaves it dark.
+        ui.View.SetColorScheme(ColorScheme.Light);
+        ui.Session.Settle();
+        Assert.Equal(ColorScheme.Dark, ui.Window.Theme.ColorScheme);
+
+        // The accent: the swatch chosen is the one marked, and the theme's.
+        ui.Click("Green", AccessibilityRole.Button);
+        Assert.True(ui.IsSelected("Green", AccessibilityRole.Button));
+        Assert.False(ui.IsSelected("Blue", AccessibilityRole.Button));
+        Assert.Equal(Preferences.ColorOf(AccentColor.Green, ColorScheme.Dark), ui.Window.Theme.Accent);
+
+        // The text size, from the slider's keys: the window's text grows with it.
+        var title = ui.Driver.Find("Accent color", AccessibilityRole.Text).Bounds.Height;
+        ui.Driver.Click("Text size", AccessibilityRole.Slider);
+        ui.Press(Key.End);
+        Assert.Equal(Preferences.MaxTextSize, ui.Preferences.TextSize.Peek());
+        Assert.Equal("18 points", ui.Driver.Find("Text size", AccessibilityRole.Slider).Value);
+        Assert.Equal((float)Preferences.MaxTextSize, ui.Window.Theme.FontSize);
+        Assert.True(ui.Driver.Find("Accent color", AccessibilityRole.Text).Bounds.Height > title);
+    }
+
+    [Fact]
+    public void What_depends_on_another_setting_can_be_changed_only_while_that_is_on()
+    {
+        using var ui = new Harness();
+        Assert.True(ui.IsEnabled("Beta", AccessibilityRole.RadioButton));
+        ui.Click("Automatic updates", AccessibilityRole.Switch);
+        Assert.False(ui.IsEnabled("Stable", AccessibilityRole.RadioButton));
+        Assert.False(ui.IsEnabled("Beta", AccessibilityRole.RadioButton));
+
+        ui.Show(Section.Notifications);
+        // Quiet hours' times wait for quiet hours.
+        Assert.False(ui.IsEnabled("From", AccessibilityRole.PopUpButton));
+        ui.Click("Quiet hours", AccessibilityRole.Switch);
+        Assert.True(ui.IsEnabled("From", AccessibilityRole.PopUpButton));
+        Assert.True(ui.IsEnabled("Until", AccessibilityRole.PopUpButton));
+        // With notifications off, everything about them waits, whatever it is set to.
+        ui.Click("Allow notifications", AccessibilityRole.Switch);
+        foreach (var (label, role) in new[]
+        {
+            ("Show previews", AccessibilityRole.PopUpButton), ("Play sounds", AccessibilityRole.Switch),
+            ("Badge app icon", AccessibilityRole.Switch), ("Quiet hours", AccessibilityRole.Switch),
+            ("From", AccessibilityRole.PopUpButton), ("Until", AccessibilityRole.PopUpButton),
+        })
+        {
+            Assert.False(ui.IsEnabled(label, role), label);
+        }
+        Assert.True(ui.Preferences.QuietHours.Peek());
+        // Tab passes them by, round from the sidebar and back to it.
+        var stops = new List<string?>();
+        for (var i = 0; i < 8; i++)
+        {
+            ui.Press(Key.Tab);
+            stops.Add(ui.Focused);
+        }
+        Assert.DoesNotContain("Play sounds", stops);
+        Assert.DoesNotContain("From", stops);
+        Assert.Contains("Allow notifications", stops);
+    }
+
+    [Fact]
+    public void A_quiet_hour_is_chosen_from_the_list_and_reads_as_a_clock_does()
+    {
+        using var ui = new Harness();
+        ui.Show(Section.Notifications);
+        ui.Click("Quiet hours", AccessibilityRole.Switch);
+        ui.Click("Until", AccessibilityRole.PopUpButton);
+        // The list opens on the hour chosen.
+        Assert.Equal("7 AM", ui.Focused);
+        ui.Press(Key.ArrowDown);
+        ui.Press(Key.Enter);
+        Assert.Equal(8, ui.Preferences.QuietTo.Peek());
+        Assert.Equal("8 AM", ui.Driver.Find("Until", AccessibilityRole.PopUpButton).Value);
+        Assert.Equal("Until", ui.Focused);
+    }
+
+    [Fact]
+    public void Starting_over_asks_once_more_and_can_be_called_off()
+    {
+        using var ui = new Harness();
+        ui.Show(Section.Privacy);
+        // As it started, there is nothing to reset.
+        Assert.False(ui.IsEnabled("Reset…", AccessibilityRole.Button));
+        ui.Click("Share usage data", AccessibilityRole.Switch);
+        ui.Preferences.Accent.Value = AccentColor.Pink;
+        ui.Session.Settle();
+        Assert.True(ui.IsEnabled("Reset…", AccessibilityRole.Button));
+
+        // Asked, it asks: the keyboard goes to calling it off, the safe choice.
+        ui.Click("Reset…", AccessibilityRole.Button);
+        Assert.True(ui.Driver.Has("Reset every setting? This can't be undone.", AccessibilityRole.Text));
+        Assert.Equal("Cancel", ui.Focused);
+        Assert.False(ui.IsEnabled("Reset…", AccessibilityRole.Button));
+        ui.Press(Key.Space);
+        Assert.False(ui.Driver.Has("Reset every setting? This can't be undone.", AccessibilityRole.Text));
+        Assert.True(ui.Preferences.ShareUsage.Peek());
+
+        // Confirmed, every setting is as it started, and there is nothing to reset again.
+        ui.Click("Reset…", AccessibilityRole.Button);
+        ui.Click("Reset", AccessibilityRole.Button);
+        Assert.True(ui.Preferences.IsDefault);
+        Assert.False(ui.IsChecked("Share usage data", AccessibilityRole.Switch));
+        Assert.False(ui.Driver.Has("Reset every setting? This can't be undone.", AccessibilityRole.Text));
+        Assert.False(ui.IsEnabled("Reset…", AccessibilityRole.Button));
+        Assert.Equal(Theme.Light.Accent, ui.Window.Theme.Accent);
+    }
+
+    [Fact]
+    public void Changes_are_saved_a_moment_after_and_when_the_window_closes()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-settings-app-").FullName;
+        try
+        {
+            var storage = new PreferencesStorage(Path.Combine(folder, "settings.json"));
+            using var ui = new Harness(storage: storage);
+            ui.Click("Open at login", AccessibilityRole.Switch);
+            Assert.False(storage.Exists);
+            ui.Platform.AdvanceTime(SettingsApp.SaveDelay);
+            Assert.True(Read(storage).OpenAtLogin.Peek());
+
+            ui.Show(Section.Privacy);
+            ui.Click("Send crash reports", AccessibilityRole.Switch);
+            ui.Window.Close();
+            ui.Platform.RunUntil(() => ui.View.IsClosed);
+            Assert.False(Read(storage).CrashReports.Peek());
+
+            // Opened again on what was saved.
+            var reopened = new Preferences();
+            storage.Load(reopened);
+            using var again = new Harness(preferences: reopened, storage: storage);
+            Assert.True(again.IsChecked("Open at login", AccessibilityRole.Switch));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        static Preferences Read(PreferencesStorage storage)
+        {
+            var p = new Preferences();
+            storage.Load(p);
+            return p;
+        }
+    }
+
+    [Fact]
+    public void A_small_window_scrolls_each_page_and_still_holds_everything()
+    {
+        using var ui = new Harness();
+        ui.View.Resize(new Size(420, 360));
+        ui.Session.Settle();
+        // Every frame's layout is audited: nothing runs past where it is put, on any page.
+        foreach (var section in Enum.GetValues<Section>()) ui.Show(section);
+        ui.Show(Section.Notifications);
+        // Below the fold, the quiet hours are brought into view to be used.
+        foreach (var (label, role) in new[] { ("Quiet hours", AccessibilityRole.Switch), ("Until", AccessibilityRole.PopUpButton) })
+        {
+            var node = ui.Driver.Find(label, role);
+            Assert.True(node.Actions.HasFlag(AccessibilityActions.ScrollIntoView));
+            node.Perform(AccessibilityActions.ScrollIntoView);
+            ui.Session.Settle();
+            ui.Click(label, role);
+        }
+        Assert.Equal("7 AM", ui.Focused);
+    }
+
+    [Fact]
+    public void It_shows_its_icon_while_it_runs_and_its_icon_files_read_as_macOS_reads_them()
+    {
+        using var ui = new Harness();
+        var icon = Assert.IsType<Graphics.Bitmap>(ui.Platform.ApplicationIcon);
+        var png = Path.Combine(AppContext.BaseDirectory, "AppIcon.png");
+        Assert.Equal(Graphics.PngDecoder.Decode(File.ReadAllBytes(png)).Pixels.ToArray(), icon.Pixels.ToArray());
+        AppIconFiles.Check(Path.Combine(AppContext.BaseDirectory, "AppIcon.icns"), png);
+    }
+
+    [Fact]
+    public void The_walk_script_runs_through_the_automation_server()
+    {
+        using var ui = new Harness();
+        var output = Directory.CreateTempSubdirectory("cis-settings-walk-").FullName;
+        try
+        {
+            var replies = AutomationWalk.Run(ui.Platform, ui.App, Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"),
+                new Dictionary<string, string> { ["OUT"] = output });
+            Assert.Equal("close", replies[^1].Step.Words[0]);
+            ui.Platform.RunUntil(() => ui.View.IsClosed);
+            Assert.Equal(5, Directory.GetFiles(output, "*.png").Length);
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public void The_general_page_looks_right_in_light_and_dark(ColorScheme scheme)
+    {
+        using var ui = new Harness(scheme);
+        ui.Preferences.DisplayName.Value = "Ada Lovelace";
+        ui.Preferences.AutomaticUpdates.Value = false;
+        ui.Session.Settle();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"settings-general-{scheme.ToString().ToLowerInvariant()}");
+    }
+
+    [Theory]
+    [InlineData(Appearance.Light)]
+    [InlineData(Appearance.Dark)]
+    public void The_appearance_page_looks_right_in_another_accent_and_size(Appearance appearance)
+    {
+        using var ui = new Harness();
+        ui.Preferences.Appearance.Value = appearance;
+        ui.Preferences.Accent.Value = AccentColor.Purple;
+        ui.Preferences.TextSize.Value = 16;
+        ui.Show(Section.Appearance);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"settings-appearance-{appearance.ToString().ToLowerInvariant()}");
+    }
+
+    [Fact]
+    public void The_notifications_page_looks_right_with_them_off()
+    {
+        using var ui = new Harness();
+        ui.Preferences.Notifications.Value = false;
+        ui.Show(Section.Notifications);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "settings-notifications-off");
+    }
+}

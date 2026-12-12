@@ -45,6 +45,7 @@ internal static class AppIcons
         ("samples/Cis.Books", Books),
         ("samples/Cis.Counter", Counter),
         ("samples/Cis.Form", Form),
+        ("samples/Cis.Settings", Settings),
         ("tools/Cis.DevTools", DevTools),
     ];
 
@@ -183,6 +184,42 @@ internal static class AppIcons
         context.FillRectangle(new Rect(312, 664, 400, 80), Brush.LinearGradient(new Point(312, 664), new Point(712, 744),
             Color.FromRgb(0x8B, 0x6C, 0xF6), Color.FromRgb(0x6A, 0x4A, 0xE6)), new CornerRadius(26));
         context.FillRectangle(new Rect(442, 694, 140, 20), Brush.Solid(Colors.White), new CornerRadius(10));
+    }
+
+    /// <summary>The settings: a gear, its teeth round a hub with a hole through it, on a graphite tile.</summary>
+    private static void Settings(DrawingContext context)
+    {
+        context.FillRectangle(s_tile, Vertical(Color.FromRgb(0x8E, 0x93, 0x9E), Color.FromRgb(0x4E, 0x53, 0x5E)), s_tileCorners);
+        var center = new Point(512, 512);
+        var gear = new PathBuilder();
+        const int Teeth = 9;
+        // Each tooth is a trapezoid round the rim, flat at its tip; the rim joins them.
+        for (var i = 0; i < Teeth * 2; i++)
+        {
+            var tooth = i % 2 == 0;
+            var middle = (i + 0.5f) * MathF.PI / Teeth;
+            var half = MathF.PI / Teeth / 2;
+            var (inner, outer) = (236f, 300f);
+            var radius = tooth ? outer : inner;
+            var spread = tooth ? half * 0.62f : half;
+            var from = middle - spread;
+            var to = middle + spread;
+            var a = new Point(center.X + (radius * MathF.Cos(from)), center.Y + (radius * MathF.Sin(from)));
+            var b = new Point(center.X + (radius * MathF.Cos(to)), center.Y + (radius * MathF.Sin(to)));
+            if (i == 0) gear.MoveTo(a.X, a.Y);
+            else gear.LineTo(a.X, a.Y);
+            gear.LineTo(b.X, b.Y);
+        }
+        gear.Close();
+        // The hole, wound the other way so it is left out.
+        gear.AddEllipse(new Rect(center.X - 96, center.Y - 96, 192, 192));
+        gear.SetFillRule(FillRule.EvenOdd);
+        var path = gear.Build();
+        using (context.PushTransform(Matrix3x2.CreateTranslation(0, 14)))
+        {
+            context.FillPath(path, Brush.Solid(Color.FromRgba(0x20, 0x22, 0x28, 80)));
+        }
+        context.FillPath(path, Brush.LinearGradient(new Point(0, 212), new Point(0, 812), Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xDD, 0xE0, 0xE6)));
     }
 
     /// <summary>The books: a page of text, a ribbon marking the place, on an ink-blue tile.</summary>
