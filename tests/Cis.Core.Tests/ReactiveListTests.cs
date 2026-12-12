@@ -204,6 +204,44 @@ public class ReactiveListTests
     }
 
     [Fact]
+    public void What_a_follower_sets_off_runs_once_it_was_told_and_what_it_reads_subscribes_nothing()
+    {
+        var list = new ReactiveList<int>();
+        var poked = new Signal<int>(0);
+        var other = new Signal<int>(0);
+        var seen = new List<int>();
+        using var following = list.Follow(change =>
+        {
+            _ = other.Value;
+            poked.Value = poked.Peek() + 1;
+        });
+        var outerRuns = 0;
+        // Changed from an effect: the follower's read doesn't make the effect follow `other`.
+        using var changer = new Effect(() =>
+        {
+            outerRuns++;
+            if (poked.Value == 0) list.Add(1);
+        });
+        // Run after the follower was told, so it may change the list itself.
+        using var reacting = new Effect(() =>
+        {
+            seen.Add(poked.Value);
+            if (poked.Peek() % 2 == 1) list.Add(poked.Peek() + 1);
+        });
+
+        Assert.Equal([1, 2], list.Peek());
+        Assert.Equal([1, 2], seen);
+        var runs = outerRuns;
+        other.Value = 1;
+        Assert.Equal(runs, outerRuns);
+
+        // Changed outside any computation: the effect runs once the follower was told, not in the middle of it.
+        list.Add(3);
+        Assert.Equal([1, 2, 3, 4], list.Peek());
+        Assert.Equal([1, 2, 3, 4], seen);
+    }
+
+    [Fact]
     public void Disposed_readers_leave_the_list()
     {
         var list = new ReactiveList<int>([1]);

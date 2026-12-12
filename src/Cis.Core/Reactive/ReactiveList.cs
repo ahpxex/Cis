@@ -236,6 +236,8 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
     /// <remarks>
     /// The follower is told while the change is being made, perhaps in the middle of a batch or a computation: it
     /// records what changed and schedules its work (writing a signal its own effect reads), rather than doing it there.
+    /// It is told as an event handler runs: what it reads subscribes nothing, and the effects its writes set off run
+    /// with the list's readers, after it was told.
     /// </remarks>
     public IDisposable Follow(Action<ListChange> follower)
     {
@@ -274,8 +276,16 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
 
     private void Changed(ListChange change, bool countChanged)
     {
+        var runtime = ReactiveRuntime.Current;
         if (_followerCount > 0)
         {
+            // Told as an event handler runs (see Reactive.Detached): what a follower reads subscribes nothing, and the
+            // effects its writes set off run with the list's own readers, once it is no longer being told.
+            var observer = runtime.Observer;
+            var owner = runtime.Owner;
+            runtime.Observer = null;
+            runtime.Owner = null;
+            runtime.BatchDepth++;
             _telling = true;
             try
             {
@@ -284,9 +294,11 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
             finally
             {
                 _telling = false;
+                runtime.BatchDepth--;
+                runtime.Observer = observer;
+                runtime.Owner = owner;
             }
         }
-        var runtime = ReactiveRuntime.Current;
         if (countChanged) _count.NotifyObservers(NodeState.Dirty);
         _contents.NotifyObservers(NodeState.Dirty);
         runtime.FlushIfIdle();
