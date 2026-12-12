@@ -156,6 +156,18 @@ public sealed class PathBuilder : IPathSink
         return this;
     }
 
+    /// <summary>
+    /// Appends the path SVG path data describes (the <c>d</c> attribute of an SVG <c>&lt;path&gt;</c>, such as
+    /// <c>"M8 2.5V13.5M2.5 8H13.5"</c>): the commands M, L, H, V, C, S, Q, T, A and Z, absolute and relative.
+    /// </summary>
+    /// <exception cref="FormatException">The data isn't valid path data; the message says where.</exception>
+    public PathBuilder AddPathData(string data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        PathData.Append(this, data);
+        return this;
+    }
+
     public Path Build() => new([.. _verbs], [.. _points], _fillRule);
 
     public void Clear()

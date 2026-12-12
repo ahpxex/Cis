@@ -72,6 +72,13 @@ public sealed class Path
         }
     }
 
+    /// <summary>
+    /// The path SVG path data describes (the <c>d</c> attribute of an SVG <c>&lt;path&gt;</c>), as
+    /// <see cref="PathBuilder.AddPathData"/> reads it.
+    /// </summary>
+    /// <exception cref="FormatException">The data isn't valid path data; the message says where.</exception>
+    public static Path Parse(string data) => new PathBuilder().AddPathData(data).Build();
+
     public static Path Rectangle(Rect r) => new PathBuilder().AddRect(r).Build();
     public static Path RoundedRectangle(Rect r, CornerRadius radius) => new PathBuilder().AddRoundedRect(r, radius).Build();
     public static Path Ellipse(Rect r) => new PathBuilder().AddEllipse(r).Build();
