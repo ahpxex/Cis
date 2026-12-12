@@ -24,10 +24,22 @@ public partial class Window
     /// <param name="lightDismiss">Whether a press or scroll outside it, Escape, or turning to another window closes it.</param>
     /// <param name="matchAnchorWidth">Whether it is at least as wide as its anchor (a list dropping from a field), room allowing.</param>
     /// <param name="holdsAnchorFocus">Whether it is part of its anchor, which keeps focus to the app while focus is in it (see <see cref="Popup.HoldsAnchorFocus"/>).</param>
+    /// <param name="alignment">How it lines up with the anchor along the side it goes on: their start edges, centers or end edges.</param>
+    /// <param name="anchorRect">
+    /// Where in the anchor (in the anchor's coordinates) to show it beside, rather than the whole of it: a point (an empty
+    /// rectangle) for a menu opened where the pointer is, an item's row for its submenu.
+    /// </param>
     /// <exception cref="InvalidOperationException">The window isn't open, the content is in a tree, or the anchor isn't in this window.</exception>
+    /// <exception cref="ArgumentException">The anchor rectangle isn't finite, or has a negative size.</exception>
     public Popup ShowPopup(Element content, Element anchor, PopupPlacement placement = PopupPlacement.Below, bool takesFocus = true,
-        bool lightDismiss = true, bool matchAnchorWidth = false, bool holdsAnchorFocus = false)
+        bool lightDismiss = true, bool matchAnchorWidth = false, bool holdsAnchorFocus = false, PopupAlignment alignment = PopupAlignment.Start,
+        Rect? anchorRect = null)
     {
+        if (anchorRect is { } rect && !(float.IsFinite(rect.X) && float.IsFinite(rect.Y) && float.IsFinite(rect.Width) && float.IsFinite(rect.Height)
+            && rect.Width >= 0 && rect.Height >= 0))
+        {
+            throw new ArgumentException("An anchor rectangle is finite, with a size of zero or more.", nameof(anchorRect));
+        }
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(anchor);
         ObjectDisposedException.ThrowIf(content.IsDisposed, content);
@@ -37,7 +49,7 @@ public partial class Window
             throw new InvalidOperationException("The popup's element is already in a tree; remove it from there first.");
         }
         if (anchor.Window != this) throw new InvalidOperationException("A popup's anchor must be in the window that shows it.");
-        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus);
+        var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus, alignment, anchorRect);
         _popups.Add(popup);
         // Hosted before it joins, so one that takes focus joins as the modal in charge (Element.ActsModal; focus moves in
         // once the block showing it is built, as for any modal).
@@ -153,8 +165,9 @@ public partial class Window
     }
 
     /// <summary>
-    /// Places each popup beside its anchor, where the content's layout put it, inside <paramref name="area"/>: on its
-    /// side if it fits there or there is no more room on the other, else on the other; moved along to stay inside.
+    /// Places each popup beside its anchor (or the part of it given), where the content's layout put it, inside
+    /// <paramref name="area"/>: on its side if it fits there or there is no more room on the other, else on the other;
+    /// lined up with the anchor as asked, and moved along to stay inside.
     /// </summary>
     /// <remarks>
     /// Measured once in the room of the roomier side, so a popup is measured again only when that room changes, not as
@@ -166,21 +179,55 @@ public partial class Window
         {
             var popup = _popups[i];
             var content = popup.Content;
-            var anchor = popup.Anchor.BoundsInWindow;
-            var below = MathF.Max(0, area.Bottom - anchor.Bottom);
-            var above = MathF.Max(0, anchor.Y - area.Y);
-            content.Measure(new Size(area.Width, MathF.Max(below, above)));
-            var desired = content.DesiredSize;
-            var downward = popup.Placement == PopupPlacement.Below
-                ? desired.Height <= below || below >= above
-                : !(desired.Height <= above || above >= below);
-            var height = MathF.Min(desired.Height, downward ? below : above);
-            var width = MathF.Min(popup.MatchAnchorWidth ? MathF.Max(desired.Width, anchor.Width) : desired.Width, area.Width);
-            var x = Math.Clamp(anchor.X, area.X, area.Right - width);
-            var y = Math.Clamp(downward ? anchor.Bottom : anchor.Y - height, area.Y, MathF.Max(area.Y, area.Bottom - height));
-            content.Arrange(new Rect(x, y, width, height));
+            var bounds = popup.Anchor.BoundsInWindow;
+            var anchor = popup.AnchorRect is { } part ? new Rect(bounds.X + part.X, bounds.Y + part.Y, part.Width, part.Height) : bounds;
+            content.Arrange(popup.Placement is PopupPlacement.End or PopupPlacement.Start
+                ? Beside(popup, content, anchor, area)
+                : AboveOrBelow(popup, content, anchor, area));
         }
     }
+
+    /// <summary>Where a popup going below or above its anchor goes, lined up with it along the anchor's width.</summary>
+    private static Rect AboveOrBelow(Popup popup, Element content, Rect anchor, Rect area)
+    {
+        var below = MathF.Max(0, area.Bottom - anchor.Bottom);
+        var above = MathF.Max(0, anchor.Y - area.Y);
+        content.Measure(new Size(area.Width, MathF.Max(below, above)));
+        var desired = content.DesiredSize;
+        var downward = popup.Placement == PopupPlacement.Below
+            ? desired.Height <= below || below >= above
+            : !(desired.Height <= above || above >= below);
+        var height = MathF.Min(desired.Height, downward ? below : above);
+        var width = MathF.Min(popup.MatchAnchorWidth ? MathF.Max(desired.Width, anchor.Width) : desired.Width, area.Width);
+        var x = Math.Clamp(Along(popup.Alignment, anchor.X, anchor.Width, width), area.X, area.Right - width);
+        var y = Math.Clamp(downward ? anchor.Bottom : anchor.Y - height, area.Y, MathF.Max(area.Y, area.Bottom - height));
+        return new Rect(x, y, width, height);
+    }
+
+    /// <summary>Where a popup going beside its anchor (a submenu beside its item) goes, lined up with it along the anchor's height.</summary>
+    private static Rect Beside(Popup popup, Element content, Rect anchor, Rect area)
+    {
+        var after = MathF.Max(0, area.Right - anchor.Right);
+        var before = MathF.Max(0, anchor.X - area.X);
+        content.Measure(new Size(MathF.Max(after, before), area.Height));
+        var desired = content.DesiredSize;
+        var forward = popup.Placement == PopupPlacement.End
+            ? desired.Width <= after || after >= before
+            : !(desired.Width <= before || before >= after);
+        var width = MathF.Min(desired.Width, forward ? after : before);
+        var height = MathF.Min(desired.Height, area.Height);
+        var x = Math.Clamp(forward ? anchor.Right : anchor.X - width, area.X, MathF.Max(area.X, area.Right - width));
+        var y = Math.Clamp(Along(popup.Alignment, anchor.Y, anchor.Height, height), area.Y, MathF.Max(area.Y, area.Bottom - height));
+        return new Rect(x, y, width, height);
+    }
+
+    /// <summary>Where something <paramref name="length"/> long starts, lined up as <paramref name="alignment"/> says with a stretch at <paramref name="start"/>.</summary>
+    private static float Along(PopupAlignment alignment, float start, float span, float length) => alignment switch
+    {
+        PopupAlignment.Center => start + ((span - length) / 2),
+        PopupAlignment.End => start + span - length,
+        _ => start,
+    };
 
     /// <summary>The topmost element at <paramref name="point"/> in a popup, and whether a popup is there at all (covering the content).</summary>
     private (Element? Hit, bool Covered) HitTestPopups(Point point)

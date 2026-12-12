@@ -8,8 +8,9 @@ namespace Cis.UI;
 /// <remarks>
 /// <para>
 /// It is a root of its own in the window, as the content is: its element has no parent, its events go no further than
-/// it, and it is placed in the window's coordinates beside its anchor (below it, or above it where there is more room;
-/// moved along to stay inside the window, as native menus are moved inside the screen). It draws inside the window: a
+/// it, and it is placed in the window's coordinates beside its anchor, or a part of it (below it, or above it where
+/// there is more room; or beside it; lined up with it as asked, and moved along to stay inside the window, as native
+/// menus are moved inside the screen). It draws inside the window: a
 /// popup can't reach past the window's edges, as a native menu reaches past them, since the window draws everything in
 /// it itself. It takes the theme and the text color of its anchor, as though it were inside it.
 /// </para>
@@ -35,8 +36,10 @@ namespace Cis.UI;
 public sealed class Popup
 {
     internal Popup(Window window, Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
-        bool holdsAnchorFocus)
+        bool holdsAnchorFocus, PopupAlignment alignment, Rect? anchorRect)
     {
+        Alignment = alignment;
+        AnchorRect = anchorRect;
         Window = window;
         Content = content;
         Anchor = anchor;
@@ -58,6 +61,12 @@ public sealed class Popup
 
     /// <summary>Which side of the anchor it goes on, where there is room.</summary>
     public PopupPlacement Placement { get; }
+
+    /// <summary>How it lines up with the anchor along the side it goes on.</summary>
+    public PopupAlignment Alignment { get; }
+
+    /// <summary>The part of the anchor it goes beside, in the anchor's coordinates; null for the whole of it.</summary>
+    public Rect? AnchorRect { get; }
 
     /// <summary>Whether it takes focus and is modal while open.</summary>
     public bool TakesFocus { get; }
@@ -100,11 +109,30 @@ public sealed class Popup
 /// <summary>Which side of its anchor a <see cref="Popup"/> goes on.</summary>
 public enum PopupPlacement
 {
-    /// <summary>Below the anchor, its start edge in line with the anchor's; above it where there is more room there.</summary>
+    /// <summary>Below the anchor; above it where there is more room there.</summary>
     Below,
 
-    /// <summary>Above the anchor, its start edge in line with the anchor's; below it where there is more room there.</summary>
+    /// <summary>Above the anchor; below it where there is more room there.</summary>
     Above,
+
+    /// <summary>Beside the anchor at its end (right) side, as a submenu beside its item; at the start side where there is more room there.</summary>
+    End,
+
+    /// <summary>Beside the anchor at its start (left) side; at the end side where there is more room there.</summary>
+    Start,
+}
+
+/// <summary>How a <see cref="Popup"/> lines up with its anchor along the side it goes on (across for one above or below, down for one beside).</summary>
+public enum PopupAlignment
+{
+    /// <summary>Their start edges (left, or top) in line, as a menu drops from its button.</summary>
+    Start,
+
+    /// <summary>Centered on each other, as a popover over the button that opened it.</summary>
+    Center,
+
+    /// <summary>Their end edges (right, or bottom) in line.</summary>
+    End,
 }
 
 /// <summary>What closed a <see cref="Popup"/>.</summary>

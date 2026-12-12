@@ -1520,8 +1520,10 @@ internal sealed class UIFuzzer : IDisposable
         var detached = Detached();
         var content = detached.Count > 0 && _random.Next(3) == 0 ? detached[_random.Next(detached.Count)] : NewElement(1);
         if (_random.Next(2) == 0) content.Background = Colors.White;
-        var popup = Window.ShowPopup(content, anchor, (PopupPlacement)_random.Next(2), takesFocus: _random.Next(2) == 0,
-            lightDismiss: _random.Next(4) != 0, matchAnchorWidth: _random.Next(2) == 0);
+        // Beside the whole anchor, or a point or stretch of it (a menu where the pointer is, a submenu beside its item).
+        Rect? part = _random.Next(3) == 0 ? new Rect(Next(-10, 60), Next(-10, 60), _random.Next(2) == 0 ? 0 : Next(0, 40), Next(0, 20)) : null;
+        var popup = Window.ShowPopup(content, anchor, (PopupPlacement)_random.Next(4), takesFocus: _random.Next(2) == 0,
+            lightDismiss: _random.Next(4) != 0, matchAnchorWidth: _random.Next(2) == 0, alignment: (PopupAlignment)_random.Next(3), anchorRect: part);
         Note($"{Name(content)} beside {Name(anchor)}, {(popup.TakesFocus ? "taking focus" : "not taking focus")}, " +
             $"{(popup.LightDismiss ? "dismissed lightly" : "not dismissed lightly")}");
         popup.Closed += reason =>

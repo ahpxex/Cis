@@ -93,6 +93,61 @@ public class PopupTests
     }
 
     [Fact]
+    public void A_popup_lines_up_with_its_anchor_at_the_start_center_or_end()
+    {
+        var (ui, anchor, _) = Open(top: 20, left: 100);
+        using var _ = ui;
+        var centered = Menu(80, 30);
+        var popup = ui.Window.ShowPopup(centered, anchor, takesFocus: false, alignment: PopupAlignment.Center);
+        ui.Frames();
+        // The anchor spans 100..160: an 80-wide popup centered on it spans 90..170.
+        Assert.Equal(new Rect(90, 40, 80, 30), centered.BoundsInWindow);
+        popup.Close();
+        var ended = Menu(80, 30);
+        ui.Window.ShowPopup(ended, anchor, takesFocus: false, alignment: PopupAlignment.End);
+        ui.Frames();
+        Assert.Equal(new Rect(80, 40, 80, 30), ended.BoundsInWindow);
+    }
+
+    [Fact]
+    public void A_popup_beside_its_anchor_goes_at_its_end_or_its_start_where_there_is_more_room_and_stays_inside()
+    {
+        var (ui, anchor, _) = Open(top: 20, left: 20);
+        using var _ = ui;
+        var submenu = Menu(80, 50);
+        var popup = ui.Window.ShowPopup(submenu, anchor, PopupPlacement.End, takesFocus: false);
+        ui.Frames();
+        // After the anchor (20..80), tops in line.
+        Assert.Equal(new Rect(80, 20, 80, 50), submenu.BoundsInWindow);
+        popup.Close();
+
+        // At the window's right, it goes before the anchor; low down, it moves up to stay inside.
+        var (right, rightAnchor, _) = Open(top: 170, left: 230);
+        using var __ = right;
+        var other = Menu(80, 50);
+        right.Window.ShowPopup(other, rightAnchor, PopupPlacement.End, takesFocus: false);
+        right.Frames();
+        Assert.Equal(new Rect(150, 150, 80, 50), other.BoundsInWindow);
+    }
+
+    [Fact]
+    public void A_popup_goes_beside_the_part_of_its_anchor_given_and_follows_the_anchor()
+    {
+        var (ui, anchor, _) = Open(top: 20, left: 20);
+        using var _ = ui;
+        var menu = Menu(80, 50);
+        // At a point in the anchor, as a menu opened where the pointer pressed.
+        ui.Window.ShowPopup(menu, anchor, takesFocus: false, anchorRect: new Rect(30, 5, 0, 0));
+        ui.Frames();
+        Assert.Equal(new Rect(50, 25, 80, 50), menu.BoundsInWindow);
+        anchor.Margin = new Thickness(40, 30, 0, 0);
+        ui.Frames();
+        Assert.Equal(new Rect(70, 35, 80, 50), menu.BoundsInWindow);
+        Assert.Throws<ArgumentException>(() => ui.Window.ShowPopup(Menu(), anchor, anchorRect: new Rect(0, 0, -1, 0)));
+        Assert.Throws<ArgumentException>(() => ui.Window.ShowPopup(Menu(), anchor, anchorRect: new Rect(float.NaN, 0, 0, 0)));
+    }
+
+    [Fact]
     public void A_popup_is_hit_before_the_content_and_covers_it()
     {
         var (ui, anchor, behind) = Open();
