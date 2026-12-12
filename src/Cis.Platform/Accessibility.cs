@@ -105,6 +105,12 @@ public enum AccessibilityRole : byte
     RadioButton,
 
     /// <summary>
+    /// A set of <see cref="RadioButton"/> choices shown as one control, as a segmented control is: the buttons are its
+    /// children, and it is where the keyboard is while the user moves among them.
+    /// </summary>
+    RadioGroup,
+
+    /// <summary>
     /// Something turned on or off, shown as a switch: on is its <see cref="AccessibilityStates.Checked"/> state, and
     /// pressing it switches that. A leaf: what it contains is read as its label.
     /// </summary>
