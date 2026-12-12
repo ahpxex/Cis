@@ -16,17 +16,13 @@ public static class BooksWindow
 
     private static void Content(AppState state)
     {
-        // The app's own theme, following the system's appearance as the window's default would. While a book is read
-        // its page runs up under the window's buttons, so they are drawn as the page is light or dark: night paper in a
-        // light system, sepia in a dark one.
+        // The app's own theme, following the system's appearance as the window's default would.
         var window = UseWindow();
-        _ = new Effect(() =>
-        {
-            var scheme = window.ColorScheme;
-            var buttons = state.Reading.Value is null ? scheme
-                : Palette.Page(Palette.App(scheme), state.Preferences.Look.Value).Dark ? ColorScheme.Dark : ColorScheme.Light;
-            window.Theme = Palette.App(scheme, buttons);
-        });
+        _ = new Effect(() => window.Theme = Palette.App(window.ColorScheme));
+        // While a book is read its page runs up under the window's buttons, so they are drawn as the page is light or
+        // dark: night paper in a light system, sepia in a dark one.
+        _ = new Effect(() => window.Appearance = state.Reading.Value is null ? null
+            : Palette.Page(Palette.App(window.ColorScheme), state.Preferences.Look.Value).Dark ? ColorScheme.Dark : ColorScheme.Light);
         Switch(() => state.Reading.Value, session =>
         {
             if (session is null) LibraryView.Create(state);
