@@ -880,7 +880,7 @@ public class MarkupTests
     public void For_refuses_two_items_with_one_key()
     {
         var error = Assert.Throws<InvalidOperationException>(() => Window("Test", content: () => StackPanel(content: () =>
-            For([1, 2, 3], i => Label($"{i}"), key: i => i % 2))));
+            For(Enumerable.Range(1, 3), i => Label($"{i}"), key: i => i % 2))));
         Assert.Contains("key", error.Message, StringComparison.Ordinal);
     }
 

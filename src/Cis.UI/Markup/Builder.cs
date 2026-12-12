@@ -182,6 +182,16 @@ internal sealed class Region
         parent._items.Add(this);
     }
 
+    /// <summary>A region at <paramref name="position"/> among <paramref name="parent"/>'s items, in its context.</summary>
+    public Region(Region parent, int position)
+    {
+        _host = parent._host;
+        _parent = parent;
+        Theme = parent.Theme;
+        Window = parent.Window;
+        parent._items.Insert(position, this);
+    }
+
     public ChildHost Host => _host;
 
     /// <summary>The theme the region's blocks are built in.</summary>
@@ -200,6 +210,21 @@ internal sealed class Region
     /// <summary>Forgets the region's elements and regions (once they were disposed).</summary>
     public void Clear() => _items.Clear();
 
+    /// <summary>Forgets <paramref name="count"/> of the region's items from <paramref name="index"/> on (once their elements were disposed).</summary>
+    public void RemoveRange(int index, int count) => _items.RemoveRange(index, count);
+
+    /// <summary>
+    /// Moves the item at <paramref name="from"/> among the region's items to <paramref name="to"/> (an index after the
+    /// move), moving its elements in the host with it.
+    /// </summary>
+    public void Move(int from, int to)
+    {
+        var item = _items[from];
+        _items.RemoveAt(from);
+        _items.Insert(to, item);
+        _ = MoveItemTo(item, IndexAfter(to));
+    }
+
     /// <summary>Puts <paramref name="items"/> in the region in this order, moving elements already in the host to match.</summary>
     public void Reorder(IReadOnlyList<Region> items)
     {
@@ -212,20 +237,28 @@ internal sealed class Region
     /// <summary>Moves the region's elements to the host's children from <paramref name="index"/> on; returns the index after them.</summary>
     private int MoveInto(int index)
     {
-        foreach (var item in _items)
-        {
-            if (item is Region region)
-            {
-                index = region.MoveInto(index);
-                continue;
-            }
-            var element = (Element)item;
-            var at = _host.IndexOf(element);
-            if (at < 0) continue;
-            if (at != index) _host.Move(element, index);
-            index++;
-        }
+        foreach (var item in _items) index = MoveItemTo(item, index);
         return index;
+    }
+
+    /// <summary>
+    /// Moves an item's elements to the host's children from <paramref name="index"/> on; returns the index after them.
+    /// An element before that index (an item moved later in the region) is taken out from before it, so it lands just
+    /// before what is at the index now.
+    /// </summary>
+    private int MoveItemTo(object item, int index)
+    {
+        if (item is Region region) return region.MoveInto(index);
+        var element = (Element)item;
+        var at = _host.IndexOf(element);
+        if (at < 0) return index;
+        if (at < index)
+        {
+            if (at != index - 1) _host.Move(element, index - 1);
+            return index;
+        }
+        if (at > index) _host.Move(element, index);
+        return index + 1;
     }
 
     /// <summary>Where the region's next element goes: after its last one, or where it starts.</summary>
@@ -247,16 +280,17 @@ internal sealed class Region
     }
 
     /// <summary>Where the region's first element is, or would go: after the last element before it.</summary>
-    private int StartIndex()
+    private int StartIndex() => _parent is null ? 0 : _parent.IndexAfter(_parent._items.IndexOf(this));
+
+    /// <summary>Where an item at <paramref name="position"/> among the region's items starts: after the last element before it.</summary>
+    private int IndexAfter(int position)
     {
-        if (_parent is null) return 0;
-        var items = _parent._items;
-        for (var i = items.IndexOf(this) - 1; i >= 0; i--)
+        for (var i = position - 1; i >= 0; i--)
         {
-            var index = IndexOfItem(items[i]);
+            var index = IndexOfItem(_items[i]);
             if (index >= 0) return index + 1;
         }
-        return _parent.StartIndex();
+        return StartIndex();
     }
 
     private int IndexOfItem(object item) => item is Region region ? region.LastIndex() : _host.IndexOf((Element)item);

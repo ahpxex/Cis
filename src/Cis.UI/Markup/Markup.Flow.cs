@@ -279,6 +279,24 @@ public static partial class Markup
         // Items built belong to the scope the list does; going with it, they don't need disposing one by one.
     }
 
+    /// <summary>
+    /// Builds <paramref name="template"/> for each item of <paramref name="items"/>, where this call is among its
+    /// siblings, and keeps that up to date change by change: an item inserted is built where it went, one removed has
+    /// what was built for it disposed, one moved has it moved, and one replaced is built afresh. The other items are
+    /// left alone, so one item added to a long list builds one item, with no pass over the rest.
+    /// </summary>
+    /// <param name="items">The list; its changes are followed until what the block built goes.</param>
+    /// <param name="key">Used when the list is reset (<see cref="ReactiveList{T}.Reset"/>): what was built for an item
+    /// goes to the next item with the same key. Items are their own keys if not given. Items may share a key: then the
+    /// first keeps what was built and the others are built afresh.</param>
+    [RequiresContentBlock]
+    public static void For<T>(ReactiveList<T> items, [ContentBlock] Action<T> template, Func<T, object>? key = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(template);
+        _ = new ListFor<T>(new Region(Builder.Target), items, template, key);
+    }
+
     /// <inheritdoc cref="For{T}(Func{IEnumerable{T}}, Action{T}, Func{T, object}?)"/>
     [RequiresContentBlock]
     public static void For<T>(IEnumerable<T> items, [ContentBlock] Action<T> template, Func<T, object>? key = null)
