@@ -409,7 +409,7 @@ internal sealed class UIFuzzer : IDisposable
 
     private Element NewElement(int depth)
     {
-        Element element = (depth >= 3 ? _random.Next(5) : _random.Next(13)) switch
+        var element = (depth >= 3 ? _random.Next(5) : _random.Next(13)) switch
         {
             0 => _random.Next(8) switch
             {
@@ -444,7 +444,7 @@ internal sealed class UIFuzzer : IDisposable
             7 => _random.Next(8) switch
             {
                 0 => Fill(new Card(), depth),
-                7 => NewExpander(depth),
+                7 => _random.Next(2) == 0 ? NewExpander(depth) : NewTabs(depth),
                 5 => NewNavigationList(),
                 6 => NewToolbar(depth),
                 1 => NewGroup(depth),
@@ -613,6 +613,62 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(3) == 0) expander.With(() => _count.Value % 2 == 0, static (e, v) => e.IsExpanded = v);
         expander.ExpandedChanged += _ => React(expander, "expanded changed");
         return expander;
+    }
+
+    /// <summary>
+    /// Tabs chosen by the choice signal, some closable (the app taking them out, or not): in a view, each with a page of
+    /// an element of any kind built the first time it is chosen; alone, a bar that now and then shows no tab chosen.
+    /// Other things go among the tabs, and tabs come and go there.
+    /// </summary>
+    private Element NewTabs(int depth)
+    {
+        var inView = _random.Next(2) == 0;
+        var view = inView ? new TabView() : null;
+        var bar = view?.Bar ?? new TabBar();
+        _hosts.Add(bar.Items);
+        if (view is null && _random.Next(2) == 0) bar.With(() => !_flag.Value, static (b, v) => b.ShowsSelection = v);
+        for (var i = _random.Next(1, 5); i > 0; i--)
+        {
+            if (_random.Next(5) == 0)
+            {
+                AddTo(bar.Items, NewElement(depth + 1));
+                continue;
+            }
+            var value = _random.Next(4);
+            var tab = Track(new TabItem { Icon = _random.Next(3) == 0 ? Icons.Document : null, IsClosable = _random.Next(2) == 0 })
+                .With(() => _choice.Value == value, static (t, v) => t.IsSelected = v);
+            if (_random.Next(2) == 0) tab.With(() => _text.Value, static (t, v) => t.Text = v);
+            else tab.Text = s_texts[_random.Next(1, s_texts.Length)];
+            if (_random.Next(3) == 0) tab.With(() => _count.Value % 2 == 0 ? _count.Value : (int?)null, static (t, v) => t.Count = v);
+            tab.Chosen += () =>
+            {
+                Note($"chose {Name(tab)}");
+                _choice.Value = value;
+                React(tab, "chosen");
+            };
+            tab.CloseRequested += () =>
+            {
+                React(tab, "close requested");
+                if (tab.IsDisposed || tab.Parent is not Panel panel || _random.Next(3) == 0) return;
+                Note($"closed {Name(tab)}");
+                if (_random.Next(2) == 0) panel.Remove(tab);
+                else Dispose(tab);
+            };
+            if (view is not null) tab.SetPage(() => Builder.Place(NewElement(depth + 1)), new Signal<Theme>(Theme.Light), null);
+            AddTo(bar.Items, tab);
+        }
+        return view ?? (Element)bar;
+    }
+
+    /// <summary>Whether <paramref name="element"/> may go into <paramref name="panel"/>: a tab with a page goes in no bar but a view's.</summary>
+    private static bool Fits(Element element, Panel panel)
+    {
+        if (element is not TabItem { Page: not null }) return true;
+        for (var e = panel.Parent; e is not null; e = e.Parent)
+        {
+            if (e is TabBar bar) return !ReferenceEquals(panel, bar.Items) || bar.Parent is TabView;
+        }
+        return true;
     }
 
     private Group NewGroup(int depth)
@@ -1409,7 +1465,7 @@ internal sealed class UIFuzzer : IDisposable
         var detached = Detached();
         if (detached.Count == 0 || RandomPanel() is not { } panel) return;
         var element = detached[_random.Next(detached.Count)];
-        if (IsAncestor(element, panel)) return;
+        if (IsAncestor(element, panel) || !Fits(element, panel)) return;
         Note($"{Name(element)} into {Name(panel)}");
         AddTo(panel, element);
     }
@@ -1417,7 +1473,7 @@ internal sealed class UIFuzzer : IDisposable
     /// <summary>Moves an element from one panel to another in one step, while it may hold input.</summary>
     private void MoveElement()
     {
-        if (RandomChild() is not { } child || RandomPanel() is not { } panel || IsAncestor(child, panel)) return;
+        if (RandomChild() is not { } child || RandomPanel() is not { } panel || IsAncestor(child, panel) || !Fits(child, panel)) return;
         Note($"{Name(child)} from {Name(child.Parent)} to {Name(panel)}");
         ((Panel)child.Parent!).Remove(child);
         // Leaving ran handlers (a popup anchored in it closing), which may have disposed either.

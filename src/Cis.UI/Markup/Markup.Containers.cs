@@ -1,3 +1,5 @@
+using Cis.Reactive;
+
 namespace Cis.UI;
 
 public static partial class Markup
@@ -35,5 +37,50 @@ public static partial class Markup
                 Builder.Fill(new Region(new PanelHost(expander.Content), inTheme, window ?? expander.Window), content)));
         }
         expander.ExpandedChanged += BuildOnce;
+    }
+
+    private static TabBar NewTabBar(Prop<bool>? showsSelection)
+    {
+        var bar = new TabBar();
+        showsSelection?.Apply(bar, static (b, v) => b.ShowsSelection = v);
+        return bar;
+    }
+
+    private static void BuildContent(TabBar bar, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(bar.Items, content, Builder.ThemeFor(theme));
+    }
+
+    private static void BuildContent(TabView view, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(view.Bar.Items, content, Builder.ThemeFor(theme));
+    }
+
+    private static TabItem NewTabItem<T>(Signal<T> selection, T value, Prop<string> text, Prop<VectorIcon?>? icon, Prop<int?>? count, Action? onChosen,
+        Action? onClose)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        var item = new TabItem();
+        text.Apply(item, static (i, v) => i.Text = v);
+        icon?.Apply(item, static (i, v) => i.Icon = v);
+        count?.Apply(item, static (i, v) => i.Count = v);
+        item.Bind(() => EqualityComparer<T>.Default.Equals(selection.Value, value), selected => item.IsSelected = selected);
+        item.Chosen += () =>
+        {
+            selection.Value = value;
+            onChosen?.Invoke();
+        };
+        if (onClose is not null)
+        {
+            item.IsClosable = true;
+            item.CloseRequested += onClose;
+        }
+        return item;
+    }
+
+    /// <summary>Gives the tab its page, built later (the first time it is chosen in a view) in the block's theme and for its window.</summary>
+    private static void BuildContent(TabItem item, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) item.SetPage(content, Builder.ThemeFor(theme), Builder.Target.Window);
     }
 }
