@@ -95,6 +95,36 @@ public sealed class MacPlatform : IPlatform
         platform._failure?.Throw();
     }
 
+    /// <summary>
+    /// Brings the app of process <paramref name="processId"/> to the front, with all its windows, on the user's behalf:
+    /// for an app the user asked this one to open (developer tools opened with their shortcut). From macOS 14 an app
+    /// may hand activation on only while it is active itself, as it is while handling the user's key; an app that
+    /// tried to activate itself on launching would be refused while another is active. On the main thread.
+    /// </summary>
+    /// <returns>
+    /// False while the process isn't yet an app that has finished launching (its windows may not be up), or isn't one
+    /// at all: ask again later. True once asked, whether or not macOS granted it.
+    /// </returns>
+    public static bool ActivateProcess(int processId)
+    {
+        if (Native.pthread_main_np() == 0) throw new InvalidOperationException("AppKit runs on the main thread only.");
+        Frameworks.EnsureAppKitLoaded();
+        var running = Msg.Send(ObjCRuntime.GetClass("NSRunningApplication"), Sel.Get("runningApplicationWithProcessIdentifier:"), processId);
+        if (running == 0 || !Msg.SendBool(running, Sel.Get("isFinishedLaunching"))) return false;
+        const nint ActivateAllWindows = 1;
+        var activateFrom = Sel.Get("activateFromApplication:options:");
+        if (Msg.SendBool(running, Sel.Get("respondsToSelector:"), activateFrom))
+        {
+            var current = Msg.Send(ObjCRuntime.GetClass("NSRunningApplication"), Sel.Get("currentApplication"));
+            Msg.SendBool(running, activateFrom, current, ActivateAllWindows);
+        }
+        else
+        {
+            Msg.SendBool(running, Sel.Get("activateWithOptions:"), ActivateAllWindows);
+        }
+        return true;
+    }
+
     public bool SupportsMultipleViews => true;
 
     public KeyBindingStyle KeyBindings => KeyBindingStyle.Apple;
