@@ -288,10 +288,11 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         }
         output.WriteLine($"{pages} pages turned over {Reads} reads; managed heap after each: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}");
 
-        // The first reads warm up (the JIT, buffers growing to their size); after them the heap holds steady.
+        // The first reads warm up (the JIT, buffers growing to their size); after them the heap holds steady. What a leak
+        // keeps shows in every read after, so the least of the last reads is what was kept (see the test below).
         var settled = heaps[2];
-        var last = heaps.Skip(3).Max();
-        Assert.True(last - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Reads - 3} reads of the book.");
+        var kept = heaps.TakeLast(3).Min();
+        Assert.True(kept - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to at least {kept / 1024} KB in each of the last 3 of {Reads} reads of the book.");
     }
 
     /// <summary>
@@ -388,9 +389,13 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
 
         Assert.All(sessions, session => Assert.False(session.IsAlive, "A closed book's session was kept."));
         // The first rounds warm up (the JIT, caches and buffers growing to their size); after them the heap holds steady.
+        // What a leak keeps stays kept, so it shows in every round after: the least of the last rounds is what was
+        // kept. A round's peak isn't: under load (other test assemblies running beside this one) work a round started
+        // can still be in flight when it is measured, and is let go in the next; a heap 250 KB up for two rounds and
+        // then below where it settled was seen so.
         var settled = heaps[3];
-        var last = heaps.Skip(4).Max();
-        Assert.True(last - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Rounds - 4} rounds.");
+        var kept = heaps.TakeLast(4).Min();
+        Assert.True(kept - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to at least {kept / 1024} KB in each of the last 4 of {Rounds} rounds.");
     }
 
     /// <summary>Skips a test in unoptimized builds, which take several times as long.</summary>
