@@ -133,6 +133,14 @@ public static partial class Markup
         return clock;
     }
 
+    private static Icon NewIcon(Prop<VectorIcon?> icon, Prop<float>? size)
+    {
+        var element = new Icon();
+        icon.Apply(element, static (e, v) => e.Source = v);
+        size?.Apply(element, static (e, v) => e.Size = v);
+        return element;
+    }
+
     private static Image NewImage(Prop<Bitmap?> source, Prop<Stretch>? stretch, Prop<float>? density)
     {
         var image = new Image();

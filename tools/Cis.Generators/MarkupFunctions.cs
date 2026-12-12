@@ -216,6 +216,13 @@ internal static class MarkupFunctions
                 new("Prop<Stretch>? stretch = null", "How the bitmap fits the space: <c>Uniform</c> (the default) whole, <c>UniformToFill</c> covering it, <c>Fill</c> stretched, <c>None</c> at its own size."),
                 new("Prop<float>? density = null", "How many of the bitmap's pixels make a logical unit: 2 for a bitmap made for a 2× display."),
             ]),
+        new("Icon", "Icon",
+            "Shows a vector icon (one of <c>Icons</c>, or the app's own <c>VectorIcon</c>) <paramref name=\"size\"/> points across, in the text color around it, dimmed while disabled as text is. It only decorates unless it has an <c>accessibilityLabel</c>; with padding, a background and a corner radius it is an icon on a tile.",
+            "NewIcon(icon, size)",
+            [
+                new("Prop<VectorIcon?> icon", "The icon, or a signal of it (null for none: only the background shows)."),
+                new("Prop<float>? size = null", "How many points across it is drawn, inside any padding: 16 by default."),
+            ]),
         new("Clock", "Clock",
             "A box that keeps time for what it holds: the block is given the seconds the clock has run, as a signal that moves frame by frame while it runs.",
             "NewClock(running)",

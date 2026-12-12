@@ -353,7 +353,7 @@ internal sealed class UIFuzzer : IDisposable
     {
         Element element = (depth >= 3 ? _random.Next(5) : _random.Next(13)) switch
         {
-            0 => NewLabel(),
+            0 => _random.Next(4) == 0 ? NewIcon() : NewLabel(),
             1 => _random.Next(8) switch
             {
                 0 or 1 => NewCheckBox(),
@@ -454,6 +454,16 @@ internal sealed class UIFuzzer : IDisposable
             Wrapping = _random.Next(2) == 0 ? TextWrapping.Wrap : TextWrapping.NoWrap,
             FontSize = _random.Next(3) == 0 ? 9 : 14,
         }.With(() => $"{_text.Value} {_count.Value}", static (l, v) => l.Text = v);
+
+    private Icon NewIcon()
+    {
+        var first = Icons.All[_random.Next(Icons.All.Count)].Value;
+        var second = Icons.All[_random.Next(Icons.All.Count)].Value;
+        var icon = new Icon { Size = Next(0, 40), Padding = Next(0, 6) }.With(() => _flag.Value ? second : first, static (i, v) => i.Source = v);
+        // Now and then named, as an icon that stands alone: it joins and leaves the accessibility tree with its name.
+        if (_random.Next(3) == 0) icon.With(() => _count.Value % 3 == 0 ? null : _text.Value, static (i, v) => i.AccessibilityLabel = v);
+        return icon;
+    }
 
     private Button NewButton()
     {
@@ -1124,6 +1134,10 @@ internal sealed class UIFuzzer : IDisposable
             case ProgressBar bar:
                 bar.Value = _random.NextDouble();
                 Note($"value {bar.Value}");
+                break;
+            case Icon icon:
+                icon.Size = Next(0, 40);
+                Note($"size {icon.Size}");
                 break;
             case VirtualList list:
                 if (_random.Next(2) == 0)
