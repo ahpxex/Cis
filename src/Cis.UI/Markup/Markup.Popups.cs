@@ -221,4 +221,27 @@ public static partial class Markup
     public static void Confirm(Signal<bool> open, Prop<string> title, Prop<string>? message = null, Prop<string>? confirm = null,
         Action? onConfirm = null, bool destructive = false, Prop<string>? cancel = null, Action? onCancel = null) =>
         Dialog(open, title, message: message, confirm: confirm ?? "OK", onConfirm: onConfirm, destructive: destructive, cancel: cancel, onCancel: onCancel);
+
+    private static AskFirst NewAskFirst(Signal<bool> asking, Prop<string> question, Prop<string>? confirm, Action? onConfirm, bool destructive,
+        Prop<string>? cancel, Action? onCancel)
+    {
+        ArgumentNullException.ThrowIfNull(asking);
+        var ask = new AskFirst { IsDestructive = destructive };
+        question.Apply(ask, static (a, v) => a.Question = v);
+        confirm?.Apply(ask, static (a, v) => a.ConfirmText = v);
+        cancel?.Apply(ask, static (a, v) => a.CancelText = v);
+        // Applied untracked, as every binding is: what asking runs (focus moving) doesn't make the binding depend on it.
+        Prop<bool> shown = asking;
+        shown.Apply(ask, static (a, v) => a.IsAsking = v);
+        // The element setting back what it reported changes nothing.
+        ask.AskingChanged += value => asking.Value = value;
+        if (onConfirm is not null) ask.Confirmed += onConfirm;
+        if (onCancel is not null) ask.Cancelled += onCancel;
+        return ask;
+    }
+
+    private static void BuildContent(AskFirst ask, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(ask.Content, content, Builder.ThemeFor(theme));
+    }
 }
