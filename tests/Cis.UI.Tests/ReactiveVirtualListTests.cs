@@ -133,6 +133,38 @@ public class ReactiveVirtualListTests
     }
 
     [Fact]
+    public void A_burst_of_changes_above_the_view_tells_assistive_technology_of_each_row_once()
+    {
+        var items = Numbered(1000);
+        using var rows = new Rows(items);
+        rows.List.ScrollBy(0, 100 * RowHeight);
+        // Two frames: the tree is read after the first, and checked against what was told after the second.
+        rows.Ui.Frames();
+        rows.Ui.Frames();
+        var (removed, told) = (0, 0);
+        rows.Ui.View.AccessibilityChanged += (_, changes) =>
+        {
+            told++;
+            if ((changes & Platform.AccessibilityChanges.Removed) != 0) removed++;
+        };
+
+        // As a console trims its oldest lines and adds new ones: every row in view shifts, 500 times.
+        Reactive.Reactive.Batch(() =>
+        {
+            for (var i = 0; i < 500; i++)
+            {
+                items.RemoveAt(0);
+                items.Add($"New {i}");
+            }
+        });
+        rows.Ui.Frames();
+        Assert.Equal(rows.Expected(), rows.Shown());
+        Assert.InRange(removed, 1, rows.List.RowCount);
+        // Each row ended, its parent's children changed, the count, the layout: a few notices a row, not a few per change.
+        Assert.InRange(told, 1, (3 * rows.List.RowCount) + 10);
+    }
+
+    [Fact]
     public void A_list_that_goes_lets_go_of_its_items()
     {
         var items = Numbered(10);

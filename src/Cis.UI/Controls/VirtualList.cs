@@ -186,7 +186,7 @@ public class VirtualList : Scroller
 
     /// <summary>
     /// <paramref name="count"/> items were inserted at <paramref name="index"/>: rows showing the items from there on
-    /// show them at their new indices, so they keep their items, and the list has that many more.
+    /// show them at their new indices, so they keep their items. <see cref="Count"/> is the caller's to set.
     /// </summary>
     private protected void ItemsInserted(int index, int count)
     {
@@ -195,13 +195,12 @@ public class VirtualList : Scroller
             var at = _rows[i].Index.Peek();
             if (at >= index) Reindex(_rows[i], at + count);
         }
-        Count = _count + count;
         InvalidateContentArrange();
     }
 
     /// <summary>
     /// <paramref name="count"/> items were removed from <paramref name="index"/> on: rows showing them are hidden (to
-    /// be given other items), those after show their items at their new indices, and the list has that many fewer.
+    /// be given other items), those after show their items at their new indices. <see cref="Count"/> is the caller's to set.
     /// </summary>
     private protected void ItemsRemoved(int index, int count)
     {
@@ -213,7 +212,6 @@ public class VirtualList : Scroller
             if (at >= index + count) Reindex(row, at - count);
             else if (at >= index) row.Element.IsVisible = false;
         }
-        Count = _count - count;
         InvalidateContentArrange();
     }
 

@@ -122,7 +122,14 @@ public partial class Window
     /// A list's row shows another item: the nodes that stood for the item before end, so that assistive technology
     /// resting on them doesn't silently find itself on the new one.
     /// </summary>
-    internal void OnAccessibilityItemChanged(Element row) => OnAccessibilityExposureChanged(row);
+    /// <remarks>
+    /// A row with no node now has nothing to end: its nodes were ended already (since the platform last read it, by an
+    /// earlier change of the same batch) or never made. So a burst of changes tells each row once.
+    /// </remarks>
+    internal void OnAccessibilityItemChanged(Element row)
+    {
+        if (row.AccessibilityNode is not null) OnAccessibilityExposureChanged(row);
+    }
 
     /// <summary>Ends the nodes standing for <paramref name="element"/>'s subtree, telling each subtree once.</summary>
     private void RetireAccessibility(Element element)

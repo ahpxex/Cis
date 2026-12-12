@@ -10,8 +10,8 @@ namespace Cis.UI;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The list follows the items as they change (in the middle of a batch too), so a row never shows an index past them.
-/// It lets go of them when it is disposed: the items may live longer, in the app's model.
+/// The list follows the items as they change (in the middle of a batch too), so a row never shows an index past them;
+/// its <see cref="VirtualList.Count"/> follows once the change (or the batch) is made. It lets go of them when it is disposed: the items may live longer, in the app's model.
 /// </para>
 /// <para>
 /// To assistive technology, a row is the item at its index: a row whose item moves to another index, or is replaced by
@@ -26,6 +26,9 @@ public class VirtualList<T> : VirtualList
     private readonly Func<T, object?>? _itemKey;
     // The item each row shows: handed to the row when it is made, and set as it is given another.
     private readonly Dictionary<Element, Signal<T>> _shown = new(ReferenceEqualityComparer.Instance);
+    // How many items there are, set as they change and given to Count once what set it off has run: a burst of changes
+    // (a console trimming its oldest lines as it adds new ones) tells assistive technology the count once.
+    private readonly Signal<int> _itemCount;
 
     /// <param name="items">The items, followed until the list is disposed.</param>
     /// <param name="createRow">Makes a row showing the item the signal holds.</param>
@@ -41,9 +44,11 @@ public class VirtualList<T> : VirtualList
         _items = items;
         _createRow = createRow;
         _itemKey = itemKey;
-        Count = items.Peek().Count;
+        _itemCount = new Signal<int>(items.Peek().Count);
+        Count = _itemCount.Peek();
         var following = items.Follow(OnItemsChanged);
         using (Enter()) Reactive.Reactive.OnCleanup(following.Dispose);
+        Bind(() => _itemCount.Value, count => Count = count, "the number of items");
     }
 
     /// <summary>The items shown.</summary>
@@ -78,9 +83,11 @@ public class VirtualList<T> : VirtualList
         {
             case ListChangeKind.Inserted:
                 ItemsInserted(change.Index, change.Count);
+                _itemCount.Value = _items.Peek().Count;
                 break;
             case ListChangeKind.Removed:
                 ItemsRemoved(change.Index, change.Count);
+                _itemCount.Value = _items.Peek().Count;
                 break;
             case ListChangeKind.Moved:
                 ItemMoved(change.Index, change.To);
@@ -89,8 +96,8 @@ public class VirtualList<T> : VirtualList
                 Refresh(change.Index, change.Index + change.Count);
                 break;
             default:
-                Count = _items.Peek().Count;
-                Refresh(0, Count);
+                _itemCount.Value = _items.Peek().Count;
+                Refresh(0, _itemCount.Peek());
                 InvalidateContentArrange();
                 break;
         }
