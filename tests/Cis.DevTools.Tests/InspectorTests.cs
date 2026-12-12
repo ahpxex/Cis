@@ -172,6 +172,25 @@ public sealed class InspectorTests : IDisposable
     }
 
     [Fact]
+    public void A_window_chosen_while_the_last_ones_tree_is_on_its_way_has_its_own_fetched()
+    {
+        _devTools.Await(() => Find("Button", "Open another window") is not null);
+        var first = Inspector.WindowId.Peek()!.Value;
+        _target.Send("""{"command": "click", "label": "Open another window", "settle": 0}""");
+        _devTools.Await(() => Inspector.Windows.Peek().Count == 2);
+        var another = Inspector.Windows.Peek().Single(w => w.Title == "Another").Id;
+
+        // The other window's tree asked for, then the first chosen again before it comes: the reply is for a window no
+        // longer inspected, and the first's tree is fetched after it.
+        _devTools.OnUi(() =>
+        {
+            Inspector.InspectWindow(another);
+            Inspector.InspectWindow(first);
+        });
+        _devTools.Await(() => Inspector.Tree.Peek() is { } tree && tree.WindowId == first);
+    }
+
+    [Fact]
     public void After_a_hot_reload_the_selection_and_rows_open_follow_the_elements_in_the_same_places()
     {
         _devTools.Await(() => Find("Button", "Add") is not null);

@@ -446,27 +446,32 @@ public sealed class Inspector : IDisposable
         try
         {
             _treeAgain = false;
-            if (WindowId.Peek() is not { } window)
-            {
-                Tree.Value = null;
-                return;
-            }
-            var reply = await SendAsync(Request("elements"));
-            if (reply is null || WindowId.Peek() != window) return;
-            if (!reply.Ok)
-            {
-                // The window closed meanwhile: the windows event that tells of it chooses another.
-                return;
-            }
-            using var json = JsonDocument.Parse(reply.Json);
-            Adopt(ElementTree.Read(window, json.RootElement));
+            await FetchTreeOnceAsync();
         }
         finally
         {
             _fetchingTree = false;
         }
-        // Changed again meanwhile: fetched again, not sooner than the interval.
+        // Asked for again meanwhile (the tree changed, or another window was chosen and this reply was for the last):
+        // fetched again, not sooner than the interval. However the fetch ended, or the window chosen would wait for its
+        // tree to change before it showed.
         if (_treeAgain) _treeTimer.Start(TreeInterval);
+    }
+
+    private async Task FetchTreeOnceAsync()
+    {
+        if (WindowId.Peek() is not { } window)
+        {
+            Tree.Value = null;
+            return;
+        }
+        var reply = await SendAsync(Request("elements"));
+        // For a window no longer inspected: the one chosen since asked for its own, which comes after this.
+        if (reply is null || WindowId.Peek() != window) return;
+        // The window closed meanwhile: the windows event that tells of it chooses another.
+        if (!reply.Ok) return;
+        using var json = JsonDocument.Parse(reply.Json);
+        Adopt(ElementTree.Read(window, json.RootElement));
     }
 
     /// <summary>
