@@ -5164,7 +5164,7 @@ public static partial class Markup
     /// <summary>A button showing text; clicked with the pointer, or Space or Enter with focus.</summary>
     /// <param name="text">The text, or a signal of it.</param>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look).</param>
+    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links), <c>Plain</c> (its content and background are its look) or <c>Destructive</c> (an action that destroys something).</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -5327,7 +5327,7 @@ public static partial class Markup
     /// <summary>A button whose text follows <paramref name="text"/>.</summary>
     /// <param name="text">Works out the text.</param>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look).</param>
+    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links), <c>Plain</c> (its content and background are its look) or <c>Destructive</c> (an action that destroys something).</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
     /// <param name="minWidth">The least width.</param>
@@ -5489,7 +5489,7 @@ public static partial class Markup
 
     /// <summary>A button showing what <paramref name="content"/> builds.</summary>
     /// <param name="onClick">What a click does.</param>
-    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look).</param>
+    /// <param name="style">How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links), <c>Plain</c> (its content and background are its look) or <c>Destructive</c> (an action that destroys something).</param>
     /// <param name="content">The block that builds the one element the button shows.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>

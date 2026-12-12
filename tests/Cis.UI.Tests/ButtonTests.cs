@@ -239,4 +239,46 @@ public class ButtonTests
         Assert.True(pressed.IsPressed && plainPressed.IsPressed);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "button-styles");
     }
+
+    /// <summary>
+    /// A destructive button is filled with the theme's error color and its text in the color made for it, in both
+    /// themes; hovered lighter, pressed darker, disabled as any filled button, with focus shown.
+    /// </summary>
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Destructive_buttons_fill_with_the_error_color(string scheme)
+    {
+        var hovered = new Button("Delete (hover)") { Style = ButtonStyle.Destructive };
+        var pressed = new Button("Delete (pressed)") { Style = ButtonStyle.Destructive };
+        var focused = new Button("Delete (focus)") { Style = ButtonStyle.Destructive };
+        var stack = new StackPanel
+        {
+            new Button("Delete") { Style = ButtonStyle.Destructive },
+            hovered,
+            pressed,
+            focused,
+            new Button("Delete (disabled)") { Style = ButtonStyle.Destructive, IsEnabled = false },
+        };
+        stack.Spacing = 8;
+        stack.Padding = 12;
+        stack.HorizontalAlignment = Alignment.Start;
+        stack.VerticalAlignment = Alignment.Start;
+        var theme = scheme == "dark" ? Theme.Dark : Theme.Light;
+        stack.Theme = theme;
+        stack.Background = theme.Background;
+        using var ui = new UIHarness(stack, new Size(180, 220));
+        ui.Frames();
+        Assert.Equal<Brush?>(theme.ErrorForeground, ((Label)pressed.Content!).InheritedForeground);
+        var p = pressed.BoundsInWindow;
+        ui.Down(p.X + 5, p.Y + 5);
+        focused.Focus();
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        var h = hovered.BoundsInWindow;
+        ui.Move(h.X + 5, h.Y + 5, id: 2, type: PointerType.Pen);
+        ui.Frames();
+        Assert.True(pressed.IsPressed && focused.IsFocusVisible);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"button-destructive-{scheme}");
+    }
 }

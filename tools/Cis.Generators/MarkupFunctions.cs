@@ -356,20 +356,20 @@ internal static class MarkupFunctions
             [
                 new("Prop<string> text", "The text, or a signal of it."),
                 new("Action? onClick = null", "What a click does."),
-                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look)."),
+                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links), <c>Plain</c> (its content and background are its look) or <c>Destructive</c> (an action that destroys something)."),
             ]),
         new("Button", "Button", "A button whose text follows <paramref name=\"text\"/>.",
             "NewButton(text, onClick, style)",
             [
                 new("Func<string> text", "Works out the text."),
                 new("Action? onClick = null", "What a click does."),
-                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look)."),
+                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links), <c>Plain</c> (its content and background are its look) or <c>Destructive</c> (an action that destroys something)."),
             ]),
         new("Button", "Button", "A button showing what <paramref name=\"content\"/> builds.",
             "NewButton(onClick, style)",
             [
                 new("Action? onClick = null", "What a click does."),
-                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links) or <c>Plain</c> (its content and background are its look)."),
+                new("Prop<ButtonStyle>? style = null", "How it draws itself: <c>Standard</c>, <c>Accent</c> (the default action, or the chosen one of several), <c>Borderless</c> (toolbars, links), <c>Plain</c> (its content and background are its look) or <c>Destructive</c> (an action that destroys something)."),
                 new("Content? content = null", "The block that builds the one element the button shows."),
             ]),
         new("CheckBox", "CheckBox",

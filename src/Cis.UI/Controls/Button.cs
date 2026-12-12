@@ -64,7 +64,12 @@ public class Button : ButtonBase
     private protected virtual bool ShowsPressed => false;
 
     protected internal override Brush? ContentForeground =>
-        base.ContentForeground ?? (_style == ButtonStyle.Accent ? Theme.AccentForeground : IsHeldIn && IsEffectivelyEnabled ? Theme.Accent : null);
+        base.ContentForeground ?? (_style switch
+        {
+            ButtonStyle.Accent => Theme.AccentForeground,
+            ButtonStyle.Destructive => Theme.ErrorForeground,
+            _ => IsHeldIn && IsEffectivelyEnabled ? Theme.Accent : null,
+        });
 
     protected override void OnRender(DrawingContext context)
     {
@@ -76,12 +81,12 @@ public class Button : ButtonBase
         var over = enabled && IsPointerOver;
         switch (_style)
         {
-            case ButtonStyle.Standard or ButtonStyle.Accent when !enabled:
+            case ButtonStyle.Standard or ButtonStyle.Accent or ButtonStyle.Destructive when !enabled:
                 context.FillRectangle(bounds, theme.ControlFillDisabled, radius);
                 context.DrawBorder(bounds, 1, theme.Border, radius);
                 return;
-            case ButtonStyle.Accent:
-                context.FillRectangle(bounds, theme.Accent, radius);
+            case ButtonStyle.Accent or ButtonStyle.Destructive:
+                context.FillRectangle(bounds, _style == ButtonStyle.Accent ? theme.Accent : theme.Error, radius);
                 // Lighter under the pointer, darker pressed.
                 if (pressed) context.FillRectangle(bounds, new Color(0, 0, 0, 0.18f), radius);
                 else if (over) context.FillRectangle(bounds, new Color(1, 1, 1, 0.14f), radius);
@@ -125,4 +130,10 @@ public enum ButtonStyle
     /// its content and the element's background (list rows, tiles, a selection that draws itself).
     /// </summary>
     Plain,
+
+    /// <summary>
+    /// Filled with the theme's <see cref="Theme.Error"/> color: an action that destroys something (Delete, Erase), as a
+    /// dialog's button that confirms it.
+    /// </summary>
+    Destructive,
 }
