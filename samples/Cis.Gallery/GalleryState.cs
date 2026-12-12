@@ -11,12 +11,14 @@ public enum GalleryPage
     Input,
     Layout,
     Drawing,
+    Changes,
     List,
 }
 
 /// <summary>
 /// What a gallery window shows and what its pages share: the page, the theme, the name typed on the input page, the
-/// level set on the sliders page and whether its busy bar sweeps, and whether the drawing animates. The window's controls change it, and so may whoever opened the window (a scripted
+/// level set on the sliders page and whether its busy bar sweeps, whether the drawing animates, and the list the
+/// changing list's page changes. The window's controls change it, and so may whoever opened the window (a scripted
 /// run switching pages and themes).
 /// </summary>
 /// <remarks>
@@ -43,6 +45,9 @@ public sealed class GalleryState(GalleryPage page = GalleryPage.Text)
     /// <summary>Whether the drawing page's shapes move.</summary>
     public Signal<bool> Animating { get; } = new(true);
 
+    /// <summary>The list the changing list's page changes item by item.</summary>
+    public ChangingList Tasks { get; } = new();
+
     /// <summary>What the sidebar calls a page.</summary>
     public static string TitleOf(GalleryPage page) => page switch
     {
@@ -52,6 +57,7 @@ public sealed class GalleryState(GalleryPage page = GalleryPage.Text)
         GalleryPage.Input => "Text input",
         GalleryPage.Layout => "Layout",
         GalleryPage.Drawing => "Drawing",
+        GalleryPage.Changes => "Changing list",
         GalleryPage.List => "Long list",
         _ => throw new ArgumentOutOfRangeException(nameof(page)),
     };

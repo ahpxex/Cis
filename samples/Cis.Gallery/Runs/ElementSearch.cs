@@ -16,6 +16,20 @@ public static class ElementSearch
         where T : Element =>
         window.Content is { } content ? Find<T>(content) : null;
 
+    /// <summary>The first element whose accessibility label is <paramref name="label"/>, depth first, or null.</summary>
+    public static Element? TryFindLabeled(Window window, string label) =>
+        window.Content is { } content ? FindLabeled(content, label) : null;
+
+    private static Element? FindLabeled(Element element, string label)
+    {
+        if (element.AccessibilityLabel == label) return element;
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            if (FindLabeled(element.GetChild(i), label) is { } inChild) return inChild;
+        }
+        return null;
+    }
+
     private static T? Find<T>(Element element)
         where T : Element
     {

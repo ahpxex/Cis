@@ -78,7 +78,7 @@ public abstract class GalleryRun
     /// far it scrolls); null otherwise. Each visit to the page makes a new list.
     /// </summary>
     protected static VirtualList? ShownList(Window window) =>
-        ElementSearch.TryFind<VirtualList>(window) is { Bounds.Height: > 0 } list ? list : null;
+        ElementSearch.TryFind<VirtualList>(window) is { Bounds.Height: > 0, Count: ListPage.ItemCount } list ? list : null;
 
     /// <summary>Called on the UI thread at the start of each frame of the gallery's window.</summary>
     public void OnFrame(Window window)

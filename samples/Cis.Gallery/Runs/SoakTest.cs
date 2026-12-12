@@ -9,8 +9,10 @@ namespace Cis.Gallery;
 /// gallery changes, then a check that memory stayed bounded. Each cycle shows every page in turn for
 /// <see cref="PageFrames"/> frames (setting the level the sliders page's slider and progress bar are bound to while
 /// it shows, its busy bar sweeping, setting the name the input page's box is bound to a dozen names in several scripts
-/// while it shows, and checking the drawing page's shapes moved), then the list of ten thousand items, which it
-/// scrolls to its end and back (handing every row other items). All along, it resizes the window through four sizes
+/// while it shows, checking the drawing page's shapes moved, and changing the changing list's page's list item by item
+/// while it shows (inserting, removing, moving, renaming, and trimming one end as it adds at the other in one batch),
+/// checking after each change that its chips and rows show it, and putting it back as it started as the page ends),
+/// then the list of ten thousand items, which it scrolls to its end and back (handing every row other items). All along, it resizes the window through four sizes
 /// twice, switches the theme sixteen times, and four times opens a second gallery window on the animated drawing page
 /// and closes it, which starts and stops a render thread and renderer each time.
 /// </summary>
@@ -30,7 +32,8 @@ namespace Cis.Gallery;
 /// with all its cycles (and fails with 4 if hidden for long, as every run). Exit code 5: the list made no rows, or more
 /// than fit in the window. Exit code 7: a second window closed without having shown a frame, so it exercised nothing
 /// of rendering. Exit code 8: a page didn't do its part (the slider or the progress bar didn't show a level set, the
-/// name box didn't show a name set, or the drawing didn't move), so the run covered less than it says. The run's windows stay above other apps'
+/// name box didn't show a name set, the drawing didn't move, or the changing list's chips or rows didn't show a change),
+/// so the run covered less than it says. The run's windows stay above other apps'
 /// (<see cref="Window.IsTopmost"/>), so a machine in use doesn't hide them.
 /// </para>
 /// </remarks>
@@ -56,6 +59,9 @@ public sealed class SoakTest : GalleryRun
 
     /// <summary>The frames between levels set while the sliders page shows.</summary>
     private const int LevelEvery = 10;
+
+    /// <summary>The frames between changes to the changing list while its page shows.</summary>
+    private const int TaskEvery = 6;
 
     /// <summary>The first frame of the list's page in the cycle; the list scrolls down from the frame after it.</summary>
     private const int ListStarts = PageFrames * (int)GalleryPage.List + 1;
@@ -115,6 +121,8 @@ public sealed class SoakTest : GalleryRun
     private int _levelsSet;
     private int _levelsShown;
     private int _drawingsMoved;
+    private int _taskChanges;
+    private int _taskChangesShown;
 
     /// <param name="cycles">The cycles to run, at least <see cref="MinCycles"/>.</param>
     /// <param name="requireMetal">Whether rendering with anything but Metal fails the run (exit code 2).</param>
@@ -177,6 +185,12 @@ public sealed class SoakTest : GalleryRun
         }
         state.Page.Value = page;
 
+        // The changing list: each change checked in the frame after it, once laid out and drawn, and the list put back
+        // as it started in the page's last frame, so the cycle ends in the state it began in.
+        if (page == GalleryPage.Changes && Checks(pageFrame, TaskEvery) && TasksShown(window, state.Tasks)) _taskChangesShown++;
+        if (page == GalleryPage.Changes && Sets(pageFrame, TaskEvery)) ChangeTasks(state.Tasks);
+        if (page == GalleryPage.Changes && pageFrame == PageFrames - 1) state.Tasks.Restore();
+
         // Down the whole list in the first half of its page's frames and back up in the second, to the top at the end.
         if (ShownList(window) is { } list)
         {
@@ -196,6 +210,74 @@ public sealed class SoakTest : GalleryRun
         if (phase % SecondWindowEvery == SecondWindowCloses) CloseSecondWindow(countUnseen: true);
 
         if (phase == 0) TakeSample(window);
+    }
+
+    /// <summary>
+    /// Changes the changing list once, in a sequence that goes through every kind of change, keeping it between 4 and
+    /// 20 items so its chips stay a few lines and its rows a few screens.
+    /// </summary>
+    private void ChangeTasks(ChangingList tasks)
+    {
+        var items = tasks.Items;
+        var count = items.Peek().Count;
+        var n = _taskChanges++;
+        switch (n % 5)
+        {
+            case 0 when count < 20:
+                tasks.Add(n % (count + 1));
+                break;
+            case 1 when count > 4:
+                items.RemoveAt(n % count);
+                break;
+            case 2 when count > 1:
+                items.Move(n % count, n / 5 % count);
+                break;
+            case 3 when count > 0:
+                tasks.Rename(n % count);
+                break;
+            default:
+                // As a log trims its oldest line as it adds one: both in one batch.
+                Cis.Reactive.Reactive.Batch(() =>
+                {
+                    tasks.Add(items.Peek().Count);
+                    if (items.Peek().Count > 4) items.RemoveAt(0);
+                });
+                break;
+        }
+    }
+
+    /// <summary>Whether the changing list's chips show every item in order, and its rows those at its top.</summary>
+    private static bool TasksShown(Window window, ChangingList tasks)
+    {
+        var items = tasks.Items.Peek();
+        if (ElementSearch.TryFindLabeled(window, ChangesPage.Chips) is not { } chips) return false;
+        if (chips.ChildCount != items.Count) return false;
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (chips.GetChild(i) is not Label { Text: var text } || text != items[i]) return false;
+        }
+        if (ElementSearch.TryFind<VirtualList<string>>(window) is not { } list || list.Offset.Y != 0) return false;
+        var rows = new List<Label>();
+        VisibleLabels(list, rows);
+        rows.Sort((a, b) => a.BoundsInWindow.Y.CompareTo(b.BoundsInWindow.Y));
+        var shown = Math.Min(items.Count, (int)MathF.Ceiling(list.ViewportSize.Height / ChangesPage.RowHeight));
+        if (rows.Count != shown) return false;
+        for (var i = 0; i < shown; i++)
+        {
+            if (rows[i].Text != items[i]) return false;
+        }
+        return true;
+    }
+
+    private static void VisibleLabels(Element element, List<Label> labels)
+    {
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            var child = element.GetChild(i);
+            if (!child.IsVisible) continue;
+            if (child is Label label) labels.Add(label);
+            else VisibleLabels(child, labels);
+        }
     }
 
     /// <summary>Whether a page sets a value in its frame <paramref name="pageFrame"/>, one every <paramref name="every"/> frames but in its last.</summary>
@@ -258,8 +340,9 @@ public sealed class SoakTest : GalleryRun
             exitCode = 7;
         }
         Print($"{_levelsShown} of {_levelsSet} levels shown; {_namesShown} of {_namesSet} names shown; " +
-            $"the drawing moved in {_drawingsMoved} of {Cycles} cycles");
-        if (_levelsSet == 0 || _levelsShown < _levelsSet || _namesSet == 0 || _namesShown < _namesSet || _drawingsMoved < Cycles)
+            $"the drawing moved in {_drawingsMoved} of {Cycles} cycles; {_taskChangesShown} of {_taskChanges} changes to the changing list shown");
+        if (_levelsSet == 0 || _levelsShown < _levelsSet || _namesSet == 0 || _namesShown < _namesSet || _drawingsMoved < Cycles ||
+            _taskChanges == 0 || _taskChangesShown < _taskChanges)
         {
             PrintError("a page didn't do its part.");
             exitCode = 8;

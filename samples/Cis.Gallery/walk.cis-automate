@@ -91,6 +91,20 @@ screenshot path=${OUT}/gallery-drawing.png
 click "label=Resume animation"
 wait "label=Pause animation" role=Button
 
+# One list changed item by item, shown by For's chips and a virtual list's rows alike.
+click "label=Changing list" role=Button
+wait "label=Task 1" role=Text
+click "label=Add at the top"
+wait "label=Task 9" role=Text
+click "label=Move the last to the top"
+click "label=Remove the first"
+click "label=Rename the first"
+wait "label=Task 10" role=Text
+audit
+screenshot path=${OUT}/gallery-changes.png
+click "label=Start over"
+wait "label=Task 10" role=Text gone=true
+
 # The long list makes only the rows in view.
 click "label=Long list" role=Button
 wait "label=Item 1" role=Text

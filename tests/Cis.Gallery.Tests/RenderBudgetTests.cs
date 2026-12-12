@@ -26,7 +26,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
 {
     /// <summary>
     /// Each page and its budget: about four times the fastest redraw measured on an M5 Pro (Text 1.5 ms, Buttons 1.1,
-    /// Sliders 1.1, Input 1.6, Layout 1.4, Drawing 4.1, List 3.0), the room the budget of the single page before them
+    /// Sliders 1.1, Input 1.6, Layout 1.4, Drawing 4.1, Changing list 1.6, List 3.0), the room the budget of the single page before them
     /// had (4.9 ms against 20) for slower machines such as CI's. Each page has its own, so a page that gets slower is caught
     /// however light it is next to the others.
     /// </summary>
@@ -38,6 +38,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         { GalleryPage.Input, 7 },
         { GalleryPage.Layout, 6 },
         { GalleryPage.Drawing, 17 },
+        { GalleryPage.Changes, 6 },
         { GalleryPage.List, 12 },
     };
 

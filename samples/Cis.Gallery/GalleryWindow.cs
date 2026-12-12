@@ -52,6 +52,9 @@ public static class GalleryWindow
                         case GalleryPage.Drawing:
                             DrawingPage.Build(state.Animating);
                             break;
+                        case GalleryPage.Changes:
+                            ChangesPage.Build(state.Tasks);
+                            break;
                         case GalleryPage.List:
                             ListPage.Build();
                             break;
