@@ -173,6 +173,76 @@ public class VirtualList : Scroller
     /// <summary>The row at <paramref name="index"/> among those made (<see cref="RowCount"/>), in no order.</summary>
     private protected Element RowAt(int index) => _rows[index].Element;
 
+    /// <summary>The index of the item the row at <paramref name="index"/> among those made shows (meaningless while it is hidden).</summary>
+    private protected int ItemIndexOfRow(int index) => _rows[index].Index.Peek();
+
+    /// <summary>
+    /// A row was given the item at <paramref name="index"/> to show as the list scrolled (perhaps the index it had
+    /// before it was hidden, which its signal doesn't tell): for a list that hands its rows their items itself.
+    /// </summary>
+    private protected virtual void OnRowGiven(Element row, int index)
+    {
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> items were inserted at <paramref name="index"/>: rows showing the items from there on
+    /// show them at their new indices, so they keep their items, and the list has that many more.
+    /// </summary>
+    private protected void ItemsInserted(int index, int count)
+    {
+        for (var i = 0; i < _rowCount; i++)
+        {
+            var at = _rows[i].Index.Peek();
+            if (at >= index) Reindex(_rows[i], at + count);
+        }
+        Count = _count + count;
+        InvalidateContentArrange();
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> items were removed from <paramref name="index"/> on: rows showing them are hidden (to
+    /// be given other items), those after show their items at their new indices, and the list has that many fewer.
+    /// </summary>
+    private protected void ItemsRemoved(int index, int count)
+    {
+        for (var i = 0; i < _rowCount; i++)
+        {
+            var row = _rows[i];
+            if (!row.Element.IsVisible) continue;
+            var at = row.Index.Peek();
+            if (at >= index + count) Reindex(row, at - count);
+            else if (at >= index) row.Element.IsVisible = false;
+        }
+        Count = _count - count;
+        InvalidateContentArrange();
+    }
+
+    /// <summary>
+    /// The item at <paramref name="from"/> moved to <paramref name="to"/> (an index after the move): the rows showing it
+    /// and the items it passed show them at their new indices.
+    /// </summary>
+    private protected void ItemMoved(int from, int to)
+    {
+        for (var i = 0; i < _rowCount; i++)
+        {
+            var at = _rows[i].Index.Peek();
+            if (at == from) Reindex(_rows[i], to);
+            else if (from < to && at > from && at <= to) Reindex(_rows[i], at - 1);
+            else if (from > to && at >= to && at < from) Reindex(_rows[i], at + 1);
+        }
+        InvalidateContentArrange();
+    }
+
+    /// <summary>
+    /// Gives a row the index its item is at now. To assistive technology it is another item (an item's index is part
+    /// of the node standing for it), as a row given another item is.
+    /// </summary>
+    private void Reindex(Row row, int index)
+    {
+        if (row.Element.IsVisible) Window?.OnAccessibilityItemChanged(row.Element);
+        row.Index.Value = index;
+    }
+
     /// <summary>
     /// Asked each time the rows are arranged, before those in view are found: an item to scroll to, as little as
     /// needed, now that the items are known; -1 (the default) for none.
@@ -333,6 +403,7 @@ public class VirtualList : Scroller
                 // Showing another item, the row is another node; a hidden one already ended its node.
                 if (row.Element.IsVisible) Window?.OnAccessibilityItemChanged(row.Element);
                 row.Index.Value = item;
+                OnRowGiven(row.Element, item);
                 row.Element.IsVisible = true;
             }
             else

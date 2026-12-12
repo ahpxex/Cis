@@ -32,7 +32,9 @@ internal static class MarkupFunctions
     /// parameters but the blocks that build its children), and the statement that builds those once the element is in
     /// place: <c>BuildContent</c> of <c>content</c> without one.
     /// </summary>
-    private sealed record Function(string Name, string Returns, string Summary, string Factory, Param[] Own, string? Build = null);
+    /// <remarks>A generic function names its type parameters after its name (<c>VirtualList&lt;T&gt;</c>), each described in <c>TypeParameters</c>.</remarks>
+    private sealed record Function(string Name, string Returns, string Summary, string Factory, Param[] Own, string? Build = null,
+        (string Name, string Doc)[]? TypeParameters = null);
 
     private static readonly Param[] s_common =
     [
@@ -174,6 +176,19 @@ internal static class MarkupFunctions
                 new("Func<int, object?>? itemKey = null", "What stands for the item at an index (the item, or an id it holds): a row that keeps its index but shows another item (one inserted above it) is then a new item to assistive technology. Without one, items stay at their indices."),
                 new("bool followEnd = false", s_followEnd),
             ]),
+        new("VirtualList<T>", "VirtualList<T>",
+            "A list of the items of a reactive list that makes only the rows in view, reusing them as it scrolls: a row is given a signal of the item it shows. It follows the list change by change: an item inserted, removed or moved shifts the rows below it, which keep their items, so only rows coming into view and those whose item was replaced show another. With an item width, a grid of tiles, as many to a row as fit.",
+            "NewVirtualList(items, template, rowHeight, itemWidth, columnSpacing, itemKey, followEnd, theme)",
+            [
+                new("ReactiveList<T> items", "The items, followed until the list goes."),
+                new("[ContentBlock] Action<IReadOnlySignal<T>> template", "Builds a row (one element) showing the item the signal holds."),
+                new("float? rowHeight = null", "The height of every row; without one, the height the rows ask for at the width they get (the tallest of those made), so rows that keep to set lines (<c>minLines:</c>) need no height worked out by hand."),
+                new("float? itemWidth = null", "The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row."),
+                new("float columnSpacing = 0", "The space between the items of a row, when there are several."),
+                new("Func<T, object?>? itemKey = null", "What stands for an item (an id it holds): a row whose item is replaced by one with the same key stays the same item to assistive technology. The item itself without one."),
+                new("bool followEnd = false", s_followEnd),
+            ],
+            TypeParameters: [("T", "The type of the items.")]),
         new("TreeView", "TreeView",
             "A hierarchy shown as an outline: rows indented by how deep their items lie, with a triangle beside those with children. The app keeps the hierarchy and which items are expanded, and gives the items showing, in order, by index; the tree asks it to expand and collapse them. Give it an accessibilityLabel.",
             "NewTreeView(count, template, level, expanded, itemKey, selected, onExpand, onHover, rowHeight, theme)",
@@ -341,6 +356,10 @@ internal static class MarkupFunctions
     private static void Write(StringBuilder output, Function function)
     {
         output.Append(CultureInfo.InvariantCulture, $"    /// <summary>{function.Summary}</summary>\n");
+        foreach (var (name, doc) in function.TypeParameters ?? [])
+        {
+            output.Append(CultureInfo.InvariantCulture, $"    /// <typeparam name=\"{name}\">{doc}</typeparam>\n");
+        }
         foreach (var param in function.Own.Concat(s_common))
         {
             output.Append(CultureInfo.InvariantCulture, $"    /// <param name=\"{param.Name}\">{param.Doc}</param>\n");

@@ -168,6 +168,24 @@ public static partial class Markup
         return list;
     }
 
+    private static VirtualList<T> NewVirtualList<T>(
+        ReactiveList<T> items, Action<IReadOnlySignal<T>> template, float? rowHeight, float? itemWidth, float columnSpacing, Func<T, object?>? itemKey,
+        bool followEnd, Prop<Theme>? theme)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(template);
+        // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
+        var rowTheme = Builder.ThemeFor(theme);
+        var rowWindow = Builder.Target.Window;
+        return new VirtualList<T>(items, item => Builder.BuildOne(() => template(item), "A list's row", rowTheme, rowWindow), itemKey)
+        {
+            RowHeight = rowHeight ?? float.NaN,
+            ItemWidth = itemWidth ?? float.NaN,
+            ColumnSpacing = columnSpacing,
+            FollowsEnd = followEnd,
+        };
+    }
+
     private static TreeView NewTreeView(
         Prop<int> count,
         Action<IReadOnlySignal<int>> template,
