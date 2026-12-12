@@ -657,4 +657,22 @@ public static partial class Markup
         if (onCancel is not null) box.Canceled += onCancel;
         return box;
     }
+
+    private static SearchBox NewSearchBox(
+        Binding<string> text,
+        string? placeholder,
+        Prop<float>? fontSize,
+        bool selectAllOnFocus,
+        Action<string>? onTextChanged,
+        Action? onSubmit)
+    {
+        var box = new SearchBox { SelectsAllOnFocus = selectAllOnFocus };
+        if (placeholder is not null) box.Placeholder = placeholder;
+        fontSize?.Apply(box, static (b, v) => b.FontSize = v);
+        // The box setting back what it reported changes nothing, so the caret and the undo history stay.
+        if (text.Apply(box, static (b, v) => b.Text = v) is { } write) box.TextChanged += write;
+        if (onTextChanged is not null) box.TextChanged += onTextChanged;
+        if (onSubmit is not null) box.Submitted += onSubmit;
+        return box;
+    }
 }

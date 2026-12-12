@@ -280,7 +280,13 @@ public partial class TextBox : Element
             InvalidateTextInput();
             InvalidateVisual();
             NotifyAccessibilityChanged(AccessibilityChanges.States);
+            OnReadOnlyChanged();
         }
+    }
+
+    /// <summary><see cref="IsReadOnly"/> changed: for a box with parts of its own that only editing uses (a search box's clear button).</summary>
+    private protected virtual void OnReadOnlyChanged()
+    {
     }
 
     /// <summary>Whether there is an edit to undo.</summary>
@@ -457,9 +463,10 @@ public partial class TextBox : Element
 
     /// <summary>
     /// Where the text can show, in the box's coordinates: inside the border, which cuts off text scrolled past it (a
-    /// plain box has none, so all of it).
+    /// plain box has none, so all of it). A box that puts something of its own in its padding (a search box's glass)
+    /// leaves that out.
     /// </summary>
-    private Rect TextClip => new Rect(0, 0, Bounds.Width, Bounds.Height).Deflate(new Thickness(_boxStyle == TextBoxStyle.Plain ? 0 : 1));
+    private protected virtual Rect TextClip => new Rect(0, 0, Bounds.Width, Bounds.Height).Deflate(new Thickness(_boxStyle == TextBoxStyle.Plain ? 0 : 1));
 
     /// <summary>
     /// Where the layout's origin is in the box: at the content's top left for multi-line text; for a single line,

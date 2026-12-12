@@ -423,6 +423,17 @@ internal static class MarkupFunctions
                 new("Action? onSubmit = null", "What Enter does in a box of one line."),
                 new("Action? onCancel = null", "What Escape does."),
             ]),
+        new("SearchBox", "SearchBox",
+            "A text box for searching: a magnifying glass before the text, \"Search\" while empty, and while it has text a button that clears it, as Escape does (Escape with nothing typed goes on, closing what holds the box).",
+            "NewSearchBox(text, placeholder, fontSize, selectAllOnFocus, onTextChanged, onSubmit)",
+            [
+                new("Binding<string> text", "What is searched for: a signal binds both ways; a plain string is where the box starts."),
+                new("string? placeholder = null", "What the box shows while empty: \"Search\" unless given."),
+                new("Prop<float>? fontSize = null", "The size of the text, in logical units; the glass is as large."),
+                new("bool selectAllOnFocus = false", "Whether the box selects its text as it takes focus, so typing starts a new search."),
+                new("Action<string>? onTextChanged = null", "Called with the text whenever the user changes it, clearing it included."),
+                new("Action? onSubmit = null", "What Enter does."),
+            ]),
     ];
 
     public static string Run(string[] args)

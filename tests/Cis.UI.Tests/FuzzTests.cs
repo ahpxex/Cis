@@ -666,11 +666,14 @@ internal sealed class UIFuzzer : IDisposable
 
     private TextBox NewTextBox()
     {
-        var box = new TextBox(s_texts[_random.Next(s_texts.Length)])
-        {
-            IsMultiline = _random.Next(3) == 0,
-            IsPassword = _random.Next(5) == 0,
-        };
+        // Now and then a search box: a text box with a glass and a clear button of its own, Escape clearing it.
+        var box = _random.Next(4) == 0
+            ? new SearchBox(s_texts[_random.Next(s_texts.Length)])
+            : new TextBox(s_texts[_random.Next(s_texts.Length)])
+            {
+                IsMultiline = _random.Next(3) == 0,
+                IsPassword = _random.Next(5) == 0,
+            };
         if (_random.Next(2) == 0) BindBothWays(box, _text);
         if (_random.Next(4) == 0) box.With(() => _readOnly.Value, static (b, v) => b.IsReadOnly = v);
         box.Width = Next(40, 200);
