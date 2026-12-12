@@ -123,6 +123,12 @@ public sealed record ViewOptions
 
     /// <summary>How a desktop window's title bar looks; ignored where views have none (a phone's app screen).</summary>
     public TitleBarStyle TitleBar { get; init; }
+
+    /// <summary>
+    /// The appearance the system draws its own parts of the view in from the start, as <see cref="IPlatformView.SetAppearance"/>
+    /// sets it later: null for the user's setting.
+    /// </summary>
+    public ColorScheme? Appearance { get; init; }
 }
 
 /// <summary>How a desktop window's title bar looks.</summary>

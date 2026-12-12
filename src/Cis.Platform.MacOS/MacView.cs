@@ -41,6 +41,7 @@ internal sealed partial class MacView : IPlatformView
     private readonly bool _overlaidTitleBar;
     private bool _pressMovesWindow;
     private ColorScheme _colorScheme;
+    private ColorScheme? _appearance;
     private bool _ready;
     private bool _closed;
     private bool _frameRequested;
@@ -88,6 +89,8 @@ internal sealed partial class MacView : IPlatformView
             Msg.SendVoid(_window, Sel.Get("setTitlebarAppearsTransparent:"), true);
             Msg.SendVoid(_window, Sel.Get("setTitleVisibility:"), NS.WindowTitleHidden);
         }
+        // Before the window is shown, so its title bar never shows in another appearance first.
+        SetAppearance(options.Appearance);
 
         _view = CocoaClasses.View.CreateInstance(this);
         _metalLayer = useMetal;
@@ -103,7 +106,7 @@ internal sealed partial class MacView : IPlatformView
 
         _visible = platform.ScreensShown;
         _metrics = ReadMetrics();
-        _colorScheme = ReadColorScheme();
+        _colorScheme = platform.ColorScheme;
         SetContentsScale(_metrics.Scale);
         _loop = new RenderLoop(CreateSurface, OnSkipped, MacPlatform.ReportFailure, $"Cis render: {options.Title}");
 
@@ -360,46 +363,36 @@ internal sealed partial class MacView : IPlatformView
 
     // ---- appearance ----------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// The view's effective appearance changed: the user switched between light and dark (or it switched itself), or
-    /// an appearance was set on the app or the window.
-    /// </summary>
-    internal void OnAppearanceChanged()
+    /// <summary>The system asks the app to look another way now (see <see cref="MacPlatform.OnAppearanceChanged"/>).</summary>
+    internal void OnColorSchemeChanged(ColorScheme scheme)
     {
-        if (!_ready || _closed) return;
-        var scheme = ReadColorScheme();
-        if (scheme == _colorScheme) return;
+        if (!_ready || _closed || scheme == _colorScheme) return;
         _colorScheme = scheme;
         _handler.OnColorSchemeChanged(scheme);
+    }
+
+    /// <summary>
+    /// Sets the window's <c>NSAppearance</c>, which its title bar, its buttons and the sheets attached to it are drawn
+    /// in; nil, as at first, inherits the app's, the user's setting. The view's own effective appearance changes with
+    /// it, which is why <see cref="ColorScheme"/> is read from the app's, not the view's.
+    /// </summary>
+    public void SetAppearance(ColorScheme? appearance)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_appearance == appearance) return;
+        _appearance = appearance;
+        using var pool = AutoreleasePool.Push();
+        var named = appearance is { } scheme
+            ? Msg.Send(ObjCRuntime.GetClass("NSAppearance"), Sel.Get("appearanceNamed:"), Frameworks.ReadPointerConstant(Frameworks.AppKitHandle,
+                scheme == ColorScheme.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"))
+            : 0;
+        Msg.SendVoid(_window, Sel.Get("setAppearance:"), named);
     }
 
     /// <summary>The system shows scroll bars another way now (see <see cref="MacPlatform.OnScrollerStyleChanged"/>).</summary>
     internal void OnScrollBarStyleChanged(ScrollBarStyle style)
     {
         if (_ready && !_closed) _handler.OnScrollBarStyleChanged(style);
-    }
-
-    /// <summary>
-    /// Whether the view's effective appearance is closer to dark or to light: asked by name, so the high-contrast and
-    /// vibrant variants count as the one they are based on.
-    /// </summary>
-    private unsafe ColorScheme ReadColorScheme()
-    {
-        using var pool = AutoreleasePool.Push();
-        var dark = Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAppearanceNameDarkAqua");
-        var names = stackalloc nint[] { Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAppearanceNameAqua"), dark };
-        // A CFArray is an NSArray (toll-free bridged).
-        var array = CoreFoundation.CFArrayCreate(0, names, 2, CoreFoundation.TypeArrayCallBacks);
-        try
-        {
-            var appearance = Msg.Send(_view, Sel.Get("effectiveAppearance"));
-            var best = appearance == 0 ? 0 : Msg.Send(appearance, Sel.Get("bestMatchFromAppearancesWithNames:"), array);
-            return best != 0 && Msg.SendBool(best, Sel.Get("isEqualToString:"), dark) ? ColorScheme.Dark : ColorScheme.Light;
-        }
-        finally
-        {
-            CoreFoundation.CFRelease(array);
-        }
     }
 
     // ---- geometry ------------------------------------------------------------------------------------------

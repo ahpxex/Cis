@@ -37,6 +37,7 @@ public sealed class MacPlatform : IPlatform
 
     private readonly IApplication _application;
     private readonly List<MacView> _views = [];
+    private ColorScheme _colorScheme;
     private readonly bool _useMetal;
     private readonly Action _stop;
     private readonly Action _releaseDeferred;
@@ -334,6 +335,11 @@ public sealed class MacPlatform : IPlatform
         _scrollBarStyle = ReadScrollBarStyle();
         Msg.SendVoid(DefaultCenter(), Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisScrollerStyleChanged:"),
             Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSPreferredScrollerStyleDidChangeNotification"), 0);
+
+        // Light or dark: the user's setting as the app has it, observed on NSApp (its effectiveAppearance is key-value
+        // observable) rather than on each view, whose appearance changes too when its window is given one.
+        _colorScheme = ReadColorScheme(_app);
+        Msg.SendVoid(_app, Sel.Get("addObserver:forKeyPath:options:context:"), _delegate, NSString.Create(AppearanceKeyPath), 0, 0);
     }
 
     private void StopObservingScreens()
@@ -341,6 +347,44 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(WorkspaceCenter(), Sel.Get("removeObserver:"), _delegate);
         Msg.SendVoid(DistributedCenter(), Sel.Get("removeObserver:"), _delegate);
         Msg.SendVoid(DefaultCenter(), Sel.Get("removeObserver:"), _delegate);
+        Msg.SendVoid(_app, Sel.Get("removeObserver:forKeyPath:"), _delegate, NSString.Create(AppearanceKeyPath));
+    }
+
+    private const string AppearanceKeyPath = "effectiveAppearance";
+
+    /// <summary>Whether the system asks the app to look light or dark now, as the views report it (<see cref="IPlatformView.ColorScheme"/>).</summary>
+    internal ColorScheme ColorScheme => _colorScheme;
+
+    /// <summary>NSApp's effective appearance changed: the user switched between light and dark, or it switched itself.</summary>
+    internal void OnAppearanceChanged()
+    {
+        var scheme = ReadColorScheme(_app);
+        if (scheme == _colorScheme) return;
+        _colorScheme = scheme;
+        foreach (var view in _views.ToArray()) view.OnColorSchemeChanged(scheme);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="owner"/>'s effective appearance is closer to dark or to light: asked by name, so the
+    /// high-contrast and vibrant variants count as the one they are based on.
+    /// </summary>
+    private static unsafe ColorScheme ReadColorScheme(nint owner)
+    {
+        using var pool = AutoreleasePool.Push();
+        var dark = Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAppearanceNameDarkAqua");
+        var names = stackalloc nint[] { Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAppearanceNameAqua"), dark };
+        // A CFArray is an NSArray (toll-free bridged).
+        var array = CoreFoundation.CFArrayCreate(0, names, 2, CoreFoundation.TypeArrayCallBacks);
+        try
+        {
+            var appearance = Msg.Send(owner, Sel.Get("effectiveAppearance"));
+            var best = appearance == 0 ? 0 : Msg.Send(appearance, Sel.Get("bestMatchFromAppearancesWithNames:"), array);
+            return best != 0 && Msg.SendBool(best, Sel.Get("isEqualToString:"), dark) ? ColorScheme.Dark : ColorScheme.Light;
+        }
+        finally
+        {
+            CoreFoundation.CFRelease(array);
+        }
     }
 
     private static nint DefaultCenter() => Msg.Send(ObjCRuntime.GetClass("NSNotificationCenter"), Sel.Get("defaultCenter"));

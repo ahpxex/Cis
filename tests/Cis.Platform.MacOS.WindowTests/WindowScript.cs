@@ -192,19 +192,34 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         }
 
         Step("appearance");
-        // The window's appearance set over the system's, one way and back: the view hears each change once.
+        // The user's setting as the app has it (NSApp's appearance stands in for the system's here) and an appearance the
+        // window is given over it: the window draws its title bar in the one it was given, the view reports the user's,
+        // and its handler hears each change of that once, also while the window's own appearance hides it.
         var opened = view.ColorScheme;
         var other = opened == ColorScheme.Dark ? ColorScheme.Light : ColorScheme.Dark;
-        static nint Appearance(string name) => Msg.Send(ObjCRuntime.GetClass("NSAppearance"), Sel.Get("appearanceNamed:"),
-            Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, name));
-        Msg.SendVoid(view.Window, Sel.Get("setAppearance:"), Appearance(other == ColorScheme.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+        var app = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
+        static string AppearanceName(ColorScheme scheme) => scheme == ColorScheme.Dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua";
+        static nint Appearance(ColorScheme scheme) => Msg.Send(ObjCRuntime.GetClass("NSAppearance"), Sel.Get("appearanceNamed:"),
+            Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AppearanceName(scheme)));
+        bool DrawnIn(ColorScheme scheme) => Msg.SendBool(Msg.Send(Msg.Send(view.Window, Sel.Get("effectiveAppearance")), Sel.Get("name")),
+            Sel.Get("isEqualToString:"), Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AppearanceName(scheme)));
+
+        view.SetAppearance(other);
         await Frames(2);
-        Check(view.ColorScheme == other && _schemes.Count == 1 && _schemes[0] == other,
-            $"a window made {other} reads as it and its handler heard it once: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
-        Msg.SendVoid(view.Window, Sel.Get("setAppearance:"), 0);
+        Check(DrawnIn(other) && view.ColorScheme == opened && _schemes.Count == 0,
+            $"a window given the {other} appearance draws in it and still reads the user's {opened}: reads {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
+        Msg.SendVoid(app, Sel.Get("setAppearance:"), Appearance(other));
         await Frames(2);
-        Check(view.ColorScheme == opened && _schemes.Count == 2 && _schemes[1] == opened,
-            $"back to the system's, the window reads {opened} again: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
+        Check(view.ColorScheme == other && _schemes.Count == 1 && _schemes[0] == other && DrawnIn(other),
+            $"the system turned {other} under a window of its own appearance: the view reads it and its handler heard it once: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
+        Msg.SendVoid(app, Sel.Get("setAppearance:"), 0);
+        await Frames(2);
+        Check(view.ColorScheme == opened && _schemes.Count == 2 && _schemes[1] == opened && DrawnIn(other),
+            $"the system back to {opened}: heard once more, and the window keeps its own: {view.ColorScheme}, heard {string.Join(", ", _schemes)}");
+        view.SetAppearance(null);
+        await Frames(2);
+        Check(DrawnIn(opened) && _schemes.Count == 2,
+            $"the window handed back to the system's appearance draws in {opened} again, and its handler heard nothing more: heard {string.Join(", ", _schemes)}");
 
         await OverlaidTitleBar();
         await OpenPanel();

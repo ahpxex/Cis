@@ -57,7 +57,6 @@ internal static unsafe class CocoaClasses
             .AddMethod("updateTrackingAreas", (nint)(delegate* unmanaged<nint, nint, void>)&UpdateTrackingAreas, Void)
             .AddMethod("setFrameSize:", (nint)(delegate* unmanaged<nint, nint, CGSize, void>)&SetFrameSize, "v@:" + TypeEncodings.CGSize)
             .AddMethod("viewDidChangeBackingProperties", (nint)(delegate* unmanaged<nint, nint, void>)&BackingChanged, Void)
-            .AddMethod("viewDidChangeEffectiveAppearance", (nint)(delegate* unmanaged<nint, nint, void>)&AppearanceChanged, Void)
             .AddMethod("viewWillStartLiveResize", (nint)(delegate* unmanaged<nint, nint, void>)&LiveResizeStarted, Void)
             .AddMethod("viewDidEndLiveResize", (nint)(delegate* unmanaged<nint, nint, void>)&LiveResizeEnded, Void)
             .AddMethod("windowShouldClose:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&WindowShouldClose, BoolObject)
@@ -119,6 +118,9 @@ internal static unsafe class CocoaClasses
             .AddMethod("cisScreenLocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScreenUnlocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScrollerStyleChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollerStyleChanged, VoidObject)
+            // Key-value observing of NSApp's effectiveAppearance, the only key path the delegate observes.
+            .AddMethod("observeValueForKeyPath:ofObject:change:context:",
+                (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&ObservedValueChanged, "v@:@@@^v")
             .Register();
     }
 
@@ -623,20 +625,6 @@ internal static unsafe class CocoaClasses
     }
 
     [UnmanagedCallersOnly]
-    private static void AppearanceChanged(nint self, nint cmd)
-    {
-        try
-        {
-            Msg.SendSuperVoid(self, View.SuperClass, cmd);
-            ViewPeer(self)?.OnAppearanceChanged();
-        }
-        catch (Exception ex)
-        {
-            MacPlatform.ReportFailure(ex);
-        }
-    }
-
-    [UnmanagedCallersOnly]
     private static void LiveResizeStarted(nint self, nint cmd)
     {
         try
@@ -793,6 +781,19 @@ internal static unsafe class CocoaClasses
         try
         {
             PlatformPeer(self)?.OnScreenNotification(cmd);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void ObservedValueChanged(nint self, nint cmd, nint keyPath, nint obj, nint change, nint context)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnAppearanceChanged();
         }
         catch (Exception ex)
         {

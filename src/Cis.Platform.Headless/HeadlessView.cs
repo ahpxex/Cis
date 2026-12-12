@@ -36,6 +36,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         _platform = platform;
         Title = options.Title;
         TitleBar = options.TitleBar;
+        Appearance = options.Appearance;
         _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && platform.SupportsMultipleViews;
         _handler = handler;
         _metrics = metrics;
@@ -241,7 +242,10 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     public ColorScheme ColorScheme { get; private set; }
 
-    /// <summary>Switches the system's appearance, as the user does in the system's settings, and tells the handler.</summary>
+    /// <summary>
+    /// Switches the system's appearance, as the user does in the system's settings, and tells the handler; whatever
+    /// <see cref="Appearance"/> the app gave the view.
+    /// </summary>
     public void SetColorScheme(ColorScheme scheme)
     {
         using var app = _platform.EnterAppCode();
@@ -249,6 +253,15 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (scheme == ColorScheme) return;
         ColorScheme = scheme;
         _handler.OnColorSchemeChanged(scheme);
+    }
+
+    /// <summary>The appearance the app gave the view's own parts (<see cref="SetAppearance"/>): null, as at first, for the user's setting.</summary>
+    public ColorScheme? Appearance { get; private set; }
+
+    public void SetAppearance(ColorScheme? appearance)
+    {
+        ThrowIfClosed();
+        Appearance = appearance;
     }
 
     public ScrollBarStyle ScrollBarStyle { get; private set; }

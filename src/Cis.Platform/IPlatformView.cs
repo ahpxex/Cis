@@ -81,10 +81,19 @@ public interface IPlatformView : IDisposable
     ViewMetrics Metrics { get; }
 
     /// <summary>
-    /// Whether the system asks the view to look light or dark: the user's appearance setting, or one the platform's
-    /// own APIs set over it for the app or the window. Changes arrive through <see cref="IViewHandler.OnColorSchemeChanged"/>.
+    /// Whether the system asks the app to look light or dark: the user's appearance setting (or one it switches to
+    /// itself, at sunset). An appearance the view is given (<see cref="SetAppearance"/>) doesn't change it, so the app
+    /// can follow the user's setting while showing another. Changes arrive through <see cref="IViewHandler.OnColorSchemeChanged"/>.
     /// </summary>
     ColorScheme ColorScheme { get; }
+
+    /// <summary>
+    /// Has the system draw its own parts of the view light or dark, to match what the app shows in it, or (null) as
+    /// the user's setting asks, as it does at first: on desktop, the window's title bar and buttons, and the dialogs
+    /// attached to it. <see cref="ColorScheme"/> stays the user's setting. Platforms that draw nothing of their own
+    /// around the view ignore it.
+    /// </summary>
+    void SetAppearance(ColorScheme? appearance);
 
     /// <summary>How the system shows scroll bars. Changes arrive through <see cref="IViewHandler.OnScrollBarStyleChanged"/>.</summary>
     ScrollBarStyle ScrollBarStyle { get; }
@@ -186,7 +195,7 @@ public interface IViewHandler
     void OnMetricsChanged(in ViewMetrics metrics);
 
     /// <summary>
-    /// The system now asks the view to look <paramref name="scheme"/> (<see cref="IPlatformView.ColorScheme"/>): the
+    /// The system now asks the app to look <paramref name="scheme"/> (<see cref="IPlatformView.ColorScheme"/>): the
     /// user switched appearance, or it switched itself at sunset. No frame is requested: request one if what is shown
     /// follows it.
     /// </summary>
