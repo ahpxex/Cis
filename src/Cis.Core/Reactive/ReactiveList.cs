@@ -187,6 +187,44 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
     }
 
     /// <summary>
+    /// Removes every item <paramref name="match"/> holds for; returns how many. Each run of neighbors removed is one
+    /// change, the last run first, so a follower's indices stay those of the items before it.
+    /// </summary>
+    public int RemoveAll(Predicate<T> match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        Verify();
+        var removed = 0;
+        // Matched before anything is removed: the predicate may read the list.
+        var end = _items.Count;
+        var matches = end <= 256 ? stackalloc bool[end] : new bool[end];
+        for (var i = 0; i < end; i++) matches[i] = match(_items[i]);
+        var runtime = ReactiveRuntime.Current;
+        runtime.BatchDepth++;
+        try
+        {
+            for (var i = end - 1; i >= 0;)
+            {
+                if (!matches[i])
+                {
+                    i--;
+                    continue;
+                }
+                var last = i;
+                while (i >= 0 && matches[i]) i--;
+                RemoveRange(i + 1, last - i);
+                removed += last - i;
+            }
+        }
+        finally
+        {
+            runtime.BatchDepth--;
+        }
+        if (removed > 0) runtime.FlushIfIdle();
+        return removed;
+    }
+
+    /// <summary>
     /// Moves the item at <paramref name="from"/> to <paramref name="to"/>, an index in the list after the move (as
     /// removing it and inserting it there would); to where it is tells no one.
     /// </summary>

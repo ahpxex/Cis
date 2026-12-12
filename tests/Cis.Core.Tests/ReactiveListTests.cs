@@ -160,6 +160,33 @@ public class ReactiveListTests
     }
 
     [Fact]
+    public void Removing_all_that_match_tells_each_run_of_neighbors_the_last_first_and_runs_readers_once()
+    {
+        var list = new ReactiveList<int>([1, 2, 3, 4, 5, 6, 7, 8]);
+        var told = new List<ListChange>();
+        var runs = 0;
+        using var following = list.Follow(told.Add);
+        using var effect = new Effect(() =>
+        {
+            _ = list.Count;
+            runs++;
+        });
+
+        Assert.Equal(5, list.RemoveAll(i => i is 2 or 3 or 5 or 7 or 8));
+        Assert.Equal([1, 4, 6], list.Peek());
+        Assert.Equal(
+        [
+            new ListChange(ListChangeKind.Removed, 6, 2, 6),
+            new ListChange(ListChangeKind.Removed, 4, 1, 4),
+            new ListChange(ListChangeKind.Removed, 1, 2, 1),
+        ], told);
+        Assert.Equal(2, runs);
+        Assert.Equal(0, list.RemoveAll(i => i > 100));
+        Assert.Equal(2, runs);
+        Assert.Equal(300, new ReactiveList<int>(Enumerable.Range(0, 600)).RemoveAll(i => i % 2 == 0));
+    }
+
+    [Fact]
     public void Peek_reads_without_subscribing()
     {
         var list = new ReactiveList<int>([1]);
