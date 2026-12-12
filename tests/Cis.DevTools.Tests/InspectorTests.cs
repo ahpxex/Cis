@@ -96,17 +96,17 @@ public sealed class InspectorTests : IDisposable
         var combo = Find("ComboBox")!.Id;
 
         _target.Send("""{"command": "click", "label": "Size", "role": "PopUpButton", "settle": 0}""");
-        _devTools.Await(() => Find("ComboBoxItem") is not null);
+        _devTools.Await(() => Find("MenuItem") is not null);
         var tree = Inspector.Tree.Peek()!;
         Assert.Equal(2, tree.Roots.Count);
         var popup = tree.Roots[1];
-        Assert.Equal("ComboBoxList", popup.Type);
+        Assert.Equal("Menu", popup.Type);
         Assert.Equal(combo, popup.Anchor);
         Assert.True(popup.Has("popup"));
         Assert.Equal(0, popup.Depth);
         // Its first levels open, as the content's did: its items have rows, after the content's.
         var rows = Inspector.Rows.Peek().ToList();
-        var first = rows.FindIndex(r => r.Node.Type == "ComboBoxItem");
+        var first = rows.FindIndex(r => r.Node.Type == "MenuItem");
         Assert.True(first > rows.FindIndex(r => r.Node.Id == combo));
         Assert.Contains(rows, r => r.Node.Type == "Label" && r.Node.Name == "Large");
 
@@ -119,12 +119,12 @@ public sealed class InspectorTests : IDisposable
         _target.Send("""{"command": "click", "label": "Large", "role": "MenuItem", "settle": 0}""");
         _devTools.Await(() => !Inspector.Picking.Peek() && Inspector.Selected.Peek() is not null);
         var picked = Inspector.Tree.Peek()!.Find(Inspector.Selected.Peek()!.Value)!;
-        Assert.Contains(picked.Type, (string[])["ComboBoxItem", "Label"]);
+        Assert.Contains(picked.Type, (string[])["MenuItem", "Label"]);
 
         // Chosen, the list closes, and its root goes from the tree.
         _target.Send("""{"command": "click", "label": "Large", "role": "MenuItem", "settle": 0}""");
         _devTools.Await(() => Inspector.Tree.Peek()!.Roots.Count == 1 && Find("ComboBox") is not null);
-        Assert.Null(Find("ComboBoxItem"));
+        Assert.Null(Find("MenuItem"));
     }
 
     [Fact]

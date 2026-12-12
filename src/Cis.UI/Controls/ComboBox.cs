@@ -28,6 +28,9 @@ public class ComboBox : Element
     /// <summary>The room at the end for the chevron, beside the theme's padding.</summary>
     public const float ChevronRoom = 18;
 
+    /// <summary>The tallest the list grows before it scrolls.</summary>
+    public const float MaxListHeight = 320;
+
     private const float ChevronWidth = 8;
     private const float ChevronHeight = 4.5f;
     private static readonly Graphics.Path s_chevron = new PathBuilder()
@@ -39,7 +42,7 @@ public class ComboBox : Element
     private string? _placeholder;
     private bool _isInvalid;
     private Popup? _popup;
-    private ComboBoxList? _list;
+    private Menu? _list;
     // The widest text, and what it was measured for: the items (by version), the theme and the fonts.
     private float _widest;
     private int _itemsVersion;
@@ -85,7 +88,7 @@ public class ComboBox : Element
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, _items.Count);
             if (_selectedIndex == value) return;
             _selectedIndex = value;
-            _list?.ShowChosen(value);
+            if (_list is { } list) ShowChosen(list, value);
             ShowChoice();
             SelectedIndexChanged?.Invoke(value);
         }
@@ -141,39 +144,54 @@ public class ComboBox : Element
         // Taking focus ran the app's handlers, which may have opened the list, emptied it, disabled the combo box or
         // taken it out of the window.
         if (IsDropDownOpen || _items.Count == 0 || !IsEffectivelyEnabled || Window != window || !window.IsOpen) return;
-        var list = new ComboBoxList(this, _items, _selectedIndex);
-        var popup = window.ShowPopup(list, this, PopupPlacement.Below, takesFocus: true, lightDismiss: true, matchAnchorWidth: true,
-            holdsAnchorFocus: true);
+        // A menu of the texts, the choice checked, highlighted as it opens and scrolled to.
+        var list = new Menu { MaxHeight = MaxListHeight };
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var index = i;
+            var item = new MenuItem(_items[i]) { IsChecked = i == _selectedIndex };
+            item.Click += () => Choose(index);
+            list.Add(item);
+        }
+        // Told before it opens: opening it moves focus, whose handlers may close it at once.
+        list.Closed += _ => OnDropDownClosed(list, window);
+        var chosen = _selectedIndex >= 0 ? (MenuItem)list.Entries.GetChild(_selectedIndex) : null;
+        var popup = list.Open(this, PopupPlacement.Below, highlightFirst: true, holdsAnchorFocus: true, highlight: chosen, matchAnchorWidth: true);
+        if (!popup.IsOpen) return;
         _popup = popup;
         _list = list;
-        popup.Closed += _ => OnDropDownClosed(popup, list);
-        list.FocusFirst();
         InvalidateVisual();
     }
 
     /// <summary>Closes the list of choices, if it is open, leaving the choice as it is.</summary>
     public void CloseDropDown() => _popup?.Close();
 
-    /// <summary>The user chose <paramref name="index"/> in the list: it is the choice, and the list closes.</summary>
-    internal void Choose(int index)
+    /// <summary>The user chose <paramref name="index"/> in the list (which has closed, focus back here): it is the choice.</summary>
+    private void Choose(int index)
     {
-        SelectedIndex = index;
-        CloseDropDown();
+        if (index < _items.Count) SelectedIndex = index;
+    }
+
+    /// <summary>The choice changed while the list is open: the check moves to it.</summary>
+    private static void ShowChosen(Menu list, int index)
+    {
+        for (var i = 0; i < list.Entries.ChildCount; i++) ((MenuItem)list.Entries.GetChild(i)).IsChecked = i == index;
     }
 
     /// <summary>
     /// A list closed: the one open now unless the combo box opened another since (the tree closing a popup tells it
-    /// later, see <see cref="Popup.Closed"/>). Its elements go either way.
+    /// later, see <see cref="Popup.Closed"/>). Its elements go either way, once what closed it is done: an item chosen
+    /// closes it before it sets the choice.
     /// </summary>
-    private void OnDropDownClosed(Popup popup, ComboBoxList list)
+    private void OnDropDownClosed(Menu list, Window window)
     {
-        if (ReferenceEquals(_popup, popup))
+        if (ReferenceEquals(_list, list))
         {
             _popup = null;
             _list = null;
-            InvalidateVisual();
+            if (!IsDisposed) InvalidateVisual();
         }
-        list.Dispose();
+        window.Dispatcher.Post(list.Dispose);
     }
 
     /// <summary>Shows the choice (or the placeholder) and tells assistive technology.</summary>
@@ -315,170 +333,4 @@ public class ComboBox : Element
 
         protected internal override Brush? ContentForeground => base.ContentForeground ?? (IsPlaceholder ? Theme.SecondaryForeground : null);
     }
-}
-
-/// <summary>
-/// The list a <see cref="ComboBox"/> opens: its items in a scrolling column on the theme's surface, read as a menu. The
-/// root of the popup, made each time the list opens and disposed when it closes.
-/// </summary>
-internal sealed class ComboBoxList : Element
-{
-    /// <summary>The tallest the list grows before it scrolls.</summary>
-    public const float MaxListHeight = 320;
-
-    private readonly ComboBox _owner;
-    private readonly ComboBoxItem[] _rows;
-    private int _chosen;
-
-    public ComboBoxList(ComboBox owner, IReadOnlyList<string> items, int chosen)
-    {
-        _owner = owner;
-        _chosen = chosen;
-        AccessibilityRole = Platform.AccessibilityRole.Menu;
-        // Pressing between the items (or on the scroll bar) leaves focus on the item it is on.
-        FocusOnPress = false;
-        Padding = new Thickness(4);
-        MaxHeight = MaxListHeight;
-        Margin = new Thickness(0, 4, 0, 4);
-        Shadow = new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 4, 14);
-        var column = new StackPanel();
-        _rows = new ComboBoxItem[items.Count];
-        for (var i = 0; i < items.Count; i++)
-        {
-            _rows[i] = new ComboBoxItem(this, i, items[i]) { IsChosen = i == chosen };
-            column.Add(_rows[i]);
-        }
-        AddChild(new ScrollView(column));
-    }
-
-    /// <summary>The item Tab stops at: the one with focus, else the chosen one (or the first).</summary>
-    internal int TabStop
-    {
-        get
-        {
-            if (Window?.FocusedElement is ComboBoxItem { List: var list, Index: var index } && list == this) return index;
-            return Math.Max(0, _chosen);
-        }
-    }
-
-    /// <summary>Focuses the chosen item, or the first (focusing scrolls to it).</summary>
-    public void FocusFirst() => FocusRow(Math.Max(0, _chosen));
-
-    public void FocusRow(int index)
-    {
-        if (index < 0 || index >= _rows.Length) return;
-        _ = _rows[index].Focus();
-    }
-
-    /// <summary>The choice changed while the list is open: the check moves to it.</summary>
-    public void ShowChosen(int index)
-    {
-        _chosen = index;
-        for (var i = 0; i < _rows.Length; i++) _rows[i].IsChosen = i == index;
-    }
-
-    public int Count => _rows.Length;
-
-    public void Choose(int index) => _owner.Choose(index);
-
-    /// <summary>Rounder than a control, so the shadow it casts rounds with the surface it draws.</summary>
-    protected override CornerRadius DefaultCornerRadius => new(Theme.ControlCornerRadius + 2);
-
-    protected override void OnRender(DrawingContext context)
-    {
-        var theme = Theme;
-        var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var radius = CornerRadius;
-        context.FillRectangle(bounds, theme.Surface, radius);
-        context.DrawBorder(bounds, 1, theme.Border, radius);
-    }
-
-    protected internal override bool HitTestCore(Point point) => true;
-}
-
-/// <summary>One of the choices in a <see cref="ComboBoxList"/>: highlighted while it has focus (which the pointer moving onto it gives it), checked while it is the choice made.</summary>
-internal sealed class ComboBoxItem : ButtonBase
-{
-    private const float CheckRoom = 22;
-    private static readonly Graphics.Path s_check = new PathBuilder().MoveTo(new Point(0, 3.5f)).LineTo(new Point(3, 6.5f)).LineTo(new Point(8, 0)).Build();
-
-    private bool _isChosen;
-
-    public ComboBoxItem(ComboBoxList list, int index, string text)
-    {
-        List = list;
-        Index = index;
-        Content = new Label(text) { MaxLines = 1 };
-        PointerEnter += OnPointerEntered;
-    }
-
-    public ComboBoxList List { get; }
-
-    public int Index { get; }
-
-    public bool IsChosen
-    {
-        get => _isChosen;
-        set
-        {
-            if (_isChosen == value) return;
-            _isChosen = value;
-            InvalidateVisual();
-            NotifyAccessibilityChanged(AccessibilityChanges.States);
-        }
-    }
-
-    /// <summary>The pointer moving onto an item moves the highlight (focus) to it, as in a menu.</summary>
-    private void OnPointerEntered()
-    {
-        if (!IsFocused) _ = Focus();
-    }
-
-    protected override Thickness DefaultPadding => new(CheckRoom, 4, 12, 4);
-
-    /// <summary>The items are one stop for Tab: the one with focus.</summary>
-    protected internal override bool IsTabStop => List.TabStop == Index;
-
-    protected internal override Brush? ContentForeground => base.ContentForeground ?? (IsFocused ? Theme.AccentForeground : null);
-
-    protected override void OnClick()
-    {
-        base.OnClick();
-        List.Choose(Index);
-    }
-
-    protected internal override void OnKeyDown(KeyEventArgs e)
-    {
-        base.OnKeyDown(e);
-        if (e.Handled || e.Modifiers != KeyModifiers.None) return;
-        int to;
-        switch (e.Key)
-        {
-            case Key.ArrowDown: to = Math.Min(Index + 1, List.Count - 1); break;
-            case Key.ArrowUp: to = Math.Max(Index - 1, 0); break;
-            case Key.Home: to = 0; break;
-            case Key.End: to = List.Count - 1; break;
-            default: return;
-        }
-        e.Handled = true;
-        List.FocusRow(to);
-    }
-
-    protected override void OnRender(DrawingContext context)
-    {
-        var theme = Theme;
-        var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var highlighted = IsFocused;
-        if (highlighted) context.FillRectangle(bounds, theme.Accent, new CornerRadius(theme.ControlCornerRadius - 2));
-        if (!_isChosen) return;
-        var y = MathF.Round((bounds.Height - 6.5f) / 2);
-        using (context.PushTransform(Matrix3x2.CreateTranslation(8, y)))
-        {
-            context.StrokePath(s_check, new StrokeStyle(1.75f, LineCap.Round, LineJoin.Round), highlighted ? theme.AccentForeground : InheritedForeground);
-        }
-    }
-
-    protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.MenuItem;
-
-    protected internal override AccessibilityStates DefaultAccessibilityStates => _isChosen ? AccessibilityStates.Checked : AccessibilityStates.None;
 }

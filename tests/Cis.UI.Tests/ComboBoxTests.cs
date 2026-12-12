@@ -37,8 +37,8 @@ public class ComboBoxTests
         ui.Click(center.X, center.Y);
     }
 
-    private static List<ComboBoxItem> Rows(UIHarness ui) =>
-        ui.Window.Popups is [{ Content: ComboBoxList list }] ? [.. Descendants(list).OfType<ComboBoxItem>()] : [];
+    private static List<MenuItem> Rows(UIHarness ui) =>
+        ui.Window.Popups is [{ Content: Menu list }] ? [.. list.OfType<MenuItem>()] : [];
 
     private static IEnumerable<Element> Descendants(Element element)
     {
@@ -59,14 +59,14 @@ public class ComboBoxTests
         ClickOn(ui, combo);
         ui.Frames();
         Assert.True(combo.IsDropDownOpen);
-        var list = Assert.IsType<ComboBoxList>(Assert.Single(ui.Window.Popups).Content);
+        var list = Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
         // Below it, at least as wide.
         Assert.True(list.BoundsInWindow.Y >= combo.BoundsInWindow.Bottom);
         Assert.True(list.BoundsInWindow.Width >= combo.BoundsInWindow.Width);
         var rows = Rows(ui);
-        Assert.Equal(s_fruit, rows.Select(row => ((Label)row.Content!).Text));
+        Assert.Equal(s_fruit, rows.Select(row => row.Text));
         Assert.Same(rows[1], ui.Window.FocusedElement);
-        Assert.Equal([false, true, false, false], rows.Select(row => row.IsChosen));
+        Assert.Equal([false, true, false, false], rows.Select(row => row.IsChecked));
 
         ClickOn(ui, rows[2]);
         ui.Frames();
@@ -177,7 +177,7 @@ public class ComboBoxTests
         Assert.Equal(new CornerRadius(Theme.Light.ControlCornerRadius + 2), ui.Window.Popups[0].Content.CornerRadius);
         var row = Rows(ui)[1];
         Assert.False(row.IsFocused);
-        Assert.Equal((Cis.Graphics.Brush)Theme.Light.Foreground, ((Label)row.GetChild(0)).InheritedForeground);
+        Assert.Equal((Cis.Graphics.Brush)Theme.Light.Foreground, row.InheritedForeground);
         Assert.Equal((Cis.Graphics.Brush)Theme.Light.Foreground, combo.InheritedForeground);
     }
 
@@ -218,8 +218,8 @@ public class ComboBoxTests
         using var __ = ui;
         ClickOn(ui, combo);
         ui.Frames();
-        var list = Assert.IsType<ComboBoxList>(Assert.Single(ui.Window.Popups).Content);
-        Assert.True(list.Bounds.Height <= ComboBoxList.MaxListHeight + 0.5f, $"{list.Bounds.Height}");
+        var list = Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
+        Assert.True(list.Bounds.Height <= ComboBox.MaxListHeight + 0.5f, $"{list.Bounds.Height}");
         var rows = Rows(ui);
         var chosen = rows[49].BoundsInWindow;
         Assert.True(list.BoundsInWindow.Contains(chosen), $"{chosen} isn't inside {list.BoundsInWindow}");
@@ -287,6 +287,8 @@ public class ComboBoxTests
         var second = Rows(ui)[0];
         combo.Dispose();
         Assert.Empty(ui.Window.Popups);
+        // Its elements go once the work under way is done.
+        ui.Platform.RunPending();
         Assert.True(second.IsDisposed);
         ui.Frames();
     }
@@ -394,7 +396,7 @@ public class ComboBoxTests
         // Open, moved through, chosen from: focus went into the list and back, and the combo box was never left.
         ui.Press(Key.ArrowDown);
         ui.Frames();
-        Assert.IsType<ComboBoxItem>(ui.Window.FocusedElement);
+        Assert.IsType<MenuItem>(ui.Window.FocusedElement);
         Assert.Same(combo, ui.Window.FocusHolder);
         Assert.Equal((1, 0, "combo"), (got, lost, focus.Peek()));
         ui.Press(Key.ArrowDown);

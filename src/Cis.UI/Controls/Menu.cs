@@ -88,18 +88,21 @@ public class Menu : Element, IEnumerable<Element>
     /// <param name="at">A point in the anchor (its coordinates) to open at, as a context menu opens where the pointer pressed; beside the whole anchor without one.</param>
     /// <param name="highlightFirst">Whether the first item is highlighted at once, as when the keyboard opened it; else none is until the pointer or the keys move.</param>
     /// <param name="holdsAnchorFocus">Whether the menu is part of its anchor, which keeps focus to the app while the menu is open (a menu button's).</param>
+    /// <param name="highlight">An item of the menu to highlight at once (and scroll to), rather than the first: the choice a combo box's list opens at.</param>
+    /// <param name="matchAnchorWidth">Whether it is at least as wide as its anchor, room allowing: a combo box's list.</param>
     /// <returns>The popup it shows in, which may have closed already (see <see cref="Closed"/>).</returns>
     /// <exception cref="InvalidOperationException">The menu is shown already or in a tree, or the anchor isn't in an open window.</exception>
     public Popup Open(Element anchor, PopupPlacement placement = PopupPlacement.Below, Point? at = null, bool highlightFirst = false,
-        bool holdsAnchorFocus = false)
+        bool holdsAnchorFocus = false, MenuItem? highlight = null, bool matchAnchorWidth = false)
     {
         ArgumentNullException.ThrowIfNull(anchor);
         if (anchor.Window is not { IsOpen: true } window) throw new InvalidOperationException("A menu opens beside an element in an open window.");
-        var popup = window.ShowPopup(this, anchor, placement, takesFocus: true, lightDismiss: true, holdsAnchorFocus: holdsAnchorFocus,
-            anchorRect: at is { } point ? new Rect(point.X, point.Y, 0, 0) : null, gap: at is null ? Gap : 0);
+        var popup = window.ShowPopup(this, anchor, placement, takesFocus: true, lightDismiss: true, matchAnchorWidth: matchAnchorWidth,
+            holdsAnchorFocus: holdsAnchorFocus, anchorRect: at is { } point ? new Rect(point.X, point.Y, 0, 0) : null, gap: at is null ? Gap : 0);
         popup.Closed += reason => Closed?.Invoke(reason);
         // Focus moving runs the app's handlers, which may close it again (the window, even).
-        if (highlightFirst) Highlight(Step(null, 1));
+        if (highlight is not null && highlight.Menu == this && Stops(highlight)) Highlight(highlight);
+        else if (highlightFirst || highlight is not null) Highlight(Step(null, 1));
         else _ = Focus();
         return popup;
     }
