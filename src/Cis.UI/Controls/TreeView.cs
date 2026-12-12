@@ -200,6 +200,9 @@ public class TreeView : VirtualList
 
     // ---- input ------------------------------------------------------------------------------------------------
 
+    /// <summary>Below the selected item's row, while it is made.</summary>
+    internal override Rect? ContextMenuFocusArea => SelectedIndex >= 0 ? AreaOfItem(SelectedIndex) : null;
+
     protected internal override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -395,15 +398,7 @@ public sealed class TreeViewRow : Element
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);
-        if (e.Handled) return;
-        if (e.ChangedButton == PointerButtons.Secondary)
-        {
-            // Selected, and left alone for the context menu (the tree's, say), which acts on the selection.
-            var pressed = _index.Peek();
-            if (_tree.SelectedIndex != pressed) _tree.SelectByUser(pressed);
-            return;
-        }
-        if (e.ChangedButton != PointerButtons.Primary) return;
+        if (e.Handled || e.ChangedButton != PointerButtons.Primary) return;
         var index = _index.Peek();
         var onTriangle = _expanded is not null && Disclosure().Contains(e.GetPosition(this));
         if (onTriangle || e.ClickCount == 2)
@@ -417,6 +412,13 @@ public sealed class TreeViewRow : Element
         }
         _tree.SelectByUser(index);
         e.Handled = true;
+    }
+
+    /// <summary>A context menu is about to show for the row: it is selected, so the menu acts on its item.</summary>
+    internal override void OnContextMenuRequested()
+    {
+        var index = _index.Peek();
+        if (_tree.SelectedIndex != index) _tree.SelectByUser(index);
     }
 
     // ---- accessibility ----------------------------------------------------------------------------------------

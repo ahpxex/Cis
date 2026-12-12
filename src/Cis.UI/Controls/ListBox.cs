@@ -246,6 +246,9 @@ public class ListBox<T> : VirtualList<T>
 
     // ---- rows --------------------------------------------------------------------------------------------------
 
+    /// <summary>Below the current item's row, while it is made.</summary>
+    internal override Rect? ContextMenuFocusArea => _hasCurrent && IndexOfItem(_current) is >= 0 and var index ? AreaOfItem(index) : null;
+
     private protected override Element MakeRow(IReadOnlySignal<T> item, IReadOnlySignal<int> index) => new ListBoxRow<T>(this, item, index, _createContent(item));
 
     /// <summary>A row was pressed: the item selected as the modifiers say, or activated on a double click.</summary>
@@ -259,10 +262,11 @@ public class ListBox<T> : VirtualList<T>
     }
 
     /// <summary>
-    /// A row was pressed with the secondary button: its item is selected alone unless it is selected already, so that
-    /// a context menu shown for the press acts on what was pressed (and on the rest of a selection it is in).
+    /// A context menu is about to show for a row (pressed with the secondary button, or asked for by assistive
+    /// technology): its item is selected alone unless it is selected already, so that the menu acts on it (and on the
+    /// rest of a selection it is in), as in a file browser.
     /// </summary>
-    internal void OnRowSecondaryPressed(T item)
+    internal void SelectForContextMenu(T item)
     {
         if (!IsSelected(item)) Select(item);
     }
@@ -454,19 +458,14 @@ internal sealed class ListBoxRow<T> : Element
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);
-        if (e.Handled) return;
-        if (e.ChangedButton == PointerButtons.Secondary)
-        {
-            // Left alone, for the context menu (the list's, say), which acts on the selection.
-            _list.OnRowSecondaryPressed(_item.Peek());
-            return;
-        }
-        if (e.ChangedButton != PointerButtons.Primary) return;
+        if (e.Handled || e.ChangedButton != PointerButtons.Primary) return;
         e.Handled = true;
         _list.OnRowPressed(_item.Peek(), e.Modifiers, e.ClickCount);
     }
 
     protected internal override AccessibilityActions DefaultAccessibilityActions => AccessibilityActions.Press;
+
+    internal override void OnContextMenuRequested() => _list.SelectForContextMenu(_item.Peek());
 
     protected internal override bool OnAccessibilityAction(AccessibilityActions action)
     {

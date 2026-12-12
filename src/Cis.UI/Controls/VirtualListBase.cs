@@ -150,6 +150,19 @@ public abstract class VirtualListBase : Scroller
     /// <summary>The row at <paramref name="index"/> among those made (<see cref="RowCount"/>), in no order.</summary>
     private protected Element RowAt(int index) => _rows[index].Element;
 
+    /// <summary>Where the row made for item <paramref name="itemIndex"/> is, in the list's coordinates; null when it isn't made.</summary>
+    private protected Rect? AreaOfItem(int itemIndex)
+    {
+        for (var i = 0; i < _rowCount; i++)
+        {
+            if (_rows[i].Index.Peek() != itemIndex) continue;
+            var row = _rows[i].Element.BoundsInWindow;
+            var list = BoundsInWindow;
+            return new Rect(row.X - list.X, row.Y - list.Y, row.Width, row.Height);
+        }
+        return null;
+    }
+
     /// <summary>The index of the item the row at <paramref name="index"/> among those made shows (meaningless while it is hidden).</summary>
     private protected int ItemIndexOfRow(int index) => _rows[index].Index.Peek();
 

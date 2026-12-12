@@ -73,6 +73,21 @@ public abstract partial class Element
     }
 
     /// <summary>
+    /// A context menu is about to show for this element or one in it, the element whose menu it is being this one or
+    /// one of its ancestors, by whichever means it was asked for: what the menu acts on gets ready, as a list's row
+    /// pressed selects itself. Called from the element asked about outward, before the menu is made. Nothing by default.
+    /// </summary>
+    internal virtual void OnContextMenuRequested()
+    {
+    }
+
+    /// <summary>
+    /// Where, in the element's coordinates, a context menu asked for from the keyboard goes while the element has
+    /// focus: below the part of it focus is on (a list's current row); null for below its first line.
+    /// </summary>
+    internal virtual Rect? ContextMenuFocusArea => null;
+
+    /// <summary>
     /// A few words on what the element does, shown beside the mouse pointer once it has rested on the element, or on
     /// what is in it that has none of its own (a toolbar button's "Show the sidebar"); null (the default) for none.
     /// </summary>

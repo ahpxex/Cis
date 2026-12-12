@@ -565,7 +565,8 @@ public partial class Window
         if (!handled && e.Kind == KeyEventKind.Down && !e.IsRepeat && _focused is { } focused
             && ((e.Key == Key.ContextMenu && e.Modifiers == KeyModifiers.None) || (e.Key == Key.F10 && e.Modifiers == KeyModifiers.Shift)))
         {
-            handled = ShowContextMenu(focused, new Point(0, MathF.Min(focused.Bounds.Height, ContextMenuLine)), highlightFirst: true);
+            var under = focused.ContextMenuFocusArea is { } area ? new Point(area.X, area.Bottom) : new Point(0, MathF.Min(focused.Bounds.Height, ContextMenuLine));
+            handled = ShowContextMenu(focused, under, highlightFirst: true);
         }
         if (!handled && e.Kind == KeyEventKind.Down && e.Key == Key.Tab && (e.Modifiers & ~KeyModifiers.Shift) == 0)
         {

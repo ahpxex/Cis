@@ -97,6 +97,14 @@ public partial class Window
     /// <returns>Whether there was one to show.</returns>
     internal bool ShowContextMenu(Element target, Point? at, bool highlightFirst)
     {
+        if (!IsOpen || target.Window != this || !target.IsEffectivelyEnabled || ContextMenuOwner(target) is not { } owner) return false;
+        // What it acts on gets ready first (a row selects itself), whichever way it was asked for.
+        for (var each = target; each is not null; each = each.Parent)
+        {
+            each.OnContextMenuRequested();
+            if (each == owner) break;
+        }
+        // That ran the app's code, which may have changed the tree, the menu, or closed the window.
         if (!IsOpen || target.Window != this || !target.IsEffectivelyEnabled || ContextMenuOwner(target)?.ContextMenu is not { } make) return false;
         var menu = make();
         var dispatcher = Dispatcher;

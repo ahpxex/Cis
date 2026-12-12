@@ -201,8 +201,44 @@ public class ContextMenuTests
         Assert.True(ui.Press(Key.Enter));
         ui.Frames();
         Assert.Equal(["Damson"], acted);
-        // A row's node offers the list's menu.
-        Assert.Equal(AccessibilityActions.ShowMenu, ui.Driver.Find("Cherry", AccessibilityRole.Text).Parent!.Actions & AccessibilityActions.ShowMenu);
+        acted.Clear();
+        // Asked for by assistive technology on a row out of the selection: selected alone first, as by the pointer.
+        var cherry = ui.Driver.Find("Cherry", AccessibilityRole.Text).Parent!;
+        Assert.Equal(AccessibilityActions.ShowMenu, cherry.Actions & AccessibilityActions.ShowMenu);
+        Assert.True(cherry.Perform(AccessibilityActions.ShowMenu));
+        ui.Frames();
+        Assert.Equal(["Cherry"], selection.Peek());
+        Assert.True(ui.Press(Key.Enter));
+        ui.Frames();
+        Assert.Equal(["Cherry"], acted);
+        // From the keyboard, with focus on the list: below its current row.
+        var list = Assert.IsType<ListBox<string>>(ui.Window.Content);
+        Assert.True(list.Focus());
+        Assert.True(ui.Press(Key.ArrowDown));
+        ui.Frames();
+        // Found first: while a menu shows, only it is read.
+        var damsonRow = ui.Driver.Find("Damson", AccessibilityRole.Text).Parent!.Bounds;
+        Assert.True(ui.Press(Key.F10, KeyModifiers.Shift));
+        ui.Frames();
+        var menu = Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
+        Assert.Equal(damsonRow.X, menu.BoundsInWindow.X, 0.5f);
+        Assert.Equal(damsonRow.Bottom, menu.BoundsInWindow.Y, 0.5f);
+        Assert.True(ui.Press(Key.Escape));
+        ui.Frames();
+    }
+
+    [Fact]
+    public void A_secondary_press_on_a_row_of_a_list_without_a_menu_leaves_the_selection_alone()
+    {
+        var items = new ReactiveList<string>(["Apple", "Banana", "Cherry"]);
+        var selected = new Signal<string>("Apple");
+        using var ui = new UIHarness(Window("List", size: new Size(300, 200), content: () =>
+            ListBox(items, item => Label(() => item.Value), selected: selected, rowHeight: 28, height: 150, accessibilityLabel: "Fruit")));
+        ui.Frames();
+        ui.Driver.Click(ui.Driver.PointOn(ui.Driver.Find("Cherry", AccessibilityRole.Text)), button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Equal("Apple", selected.Peek());
+        Assert.Empty(ui.Window.Popups);
     }
 
     [Fact]
@@ -222,6 +258,14 @@ public class ContextMenuTests
         Assert.True(ui.Press(Key.Enter));
         ui.Frames();
         Assert.Equal([2], acted);
+        // Asked for by assistive technology on another row: it is selected first.
+        Assert.True(ui.Driver.Find("Toolbar", AccessibilityRole.Text).Parent!.Perform(AccessibilityActions.ShowMenu));
+        ui.Frames();
+        Assert.Equal(1, selected.Peek());
+        Assert.True(ui.Press(Key.ArrowDown));
+        Assert.True(ui.Press(Key.Enter));
+        ui.Frames();
+        Assert.Equal([2, 1], acted);
     }
 
     [Fact]
