@@ -194,6 +194,46 @@ public class SplitViewTests
     }
 
     [Fact]
+    public void With_the_second_pane_fixed_the_position_is_its_length_which_it_keeps_as_the_split_view_resizes()
+    {
+        var (ui, view, first, second, changes) = Open(new SplitView { Orientation = Orientation.Vertical, FixedPane = SplitPane.Second, Position = 60, MinFirst = 50 },
+            new Size(300, 200));
+        using var _ = ui;
+        Assert.Equal(139, view.EffectivePosition);
+        Assert.Equal(60, second.Bounds.Height);
+        Assert.Equal(139, first.Bounds.Height);
+
+        // Taller, the first pane takes the room; the second keeps its length, and the position doesn't change.
+        ui.View.Resize(new Size(300, 400));
+        ui.Frames();
+        Assert.Equal(60, second.Bounds.Height);
+        Assert.Equal(339, first.Bounds.Height);
+        Assert.Empty(changes);
+
+        // The keys and the user move the divider as ever; the position follows as the second pane's length.
+        ui.Press(Key.Tab);
+        ui.Press(Key.ArrowDown);
+        Assert.Equal(50, view.Position);
+        Assert.Equal(349, view.EffectivePosition);
+        ui.Press(Key.End);
+        Assert.Equal(0, view.Position);
+        ui.Press(Key.Home);
+        Assert.Equal(349, view.Position);
+        Assert.Equal(50, view.EffectivePosition);
+
+        // Kept within the least lengths when the split view is short, and back where it was when it is tall again.
+        view.Position = 100;
+        ui.Frames();
+        ui.View.Resize(new Size(300, 120));
+        ui.Frames();
+        Assert.Equal(50, view.EffectivePosition);
+        ui.View.Resize(new Size(300, 400));
+        ui.Frames();
+        Assert.Equal(100, second.Bounds.Height);
+        Assert.Equal(100, view.Position);
+    }
+
+    [Fact]
     public void The_keys_step_the_divider_and_take_it_to_its_ends()
     {
         var (ui, view, _, _, _) = Open(new SplitView { Position = 150, MinFirst = 60, MinSecond = 80 });

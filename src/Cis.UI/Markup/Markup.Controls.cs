@@ -136,9 +136,10 @@ public static partial class Markup
         new() { HorizontalScroll = horizontal, VerticalScroll = vertical, MinContentWidth = minContentWidth ?? float.NaN, FollowsEnd = followEnd };
 
     private static SplitView NewSplitView(
-        Orientation orientation, Binding<float>? position, Prop<float>? minFirst, Prop<float>? minSecond, Action<float>? onPositionChanged)
+        Orientation orientation, Binding<float>? position, Prop<float>? minFirst, Prop<float>? minSecond, SplitPane fixedPane,
+        Action<float>? onPositionChanged)
     {
-        var view = new SplitView { Orientation = orientation };
+        var view = new SplitView { Orientation = orientation, FixedPane = fixedPane };
         minFirst?.Apply(view, static (v, m) => v.MinFirst = m);
         minSecond?.Apply(view, static (v, m) => v.MinSecond = m);
         if (position is { } where && where.Apply(view, static (v, p) => v.Position = p) is { } write) view.PositionChanged += write;

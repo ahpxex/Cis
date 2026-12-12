@@ -968,9 +968,10 @@ public static partial class Markup
 
     /// <summary>Two panes side by side (or one above the other) and a divider between them that the user drags, or moves with the arrow keys, to share the room. Give it an accessibilityLabel: its divider reads it out.</summary>
     /// <param name="orientation"><c>Horizontal</c> for the panes side by side, <c>Vertical</c> for one above the other.</param>
-    /// <param name="position">The first pane's length along the split: a signal binds both ways (it follows the user's drags, and setting it moves the divider); a plain value is where it starts. Half the room without one. Laid out, it is kept within the least lengths, without changing.</param>
+    /// <param name="position">The length along the split of the pane <c>fixedPane</c> names (the first, by default): a signal binds both ways (it follows the user's drags, and setting it moves the divider); a plain value is where it starts. Half the room without one. Laid out, it is kept within the least lengths, without changing.</param>
     /// <param name="minFirst">The least length of the first pane.</param>
     /// <param name="minSecond">The least length of the second pane.</param>
+    /// <param name="fixedPane">The pane the position is the length of, which keeps its length as the split view grows and shrinks: <c>Second</c> for a drawer under a document.</param>
     /// <param name="onPositionChanged">Called with the position whenever it changes.</param>
     /// <param name="first">The block that builds the first pane: left, or top.</param>
     /// <param name="second">The block that builds the second pane: right, or bottom.</param>
@@ -1027,6 +1028,7 @@ public static partial class Markup
         Binding<float>? position = null,
         Prop<float>? minFirst = null,
         Prop<float>? minSecond = null,
+        SplitPane fixedPane = SplitPane.First,
         Action<float>? onPositionChanged = null,
         Content? first = null,
         Content? second = null,
@@ -1078,7 +1080,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewSplitView(orientation, position, minFirst, minSecond, onPositionChanged));
+        var element = Builder.Place(NewSplitView(orientation, position, minFirst, minSecond, fixedPane, onPositionChanged));
         ApplyCommon(
             element,
             width,

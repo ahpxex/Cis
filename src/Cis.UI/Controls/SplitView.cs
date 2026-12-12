@@ -14,8 +14,9 @@ namespace Cis.UI;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="Position"/> is the first pane's length along the split, in logical units; the second pane takes what is
-/// left past the divider. Laid out, the position is kept within <see cref="MinFirst"/> from the start and
+/// <see cref="Position"/> is the first pane's length along the split, in logical units, and the second pane takes what is
+/// left past the divider; or, with <see cref="FixedPane"/> set to <see cref="SplitPane.Second"/>, the other way round, so
+/// the second pane keeps its length as the split view grows and shrinks (a drawer under a document). Laid out, the position is kept within <see cref="MinFirst"/> from the start and
 /// <see cref="MinSecond"/> from the end (the first pane's least length wins when there isn't room for both, and the
 /// divider never goes past the end, so a split view shorter than that shows only the start of its first pane), without
 /// changing <see cref="Position"/>: a window made narrow and wide again puts the divider back where it was. NaN (the
@@ -43,6 +44,7 @@ public class SplitView : Element
     private Element? _second;
     private Orientation _orientation = Orientation.Horizontal;
     private float _position = float.NaN;
+    private SplitPane _fixedPane;
     private float _minFirst;
     private float _minSecond;
     // The length along the split, as last arranged (0 before): what the position is kept within, and read out.
@@ -96,8 +98,9 @@ public class SplitView : Element
     }
 
     /// <summary>
-    /// The first pane's length along the split, in logical units, as the user or the app last set it; NaN (the default)
-    /// for half the room. Where the divider is, within the bounds, is <see cref="EffectivePosition"/>.
+    /// The length along the split of the pane <see cref="FixedPane"/> names (the first, by default), in logical units,
+    /// as the user or the app last set it; NaN (the default) for half the room. Where the divider is, within the bounds,
+    /// is <see cref="EffectivePosition"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The length is negative or infinite.</exception>
     public float Position
@@ -115,6 +118,22 @@ public class SplitView : Element
         }
     }
 
+    /// <summary>
+    /// Which pane <see cref="Position"/> is the length of, and so which keeps its length when the split view's length
+    /// changes (its window resized), the other taking what is left: the first (the default) or the second.
+    /// </summary>
+    public SplitPane FixedPane
+    {
+        get => _fixedPane;
+        set
+        {
+            if (_fixedPane == value) return;
+            _fixedPane = value;
+            InvalidateMeasure();
+            NotifyDividerChanged();
+        }
+    }
+
     /// <summary>The least length of the first pane, in logical units.</summary>
     public float MinFirst
     {
@@ -129,7 +148,9 @@ public class SplitView : Element
         set => SetMinimum(ref _minSecond, value);
     }
 
-    /// <summary>Where the divider is, as last laid out: <see cref="Position"/> kept within the bounds.</summary>
+    /// <summary>
+    /// Where the divider is, as last laid out: the first pane's length, from <see cref="Position"/> kept within the bounds.
+    /// </summary>
     public float EffectivePosition => PositionWithin(_length);
 
     /// <summary>Raised with the new position whenever <see cref="Position"/> changes, by the user or by the app.</summary>
@@ -171,12 +192,20 @@ public class SplitView : Element
 
     private float PositionWithin(float length)
     {
-        var wanted = float.IsNaN(_position) ? MathF.Max(0, MathF.Round((length - DividerThickness) / 2)) : _position;
+        var wanted = float.IsNaN(_position) ? MathF.Max(0, MathF.Round((length - DividerThickness) / 2))
+            : _fixedPane == SplitPane.First ? _position : length - DividerThickness - _position;
         return Math.Clamp(wanted, MinimumWithin(length), MaximumWithin(length));
     }
 
-    /// <summary>Moves the divider as the user does: to <paramref name="position"/>, kept within the bounds.</summary>
-    internal void MoveTo(float position) => Position = MathF.Round(Math.Clamp(position, MinimumWithin(_length), MaximumWithin(_length)));
+    /// <summary>
+    /// Moves the divider as the user does: to make the first pane <paramref name="position"/> long, kept within the
+    /// bounds; <see cref="Position"/> then says that of the pane it gives the length of.
+    /// </summary>
+    internal void MoveTo(float position)
+    {
+        var first = MathF.Round(Math.Clamp(position, MinimumWithin(_length), MaximumWithin(_length)));
+        Position = _fixedPane == SplitPane.First ? first : MathF.Max(0, _length - DividerThickness - first);
+    }
 
     internal float Length => _length;
 
@@ -259,6 +288,7 @@ public class SplitView : Element
     {
         details.Add("Orientation", Orientation.ToString());
         details.Add("Position", float.IsNaN(Position) ? "half" : ElementDetails.Number(Position));
+        details.Add("FixedPane", _fixedPane.ToString());
         details.Add("EffectivePosition", ElementDetails.Number(EffectivePosition));
         details.Add("MinFirst", ElementDetails.Number(MinFirst));
         details.Add("MinSecond", ElementDetails.Number(MinSecond));
@@ -454,4 +484,14 @@ public sealed class SplitViewDivider : Element
     }
 
     internal override void AddDetails(ElementDetails details) => details.Add("Dragging", ElementDetails.Bool(IsDragging));
+}
+
+/// <summary>A pane of a <see cref="SplitView"/>.</summary>
+public enum SplitPane : byte
+{
+    /// <summary>The first: left, or top.</summary>
+    First,
+
+    /// <summary>The second: right, or bottom.</summary>
+    Second,
 }
