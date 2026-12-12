@@ -31,7 +31,7 @@ public sealed class ViewState : IDisposable
     {
         _inspector = inspector;
         // Made with the state, not by the block that first reads it: blocks come and go (the strip's actions with the tab).
-        ShownConsole = new(FilterConsole);
+        FilteredConsole = new(FilterConsole);
         ElementMatches = new(() => _inspector.Matches(ElementSearch.Value));
         // What the console shows counts as seen; the count left is what came while it didn't show.
         _consoleSeen = new(() =>
@@ -93,19 +93,26 @@ public sealed class ViewState : IDisposable
     /// <summary>The console line clicked, shown in full under the list; null for none.</summary>
     public Signal<ConsoleEntry?> ConsoleLine { get; } = new(null);
 
-    /// <summary>The console's lines shown, by <see cref="ConsoleFilter"/> and <see cref="ConsoleErrorsOnly"/>, the oldest first.</summary>
-    public Computed<IReadOnlyList<ConsoleEntry>> ShownConsole { get; }
+    /// <summary>
+    /// The console's lines matching <see cref="ConsoleFilter"/> and <see cref="ConsoleErrorsOnly"/>, the oldest first;
+    /// null while neither filters, when the console shows every line, following them as they come.
+    /// </summary>
+    public Computed<IReadOnlyList<ConsoleEntry>?> FilteredConsole { get; }
 
-    private List<ConsoleEntry> FilterConsole()
+    /// <summary>How many lines the console shows; reading it tracks them.</summary>
+    public int ShownConsoleCount => FilteredConsole.Value?.Count ?? _inspector.Console.Count;
+
+    /// <summary>The lines the console shows, read without tracking: to copy them.</summary>
+    public IReadOnlyList<ConsoleEntry> PeekShownConsole() => FilteredConsole.Peek() ?? _inspector.Console.Lines.Peek();
+
+    private List<ConsoleEntry>? FilterConsole()
     {
-        var log = _inspector.Console;
-        var count = log.Count;
         var words = ConsoleFilter.Value.Trim();
         var errorsOnly = ConsoleErrorsOnly.Value;
-        var shown = new List<ConsoleEntry>(words.Length == 0 && !errorsOnly ? count : 0);
-        for (var i = 0; i < count; i++)
+        if (words.Length == 0 && !errorsOnly) return null;
+        var shown = new List<ConsoleEntry>();
+        foreach (var line in _inspector.Console.Lines)
         {
-            var line = log[i];
             if (errorsOnly && line.Kind != ConsoleKind.Error) continue;
             if (words.Length > 0 && !line.Text.Contains(words, StringComparison.OrdinalIgnoreCase)) continue;
             shown.Add(line);

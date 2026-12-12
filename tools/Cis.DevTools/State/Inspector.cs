@@ -129,8 +129,8 @@ public sealed class Inspector : IDisposable
     /// <summary>Whether the app's window flashes what each frame redraws.</summary>
     public Signal<bool> Flashing { get; } = new(false);
 
-    /// <summary>The events log, the newest last, up to <see cref="LogCapacity"/> entries.</summary>
-    public Signal<IReadOnlyList<LogEntry>> Log { get; } = new([]);
+    /// <summary>The events log, the newest first, up to <see cref="LogCapacity"/> entries.</summary>
+    public ReactiveList<LogEntry> Log { get; } = new();
 
     /// <summary>The frames the app told of while <see cref="WatchingFrames"/>.</summary>
     public FrameHistory Frames { get; } = new();
@@ -265,7 +265,7 @@ public sealed class Inspector : IDisposable
     }
 
     /// <summary>Empties the events log.</summary>
-    public void ClearLog() => Log.Value = [];
+    public void ClearLog() => Log.Clear();
 
     /// <summary>Asks why the window inspected asks for frames (<see cref="FrameReasons"/>).</summary>
     public void AskFrameReasons() => Watch(FrameReasonsAsync());
@@ -690,11 +690,12 @@ public sealed class Inspector : IDisposable
 
     private void Add(LogKind kind, string text)
     {
-        var log = Log.Peek();
-        var entries = new List<LogEntry>(Math.Min(log.Count + 1, LogCapacity));
-        entries.AddRange(log.Count >= LogCapacity ? log.Skip(log.Count - LogCapacity + 1) : log);
-        entries.Add(new LogEntry(_now(), kind, text));
-        Log.Value = entries;
+        // The oldest goes as the newest comes, in one batch: the list showing them moves its rows down one.
+        Reactive.Reactive.Batch(() =>
+        {
+            if (Log.Peek().Count >= LogCapacity) Log.RemoveRange(LogCapacity - 1, Log.Peek().Count - LogCapacity + 1);
+            Log.Insert(0, new LogEntry(_now(), kind, text));
+        });
     }
 
     private static string Describe(JsonElement json)

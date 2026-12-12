@@ -22,70 +22,42 @@ public sealed record ConsoleEntry(DateTimeOffset Time, ConsoleKind Kind, string 
 
 /// <summary>
 /// The lines the app wrote to its console, the oldest first, up to <see cref="Capacity"/>: what the console pane
-/// shows. A ring, so a chatty app costs no more once it is full. Reading it tracks it.
+/// shows. Once it is full, the oldest lines go as new ones come, in one change with them, so the list showing them
+/// moves its rows rather than showing every line afresh. Reading it tracks it.
 /// </summary>
 public sealed class ConsoleLog
 {
-    private readonly ConsoleEntry[] _entries;
-    private int _start;
-    private int _count;
-    private int _errors;
-    private long _errorsWritten;
-    private readonly Signal<int> _version = new(0);
+    private readonly ReactiveList<ConsoleEntry> _lines = new();
+    // The lines of the event being taken in, added together.
+    private readonly List<ConsoleEntry> _coming = new();
+    private readonly Signal<int> _errors = new(0);
+    private readonly Signal<long> _errorsWritten = new(0);
 
     public ConsoleLog(int capacity = 5000)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
-        _entries = new ConsoleEntry[capacity];
+        Capacity = capacity;
     }
 
-    public int Capacity => _entries.Length;
+    public int Capacity { get; }
+
+    /// <summary>The lines kept, the oldest first.</summary>
+    public ReactiveList<ConsoleEntry> Lines => _lines;
 
     /// <summary>How many lines are kept.</summary>
-    public int Count
-    {
-        get
-        {
-            _ = _version.Value;
-            return _count;
-        }
-    }
+    public int Count => _lines.Count;
 
     /// <summary>How many of the lines kept the app wrote to standard error.</summary>
-    public int Errors
-    {
-        get
-        {
-            _ = _version.Value;
-            return _errors;
-        }
-    }
+    public int Errors => _errors.Value;
 
     /// <summary>
     /// How many lines the app wrote to standard error since the log was made: kept or not, cleared or not, so the count
     /// at one time taken from the count at another is how many came between.
     /// </summary>
-    public long ErrorsWritten
-    {
-        get
-        {
-            _ = _version.Value;
-            return _errorsWritten;
-        }
-    }
-
-    /// <summary>A number that changes whenever a line comes or the log is cleared, for what follows the log.</summary>
-    public int Version => _version.Value;
+    public long ErrorsWritten => _errorsWritten.Value;
 
     /// <summary>The <paramref name="index"/>th line kept, the oldest first.</summary>
-    public ConsoleEntry this[int index]
-    {
-        get
-        {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, (uint)_count);
-            return _entries[(_start + index) % _entries.Length];
-        }
-    }
+    public ConsoleEntry this[int index] => _lines[index];
 
     /// <summary>
     /// Takes in a <c>console</c> event. The lines a connection starts with (<c>backlog</c>) follow a note saying so:
@@ -97,7 +69,7 @@ public sealed class ConsoleLog
         if (json.TryGetProperty("backlog", out var backlog) && backlog.GetBoolean())
         {
             var count = lines.GetArrayLength();
-            Put(new ConsoleEntry(now, ConsoleKind.Note, count switch
+            _coming.Add(new ConsoleEntry(now, ConsoleKind.Note, count switch
             {
                 0 => "Connected: the app had written nothing to its console.",
                 1 => "Connected: the line the app wrote before follows.",
@@ -106,50 +78,67 @@ public sealed class ConsoleLog
         }
         foreach (var line in lines.EnumerateArray())
         {
-            Put(new ConsoleEntry(DateTimeOffset.FromUnixTimeMilliseconds(line.GetProperty("time").GetInt64()),
+            _coming.Add(new ConsoleEntry(DateTimeOffset.FromUnixTimeMilliseconds(line.GetProperty("time").GetInt64()),
                 line.GetProperty("stream").GetString() == "error" ? ConsoleKind.Error : ConsoleKind.Out,
                 line.GetProperty("text").GetString() ?? "",
                 line.TryGetProperty("partial", out var partial) && partial.GetBoolean()));
         }
         if (json.TryGetProperty("leftOut", out var leftOut))
         {
-            Put(new ConsoleEntry(now, ConsoleKind.Note, $"The app wrote {leftOut.GetInt64()} more lines faster than they could be sent; they were left out."));
+            _coming.Add(new ConsoleEntry(now, ConsoleKind.Note, $"The app wrote {leftOut.GetInt64()} more lines faster than they could be sent; they were left out."));
         }
-        _version.Value++;
+        TakeComing();
     }
 
     /// <summary>Adds a note of DevTools' own.</summary>
     public void Note(DateTimeOffset now, string text)
     {
-        Put(new ConsoleEntry(now, ConsoleKind.Note, text));
-        _version.Value++;
+        _coming.Add(new ConsoleEntry(now, ConsoleKind.Note, text));
+        TakeComing();
     }
 
-    private void Put(ConsoleEntry entry)
+    /// <summary>Adds the lines coming, the oldest going to make room for them: the most recent <see cref="Capacity"/> stay.</summary>
+    private void TakeComing()
     {
-        if (_count < _entries.Length)
+        // More than the log holds: only the last of them would stay.
+        var skipped = Math.Max(0, _coming.Count - Capacity);
+        var errors = _errors.Peek();
+        var written = _errorsWritten.Peek();
+        foreach (var line in _coming)
         {
-            _entries[(_start + _count++) % _entries.Length] = entry;
+            if (line.Kind == ConsoleKind.Error) written++;
         }
-        else
+        for (var i = 0; i < skipped; i++)
         {
-            if (_entries[_start].Kind == ConsoleKind.Error) _errors--;
-            _entries[_start] = entry;
-            _start = (_start + 1) % _entries.Length;
+            if (_coming[i].Kind == ConsoleKind.Error) errors--;
         }
-        if (entry.Kind == ConsoleKind.Error)
+        var kept = _lines.Peek();
+        var going = Math.Min(kept.Count, Math.Max(0, kept.Count + _coming.Count - skipped - Capacity));
+        for (var i = 0; i < going; i++)
         {
-            _errors++;
-            _errorsWritten++;
+            if (kept[i].Kind == ConsoleKind.Error) errors--;
         }
+        for (var i = 0; i < _coming.Count; i++)
+        {
+            if (_coming[i].Kind == ConsoleKind.Error) errors++;
+        }
+        Reactive.Reactive.Batch(() =>
+        {
+            _lines.RemoveRange(0, going);
+            _lines.AddRange(skipped == 0 ? _coming : _coming.Skip(skipped));
+            _errors.Value = errors;
+            _errorsWritten.Value = written;
+        });
+        _coming.Clear();
     }
 
     /// <summary>Forgets every line.</summary>
     public void Clear()
     {
-        _start = 0;
-        _count = 0;
-        _errors = 0;
-        _version.Value++;
+        Reactive.Reactive.Batch(() =>
+        {
+            _lines.Clear();
+            _errors.Value = 0;
+        });
     }
 }

@@ -17,8 +17,8 @@ public static class ConsolePane
     public static void Actions(Inspector inspector, ViewState view)
     {
         var window = UseWindow();
-        Button("Copy Lines", style: ButtonStyle.Borderless, enabled: Bind(() => view.ShownConsole.Value.Count > 0),
-            onClick: () => window.Clipboard?.SetText(Text(view.ShownConsole.Peek())));
+        Button("Copy Lines", style: ButtonStyle.Borderless, enabled: Bind(() => view.ShownConsoleCount > 0),
+            onClick: () => window.Clipboard?.SetText(Text(view.PeekShownConsole())));
         Button("Clear", style: ButtonStyle.Borderless, onClick: () =>
         {
             inspector.Console.Clear();
@@ -41,14 +41,14 @@ public static class ConsolePane
                         PaneHeader.SearchField(view.ConsoleFilter, "Filter", "Filter the console", () => true, width: 220);
                         CheckBox(view.ConsoleErrorsOnly, text: "Standard error only", shrink: 0);
                         Spacer();
-                        Label(() => Summary(log, view.ShownConsole.Value.Count), fontSize: Palette.SmallSize, maxLines: 1,
+                        Label(() => Summary(log, view.ShownConsoleCount), fontSize: Palette.SmallSize, maxLines: 1,
                             foreground: Themed(t => t.SecondaryForeground));
                     });
                     PaneHeader.Rule();
                 });
                 Box(row: 1, content: () =>
                     Show(() => log.Count > 0,
-                        then: () => Lines(view),
+                        then: () => Lines(log, view),
                         otherwise: () => Message(
                             "Nothing yet: what the app writes with Console.Write and Console.Error shows here, starting with what it wrote before DevTools connected.")));
             }));
@@ -64,18 +64,21 @@ public static class ConsolePane
 
     private static void Message(string text) => PaneHeader.EmptyMessage(text);
 
-    private static void Lines(ViewState view)
+    private static void Lines(ConsoleLog log, ViewState view)
     {
         var window = UseWindow();
-        var shown = view.ShownConsole;
+        var filtered = view.FilteredConsole;
         Grid(rows: [Fill(), Auto], content: () =>
         {
-            Box(row: 0, content: () =>
-                Show(() => shown.Value.Count > 0,
-                    then: () => VirtualList(Bind(() => shown.Value.Count), template: index =>
-                        Row(view, Bind(() => shown.Value is var lines && index.Value < lines.Count ? lines[index.Value] : null)),
+            // Every line, followed change by change as lines come and the oldest go; or the lines matching the filter,
+            // worked out afresh as they change.
+            Box(row: 0, content: () => Show(() => filtered.Value is null,
+                then: () => VirtualList(log.Lines, template: line => Row(view, line), followEnd: true, accessibilityLabel: "Console"),
+                otherwise: () => Show(() => filtered.Value?.Count > 0,
+                    then: () => VirtualList(Bind(() => filtered.Value?.Count ?? 0), template: index =>
+                        Row(view, Bind(() => filtered.Value is { } lines && index.Value < lines.Count ? lines[index.Value] : null)),
                         followEnd: true, accessibilityLabel: "Console"),
-                    otherwise: () => Message("No line matches the filter.")));
+                    otherwise: () => Message("No line matches the filter."))));
             // The line clicked, in full: the list cuts each to one row. A line parts it from the list.
             StackPanel(row: 1, background: Themed(Palette.Bar), visible: Bind(() => view.ConsoleLine.Value is not null), content: () =>
             {
@@ -98,7 +101,7 @@ public static class ConsolePane
         });
     }
 
-    private static void Row(ViewState view, Computed<ConsoleEntry?> entry)
+    private static void Row(ViewState view, IReadOnlySignal<ConsoleEntry?> entry)
     {
         Grid(columns: [GridLength.Pixels(86), GridLength.Pixels(28), Fill()], columnSpacing: 6, padding: new Thickness(10, 2),
             background: Themed(t => entry.Value switch

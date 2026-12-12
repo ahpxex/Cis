@@ -116,22 +116,21 @@ public static class DrawerView
     private static void Events(Inspector inspector)
     {
         var log = inspector.Log;
-        Show(() => log.Value.Count > 0,
-            then: () => VirtualList(Bind(() => log.Value.Count), template: index =>
+        Show(() => log.Count > 0,
+            then: () => VirtualList(log, template: entry =>
             {
-                var entry = Bind(() => log.Value is var entries && index.Value < entries.Count ? entries[entries.Count - 1 - index.Value] : null);
                 Grid(columns: [GridLength.Pixels(88), GridLength.Pixels(78), Fill()], columnSpacing: 8, padding: new Thickness(10, 3),
-                    background: Themed(t => entry.Value?.Kind == LogKind.Error ? Palette.ErrorRow(t) : Colors.Transparent), content: () =>
+                    background: Themed(t => entry.Value.Kind == LogKind.Error ? Palette.ErrorRow(t) : Colors.Transparent), content: () =>
                 {
-                    Label(() => entry.Value?.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "", font: Palette.Code,
+                    Label(() => entry.Value.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture), font: Palette.Code,
                         fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0,
                         verticalAlignment: Alignment.Center);
                     // The kind as a badge, at the start of its column.
-                    Label(() => entry.Value?.Kind.ToString() ?? "", fontSize: 10, maxLines: 1, column: 1, horizontalAlignment: Alignment.Start,
+                    Label(() => entry.Value.Kind.ToString(), fontSize: 10, maxLines: 1, column: 1, horizontalAlignment: Alignment.Start,
                         verticalAlignment: Alignment.Center, padding: new Thickness(5, 0), cornerRadius: 3,
-                        background: Themed(t => entry.Value?.Kind == LogKind.Error ? Palette.ErrorText(t).WithAlpha(0.14f) : Palette.Badge(t)),
-                        foreground: Themed(t => entry.Value?.Kind == LogKind.Error ? Palette.ErrorText(t) : Palette.BadgeText(t)));
-                    Label(() => entry.Value?.Text ?? "", maxLines: 2, column: 2, verticalAlignment: Alignment.Center);
+                        background: Themed(t => entry.Value.Kind == LogKind.Error ? Palette.ErrorText(t).WithAlpha(0.14f) : Palette.Badge(t)),
+                        foreground: Themed(t => entry.Value.Kind == LogKind.Error ? Palette.ErrorText(t) : Palette.BadgeText(t)));
+                    Label(() => entry.Value.Text, maxLines: 2, column: 2, verticalAlignment: Alignment.Center);
                 });
             }, accessibilityLabel: "Events"),
             otherwise: () => PaneHeader.EmptyMessage("Nothing yet: connections, focus, windows, hot reloads and picks show here."));
