@@ -1,4 +1,3 @@
-using Cis.Graphics;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -140,14 +139,8 @@ public static class FormWindow
             Label(value, wrapping: TextWrapping.Wrap, shrink: 1, minWidth: 0);
         });
 
-    private static readonly Graphics.Path s_tick = new PathBuilder().MoveTo(17, 29).LineTo(24.5f, 36.5f).LineTo(39, 21).Build();
-
-    /// <summary>A white tick on an accent disc: done.</summary>
-    private static void Tick()
-    {
-        Paint? paint = null;
-        paint = Paint((context, _) => context.StrokePath(s_tick, new StrokeStyle(4, LineCap.Round, LineJoin.Round), paint!.InheritedForeground),
-            width: 56, height: 56, cornerRadius: 28, background: Themed(t => t.Accent), foreground: Themed(t => t.AccentForeground),
-            horizontalAlignment: Alignment.Start, accessibilityHidden: true);
-    }
+    /// <summary>A white tick on an accent disc 56 points across: done.</summary>
+    private static void Tick() =>
+        Icon(Icons.Check, size: 32, padding: 12, cornerRadius: 28, background: Themed(t => t.Accent), foreground: Themed(t => t.AccentForeground),
+            horizontalAlignment: Alignment.Start);
 }
