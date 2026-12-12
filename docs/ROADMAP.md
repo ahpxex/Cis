@@ -678,6 +678,21 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
     - 元素树可以按类型或名字查找：输入时选中第一个匹配，回车跳到下一个，匹配的行加粗，标题写着第几个、共几个。
     - 连旧版 Cis 的应用时，它不认识新事件，DevTools 退回只订阅原有的事件，两页上说明原因。
   - 测试：自动化服务端 6 个（采样、采样自己的分配不算、UI 线程卡住时等待时间涨、控制台的行和 backlog、失败写进控制台且停下前发完、截取不改变原输出）；滚动跟随 2 个；DevTools 5 个（检查器、控制台、性能页、查找、旧版应用），walk 脚本多截两张图。真实窗口里用 DevTools 连 Gallery，截图看过两页。
+- 在应用里用快捷键弹出 DevTools（2026-12-12，用户提出：要先设 `CIS_AUTOMATION` 再另开 DevTools 很不方便，应该在应用里按快捷键就弹出）：
+  - 快捷键同浏览器：Apple 的约定下 ⌥⌘I，别处 Ctrl+Shift+I 或 F12（`DeveloperToolsShortcut`）。应用有 `Application.DeveloperTools` 时，窗口在元素之前拿走它，文本框有焦点也一样，应用自己的按键处理挡不住；没有时它就是普通的键。按住只打开一次。
+  - DevTools 仍是单独的进程，由应用启动，不做成应用里的窗口。这样做有几个原因：
+    - 放进应用进程的话，性能页量到的 CPU、内存、分配、帧会混进 DevTools 自己的；
+    - UI 线程卡住时，显示它卡住的工具也会跟着卡住；应用失败时，控制台最后的输出也会跟着丢；
+    - DevTools 的窗口会让应用在自己的窗口都关掉后还不退出；
+    - DevTools 就得进发布的包。
+  - 开发构建（项目设 `CisDevToolsProject` 或 `CisDevTools`，`Cis.targets` 在不发布的构建里写进运行时选项 `Cis.DevTools`；环境变量 `CIS_DEVTOOLS` 也行）里，允许自动操作的应用没设 `CIS_AUTOMATION` 也在启动时服务。socket 在 `$TMPDIR/cis-<用户名>/<程序集名>.sock`，同一个应用已经开着一份时加进程号，太长时放到 `/tmp`。在启动时而不是按快捷键时才服务，有两个原因：控制台从启动起就有记录；`dotnet watch` 重启后应用还在同一个路径服务，DevTools 能连回来。起不来就说明原因、不开 DevTools，应用照常运行；`CIS_AUTOMATION` 指定的起不来照旧报错。发布的构建不写这个选项，没有快捷键，也不开私有 socket（设了 `CIS_AUTOMATION` 时照旧在那里服务）。
+  - 私有 socket 只放在用户自己的临时目录（macOS 的 `$TMPDIR`）。路径太长时截短程序集名；连很短的名字都放不下时就不服务，而不是退到共用的 `/tmp`，因为别的用户可能抢先在那里建同名目录。那个位置是符号链接也不服务。目录的权限由 `AutomationServer.Start` 检查（只有本用户能进）；别的用户建的 0700 目录本用户进不去，只会服务失败。
+  - 计时的运行不开 DevTools：`DesktopOptions.AllowDeveloperTools`（默认开），Gallery 的冒烟和 soak 关掉它。否则以前开着的 DevTools（应用被结束而不是退出时它留着等）会在同一路径连上来、订阅事件，冒烟和 soak 就不再是“没有客户端”的运行。
+  - `DevToolsLauncher` 启动 DevTools 时不传 `CIS_AUTOMATION`、`CIS_DEVTOOLS` 和 `dotnet watch` 给应用设的变量。传了的话，watch 的启动钩子会把 DevTools 当成被 watch 的应用。程序集用应用所在的 `dotnet` 主机跑。DevTools 还开着时再按，只把它调到最前。
+  - macOS 14 起，应用在别的应用是前台时请求激活会被拒绝，DevTools 会开在应用后面。所以由按下快捷键的应用替它激活（`MacPlatform.ActivateProcess`，`activateFromApplication:options:`）：每 50 毫秒问一次，直到 DevTools 启动完，最多问 15 秒。
+  - 自动操作加 `stopping` 事件，是连接收到的最后一个事件，说明应用是退出还是失败（失败时排在失败的控制台行之后）。`--close-with-target` 的 DevTools 在应用退出时关；应用失败时留着看最后的输出；连接直接断掉时（进程被结束、`dotnet watch` 重启）等着重新连上。连旧版应用时，DevTools 先退回不订阅 `stopping`，再退回不订阅进程和控制台。
+  - 测试：快捷键 13 个（各平台的组合、文本框有焦点、按住、别的键、没有 DevTools、中途设上和撤掉）；`stopping` 2 个；DevTools 4 个（退出时关、失败时留下且控制台有异常、连接直接断掉时留下、不认识 `stopping` 的应用）；新增 `Cis.Desktop.Tests` 18 个（找 DevTools、启动参数、`dotnet` 主机、私有 socket 的起名、截短和接管、路径太长或是符号链接时不服务、同一个应用开两份、计时的运行不开、在 Headless 上启动应用后服务、按快捷键、退出时告知；DevTools 用记下参数和环境变量的脚本代替：只启动一次、退出后再启动、一直问到启动完、问够上限就停、环境变量不传）。
+  - 真实窗口里验证过（Books，临时书库加 `--offline`，快捷键用 `cis-automate press` 经 `NSEvent` 送入，没有按物理键盘）：Books 在前台时按 ⌥⌘I，一秒内 DevTools 在最前并连上，截图看过。几秒后最前的换成了别的应用（Chrome），当时用户正在用电脑；之后想每 200 毫秒采样重测，屏幕已经锁了，没测成。再按只把开着的那个调到最前；关 Books 后 DevTools 跟着关，socket 删掉。在 `dotnet watch` 下改类型的可见性逼它重启，两次重启 DevTools 都留着并连回来（`dotnet watch` 只结束应用的进程，不结束它的子进程），DevTools 的环境里没有 watch 的变量。Books 和 Gallery 的 NativeAOT 发布零警告，发布的程序里没有 DevTools 的路径；Gallery 的冒烟和 `--soak 3` 以 0 退出，都没开 socket。
 
 ## 阶段二：Linux 与 Windows
 

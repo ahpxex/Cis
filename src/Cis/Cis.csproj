@@ -37,7 +37,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The build an app gets from the package: its app bundle for macOS (build/Cis.targets). -->
+    <!-- The build an app gets from the package (build/Cis.targets): hot reload and the DevTools to open in a build that
+         isn't published, and its app bundle for macOS. -->
     <None Include="build/Cis.targets" Pack="true" PackagePath="build/;buildTransitive/" />
   </ItemGroup>
 
