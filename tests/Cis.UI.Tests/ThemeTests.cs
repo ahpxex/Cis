@@ -1,5 +1,7 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Reactive;
+using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
 
@@ -120,6 +122,51 @@ public class ThemeTests
         ui.Window.ThemeFollowsSystem = true;
         ui.Frames();
         Assert.Same(Theme.Dark, label.Theme);
+    }
+
+    /// <summary>
+    /// A window's theme worked out from the system's appearance (<c>theme: scheme =&gt; ...</c>): it follows the system
+    /// turning light or dark and the signals it reads (the user's choices), and the system's parts follow the theme.
+    /// </summary>
+    [Fact]
+    public void A_window_theme_made_from_the_systems_appearance_follows_it_and_the_signals_it_reads()
+    {
+        var accent = new Signal<Color>(Colors.Red);
+        var forced = new Signal<ColorScheme?>(null);
+        var runs = 0;
+        Label? label = null;
+        using var ui = new UIHarness(Window("Test", size: new Size(100, 40), theme: scheme =>
+        {
+            runs++;
+            return Theme.For(forced.Value ?? scheme) with { Accent = accent.Value };
+        }, content: () => label = Label("Text")), new HeadlessOptions { ColorScheme = ColorScheme.Light });
+        ui.Frames();
+        Assert.Equal(ColorScheme.Light, label!.Theme.ColorScheme);
+        Assert.Equal(Colors.Red, label.Theme.Accent);
+        Assert.Equal(ColorScheme.Light, ui.View.Appearance);
+
+        ui.View.SetColorScheme(ColorScheme.Dark);
+        ui.Frames();
+        Assert.Equal(ColorScheme.Dark, label.Theme.ColorScheme);
+        Assert.Equal(Colors.Red, label.Theme.Accent);
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+
+        accent.Value = Colors.Green;
+        ui.Frames();
+        Assert.Equal(Colors.Green, label.Theme.Accent);
+        Assert.Equal(ColorScheme.Dark, label.Theme.ColorScheme);
+
+        // The user's choice over the system's: the system changing then changes nothing it shows.
+        forced.Value = ColorScheme.Light;
+        ui.Frames();
+        Assert.Equal(ColorScheme.Light, label.Theme.ColorScheme);
+        Assert.Equal(ColorScheme.Light, ui.View.Appearance);
+
+        // Closed, it runs no more.
+        ui.Window.Close();
+        var before = runs;
+        accent.Value = Colors.Blue;
+        Assert.Equal(before, runs);
     }
 
     [Fact]

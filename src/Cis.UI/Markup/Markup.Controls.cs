@@ -43,14 +43,50 @@ public static partial class Markup
         TitleBarStyle titleBar = TitleBarStyle.Standard,
         bool extendsIntoSafeArea = false,
         Action? onClosed = null,
+        Content? content = null) =>
+        NewWindow(title, size, topmost, theme is null ? null : _ => theme.Value, titleBar, extendsIntoSafeArea, onClosed, content);
+
+    /// <summary>
+    /// A window showing what <paramref name="content"/> builds, its theme worked out from the system's appearance:
+    /// <c>theme: scheme =&gt; settings.ThemeFor(scheme)</c>. The function runs again when the system turns light or
+    /// dark, and when a signal it reads changes, so an app's own theme (its accent, its type size, the user's choice of
+    /// light, dark or the system's) follows both. Otherwise as the other <c>Window</c>.
+    /// </summary>
+    /// <param name="title">The title.</param>
+    /// <param name="theme">The theme of what it shows, for the system's appearance (light or dark) as it is now.</param>
+    /// <param name="size">The size it opens at, in logical units.</param>
+    /// <param name="topmost">Whether it stays above other apps' windows.</param>
+    /// <param name="titleBar">How its title bar is drawn; see <see cref="Cis.UI.Window.TitleBar"/>.</param>
+    /// <param name="extendsIntoSafeArea">
+    /// Whether what it shows fills the whole window, under an overlay title bar; see
+    /// <see cref="Cis.UI.Window.ExtendsIntoSafeArea"/>.
+    /// </param>
+    /// <param name="onClosed">Called once it closed.</param>
+    /// <param name="content">The block that builds the one element it shows.</param>
+    public static Window Window(
+        string title,
+        Func<ColorScheme, Theme> theme,
+        Size? size = null,
+        bool topmost = false,
+        TitleBarStyle titleBar = TitleBarStyle.Standard,
+        bool extendsIntoSafeArea = false,
+        Action? onClosed = null,
         Content? content = null)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        return NewWindow(title, size, topmost, window => Bind(() => theme(window.ColorScheme)), titleBar, extendsIntoSafeArea, onClosed, content);
+    }
+
+    private static Window NewWindow(string title, Size? size, bool topmost, Func<Window, Prop<Theme>>? theme, TitleBarStyle titleBar,
+        bool extendsIntoSafeArea, Action? onClosed, Content? content)
     {
         var window = new Window { Title = title, IsTopmost = topmost, TitleBar = titleBar, ExtendsIntoSafeArea = extendsIntoSafeArea };
         if (size is { } s) window.InitialSize = s;
         var owner = new Owner();
         window.Closed += owner.Dispose;
         if (onClosed is not null) window.Closed += onClosed;
-        using (owner.Enter()) theme?.Apply(owner, value => window.Theme = value);
+        // Made under the window's owner, so what the theme binds goes when it closes.
+        using (owner.Enter()) theme?.Invoke(window).Apply(owner, value => window.Theme = value);
         if (content is not null)
         {
             // Kept, to build the content again when its code changes under hot reload (Window.Reload).
