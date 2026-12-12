@@ -114,6 +114,9 @@ public partial class Window
     internal void OnAccessibilityExposureChanged(Element element)
     {
         if (!_accessibilityActive) return;
+        // Above the active modal nothing is read, the modal being the window's own child: an element around it reading
+        // differently changes nothing assistive technology has, and the modal's nodes stand as they are.
+        if (_modals.Count > 0 && ActiveModal is { } modal && modal != element && IsLogicallyWithin(modal, element)) return;
         RetireAccessibility(element);
         OnAccessibilityStructureChanged(_modals.Count > 0 && element == ActiveModal ? null : element.Parent);
     }

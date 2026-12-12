@@ -29,6 +29,36 @@ public class ModalTests
 
     private static string? Focused(UIHarness ui) => ui.Window.FocusedElement?.AccessibilityLabel;
 
+    /// <summary>
+    /// Above the active modal nothing is read (the modal is the window's own child), so an element around it that comes
+    /// to read differently (a group gaining or losing its heading, a role given) changes nothing assistive technology
+    /// has: the modal's nodes stay as they are, and the harness's mirror, kept only by notices, still matches.
+    /// </summary>
+    [Fact]
+    public void An_element_around_the_active_modal_reading_differently_leaves_the_modals_nodes_as_they_are()
+    {
+        var header = new Signal<string>("Alerts");
+        Element? around = null;
+        using var ui = Open(() => StackPanel(content: () =>
+        {
+            Button("Outside");
+            Group(header: header, content: () => around = StackPanel(content: () => Button("Inside", modal: true)));
+        }));
+        ui.Frames();
+        var tree = ui.View.Accessibility!;
+        var modal = Assert.Single(Children(tree));
+        Assert.Equal("Inside", modal.Label);
+
+        header.Value = "";
+        ui.Frames();
+        around!.AccessibilityRole = AccessibilityRole.Group;
+        ui.Frames();
+        header.Value = "Quiet hours";
+        ui.Frames();
+        Assert.Same(modal, Assert.Single(Children(tree)));
+        Assert.True(modal.IsAlive);
+    }
+
     [Fact]
     public void While_a_modal_shows_tab_and_focus_stay_in_it_and_focus_goes_back_when_it_goes()
     {
