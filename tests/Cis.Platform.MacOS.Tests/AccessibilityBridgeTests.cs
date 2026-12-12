@@ -287,6 +287,26 @@ public class AccessibilityBridgeTests
         Assert.Equal("AXCheckBox", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Switch))));
         Assert.Equal("AXSwitch", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(toggle)!)));
         Assert.Equal("AXRadioButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.RadioButton))));
+        Assert.Equal("AXPopUpButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.PopUpButton))));
+        Assert.Equal("AXMenu", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Menu))));
+        Assert.Equal("AXMenuItem", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.MenuItem))));
+    }
+
+    [Fact]
+    public void A_pop_up_button_reads_its_choice_as_its_value_apart_from_its_label_and_is_pressed_to_open()
+    {
+        var button = new Node(AccessibilityRole.PopUpButton) { Label = "Country", Value = "Norway", Actions = AccessibilityActions.Press };
+        Assert.Equal("Country", AccessibilityBridge.LabelOf(button));
+        Assert.Equal("Norway", AccessibilityBridge.ValueOf(button));
+        Assert.True(AccessibilityBridge.Allows(button, "accessibilityValue"));
+        Assert.True(AccessibilityBridge.Allows(button, "accessibilityPerformPress"));
+        Assert.Null(AccessibilityBridge.BooleanOf(button));
+        // An item is pressed to choose it, and reads its words as its label, with no value of its own.
+        var item = new Node(AccessibilityRole.MenuItem) { Label = "Norway", States = AccessibilityStates.Checked, Actions = AccessibilityActions.Press };
+        Assert.Equal("Norway", AccessibilityBridge.LabelOf(item));
+        Assert.Null(AccessibilityBridge.ValueOf(item));
+        Assert.False(AccessibilityBridge.Allows(item, "accessibilityValue"));
+        Assert.True(AccessibilityBridge.Allows(item, "accessibilityPerformPress"));
     }
 
     [Fact]

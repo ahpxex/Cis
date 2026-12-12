@@ -109,6 +109,21 @@ public enum AccessibilityRole : byte
     /// pressing it switches that. A leaf: what it contains is read as its label.
     /// </summary>
     Switch,
+
+    /// <summary>
+    /// A button showing the choice made among several, which pressing opens a <see cref="Menu"/> of: its label says
+    /// what is chosen (a country), its value the choice (the country chosen). A leaf.
+    /// </summary>
+    PopUpButton,
+
+    /// <summary>A list of <see cref="MenuItem"/>s to choose one from, open over the window: what a <see cref="PopUpButton"/> opens.</summary>
+    Menu,
+
+    /// <summary>
+    /// One of the choices in a <see cref="Menu"/>, chosen by pressing it; the one chosen before is
+    /// <see cref="AccessibilityStates.Checked"/>. A leaf: what it contains is read as its label.
+    /// </summary>
+    MenuItem,
 }
 
 /// <summary>

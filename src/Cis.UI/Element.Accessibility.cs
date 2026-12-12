@@ -155,7 +155,7 @@ public abstract partial class Element
         Platform.AccessibilityRole.TextField or Platform.AccessibilityRole.TextArea or Platform.AccessibilityRole.Image or
         Platform.AccessibilityRole.CheckBox or Platform.AccessibilityRole.Slider or Platform.AccessibilityRole.ProgressIndicator or
         Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter or Platform.AccessibilityRole.RadioButton or
-        Platform.AccessibilityRole.Switch;
+        Platform.AccessibilityRole.Switch or Platform.AccessibilityRole.PopUpButton or Platform.AccessibilityRole.MenuItem;
 
     /// <summary>The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it.</summary>
     internal string? ResolveAccessibilityLabel()
