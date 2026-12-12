@@ -83,11 +83,12 @@ internal sealed class DevToolsLauncher(DevToolsCommand command, string socket, D
     private void BringToFront(Process process)
     {
         _activating?.Dispose();
-        _activatingSince = Stopwatch.GetTimestamp();
+        // On the dispatcher's clock, which its timers run on.
+        _activatingSince = _dispatcher.Time.GetTimestamp();
         if (TryActivate(process)) return;
         _activating = _dispatcher.StartTimer(ActivationInterval, () =>
         {
-            if (TryActivate(process) || Stopwatch.GetElapsedTime(_activatingSince) > ActivationLimit)
+            if (TryActivate(process) || _dispatcher.Time.GetElapsedTime(_activatingSince) >= ActivationLimit)
             {
                 _activating?.Dispose();
                 _activating = null;

@@ -135,6 +135,20 @@ public sealed class DevToolsLauncherTests : IDisposable
     }
 
     [Fact]
+    public void It_stops_asking_once_DevTools_has_taken_too_long_to_launch()
+    {
+        var launcher = Launcher();
+        _finishedLaunching = false;
+        launcher.Open(new Window());
+
+        _platform.AdvanceTime(DevToolsLauncher.ActivationLimit);
+        var asked = _activated.Count;
+        Assert.Equal(1 + (int)(DevToolsLauncher.ActivationLimit / DevToolsLauncher.ActivationInterval), asked);
+        _platform.AdvanceTime(DevToolsLauncher.ActivationInterval * 10);
+        Assert.Equal(asked, _activated.Count);
+    }
+
+    [Fact]
     public void DevTools_gets_neither_the_apps_socket_nor_its_DevTools_nor_what_dotnet_watch_set_for_the_app()
     {
         string[] withheld = ["CIS_AUTOMATION", "CIS_DEVTOOLS", "DOTNET_WATCH", "DOTNET_WATCH_ITERATION", "DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME",
