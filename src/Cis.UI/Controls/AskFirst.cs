@@ -148,9 +148,12 @@ public class AskFirst : Element
         _isAsking = value;
         _question.IsVisible = value;
         _content.IsVisible = !value;
+        // Told before focus moves: what focus moving runs (a LostFocus handler) may change it again, and what is told
+        // then is the last word, not overwritten by this change told after it.
+        AskingChanged?.Invoke(value);
+        if (_isAsking != value) return;
         if (value) _ = DefaultButton.Focus();
         else if (focusWasOnQuestion && FirstFocusable(_content) is { } first) _ = first.Focus();
-        AskingChanged?.Invoke(value);
     }
 
     private static bool Holds(Element ancestor, Element? element)

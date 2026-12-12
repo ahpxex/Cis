@@ -309,6 +309,18 @@ internal sealed class UIFuzzer : IDisposable
         }
         Do("check the tooltip", CheckToolTip);
         Do("check the toolbars", CheckToolbars);
+        Do("check the questions", CheckQuestions);
+    }
+
+    /// <summary>A step asking first shows its question exactly while it asks, and what it holds otherwise.</summary>
+    private void CheckQuestions()
+    {
+        if (!IsOpen) return;
+        foreach (var ask in TreeElements().OfType<AskFirst>())
+        {
+            Assert.True(ask.ConfirmButton.Parent!.IsVisible == ask.IsAsking, $"{Name(ask)} shows its question {(ask.IsAsking ? "not " : "")}while it asks");
+            Assert.True(ask.Content.IsVisible != ask.IsAsking, $"{Name(ask)} shows what it holds {(ask.IsAsking ? "" : "not ")}while it asks");
+        }
     }
 
     /// <summary>What a toolbar puts away is a command or a separator, and never holds focus.</summary>

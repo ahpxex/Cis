@@ -206,4 +206,28 @@ public class AskFirstTests
         Allocations.SkipUnlessOptimized();
         Assert.Equal(0, Allocations.Measure(Move));
     }
+
+    [Fact]
+    public void What_focus_moving_in_runs_may_stop_it_asking_and_the_signal_says_so()
+    {
+        var app = new App();
+        using var ui = new UIHarness(Window("Ask first", size: new Size(460, 140), content: () =>
+            StackPanel(padding: 16, spacing: 12, content: () =>
+            {
+                AskFirst(app.Asking, question: "Clear all?", confirm: "Clear", horizontalAlignment: Alignment.Start,
+                    content: () => Button("Clear…", onClick: () => app.Asking.Value = true));
+                TextBox("", accessibilityLabel: "Elsewhere", onLostFocus: () => app.Asking.Value = false);
+            })));
+        ui.Frames();
+        ui.Driver.Click(ui.Driver.Find("Elsewhere", AccessibilityRole.TextField));
+        ui.Frames();
+        app.Asking.Value = true;
+        ui.Frames();
+        var ask = Ask(ui);
+        Assert.False(app.Asking.Value);
+        Assert.False(ask.IsAsking);
+        Assert.False(ask.ConfirmButton.Parent!.IsVisible);
+        Assert.True(ask.Content.IsVisible);
+        Assert.False(ui.Driver.Has("Clear all?", AccessibilityRole.Group));
+    }
 }
