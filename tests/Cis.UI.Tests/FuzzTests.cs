@@ -241,7 +241,7 @@ internal sealed class UIFuzzer : IDisposable
                 if (_ui.View.IsClosed) return;
             }
         }
-        throw new InvalidOperationException("The window kept asking for frames.");
+        throw new InvalidOperationException($"The window kept asking for frames: {Window.DescribeFrameRequests()}");
     }
 
     /// <summary>Closes the window and disposes everything; returns every element made.</summary>
@@ -259,6 +259,9 @@ internal sealed class UIFuzzer : IDisposable
                 Frames();
             }
             if (IsOpen) Window.Close();
+            // What closing posted (a popup closed by a handler that ran as the window closed is told so in posted work)
+            // runs, as the app's loop goes on after a window closes: until it has, it holds what it tells of.
+            _ui.Platform.RunPending();
             foreach (var element in _mine) element.Dispose();
         });
         _mine.Clear();
