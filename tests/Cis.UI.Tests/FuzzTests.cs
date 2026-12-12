@@ -304,7 +304,7 @@ internal sealed class UIFuzzer : IDisposable
             case < 95: Do("swap content", SwapContent); break;
             case < 96: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
             case < 97: Do("rest on a tooltip", RestOnToolTip); break;
-            case < 99: Do("popup", _random.Next(3) == 0 ? OpenMenu : ShowOrClosePopup); break;
+            case < 99: Do("popup", _random.Next(6) switch { 0 or 1 => OpenMenu, 2 => ShowDialog, _ => ShowOrClosePopup }); break;
             default: Do("request close", RequestClose); break;
         }
         Do("check the tooltip", CheckToolTip);
@@ -410,12 +410,13 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 or 1 => NewCheckBox(),
                 6 => NewRadioButton(),
-                7 => _random.Next(5) switch
+                7 => _random.Next(6) switch
                 {
                     0 => NewComboBox(),
                     1 => NewToggleButton(),
                     2 => NewSwatchPicker(),
                     3 => NewMenuButton(),
+                    4 => NewAskFirst(),
                     _ => NewSegmentedControl(),
                 },
                 2 => NewSlider(),
@@ -623,9 +624,27 @@ internal sealed class UIFuzzer : IDisposable
     private Button NewButton()
     {
         var button = _random.Next(2) == 0 ? new Button(s_texts[_random.Next(s_texts.Length)]) : new Button(Track(NewLabel()));
-        button.Style = (ButtonStyle)_random.Next(4);
+        button.Style = (ButtonStyle)_random.Next(5);
         button.Click += () => React(button, "click");
         return button;
+    }
+
+    /// <summary>
+    /// A step that asks first: its button asks, and the signals ask and stop asking now and then; an answer reacts as
+    /// any handler.
+    /// </summary>
+    private AskFirst NewAskFirst()
+    {
+        var ask = new AskFirst { IsDestructive = _random.Next(2) == 0, ConfirmText = s_texts[_random.Next(1, s_texts.Length)] }
+            .With(() => _text.Value, static (a, v) => a.Question = v);
+        var button = new Button(s_texts[_random.Next(1, s_texts.Length)]);
+        button.Click += ask.Ask;
+        ask.Content.Add(button);
+        _hosts.Add(ask.Content);
+        if (_random.Next(2) == 0) ask.With(() => _count.Value % 3 == 2, static (a, v) => a.IsAsking = v);
+        ask.Confirmed += () => React(ask, "confirmed");
+        ask.Cancelled += () => React(ask, "cancelled");
+        return ask;
     }
 
     private CheckBox NewCheckBox()
@@ -1678,7 +1697,7 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(2) == 0) content.Background = Colors.White;
         // Beside the whole anchor, or a point or stretch of it (a menu where the pointer is, a submenu beside its item).
         Rect? part = _random.Next(3) == 0 ? new Rect(Next(-10, 60), Next(-10, 60), _random.Next(2) == 0 ? 0 : Next(0, 40), Next(0, 20)) : null;
-        var popup = Window.ShowPopup(content, anchor, (PopupPlacement)_random.Next(4), takesFocus: _random.Next(2) == 0,
+        var popup = Window.ShowPopup(content, anchor, (PopupPlacement)_random.Next(5), takesFocus: _random.Next(2) == 0,
             lightDismiss: _random.Next(4) != 0, matchAnchorWidth: _random.Next(2) == 0, alignment: (PopupAlignment)_random.Next(3), anchorRect: part,
             gap: _random.Next(3) == 0 ? Next(0, 12) : 0, offset: _random.Next(3) == 0 ? Next(-20, 20) : 0);
         Note($"{Name(content)} beside {Name(anchor)}, {(popup.TakesFocus ? "taking focus" : "not taking focus")}, " +
@@ -1699,6 +1718,65 @@ internal sealed class UIFuzzer : IDisposable
                     break;
             }
         };
+    }
+
+    /// <summary>
+    /// Shows a dialog over the window, now and then holding elements of any kind and buttons of the app's own, or answers
+    /// or closes one open; an answer reacts as any handler, and a closed one is disposed now and then.
+    /// </summary>
+    private void ShowDialog()
+    {
+        if (!IsOpen || Window.Content is null) return;
+        var open = Window.Popups.Select(p => p.Content.ChildCount > 0 ? p.Content.GetChild(0) : null).OfType<Dialog>().ToList();
+        if (open.Count > 0 && _random.Next(2) == 0)
+        {
+            var shown = open[_random.Next(open.Count)];
+            switch (_random.Next(3))
+            {
+                case 0:
+                    Note($"confirm {Name(shown)}");
+                    shown.Confirm();
+                    break;
+                case 1:
+                    Note($"cancel {Name(shown)}");
+                    shown.Cancel();
+                    break;
+                default:
+                    Note($"close {Name(shown)}");
+                    shown.Close();
+                    break;
+            }
+            return;
+        }
+        var dialog = Track(new Dialog
+        {
+            Title = s_texts[_random.Next(s_texts.Length)],
+            Message = _random.Next(2) == 0 ? "" : s_texts[_random.Next(s_texts.Length)],
+            ConfirmText = _random.Next(4) == 0 ? null : s_texts[_random.Next(1, s_texts.Length)],
+            IsDestructive = _random.Next(3) == 0,
+            CancelsOnOutsidePress = _random.Next(2) == 0,
+        });
+        if (_random.Next(2) == 0) dialog.ConfirmButton.With(() => _count.Value % 2 == 0, static (b, v) => b.IsEnabled = v);
+        dialog.Confirmed += () => React(dialog, "confirmed");
+        dialog.Cancelled += () => React(dialog, "cancelled");
+        dialog.Closed += reason =>
+        {
+            Log($"{_step}: {Name(dialog)} closed: {reason}");
+            Assert.False(dialog.IsOpen);
+            if (_random.Next(3) == 0)
+            {
+                Note($"dispose {Name(dialog)}");
+                Dispose(dialog);
+            }
+        };
+        _hosts.Add(dialog.Body);
+        Note($"show {Name(dialog)}");
+        _ = dialog.Show(Window);
+        // Focus moving in runs handlers, which may have closed it already (and its window), or disposed it.
+        if (!dialog.IsOpen) return;
+        for (var i = _random.Next(3); i > 0; i--) AddTo(dialog.Body, NewElement(1));
+        if (_random.Next(3) == 0) AddTo(dialog.ExtraButtons, Track(NewButton()));
+        dialog.FocusFirst();
     }
 
     /// <summary>
