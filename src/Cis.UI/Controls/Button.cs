@@ -19,16 +19,23 @@ public class Button : ButtonBase
     {
     }
 
-    /// <summary>A button showing <paramref name="text"/>.</summary>
+    /// <summary>A button showing <paramref name="text"/>, in its middle when the button is made wider or taller than it.</summary>
     public Button(string text)
     {
-        Content = new Label(text);
+        Content = TextContent(text);
     }
 
     public Button(Element content)
     {
         Content = content;
     }
+
+    /// <summary>
+    /// The label of a button made with text: in the button's middle, as a button's words are, when the button is given
+    /// more room than they take. Content an app gives is placed as it says.
+    /// </summary>
+    internal static Label TextContent(string text = "") =>
+        new(text) { HorizontalAlignment = Alignment.Center, VerticalAlignment = Alignment.Center };
 
     /// <summary>How the button draws itself around its content.</summary>
     public ButtonStyle Style

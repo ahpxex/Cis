@@ -20,6 +20,32 @@ public class ButtonTests
         return (ui, button, clicks);
     }
 
+    /// <summary>A button made with text and given more room than the text takes has it in its middle; content given is placed as it says.</summary>
+    [Fact]
+    public void A_text_buttons_words_sit_in_its_middle_when_it_is_made_wider_or_taller()
+    {
+        var made = new Button("+") { Width = 120, Height = 60 };
+        Button? marked = null;
+        Button? given = null;
+        using var ui = new UIHarness(Markup.Window("Test", size: new Size(400, 300), content: () =>
+            Markup.StackPanel(horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start, content: () =>
+            {
+                marked = Markup.Button("+", width: 120);
+                given = Markup.Button(width: 120, content: () => Markup.Label("+", horizontalAlignment: Alignment.Start));
+            })));
+        ((StackPanel)ui.Window.Content!).Add(made);
+        ui.Frames();
+        foreach (var button in new[] { made, marked! })
+        {
+            var label = (Label)button.Content!;
+            var inButton = label.BoundsInWindow.Center - button.BoundsInWindow.Center;
+            Assert.InRange(MathF.Abs(inButton.X), 0, 0.5f);
+            Assert.InRange(MathF.Abs(inButton.Y), 0, 0.5f);
+        }
+        var start = (Label)given!.Content!;
+        Assert.Equal(given.BoundsInWindow.X + given.Padding.Left, start.BoundsInWindow.X, 0.5f);
+    }
+
     [Fact]
     public void A_button_clicks_when_the_pointer_goes_up_over_it_after_going_down_on_it()
     {

@@ -299,7 +299,7 @@ public static partial class Markup
 
     private static Button NewButton(Prop<string> text, Action? onClick, Prop<ButtonStyle>? style)
     {
-        var label = new Label();
+        var label = UI.Button.TextContent();
         text.Apply(label, static (l, v) => l.Text = v);
         var button = NewButton(onClick, style);
         button.Content = label;
@@ -309,7 +309,7 @@ public static partial class Markup
     private static Button NewButton(Func<string> text, Action? onClick, Prop<ButtonStyle>? style)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var label = new Label();
+        var label = UI.Button.TextContent();
         label.Bind(text, value => label.Text = value);
         var button = NewButton(onClick, style);
         button.Content = label;
