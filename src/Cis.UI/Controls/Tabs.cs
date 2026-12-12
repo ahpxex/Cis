@@ -80,6 +80,12 @@ public class TabBar : Element
 
     internal void OnTabsChanged() => TabsChanged?.Invoke();
 
+    /// <summary>The <see cref="TabView"/> it is in was named anew: it reads out that name.</summary>
+    internal void OnViewLabelChanged()
+    {
+        if (AccessibilityLabel is null) NotifyAccessibilityChanged(AccessibilityChanges.Label);
+    }
+
     /// <summary>Whether a tab can be gone to: shown and enabled.</summary>
     private static bool CanGoTo(TabItem item) => item.IsVisible && item.IsEffectivelyEnabled;
 
@@ -367,6 +373,8 @@ public sealed class TabItem : Element
         Page = content;
         _pageTheme = theme;
         _pageWindow = window;
+        // Placed before it was given its page, chosen: the view shows it now.
+        Bar?.OnTabsChanged();
     }
 
     internal void Choose() => Chosen?.Invoke();
@@ -540,6 +548,9 @@ public class TabView : Element
 
     /// <summary>The bar of tabs.</summary>
     public TabBar Bar => _bar;
+
+    // The bar reads out the view's label.
+    private protected override void OnAccessibilityLabelChanged() => _bar.OnViewLabelChanged();
 
     /// <summary>The page shown: the chosen tab's, or null.</summary>
     public Element? ShownPage => _shown;

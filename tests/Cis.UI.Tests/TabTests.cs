@@ -174,6 +174,45 @@ public class TabTests
     }
 
     [Fact]
+    public void A_tab_built_chosen_shows_its_page_alone_last_or_added_later()
+    {
+        // Alone in its view.
+        var only = new Signal<int>(0);
+        using (var ui = new UIHarness(Window("One", size: new Size(300, 160), content: () =>
+            TabView(content: () => TabItem(only, 0, "Only", content: () => Label("The only page"))))))
+        {
+            ui.Frames();
+            Assert.True(ui.Driver.Has("The only page", AccessibilityRole.Text));
+        }
+
+        // The last of several.
+        var app = new Editor();
+        app.Shown.Value = "Todo";
+        using var editor = MakeEditor(app);
+        Assert.True(editor.Driver.Has("The text of Todo", AccessibilityRole.Text));
+
+        // Chosen before it is added.
+        app.Shown.Value = "Later";
+        app.Documents.Add("Later");
+        editor.Frames();
+        Assert.True(editor.Driver.Has("The text of Later", AccessibilityRole.Text));
+    }
+
+    [Fact]
+    public void The_bar_reads_out_the_view_s_name_as_it_changes()
+    {
+        var name = new Signal<string>("Settings");
+        var pane = new Signal<int>(0);
+        using var ui = new UIHarness(Window("Tabs", size: new Size(300, 160), content: () =>
+            TabView(accessibilityLabel: Bind(() => name.Value), content: () => TabItem(pane, 0, "One", content: () => Label("Page")))));
+        ui.Frames();
+        Assert.True(ui.Driver.Has("Settings", AccessibilityRole.TabGroup));
+        name.Value = "Preferences";
+        ui.Frames();
+        Assert.True(ui.Driver.Has("Preferences", AccessibilityRole.TabGroup));
+    }
+
+    [Fact]
     public void Too_narrow_the_tabs_shrink_to_their_least_and_then_the_bar_scrolls_keeping_the_chosen_one_in_view()
     {
         var app = new Editor();

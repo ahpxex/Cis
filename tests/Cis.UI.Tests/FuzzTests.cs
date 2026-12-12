@@ -654,8 +654,11 @@ internal sealed class UIFuzzer : IDisposable
                 if (_random.Next(2) == 0) panel.Remove(tab);
                 else Dispose(tab);
             };
-            if (view is not null) tab.SetPage(() => Builder.Place(NewElement(depth + 1)), new Signal<Theme>(Theme.Light), null);
+            // Given its page before it is placed, or after, as the TabItem function does.
+            var pageFirst = _random.Next(2) == 0;
+            if (view is not null && pageFirst) tab.SetPage(() => Builder.Place(NewElement(depth + 1)), new Signal<Theme>(Theme.Light), null);
             AddTo(bar.Items, tab);
+            if (view is not null && !pageFirst) tab.SetPage(() => Builder.Place(NewElement(depth + 1)), new Signal<Theme>(Theme.Light), null);
         }
         return view ?? (Element)bar;
     }
