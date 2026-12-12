@@ -12,11 +12,12 @@ public class ContextMenuTests
     /// A window with a chapter row (a card with a context menu) holding a label and an Open button, a Bookmark button
     /// with a menu of its own, and a Done button with none; what the menus do goes into <paramref name="log"/>.
     /// </summary>
-    private static UIHarness Chapters(List<string> log, KeyBindingStyle keys = KeyBindingStyle.Pc, Action<PointerEventArgs>? onRowPointerDown = null)
+    private static UIHarness Chapters(List<string> log, KeyBindingStyle keys = KeyBindingStyle.Pc, Action<PointerEventArgs>? onRowPointerDown = null,
+        Action<PointerEventArgs>? onRowPointerUp = null)
     {
         var ui = new UIHarness(Window("Chapters", size: new Size(400, 300), content: () => StackPanel(padding: 20, spacing: 10, content: () =>
         {
-            Card(accessibilityRole: AccessibilityRole.Group, accessibilityLabel: "Chapter 1", onPointerDown: onRowPointerDown, contextMenu: () =>
+            Card(accessibilityRole: AccessibilityRole.Group, accessibilityLabel: "Chapter 1", onPointerDown: onRowPointerDown, onPointerUp: onRowPointerUp, contextMenu: () =>
             {
                 log.Add("row menu built");
                 OnCleanup(() => log.Add("row menu cleaned up"));
@@ -123,17 +124,19 @@ public class ContextMenuTests
         var log = new List<string>();
         var presses = new List<(PointerButtons Button, KeyModifiers Modifiers)>();
         var handle = true;
+        var releases = 0;
         using var ui = Chapters(log, KeyBindingStyle.Apple, onRowPointerDown: e =>
         {
             presses.Add((e.ChangedButton, e.Modifiers));
             if (handle) e.Handled = true;
-        });
+        }, onRowPointerUp: _ => releases++);
         var focused = ui.Window.FocusedElement;
         var at = Center(ui, "Chapter 1", AccessibilityRole.Text);
         ui.Driver.Click(at, KeyModifiers.Control);
         ui.Frames();
-        // Handled: no menu.
+        // Handled: no menu. The release is the press's, and reaches nothing (not a primary release without its press).
         Assert.Equal([(PointerButtons.Secondary, KeyModifiers.None)], presses);
+        Assert.Equal(0, releases);
         Assert.Empty(ui.Window.Popups);
         Assert.Same(focused, ui.Window.FocusedElement);
         handle = false;
@@ -141,6 +144,7 @@ public class ContextMenuTests
         ui.Frames();
         Assert.Equal(["Rename", "Delete"], Items(OpenMenu(ui)));
         Assert.Equal(2, presses.Count);
+        Assert.Equal(0, releases);
         Assert.True(ui.Press(Key.Escape));
         ui.Frames();
         Assert.Same(focused, ui.Window.FocusedElement);

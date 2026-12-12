@@ -14,8 +14,8 @@ public partial class Window
     private readonly List<Element> _hoverRaising = new();
     // Where each pointer in the view (not lifted, not gone) is, to hover again where it is when elements move under it.
     private readonly Dictionary<long, Point> _pointers = new();
-    // The pointers whose press closed popups (see Popup.LightDismiss): it did only that, so their events reach nothing
-    // until they go up.
+    // The pointers whose press did one thing only, closing popups (see Popup.LightDismiss) or a Control-click showing a
+    // context menu: their events reach nothing until they go up.
     private readonly HashSet<long> _dismissingPointers = new();
     private bool _elementsMoved;
     // The mouse or pen whose position shapes the pointer (the last that moved over the view; touch has no pointer to
@@ -215,6 +215,8 @@ public partial class Window
                         && KeyBindings == KeyBindingStyle.Apple && ContextMenuOwner(hit) is not null)
                     {
                         var secondary = e with { Buttons = (e.Buttons & ~PointerButtons.Primary) | PointerButtons.Secondary, ChangedButton = PointerButtons.Secondary, Modifiers = KeyModifiers.None };
+                        // The rest of the press (its moves, its release) reaches nothing, as for one that closed popups.
+                        _dismissingPointers.Add(id);
                         if (!Route(hit, secondary) && hit.Window == this) _ = ShowContextMenu(hit, e.Position - hit.BoundsInWindow.TopLeft, highlightFirst: false);
                         break;
                     }
