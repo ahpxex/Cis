@@ -395,7 +395,15 @@ public sealed class TreeViewRow : Element
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);
-        if (e.Handled || e.ChangedButton != PointerButtons.Primary) return;
+        if (e.Handled) return;
+        if (e.ChangedButton == PointerButtons.Secondary)
+        {
+            // Selected, and left alone for the context menu (the tree's, say), which acts on the selection.
+            var pressed = _index.Peek();
+            if (_tree.SelectedIndex != pressed) _tree.SelectByUser(pressed);
+            return;
+        }
+        if (e.ChangedButton != PointerButtons.Primary) return;
         var index = _index.Peek();
         var onTriangle = _expanded is not null && Disclosure().Contains(e.GetPosition(this));
         if (onTriangle || e.ClickCount == 2)

@@ -258,6 +258,15 @@ public class ListBox<T> : VirtualList<T>
         if (clicks == 2 && (modifiers & (KeyModifiers.Shift | shortcut)) == 0) ItemActivated?.Invoke(item);
     }
 
+    /// <summary>
+    /// A row was pressed with the secondary button: its item is selected alone unless it is selected already, so that
+    /// a context menu shown for the press acts on what was pressed (and on the rest of a selection it is in).
+    /// </summary>
+    internal void OnRowSecondaryPressed(T item)
+    {
+        if (!IsSelected(item)) Select(item);
+    }
+
     /// <summary>Assistive technology pressed a row: its item is selected alone.</summary>
     internal void OnRowPressedByAssistiveTechnology(T item) => Select(item);
 
@@ -445,7 +454,14 @@ internal sealed class ListBoxRow<T> : Element
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);
-        if (e.Handled || e.ChangedButton != PointerButtons.Primary) return;
+        if (e.Handled) return;
+        if (e.ChangedButton == PointerButtons.Secondary)
+        {
+            // Left alone, for the context menu (the list's, say), which acts on the selection.
+            _list.OnRowSecondaryPressed(_item.Peek());
+            return;
+        }
+        if (e.ChangedButton != PointerButtons.Primary) return;
         e.Handled = true;
         _list.OnRowPressed(_item.Peek(), e.Modifiers, e.ClickCount);
     }

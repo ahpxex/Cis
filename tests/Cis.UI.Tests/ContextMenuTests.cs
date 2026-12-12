@@ -1,5 +1,6 @@
 using Cis.Platform;
 using Cis.Platform.Headless;
+using Cis.Reactive;
 using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
@@ -167,6 +168,60 @@ public class ContextMenuTests
         card.ContextMenu = null;
         ui.Frames();
         Assert.Equal(AccessibilityActions.None, open.Actions & AccessibilityActions.ShowMenu);
+    }
+
+    [Fact]
+    public void A_secondary_press_on_a_list_row_selects_it_unless_it_is_selected_and_shows_the_lists_menu()
+    {
+        var items = new ReactiveList<string>(["Apple", "Banana", "Cherry", "Damson"]);
+        var selection = new ReactiveList<string>(["Apple", "Banana"]);
+        var acted = new List<string>();
+        using var ui = new UIHarness(Window("List", size: new Size(300, 240), content: () =>
+            ListBox(items, item => Label(() => item.Value), selection: selection, multiple: true, rowHeight: 28, height: 200, accessibilityLabel: "Fruit",
+                contextMenu: () => MenuItem("Delete", onClick: () => acted.AddRange(selection.Peek())))));
+        ui.Frames();
+        Point RowPoint(string text) => ui.Driver.PointOn(ui.Driver.Find(text, AccessibilityRole.Text));
+        var banana = RowPoint("Banana");
+        var damson = RowPoint("Damson");
+        // In the selection: it stays as it is, and the menu acts on all of it.
+        ui.Driver.Click(banana, button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Equal(["Apple", "Banana"], selection.Peek());
+        // Shown by the pointer, nothing highlighted: the first item is a key away.
+        Assert.True(ui.Press(Key.ArrowDown));
+        Assert.True(ui.Press(Key.Enter));
+        ui.Frames();
+        Assert.Equal(["Apple", "Banana"], acted);
+        acted.Clear();
+        // Out of it: selected alone first.
+        ui.Driver.Click(damson, button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Equal(["Damson"], selection.Peek());
+        Assert.True(ui.Press(Key.ArrowDown));
+        Assert.True(ui.Press(Key.Enter));
+        ui.Frames();
+        Assert.Equal(["Damson"], acted);
+        // A row's node offers the list's menu.
+        Assert.Equal(AccessibilityActions.ShowMenu, ui.Driver.Find("Cherry", AccessibilityRole.Text).Parent!.Actions & AccessibilityActions.ShowMenu);
+    }
+
+    [Fact]
+    public void A_secondary_press_on_a_tree_row_selects_it_and_shows_the_trees_menu()
+    {
+        var names = new[] { "Window", "Toolbar", "Menu" };
+        var selected = new Signal<int>(0);
+        var acted = new List<int>();
+        using var ui = new UIHarness(Window("Tree", size: new Size(300, 200), content: () =>
+            TreeView(names.Length, template: index => Label(() => names[index.Value]), selected: selected, accessibilityLabel: "Parts",
+                contextMenu: () => MenuItem("Remove", onClick: () => acted.Add(selected.Peek())))));
+        ui.Frames();
+        ui.Driver.Click(ui.Driver.PointOn(ui.Driver.Find("Menu", AccessibilityRole.Text)), button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Equal(2, selected.Peek());
+        Assert.True(ui.Press(Key.ArrowDown));
+        Assert.True(ui.Press(Key.Enter));
+        ui.Frames();
+        Assert.Equal([2], acted);
     }
 
     [Fact]
