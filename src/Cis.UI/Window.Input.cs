@@ -438,6 +438,12 @@ public partial class Window
             if (!DropOverlayIfEmpty()) Ask("picking an element ended");
             return true;
         }
+        // The developer tools' shortcut, before the elements: an app's own key handling can't keep them from opening.
+        if (Application?.DeveloperTools is { } tools && DeveloperToolsShortcut.Matches(e, KeyBindings))
+        {
+            if (!e.IsRepeat) tools.Open(this);
+            return true;
+        }
         Reactive.Reactive.Batch((this, e), static state => state.Item1._keyHandled = state.Item1.DispatchKey(state.e));
         return _keyHandled;
     }

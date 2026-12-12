@@ -65,6 +65,14 @@ public class Application : IApplication
         }
     }
 
+    /// <summary>
+    /// The developer tools the user opens from any of the app's windows with their shortcut
+    /// (<see cref="DeveloperToolsShortcut"/>), which the windows take before their elements while this is set; null,
+    /// the default, leaves the shortcut to the elements. <c>DesktopApp.Run</c> sets it in a development build of an
+    /// app that allows automation, to tools that inspect the app from a process of their own.
+    /// </summary>
+    public IDeveloperTools? DeveloperTools { get; set; }
+
     /// <summary>The window opened at launch, if one was made there.</summary>
     public Window? MainWindow { get; private set; }
 
