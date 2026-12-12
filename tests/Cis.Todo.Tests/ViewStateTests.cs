@@ -36,7 +36,7 @@ public class ViewStateTests
     public void A_list_shows_its_done_reminders_last_and_only_when_asked()
     {
         var store = TodoHarness.Sample();
-        var groceries = store.Lists.Value[1];
+        var groceries = store.Lists[1];
         var view = new ViewState(store);
         view.Show(groceries);
         Assert.Equal(["Oat milk", "Eggs", "Sourdough loaf", "Lemons"], Titles(view.Sections.Value.Single()));
@@ -52,7 +52,7 @@ public class ViewStateTests
     {
         var store = TodoHarness.Sample();
         var view = new ViewState(store);
-        var dentist = store.Reminders.Value[0];
+        var dentist = store.Reminders[0];
         view.SetDone(dentist, true);
         Assert.Contains(dentist, view.Ordered());
         Assert.Equal(4, view.Count);
@@ -68,16 +68,16 @@ public class ViewStateTests
         var view = new ViewState(store);
         var today = view.Add()!;
         Assert.Equal(s_today, today.Due.Value);
-        Assert.Equal(store.Lists.Value[0], today.List);
+        Assert.Equal(store.Lists[0], today.List);
         Assert.Equal(today, view.Selected.Value);
         Assert.Equal(new Focus.Title(today), view.Focus.Value);
 
         view.Show(SmartList.Flagged);
         Assert.True(view.Add()!.Flagged.Value);
 
-        var work = store.Lists.Value[2];
+        var work = store.Lists[2];
         view.Show(work);
-        var review = store.Reminders.Value.Single(r => r.Title.Value == "Review the layout pull request");
+        var review = store.Reminders.Single(r => r.Title.Value == "Review the layout pull request");
         var next = view.Add(after: review)!;
         Assert.Equal(work, next.List);
         Assert.Null(next.Due.Value);
@@ -143,11 +143,11 @@ public class ViewStateTests
         var blank = view.Add()!;
         view.Focus.Value = null;
         view.DropIfBlank(blank);
-        Assert.DoesNotContain(blank, store.Reminders.Value);
+        Assert.DoesNotContain(blank, store.Reminders);
         Assert.Null(view.Focus.Value);
         // Not blank, it stays.
         view.DropIfBlank(order[0]);
-        Assert.Contains(order[0], store.Reminders.Value);
+        Assert.Contains(order[0], store.Reminders);
 
         view.ToggleChosen(order[0]);
         Assert.Equal(order[0], view.Selected.Value);
@@ -167,12 +167,12 @@ public class ViewStateTests
         var store = TodoHarness.Sample();
         var view = new ViewState(store);
         view.AddList();
-        var made = store.Lists.Value[^1];
+        var made = store.Lists[^1];
         Assert.Equal("New List", made.Name.Value);
         Assert.True(view.IsShowing(made));
         Assert.Equal(new Focus.ListName(made), view.Focus.Value);
         view.DeleteList(made);
-        Assert.DoesNotContain(made, store.Lists.Value);
+        Assert.DoesNotContain(made, store.Lists);
         Assert.True(view.IsShowing(SmartList.Today));
     }
 

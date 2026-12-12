@@ -14,7 +14,7 @@ public sealed class TodoStorageTests : IDisposable
     public void Everything_written_reads_back_the_same()
     {
         var store = TodoHarness.Sample();
-        var groceries = store.Lists.Value[1];
+        var groceries = store.Lists[1];
         groceries.ShowCompleted.Value = true;
         groceries.Color.Value = ListColor.Yellow;
         var storage = Storage;
@@ -28,13 +28,13 @@ public sealed class TodoStorageTests : IDisposable
         storage.Load(loaded);
         Assert.Equal(TodoStorage.Serialize(store), TodoStorage.Serialize(loaded));
         Assert.Equal(store.NextId, loaded.NextId);
-        var passport = loaded.Reminders.Value.Single(r => r.Title.Value == "Renew passport");
+        var passport = loaded.Reminders.Single(r => r.Title.Value == "Renew passport");
         Assert.Equal(Priority.High, passport.Priority.Value);
         Assert.Equal(TodoHarness.Today.AddDays(-2), passport.Due.Value);
         Assert.StartsWith("Photos", passport.Notes.Value, StringComparison.Ordinal);
-        Assert.Same(loaded.Lists.Value[0], passport.List);
-        Assert.True(loaded.Lists.Value[1].ShowCompleted.Value);
-        Assert.Equal(ListColor.Yellow, loaded.Lists.Value[1].Color.Value);
+        Assert.Same(loaded.Lists[0], passport.List);
+        Assert.True(loaded.Lists[1].ShowCompleted.Value);
+        Assert.Equal(ListColor.Yellow, loaded.Lists[1].Color.Value);
         Assert.Equal(store.CountDone(), loaded.CountDone());
     }
 
@@ -52,9 +52,9 @@ public sealed class TodoStorageTests : IDisposable
               ]
             }
             """);
-        var list = Assert.Single(loaded.Lists.Value);
+        var list = Assert.Single(loaded.Lists);
         Assert.Equal(ListColor.Blue, list.Color.Value);
-        var reminder = Assert.Single(loaded.Reminders.Value);
+        var reminder = Assert.Single(loaded.Reminders);
         Assert.Equal("Kept", reminder.Title.Value);
         Assert.Equal(Priority.None, reminder.Priority.Value);
         Assert.Null(reminder.Due.Value);
@@ -73,13 +73,13 @@ public sealed class TodoStorageTests : IDisposable
               "reminders": [ { "id": 2, "list": 1, "title": ["x"], "created": 5, "completed": true, "due": 20261209 } ]
             }
             """);
-        var reminder = Assert.Single(loaded.Reminders.Value);
+        var reminder = Assert.Single(loaded.Reminders);
         Assert.Equal("", reminder.Title.Value);
         Assert.Null(reminder.Completed.Value);
         Assert.Null(reminder.Due.Value);
-        Assert.Equal("", loaded.Lists.Value[0].Name.Value);
+        Assert.Equal("", loaded.Lists[0].Name.Value);
         Assert.Equal(3, loaded.NextId);
-        Assert.Empty(Load("""{ "lists": 5, "reminders": {} }""").Lists.Value);
+        Assert.Empty(Load("""{ "lists": 5, "reminders": {} }""").Lists);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class TodoStorageTests : IDisposable
         // What was there to start with isn't written back.
         Assert.False(saver.HasPending);
 
-        var milk = store.Reminders.Value.Single(r => r.Title.Value == "Oat milk");
+        var milk = store.Reminders.Single(r => r.Title.Value == "Oat milk");
         milk.Title.Value = "Oat milk (2)";
         platform.AdvanceTime(TimeSpan.FromSeconds(0.3));
         milk.Title.Value = "Oat milk (3)";

@@ -27,7 +27,7 @@ else
             store = TodoStore.FromClock();
         }
     }
-    if (store.Lists.Peek().IsEmpty) store.AddList("Reminders");
+    if (store.Lists.Peek().Count == 0) store.AddList("Reminders");
 }
 // Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window.
 DesktopApp.Run(new TodoApp(store, storage, followClock: true), new DesktopOptions { AllowAutomation = true });

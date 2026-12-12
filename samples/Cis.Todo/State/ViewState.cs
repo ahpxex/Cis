@@ -257,7 +257,7 @@ public sealed class ViewState
     private ImmutableArray<Section> WorkOutSections()
     {
         var kept = Kept.Value;
-        var reminders = Store.Reminders.Value;
+        var reminders = Store.Reminders;
         bool IsKept(Reminder reminder) => kept.Contains(reminder);
         if (IsSearching)
         {
@@ -278,7 +278,7 @@ public sealed class ViewState
         // Under each list's name, those of its reminders that pass; lists with none are left out.
         ImmutableArray<Section> ByList(Func<Reminder, bool> passes) =>
         [
-            .. Store.Lists.Value
+            .. Store.Lists
                 .Select(list => new Section($"list {list.Id}", list.Name.Value, [.. reminders.Where(r => r.List == list && passes(r))], list))
                 .Where(section => !section.Items.IsEmpty),
         ];

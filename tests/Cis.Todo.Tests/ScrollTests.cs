@@ -10,7 +10,7 @@ public class ScrollTests
     {
         var store = TodoHarness.Sample();
         // Enough to scroll well past a screen, with flags, priorities, notes and days on many of them.
-        var list = store.Lists.Value[0];
+        var list = store.Lists[0];
         for (var i = 0; i < 40; i++)
         {
             var reminder = store.AddReminder(list, $"Reminder {i}");

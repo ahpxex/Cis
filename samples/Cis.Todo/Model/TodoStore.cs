@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using Cis.Reactive;
 
 namespace Cis.Todo;
@@ -6,7 +6,9 @@ namespace Cis.Todo;
 /// <summary>
 /// Everything the app keeps: the lists and the reminders in them, in the order they were made, and what day it is.
 /// Reading <see cref="Lists"/>, <see cref="Reminders"/>, a count or a query while tracking ties the reader to the
-/// changes that affect what it read.
+/// changes that affect what it read. The lists and reminders are reactive lists, changed item by item: the sidebar's
+/// rows follow the lists one by one, and what is worked out from the reminders (a smart list, a day's section) is
+/// worked out afresh when they change.
 /// </summary>
 public sealed class TodoStore
 {
@@ -27,9 +29,9 @@ public sealed class TodoStore
 
     public Signal<DateOnly> Today { get; }
 
-    public Signal<ImmutableList<ReminderList>> Lists { get; } = new(ImmutableList<ReminderList>.Empty);
+    public ReactiveList<ReminderList> Lists { get; } = new();
 
-    public Signal<ImmutableList<Reminder>> Reminders { get; } = new(ImmutableList<Reminder>.Empty);
+    public ReactiveList<Reminder> Reminders { get; } = new();
 
     /// <summary>The ids the store gives out next; kept with the data, so ids stay unique across runs.</summary>
     public int NextId
@@ -45,22 +47,21 @@ public sealed class TodoStore
     /// <summary>Makes a list after the others, in <paramref name="color"/> or the next color after the last list's.</summary>
     public ReminderList AddList(string name, ListColor? color = null)
     {
-        var lists = Lists.Peek();
-        var list = new ReminderList(_nextId++, name, color ?? NextColor(lists));
-        Lists.Value = lists.Add(list);
+        var list = new ReminderList(_nextId++, name, color ?? NextColor(Lists.Peek()));
+        Lists.Add(list);
         return list;
     }
 
-    private static ListColor NextColor(ImmutableList<ReminderList> lists) =>
-        lists.IsEmpty ? ListColor.Blue : (ListColor)(((int)lists[^1].Color.Peek() + 1) % Enum.GetValues<ListColor>().Length);
+    private static ListColor NextColor(ReadOnlyCollection<ReminderList> lists) =>
+        lists.Count == 0 ? ListColor.Blue : (ListColor)(((int)lists[^1].Color.Peek() + 1) % Enum.GetValues<ListColor>().Length);
 
     /// <summary>Removes a list with every reminder in it.</summary>
     public void RemoveList(ReminderList list)
     {
         Reactive.Reactive.Batch(() =>
         {
-            Reminders.Value = Reminders.Peek().RemoveAll(reminder => reminder.List == list);
-            Lists.Value = Lists.Peek().Remove(list);
+            Reminders.RemoveAll(reminder => reminder.List == list);
+            Lists.Remove(list);
         });
     }
 
@@ -69,13 +70,12 @@ public sealed class TodoStore
     {
         ArgumentNullException.ThrowIfNull(list);
         var reminder = new Reminder(_nextId++, list, title, _now());
-        var reminders = Reminders.Peek();
-        var index = after is null ? -1 : reminders.IndexOf(after);
-        Reminders.Value = index < 0 ? reminders.Add(reminder) : reminders.Insert(index + 1, reminder);
+        var index = after is null ? -1 : Reminders.Peek().IndexOf(after);
+        Reminders.Insert(index < 0 ? Reminders.Peek().Count : index + 1, reminder);
         return reminder;
     }
 
-    public void Remove(Reminder reminder) => Reminders.Value = Reminders.Peek().Remove(reminder);
+    public void Remove(Reminder reminder) => Reminders.Remove(reminder);
 
     /// <summary>Ticks a reminder off (now) or puts it back to do.</summary>
     public void SetDone(Reminder reminder, bool done)
@@ -86,7 +86,7 @@ public sealed class TodoStore
 
     /// <summary>Removes the reminders done in <paramref name="list"/>, or in every list.</summary>
     public void ClearCompleted(ReminderList? list = null) =>
-        Reminders.Value = Reminders.Peek().RemoveAll(reminder => (list is null || reminder.List == list) && reminder.Completed.Peek() is not null);
+        Reminders.RemoveAll(reminder => (list is null || reminder.List == list) && reminder.Completed.Peek() is not null);
 
     // ---- Reading ---------------------------------------------------------------------------------------------------
 
@@ -103,7 +103,7 @@ public sealed class TodoStore
     public int Count(SmartList list)
     {
         var count = 0;
-        foreach (var reminder in Reminders.Value)
+        foreach (var reminder in Reminders)
         {
             if (Belongs(list, reminder)) count++;
         }
@@ -114,7 +114,7 @@ public sealed class TodoStore
     public int Count(ReminderList list)
     {
         var count = 0;
-        foreach (var reminder in Reminders.Value)
+        foreach (var reminder in Reminders)
         {
             if (reminder.List == list && !reminder.IsDone) count++;
         }
@@ -125,7 +125,7 @@ public sealed class TodoStore
     public int CountDone(ReminderList? list = null)
     {
         var count = 0;
-        foreach (var reminder in Reminders.Value)
+        foreach (var reminder in Reminders)
         {
             if ((list is null || reminder.List == list) && reminder.IsDone) count++;
         }
@@ -137,7 +137,7 @@ public sealed class TodoStore
     {
         text = text.Trim();
         if (text.Length == 0) return [];
-        return Reminders.Value.Where(reminder =>
+        return Reminders.Where(reminder =>
             reminder.Title.Value.Contains(text, StringComparison.CurrentCultureIgnoreCase) ||
             reminder.Notes.Value.Contains(text, StringComparison.CurrentCultureIgnoreCase));
     }

@@ -23,7 +23,7 @@ public static class Sidebar
                 SmartTiles(view, row: 1);
                 Label("My Lists", row: 2, fontSize: 12, fontWeight: 600, margin: new Thickness(6, 6, 0, 0), foreground: Themed(Palette.Secondary));
                 ScrollView(row: 3, content: () => StackPanel(spacing: 2, content: () =>
-                    For(() => view.Store.Lists.Value, list => ListRow(view, list), key: list => list.Id)));
+                    For(view.Store.Lists, list => ListRow(view, list), key: list => list.Id)));
                 Button(row: 4, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Start, accessibilityLabel: "Add List",
                     onClick: view.AddList, content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
                     {

@@ -50,8 +50,8 @@ public class TodoStoreTests
         var kept = store.AddReminder(first, "Kept");
         store.AddReminder(second, "Gone");
         store.RemoveList(second);
-        Assert.Equal([first, red, fourth], store.Lists.Value);
-        Assert.Equal([kept], store.Reminders.Value);
+        Assert.Equal([first, red, fourth], store.Lists);
+        Assert.Equal([kept], store.Reminders);
         Assert.NotEqual(first.Id, kept.Id);
     }
 
@@ -63,7 +63,7 @@ public class TodoStoreTests
         var one = store.AddReminder(list, "One");
         var three = store.AddReminder(list, "Three");
         var two = store.AddReminder(list, "Two", after: one);
-        Assert.Equal([one, two, three], store.Reminders.Value);
+        Assert.Equal([one, two, three], store.Reminders);
     }
 
     [Fact]
@@ -84,9 +84,9 @@ public class TodoStoreTests
         store.SetDone(other, true);
 
         store.ClearCompleted(a);
-        Assert.Equal([second, other], store.Reminders.Value);
+        Assert.Equal([second, other], store.Reminders);
         store.ClearCompleted();
-        Assert.Equal([second], store.Reminders.Value);
+        Assert.Equal([second], store.Reminders);
 
         store.SetDone(second, true);
         store.SetDone(second, false);
@@ -110,5 +110,5 @@ public class TodoStoreTests
         return reminder;
     }
 
-    private static List<Reminder> In(TodoStore store, SmartList list) => [.. store.Reminders.Value.Where(r => store.Belongs(list, r))];
+    private static List<Reminder> In(TodoStore store, SmartList list) => [.. store.Reminders.Where(r => store.Belongs(list, r))];
 }

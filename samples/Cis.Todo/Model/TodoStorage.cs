@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 
@@ -35,7 +34,7 @@ public sealed class TodoStorage(string path)
         using var document = ReadDocument();
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{Path} doesn't hold a todo file.");
-        var lists = ImmutableList.CreateBuilder<ReminderList>();
+        var lists = new List<ReminderList>();
         var byId = new Dictionary<int, ReminderList>();
         foreach (var item in Array(root, "lists"))
         {
@@ -45,7 +44,7 @@ public sealed class TodoStorage(string path)
             if (!byId.TryAdd(list.Id, list)) throw new InvalidDataException($"{Path} has two lists with the id {list.Id}.");
             lists.Add(list);
         }
-        var reminders = ImmutableList.CreateBuilder<Reminder>();
+        var reminders = new List<Reminder>();
         var ids = new HashSet<int>(byId.Keys);
         foreach (var item in Array(root, "reminders"))
         {
@@ -64,8 +63,8 @@ public sealed class TodoStorage(string path)
         }
         Reactive.Reactive.Batch(() =>
         {
-            store.Lists.Value = lists.ToImmutable();
-            store.Reminders.Value = reminders.ToImmutable();
+            store.Lists.Reset(lists);
+            store.Reminders.Reset(reminders);
             // Past every id in the file, whatever it says.
             store.NextId = Math.Max(Number(root, "nextId") ?? 1, ids.Count == 0 ? 1 : ids.Max() + 1);
         });
@@ -93,7 +92,7 @@ public sealed class TodoStorage(string path)
             json.WriteNumber("version", Version);
             json.WriteNumber("nextId", store.NextId);
             json.WriteStartArray("lists");
-            foreach (var list in store.Lists.Value)
+            foreach (var list in store.Lists)
             {
                 json.WriteStartObject();
                 json.WriteNumber("id", list.Id);
@@ -104,7 +103,7 @@ public sealed class TodoStorage(string path)
             }
             json.WriteEndArray();
             json.WriteStartArray("reminders");
-            foreach (var reminder in store.Reminders.Value)
+            foreach (var reminder in store.Reminders)
             {
                 json.WriteStartObject();
                 json.WriteNumber("id", reminder.Id);

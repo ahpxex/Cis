@@ -108,7 +108,7 @@ public class TodoAppTests
         // Enter in the blank one ends it.
         ui.Press(Key.Enter);
         Assert.Equal([.. s_groceries, "Butter", "Jam"], ui.Rows());
-        Assert.Equal(2, ui.Store.Reminders.Value.Count(r => r.Title.Value is "Butter" or "Jam" && r.List.Name.Value == "Groceries"));
+        Assert.Equal(2, ui.Store.Reminders.Count(r => r.Title.Value is "Butter" or "Jam" && r.List.Name.Value == "Groceries"));
 
         // The button makes one after the chosen reminder, as Enter does.
         ui.Click(ui.TitleField("Eggs"));
@@ -176,7 +176,7 @@ public class TodoAppTests
         Assert.Equal(s_groceries, ui.Rows());
         ui.Press(Key.N, ui.Shortcut);
         Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
-        Assert.Equal("Groceries", ui.Store.Reminders.Value[^1].List.Name.Value);
+        Assert.Equal("Groceries", ui.Store.Reminders[^1].List.Name.Value);
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public class TodoAppTests
         Assert.Equal(("Title", "Oat milk"), (ui.Focused().Label, ui.Focused().Value));
         // Typing over the title, selected as the row hands over, renames it.
         ui.Type("Soy milk");
-        Assert.Equal("Soy milk", ui.Store.Reminders.Value[5].Title.Value);
+        Assert.Equal("Soy milk", ui.Store.Reminders[5].Title.Value);
         // A title cleared and left goes with its reminder.
         ui.Retype("");
         ui.Press(Key.Escape);
@@ -244,7 +244,7 @@ public class TodoAppTests
 
         ui.Click("Delete", AccessibilityRole.Button);
         Assert.Equal(["Oat milk", "Sourdough loaf", "Lemons"], ui.Rows());
-        Assert.DoesNotContain(eggs, ui.Store.Reminders.Value);
+        Assert.DoesNotContain(eggs, ui.Store.Reminders);
         // The next one is chosen, with the keyboard.
         Assert.Equal("Sourdough loaf", ui.Focused().Label);
     }
@@ -274,7 +274,7 @@ public class TodoAppTests
         Assert.True(ui.Has("No Reminders"));
         ui.Type("Books");
         ui.Press(Key.Enter);
-        var books = Assert.Single(ui.Store.Lists.Value, list => list.Name.Value == "Books");
+        var books = Assert.Single(ui.Store.Lists, list => list.Name.Value == "Books");
         Assert.True(ui.Has("Books"));
 
         ui.Click("Red", AccessibilityRole.Button);
@@ -292,11 +292,11 @@ public class TodoAppTests
         ui.Click("Delete List", AccessibilityRole.Button);
         Assert.True(ui.Has("Delete it and its reminder?"));
         ui.Click("Cancel", AccessibilityRole.Button);
-        Assert.Contains(books, ui.Store.Lists.Value);
+        Assert.Contains(books, ui.Store.Lists);
         ui.Click("Delete List", AccessibilityRole.Button);
         ui.Click("Confirm Delete List", AccessibilityRole.Button);
-        Assert.DoesNotContain(books, ui.Store.Lists.Value);
-        Assert.DoesNotContain(ui.Store.Reminders.Value, r => r.Title.Value == "Dune");
+        Assert.DoesNotContain(books, ui.Store.Lists);
+        Assert.DoesNotContain(ui.Store.Reminders, r => r.Title.Value == "Dune");
         Assert.Equal(s_today, ui.Rows());
     }
 
@@ -360,7 +360,7 @@ public class TodoAppTests
             }
             var loaded = TodoHarness.NewStore();
             storage.Load(loaded);
-            Assert.Contains(loaded.Reminders.Value, r => r.Title.Value == "Butter and jam");
+            Assert.Contains(loaded.Reminders, r => r.Title.Value == "Butter and jam");
         }
         finally
         {
@@ -384,7 +384,7 @@ public class TodoAppTests
         ui.Frames();
         Assert.Equal(TodoHarness.Today.AddDays(1), ui.Store.Today.Value);
         Assert.NotEqual(before, ui.Rows());
-        Assert.Equal(ui.Store.Reminders.Value.Where(r => !r.IsDone && r.Due.Value <= TodoHarness.Today.AddDays(1))
+        Assert.Equal(ui.Store.Reminders.Where(r => !r.IsDone && r.Due.Value <= TodoHarness.Today.AddDays(1))
             .Select(r => r.Title.Value).Order(), ui.Rows().Order());
     }
 
@@ -427,5 +427,5 @@ public class TodoAppTests
         Assert.Equal(ColorScheme.Light, ui.App.MainWindow!.ColorScheme);
     }
 
-    private static Reminder Reminder(TodoHarness ui, string title) => ui.Store.Reminders.Value.Single(r => r.Title.Value == title);
+    private static Reminder Reminder(TodoHarness ui, string title) => ui.Store.Reminders.Single(r => r.Title.Value == title);
 }
