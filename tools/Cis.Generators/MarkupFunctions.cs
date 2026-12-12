@@ -220,7 +220,7 @@ internal static class MarkupFunctions
             "Shows a vector icon (one of <c>Icons</c>, or the app's own <c>VectorIcon</c>) <paramref name=\"size\"/> points across, in the text color around it, dimmed while disabled as text is. It only decorates unless it has an <c>accessibilityLabel</c>; with padding, a background and a corner radius it is an icon on a tile.",
             "NewIcon(icon, size)",
             [
-                new("Prop<VectorIcon?> icon", "The icon, or a signal of it (null for none: only the background shows)."),
+                new("Prop<VectorIcon> icon", "The icon, or a signal of it (a binding picking one of two, as a chevron pointing down while open)."),
                 new("Prop<float>? size = null", "How many points across it is drawn, inside any padding: 16 by default."),
             ]),
         new("Clock", "Clock",

@@ -1947,7 +1947,7 @@ public static partial class Markup
     }
 
     /// <summary>Shows a vector icon (one of <c>Icons</c>, or the app's own <c>VectorIcon</c>) <paramref name="size"/> points across, in the text color around it, dimmed while disabled as text is. It only decorates unless it has an <c>accessibilityLabel</c>; with padding, a background and a corner radius it is an icon on a tile.</summary>
-    /// <param name="icon">The icon, or a signal of it (null for none: only the background shows).</param>
+    /// <param name="icon">The icon, or a signal of it (a binding picking one of two, as a chevron pointing down while open).</param>
     /// <param name="size">How many points across it is drawn, inside any padding: 16 by default.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -1998,7 +1998,7 @@ public static partial class Markup
     /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
     [RequiresContentBlock]
     public static Icon Icon(
-        Prop<VectorIcon?> icon,
+        Prop<VectorIcon> icon,
         Prop<float>? size = null,
         Prop<float>? width = null,
         Prop<float>? height = null,

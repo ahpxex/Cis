@@ -133,7 +133,7 @@ public static partial class Markup
         return clock;
     }
 
-    private static Icon NewIcon(Prop<VectorIcon?> icon, Prop<float>? size)
+    private static Icon NewIcon(Prop<VectorIcon> icon, Prop<float>? size)
     {
         var element = new Icon();
         icon.Apply(element, static (e, v) => e.Source = v);

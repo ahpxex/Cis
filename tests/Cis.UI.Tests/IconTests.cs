@@ -134,7 +134,7 @@ public class IconTests
     [Fact]
     public void Showing_an_icon_again_allocates_nothing()
     {
-        var shown = new Signal<VectorIcon?>(Icons.Plus);
+        var shown = new Signal<VectorIcon>(Icons.Plus);
         using var ui = new UIHarness(Window("Icons", content: () => Icon(shown, size: 24)), checkFrames: false);
         ui.Frames();
         Allocations.SkipUnlessOptimized();
