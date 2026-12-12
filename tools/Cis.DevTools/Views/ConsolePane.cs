@@ -38,7 +38,7 @@ public static class ConsolePane
                 {
                     Flex(alignItems: Alignment.Center, spacing: 10, lineSpacing: 4, wrap: true, padding: new Thickness(8, 5, 10, 5), content: () =>
                     {
-                        PaneHeader.SearchField(view.ConsoleFilter, "Filter", "Filter the console", true, width: 220);
+                        PaneHeader.SearchField(view.ConsoleFilter, "Filter", "Filter the console", () => true, width: 220);
                         CheckBox(view.ConsoleErrorsOnly, text: "Standard error only", shrink: 0);
                         Spacer();
                         Label(() => Summary(log, view.ShownConsole.Value.Count), fontSize: Palette.SmallSize, maxLines: 1,
@@ -76,10 +76,11 @@ public static class ConsolePane
                         Row(view, Bind(() => shown.Value is var lines && index.Value < lines.Count ? lines[index.Value] : null)),
                         followEnd: true, accessibilityLabel: "Console"),
                     otherwise: () => Message("No line matches the filter.")));
-            // The line clicked, in full: the list cuts each to one row.
-            Grid(columns: [Fill(), Auto], columnSpacing: 8, padding: new Thickness(10, 6), row: 1, background: Themed(Palette.Bar),
-                borderBrush: Themed(Palette.Separator), borderWidth: 1,
-                visible: Bind(() => view.ConsoleLine.Value is not null), content: () =>
+            // The line clicked, in full: the list cuts each to one row. A line parts it from the list.
+            StackPanel(row: 1, background: Themed(Palette.Bar), visible: Bind(() => view.ConsoleLine.Value is not null), content: () =>
+            {
+                PaneHeader.Rule();
+                Grid(columns: [Fill(), Auto], columnSpacing: 8, padding: new Thickness(10, 6), content: () =>
                 {
                     Label(() => view.ConsoleLine.Value is { } line ? $"{Time(line)}  {line.Text}" : "", font: Palette.Code,
                         fontSize: Palette.SmallSize, wrapping: TextWrapping.Wrap, maxLines: 8, column: 0,
@@ -93,6 +94,7 @@ public static class ConsolePane
                         Button("Close", style: ButtonStyle.Borderless, onClick: () => view.ConsoleLine.Value = null);
                     });
                 });
+            });
         });
     }
 

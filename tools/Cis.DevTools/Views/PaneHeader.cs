@@ -28,25 +28,26 @@ public static class PaneHeader
     public static void Rule() => Box(height: 1, background: Themed(Palette.Separator), accessibilityHidden: true);
 
     /// <summary>A short line up and down between groups of a bar.</summary>
-    public static void VerticalRule(Thickness margin = default) =>
-        Box(width: 1, height: 16, margin: margin, shrink: 0, background: Themed(Palette.Separator), accessibilityHidden: true);
+    public static void VerticalRule(Thickness margin = default, Prop<bool>? visible = null) =>
+        Box(width: 1, height: 16, margin: margin, shrink: 0, background: Themed(Palette.Separator), accessibilityHidden: true, visible: visible);
 
     /// <summary>
     /// A search field: a glass, then the words typed, in a rounded well that shows the accent's ring while it has focus.
     /// It grows to <paramref name="width"/> where there is room and gives it up, down to a few words' width, where there isn't.
     /// </summary>
-    public static void SearchField(Signal<string> text, string placeholder, string accessibilityLabel, Prop<bool> enabled,
+    public static void SearchField(Signal<string> text, string placeholder, string accessibilityLabel, Func<bool> enabled,
         float width, Action<string>? onTextChanged = null, Action? onSubmit = null)
     {
+        var usable = Bind(enabled);
         // Follows focus wherever it goes, back to false also when the field is disabled or leaves the tree.
         var focused = new Signal<bool>(false);
         Flex(alignItems: Alignment.Center, spacing: 5, padding: new Thickness(6, 0), height: 22, maxWidth: width, grow: 1, shrink: 1, minWidth: 72,
-            cornerRadius: 5, background: Themed(t => t.ControlFill), borderWidth: 1,
+            cornerRadius: 5, background: Themed(t => usable.Value ? t.ControlFill : t.ControlFillDisabled), borderWidth: 1,
             borderBrush: Themed(t => focused.Value ? t.Accent : t.Border), content: () =>
             {
                 Icons.Search();
                 TextBox(text, placeholder: placeholder, style: TextBoxStyle.Plain, fontSize: Palette.SmallSize, grow: 1, shrink: 1, minWidth: 0,
-                    accessibilityLabel: accessibilityLabel, enabled: enabled, onTextChanged: onTextChanged, onSubmit: onSubmit,
+                    accessibilityLabel: accessibilityLabel, enabled: usable, onTextChanged: onTextChanged, onSubmit: onSubmit,
                     focused: focused.Is(true));
             });
     }

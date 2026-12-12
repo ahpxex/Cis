@@ -60,6 +60,22 @@ public sealed class DevToolsWindowTests : IDisposable
     }
 
     [Fact]
+    public void Its_theme_follows_the_system_between_light_and_dark()
+    {
+        var content = _devTools.App.MainWindow!.Content!;
+        Assert.Same(Palette.ThemeFor(ColorScheme.Light), content.Theme);
+
+        _devTools.View.SetColorScheme(ColorScheme.Dark);
+        _devTools.Session.Frames();
+        Assert.Same(Palette.ThemeFor(ColorScheme.Dark), content.Theme);
+        Assert.Same(Palette.ThemeFor(ColorScheme.Dark), Element<TreeView>()!.Theme);
+
+        _devTools.View.SetColorScheme(ColorScheme.Light);
+        _devTools.Session.Frames();
+        Assert.Same(Palette.ThemeFor(ColorScheme.Light), Element<TreeView>()!.Theme);
+    }
+
+    [Fact]
     public void A_row_clicked_shows_its_elements_details_and_box_which_stay_in_place_as_the_details_are_fetched_again()
     {
         _devTools.Await(() => Find("Button", "Add") is not null);
@@ -69,8 +85,7 @@ public sealed class DevToolsWindowTests : IDisposable
         Driver.Click(Row("Button", "Add"));
         _devTools.Await(() => Inspector.Details.Peek()?.Id == add.Id);
         Assert.Equal(add.Id, Inspector.Selected.Peek());
-        // The title: the type as the tree colors a tag, the name as a string.
-        Assert.True(Driver.Has("\"Add\"", AccessibilityRole.Text));
+        Assert.True(Driver.Has("Button \"Add\"", AccessibilityRole.Text));
         Assert.True(Driver.Has("margin top 6"));
         Assert.True(Driver.Has("margin right 8"));
         Assert.True(Driver.Has("margin bottom 10"));

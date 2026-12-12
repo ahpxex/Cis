@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cis.Platform;
 using Cis.Text;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -41,8 +42,9 @@ public static class DetailsPane
         {
             StackPanel(spacing: 4, content: () =>
             {
-                // The element as the tree shows it: its type as a tag, its name as a string.
-                Flex(wrap: true, spacing: 6, content: () =>
+                // The element as the tree shows it: its type as a tag, its name as a string; read as one line.
+                Flex(wrap: true, spacing: 6, accessibilityRole: AccessibilityRole.Text,
+                    accessibilityLabel: Bind(() => details.Value is { } d ? d.Name is { } name ? $"{d.Type} \"{name}\"" : d.Type : ""), content: () =>
                 {
                     Label(() => details.Value?.Type ?? "", font: Palette.Code, fontSize: 13, fontWeight: 600, foreground: Themed(Palette.TypeName),
                         maxLines: 1);

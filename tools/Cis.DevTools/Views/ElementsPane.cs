@@ -17,7 +17,7 @@ public static class ElementsPane
         {
             PaneHeader.Build("Elements", () => Note(inspector, view), row: 0, actions: () =>
                 // Typing selects the first element whose type or name holds the words; Return the next.
-                PaneHeader.SearchField(view.ElementSearch, "Find", "Find elements", Bind(() => inspector.Tree.Value is not null), width: 150,
+                PaneHeader.SearchField(view.ElementSearch, "Find", "Find elements", () => inspector.Tree.Value is not null, width: 150,
                     onTextChanged: query => inspector.FindNext(query, fromStart: true),
                     onSubmit: () => inspector.FindNext(view.ElementSearch.Peek())));
             Box(row: 1, content: () =>

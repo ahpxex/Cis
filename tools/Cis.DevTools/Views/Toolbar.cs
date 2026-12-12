@@ -21,8 +21,9 @@ public static class Toolbar
                     PickButton(inspector);
                     CheckBox(new Binding<bool>(() => inspector.Flashing.Value, inspector.Flash), text: "Flash Repaints", shrink: 0,
                         margin: new Thickness(4, 0, 0, 0), enabled: Bind(() => inspector.Connection.Value == ConnectionState.Connected));
-                    PaneHeader.VerticalRule(margin: new Thickness(6, 0));
-                    Label("Window", fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), shrink: 0);
+                    PaneHeader.VerticalRule(margin: new Thickness(6, 0), visible: Bind(() => inspector.Windows.Value.Count > 0));
+                    Label("Window", fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), shrink: 0,
+                        visible: Bind(() => inspector.Windows.Value.Count > 0));
                     Windows(inspector);
                     Spacer();
                     Vitals(inspector);
@@ -36,16 +37,18 @@ public static class Toolbar
     private static void PickButton(Inspector inspector)
     {
         var picking = Bind(() => inspector.Picking.Value);
+        var enabled = Bind(() => inspector.Connection.Value == ConnectionState.Connected && inspector.WindowId.Value is not null);
+        // Its words and glyph are colored here, so they show its state here too: the accent while picking, dimmed while disabled.
+        Func<Theme, Color> ink = t => !enabled.Value ? t.DisabledForeground : picking.Value ? t.Accent : t.Foreground;
         Button(style: ButtonStyle.Borderless, shrink: 0, cornerRadius: 5,
             background: Themed(t => picking.Value ? Palette.Toggled(t) : Colors.Transparent),
-            enabled: Bind(() => inspector.Connection.Value == ConnectionState.Connected && inspector.WindowId.Value is not null),
+            enabled: enabled,
             accessibilityLabel: Bind(() => picking.Value ? "Cancel Pick" : "Pick Element"),
             onClick: inspector.Pick, content: () =>
                 Flex(alignItems: Alignment.Center, spacing: 5, content: () =>
                 {
-                    Icons.Pick(t => picking.Value ? t.Accent : t.Foreground);
-                    Label(() => picking.Value ? "Cancel Pick" : "Pick Element", maxLines: 1,
-                        foreground: Themed(t => picking.Value ? t.Accent : t.Foreground));
+                    Icons.Pick(ink);
+                    Label(() => picking.Value ? "Cancel Pick" : "Pick Element", maxLines: 1, foreground: Themed(ink));
                 }));
     }
 
