@@ -75,6 +75,13 @@ public class PopupTests
         ui.Frames();
         Assert.Equal(new Rect(0, 0, 240, 160), layer.BoundsInWindow);
 
+        // Over the window's content, all of the window, though the content takes less of it.
+        ui.Window.Content!.HorizontalAlignment = Alignment.Start;
+        ui.Window.Content.VerticalAlignment = Alignment.Start;
+        ui.Frames();
+        Assert.True(ui.Window.Content.Bounds.Width < 240);
+        Assert.Equal(new Rect(0, 0, 240, 160), layer.BoundsInWindow);
+
         // Over an element partly out of the window, only the part in it.
         var over = Menu(10, 10);
         anchor.Margin = new Thickness(200, 120, 0, 0);

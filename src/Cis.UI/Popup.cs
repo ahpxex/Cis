@@ -136,8 +136,9 @@ public enum PopupPlacement
     Start,
 
     /// <summary>
-    /// Over the anchor, covering all of it that is in the window at whatever size it asks for: a dialog's dimmed layer
-    /// over the window's content. Alignment, gap and offset don't apply.
+    /// Over the anchor, covering all of it that is in the window at whatever size it asks for; over the window's content
+    /// (<see cref="Window.Content"/>), all of the area the content is laid out in, however much of it the content took:
+    /// a dialog's dimmed layer over the window. Alignment, gap and offset don't apply.
     /// </summary>
     Over,
 }

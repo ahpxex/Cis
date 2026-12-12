@@ -246,7 +246,8 @@ public partial class Window
             content.Arrange(popup.Placement switch
             {
                 PopupPlacement.End or PopupPlacement.Start => Beside(popup, content, anchor, area),
-                PopupPlacement.Over => Over(content, anchor, area),
+                // Over the window's content, all of the area it is laid out in, whatever of it the content took.
+                PopupPlacement.Over => Over(content, ReferenceEquals(popup.Anchor, _content) && popup.AnchorRect is null ? area : anchor, area),
                 _ => AboveOrBelow(popup, content, anchor, area),
             });
         }
