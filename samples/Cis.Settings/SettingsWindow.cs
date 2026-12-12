@@ -70,11 +70,7 @@ public static class SettingsWindow
         ScrollView(horizontal: true, minContentWidth: 460, content: () =>
             StackPanel(maxWidth: 600, spacing: 22, padding: new Thickness(32, 26, 32, 32), content: () =>
             {
-                StackPanel(spacing: 4, content: () =>
-                {
-                    Label(Sections.TitleOf(section), fontSize: Themed(t => t.TitleFontSize + 2), fontWeight: 700);
-                    Label(Sections.DescriptionOf(section), style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
-                });
+                PageHeader(Sections.TitleOf(section), subtitle: Sections.DescriptionOf(section));
                 groups();
             }));
 
