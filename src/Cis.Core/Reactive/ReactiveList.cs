@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.ObjectModel;
 
 namespace Cis.Reactive;
 
@@ -61,7 +62,7 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
     private Action<ListChange>[] _followers = [];
     private int _followerCount;
     private bool _telling;
-    private UntrackedView? _view;
+    private ReadOnlyCollection<T>? _view;
 
     public ReactiveList(IEqualityComparer<T>? comparer = null)
     {
@@ -108,11 +109,15 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
         }
     }
 
-    /// <summary>The items as they are, read without subscribing the running computation (as a signal's <c>Peek</c>).</summary>
-    public IReadOnlyList<T> Peek()
+    /// <summary>
+    /// The items as they are, read without subscribing the running computation (as a signal's <c>Peek</c>): a view of
+    /// the list, not a copy, so it changes with it. Its <c>IndexOf</c> and <c>Contains</c> compare items by their own
+    /// equality, not the list's comparer.
+    /// </summary>
+    public ReadOnlyCollection<T> Peek()
     {
         _contents.VerifyAccess();
-        return _view ??= new UntrackedView(_items);
+        return _view ??= _items.AsReadOnly();
     }
 
     /// <summary>Enumerates the items, subscribing the running computation to them. Changing the list meanwhile throws.</summary>
@@ -346,17 +351,6 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
 
     /// <summary>A node of the graph that is never read for a value of its own: what reads the count, or the items.</summary>
     private sealed class ListNode : SourceNode;
-
-    private sealed class UntrackedView(List<T> items) : IReadOnlyList<T>
-    {
-        public T this[int index] => items[index];
-
-        public int Count => items.Count;
-
-        public IEnumerator<T> GetEnumerator() => items.GetEnumerator();
-
-        IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
-    }
 
     private sealed class Following(ReactiveList<T> list, Action<ListChange> follower) : IDisposable
     {
