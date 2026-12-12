@@ -56,7 +56,16 @@ internal enum AutomationEventKinds
     /// </summary>
     Console = 64,
 
-    All = Frames | Tree | Focus | Windows | Reload | Process | Console,
+    /// <summary>
+    /// The server stops (<c>{"event": "stopping", "failed": false}</c>), the last event a connection gets: the app quit,
+    /// or whoever started the server stopped it; or the app failed (<c>"failed": true</c>), after the console lines that
+    /// tell of it. A client that goes when the app goes tells the two apart: a failure is worth staying to read. A
+    /// connection that ends without it ended some other way (the process was killed, say, or restarted by
+    /// <c>dotnet watch</c>).
+    /// </summary>
+    Stopping = 128,
+
+    All = Frames | Tree | Focus | Windows | Reload | Process | Console | Stopping,
 }
 
 /// <summary>
@@ -157,6 +166,8 @@ internal sealed class AutomationEvents : IDisposable
     private Timer? _sampling;
     private (long Id, IPlatformView View)[] _views = [];
     private bool _disposed;
+    // Whether the app failed (told on whichever thread the platform tells it on, read when stopping).
+    private volatile bool _failed;
     // On the UI thread: the structure version each window last showed.
     private readonly Dictionary<Window, int> _seen = new(ReferenceEqualityComparer.Instance);
 
@@ -235,9 +246,15 @@ internal sealed class AutomationEvents : IDisposable
     {
         _app.Failed -= _onFailed;
         SendFrames();
+        var stopping = Line("stopping", json => json.WriteBoolean("failed", _failed));
         lock (_lock)
         {
             _disposed = true;
+            // After what was noted (SendFrames sent it, under this lock's order), before each queue ends.
+            foreach (var connection in _subscribers)
+            {
+                if ((connection.Kinds & AutomationEventKinds.Stopping) != 0) connection.Post(stopping);
+            }
             _batches?.Dispose();
             _batches = null;
             _sampling?.Dispose();
@@ -340,6 +357,7 @@ internal sealed class AutomationEvents : IDisposable
     /// </summary>
     private void OnFailed(Exception exception)
     {
+        _failed = true;
         string report;
         try
         {
@@ -519,6 +537,7 @@ internal sealed class AutomationEvents : IDisposable
                 "reload" => AutomationEventKinds.Reload,
                 "process" => AutomationEventKinds.Process,
                 "console" => AutomationEventKinds.Console,
+                "stopping" => AutomationEventKinds.Stopping,
                 "all" => AutomationEventKinds.All,
                 _ => throw Unknown(name),
             };
@@ -526,7 +545,7 @@ internal sealed class AutomationEvents : IDisposable
         return kinds;
 
         static AutomationException Unknown(string name) =>
-            new($"There is no event \"{name}\": frames, tree, focus, windows, reload, process, console, or all.");
+            new($"There is no event \"{name}\": frames, tree, focus, windows, reload, process, console, stopping, or all.");
     }
 
     /// <summary>A frame as noted on the UI thread: numbers only, written out on the timer's thread.</summary>

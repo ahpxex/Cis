@@ -235,7 +235,7 @@ public sealed class AutomationServerTests : IDisposable
             Assert.ThrowsAny<OperationCanceledException>(() => Pump(none));
         }
 
-        Assert.Equal("There is no event \"clicks\": frames, tree, focus, windows, reload, process, console, or all.",
+        Assert.Equal("There is no event \"clicks\": frames, tree, focus, windows, reload, process, console, stopping, or all.",
             Pump(watching.SendAsync("""{"command": "subscribe", "events": ["clicks"]}""", Cancel)).Error);
 
         // Unsubscribed, or gone, the app isn't watched any more.
@@ -547,6 +547,40 @@ public sealed class AutomationServerTests : IDisposable
             foreach (var line in JsonDocument.Parse(received.Json).RootElement.GetProperty("lines").EnumerateArray()) texts.Add(line.GetProperty("text").GetString()!);
         }
         Assert.Contains($"last {marker}", texts);
+    }
+
+    /// <summary>
+    /// The last event a subscribed connection gets says the server stops and whether the app failed: after the
+    /// failure's console lines, so a client staying to show them has them. Connections that didn't ask aren't told.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stopping_is_the_last_event_and_says_whether_the_app_failed(bool fail)
+    {
+        var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        using var other = Pump(AutomationClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(5), Cancel))!;
+        Assert.True(Pump(client.SendAsync("""{"command": "subscribe", "events": "console,stopping"}""", Cancel)).Ok);
+        Assert.True(Pump(other.SendAsync("""{"command": "subscribe", "events": "windows"}""", Cancel)).Ok);
+        _ = NextEvent(client, "console");
+
+        if (fail) ((IApplication)_app).OnUnhandledException(new InvalidOperationException("boom"));
+        server.Dispose();
+
+        var events = new List<(string Name, JsonElement Json)>();
+        while (Pump(client.ReadEventAsync(Cancel)) is { } received) events.Add((received.Name, JsonDocument.Parse(received.Json).RootElement.Clone()));
+        var (name, json) = events[^1];
+        Assert.Equal("stopping", name);
+        Assert.Equal(fail, json.GetProperty("failed").GetBoolean());
+        Assert.Single(events, e => e.Name == "stopping");
+        if (fail)
+        {
+            var failure = events.FindIndex(e => e.Name == "console" &&
+                e.Json.GetProperty("lines")[0].GetProperty("text").GetString()!.StartsWith("The app failed", StringComparison.Ordinal));
+            Assert.InRange(failure, 0, events.Count - 2);
+        }
+        while (Pump(other.ReadEventAsync(Cancel)) is { } received) Assert.NotEqual("stopping", received.Name);
     }
 
     [Fact]

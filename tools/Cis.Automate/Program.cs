@@ -33,7 +33,7 @@ using Cis.UI.Automation;
 //   screenshot path=/tmp/w.png overlay=true
 //
 // events prints the events the app sends, one JSON object a line, after subscribing to them (frames, tree, focus,
-// windows, reload, process, console, or all; default tree, focus, windows and reload): until the event named by until= comes, or count= of them, or for
+// windows, reload, process, console, stopping, or all; default tree, focus, windows and reload): until the event named by until= comes, or count= of them, or for
 // timeout= seconds, or until interrupted. It exits 1 if until= doesn't come in time. With until=reload, after=N waits
 // for a hot reload after the Nth (windows says how many there were), so one that comes before the subscription counts.
 //
