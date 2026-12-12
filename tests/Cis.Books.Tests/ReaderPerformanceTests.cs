@@ -142,8 +142,18 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     /// same place in the text.
     /// </summary>
     /// <remarks>
-    /// The part is some 100 pages at the widest. On an M5 Pro each frame of the drag takes the UI thread 0.8 to 0.9 ms,
-    /// so the budget of a whole frame leaves room for machines several times slower.
+    /// <para>
+    /// The part is some 100 pages at the widest. On an M5 Pro each frame of the drag takes the UI thread about 2 ms
+    /// (the slowest about 3), so the budget of a whole frame leaves room for machines a few times slower.
+    /// </para>
+    /// <para>
+    /// The slowest frame is held to the budget, so the drag is timed only once the JIT has stopped compiling on the UI
+    /// thread: a method with a long loop that is still unoptimized when a call loops long enough is compiled again, in
+    /// the middle of that call (on-stack replacement), which took one frame some 7 ms (<c>Paginate</c>). That is the
+    /// JIT warming up, as in the first seconds of an app (a NativeAOT app has none), not the drag's cost. When it
+    /// happens depends on what else the process compiled before, so a fixed number of drags warmed up enough when the
+    /// test ran alone and not after the other timed tests.
+    /// </para>
     /// </remarks>
     [Fact]
     public void Resizing_lays_a_long_part_out_again_within_a_frame_and_keeps_the_place()
@@ -173,14 +183,25 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             ui.Platform.AdvanceTime(ui.Platform.Options.RefreshInterval);
         }
 
-        for (var i = 0; i < 2; i++) Drag();
+        // Drags until one compiles nothing on the UI thread.
+        var warmUps = 0;
+        long compiled;
+        do
+        {
+            compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
+            Drag();
+            warmUps++;
+        }
+        while (System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) != compiled && warmUps < 20);
         times.Clear();
+        compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
         Drag();
+        compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - compiled;
         ui.Frames();
         times.Sort();
-        output.WriteLine($"{times.Count} frames of the drag: the UI thread's part median {times[times.Count / 2]:F2} ms, slowest {times[^1]:F2} ms");
+        output.WriteLine($"{times.Count} frames of the drag after {warmUps} to warm up: the UI thread's part median {times[times.Count / 2]:F2} ms, slowest {times[^1]:F2} ms; the JIT compiled {compiled} methods on it meanwhile");
         Assert.True(times.Count >= 58, "Each step of the drag made a frame.");
-        Assert.True(times[^1] < 8.3, $"The slowest frame of the drag took the UI thread {times[^1]:F2} ms, more than a 120 Hz frame.");
+        Assert.True(times[^1] < 8.3, $"The slowest frame of the drag took the UI thread {times[^1]:F2} ms, more than a 120 Hz frame (the JIT compiled {compiled} methods on it during the drag, after {warmUps} drags to warm up).");
         Assert.Equal(place, session.Offset.Peek());
     }
 
