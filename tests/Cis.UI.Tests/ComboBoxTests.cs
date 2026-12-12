@@ -470,4 +470,25 @@ public class ComboBoxTests
         Assert.Null(focus.Peek());
         if (how == "removed") combo.Dispose();
     }
+
+    [Fact]
+    public void The_app_changing_the_selection_back_and_forth_allocates_nothing()
+    {
+        var fruit = new Signal<string>("Apple");
+        string[] fruits = ["Apple", "Banana", "Cherry"];
+        using var ui = new UIHarness(Window("Combo", size: new Size(300, 120), content: () => StackPanel(padding: 10, content: () =>
+            ComboBox(fruit, fruits, horizontalAlignment: Alignment.Start, accessibilityLabel: "Fruit"))), checkFrames: false);
+        ui.Frames();
+        void Change()
+        {
+            foreach (var name in fruits)
+            {
+                fruit.Value = name;
+                ui.Platform.RenderFrames();
+            }
+        }
+        for (var i = 0; i < 40; i++) Change();
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(Change));
+    }
 }

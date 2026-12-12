@@ -204,4 +204,27 @@ public class SegmentedControlTests
         ui.Settle();
         Assert.Equal("Day", range.Value);
     }
+
+    [Fact]
+    public void Choosing_with_the_arrow_keys_allocates_nothing()
+    {
+        var range = new Signal<string>("Day");
+        SegmentedControl? control = null;
+        using var ui = new UIHarness(Window("Segments", size: new Size(400, 120), content: () => StackPanel(padding: 10, content: () =>
+            control = SegmentedControl(range, ["Day", "Week", "Month", "Year"], horizontalAlignment: Alignment.Start))), checkFrames: false);
+        ui.Frames();
+        Assert.True(control!.Focus());
+        void Move()
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                ui.Press(i < 3 ? Key.ArrowRight : Key.ArrowLeft);
+                ui.Platform.AdvanceTime(UI.SegmentedControl.SlideTime);
+                ui.Platform.RenderFrames();
+            }
+        }
+        for (var i = 0; i < 40; i++) Move();
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(Move));
+    }
 }

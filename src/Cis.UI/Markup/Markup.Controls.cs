@@ -597,26 +597,22 @@ public static partial class Markup
         placeholder?.Apply(combo, static (c, v) => c.Placeholder = v);
         invalid?.Apply(combo, static (c, v) => c.IsInvalid = v);
         var text = itemText ?? (static item => item?.ToString() ?? "");
-        // The texts and the choice in one binding, so the choice is never set against texts it doesn't match: both
-        // follow the items (when reading them tracks), the choice the selection too.
+        // The texts follow the items (when reading them tracks), and the choice is set with them, so it is never set
+        // against texts it doesn't match.
         combo.Bind(() =>
         {
             var count = items.Count;
             var texts = new string[count];
-            var chosen = -1;
-            var selected = selection.Value;
-            for (var i = 0; i < count; i++)
-            {
-                var item = items[i];
-                texts[i] = text(item);
-                if (chosen < 0 && EqualityComparer<T>.Default.Equals(item, selected)) chosen = i;
-            }
-            return (texts, chosen);
-        }, shown =>
+            for (var i = 0; i < count; i++) texts[i] = text(items[i]);
+            return texts;
+        }, texts =>
         {
-            combo.Items = shown.texts;
-            combo.SelectedIndex = shown.chosen;
+            combo.Items = texts;
+            combo.SelectedIndex = IndexOf(items, selection.Peek(), texts.Length);
         });
+        // The choice follows the selection on its own, making nothing: choosing allocates nothing. Read before the
+        // items' binding has caught up with them, an item past the texts shown chooses none until it has.
+        combo.Bind(() => selection.Value, selected => combo.SelectedIndex = IndexOf(items, selected, combo.Items.Count));
         // Choosing puts the item in the selection; the selection setting it back changes nothing.
         combo.SelectedIndexChanged += index =>
         {
@@ -636,29 +632,29 @@ public static partial class Markup
         var control = new SegmentedControl();
         iconsOnly?.Apply(control, static (c, v) => c.IconsOnly = v);
         var text = itemText ?? (static item => item?.ToString() ?? "");
-        // The texts, icons and choice in one binding, so the choice is never set against texts it doesn't match: all
-        // follow the items (when reading them tracks), the choice the selection too.
+        // The texts and icons follow the items (when reading them tracks), and the choice is set with them, so it is
+        // never set against texts it doesn't match.
         control.Bind(() =>
         {
             var count = items.Count;
             var texts = new string[count];
             var icons = itemIcon is null ? null : new VectorIcon?[count];
-            var chosen = -1;
-            var selected = selection.Value;
             for (var i = 0; i < count; i++)
             {
                 var item = items[i];
                 texts[i] = text(item);
                 icons?[i] = itemIcon!(item);
-                if (chosen < 0 && EqualityComparer<T>.Default.Equals(item, selected)) chosen = i;
             }
-            return (texts, icons, chosen);
+            return (texts, icons);
         }, shown =>
         {
             control.Items = shown.texts;
             if (shown.icons is not null) control.Icons = shown.icons;
-            control.SelectedIndex = shown.chosen;
+            control.SelectedIndex = IndexOf(items, selection.Peek(), shown.texts.Length);
         });
+        // The choice follows the selection on its own, making nothing: the arrow keys move it without allocating. Read
+        // before the items' binding has caught up with them, an item past the texts shown chooses none until it has.
+        control.Bind(() => selection.Value, selected => control.SelectedIndex = IndexOf(items, selected, control.Items.Count));
         // Choosing puts the item in the selection; the selection setting it back changes nothing.
         control.SelectedIndexChanged += index =>
         {
