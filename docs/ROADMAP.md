@@ -742,7 +742,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 3. 搜索框 `SearchBox`：图标、占位符、有文字时的清除按钮、Esc 清空、焦点环来自控件本身。
 4. 选择类：分段控件 `SegmentedControl`（一个 Tab 停留点，方向键移动并选中，读作单选组）、切换按钮 `ToggleButton`、可选中的列表 `ListBox`（单选或多选，键盘、虚拟化，选中双向绑定）、侧栏导航 `NavigationList`（分组标题、图标、尾部计数）、色块选择。
 5. 工具栏 `Toolbar`：按钮默认不抢焦点、只有图标的按钮必须有无障碍名称、放不下时收进“更多”菜单。
-6. 弹出的东西：贴着锚点的弹出面板 `Popover`；菜单 `Menu`、菜单按钮和右键菜单（菜单项、分隔、勾选项、子菜单、快捷键文字，方向键和首字母跳转）；工具提示（所有控件的通用参数 `tooltip:`，悬停一会儿出现，读作帮助文字）。
+6. 弹出的东西：贴着锚点的弹出面板 `Popover`；菜单 `Menu`、菜单按钮和右键菜单（菜单项、分隔、勾选项、子菜单、快捷键文字，方向键和首字母跳转）；工具提示（所有控件的通用参数 `toolTip:`，悬停一会儿出现，读作帮助文字）。
 7. 对话框 `Dialog` 和确认 `Confirm`：遮罩、模态、Esc 和默认按钮、破坏性操作的按钮样式；原地确认 `AskFirst` 也收进来。
 8. 标签页 `TabView`（标签条、可关闭的标签、读作标签组）、展开区 `Expander`、抽屉。
 9. 数字和日期：步进器和数字框 `NumberBox`、日历 `Calendar`、日期和时间选择 `DatePicker`、`TimePicker`（按区域格式）。
@@ -750,7 +750,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 11. 示例改用这些控件，删掉各自拼的那份；行为和快照不变（变了的逐张看过并说明）。
 12. Gallery 改成完整的控件目录：按控件分组的侧栏（用 `NavigationList` 和 `SearchBox` 查找），每个控件一页，列出它的样式、状态（禁用、出错、加载中）、深浅主题，并用文字说明它在键盘和读屏下怎么用。冒烟运行、soak、`Cis.Gallery.Tests`、walk 脚本和 CI 步骤照旧通过，退出码不变；每页的整窗重绘有预算。
 
-进度（2026-12-13）：第 1 到 4 项已做。图标已替换各示例的副本，设置页已改用分组和页面标题；其余示例改用第 2 到 4 项的控件（侧栏改用 `NavigationList`，Todo 和 DevTools 的搜索框、各处的色块）放在第 11 项。新角色单选组和切换按钮的 WindowTests 写好了，还没在解锁的屏幕上跑过。
+进度（2026-12-13）：第 1 到 4 项和第 6 项已做。图标已替换各示例的副本，设置页已改用分组和页面标题；其余示例改用第 2 到 4 项和第 6 项的控件（侧栏改用 `NavigationList`，Todo 和 DevTools 的搜索框、各处的色块，Books 的面板改用 `Popover`）放在第 11 项。第 6 项：弹出层可以沿锚点的边偏移，`Popover`；`Menu`、`MenuItem`、`MenuSeparator`、`MenuButton`，快捷键文字 `KeyGesture` 按平台写；右键菜单 `contextMenu:`（右键、Apple 上 Control 加点击、Shift+F10 或菜单键、读屏的 Show Menu；没有自己的就用祖先的；列表和树的行先选中自己）；下拉框的选项列表改用 `Menu`；工具提示 `toolTip:`。平台加了 Show Menu 动作（macOS 上 AXShowMenu）和帮助文字（`accessibilityHelp`），勾选的菜单项在 macOS 上写 `AXMenuItemMarkChar`。WindowTests 里单选组、切换按钮、Show Menu 和帮助文字这几项写好了，还没在解锁的屏幕上跑过；VoiceOver 读菜单项的勾要手动查。
 
 **退出条件**：上面的控件都有测试和 Gallery 页；各示例不再自己拼它们；Gallery 冒烟、soak 和 walk 在真实窗口里通过，截图逐张看过；全部测试通过，NativeAOT 发布零警告。
 
