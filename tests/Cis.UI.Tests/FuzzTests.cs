@@ -367,10 +367,11 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 or 1 => NewCheckBox(),
                 6 => NewRadioButton(),
-                7 => _random.Next(3) switch
+                7 => _random.Next(4) switch
                 {
                     0 => NewComboBox(),
                     1 => NewToggleButton(),
+                    2 => NewSwatchPicker(),
                     _ => NewSegmentedControl(),
                 },
                 2 => NewSlider(),
@@ -653,6 +654,29 @@ internal sealed class UIFuzzer : IDisposable
     /// choosing it sets that (going with the arrow keys too); some with counts that follow the count, some hidden or
     /// disabled with the flag, so the items are numbered again as they come and go.
     /// </summary>
+    /// <summary>
+    /// A swatch picker whose colors follow the shade and, in how many there are, the count; its choice follows the steps' or
+    /// is made once, and choosing may react as any handler.
+    /// </summary>
+    private SwatchPicker NewSwatchPicker()
+    {
+        var count = _random.Next(0, 9);
+        var picker = new SwatchPicker { AccessibilityLabel = "Color", SwatchSize = Next(12, 30), Spacing = Next(0, 8) };
+        picker.With(() => (_shade.Value, _count.Value), (p, v) =>
+            p.Colors = Enumerable.Range(0, (v.Item2 + count) % 9).Select(i => Color.FromHsl(i * 40, 0.7f, Math.Clamp(v.Item1, 0, 1))).ToArray());
+        if (_random.Next(2) == 0) picker.Names = Enumerable.Range(0, count).Select(i => s_texts[i % s_texts.Length]).ToArray();
+        if (_random.Next(2) == 0)
+        {
+            picker.With(() => (Math.Abs(_choice.Value) % (picker.Colors.Count + 1)) - 1, static (p, v) => p.SelectedIndex = Math.Min(v, p.Colors.Count - 1));
+            picker.SelectedIndexChanged += index =>
+            {
+                if (index >= 0) _choice.Value = index + 1;
+            };
+        }
+        if (_random.Next(3) == 0) picker.SelectedIndexChanged += _ => React(picker, "selection changed");
+        return picker;
+    }
+
     private NavigationList NewNavigationList()
     {
         var list = new NavigationList { AccessibilityLabel = "Places" };

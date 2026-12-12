@@ -670,6 +670,63 @@ public static partial class Markup
         return control;
     }
 
+    private static SwatchPicker NewSwatchPicker<T>(Signal<T> selection, IReadOnlyList<T> items, Func<T, Theme, Color> itemColor,
+        Func<T, string>? itemText, Prop<float>? swatchSize, Prop<float>? spacing, Action<T>? onChanged, Prop<Theme>? theme)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(itemColor);
+        var picker = new SwatchPicker();
+        swatchSize?.Apply(picker, static (p, v) => p.SwatchSize = v);
+        spacing?.Apply(picker, static (p, v) => p.Spacing = v);
+        var text = itemText ?? (static item => item?.ToString() ?? "");
+        var inTheme = Builder.ThemeFor(theme);
+        // The colors and names follow the items (when reading them tracks) and the theme, and the choice is set with
+        // them, so it is never set against colors it doesn't match.
+        picker.Bind(() =>
+        {
+            var count = items.Count;
+            var colors = new Color[count];
+            var names = new string[count];
+            var shownIn = inTheme.Value;
+            for (var i = 0; i < count; i++)
+            {
+                var item = items[i];
+                colors[i] = itemColor(item, shownIn);
+                names[i] = text(item);
+            }
+            return (colors, names);
+        }, shown =>
+        {
+            picker.Colors = shown.colors;
+            picker.Names = shown.names;
+            picker.SelectedIndex = IndexOf(items, selection.Peek(), shown.colors.Length);
+        });
+        // The choice follows the selection on its own, making nothing: the arrow keys move it without allocating. Read
+        // before the items' binding has caught up with them, an item past the colors shown chooses none until it has.
+        picker.Bind(() => selection.Value, selected => picker.SelectedIndex = IndexOf(items, selected, picker.Colors.Count));
+        // Choosing puts the item in the selection; the selection setting it back changes nothing.
+        picker.SelectedIndexChanged += index =>
+        {
+            if (index < 0) return;
+            var item = items[index];
+            selection.Value = item;
+            onChanged?.Invoke(item);
+        };
+        return picker;
+    }
+
+    /// <summary>Where <paramref name="item"/> is first among the first <paramref name="limit"/> of <paramref name="items"/>; -1 if it isn't.</summary>
+    private static int IndexOf<T>(IReadOnlyList<T> items, T item, int limit)
+    {
+        var count = Math.Min(limit, items.Count);
+        for (var i = 0; i < count; i++)
+        {
+            if (EqualityComparer<T>.Default.Equals(items[i], item)) return i;
+        }
+        return -1;
+    }
+
     private static ProgressBar NewProgressBar(Prop<double>? value, Prop<bool>? indeterminate, Func<double, string>? valueText)
     {
         var bar = new ProgressBar();
