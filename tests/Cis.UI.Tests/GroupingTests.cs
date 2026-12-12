@@ -63,7 +63,7 @@ public class GroupingTests
             }));
             Group(enabled: false, content: () => FormRow("Disabled", description: "Dims with its group.", content: () => Button("Open")));
         });
-        using var ui = new UIHarness(Window("Groups", size: new Size(420, 912), content: () => StackPanel(content: () =>
+        using var ui = new UIHarness(Window("Groups", size: new Size(420, 924), content: () => StackPanel(content: () =>
         {
             Sheet(Theme.Light);
             Sheet(Theme.Dark);
@@ -108,7 +108,8 @@ public class GroupingTests
         ui.Frames();
         Assert.Equal(new Thickness(16), plain!.Padding);
         Assert.Equal(new CornerRadius(plain.Theme.CardCornerRadius), plain.CornerRadius);
-        Assert.Equal(16, inPlain!.Bounds.X);
+        // Inside the padding and the point-wide edge, laid out as a border is.
+        Assert.Equal(17, inPlain!.Bounds.X);
         Assert.Equal(new Thickness(4), own!.Padding);
         Assert.Equal(new CornerRadius(2), own.CornerRadius);
     }

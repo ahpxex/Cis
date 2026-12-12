@@ -446,6 +446,14 @@ public abstract partial class Element : Owner
     }
 
     /// <summary>
+    /// The width of the border a control draws of itself while it has no <see cref="BorderWidth"/> of its own (a
+    /// card's edge), laid out as an own border is: around the padding, so the content doesn't overlap it. Zero by
+    /// default; a control that draws one draws it in <see cref="OnRender"/>, as the element draws only a border it was
+    /// given.
+    /// </summary>
+    private protected virtual float DefaultBorderWidth => 0;
+
+    /// <summary>
     /// The radii of the background's, border's and shadow's corners, and of the clip when <see cref="ClipToBounds"/>;
     /// until set, the element's default (see <see cref="DefaultCornerRadius"/>).
     /// </summary>
@@ -624,7 +632,7 @@ public abstract partial class Element : Owner
         }
     }
 
-    private Thickness Chrome => Padding + new Thickness(_borderWidth);
+    private Thickness Chrome => Padding + new Thickness(_borderWidth > 0 ? _borderWidth : DefaultBorderWidth);
 
     /// <summary>Whether the element (or one below it) must be measured or arranged again.</summary>
     public bool IsLayoutDirty => (_dirty & (Dirty.Measure | Dirty.Arrange)) != 0;
