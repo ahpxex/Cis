@@ -75,6 +75,7 @@ internal static class MarkupFunctions
         new("Action<KeyEventArgs>? onKeyUp = null", "Called when a key goes up while the element or a descendant has focus."),
         new("Action? onGotFocus = null", "Called when the element gets keyboard focus."),
         new("Action? onLostFocus = null", "Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree."),
+        new("[ContentBlock] Content? contextMenu = null", "The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu."),
         new("Prop<string>? accessibilityLabel = null", "What assistive technology reads the element as."),
         new("AccessibilityRole? accessibilityRole = null", "What the element is to assistive technology (a drawing that shows something is an <c>Image</c>)."),
         new("bool? accessibilityHidden = null", "Hides the element and its subtree from assistive technology: for what only decorates."),

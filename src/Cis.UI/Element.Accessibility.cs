@@ -239,6 +239,7 @@ public abstract partial class Element
     {
         var actions = DefaultAccessibilityActions & ~(AccessibilityActions.Focus | AccessibilityActions.ScrollIntoView);
         if (_focusable) actions |= AccessibilityActions.Focus;
+        if (ContextMenu is not null) actions |= AccessibilityActions.ShowMenu;
         for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
             if (ancestor is Scroller)
@@ -262,6 +263,8 @@ public abstract partial class Element
             case AccessibilityActions.ScrollIntoView:
                 Window.ShowInScrollers(this);
                 return true;
+            case AccessibilityActions.ShowMenu:
+                return Window is { } window && window.ShowContextMenu(this, at: null, highlightFirst: true);
             default:
                 return IsEffectivelyEnabled && OnAccessibilityAction(action);
         }

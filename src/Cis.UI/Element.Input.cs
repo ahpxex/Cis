@@ -9,6 +9,7 @@ public abstract partial class Element
     private Signal<InteractionStates>? _statesSignal;
     private bool _focusable;
     private PointerCursor? _cursor;
+    private Func<Menu>? _contextMenu;
     private bool _focusOnPress = true;
     private bool _isModal;
     private bool _isHitTestVisible = true;
@@ -47,6 +48,25 @@ public abstract partial class Element
         if (states == _states) return;
         _states = states;
         _statesSignal?.Set(states);
+    }
+
+    /// <summary>
+    /// Makes the menu of commands for the element and what is in it that has none of its own (a row's: open, rename,
+    /// delete), each time the user asks for it: a secondary press (a right click, or a Control-click on Apple
+    /// platforms) the element's handlers leave alone shows it where the pointer pressed; Shift+F10 or the Menu key,
+    /// while focus is in the element, under its first line; assistive technology's Show Menu (offered on the element
+    /// itself), below it. It is disposed once it has closed. Null (the default) for its parent's.
+    /// </summary>
+    public Func<Menu>? ContextMenu
+    {
+        get => _contextMenu;
+        set
+        {
+            if (_contextMenu == value) return;
+            _contextMenu = value;
+            // Showing it is among the node's actions.
+            NotifyAccessibilityChanged(AccessibilityChanges.States);
+        }
     }
 
     /// <summary>
@@ -189,11 +209,11 @@ public abstract partial class Element
     /// <summary>
     /// Whether a pointer at <paramref name="point"/> (in the element's coordinates, within its bounds) hits the element
     /// itself rather than passing through to what is under it. Children are tested first. The default hits where the
-    /// element has a background or someone handles its pointer events.
+    /// element has a background, someone handles its pointer events, or it has a context menu to show there.
     /// </summary>
     protected internal virtual bool HitTestCore(Point point) =>
         _background is not null || PointerDown is not null || PointerMove is not null || PointerUp is not null ||
-        PointerEnter is not null || PointerLeave is not null;
+        PointerEnter is not null || PointerLeave is not null || _contextMenu is not null;
 
     /// <summary>
     /// Whether the element uses a press that reaches it: it takes focus, or handles pointer presses or their release.

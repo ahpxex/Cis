@@ -69,6 +69,35 @@ public partial class Window
         return popup;
     }
 
+    /// <summary>The height of an element's first line, under which a context menu opened from the keyboard goes.</summary>
+    private const float ContextMenuLine = 32;
+
+    /// <summary>The nearest of <paramref name="element"/> and its ancestors that makes a context menu (<see cref="Element.ContextMenu"/>).</summary>
+    private static Element? ContextMenuOwner(Element? element)
+    {
+        for (var each = element; each is not null; each = each.Parent)
+        {
+            if (each.ContextMenu is not null) return each;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Shows the context menu for <paramref name="target"/> (its own, or its nearest ancestor's), at a point in it or
+    /// below it, focus going into it and back after; disposed once it has closed.
+    /// </summary>
+    /// <returns>Whether there was one to show.</returns>
+    internal bool ShowContextMenu(Element target, Point? at, bool highlightFirst)
+    {
+        if (!IsOpen || target.Window != this || !target.IsEffectivelyEnabled || ContextMenuOwner(target)?.ContextMenu is not { } make) return false;
+        var menu = make();
+        var dispatcher = Dispatcher;
+        // Told before it opens: opening it moves focus, whose handlers may close it at once.
+        menu.Closed += _ => dispatcher.Post(menu.Dispose);
+        _ = menu.Open(target, PopupPlacement.Below, at, highlightFirst);
+        return true;
+    }
+
     /// <summary>Closes <paramref name="popup"/>, if it is still open, telling it why.</summary>
     internal void ClosePopup(Popup popup, PopupCloseReason reason)
     {

@@ -75,7 +75,7 @@ internal sealed class UIFuzzer : IDisposable
     private static readonly Key[] s_keys =
     [
         Key.Tab, Key.Enter, Key.Space, Key.Escape, Key.Backspace, Key.Delete, Key.ArrowLeft, Key.ArrowRight, Key.ArrowUp,
-        Key.ArrowDown, Key.Home, Key.End, Key.PageUp, Key.PageDown, Key.A, Key.C, Key.V, Key.X, Key.Z,
+        Key.ArrowDown, Key.Home, Key.End, Key.PageUp, Key.PageDown, Key.A, Key.C, Key.V, Key.X, Key.Z, Key.F10, Key.ContextMenu,
     ];
     private static readonly string[] s_compositions = ["n", "ni", "nih", "你", ""];
     private static readonly float[] s_scales = [1, 1.5f, 2, 3];
@@ -409,6 +409,7 @@ internal sealed class UIFuzzer : IDisposable
             element.With(() => _count.Value % 2 == 0 ? shadow : (BoxShadow?)null, static (e, v) => e.Shadow = v);
         }
         if (_random.Next(10) == 0) element.With(() => _count.Value % 3 != 0, static (e, v) => e.IsEnabled = v);
+        if (_random.Next(8) == 0) element.ContextMenu = () => NewMenu(0);
         if (_random.Next(8) == 0) AnimateOpacity(element);
         // Focus handlers that change the tree or move focus again, as an editor committing when focus leaves it.
         if (element.Focusable && _random.Next(3) == 0) element.LostFocus += () => React(element, "lost focus");
@@ -1131,6 +1132,12 @@ internal sealed class UIFuzzer : IDisposable
             _down = false;
             _ui.Up(_pointer.X, _pointer.Y);
         }
+        else if (_random.Next(8) == 0)
+        {
+            // A right click, which may show a context menu.
+            Note("secondary click");
+            _ui.Driver.Click(_pointer, button: PointerButtons.Secondary);
+        }
         else
         {
             _down = true;
@@ -1620,6 +1627,12 @@ internal sealed class UIFuzzer : IDisposable
         var anchors = TreeElements();
         if (anchors.Count == 0) return;
         var anchor = anchors[_random.Next(anchors.Count)];
+        if (_random.Next(2) == 0)
+        {
+            // Its context menu, or its ancestors', as the keys or assistive technology ask for it.
+            Note($"show the context menu for {Name(anchor)}: {Window.ShowContextMenu(anchor, _random.Next(2) == 0 ? new Point(Next(0, 40), Next(0, 30)) : null, _random.Next(2) == 0)}");
+            return;
+        }
         var made = NewMenu(0);
         Point? at = _random.Next(2) == 0 ? new Point(Next(-10, 80), Next(-10, 60)) : null;
         Note($"open {Name(made)} at {Name(anchor)}{(at is { } p ? $" {p}" : "")}");

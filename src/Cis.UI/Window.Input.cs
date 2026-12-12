@@ -203,9 +203,22 @@ public partial class Window
                     // A hover handler may have taken what was hit out of the tree, or closed the window: then the press
                     // reaches nothing, and nothing takes the pointer (a closed window would hold it for good).
                     if (hit is not null && hit.Window != this) hit = null;
+                    // A Control-click on Apple platforms is a secondary press where there is a context menu for it,
+                    // and does only that.
+                    if (captured is null && hit is not null && e.ChangedButton == PointerButtons.Primary && e.Modifiers == KeyModifiers.Control
+                        && KeyBindings == KeyBindingStyle.Apple && ContextMenuOwner(hit) is not null)
+                    {
+                        _ = ShowContextMenu(hit, e.Position - hit.BoundsInWindow.TopLeft, highlightFirst: false);
+                        break;
+                    }
                     if (captured is null && hit is not null) _captures[id] = new PointerCapture(hit, e);
                     if (e.ChangedButton == PointerButtons.Primary) FocusFromPointer(hit);
-                    Route(captured ?? hit, e);
+                    var handled = Route(captured ?? hit, e);
+                    // A secondary press the elements left alone shows the context menu where it pressed.
+                    if (!handled && captured is null && hit is { } pressed && pressed.Window == this && e.ChangedButton == PointerButtons.Secondary)
+                    {
+                        _ = ShowContextMenu(pressed, e.Position - pressed.BoundsInWindow.TopLeft, highlightFirst: false);
+                    }
                     break;
                 }
             case PointerEventKind.Up:
@@ -260,10 +273,11 @@ public partial class Window
         }
     }
 
-    private void Route(Element? target, in PointerEvent e)
+    /// <returns>Whether an element handled it.</returns>
+    private bool Route(Element? target, in PointerEvent e)
     {
         // The target may have left the tree before its event: moving focus away on a press runs handlers.
-        if (target is null || target.Window != this || !target.IsEffectivelyEnabled) return;
+        if (target is null || target.Window != this || !target.IsEffectivelyEnabled) return false;
         var args = _dispatchDepth == 0 ? _pointerArgs : new PointerEventArgs();
         args.Window = this;
         args.Event = e;
@@ -295,6 +309,7 @@ public partial class Window
             _dispatchDepth--;
             args.Source = null!;
         }
+        return args.Handled;
     }
 
     /// <summary>
@@ -533,6 +548,12 @@ public partial class Window
                 args.Source = null!;
             }
             handled = args.Handled;
+        }
+        // Shift+F10 or the Menu key nothing took shows the context menu for where focus is, under its first line.
+        if (!handled && e.Kind == KeyEventKind.Down && !e.IsRepeat && _focused is { } focused
+            && ((e.Key == Key.ContextMenu && e.Modifiers == KeyModifiers.None) || (e.Key == Key.F10 && e.Modifiers == KeyModifiers.Shift)))
+        {
+            handled = ShowContextMenu(focused, new Point(0, MathF.Min(focused.Bounds.Height, ContextMenuLine)), highlightFirst: true);
         }
         if (!handled && e.Kind == KeyEventKind.Down && e.Key == Key.Tab && (e.Modifiers & ~KeyModifiers.Shift) == 0)
         {

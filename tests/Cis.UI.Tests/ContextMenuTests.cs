@@ -1,0 +1,207 @@
+using Cis.Platform;
+using Cis.Platform.Headless;
+using static Cis.UI.Markup;
+
+namespace Cis.UI.Tests;
+
+/// <summary>Context menus: the commands for an element, shown by a secondary press, the keyboard or assistive technology.</summary>
+public class ContextMenuTests
+{
+    /// <summary>
+    /// A window with a chapter row (a card with a context menu) holding a label and an Open button, a Bookmark button
+    /// with a menu of its own, and a Done button with none; what the menus do goes into <paramref name="log"/>.
+    /// </summary>
+    private static UIHarness Chapters(List<string> log, KeyBindingStyle keys = KeyBindingStyle.Pc, Action<PointerEventArgs>? onRowPointerDown = null)
+    {
+        var ui = new UIHarness(Window("Chapters", size: new Size(400, 300), content: () => StackPanel(padding: 20, spacing: 10, content: () =>
+        {
+            Card(accessibilityRole: AccessibilityRole.Group, accessibilityLabel: "Chapter 1", onPointerDown: onRowPointerDown, contextMenu: () =>
+            {
+                log.Add("row menu built");
+                OnCleanup(() => log.Add("row menu cleaned up"));
+                MenuItem("Rename", onClick: () => log.Add("rename"));
+                MenuItem("Delete", onClick: () => log.Add("delete"));
+            }, content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+            {
+                Label("Chapter 1");
+                Button("Open", onClick: () => log.Add("open"));
+                Button("Bookmark", onClick: () => log.Add("bookmark"), contextMenu: () => MenuItem("Remove Bookmark", onClick: () => log.Add("remove")));
+            }));
+            Button("Done", onClick: () => log.Add("done"));
+        })), new HeadlessOptions { KeyBindings = keys });
+        ui.Frames();
+        return ui;
+    }
+
+    private static Menu OpenMenu(UIHarness ui) => Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
+
+    private static List<string> Items(Menu menu) => [.. menu.Entries.Children.ToArray().OfType<MenuItem>().Select(item => item.Text)];
+
+    private static Point Center(UIHarness ui, string label, AccessibilityRole role = AccessibilityRole.Button) =>
+        ui.Driver.PointOn(ui.Driver.Find(label, role));
+
+    [Fact]
+    public void A_secondary_press_shows_the_menu_where_it_pressed_and_Escape_gives_focus_back()
+    {
+        var log = new List<string>();
+        using var ui = Chapters(log);
+        var done = ui.Driver.Find("Done", AccessibilityRole.Button);
+        ui.Driver.Click(done);
+        ui.Frames();
+        Assert.Equal(["done"], log);
+        log.Clear();
+
+        var label = ui.Driver.Find("Chapter 1", AccessibilityRole.Text);
+        var at = ui.Driver.PointOn(label);
+        ui.Driver.Click(at, button: PointerButtons.Secondary);
+        ui.Frames();
+        var menu = OpenMenu(ui);
+        Assert.Equal(["Rename", "Delete"], Items(menu));
+        // Its corner where the pointer pressed; nothing highlighted, focus in it.
+        Assert.Equal(at.X, menu.BoundsInWindow.X, 0.5f);
+        Assert.Equal(at.Y, menu.BoundsInWindow.Y, 0.5f);
+        Assert.Null(menu.Highlighted);
+        Assert.Same(menu, ui.Window.FocusedElement);
+        Assert.Equal(["row menu built"], log);
+
+        Assert.True(ui.Press(Key.Escape));
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+        Assert.True(menu.IsDisposed);
+        Assert.Equal(["row menu built", "row menu cleaned up"], log);
+        Assert.Equal("Done", ui.Driver.Focused()?.Label);
+    }
+
+    [Fact]
+    public void What_has_no_menu_of_its_own_shows_its_ancestors_and_what_has_one_shows_its_own()
+    {
+        var log = new List<string>();
+        using var ui = Chapters(log);
+        // Where they are, found before a menu takes over what assistive technology reads.
+        var (open, bookmark, done) = (Center(ui, "Open"), Center(ui, "Bookmark"), Center(ui, "Done"));
+        ui.Driver.Click(open, button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Equal(["Rename", "Delete"], Items(OpenMenu(ui)));
+        // The secondary press didn't press the button.
+        Assert.DoesNotContain("open", log);
+        // A secondary press outside closes it, and does only that.
+        ui.Driver.Click(new Point(380, 280), button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+        ui.Driver.Click(bookmark, button: PointerButtons.Secondary);
+        ui.Frames();
+        var menu = OpenMenu(ui);
+        Assert.Equal(["Remove Bookmark"], Items(menu));
+        ui.Click(menu.Entries.GetChild(0).BoundsInWindow.Center.X, menu.Entries.GetChild(0).BoundsInWindow.Center.Y);
+        ui.Frames();
+        Assert.Equal(["row menu built", "row menu cleaned up", "remove"], log);
+
+        // Nothing above Done makes one: a secondary press there shows nothing.
+        ui.Driver.Click(done, button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+    }
+
+    [Fact]
+    public void A_secondary_press_an_element_handles_shows_no_menu()
+    {
+        var log = new List<string>();
+        using var ui = Chapters(log, onRowPointerDown: e =>
+        {
+            if (e.ChangedButton == PointerButtons.Secondary) e.Handled = true;
+        });
+        ui.Driver.Click(ui.Driver.PointOn(ui.Driver.Find("Chapter 1", AccessibilityRole.Text)), button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+        Assert.Empty(log);
+    }
+
+    [Fact]
+    public void A_Control_click_is_a_secondary_press_on_Apple_platforms_where_there_is_a_menu_and_a_click_elsewhere()
+    {
+        var log = new List<string>();
+        using (var apple = Chapters(log, KeyBindingStyle.Apple))
+        {
+            apple.Driver.Click(Center(apple, "Open"), KeyModifiers.Control);
+            apple.Frames();
+            Assert.Equal(["Rename", "Delete"], Items(OpenMenu(apple)));
+            Assert.Equal(["row menu built"], log);
+            Assert.True(apple.Press(Key.Escape));
+            apple.Frames();
+            // Where there is none, it is a click.
+            apple.Driver.Click(Center(apple, "Done"), KeyModifiers.Control);
+            apple.Frames();
+            Assert.Empty(apple.Window.Popups);
+            Assert.Equal(["row menu built", "row menu cleaned up", "done"], log);
+        }
+        log.Clear();
+        using var pc = Chapters(log);
+        pc.Driver.Click(Center(pc, "Open"), KeyModifiers.Control);
+        pc.Frames();
+        Assert.Empty(pc.Window.Popups);
+        Assert.Equal(["open"], log);
+    }
+
+    [Fact]
+    public void Shift_F10_or_the_Menu_key_show_it_under_where_focus_is_with_the_first_item_highlighted()
+    {
+        var log = new List<string>();
+        using var ui = Chapters(log);
+        Assert.True(ui.Press(Key.Tab));
+        var open = Assert.IsType<Button>(ui.Window.FocusedElement);
+        Assert.True(ui.Press(Key.F10, KeyModifiers.Shift));
+        ui.Frames();
+        var menu = OpenMenu(ui);
+        Assert.Equal("Rename", menu.Highlighted?.Text);
+        Assert.Equal(open.BoundsInWindow.X, menu.BoundsInWindow.X, 0.5f);
+        Assert.Equal(open.BoundsInWindow.Bottom, menu.BoundsInWindow.Y, 0.5f);
+        Assert.True(ui.Press(Key.ArrowDown));
+        Assert.True(ui.Press(Key.Enter));
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+        Assert.Same(open, ui.Window.FocusedElement);
+        Assert.Equal(["row menu built", "delete", "row menu cleaned up"], log);
+
+        Assert.True(ui.Press(Key.ContextMenu));
+        ui.Frames();
+        Assert.Equal("Rename", OpenMenu(ui).Highlighted?.Text);
+        Assert.True(ui.Press(Key.Escape));
+        ui.Frames();
+        // Where focus is has no menu: the keys do nothing.
+        Assert.True(ui.Press(Key.Tab));
+        Assert.True(ui.Press(Key.Tab));
+        Assert.False(ui.Press(Key.ContextMenu));
+        Assert.Empty(ui.Window.Popups);
+    }
+
+    [Fact]
+    public void Assistive_technology_shows_the_menu_of_an_element_that_has_one()
+    {
+        var log = new List<string>();
+        using var ui = Chapters(log);
+        var row = ui.Driver.Find("Chapter 1", AccessibilityRole.Group);
+        Assert.True((row.Actions & AccessibilityActions.ShowMenu) != 0);
+        Assert.True((ui.Driver.Find("Done", AccessibilityRole.Button).Actions & AccessibilityActions.ShowMenu) == 0);
+        Assert.True(row.Perform(AccessibilityActions.ShowMenu));
+        ui.Frames();
+        Assert.Equal(["Rename", "Delete"], ui.Driver.Labels(AccessibilityRole.MenuItem));
+        Assert.Equal("Rename", ui.Driver.Focused()?.Label);
+        Assert.True(ui.Driver.Find("Delete", AccessibilityRole.MenuItem).Perform(AccessibilityActions.Press));
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+        Assert.Contains("delete", log);
+    }
+
+    [Fact]
+    public void A_disabled_element_shows_no_menu()
+    {
+        var log = new List<string>();
+        using var ui = new UIHarness(Window("Disabled", size: new Size(300, 200), content: () =>
+            Button("Open", enabled: false, contextMenu: () => MenuItem("Rename", onClick: () => log.Add("rename")))));
+        ui.Frames();
+        ui.Driver.Click(new Point(150, 100), button: PointerButtons.Secondary);
+        ui.Frames();
+        Assert.Empty(ui.Window.Popups);
+        Assert.Empty(log);
+    }
+}
