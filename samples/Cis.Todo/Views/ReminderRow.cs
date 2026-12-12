@@ -54,12 +54,12 @@ public static class ReminderRow
                         Facts(view, reminder);
                         Show(() => chosen.Value, () => Details(view, reminder));
                     });
-                    Icons.Draw(Icon.Flag, 14, color: Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
+                    Icon(Icons.Flag, size: 14, foreground: Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
                         margin: new Thickness(0, 2, 0, 0), visible: reminder.Flagged);
                     Button(column: 3, style: ButtonStyle.Borderless, verticalAlignment: Alignment.Start, padding: new Thickness(2),
                         visible: Bind(() => hovered.Value || chosen.Value), accessibilityLabel: Bind(() => $"Details of {label.Value}"),
                         onClick: () => view.ToggleChosen(reminder),
-                        content: () => Icons.Draw(Icon.Info, 16, color: Bind(() => Palette.Of(reminder.List.Color.Value))));
+                        content: () => Icon(Icons.Info, foreground: Bind(() => Palette.Of(reminder.List.Color.Value)), verticalAlignment: Alignment.Center));
                 });
             Box(height: 1, margin: new Thickness(TextIndent, 0, 0, 0), background: Themed(Palette.Separator));
         });

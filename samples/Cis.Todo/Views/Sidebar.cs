@@ -27,7 +27,7 @@ public static class Sidebar
                 Button(row: 4, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Start, accessibilityLabel: "Add List",
                     onClick: view.AddList, content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
                     {
-                        Icons.Draw(Icon.Plus, 14);
+                        Icon(Icons.Plus, size: 14, verticalAlignment: Alignment.Center);
                         Label("Add List", verticalAlignment: Alignment.Center);
                     }));
             });
@@ -38,7 +38,7 @@ public static class Sidebar
     {
         Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), cornerRadius: 7, background: Themed(Palette.Tile), content: () =>
         {
-            Icons.Draw(Icon.Search, 14, color: Themed(Palette.Secondary));
+            Icon(Icons.Search, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
             TextBox(view.Search, placeholder: "Search", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true,
                 focused: view.Focus.Is(new Focus.SearchBox()), onCancel: () => view.Search.Value = "", accessibilityLabel: "Search");
         });
@@ -62,7 +62,7 @@ public static class Sidebar
             background: Themed(t => shown.Value ? color : Palette.Tile(t)), onClick: () => view.Show(list),
             content: () => Grid(columns: [Fill(), Auto], rows: [Auto, Auto], rowSpacing: 6, padding: new Thickness(9, 8, 10, 7), content: () =>
             {
-                Icons.Disc(Palette.IconOf(list), 26, disc: Bind(() => shown.Value ? Colors.White : color),
+                TodoIcons.Disc(Palette.IconOf(list), 26, disc: Bind(() => shown.Value ? Colors.White : color),
                     glyph: Bind(() => shown.Value ? color : Colors.White), horizontalAlignment: Alignment.Start);
                 Label(() => $"{view.Store.Count(list)}", column: 1, fontSize: 22, fontWeight: 700, verticalAlignment: Alignment.Center,
                     foreground: Themed(t => shown.Value ? Colors.White : t.Foreground));
@@ -79,7 +79,7 @@ public static class Sidebar
             background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent), onClick: () => view.Show(list),
             content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 8, padding: new Thickness(6, 5, 8, 5), content: () =>
             {
-                Icons.Disc(Icon.List, 24, disc: Bind(() => Palette.Of(list.Color.Value)));
+                TodoIcons.Disc(TodoIcons.List, 24, disc: Bind(() => Palette.Of(list.Color.Value)));
                 Label(() => list.Name.Value, column: 1, verticalAlignment: Alignment.Center, foreground: Themed(t => t.Foreground));
                 Label(() => $"{view.Store.Count(list)}", column: 2, verticalAlignment: Alignment.Center, foreground: Themed(Palette.Secondary));
             }));

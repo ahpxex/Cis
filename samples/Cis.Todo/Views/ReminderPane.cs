@@ -32,7 +32,7 @@ public static class ReminderPane
     private static void Toolbar(ViewState view) =>
         Grid(columns: [Fill(), Auto], minHeight: 32, content: () =>
             Button(column: 1, style: ButtonStyle.Borderless, accessibilityLabel: "New Reminder", padding: new Thickness(6),
-                enabled: Bind(() => view.CanAdd), onClick: () => view.Add(view.Selected.Peek()), content: () => Icons.Draw(Icon.Plus, 16)));
+                enabled: Bind(() => view.CanAdd), onClick: () => view.Add(view.Selected.Peek()), content: () => Icon(Icons.Plus, verticalAlignment: Alignment.Center)));
 
     /// <summary>The title and count in the color of what is shown; under a list's, its options; and what is done.</summary>
     private static void Header(ViewState view, int row)

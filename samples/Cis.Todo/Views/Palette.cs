@@ -28,13 +28,13 @@ public static class Palette
         _ => Color.FromRgb(142, 142, 147),
     };
 
-    public static Icon IconOf(SmartList list) => list switch
+    public static VectorIcon IconOf(SmartList list) => list switch
     {
-        SmartList.Today => Icon.CalendarToday,
-        SmartList.Scheduled => Icon.Calendar,
-        SmartList.All => Icon.Tray,
-        SmartList.Flagged => Icon.Flag,
-        _ => Icon.Checkmark,
+        SmartList.Today => TodoIcons.Today,
+        SmartList.Scheduled => Icons.Calendar,
+        SmartList.All => TodoIcons.Tray,
+        SmartList.Flagged => Icons.Flag,
+        _ => Icons.Check,
     };
 
     /// <summary>The color of a date that has passed, and of a flag.</summary>
