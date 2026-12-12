@@ -19,7 +19,7 @@ public class AskFirstTests
     /// A row as a list's footer has it: how many are done, then (in the grid's third column) Clear, which asks first,
     /// and a field after the grid to take focus elsewhere.
     /// </summary>
-    private static UIHarness Make(App app, bool destructive = true, Theme? theme = null, Action<string>? answered = null)
+    private static UIHarness Make(App app, bool destructive = true, Theme? theme = null, Action<string>? answered = null, bool checkFrames = true)
     {
         UIHarness? harness = null;
         void Note(string what)
@@ -44,7 +44,7 @@ public class AskFirstTests
                         content: () => Button("Clear…", enabled: Bind(() => app.Done.Value > 0), onClick: () => app.Asking.Value = true));
                 });
                 TextBox("", accessibilityLabel: "Elsewhere");
-            })));
+            })), checkFrames: checkFrames);
         ui.Frames();
         return ui;
     }
@@ -184,5 +184,26 @@ public class AskFirstTests
         ui.Driver.Click(ui.Driver.Find("Clear…", AccessibilityRole.Button));
         ui.Frames();
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"ask-first-{scheme}");
+    }
+
+    [Fact]
+    public void Moving_focus_around_while_it_asks_allocates_nothing()
+    {
+        var app = new App();
+        using var ui = Make(app, checkFrames: false);
+        ui.Driver.Click(ui.Driver.Find("Clear…", AccessibilityRole.Button));
+        ui.Frames();
+        Assert.Equal("Cancel", FocusedName(ui));
+        void Move()
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                ui.Press(Key.Tab, i < 3 ? KeyModifiers.None : KeyModifiers.Shift);
+                ui.Platform.RenderFrames();
+            }
+        }
+        for (var i = 0; i < 40; i++) Move();
+        Allocations.SkipUnlessOptimized();
+        Assert.Equal(0, Allocations.Measure(Move));
     }
 }

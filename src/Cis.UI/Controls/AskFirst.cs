@@ -14,11 +14,15 @@ namespace Cis.UI;
 /// action that destroys something (<see cref="IsDestructive"/>), whose button is filled with the error color, Cancel,
 /// so that Enter or Space never destroy anything unasked. Escape cancels while focus is in it. Answering (or the app
 /// no longer asking) puts focus, if it was on the question, back on the first thing in <see cref="Content"/> that takes
-/// it, before <see cref="Confirmed"/> or <see cref="Cancelled"/> reach the app.
+/// it, before <see cref="Confirmed"/> or <see cref="Cancelled"/> reach the app; what the app does then decides where it
+/// ends up (going ahead disabled the button, as clearing what is done disables Clear: focus goes, as from any disabled
+/// element, unless the app puts it somewhere).
 /// </para>
 /// <para>
-/// It is as large as what shows: what it holds, or the question and its buttons. Assistive technology reads the question
-/// as a group named by it, holding the two buttons.
+/// It is as large as what shows: what it holds, or the question and its buttons. The question wraps where it is short
+/// of room; in a slot that gives it all the width it asks for (a grid's <c>Auto</c> column) it stays on one line, so
+/// keep it short there or give the step a <c>maxWidth</c>. Assistive technology reads the question as a group named by
+/// it, holding the two buttons.
 /// </para>
 /// </remarks>
 public class AskFirst : Element
