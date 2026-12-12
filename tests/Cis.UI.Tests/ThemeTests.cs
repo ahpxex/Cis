@@ -158,4 +158,27 @@ public class ThemeTests
         Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
         Assert.Equal(ColorScheme.Light, ui.Window.ColorScheme);
     }
+
+    [Fact]
+    public void An_appearance_given_the_window_wins_over_the_themes_until_cleared()
+    {
+        using var ui = new UIHarness(new Label("Text"), new Size(100, 40), new HeadlessOptions { ColorScheme = ColorScheme.Light });
+        ui.Window.Appearance = ColorScheme.Dark;
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+        // A theme set, or the theme following the system again, leaves it be.
+        ui.Window.Theme = Theme.Light;
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+        ui.Window.ThemeFollowsSystem = true;
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+        Assert.Same(Theme.Light, ui.Window.Theme);
+
+        // Cleared, the theme's says again: here the system's own.
+        ui.Window.Appearance = null;
+        Assert.Null(ui.View.Appearance);
+        ui.Window.Theme = Theme.Dark;
+        ui.Window.Appearance = ColorScheme.Light;
+        Assert.Equal(ColorScheme.Light, ui.View.Appearance);
+        ui.Window.Appearance = null;
+        Assert.Equal(ColorScheme.Dark, ui.View.Appearance);
+    }
 }

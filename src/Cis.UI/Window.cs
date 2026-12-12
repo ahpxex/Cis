@@ -38,6 +38,7 @@ public partial class Window : IViewHandler
     // A signal so the control functions' theme context (UseTheme) follows it; the tree reads it without tracking.
     private readonly Signal<Theme> _theme = new(Theme.Light, ReferenceEqualityComparer.Instance);
     private readonly Signal<ColorScheme> _colorScheme = new(ColorScheme.Light);
+    private ColorScheme? _appearance;
     private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
@@ -219,7 +220,7 @@ public partial class Window : IViewHandler
             ArgumentNullException.ThrowIfNull(value);
             _themeFollowsSystem = false;
             SetTheme(value);
-            _view?.SetAppearance(Appearance);
+            _view?.SetAppearance(SystemPartsAppearance);
         }
     }
 
@@ -234,15 +235,29 @@ public partial class Window : IViewHandler
         {
             _themeFollowsSystem = value;
             if (value) SetTheme(Theme.For(_colorScheme.Peek()));
-            _view?.SetAppearance(Appearance);
+            _view?.SetAppearance(SystemPartsAppearance);
         }
     }
 
     /// <summary>
-    /// The appearance the system draws its own parts of the window in: none of the window's own while its theme follows
-    /// the system's, else the theme's.
+    /// The appearance the system draws its own parts of the window in (its title bar and buttons, the dialogs attached
+    /// to it), over what the theme says; null, as at first, for that: the system's own while the theme follows it, the
+    /// theme's light or dark (<see cref="Theme.ColorScheme"/>) once the app set one. For content drawn otherwise than
+    /// the window's theme where it meets them: a dark page running up under an overlaid title bar's buttons.
     /// </summary>
-    private ColorScheme? Appearance => _themeFollowsSystem ? null : _theme.Peek().ColorScheme;
+    public ColorScheme? Appearance
+    {
+        get => _appearance;
+        set
+        {
+            if (_appearance == value) return;
+            _appearance = value;
+            _view?.SetAppearance(SystemPartsAppearance);
+        }
+    }
+
+    /// <summary>What the system draws its own parts of the window in: <see cref="Appearance"/>, or the theme's, or (null) its own.</summary>
+    private ColorScheme? SystemPartsAppearance => _appearance ?? (_themeFollowsSystem ? null : _theme.Peek().ColorScheme);
 
     /// <summary>
     /// Whether the system asks the window to look light or dark (light until it opens): the user's setting, also while
@@ -363,7 +378,7 @@ public partial class Window : IViewHandler
         _fullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;
-        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize, TitleBar = TitleBar, Appearance = Appearance }, this);
+        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize, TitleBar = TitleBar, Appearance = SystemPartsAppearance }, this);
         _metrics = _view.Metrics;
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;

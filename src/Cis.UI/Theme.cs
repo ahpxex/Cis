@@ -15,9 +15,10 @@ public sealed record Theme
 {
     /// <summary>
     /// Whether the theme is light or dark. A window whose theme the app set (rather than one following the system's
-    /// appearance) has the system draw its own parts in it: the title bar and its buttons, the dialogs attached to the
-    /// window. A theme made from another with <c>with</c> keeps the one it was made from; set it when changing a
-    /// theme's colors from light to dark or back.
+    /// appearance) has the system draw its own parts in it, unless given an appearance of its own
+    /// (<see cref="Window.Appearance"/>): the title bar and its buttons, the dialogs attached to the window. A theme
+    /// made from another with <c>with</c> keeps the one it was made from; set it when changing a theme's colors from
+    /// light to dark or back.
     /// </summary>
     public ColorScheme ColorScheme { get; init; }
 
