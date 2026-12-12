@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Reactive;
 using Cis.Testing;
 
@@ -370,5 +371,31 @@ public class VirtualListTests
         ui.Frames();
         Assert.Equal(3, list.Columns);
         Assert.Equal(new Size(180, 34 * 10), list.Extent);
+    }
+
+    [Fact]
+    public void Rows_laid_out_narrower_than_measured_that_ask_for_more_are_laid_out_at_that_and_layout_comes_to_rest()
+    {
+        // 100.2 wide at twice the scale, the list is measured at 100.2 and laid out at 100, its edges on pixels: rows
+        // that wrap onto a second line below 100.1 ask for 20 where they are measured and 40 where they are laid out.
+        var rows = new List<WrappingRow>();
+        var list = new VirtualList(_ =>
+        {
+            var row = new WrappingRow(100.1f);
+            rows.Add(row);
+            return row;
+        })
+        { Count = 20, RowHeight = float.NaN };
+        using var ui = new UIHarness(list, new Size(100.2f, 200), new HeadlessOptions { Scale = 2 });
+        ui.Frames();
+        Assert.Equal(100, list.ViewportSize.Width);
+        Assert.Equal(20 * 40, list.Extent.Height);
+        Assert.All(rows.Where(r => r.IsVisible), r => Assert.Equal(40, r.Bounds.Height));
+    }
+
+    /// <summary>A row as text that wraps onto a second line when it gets less than <c>wraps</c> wide: 20 tall, or 40.</summary>
+    private sealed class WrappingRow(float wraps) : Element
+    {
+        protected override Size MeasureOverride(Size available) => new(10, available.Width < wraps ? 40 : 20);
     }
 }

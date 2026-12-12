@@ -31,6 +31,8 @@ public abstract class VirtualListBase : Scroller
     private float _rowHeight = 32;
     // With no row height given: the tallest the rows asked for since the list was last measured.
     private float _measuredHeight;
+    // Whether the list is to be measured again because rows laid out asked for more than it had measured.
+    private bool _grewInLayout;
     private float _itemWidth = float.NaN;
     private float _columnSpacing;
     // Items to a row, as last arranged (0 before the first arrange).
@@ -246,11 +248,16 @@ public abstract class VirtualListBase : Scroller
     {
         var width = float.IsFinite(available.Width) ? available.Width : 0;
         var columns = ColumnsIn(width);
+        var grewInLayout = _grewInLayout;
+        _grewInLayout = false;
         if (MeasuresRows)
         {
-            // The rows made, or the first item's if none is, measured again at the width they get.
+            // The rows made, or the first item's if none is, measured again at the width they get. Measured again
+            // because rows laid out asked for more, the list keeps that: they were laid out at the width their edges
+            // were rounded to, which may wrap text that this width does not, and starting again here would give the
+            // shorter height, lay them out taller again, and so on.
             if (_rowCount == 0 && _count > 0) MakeRow(0);
-            _measuredHeight = 0;
+            if (!grewInLayout) _measuredHeight = 0;
             MeasureRows(Cell(width, columns));
         }
         return new(width, Lines(columns) * LaidRowHeight);
@@ -390,7 +397,11 @@ public abstract class VirtualListBase : Scroller
         var columns = Columns;
         var cell = Cell(width, columns);
         // Rows taller than those before them grow them all: the list is measured again, with its new extent.
-        if (MeasuresRows && MeasureRows(cell)) InvalidateContentMeasure();
+        if (MeasuresRows && MeasureRows(cell))
+        {
+            _grewInLayout = true;
+            InvalidateContentMeasure();
+        }
         var rowHeight = LaidRowHeight;
         for (var i = 0; i < _rowCount; i++)
         {
