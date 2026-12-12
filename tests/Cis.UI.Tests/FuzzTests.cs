@@ -354,10 +354,11 @@ internal sealed class UIFuzzer : IDisposable
         Element element = (depth >= 3 ? _random.Next(5) : _random.Next(13)) switch
         {
             0 => NewLabel(),
-            1 => _random.Next(7) switch
+            1 => _random.Next(8) switch
             {
                 0 or 1 => NewCheckBox(),
                 6 => NewRadioButton(),
+                7 => NewComboBox(),
                 2 => NewSlider(),
                 3 => NewProgressBar(),
                 _ => NewButton(),
@@ -497,6 +498,33 @@ internal sealed class UIFuzzer : IDisposable
         }
         radio.Click += () => React(radio, "click");
         return radio;
+    }
+
+    /// <summary>
+    /// A combo box of some of the texts: its choice bound to the shared choice (which the radio buttons hold too), or its
+    /// texts changing with the count; choosing may set the shared choice or react as any handler.
+    /// </summary>
+    private ComboBox NewComboBox()
+    {
+        var items = Enumerable.Range(0, _random.Next(0, 7)).Select(_ => s_texts[_random.Next(s_texts.Length)]).ToArray();
+        var combo = new ComboBox { Items = items };
+        if (_random.Next(2) == 0) combo.Placeholder = s_texts[_random.Next(s_texts.Length)];
+        if (_random.Next(2) == 0)
+        {
+            // The choice follows the shared one, within the texts there are.
+            combo.With(() => (Math.Abs(_choice.Value) % (items.Length + 1)) - 1, static (c, v) => c.SelectedIndex = v);
+            combo.SelectedIndexChanged += index =>
+            {
+                if (index >= 0) _choice.Value = index + 1;
+            };
+        }
+        else if (_random.Next(2) == 0)
+        {
+            var others = Enumerable.Range(0, _random.Next(0, 7)).Select(_ => s_texts[_random.Next(s_texts.Length)]).ToArray();
+            combo.With(() => _count.Value % 2 == 0, (c, v) => c.Items = v ? items : others);
+        }
+        if (_random.Next(3) == 0) combo.SelectedIndexChanged += _ => React(combo, "selection changed");
+        return combo;
     }
 
     private Slider NewSlider()
