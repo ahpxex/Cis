@@ -3,7 +3,7 @@ using Cis.Reactive;
 namespace Cis.UI;
 
 /// <summary>
-/// A <see cref="VirtualList"/> of the items of a <see cref="ReactiveList{T}"/>, following it change by change: a row is
+/// A scrolling list (<see cref="VirtualListBase"/>) of the items of a <see cref="ReactiveList{T}"/>, following it change by change: a row is
 /// made with a signal holding the item it shows, rather than its index. An item inserted, removed or moved shifts the
 /// rows below it, which keep their items and so change nothing they show; only rows coming into view, and those showing
 /// an item replaced, are given another item. One item added to a list of thousands rebinds one row.
@@ -11,7 +11,7 @@ namespace Cis.UI;
 /// <remarks>
 /// <para>
 /// The list follows the items as they change (in the middle of a batch too), so a row never shows an index past them;
-/// its <see cref="VirtualList.Count"/> follows once the change (or the batch) is made. It lets go of them when it is disposed: the items may live longer, in the app's model.
+/// its <see cref="Count"/> follows once the change (or the batch) is made, and is not settable: it is the items'. It lets go of them when it is disposed: the items may live longer, in the app's model.
 /// </para>
 /// <para>
 /// To assistive technology, a row is the item at its index: a row whose item moves to another index, or is replaced by
@@ -19,7 +19,7 @@ namespace Cis.UI;
 /// another, as the view grows or scrolls.
 /// </para>
 /// </remarks>
-public class VirtualList<T> : VirtualList
+public class VirtualList<T> : VirtualListBase
 {
     private readonly ReactiveList<T> _items;
     private readonly Func<IReadOnlySignal<T>, Element> _createRow;
@@ -45,14 +45,17 @@ public class VirtualList<T> : VirtualList
         _createRow = createRow;
         _itemKey = itemKey;
         _itemCount = new Signal<int>(items.Peek().Count);
-        Count = _itemCount.Peek();
+        ItemCount = _itemCount.Peek();
         var following = items.Follow(OnItemsChanged);
         using (Enter()) Reactive.Reactive.OnCleanup(following.Dispose);
-        Bind(() => _itemCount.Value, count => Count = count, "the number of items");
+        Bind(() => _itemCount.Value, count => ItemCount = count, "the number of items");
     }
 
     /// <summary>The items shown.</summary>
     public ReactiveList<T> Items => _items;
+
+    /// <summary>How many items the list shows: the items' count, once the change (or the batch) that set it is made.</summary>
+    public int Count => ItemCount;
 
     private protected override Element CreateRow(IReadOnlySignal<int> index)
     {
