@@ -448,4 +448,48 @@ public class ScrollTests
         Assert.Single(text.Layout!.Lines.ToArray());
         Assert.Equal(text.DesiredSize.Width, view.Extent.Width);
     }
+
+    [Fact]
+    public void Content_that_shrinks_is_as_wide_as_the_view_down_to_its_least_and_scrolls_across_only_past_that()
+    {
+        // A row of three labels that shrink, their words ending in an ellipsis, down to 60 each.
+        var row = new Flex { Spacing = 10 };
+        var labels = new Label[3];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            labels[i] = new Label($"A label of some length, number {i}") { MaxLines = 1, MinWidth = 60 };
+            row.Add(labels[i]);
+            row.SetShrink(labels[i], 1);
+        }
+        var view = new ScrollView { HorizontalScroll = true, VerticalScroll = false, ContentShrinks = true, Content = row };
+        using var ui = new UIHarness(view, new Size(1000, 100));
+        ui.Frames();
+        // Room for all of them: each as wide as it asks, nothing to scroll.
+        var wide = labels[0].Bounds.Width;
+        Assert.True(wide > 150, $"a label has its own width, {wide}");
+        Assert.False(view.ScrollBy(50, 0));
+
+        // Narrower than they ask: they shrink to fit the view, which doesn't scroll.
+        ui.View.Resize(new Size(400, 100));
+        ui.Frames();
+        Assert.Equal(400, row.Bounds.Width);
+        Assert.All(labels, label => Assert.True(label.Bounds.Width < wide && label.Bounds.Width >= 60));
+        Assert.Equal(400, view.Extent.Width);
+        Assert.False(view.ScrollBy(50, 0));
+
+        // Narrower than their least: laid out at it (three of 60 and two gaps of 10), and scrolled across.
+        ui.View.Resize(new Size(150, 100));
+        ui.Frames();
+        Assert.All(labels, label => Assert.Equal(60, label.Bounds.Width));
+        Assert.Equal(200, view.Extent.Width);
+        Assert.True(view.ScrollBy(30, 0));
+        ui.Frames();
+        Assert.Equal(30, view.Offset.X);
+
+        // Without it, the row is as wide as it asks.
+        view.ContentShrinks = false;
+        ui.Frames();
+        Assert.Equal(row.DesiredSize.Width, view.Extent.Width);
+        Assert.Equal(wide, labels[0].Bounds.Width);
+    }
 }

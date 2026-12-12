@@ -580,6 +580,9 @@ public abstract class Scroller : Element
 public class ScrollView : Scroller
 {
     private Element? _content;
+    private bool _contentShrinks;
+    // The content's least width as last measured, while it shrinks.
+    private float _leastWidth;
     private float _minContentWidth = float.NaN;
 
     public ScrollView()
@@ -626,8 +629,29 @@ public class ScrollView : Scroller
         }
     }
 
-    private protected override float WidthAcross(float viewport) =>
-        float.IsNaN(_minContentWidth) ? float.PositiveInfinity : MathF.Max(viewport, _minContentWidth);
+    /// <summary>
+    /// With <see cref="Scroller.HorizontalScroll"/>, whether the content is laid out as wide as the view, what shrinks in
+    /// it (a flex row's children) shrinking down to its least width (CSS's min-content, see
+    /// <see cref="Element.MeasureLeast"/>), and only narrower than that scrolls across, at that width: as a flex row in
+    /// a box that scrolls sideways does on the web, as a tab strip does. With <see cref="MinContentWidth"/> as well, it
+    /// is laid out at least that wide too. False (the default) gives it the width <see cref="MinContentWidth"/> says.
+    /// </summary>
+    public bool ContentShrinks
+    {
+        get => _contentShrinks;
+        set
+        {
+            if (_contentShrinks == value) return;
+            _contentShrinks = value;
+            InvalidateContentMeasure();
+        }
+    }
+
+    private protected override float WidthAcross(float viewport)
+    {
+        var least = _contentShrinks ? MathF.Max(_leastWidth, float.IsNaN(_minContentWidth) ? 0 : _minContentWidth) : _minContentWidth;
+        return _contentShrinks || !float.IsNaN(least) ? MathF.Max(viewport, least) : float.PositiveInfinity;
+    }
 
     protected override void OnContentRemoved(Element content)
     {
@@ -638,6 +662,13 @@ public class ScrollView : Scroller
     protected override Size MeasureContent(Size available)
     {
         if (_content is null) return Size.Zero;
+        if (_contentShrinks && HorizontalScroll)
+        {
+            // How narrow it can be, then as wide as the view (offered as available) unless narrower than that.
+            _content.MeasureLeast(new Size(0, available.Height));
+            _leastWidth = _content.DesiredSize.Width;
+            available = new Size(MathF.Max(available.Width, _leastWidth), available.Height);
+        }
         _content.Measure(available);
         return _content.DesiredSize;
     }
