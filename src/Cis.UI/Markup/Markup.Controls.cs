@@ -166,6 +166,35 @@ public static partial class Markup
         if (content is not null) Builder.FillPanel(row.Controls, content, Builder.ThemeFor(theme));
     }
 
+    private static NavigationItem NewNavigationItem<T>(Signal<T> selection, T value, Prop<string> text, Prop<VectorIcon?>? icon, Prop<int?>? count,
+        Action? onChosen)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        var item = new NavigationItem();
+        text.Apply(item, static (i, v) => i.Text = v);
+        icon?.Apply(item, static (i, v) => i.Icon = v);
+        count?.Apply(item, static (i, v) => i.Count = v);
+        item.Bind(() => EqualityComparer<T>.Default.Equals(selection.Value, value), selected => item.IsSelected = selected);
+        item.Chosen += () =>
+        {
+            selection.Value = value;
+            onChosen?.Invoke();
+        };
+        return item;
+    }
+
+    private static void BuildContent(NavigationItem item, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(item.Leading, content, Builder.ThemeFor(theme));
+    }
+
+    private static NavigationHeader NewNavigationHeader(Prop<string> text)
+    {
+        var header = new NavigationHeader();
+        text.Apply(header, static (h, v) => h.Text = v);
+        return header;
+    }
+
     private static PageHeader NewPageHeader(Prop<string> title, Prop<string>? subtitle)
     {
         var header = new PageHeader();

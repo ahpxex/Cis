@@ -380,9 +380,10 @@ internal sealed class UIFuzzer : IDisposable
             4 => new Box { Margin = Next(0, 6) }.With(() => 0.4f + (_shade.Value * 0.6f), static (b, v) => b.Opacity = v),
             5 => Fill(new StackPanel { Orientation = _random.Next(2) == 0 ? Orientation.Vertical : Orientation.Horizontal, Spacing = Next(0, 8) }, depth),
             6 => Fill(new Grid { Rows = [GridLength.Auto, GridLength.Fill(), 30], Columns = [GridLength.Fill(), GridLength.Auto] }, depth),
-            7 => _random.Next(6) switch
+            7 => _random.Next(7) switch
             {
                 0 => Fill(new Card(), depth),
+                5 => NewNavigationList(),
                 1 => NewGroup(depth),
                 2 => NewKeyValueList(depth),
                 3 => NewEmptyState(depth),
@@ -642,6 +643,33 @@ internal sealed class UIFuzzer : IDisposable
         }
         if (_random.Next(3) == 0) control.SelectedIndexChanged += _ => React(control, "selection changed");
         return control;
+    }
+
+    /// <summary>
+    /// A navigation list of a few items under headings, each chosen while the shared choice holds its number and
+    /// choosing it sets that (going with the arrow keys too); some with counts that follow the count, some hidden or
+    /// disabled with the flag, so the items are numbered again as they come and go.
+    /// </summary>
+    private NavigationList NewNavigationList()
+    {
+        var list = new NavigationList { AccessibilityLabel = "Places" };
+        var items = _random.Next(0, 6);
+        for (var i = 0; i < items; i++)
+        {
+            if (_random.Next(3) == 0) list.Add(Track(new NavigationHeader(s_texts[_random.Next(s_texts.Length)])));
+            var value = i;
+            var item = new NavigationItem { Text = s_texts[_random.Next(s_texts.Length)] };
+            if (_random.Next(2) == 0) item.Icon = Icons.All[_random.Next(Icons.All.Count)].Value;
+            if (_random.Next(4) == 0) item.Leading.Add(Track(NewIcon()));
+            if (_random.Next(3) == 0) item.With(() => _count.Value % 3 == 0 ? (int?)null : _count.Value, static (n, v) => n.Count = v);
+            item.With(() => _choice.Value == value, static (n, v) => n.IsSelected = v);
+            item.Chosen += () => _choice.Value = value;
+            if (_random.Next(5) == 0) item.With(() => !_flag.Value, static (n, v) => n.IsVisible = v);
+            if (_random.Next(5) == 0) item.With(() => _flag.Value, static (n, v) => n.IsEnabled = v);
+            if (_random.Next(4) == 0) item.Chosen += () => React(item, "chosen");
+            list.Add(Track(item));
+        }
+        return list;
     }
 
     private Slider NewSlider()
