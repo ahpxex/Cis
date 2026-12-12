@@ -162,6 +162,55 @@ public class ModalTests
     }
 
     [Fact]
+    public void Modals_that_go_together_give_focus_back_to_where_it_was_before_the_first_of_them()
+    {
+        // Removed: the outer modal goes, and the one opened inside it with it.
+        var outer = new Signal<bool>(false);
+        var inner = new Signal<bool>(false);
+        using var ui = Open(() => Grid(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind", autoFocus: true);
+            Show(() => outer.Value, () => StackPanel(modal: true, accessibilityLabel: "Outer", content: () =>
+            {
+                Button("Outer button", accessibilityLabel: "Outer button");
+                Show(() => inner.Value, () => StackPanel(modal: true, accessibilityLabel: "Inner", content: () => Button("Inner button", accessibilityLabel: "Inner button")));
+            }));
+        }));
+        ui.Frames();
+        outer.Value = true;
+        ui.Frames();
+        inner.Value = true;
+        ui.Frames();
+        Assert.Equal("Inner button", Focused(ui));
+        outer.Value = false;
+        ui.Frames();
+        Assert.Null(ui.Window.ActiveModal);
+        Assert.Equal("Behind", Focused(ui));
+
+        // Hidden: one modal over another, side by side, both hidden before focus settles.
+        var first = new Signal<bool>(false);
+        var second = new Signal<bool>(false);
+        using var hidden = Open(() => Grid(content: () =>
+        {
+            Button("Behind", accessibilityLabel: "Behind", autoFocus: true);
+            StackPanel(modal: true, visible: first, accessibilityLabel: "First", content: () => Button("First button", accessibilityLabel: "First button"));
+            StackPanel(modal: true, visible: second, accessibilityLabel: "Second", content: () => Button("Second button", accessibilityLabel: "Second button"));
+        }));
+        hidden.Frames();
+        first.Value = true;
+        hidden.Frames();
+        Assert.Equal("First button", Focused(hidden));
+        second.Value = true;
+        hidden.Frames();
+        Assert.Equal("Second button", Focused(hidden));
+        second.Value = false;
+        first.Value = false;
+        hidden.Frames();
+        Assert.Null(hidden.Window.ActiveModal);
+        Assert.Equal("Behind", Focused(hidden));
+    }
+
+    [Fact]
     public void A_modal_in_the_window_when_it_opens_has_focus_from_the_start()
     {
         using var ui = Open(() => Grid(content: () =>

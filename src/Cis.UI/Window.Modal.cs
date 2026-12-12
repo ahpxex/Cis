@@ -109,7 +109,15 @@ public partial class Window
             _settledModalLeft = true;
             _focusLeftBehind = _focusBeforeModal.GetValueOrDefault(settled);
         }
-        if (_focusLeftBehind is { } behind && IsWithin(behind, element)) _focusLeftBehind = null;
+        // Where focus goes back to is leaving too: it goes back where focus was before the modal it is in, as that modal
+        // would give it on going, and so on out. A subtree leaves an element at a time, what is in a modal before the
+        // modal: if the modal stays, it is in charge and focus goes into it all the same; if it goes too, focus goes
+        // back past it.
+        for (var steps = 0; _focusLeftBehind is { } behind && IsWithin(behind, element); steps++)
+        {
+            var before = FocusBeforeModalHolding(behind, static _ => true);
+            _focusLeftBehind = before == behind || steps > _focusBeforeModal.Count ? null : before;
+        }
         List<Element>? gone = null;
         foreach (var (modal, before) in _focusBeforeModal)
         {
@@ -165,6 +173,13 @@ public partial class Window
                 before = kept;
                 focusWasInIt = _focused is null || IsLogicallyWithin(_focused, previous);
             }
+            // Where focus was may be in a modal hidden in the same go: back where focus was before that one, and so on out.
+            for (var steps = 0; before is not null && !CanFocus(before) && steps <= _focusBeforeModal.Count; steps++)
+            {
+                var further = FocusBeforeModalHolding(before, static modal => !IsShownInTree(modal));
+                if (further == before) break;
+                before = further;
+            }
             if (before is not null && focusWasInIt && CanFocus(before))
             {
                 SetFocus(before, _lastInputWasKeyboard);
@@ -179,6 +194,21 @@ public partial class Window
             _ = MoveFocus(forward: true);
         }
         NotifyAccessibilityFocus();
+    }
+
+    /// <summary>
+    /// Where focus was before the innermost modal that holds <paramref name="element"/> (of those <paramref name="counts"/>
+    /// accepts, with where focus was kept): outside that modal, or null if it was nowhere to go back to;
+    /// <paramref name="element"/> itself if no such modal holds it.
+    /// </summary>
+    private Element? FocusBeforeModalHolding(Element element, Func<Element, bool> counts)
+    {
+        Element? innermost = null;
+        foreach (var modal in _focusBeforeModal.Keys)
+        {
+            if (counts(modal) && IsLogicallyWithin(element, modal) && (innermost is null || IsLogicallyWithin(modal, innermost))) innermost = modal;
+        }
+        return innermost is null ? element : _focusBeforeModal.GetValueOrDefault(innermost);
     }
 
     internal static bool IsShownInTree(Element element)
