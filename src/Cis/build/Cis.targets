@@ -29,6 +29,35 @@
     <StartupHookSupport Condition="'$(StartupHookSupport)' == ''">true</StartupHookSupport>
   </PropertyGroup>
 
+  <!--
+    Developer tools, opened from the app's windows with their shortcut (Option-Command-I on the Mac) by DesktopApp.Run
+    in an app that allows automation. A build that isn't being published names the DevTools to open, as the runtime
+    option Cis.DevTools:
+
+      <CisDevTools>path/to/Cis.DevTools.dll</CisDevTools>          DevTools built elsewhere (or an executable)
+      <CisDevToolsProject>path/to/Cis.DevTools.csproj</CisDevToolsProject>   DevTools' project, built with the app
+
+    A publish names none, so a published app has no shortcut and serves nothing unless its CIS_AUTOMATION says to.
+    The environment variable CIS_DEVTOOLS, when set, names DevTools in place of either.
+  -->
+  <ItemGroup Condition="'$(CisDevToolsProject)' != '' and '$(_IsPublishing)' != 'true'">
+    <!-- Built with the app, not referenced by it: what it builds (its main assembly) comes back as CisDevToolsBuilt. -->
+    <ProjectReference Include="$(CisDevToolsProject)" ReferenceOutputAssembly="false" Private="false" OutputItemType="CisDevToolsBuilt" />
+  </ItemGroup>
+
+  <!-- Before the runtime options are hashed, so a change of DevTools' path writes the runtimeconfig.json again. -->
+  <Target Name="CisDevToolsOption" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(_IsPublishing)' != 'true' and ('$(CisDevTools)' != '' or '$(CisDevToolsProject)' != '')">
+    <PropertyGroup>
+      <_CisDevToolsPath Condition="'$(CisDevTools)' != ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)', '$(CisDevTools)'))</_CisDevToolsPath>
+      <_CisDevToolsPath Condition="'$(CisDevTools)' == ''">@(CisDevToolsBuilt->'%(FullPath)')</_CisDevToolsPath>
+    </PropertyGroup>
+    <Error Condition="'$(_CisDevToolsPath)' == ''" Text="CisDevToolsProject '$(CisDevToolsProject)' built nothing to open as DevTools." />
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="Cis.DevTools" Value="$(_CisDevToolsPath)" />
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup Condition="'$(CisAppBundle)' == 'true'">
     <CisAppName Condition="'$(CisAppName)' == ''">$(AssemblyName)</CisAppName>
     <!-- The version without a prerelease label: CFBundleShortVersionString is three numbers. -->

@@ -22,6 +22,11 @@
     <CisBundleIdentifier>io.github.ahpxex.cis.gallery</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
   </PropertyGroup>
+  <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
+       on the Mac), built with the sample (Cis.targets). -->
+  <PropertyGroup>
+    <CisDevToolsProject>../../tools/Cis.DevTools/Cis.DevTools.csproj</CisDevToolsProject>
+  </PropertyGroup>
   <Import Project="../../src/Cis/build/Cis.targets" />
 
   <ItemGroup>
