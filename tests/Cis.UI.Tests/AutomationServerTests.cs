@@ -514,14 +514,18 @@ public sealed class AutomationServerTests : IDisposable
         // Pumped again, the probes run, and a short stall between two samples still shows in the next.
         _ = NextEvent(client, "process");
         Assert.InRange(NextEvent(client, "process").GetProperty("uiWait").GetDouble(), 0, 500);
+        // The stall starts as a probe is posted (the UI thread's queue has work), so the probe waits all of it, however
+        // late the timer's ticks fall on a busy machine (from a stall of a set length starting anywhere, a tick 250 ms
+        // late posted the probe near its end, which waited 50 ms).
+        Assert.True(SpinWait.SpinUntil(() => _app.Dispatcher.HasPending, TimeSpan.FromSeconds(10)), "No probe was posted to the UI thread.");
         var stall = Stopwatch.StartNew();
         while (stall.ElapsedMilliseconds < 300) Thread.SpinWait(1000);
-        // The probe posted early in the stall ran at its end, having waited most of it, and its wait is in the first
-        // sample taken after that. A sample taken during the stall (one may also have been on its way already) tells
-        // only the part waited so far; so one of the next three tells it whole.
+        // The probe ran at the stall's end, having waited all of it, and its wait is in the first sample taken after
+        // that. A sample taken during the stall (one may also have been on its way already) tells only the part waited
+        // so far; so one of the next three tells it whole.
         var after = new[] { NextEvent(client, "process"), NextEvent(client, "process"), NextEvent(client, "process") }
             .Select(sample => sample.GetProperty("uiWait").GetDouble()).ToList();
-        Assert.InRange(after.Max(), 200, 2000);
+        Assert.InRange(after.Max(), 290, 2000);
     }
 
     [Fact]
