@@ -5,7 +5,7 @@ using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>Buttons and check boxes: pressed with the pointer or the keyboard, and their states.</summary>
+/// <summary>Buttons, check boxes, radio buttons and switches: pressed with the pointer or the keyboard, and their states.</summary>
 public static class ButtonsPage
 {
     public static void Build() =>
@@ -13,7 +13,16 @@ public static class ButtonsPage
         {
             Section("Buttons", Buttons);
             Section("Check boxes", CheckBoxes);
+            Section("Radio buttons", RadioButtons);
+            Section("Switches", Switches);
         });
+
+    private enum Delivery
+    {
+        Standard,
+        Express,
+        Pickup,
+    }
 
     private static void Buttons()
     {
@@ -48,6 +57,37 @@ public static class ButtonsPage
                 var ticked = (milk.Value ? 1 : 0) + (eggs.Value ? 1 : 0) + (bread.Value ? 1 : 0);
                 return ticked == 0 ? "Nothing on the list." : $"{ticked} of 3 on the list.";
             });
+        });
+    }
+
+    private static void RadioButtons()
+    {
+        var delivery = new Signal<Delivery>(Delivery.Standard);
+        StackPanel(spacing: 10, content: () =>
+        {
+            RadioButton(delivery, Delivery.Standard, text: "Standard delivery");
+            RadioButton(delivery, Delivery.Express, text: "Express delivery");
+            RadioButton(delivery, Delivery.Pickup, text: "Pick up in store");
+            Label(() => delivery.Value switch
+            {
+                Delivery.Express => "Arrives tomorrow.",
+                Delivery.Pickup => "Ready in two hours.",
+                _ => "Arrives in three to five days.",
+            });
+        });
+    }
+
+    private static void Switches()
+    {
+        var wifi = new Signal<bool>(true);
+        var bluetooth = new Signal<bool>(false);
+        // As wide as the longest words: each switch stretches across the column, its words at the start and the switch
+        // at the end, so the switches line up.
+        StackPanel(spacing: 10, horizontalAlignment: Alignment.Start, content: () =>
+        {
+            CheckBox(wifi, text: "Wi-Fi", style: CheckBoxStyle.Switch);
+            CheckBox(bluetooth, text: "Bluetooth", style: CheckBoxStyle.Switch);
+            CheckBox(true, text: "Location services", style: CheckBoxStyle.Switch, enabled: false);
         });
     }
 }

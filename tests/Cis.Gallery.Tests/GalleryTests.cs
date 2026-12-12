@@ -219,7 +219,8 @@ public class GalleryTests
                 Assert.Contains(nodes, n => n.Role == AccessibilityRole.Button && n.Label == GalleryState.TitleOf(each));
             }
             Assert.Contains(nodes, n => n.Role == AccessibilityRole.Text && n.Label == GalleryState.TitleOf(page));
-            Assert.All(nodes.Where(n => n.Role is AccessibilityRole.Button or AccessibilityRole.CheckBox or AccessibilityRole.TextField or
+            Assert.All(nodes.Where(n => n.Role is AccessibilityRole.Button or AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or
+                    AccessibilityRole.Switch or AccessibilityRole.TextField or
                     AccessibilityRole.TextArea or AccessibilityRole.List or AccessibilityRole.Image or AccessibilityRole.Slider or
                     AccessibilityRole.ProgressIndicator or AccessibilityRole.BusyIndicator),
                 n => Assert.False(string.IsNullOrEmpty(n.Label), $"a {n.Role} without a label on the {page} page"));
@@ -227,6 +228,10 @@ public class GalleryTests
             {
                 case GalleryPage.Buttons:
                     Assert.Equal(4, nodes.Count(n => n.Role == AccessibilityRole.CheckBox));
+                    // One of the three radio buttons chosen; the switches read as switches.
+                    Assert.Equal(1, nodes.Count(n => n.Role == AccessibilityRole.RadioButton && n.States.HasFlag(AccessibilityStates.Checked)));
+                    Assert.Equal(3, nodes.Count(n => n.Role == AccessibilityRole.RadioButton));
+                    Assert.Equal(3, nodes.Count(n => n.Role == AccessibilityRole.Switch));
                     break;
                 case GalleryPage.Sliders:
                     // The level's slider and bar read the state's level; the busy bar reads as busy, without a value.

@@ -10,7 +10,7 @@ wait label="Cis Gallery" role=Text
 audit
 screenshot path=${OUT}/gallery-text.png
 
-# Buttons and check boxes.
+# Buttons, check boxes, radio buttons and switches.
 click label=Buttons role=Button
 wait label=Buttons role=Button selected=true          # the page shown reads as chosen in the sidebar
 wait label=Text role=Button selected=false
@@ -24,6 +24,16 @@ wait label=Eggs checked=true
 wait "label=2 of 3 on the list." role=Text
 press key=Space                        # the check box clicked has the keyboard
 wait label=Eggs checked=false
+click "label=Express delivery" role=RadioButton
+wait "label=Arrives tomorrow." role=Text
+wait "label=Standard delivery" role=RadioButton checked=false
+press key=ArrowDown                    # the arrows move through the set and choose
+wait "label=Pick up in store" role=RadioButton checked=true
+wait "label=Ready in two hours." role=Text
+perform label=Bluetooth role=Switch action=ScrollIntoView   # below the fold at the walk's size
+click label=Bluetooth role=Switch
+wait label=Bluetooth role=Switch checked=true
+settle                                 # the knob has slid to the end
 audit
 screenshot path=${OUT}/gallery-buttons.png
 
