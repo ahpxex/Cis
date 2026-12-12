@@ -18,7 +18,7 @@ public sealed class InspectorTests : IDisposable
     private Inspector Inspector => _devTools.Inspector;
 
     private ElementNode? Find(string type, string? name = null) =>
-        Inspector.Tree.Peek() is { Root: { } root } ? Walk(root).FirstOrDefault(n => n.Type == type && (name is null || n.Name == name)) : null;
+        Inspector.Tree.Peek() is { } tree ? tree.Roots.SelectMany(Walk).FirstOrDefault(n => n.Type == type && (name is null || n.Name == name)) : null;
 
     private static IEnumerable<ElementNode> Walk(ElementNode node) => node.Children.SelectMany(Walk).Prepend(node);
 
@@ -87,6 +87,44 @@ public sealed class InspectorTests : IDisposable
         _target.Send($$"""{"command": "scroll", "x": {{list.X + 20}}, "y": {{list.Y + 20}}, "dy": 400, "settle": 0}""");
         _devTools.Await(() => Find("Label", "Item 0") is null && Find("Label", "Item 25") is not null);
         Assert.NotNull(Inspector.Tree.Peek()!.Find(row));
+    }
+
+    [Fact]
+    public void A_popup_open_in_the_app_is_a_root_of_the_tree_after_the_content_and_beside_its_anchor()
+    {
+        _devTools.Await(() => Find("ComboBox") is not null);
+        var combo = Find("ComboBox")!.Id;
+
+        _target.Send("""{"command": "click", "label": "Size", "role": "PopUpButton", "settle": 0}""");
+        _devTools.Await(() => Find("ComboBoxItem") is not null);
+        var tree = Inspector.Tree.Peek()!;
+        Assert.Equal(2, tree.Roots.Count);
+        var popup = tree.Roots[1];
+        Assert.Equal("ComboBoxList", popup.Type);
+        Assert.Equal(combo, popup.Anchor);
+        Assert.True(popup.Has("popup"));
+        Assert.Equal(0, popup.Depth);
+        // Its first levels open, as the content's did: its items have rows, after the content's.
+        var rows = Inspector.Rows.Peek().ToList();
+        var first = rows.FindIndex(r => r.Node.Type == "ComboBoxItem");
+        Assert.True(first > rows.FindIndex(r => r.Node.Id == combo));
+        Assert.Contains(rows, r => r.Node.Type == "Label" && r.Node.Name == "Large");
+
+        // Selected, an item in it is found again by its place; picked in the app, it is selected.
+        var large = Find("Label", "Large")!;
+        Assert.Same(large, tree.FindByPath(large.Path()));
+        Assert.Equal(1, large.Path()[0]);
+        _devTools.OnUi(Inspector.Pick);
+        _devTools.Await(() => Inspector.Picking.Peek());
+        _target.Send("""{"command": "click", "label": "Large", "role": "MenuItem", "settle": 0}""");
+        _devTools.Await(() => !Inspector.Picking.Peek() && Inspector.Selected.Peek() is not null);
+        var picked = Inspector.Tree.Peek()!.Find(Inspector.Selected.Peek()!.Value)!;
+        Assert.Contains(picked.Type, (string[])["ComboBoxItem", "Label"]);
+
+        // Chosen, the list closes, and its root goes from the tree.
+        _target.Send("""{"command": "click", "label": "Large", "role": "MenuItem", "settle": 0}""");
+        _devTools.Await(() => Inspector.Tree.Peek()!.Roots.Count == 1 && Find("ComboBox") is not null);
+        Assert.Null(Find("ComboBoxItem"));
     }
 
     [Fact]

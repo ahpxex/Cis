@@ -204,8 +204,8 @@ public sealed class Inspector : IDisposable
     {
         var found = new List<ElementNode>();
         var words = query.Trim();
-        if (words.Length == 0 || Tree.Value?.Root is not { } root) return found;
-        Collect(root);
+        if (words.Length == 0 || Tree.Value is not { } tree) return found;
+        foreach (var root in tree.Roots) Collect(root);
         return found;
 
         void Collect(ElementNode node)
@@ -487,10 +487,15 @@ public sealed class Inspector : IDisposable
         if (!_treeCame)
         {
             _treeCame = true;
-            OpenLevelsOf(tree.Root);
+            foreach (var root in tree.Roots) OpenLevelsOf(root);
         }
         else if (old is not null)
         {
+            // A popup opened since shows its first levels, as the content did.
+            foreach (var root in tree.Roots)
+            {
+                if (root.Anchor is not null && old.Find(root.Id) is null) OpenLevelsOf(root);
+            }
             foreach (var id in _expanded.ToList())
             {
                 if (tree.Find(id) is not null) continue;
@@ -542,7 +547,10 @@ public sealed class Inspector : IDisposable
     {
         _ = _expansion.Value;
         var rows = new List<TreeRow>();
-        if (Tree.Value?.Root is { } root) Add(root);
+        if (Tree.Value is { } tree)
+        {
+            foreach (var root in tree.Roots) Add(root);
+        }
         return rows;
 
         void Add(ElementNode node)

@@ -137,11 +137,14 @@ internal sealed class TargetApp : IDisposable
         }
     }
 
+    private static readonly string[] s_sizes = ["Small", "Large"];
+
     private static Window MainWindow(Application app)
     {
         var added = new Signal<int>(0);
         var name = new Signal<string>("");
         var secret = new Signal<string>("hunter2");
+        var size = new Signal<string>("Small");
         return Window("Target", size: new Size(480, 420), content: () =>
         {
             StackPanel(content: () =>
@@ -153,6 +156,7 @@ internal sealed class TargetApp : IDisposable
                 ProgressBar(indeterminate: true, width: 200);
                 Button("Open another window", onClick: () => new Window { Title = "Another", Content = new Label("Two") }.Open(app));
                 VirtualList(1000, index => Label(() => $"Item {index.Value}"), rowHeight: 20, height: 160);
+                ComboBox(size, s_sizes, accessibilityLabel: "Size");
             });
         });
     }

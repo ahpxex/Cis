@@ -7,7 +7,8 @@ public sealed class ElementNode
 {
     private readonly List<ElementNode> _children = new();
 
-    internal ElementNode(long id, string type, string? name, Rect bounds, IReadOnlyList<string> flags, ElementNode? parent, int index)
+    internal ElementNode(long id, string type, string? name, Rect bounds, IReadOnlyList<string> flags, ElementNode? parent, int index,
+        long? anchor = null)
     {
         Id = id;
         Type = type;
@@ -18,6 +19,7 @@ public sealed class ElementNode
         Index = index;
         Depth = parent is null ? 0 : parent.Depth + 1;
         Key = id;
+        Anchor = anchor;
     }
 
     /// <summary>The id the automation channel gave it: while the element lives, it keeps it; it is never used again.</summary>
@@ -38,15 +40,21 @@ public sealed class ElementNode
     /// <summary>Where it is in its window, in logical units.</summary>
     public Rect Bounds { get; }
 
-    /// <summary>What sets it apart: "hidden", "disabled", "focused", "clips", "scrolled", "modal", "truncated"…</summary>
+    /// <summary>
+    /// What sets it apart: "hidden", "disabled", "focused", "clips", "scrolled", "modal", "truncated"…; "popup" for the
+    /// root of a popup.
+    /// </summary>
     public IReadOnlyList<string> Flags { get; }
 
     public ElementNode? Parent { get; }
 
-    /// <summary>Its place among its parent's children.</summary>
+    /// <summary>For the root of a popup, the id of the element it is shown beside; else null.</summary>
+    public long? Anchor { get; }
+
+    /// <summary>Its place among its parent's children; for a root, among the tree's roots (the content first).</summary>
     public int Index { get; }
 
-    /// <summary>How many elements it is in (0 for the window's content).</summary>
+    /// <summary>How many elements it is in (0 for a root: the window's content, or a popup's).</summary>
     public int Depth { get; }
 
     public IReadOnlyList<ElementNode> Children => _children;
@@ -56,13 +64,14 @@ public sealed class ElementNode
     internal void Add(ElementNode child) => _children.Add(child);
 
     /// <summary>
-    /// Where it is in the tree, as the place among its parent's children of each element from the root down: what
-    /// finds the element that took its place when ids changed (a hot reload builds the window's content afresh).
+    /// Where it is in the tree: its root's place among the roots, then the place among its parent's children of each
+    /// element from the root down. What finds the element that took its place when ids changed (a hot reload builds the
+    /// window's content afresh).
     /// </summary>
     public IReadOnlyList<int> Path()
     {
-        var path = new List<int>(Depth);
-        for (var node = this; node.Parent is not null; node = node.Parent) path.Add(node.Index);
+        var path = new List<int>(Depth + 1);
+        for (var node = this; node is not null; node = node.Parent) path.Add(node.Index);
         path.Reverse();
         return path;
     }
@@ -70,10 +79,14 @@ public sealed class ElementNode
     public override string ToString() => Name is null ? $"{Type} #{Id}" : $"{Type} \"{Name}\" #{Id}";
 }
 
-/// <summary>A window's element tree, as one <c>elements</c> reply gave it.</summary>
+/// <summary>
+/// A window's element tree, as one <c>elements</c> reply gave it: its roots are the window's content and then its open
+/// popups, as they opened.
+/// </summary>
 public sealed class ElementTree
 {
     private readonly Dictionary<long, ElementNode> _byId = new();
+    private readonly List<ElementNode> _roots = new();
 
     private ElementTree(long windowId) => WindowId = windowId;
 
@@ -83,6 +96,9 @@ public sealed class ElementTree
     /// <summary>The window's content; null for a window with none.</summary>
     public ElementNode? Root { get; private set; }
 
+    /// <summary>The window's content, then the roots of its open popups, as they opened.</summary>
+    public IReadOnlyList<ElementNode> Roots => _roots;
+
     /// <summary>How many elements there are.</summary>
     public int Count => _byId.Count;
 
@@ -91,16 +107,16 @@ public sealed class ElementTree
 
     /// <summary>
     /// The element at <paramref name="path"/> (<see cref="ElementNode.Path"/>), or the deepest one found on the way
-    /// when the tree has fewer children somewhere; null without a root.
+    /// when the tree has fewer children somewhere; null when there is no root in that place.
     /// </summary>
     public ElementNode? FindByPath(IReadOnlyList<int> path)
     {
-        var node = Root;
-        if (node is null) return null;
-        foreach (var index in path)
+        if (path.Count == 0 || path[0] >= _roots.Count) return null;
+        var node = _roots[path[0]];
+        for (var i = 1; i < path.Count; i++)
         {
-            if (index >= node.Children.Count) break;
-            node = node.Children[index];
+            if (path[i] >= node.Children.Count) break;
+            node = node.Children[path[i]];
         }
         return node;
     }
@@ -111,13 +127,26 @@ public sealed class ElementTree
     {
         var tree = new ElementTree(windowId);
         if (!reply.TryGetProperty("elements", out var root)) throw new FormatException("The reply has no \"elements\".");
-        if (root.ValueKind == JsonValueKind.Object) tree.Root = tree.Read(root, null, 0);
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            tree.Root = tree.Read(root, null, 0);
+            tree._roots.Add(tree.Root);
+        }
+        // An app from before popups lists none.
+        if (tree.Root is not null && reply.TryGetProperty("popups", out var popups))
+        {
+            foreach (var popup in popups.EnumerateArray())
+            {
+                tree._roots.Add(tree.Read(popup.GetProperty("element"), null, tree._roots.Count, popup.GetProperty("anchor").GetInt64()));
+            }
+        }
         return tree;
     }
 
-    private ElementNode Read(JsonElement json, ElementNode? parent, int index)
+    private ElementNode Read(JsonElement json, ElementNode? parent, int index, long? anchor = null)
     {
         var flags = new List<string>();
+        if (anchor is not null) flags.Add("popup");
         if (json.TryGetProperty("flags", out var listed))
         {
             foreach (var flag in listed.EnumerateArray()) flags.Add(flag.GetString() ?? "");
@@ -127,7 +156,7 @@ public sealed class ElementTree
             json.GetProperty("type").GetString() ?? "",
             json.TryGetProperty("name", out var name) ? name.GetString() : null,
             ReadRect(json.GetProperty("bounds")),
-            flags, parent, index);
+            flags, parent, index, anchor);
         _byId[node.Id] = node;
         if (json.TryGetProperty("children", out var children))
         {
