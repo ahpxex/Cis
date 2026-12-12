@@ -186,10 +186,10 @@ public static class ReaderView
                     settingsOpen.Value = false;
                     searchOpen.Value = !searchOpen.Peek();
                 },
-                content: () => Icons.Draw(Icon.Search, 15));
+                content: () => Icon(Icons.Search, size: 15, verticalAlignment: Alignment.Center));
             // Highlights the words selected on the page.
             Button(column: 6, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
-                enabled: selected, accessibilityLabel: "Highlight", onClick: highlight, content: () => Icons.Draw(Icon.Highlight, 15));
+                enabled: selected, accessibilityLabel: "Highlight", onClick: highlight, content: () => Icon(BooksIcons.Highlight, size: 15, verticalAlignment: Alignment.Center));
             // Marks the page shown, or unmarks it: the ribbon filled while it is marked.
             Button(column: 7, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
                 enabled: Bind(() => pageShown.Value is not null),
@@ -198,8 +198,8 @@ public static class ReaderView
                 {
                     if (pageShown.Peek() is { } shown) _ = session.ToggleBookmark(shown.Start, shown.End);
                 },
-                content: () => Switch(() => marked.Value, isMarked => Icons.Draw(isMarked ? Icon.Bookmarked : Icon.Bookmark, 15,
-                    color: isMarked ? Palette.Bookmark : null)));
+                content: () => Switch(() => marked.Value, isMarked => Icon(isMarked ? BooksIcons.Bookmarked : Icons.Bookmark, size: 15,
+                    foreground: isMarked ? Palette.Bookmark : null, verticalAlignment: Alignment.Center)));
             Button("Aa", column: 8, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
                 focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, accessibilityLabel: "Reading Settings", onClick: () =>
                 {
@@ -289,7 +289,7 @@ public static class ReaderView
                 Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), margin: new Thickness(0, 0, 8, 0), cornerRadius: 7,
                     background: Bind(() => page.Value.Fill), content: () =>
                     {
-                        Icons.Draw(Icon.Search, 13, color: Bind(() => page.Value.Chrome));
+                        Icon(Icons.Search, size: 13, foreground: Bind(() => page.Value.Chrome), verticalAlignment: Alignment.Center);
                         TextBox(search.Query, placeholder: "Search Book", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true, autoFocus: true,
                             accessibilityLabel: "Search for", onSubmit: () => _ = search.Run());
                     });

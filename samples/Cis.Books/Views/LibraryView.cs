@@ -76,9 +76,9 @@ public static class LibraryView
                 Label("Library", row: 1, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 12, 0, 2), foreground: Themed(Palette.Secondary));
                 StackPanel(row: 2, spacing: 2, content: () =>
                 {
-                    SidebarRow(state, Shelf.ReadingNow, "Reading Now", Icon.ReadingNow);
-                    SidebarRow(state, Shelf.Library, "All Books", Icon.Library);
-                    SidebarRow(state, Shelf.Finished, "Finished", Icon.Finished);
+                    SidebarRow(state, Shelf.ReadingNow, "Reading Now", BooksIcons.ReadingNow);
+                    SidebarRow(state, Shelf.Library, "All Books", BooksIcons.Library);
+                    SidebarRow(state, Shelf.Finished, "Finished", BooksIcons.Finished);
                 });
                 Label("Discover", row: 3, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 14, 0, 2), foreground: Themed(Palette.Secondary));
                 StackPanel(row: 4, spacing: 2, content: () =>
@@ -89,7 +89,7 @@ public static class LibraryView
                     focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddBooks(window),
                     content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
                     {
-                        Icons.Draw(Icon.Plus, 14, color: Themed(Palette.Secondary));
+                        Icon(Icons.Plus, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
                         Label("Add Books…", verticalAlignment: Alignment.Center);
                     }));
             });
@@ -100,12 +100,12 @@ public static class LibraryView
         Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), cornerRadius: 7, background: Themed(Palette.SidebarSelection),
             content: () =>
             {
-                Icons.Draw(Icon.Search, 13, color: Themed(Palette.Secondary));
+                Icon(Icons.Search, size: 13, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
                 TextBox(state.Search, placeholder: "Search Library", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true,
                     enabled: Bind(() => state.Library.Value is not null), onCancel: () => state.Search.Value = "", accessibilityLabel: "Search Library");
             });
 
-    private static void SidebarRow(AppState state, Shelf shelf, string name, Icon icon)
+    private static void SidebarRow(AppState state, Shelf shelf, string name, VectorIcon icon)
     {
         var shown = Bind(() => !state.Searching && state.Browsing.Value is null && state.Shelf.Value == shelf);
         Button(style: ButtonStyle.Plain, cornerRadius: 6, accessibilityLabel: name, accessibilitySelected: shown, focusOnPress: false,
@@ -113,7 +113,7 @@ public static class LibraryView
             onClick: () => state.ShowShelf(shelf),
             content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
             {
-                Icons.Draw(icon, 16, color: Palette.Accent);
+                Icon(icon, foreground: Palette.Accent, verticalAlignment: Alignment.Center);
                 Label(name, column: 1, verticalAlignment: Alignment.Center);
                 Label(() => $"{state.BooksOn(shelf).Length}", column: 2, fontSize: 12, verticalAlignment: Alignment.Center,
                     foreground: Themed(Palette.Secondary), visible: Bind(() => state.BooksOn(shelf).Length > 0));
@@ -137,7 +137,7 @@ public static class LibraryView
             onClick: () => state.Browse(catalog),
             content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
             {
-                Icons.Draw(Icon.Catalog, 16, color: Palette.Accent);
+                Icon(BooksIcons.Catalog, foreground: Palette.Accent, verticalAlignment: Alignment.Center);
                 Label(catalog.Catalog.Name, column: 1, maxLines: 1, verticalAlignment: Alignment.Center);
                 Label(() => $"{coming.Value}", column: 2, fontSize: 12, verticalAlignment: Alignment.Center,
                     foreground: Themed(Palette.Secondary), visible: Bind(() => coming.Value > 0));
@@ -214,7 +214,7 @@ public static class LibraryView
                                 onClick: () => _ = state.SearchCatalog(catalog, query.Peek()),
                                 content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
                                 {
-                                    Icons.Draw(Icon.Catalog, 13, color: Palette.Accent);
+                                    Icon(BooksIcons.Catalog, size: 13, foreground: Palette.Accent, verticalAlignment: Alignment.Center);
                                     Label($"Search {catalog.Catalog.Name}", fontSize: 12, verticalAlignment: Alignment.Center);
                                 })));
                     }
@@ -328,7 +328,7 @@ public static class LibraryView
         Alignment horizontalAlignment = Alignment.Stretch, Alignment verticalAlignment = Alignment.Center) =>
         Button(style: ButtonStyle.Borderless, margin: margin, padding: new Thickness(6, 4),
             horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"),
-            onClick: () => state.Details.Value = book.Peek(), content: () => Icons.Draw(Icon.More, 14, color: Themed(Palette.Secondary)));
+            onClick: () => state.Details.Value = book.Peek(), content: () => Icon(Icons.More, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center));
 
     private static void Open(AppState state, Computed<Book?> book)
     {
