@@ -36,7 +36,10 @@ namespace Cis.Analyzers;
 /// method or local function body that calls a block function directly, or that is itself marked
 /// <c>[RequiresContentBlock]</c>. Reading on purpose, to start something with the value it has now, is spelled
 /// <c>Peek()</c>. Reads in a nested lambda run when that lambda runs and are judged there. So are writes
-/// (<c>count.Value = 0</c>, <c>count.Value++</c>) and <c>nameof</c>.
+/// (<c>count.Value = 0</c>, <c>count.Value++</c>) and <c>nameof</c>. A <c>ReactiveList</c> read the same way is too:
+/// its <c>Count</c>, an item by index, <c>IndexOf</c>, <c>Contains</c>, and a <c>foreach</c> over it, which builds
+/// once for the items it has now where <c>For(items, ...)</c> follows them. A list handed on (to <c>For</c>, or to a
+/// method taking a sequence) isn't judged: what it is handed to may enumerate it where that is followed.
 /// </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -45,7 +48,7 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
     /// <summary>A function that needs a block, called in a lambda that isn't one.</summary>
     public const string OutsideBlockId = "CIS0001";
 
-    /// <summary>A signal's value read once while a block is built.</summary>
+    /// <summary>A signal's value, or a reactive list, read once while a block is built.</summary>
     public const string SignalReadId = "CIS0002";
 
     /// <summary>A method of the app's own that builds, called in a lambda that isn't a block.</summary>
@@ -85,15 +88,16 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
 
     private static readonly DiagnosticDescriptor s_signalRead = new(
         SignalReadId,
-        title: "Signal read once while a block is built",
-        messageFormat: "'{0}.Value' is read once here, while the block is built, so what is built from it won't follow it. " +
-            "Read it in a function that is run again (Bind(() => ...), Show's condition, a Func<string> text), or call " +
-            "Peek() to read it once on purpose.",
+        title: "Reactive value read once while a block is built",
+        messageFormat: "'{0}' is read once here, while the block is built, so what is built from it won't follow it. " +
+            "Read it in a function that is run again (Bind(() => ...), Show's condition, a Func<string> text), build a " +
+            "list's items with For or VirtualList, or call Peek() to read it once on purpose.",
         Category,
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A block is built once, without tracking, so a signal read directly in it is read only once. Pass the " +
-            "signal, or a function reading it, to the control, which follows it. Peek() reads a value once, saying so.");
+        description: "A block is built once, without tracking, so a signal or reactive list read directly in it is read only " +
+            "once. Pass the signal, or a function reading it, to the control, which follows it; give a list to For or " +
+            "VirtualList. Peek() reads a value once, saying so.");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         ImmutableArray.Create(s_outsideBlock, s_signalRead, s_componentOutsideBlock);
@@ -111,7 +115,8 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
                 requires,
                 start.Compilation.GetTypeByMetadataName("Cis.UI.ContentBlockAttribute"),
                 start.Compilation.GetTypeByMetadataName("Cis.UI.Content"),
-                start.Compilation.GetTypeByMetadataName("Cis.Reactive.IReadOnlySignal`1"));
+                start.Compilation.GetTypeByMetadataName("Cis.Reactive.IReadOnlySignal`1"),
+                start.Compilation.GetTypeByMetadataName("Cis.Reactive.ReactiveList`1"));
             var components = new Components();
             start.RegisterOperationBlockStartAction(block => new Member(symbols, components, block.OwningSymbol).Register(block));
             start.RegisterCompilationEndAction(components.Report);
@@ -120,7 +125,8 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
 
     /// <summary>The types the rules look for, from the compilation's references.</summary>
     private sealed class Symbols(
-        INamedTypeSymbol requiresContentBlock, INamedTypeSymbol? contentBlock, INamedTypeSymbol? content, INamedTypeSymbol? signal)
+        INamedTypeSymbol requiresContentBlock, INamedTypeSymbol? contentBlock, INamedTypeSymbol? content, INamedTypeSymbol? signal,
+        INamedTypeSymbol? reactiveList)
     {
         public bool RequiresBlock(IMethodSymbol method) => Has(method.ReducedFrom ?? method, requiresContentBlock);
 
@@ -157,6 +163,17 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
             }
             return false;
         }
+
+        /// <summary>Whether reading <paramref name="property"/> reads a reactive list, subscribing to it: its count, or an item.</summary>
+        public bool IsListRead(IPropertySymbol property) =>
+            IsReactiveList(property.ContainingType) && (property.IsIndexer || property.Name == "Count");
+
+        /// <summary>Whether calling <paramref name="method"/> reads a reactive list, subscribing to it.</summary>
+        public bool IsListRead(IMethodSymbol method) =>
+            IsReactiveList(method.ContainingType) && method.Name is "IndexOf" or "Contains" or "GetEnumerator";
+
+        public bool IsReactiveList(ITypeSymbol? type) =>
+            reactiveList is not null && SymbolEqualityComparer.Default.Equals(type?.OriginalDefinition, reactiveList);
 
         public bool MarkedRequiresBlock(ISymbol? symbol) => symbol is IMethodSymbol method && RequiresBlock(method);
 
@@ -228,12 +245,14 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
         private readonly object _gate = new();
         private readonly HashSet<IOperation> _building = new();
         private bool _bodyBuilds;
-        private readonly List<(IOperation? Function, IPropertyReferenceOperation Read)> _reads = new();
+        // Each read of a signal or a reactive list, in the function it is in, and what it reads, for the message.
+        private readonly List<(IOperation? Function, IOperation Read, string What)> _reads = new();
 
         public void Register(OperationBlockStartAnalysisContext block)
         {
             block.RegisterOperationAction(OnInvocation, OperationKind.Invocation);
             block.RegisterOperationAction(OnPropertyReference, OperationKind.PropertyReference);
+            block.RegisterOperationAction(OnLoop, OperationKind.Loop);
             block.RegisterOperationBlockEndAction(OnEnd);
         }
 
@@ -242,6 +261,11 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
             var invocation = (IInvocationOperation)context.Operation;
             var target = invocation.TargetMethod.ReducedFrom ?? invocation.TargetMethod;
             var function = EnclosingFunction(invocation);
+            if (symbols.IsListRead(target) && !InNameOf(invocation))
+            {
+                lock (_gate) _reads.Add((function, invocation, invocation.Syntax.ToString()));
+                return;
+            }
             // The method or local function whose body makes the call; none for a lambda.
             var caller = function switch
             {
@@ -278,20 +302,32 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
         private void OnPropertyReference(OperationAnalysisContext context)
         {
             var reference = (IPropertyReferenceOperation)context.Operation;
-            if (!symbols.IsSignalValue(reference.Property) || IsWritten(reference) || InNameOf(reference)) return;
+            if (!(symbols.IsSignalValue(reference.Property) || symbols.IsListRead(reference.Property)) || IsWritten(reference) ||
+                InNameOf(reference))
+            {
+                return;
+            }
             var function = EnclosingFunction(reference);
-            lock (_gate) _reads.Add((function, reference));
+            lock (_gate) _reads.Add((function, reference, reference.Syntax.ToString()));
+        }
+
+        private void OnLoop(OperationAnalysisContext context)
+        {
+            if (context.Operation is not IForEachLoopOperation loop) return;
+            var collection = loop.Collection;
+            while (collection is IConversionOperation conversion) collection = conversion.Operand;
+            if (!symbols.IsReactiveList(collection.Type)) return;
+            var function = EnclosingFunction(loop);
+            lock (_gate) _reads.Add((function, collection, $"foreach over {collection.Syntax}"));
         }
 
         private void OnEnd(OperationBlockAnalysisContext context)
         {
             lock (_gate)
             {
-                foreach (var (function, read) in _reads)
+                foreach (var (function, read, what) in _reads)
                 {
-                    if (!IsBuilt(function)) continue;
-                    var instance = read.Instance?.Syntax.ToString() ?? read.Property.ContainingType.Name;
-                    context.ReportDiagnostic(Diagnostic.Create(s_signalRead, read.Syntax.GetLocation(), instance));
+                    if (IsBuilt(function)) context.ReportDiagnostic(Diagnostic.Create(s_signalRead, read.Syntax.GetLocation(), what));
                 }
             }
         }

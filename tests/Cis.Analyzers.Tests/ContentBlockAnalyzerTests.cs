@@ -147,6 +147,57 @@ public class ContentBlockAnalyzerTests
         """);
 
     [Fact]
+    public Task Reading_a_reactive_list_where_a_block_is_built_is_reported() => Analysis.Expect("""
+        static class App
+        {
+            static void Items(ReactiveList<string> items)
+            {
+                Label($"{items.Count} items"); // CIS0002
+                Label(items[0]); // CIS0002
+                if (items.Contains("a")) Label("Has a"); // CIS0002
+                Label(items.IndexOf("b").ToString()); // CIS0002
+                foreach (var item in items) Label(item); // CIS0002
+            }
+        }
+        """);
+
+    [Fact]
+    public Task Handing_a_reactive_list_on_or_reading_it_in_what_runs_again_is_fine() => Analysis.Expect("""
+        static class App
+        {
+            static void Items(ReactiveList<string> items)
+            {
+                For(items, item => Label(item));
+                VirtualList(items, item => Label(() => item.Value));
+                Label(() => $"{items.Count} items");
+                Show(() => items.Count > 0, () => Label("Some"));
+                Button(onClick: () => items.Add($"{items.Count}"));
+                Label($"{items.Peek().Count} at first");
+                Label(nameof(items.Count));
+                Label(string.Join(", ", items.Peek()));
+            }
+
+            static int NotBuilding(ReactiveList<string> items) => items.Count;
+        }
+        """);
+
+    [Fact]
+    public async Task A_reactive_list_read_is_named_in_the_message()
+    {
+        var diagnostics = await Analysis.Diagnose("""
+            static class App
+            {
+                static void Items(ReactiveList<string> items)
+                {
+                    foreach (var item in items) Label(item);
+                }
+            }
+            """);
+        var message = Assert.Single(diagnostics).GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.StartsWith("'foreach over items' is read once here", message);
+    }
+
+    [Fact]
     public Task Reading_a_signal_in_what_runs_again_or_outside_building_is_fine() => Analysis.Expect("""
         static class App
         {
