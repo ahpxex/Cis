@@ -166,6 +166,7 @@ public sealed class WindowDriver
         text.Append(node.Role);
         if (node.Label is { } label) text.Append(" \"").Append(label).Append('"');
         if (node.Value is { Length: > 0 } value) text.Append(" = \"").Append(value).Append('"');
+        if (node.Help is { } help) text.Append(" (help \"").Append(help).Append("\")");
         if (node.Range is { } range) text.Append(invariant, $" ({range.Value:0.###} in {range.Minimum:0.###}…{range.Maximum:0.###})");
         if (node.ItemCount > 0) text.Append(invariant, $" ({node.ItemCount} item{(node.ItemCount == 1 ? "" : "s")})");
         if (node.ItemIndex >= 0) text.Append(invariant, $" (item {node.ItemIndex})");
@@ -182,7 +183,7 @@ public sealed class WindowDriver
         text.Append(invariant, $" ({b.X:0.##},{b.Y:0.##} {b.Width:0.##}×{b.Height:0.##})");
     }
 
-    /// <summary>The nodes, one a line: role, label, value and bounds.</summary>
+    /// <summary>The nodes, one a line: role, label, value, help and bounds.</summary>
     private static string Describe(List<IAccessibilityNode> nodes)
     {
         if (nodes.Count == 0) return "  (no accessibility nodes)";

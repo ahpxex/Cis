@@ -238,7 +238,7 @@ public enum AccessibilityChanges : byte
     /// </summary>
     Children = 1 << 0,
 
-    /// <summary><see cref="IAccessibilityNode.Label"/>.</summary>
+    /// <summary><see cref="IAccessibilityNode.Label"/> and <see cref="IAccessibilityNode.Help"/>.</summary>
     Label = 1 << 1,
 
     /// <summary>
@@ -320,6 +320,12 @@ public interface IAccessibilityNode
 
     /// <summary>What the node holds, as read out: an editable's text (bullets for a password); null for none.</summary>
     string? Value { get; }
+
+    /// <summary>
+    /// More about the node, read out after a pause or on request: what a tooltip says of it (a toolbar button's "Show
+    /// the sidebar"); null for none, and for what would only repeat its label.
+    /// </summary>
+    string? Help { get; }
 
     AccessibilityStates States { get; }
 

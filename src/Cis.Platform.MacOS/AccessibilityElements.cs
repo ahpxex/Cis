@@ -34,6 +34,7 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityRole", (nint)(delegate* unmanaged<nint, nint, nint>)&Role, Object)
             .AddMethod("accessibilitySubrole", (nint)(delegate* unmanaged<nint, nint, nint>)&Subrole, Object)
             .AddMethod("accessibilityLabel", (nint)(delegate* unmanaged<nint, nint, nint>)&Label, Object)
+            .AddMethod("accessibilityHelp", (nint)(delegate* unmanaged<nint, nint, nint>)&Help, Object)
             .AddMethod("accessibilityValue", (nint)(delegate* unmanaged<nint, nint, nint>)&Value, Object)
             .AddMethod("accessibilityValueDescription", (nint)(delegate* unmanaged<nint, nint, nint>)&ValueDescription, Object)
             .AddMethod("accessibilityMinValue", (nint)(delegate* unmanaged<nint, nint, nint>)&MinValue, Object)
@@ -141,6 +142,20 @@ internal static unsafe class AccessibilityElements
         try
         {
             return Resolve(self, out var node, out _) ? String(AccessibilityBridge.LabelOf(node)) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Help(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? String(node.Help) : 0;
         }
         catch (Exception ex)
         {

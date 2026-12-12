@@ -17,6 +17,7 @@ public class AccessibilityBridgeTests
         public bool IsAlive { get; set; } = true;
         public AccessibilityRole Role { get; set; } = role;
         public string? Label { get; set; }
+        public string? Help { get; set; }
         public string? Value { get; set; }
         public AccessibilityStates States { get; set; }
         public AccessibilityActions Actions { get; set; }
@@ -514,6 +515,36 @@ public class AccessibilityBridgeTests
             Assert.Equal([AccessibilityActions.ShowMenu, AccessibilityActions.ShowMenu], row.Performed);
             Assert.False(Msg.SendBool(plainElement, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformShowMenu")));
             Assert.Equal(["AXPress"], Items(Msg.Send(plainElement, Sel.Get("accessibilityActionNames"))).Select(Read));
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    /// <summary>A node's help (what its tooltip says) is its element's help, allowed only where there is some.</summary>
+    [Fact]
+    public void An_elements_help_is_its_nodes()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var described = new Node(AccessibilityRole.Button) { Label = "Sidebar", Help = "Show or hide the sidebar", Actions = AccessibilityActions.Press };
+        var plain = new Node(AccessibilityRole.Button) { Label = "Done", Actions = AccessibilityActions.Press };
+        tree.Top.Add(described);
+        tree.Top.Add(plain);
+        try
+        {
+            var elements = Items(bridge.ChildrenOf(null));
+            var (describedElement, plainElement) = (elements[0], elements[1]);
+            Assert.True(Msg.SendBool(describedElement, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityHelp")));
+            Assert.Equal("Show or hide the sidebar", Read(Msg.Send(describedElement, Sel.Get("accessibilityHelp"))));
+            Assert.False(Msg.SendBool(plainElement, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityHelp")));
+            Assert.Equal(0, Msg.Send(plainElement, Sel.Get("accessibilityHelp")));
+            described.Help = "Changed";
+            Assert.Equal("Changed", Read(Msg.Send(describedElement, Sel.Get("accessibilityHelp"))));
         }
         finally
         {

@@ -18,6 +18,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
     {
         public AccessibilityRole Role;
         public string? Label;
+        public string? Help;
         public string? Value;
         public AccessibilityStates States;
         public AccessibilityActions Actions;
@@ -112,7 +113,11 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         }
         if (node is not null && known is not null)
         {
-            if ((changes & AccessibilityChanges.Label) != 0) known.Label = node.Label;
+            if ((changes & AccessibilityChanges.Label) != 0)
+            {
+                known.Label = node.Label;
+                known.Help = node.Help;
+            }
             if ((changes & AccessibilityChanges.Value) != 0)
             {
                 known.Value = node.Value;
@@ -165,6 +170,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         {
             Role = node.Role,
             Label = node.Label,
+            Help = node.Help,
             Value = node.Value,
             States = node.States,
             Actions = node.Actions,
@@ -202,6 +208,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             var fresh = Read(node);
             Compare(node, "role", snapshot.Role, fresh.Role);
             Compare(node, "label", snapshot.Label, fresh.Label);
+            Compare(node, "help", snapshot.Help, fresh.Help);
             Compare(node, "value", snapshot.Value, fresh.Value);
             Compare(node, "states", snapshot.States, fresh.States);
             Compare(node, "actions", snapshot.Actions, fresh.Actions);

@@ -563,6 +563,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Msg.SendVoid(button, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXShowMenu"));
         Check(tree.Button.MenusShown == 2, "and so does performing the action by name");
         Check(!Msg.SendBool(field, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformShowMenu")), "a node without one doesn't allow it");
+        Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityHelp"))) == "Presses the button", "a node's help is its element's");
+        Check(!Msg.SendBool(field, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityHelp")), "a node without help doesn't allow asking for it");
 
         // Removed, the field's element stays valid but answers with nothing.
         tree.Field.IsAlive = false;

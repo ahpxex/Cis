@@ -12,6 +12,7 @@ internal sealed class ScriptTree : IAccessibilityTree
         public bool IsAlive { get; set; } = true;
         public AccessibilityRole Role => role;
         public string? Label => label;
+        public string? Help { get; set; }
         public string? Value { get; set; }
         public AccessibilityStates States { get; set; }
         public AccessibilityActions Actions { get; set; }
@@ -57,6 +58,7 @@ internal sealed class ScriptTree : IAccessibilityTree
     public Node Button { get; } = new(AccessibilityRole.Button, "Press me", new Rect(20, 40, 80, 24))
     {
         Actions = AccessibilityActions.Press | AccessibilityActions.ShowMenu,
+        Help = "Presses the button",
     };
 
     public Node Field { get; } = new(AccessibilityRole.TextField, "Name", new Rect(120, 40, 120, 24)) { Value = "abc", States = AccessibilityStates.Focused };

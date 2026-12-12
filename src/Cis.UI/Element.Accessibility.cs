@@ -289,6 +289,8 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
 
     public string? Value => _element?.AccessibilityValue;
 
+    public string? Help => null;
+
     public AccessibilityStates States =>
         _element is { Window: { } window } e ? e.ResolveAccessibilityStates(ReferenceEquals(window.AccessibilityFocus(), this)) : AccessibilityStates.None;
 

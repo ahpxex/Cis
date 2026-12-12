@@ -13,6 +13,7 @@ public class AccessibilityCheckTests
         public bool IsAlive { get; set; } = true;
         public AccessibilityRole Role { get; set; } = AccessibilityRole.Button;
         public string? Label { get; set; } = label;
+        public string? Help { get; set; }
         public string? Value { get; set; }
         public AccessibilityStates States { get; set; }
         public AccessibilityActions Actions { get; set; }
@@ -134,6 +135,21 @@ public class AccessibilityCheckTests
         added.Value = "untold";
         var failure = Assert.Throws<InvalidOperationException>(() => Frame(view));
         Assert.Contains("value of Button 'C'", failure.Message);
+    }
+
+    /// <summary>Help is told with the label: an untold change to it fails.</summary>
+    [Fact]
+    public void Help_is_told_as_a_label_and_an_untold_change_fails()
+    {
+        var (view, _, group) = Open();
+        var node = group.Children[0];
+        node.Help = "Applies the changes";
+        view.NotifyAccessibilityChanged(node, AccessibilityChanges.Label);
+        Frame(view);
+
+        node.Help = "Applies them now";
+        var failure = Assert.Throws<InvalidOperationException>(() => Frame(view));
+        Assert.Contains("help of Button 'A'", failure.Message);
     }
 
     /// <summary>A slider's number and bounds are told with its value: a number that moves untold fails like any value.</summary>

@@ -189,6 +189,8 @@ public sealed partial class FlowDocumentReader
 
         public string? Value => null;
 
+        public string? Help => null;
+
         public AccessibilityStates States => _reader is { IsEffectivelyEnabled: false } ? AccessibilityStates.Disabled : AccessibilityStates.None;
 
         public AccessibilityActions Actions => _reader is null ? AccessibilityActions.None :

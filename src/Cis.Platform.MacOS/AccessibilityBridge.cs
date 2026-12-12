@@ -462,6 +462,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             "accessibilityPerformShowMenu" => (node.Actions & AccessibilityActions.ShowMenu) != 0,
             "accessibilityValue" => ValueOf(node) is not null || BooleanOf(node) is not null || NumberOf(node) is not null,
             "accessibilityValueDescription" => ValueDescriptionOf(node) is not null,
+            "accessibilityHelp" => node.Help is not null,
             "accessibilityMinValue" or "accessibilityMaxValue" => RangeOf(node) is not null,
             "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" or "accessibilitySelectedRows" =>
                 role is AccessibilityRole.List or AccessibilityRole.Tree,
