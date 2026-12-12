@@ -80,7 +80,7 @@ public static class DetailsPane
             Button(style: ButtonStyle.Plain, focusOnPress: false, onClick: () => open.Value = !open.Peek(), accessibilityLabel: title,
                 content: () => Flex(alignItems: Alignment.Center, spacing: 6, padding: new Thickness(0, 2), content: () =>
                 {
-                    Icons.Disclosure(() => open.Value);
+                    DevToolsIcons.Disclosure(() => open.Value);
                     Label(title, fontWeight: 600, maxLines: 1, shrink: 0);
                     if (count is not null)
                     {

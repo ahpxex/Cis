@@ -54,7 +54,7 @@ public static class DrawerView
                     PaneHeader.VerticalRule(margin: new Thickness(4, 0), visible: Bind(() => view.DrawerOpen.Value));
                     Button(style: ButtonStyle.Borderless, shrink: 0, padding: new Thickness(6, 4), onClick: view.ToggleDrawer,
                         accessibilityLabel: Bind(() => view.DrawerOpen.Value ? "Close Drawer" : "Open Drawer"),
-                        content: () => Icons.Drawer(() => view.DrawerOpen.Value));
+                        content: () => DevToolsIcons.Drawer(() => view.DrawerOpen.Value));
                 });
                 PaneHeader.Rule();
             });

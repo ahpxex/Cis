@@ -47,7 +47,7 @@ public static class Toolbar
             onClick: inspector.Pick, content: () =>
                 Flex(alignItems: Alignment.Center, spacing: 5, content: () =>
                 {
-                    Icons.Pick(ink);
+                    DevToolsIcons.Pick(ink);
                     Label(() => picking.Value ? "Cancel Pick" : "Pick Element", maxLines: 1, foreground: Themed(ink));
                 }));
     }

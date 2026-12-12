@@ -45,7 +45,7 @@ public static class PaneHeader
             cornerRadius: 5, background: Themed(t => usable.Value ? t.ControlFill : t.ControlFillDisabled), borderWidth: 1,
             borderBrush: Themed(t => focused.Value ? t.Accent : t.Border), content: () =>
             {
-                Icons.Search();
+                DevToolsIcons.Search();
                 TextBox(text, placeholder: placeholder, style: TextBoxStyle.Plain, fontSize: Palette.SmallSize, grow: 1, shrink: 1, minWidth: 0,
                     accessibilityLabel: accessibilityLabel, enabled: usable, onTextChanged: onTextChanged, onSubmit: onSubmit,
                     focused: focused.Is(true));
