@@ -108,6 +108,12 @@ public class TextLayoutTests
         Assert.Equal(["ab\n", "cd"], LineTexts(WholeWords("ab\ncd", 0)));
         // Where a word may break (a soft hyphen), it does, with its hyphen, however wide.
         Assert.Equal(["Ultra\u00AD", "marine"], LineTexts(WholeWords("Ultra\u00ADmarine", 0)));
+        // Running past the width only at its last character, a word still ends at the opportunity right after it: the
+        // text's end, or the one after a hyphen, not the next word's.
+        var whole = Layout("supercalifragilistic").Width;
+        Assert.Equal(["supercalifragilistic"], LineTexts(WholeWords("supercalifragilistic", whole - 0.5f)));
+        var hyphened = Layout("blue-").Width;
+        Assert.Equal(["blue-", "green"], LineTexts(WholeWords("blue-green", hyphened - 0.5f)));
 
         // Breaking within words again, the same text breaks between grapheme clusters as before.
         layout.BreakWithinWords = true;

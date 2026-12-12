@@ -994,10 +994,11 @@ public sealed partial class TextLayout
                 }
                 else if (end < 0)
                 {
+                    // Kept whole: the line ends at the first opportunity from here on, this unit's end included (the
+                    // text's end, or right after a hyphen).
                     overflowing = true;
-                    continue;
                 }
-                break;
+                if (!overflowing) break;
             }
             if (e < limit && _breaks[e] == LineBreakOpportunity.None) continue;
             // After a soft hyphen, the line ends with the hyphen it shows, which has to fit too (unless the word already
