@@ -184,11 +184,16 @@ public class FrameTests
     [Trait("Category", "Timed")]
     public void A_full_frame_of_ui_content_stays_within_budget()
     {
+#if DEBUG
+        Assert.Skip("Renderer budgets are timed in optimized builds: dotnet test -c Release.");
+#endif
         const double BudgetMilliseconds = 12;
         var scene = Screen(withHugePath: false);
         using var renderer = Gpu.CreateRenderer();
         var pixels = new byte[2400 * 1520 * 4];
-        for (var i = 0; i < 5; i++) renderer.Render(scene, s_screen, 2, null);
+        // Render runs once a frame: the JIT optimizes it (and what it calls) only after some 30 calls, so the frames
+        // timed are those after it has, not the first ones run in unoptimized code.
+        for (var i = 0; i < 60; i++) renderer.Render(scene, s_screen, 2, null);
         Assert.True(renderer.TryReadPixels(pixels));
 
         const int Frames = 60;
