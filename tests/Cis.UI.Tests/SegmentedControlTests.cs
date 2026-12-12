@@ -1,0 +1,207 @@
+using Cis.Platform;
+using Cis.Platform.Headless;
+using Cis.Reactive;
+using Cis.Testing;
+using Cis.UI.Testing;
+using static Cis.UI.Markup;
+
+namespace Cis.UI.Tests;
+
+/// <summary>Segmented controls: choices side by side in a track, one chosen, one stop for Tab, read as a radio group.</summary>
+public class SegmentedControlTests
+{
+    private static List<IAccessibilityNode> Nodes(IAccessibilityTree tree)
+    {
+        var found = new List<IAccessibilityNode>();
+        var children = new List<IAccessibilityNode>();
+        tree.GetChildren(children);
+        var pending = new Stack<IAccessibilityNode>(children);
+        while (pending.TryPop(out var node))
+        {
+            found.Add(node);
+            children.Clear();
+            node.GetChildren(children);
+            foreach (var child in children) pending.Push(child);
+        }
+        return found;
+    }
+
+    private static List<IAccessibilityNode> ChildrenOf(IAccessibilityNode node)
+    {
+        var children = new List<IAccessibilityNode>();
+        node.GetChildren(children);
+        return children;
+    }
+
+    private enum View
+    {
+        Grid,
+        List,
+        Columns,
+    }
+
+    /// <summary>Texts, icons with texts, icons alone, none chosen, and a disabled one: in both themes at 2×.</summary>
+    [Fact]
+    public void Segmented_controls_draw_in_both_themes()
+    {
+        void Sheet(Theme theme) => StackPanel(spacing: 10, padding: 16, background: theme.Background, theme: theme, content: () =>
+        {
+            SegmentedControl(new Signal<string>("Week"), ["Day", "Week", "Month", "Year"], accessibilityLabel: "Range");
+            SegmentedControl(new Signal<View>(View.List), [View.Grid, View.List, View.Columns], accessibilityLabel: "View",
+                itemIcon: v => v switch { View.Grid => Icons.Grid, View.List => Icons.List, _ => Icons.Columns });
+            StackPanel(orientation: Orientation.Horizontal, spacing: 10, content: () =>
+            {
+                SegmentedControl(new Signal<View>(View.Columns), [View.Grid, View.List, View.Columns], accessibilityLabel: "View", iconsOnly: true,
+                    itemIcon: v => v switch { View.Grid => Icons.Grid, View.List => Icons.List, _ => Icons.Columns });
+                SegmentedControl(new Signal<string>(""), ["Off", "On"], accessibilityLabel: "Nothing chosen");
+                SegmentedControl(new Signal<string>("On"), ["Off", "On"], accessibilityLabel: "Disabled", enabled: false);
+            });
+        });
+        using var ui = new UIHarness(Window("Segments", size: new Size(360, 294), content: () => StackPanel(content: () =>
+        {
+            Sheet(Theme.Light);
+            Sheet(Theme.Dark);
+        })), TestSystemFonts.With(new HeadlessOptions { Scale = 2 }, TestSystemFonts.SansWeights));
+        ui.Settle();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "segmented-controls");
+    }
+
+    [Fact]
+    public void The_segments_are_equally_wide_as_the_widest_asks_and_share_less_room_with_an_ellipsis()
+    {
+        SegmentedControl? wide = null;
+        SegmentedControl? narrow = null;
+        using var ui = new UIHarness(Window("Segments", size: new Size(600, 200), content: () => StackPanel(padding: 10, spacing: 10, content: () =>
+        {
+            wide = SegmentedControl(new Signal<string>("A"), ["A", "A much longer choice", "C"], horizontalAlignment: Alignment.Start);
+            narrow = SegmentedControl(new Signal<string>("A"), ["A", "A much longer choice", "C"], width: 150, horizontalAlignment: Alignment.Start);
+        })));
+        ui.Frames();
+        var widths = Enumerable.Range(0, 3).Select(i => wide!.GetChild(i).Bounds.Width).ToArray();
+        Assert.All(widths, w => Assert.Equal(widths[0], w, 1f));
+        Assert.Equal((widths[0] * 3) + (2 * UI.SegmentedControl.Inset), wide!.Bounds.Width, 1f);
+        // The segments tile the track.
+        Assert.Equal(wide.GetChild(0).Bounds.Right, wide.GetChild(1).Bounds.X, 0.01f);
+
+        Assert.Equal(150, narrow!.Bounds.Width, 0.5f);
+        for (var i = 0; i < 3; i++) Assert.Equal((150 - (2 * UI.SegmentedControl.Inset)) / 3, narrow.GetChild(i).Bounds.Width, 1f);
+        Assert.Contains("A much longer choice", ui.Window.DescribeLayout(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void It_is_one_stop_for_Tab_and_the_arrows_Home_and_End_choose_without_going_around()
+    {
+        var range = new Signal<string>("Week");
+        var changes = new List<string>();
+        using var ui = new UIHarness(Window("Segments", size: new Size(400, 150), content: () => StackPanel(padding: 10, spacing: 10, content: () =>
+        {
+            Button("Before");
+            SegmentedControl(range, ["Day", "Week", "Month", "Year"], accessibilityLabel: "Range", onChanged: changes.Add);
+            Button("After");
+        })));
+        ui.Frames();
+        Assert.True(ui.Press(Key.Tab));
+        Assert.True(ui.Press(Key.Tab));
+        ui.Frames();
+        var control = Assert.IsType<SegmentedControl>(ui.Window.FocusedElement);
+        Assert.True(control.IsFocusVisible);
+
+        ui.Press(Key.ArrowRight);
+        Assert.Equal("Month", range.Value);
+        ui.Press(Key.ArrowDown);
+        Assert.Equal("Year", range.Value);
+        // At the end it stays.
+        ui.Press(Key.ArrowRight);
+        Assert.Equal("Year", range.Value);
+        ui.Press(Key.Home);
+        Assert.Equal("Day", range.Value);
+        ui.Press(Key.ArrowLeft);
+        Assert.Equal("Day", range.Value);
+        ui.Press(Key.End);
+        Assert.Equal("Year", range.Value);
+        ui.Press(Key.ArrowUp);
+        Assert.Equal("Month", range.Value);
+        Assert.Equal(["Month", "Year", "Day", "Year", "Month"], changes);
+        ui.Settle();
+
+        // The next Tab leaves it.
+        Assert.True(ui.Press(Key.Tab));
+        Assert.IsType<Button>(ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void A_press_chooses_the_segment_released_over_and_focuses_the_control_without_a_ring()
+    {
+        var range = new Signal<string>("Day");
+        SegmentedControl? control = null;
+        using var ui = new UIHarness(Window("Segments", size: new Size(400, 120), content: () => StackPanel(padding: 10, content: () =>
+            control = SegmentedControl(range, ["Day", "Week", "Month"], horizontalAlignment: Alignment.Start))));
+        ui.Frames();
+        var month = control!.GetChild(2).BoundsInWindow.Center;
+        ui.Click(month.X, month.Y);
+        ui.Settle();
+        Assert.Equal("Month", range.Value);
+        Assert.Same(control, ui.Window.FocusedElement);
+        Assert.False(control.IsFocusVisible);
+
+        // Released elsewhere, it chooses nothing.
+        var week = control.GetChild(1).BoundsInWindow.Center;
+        ui.Down(week.X, week.Y);
+        ui.Move(month.X, month.Y, buttons: PointerButtons.Primary);
+        ui.Up(month.X, month.Y);
+        ui.Settle();
+        Assert.Equal("Month", range.Value);
+    }
+
+    [Fact]
+    public void It_reads_as_a_radio_group_of_radio_buttons_which_assistive_technology_can_press()
+    {
+        var view = new Signal<View>(View.Grid);
+        using var ui = new UIHarness(Window("Segments", size: new Size(400, 120), content: () => StackPanel(padding: 10, content: () =>
+            SegmentedControl(view, [View.Grid, View.List, View.Columns], accessibilityLabel: "View", iconsOnly: true,
+                itemText: v => $"As {v}".ToLowerInvariant(), itemIcon: v => v switch { View.Grid => Icons.Grid, View.List => Icons.List, _ => Icons.Columns }))));
+        ui.Frames();
+        var group = Assert.Single(Nodes(ui.View.Accessibility!), n => n.Role == AccessibilityRole.RadioGroup);
+        Assert.Equal("View", group.Label);
+        var segments = ChildrenOf(group);
+        Assert.Equal(["as grid", "as list", "as columns"], segments.Select(s => s.Label));
+        Assert.All(segments, s => Assert.Equal(AccessibilityRole.RadioButton, s.Role));
+        Assert.Equal([true, false, false], segments.Select(s => (s.States & AccessibilityStates.Checked) != 0));
+
+        Assert.True(segments[2].Perform(AccessibilityActions.Press));
+        ui.Settle();
+        Assert.Equal(View.Columns, view.Value);
+        Assert.Equal([false, false, true], segments.Select(s => (s.States & AccessibilityStates.Checked) != 0));
+
+        // The app's choice shows.
+        view.Value = View.List;
+        ui.Settle();
+        Assert.Equal([false, true, false], segments.Select(s => (s.States & AccessibilityStates.Checked) != 0));
+    }
+
+    [Fact]
+    public void It_follows_its_items_making_no_choice_once_the_chosen_one_is_gone()
+    {
+        var items = new ReactiveList<string>(["Day", "Week", "Month"]);
+        var range = new Signal<string>("Month");
+        SegmentedControl? control = null;
+        using var ui = new UIHarness(Window("Segments", size: new Size(400, 120), content: () => StackPanel(padding: 10, content: () =>
+            control = SegmentedControl(range, items, horizontalAlignment: Alignment.Start))));
+        ui.Frames();
+        Assert.Equal(2, control!.SelectedIndex);
+        items.Insert(0, "Hour");
+        ui.Settle();
+        Assert.Equal(4, control.ChildCount);
+        Assert.Equal(3, control.SelectedIndex);
+        items.RemoveAt(3);
+        ui.Settle();
+        Assert.Equal(3, control.ChildCount);
+        Assert.Equal(-1, control.SelectedIndex);
+        // The selection keeps what it held; choosing again sets it.
+        Assert.Equal("Month", range.Value);
+        var day = control.GetChild(1).BoundsInWindow.Center;
+        ui.Click(day.X, day.Y);
+        ui.Settle();
+        Assert.Equal("Day", range.Value);
+    }
+}

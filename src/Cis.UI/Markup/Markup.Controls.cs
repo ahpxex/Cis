@@ -546,6 +546,48 @@ public static partial class Markup
         return combo;
     }
 
+    private static SegmentedControl NewSegmentedControl<T>(Signal<T> selection, IReadOnlyList<T> items, Func<T, string>? itemText,
+        Func<T, VectorIcon?>? itemIcon, Prop<bool>? iconsOnly, Action<T>? onChanged)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(items);
+        var control = new SegmentedControl();
+        iconsOnly?.Apply(control, static (c, v) => c.IconsOnly = v);
+        var text = itemText ?? (static item => item?.ToString() ?? "");
+        // The texts, icons and choice in one binding, so the choice is never set against texts it doesn't match: all
+        // follow the items (when reading them tracks), the choice the selection too.
+        control.Bind(() =>
+        {
+            var count = items.Count;
+            var texts = new string[count];
+            var icons = itemIcon is null ? null : new VectorIcon?[count];
+            var chosen = -1;
+            var selected = selection.Value;
+            for (var i = 0; i < count; i++)
+            {
+                var item = items[i];
+                texts[i] = text(item);
+                icons?[i] = itemIcon!(item);
+                if (chosen < 0 && EqualityComparer<T>.Default.Equals(item, selected)) chosen = i;
+            }
+            return (texts, icons, chosen);
+        }, shown =>
+        {
+            control.Items = shown.texts;
+            if (shown.icons is not null) control.Icons = shown.icons;
+            control.SelectedIndex = shown.chosen;
+        });
+        // Choosing puts the item in the selection; the selection setting it back changes nothing.
+        control.SelectedIndexChanged += index =>
+        {
+            if (index < 0) return;
+            var item = items[index];
+            selection.Value = item;
+            onChanged?.Invoke(item);
+        };
+        return control;
+    }
+
     private static ProgressBar NewProgressBar(Prop<double>? value, Prop<bool>? indeterminate, Func<double, string>? valueText)
     {
         var bar = new ProgressBar();

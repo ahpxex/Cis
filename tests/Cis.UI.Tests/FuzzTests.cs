@@ -364,7 +364,12 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 or 1 => NewCheckBox(),
                 6 => NewRadioButton(),
-                7 => _random.Next(2) == 0 ? NewComboBox() : NewToggleButton(),
+                7 => _random.Next(3) switch
+                {
+                    0 => NewComboBox(),
+                    1 => NewToggleButton(),
+                    _ => NewSegmentedControl(),
+                },
                 2 => NewSlider(),
                 3 => NewProgressBar(),
                 _ => NewButton(),
@@ -605,6 +610,38 @@ internal sealed class UIFuzzer : IDisposable
         }
         if (_random.Next(3) == 0) combo.SelectedIndexChanged += _ => React(combo, "selection changed");
         return combo;
+    }
+
+    /// <summary>
+    /// A segmented control of some of the texts, with icons now and then (alone while the flag is up): its choice bound
+    /// to the shared one, or its texts changing with the count (which may leave nothing chosen); its pill slides as
+    /// either changes.
+    /// </summary>
+    private SegmentedControl NewSegmentedControl()
+    {
+        var items = Enumerable.Range(0, _random.Next(0, 6)).Select(_ => s_texts[_random.Next(s_texts.Length)]).ToArray();
+        var control = new SegmentedControl { Items = items, AccessibilityLabel = "Choice" };
+        if (_random.Next(2) == 0)
+        {
+            control.Icons = items.Select(_ => _random.Next(3) == 0 ? null : Icons.All[_random.Next(Icons.All.Count)].Value).ToArray();
+            control.With(() => _flag.Value, static (c, v) => c.IconsOnly = v);
+        }
+        if (_random.Next(2) == 0)
+        {
+            control.With(() => (Math.Abs(_choice.Value) % (items.Length + 1)) - 1, static (c, v) => c.SelectedIndex = v);
+            control.SelectedIndexChanged += index =>
+            {
+                if (index >= 0) _choice.Value = index + 1;
+            };
+        }
+        else if (_random.Next(2) == 0)
+        {
+            var others = Enumerable.Range(0, _random.Next(0, 6)).Select(_ => s_texts[_random.Next(s_texts.Length)]).ToArray();
+            if (items.Length > 0) control.SelectedIndex = _random.Next(items.Length);
+            control.With(() => _count.Value % 2 == 0, (c, v) => c.Items = v ? items : others);
+        }
+        if (_random.Next(3) == 0) control.SelectedIndexChanged += _ => React(control, "selection changed");
+        return control;
     }
 
     private Slider NewSlider()
