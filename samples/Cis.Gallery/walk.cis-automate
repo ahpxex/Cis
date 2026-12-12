@@ -10,7 +10,7 @@ wait label="Cis Gallery" role=Text
 audit
 screenshot path=${OUT}/gallery-text.png
 
-# Buttons, check boxes, radio buttons and switches.
+# Buttons, check boxes, radio buttons, combo boxes and switches.
 click label=Buttons role=Button
 wait label=Buttons role=Button selected=true          # the page shown reads as chosen in the sidebar
 wait label=Text role=Button selected=false
@@ -30,6 +30,22 @@ wait "label=Standard delivery" role=RadioButton checked=false
 press key=ArrowDown                    # the arrows move through the set and choose
 wait "label=Pick up in store" role=RadioButton checked=true
 wait "label=Ready in two hours." role=Text
+perform label=Roast role=PopUpButton action=ScrollIntoView
+wait "label=Open a list with a click, or with Space or the arrows once Tab gives it focus." role=Text   # no roast yet
+click label=Roast role=PopUpButton
+wait label=Light role=MenuItem                     # the list opens below, with the keyboard on its first choice
+audit
+screenshot path=${OUT}/gallery-combo-box.png
+press key=ArrowDown
+press key=ArrowDown
+press key=Enter                                    # chooses Dark and closes the list
+wait label=Light role=MenuItem gone=true
+wait label=Roast role=PopUpButton value=Dark
+wait "label=A medium cup of dark roast." role=Text
+click "label=Cup size" role=PopUpButton
+wait label=Medium role=MenuItem checked=true       # the choice made is ticked
+click label=Large role=MenuItem
+wait "label=A large cup of dark roast." role=Text
 perform label=Bluetooth role=Switch action=ScrollIntoView   # below the fold at the walk's size
 click label=Bluetooth role=Switch
 wait label=Bluetooth role=Switch checked=true

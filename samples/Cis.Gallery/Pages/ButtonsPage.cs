@@ -5,7 +5,10 @@ using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>Buttons, check boxes, radio buttons and switches: pressed with the pointer or the keyboard, and their states.</summary>
+/// <summary>
+/// Buttons, check boxes, radio buttons, combo boxes and switches: pressed with the pointer or the keyboard, and their
+/// states.
+/// </summary>
 public static class ButtonsPage
 {
     public static void Build() =>
@@ -14,8 +17,13 @@ public static class ButtonsPage
             Section("Buttons", Buttons);
             Section("Check boxes", CheckBoxes);
             Section("Radio buttons", RadioButtons);
+            Section("Combo boxes", ComboBoxes);
             Section("Switches", Switches);
         });
+
+    private static readonly string[] s_sizes = ["Small", "Medium", "Large", "Extra large"];
+    private static readonly string[] s_roasts = ["Light", "Medium", "Dark", "Espresso"];
+    private static readonly string[] s_blends = ["House blend"];
 
     private enum Delivery
     {
@@ -74,6 +82,25 @@ public static class ButtonsPage
                 Delivery.Pickup => "Ready in two hours.",
                 _ => "Arrives in three to five days.",
             });
+        });
+    }
+
+    private static void ComboBoxes()
+    {
+        var size = new Signal<string>("Medium");
+        var roast = new Signal<string>("");
+        StackPanel(spacing: 10, content: () =>
+        {
+            Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
+            {
+                ComboBox(size, s_sizes, accessibilityLabel: "Cup size");
+                // Nothing chosen to begin with: the placeholder shows until a roast is.
+                ComboBox(roast, s_roasts, placeholder: "Choose a roast", accessibilityLabel: "Roast");
+                ComboBox(new Signal<string>("House blend"), s_blends, enabled: false, accessibilityLabel: "Blend");
+            });
+            Label(() => roast.Value.Length == 0
+                ? "Open a list with a click, or with Space or the arrows once Tab gives it focus."
+                : $"A {size.Value.ToLowerInvariant()} cup of {roast.Value.ToLowerInvariant()} roast.");
         });
     }
 
