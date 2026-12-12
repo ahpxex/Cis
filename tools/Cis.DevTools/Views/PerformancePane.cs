@@ -101,11 +101,11 @@ public static class PerformancePane
                 Flex(alignItems: Alignment.Center, spacing: 6, content: () =>
                 {
                     Box(width: 8, height: 8, cornerRadius: 4, background: color, accessibilityHidden: true);
-                    Label(title, fontSize: Palette.SmallSize, fontWeight: 600, foreground: Themed(t => t.SecondaryForeground), maxLines: 1);
+                    Label(title, fontSize: Palette.SmallSize, fontWeight: 600, style: LabelStyle.Secondary, maxLines: 1);
                 });
                 Label(value, fontSize: 20, fontWeight: 600, maxLines: 1,
                     foreground: Themed(t => warn?.Invoke() == true ? Palette.ErrorText(t) : t.Foreground));
-                Label(note, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1);
+                Label(note, fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1);
                 Paint(height: 44, margin: new Thickness(0, 4, 0, 0), accessibilityHidden: true,
                     draw: (context, size) => DrawChart(context, size, history, series, least, color, second ?? color, theme.Value));
             });

@@ -31,7 +31,7 @@ public static class CounterWindow
                 });
                 Flex(spacing: 8, alignItems: Alignment.Center, justify: FlexJustify.Center, content: () =>
                 {
-                    Label("Step", foreground: Themed(t => t.SecondaryForeground));
+                    Label("Step", style: LabelStyle.Secondary);
                     ComboBox(step, s_steps, itemText: n => n.ToString(CultureInfo.CurrentCulture), accessibilityLabel: "Step");
                     Button("Reset", enabled: Bind(() => count.Value != 0), onClick: () => count.Value = 0);
                 });

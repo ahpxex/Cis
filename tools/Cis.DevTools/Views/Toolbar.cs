@@ -22,7 +22,7 @@ public static class Toolbar
                     CheckBox(new Binding<bool>(() => inspector.Flashing.Value, inspector.Flash), text: "Flash Repaints", shrink: 0,
                         margin: new Thickness(4, 0, 0, 0), enabled: Bind(() => inspector.Connection.Value == ConnectionState.Connected));
                     PaneHeader.VerticalRule(margin: new Thickness(6, 0), visible: Bind(() => inspector.Windows.Value.Count > 0));
-                    Label("Window", fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), shrink: 0,
+                    Label("Window", fontSize: Palette.SmallSize, style: LabelStyle.Secondary, shrink: 0,
                         visible: Bind(() => inspector.Windows.Value.Count > 0));
                     Windows(inspector);
                     Spacer();
@@ -77,7 +77,7 @@ public static class Toolbar
     {
         var history = inspector.Process;
         Label(() => history.Latest is { } s ? $"CPU {s.Cpu.ToString("0", CultureInfo.InvariantCulture)}%   MEM {PerformancePane.Bytes(s.Resident)}" : "",
-            font: Palette.Code, fontSize: Palette.SmallSize, maxLines: 1, shrink: 0, foreground: Themed(t => t.SecondaryForeground),
+            font: Palette.Code, fontSize: Palette.SmallSize, maxLines: 1, shrink: 0, style: LabelStyle.Secondary,
             margin: new Thickness(0, 0, 14, 0),
             visible: Bind(() => inspector.Connection.Value == ConnectionState.Connected && history.Count > 0),
             accessibilityLabel: Bind(() => history.Latest is { } s ? $"The app uses {s.Cpu.ToString("0", CultureInfo.InvariantCulture)} percent of a core and {PerformancePane.Bytes(s.Resident)} of memory" : ""));
@@ -93,7 +93,7 @@ public static class Toolbar
             Label(() => inspector.Connection.Value == ConnectionState.Connected
                     ? Reloads(inspector.Reloads.Value) is { } reloads ? $"Connected to {Socket(inspector)} · {reloads}" : $"Connected to {Socket(inspector)}"
                     : $"Waiting for {Socket(inspector)}…",
-                fontSize: Palette.SmallSize, maxLines: 1, shrink: 1, minWidth: 0, foreground: Themed(t => t.SecondaryForeground));
+                fontSize: Palette.SmallSize, maxLines: 1, shrink: 1, minWidth: 0, style: LabelStyle.Secondary);
         });
     }
 

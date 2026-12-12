@@ -55,13 +55,13 @@ public static class DetailsPane
                         visible: Bind(() => details.Value?.Name is not null));
                 });
                 Label(() => details.Value?.Path ?? "", font: Palette.Code, fontSize: Palette.SmallSize, wrapping: TextWrapping.Wrap,
-                    foreground: Themed(t => t.SecondaryForeground));
+                    style: LabelStyle.Secondary);
             });
             Section("Box", view.BoxOpen, null, () =>
             {
                 BoxModel(inspector);
                 Label(() => details.Value is { } d ? $"At {Number(d.Bounds.X)}, {Number(d.Bounds.Y)}, {Number(d.Bounds.Width)} × {Number(d.Bounds.Height)}" : "",
-                    font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground));
+                    font: Palette.Code, fontSize: Palette.SmallSize, style: LabelStyle.Secondary);
             });
             Section("Bindings", view.BindingsOpen, () => details.Value?.Bindings.Count ?? 0, () => Bindings(inspector));
             Section("Properties", view.PropertiesOpen, () => details.Value?.Properties.Count ?? 0, () => Properties(inspector));
@@ -85,7 +85,7 @@ public static class DetailsPane
                     if (count is not null)
                     {
                         Label(() => count().ToString(CultureInfo.InvariantCulture), font: Palette.Code, fontSize: Palette.SmallSize,
-                            foreground: Themed(t => t.SecondaryForeground), maxLines: 1, shrink: 0);
+                            style: LabelStyle.Secondary, maxLines: 1, shrink: 0);
                     }
                     Box(height: 1, grow: 1, margin: new Thickness(2, 0, 0, 0), background: Themed(Palette.Separator), accessibilityHidden: true);
                 }));
@@ -150,13 +150,13 @@ public static class DetailsPane
             {
                 if (line.Name is not { } name)
                 {
-                    Label(line.Group, fontSize: Palette.SmallSize, fontWeight: 600, foreground: Themed(t => t.SecondaryForeground),
+                    Label(line.Group, fontSize: Palette.SmallSize, fontWeight: 600, style: LabelStyle.Secondary,
                         margin: new Thickness(0, 6, 0, 1));
                     return;
                 }
                 Grid(columns: [GridLength.Pixels(130), Fill()], columnSpacing: 10, padding: new Thickness(8, 0, 0, 0), content: () =>
                 {
-                    Label(name, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0);
+                    Label(name, fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1, column: 0);
                     // The value as the last fetch gave it, in the same row while the property is there.
                     Label(() => ValueOf(details.Value, line.Group, name), font: Palette.Code, fontSize: Palette.SmallSize,
                         wrapping: TextWrapping.Wrap, column: 1);
@@ -203,9 +203,9 @@ public static class DetailsPane
                         Label(() => BindingAt(details.Value, key) is { } binding
                                 ? $"ran {binding.Runs}× · reads {binding.Reads}"
                                 : "",
-                            font: Palette.Code, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), column: 1);
+                            font: Palette.Code, fontSize: Palette.SmallSize, style: LabelStyle.Secondary, column: 1);
                     }), key: key => key)),
-            otherwise: () => Label("None: nothing of it follows a signal.", fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground)));
+            otherwise: () => Label("None: nothing of it follows a signal.", fontSize: Palette.SmallSize, style: LabelStyle.Secondary));
     }
 
     /// <summary>A key for each binding: what it sets, and which of those setting the same it is.</summary>

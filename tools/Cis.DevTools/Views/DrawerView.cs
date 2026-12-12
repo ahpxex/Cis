@@ -123,7 +123,7 @@ public static class DrawerView
                     background: Themed(t => entry.Value.Kind == LogKind.Error ? Palette.ErrorRow(t) : Colors.Transparent), content: () =>
                 {
                     Label(() => entry.Value.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture), font: Palette.Code,
-                        fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0,
+                        fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1, column: 0,
                         verticalAlignment: Alignment.Center);
                     // The kind as a badge, at the start of its column.
                     Label(() => entry.Value.Kind.ToString(), fontSize: 10, maxLines: 1, column: 1, horizontalAlignment: Alignment.Start,
@@ -173,7 +173,7 @@ public static class DrawerView
                 Label(() => Average(frames) is { } average ? $"average {average.ToString("0.0", CultureInfo.InvariantCulture)} ms" : "",
                     fontSize: Palette.SmallSize, maxLines: 1, visible: Bind(() => frames.Count > 0));
                 Label(() => $"full height {Scale(frames).ToString("0.#", CultureInfo.InvariantCulture)} ms", fontSize: Palette.SmallSize,
-                    foreground: Themed(t => t.SecondaryForeground), maxLines: 1, visible: Bind(() => frames.Count > 0));
+                    style: LabelStyle.Secondary, maxLines: 1, visible: Bind(() => frames.Count > 0));
                 // Frames the app left out of its batches (DevTools didn't read them in time): the timeline has gaps.
                 Label(() => $"{frames.LeftOut} left out", fontSize: Palette.SmallSize, maxLines: 1,
                     foreground: Palette.Budget, visible: Bind(() => frames.LeftOut > 0));
@@ -195,7 +195,7 @@ public static class DrawerView
         Flex(alignItems: Alignment.Center, spacing: 4, content: () =>
         {
             Box(width: 8, height: 8, background: color, cornerRadius: 2, accessibilityHidden: true);
-            Label(text, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1);
+            Label(text, fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1);
         });
     }
 

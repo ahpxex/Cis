@@ -38,7 +38,7 @@ public static class FormWindow
             StackPanel(spacing: 4, content: () =>
             {
                 Label("Create your account", fontSize: 26, fontWeight: 700);
-                Label("It takes a minute. Everything here can be changed later.", foreground: Themed(t => t.SecondaryForeground), wrapping: TextWrapping.Wrap);
+                Label("It takes a minute. Everything here can be changed later.", style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
             });
 
             FieldRow(form, Field.Name, "Name", () =>
@@ -56,7 +56,7 @@ public static class FormWindow
                 {
                     ProgressBar(value: Bind(() => form.PasswordStrength() / 4.0), grow: 1, accessibilityLabel: "Password strength",
                         valueText: v => s_strength[(int)Math.Round(v * 4)]);
-                    Label(() => s_strength[form.PasswordStrength()], fontSize: 12, foreground: Themed(t => t.SecondaryForeground), width: 48);
+                    Label(() => s_strength[form.PasswordStrength()], fontSize: 12, style: LabelStyle.Secondary, width: 48);
                 });
             });
             FieldRow(form, Field.Confirm, "Confirm Password", () =>
@@ -106,7 +106,7 @@ public static class FormWindow
         Flex(spacing: 8, alignItems: Alignment.Start, content: () =>
         {
             RadioButton(form.Plan, plan, text: name, width: 72);
-            Label(description, foreground: Themed(t => t.SecondaryForeground), wrapping: TextWrapping.Wrap, shrink: 1, minWidth: 0);
+            Label(description, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap, shrink: 1, minWidth: 0);
         });
 
     /// <summary>The account made: who it is for and what was chosen, and a way to make another.</summary>
@@ -118,7 +118,7 @@ public static class FormWindow
             StackPanel(spacing: 6, content: () =>
             {
                 Label($"Welcome, {form.Name.Peek().Trim()}!", fontSize: 26, fontWeight: 700, wrapping: TextWrapping.Wrap);
-                Label("Your account is ready.", foreground: Themed(t => t.SecondaryForeground), wrapping: TextWrapping.Wrap);
+                Label("Your account is ready.", style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
             });
             Box(background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cornerRadius: 10,
                 padding: new Thickness(16, 14), content: () =>
@@ -136,7 +136,7 @@ public static class FormWindow
     private static void Detail(string name, string value) =>
         Flex(spacing: 12, content: () =>
         {
-            Label(name, width: 96, foreground: Themed(t => t.SecondaryForeground));
+            Label(name, width: 96, style: LabelStyle.Secondary);
             Label(value, wrapping: TextWrapping.Wrap, shrink: 1, minWidth: 0);
         });
 

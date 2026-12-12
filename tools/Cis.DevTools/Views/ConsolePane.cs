@@ -42,7 +42,7 @@ public static class ConsolePane
                         CheckBox(view.ConsoleErrorsOnly, text: "Standard error only", shrink: 0);
                         Spacer();
                         Label(() => Summary(log, view.ShownConsoleCount), fontSize: Palette.SmallSize, maxLines: 1,
-                            foreground: Themed(t => t.SecondaryForeground));
+                            style: LabelStyle.Secondary);
                     });
                     PaneHeader.Rule();
                 });
@@ -117,7 +117,7 @@ public static class ConsolePane
             content: () =>
             {
                 Label(() => entry.Value is { } line ? Time(line) : "", font: Palette.Code, fontSize: Palette.SmallSize,
-                    foreground: Themed(t => t.SecondaryForeground), maxLines: 1, column: 0);
+                    style: LabelStyle.Secondary, maxLines: 1, column: 0);
                 // Standard error is often a log, not a failure: marked, not alarming.
                 Label(() => entry.Value?.Kind == ConsoleKind.Error ? "err" : "", font: Palette.Code, fontSize: 10, maxLines: 1,
                     column: 1, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center, padding: new Thickness(4, 0), cornerRadius: 3,

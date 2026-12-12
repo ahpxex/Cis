@@ -16,7 +16,7 @@ public static class PaneHeader
                 background: Themed(Palette.Bar), content: () =>
                 {
                     Label(title, fontWeight: 600, shrink: 0);
-                    Label(note, fontSize: Palette.SmallSize, foreground: Themed(t => t.SecondaryForeground), maxLines: 1, shrink: 1, minWidth: 0);
+                    Label(note, fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1, shrink: 1, minWidth: 0);
                     Spacer();
                     actions?.Invoke();
                 });
@@ -60,5 +60,5 @@ public static class PaneHeader
 
     public static void EmptyMessage(Func<string> text) =>
         ScrollView(content: () => Label(text, wrapping: TextWrapping.Wrap, textAlignment: TextAlignment.Center,
-            foreground: Themed(t => t.SecondaryForeground), maxWidth: 340, margin: new Thickness(20, 28), horizontalAlignment: Alignment.Center));
+            style: LabelStyle.Secondary, maxWidth: 340, margin: new Thickness(20, 28), horizontalAlignment: Alignment.Center));
 }
