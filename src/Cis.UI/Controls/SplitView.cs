@@ -159,6 +159,16 @@ public class SplitView : Element
     /// <summary>Whether the user is dragging the divider.</summary>
     public bool IsDragging => _divider.IsDragging;
 
+    /// <summary>
+    /// Raised with true as the user starts dragging the divider, and with false as the drag ends: let go (after the
+    /// last move), taken by the system (after the divider went back to where the drag started), or cut short by the
+    /// split view leaving its window. Between the two, each <see cref="PositionChanged"/> is a step of the drag, for an
+    /// app that treats a drag as one change (a drawer dragged shut that opens again as tall as it was before the drag).
+    /// </summary>
+    public event Action<bool>? DraggingChanged;
+
+    internal void OnDraggingChanged(bool dragging) => DraggingChanged?.Invoke(dragging);
+
     private void SetMinimum(ref float field, float value)
     {
         if (!(value >= 0 && float.IsFinite(value))) throw new ArgumentOutOfRangeException(nameof(value), value, "A least length is zero or more and finite.");
@@ -388,6 +398,7 @@ public sealed class SplitViewDivider : Element
         _grabOffset = Along(e) - _view.EffectivePosition;
         InvalidateVisual();
         e.Handled = true;
+        _view.OnDraggingChanged(true);
     }
 
     protected internal override void OnPointerMove(PointerEventArgs e)
@@ -406,6 +417,7 @@ public sealed class SplitViewDivider : Element
         _dragging = false;
         InvalidateVisual();
         e.Handled = true;
+        _view.OnDraggingChanged(false);
     }
 
     protected internal override void OnPointerCancel(PointerEventArgs e)
@@ -416,6 +428,7 @@ public sealed class SplitViewDivider : Element
         InvalidateVisual();
         // A drag the system took puts the divider back.
         _view.Position = _dragStartPosition;
+        _view.OnDraggingChanged(false);
     }
 
     protected override void OnDetached()
@@ -425,6 +438,7 @@ public sealed class SplitViewDivider : Element
         {
             _dragging = false;
             InvalidateVisual();
+            _view.OnDraggingChanged(false);
         }
         base.OnDetached();
     }

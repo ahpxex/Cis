@@ -149,7 +149,7 @@ internal static class MarkupFunctions
             ]),
         new("SplitView", "SplitView",
             "Two panes side by side (or one above the other) and a divider between them that the user drags, or moves with the arrow keys, to share the room. Give it an accessibilityLabel: its divider reads it out.",
-            "NewSplitView(orientation, position, minFirst, minSecond, fixedPane, onPositionChanged)",
+            "NewSplitView(orientation, position, minFirst, minSecond, fixedPane, onPositionChanged, onDraggingChanged)",
             [
                 new("Orientation orientation = Orientation.Horizontal", "<c>Horizontal</c> for the panes side by side, <c>Vertical</c> for one above the other."),
                 new("Binding<float>? position = null", "The length along the split of the pane <c>fixedPane</c> names (the first, by default): a signal binds both ways (it follows the user's drags, and setting it moves the divider); a plain value is where it starts. Half the room without one. Laid out, it is kept within the least lengths, without changing."),
@@ -157,6 +157,7 @@ internal static class MarkupFunctions
                 new("Prop<float>? minSecond = null", "The least length of the second pane."),
                 new("SplitPane fixedPane = SplitPane.First", "The pane the position is the length of, which keeps its length as the split view grows and shrinks: <c>Second</c> for a drawer under a document."),
                 new("Action<float>? onPositionChanged = null", "Called with the position whenever it changes."),
+                new("Action<bool>? onDraggingChanged = null", "Called with true as the user starts dragging the divider and false as the drag ends, so that the positions between are steps of one drag."),
                 new("Content? first = null", "The block that builds the first pane: left, or top."),
                 new("Content? second = null", "The block that builds the second pane: right, or bottom."),
             ],

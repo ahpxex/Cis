@@ -137,13 +137,14 @@ public static partial class Markup
 
     private static SplitView NewSplitView(
         Orientation orientation, Binding<float>? position, Prop<float>? minFirst, Prop<float>? minSecond, SplitPane fixedPane,
-        Action<float>? onPositionChanged)
+        Action<float>? onPositionChanged, Action<bool>? onDraggingChanged)
     {
         var view = new SplitView { Orientation = orientation, FixedPane = fixedPane };
         minFirst?.Apply(view, static (v, m) => v.MinFirst = m);
         minSecond?.Apply(view, static (v, m) => v.MinSecond = m);
         if (position is { } where && where.Apply(view, static (v, p) => v.Position = p) is { } write) view.PositionChanged += write;
         if (onPositionChanged is not null) view.PositionChanged += onPositionChanged;
+        if (onDraggingChanged is not null) view.DraggingChanged += onDraggingChanged;
         return view;
     }
 

@@ -973,6 +973,7 @@ public static partial class Markup
     /// <param name="minSecond">The least length of the second pane.</param>
     /// <param name="fixedPane">The pane the position is the length of, which keeps its length as the split view grows and shrinks: <c>Second</c> for a drawer under a document.</param>
     /// <param name="onPositionChanged">Called with the position whenever it changes.</param>
+    /// <param name="onDraggingChanged">Called with true as the user starts dragging the divider and false as the drag ends, so that the positions between are steps of one drag.</param>
     /// <param name="first">The block that builds the first pane: left, or top.</param>
     /// <param name="second">The block that builds the second pane: right, or bottom.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
@@ -1030,6 +1031,7 @@ public static partial class Markup
         Prop<float>? minSecond = null,
         SplitPane fixedPane = SplitPane.First,
         Action<float>? onPositionChanged = null,
+        Action<bool>? onDraggingChanged = null,
         Content? first = null,
         Content? second = null,
         Prop<float>? width = null,
@@ -1080,7 +1082,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewSplitView(orientation, position, minFirst, minSecond, fixedPane, onPositionChanged));
+        var element = Builder.Place(NewSplitView(orientation, position, minFirst, minSecond, fixedPane, onPositionChanged, onDraggingChanged));
         ApplyCommon(
             element,
             width,

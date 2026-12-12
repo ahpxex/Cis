@@ -194,6 +194,45 @@ public class SplitViewTests
     }
 
     [Fact]
+    public void A_drag_is_told_as_it_starts_and_ends_with_its_steps_between_however_it_ends()
+    {
+        var (ui, view, _, _, _) = Open(new SplitView { Position = 150 });
+        using var _ = ui;
+        var told = new List<string>();
+        view.DraggingChanged += dragging => told.Add(dragging ? "start" : "end");
+        view.PositionChanged += position => told.Add(position.ToString(CultureInfo.InvariantCulture));
+
+        // Let go: the last move, then the end.
+        ui.Down(Line(view), Y);
+        ui.Move(200, Y, buttons: PointerButtons.Primary);
+        ui.Up(250, Y);
+        Assert.Equal(["start", "200", "250", "end"], told);
+        ui.Frames();
+
+        // Taken by the system: the divider back where it was, then the end.
+        told.Clear();
+        ui.Down(Line(view), Y);
+        ui.Move(300, Y, buttons: PointerButtons.Primary);
+        ui.Pointer(PointerEventKind.Cancel, 300, Y);
+        Assert.Equal(["start", "300", "250", "end"], told);
+        ui.Frames();
+
+        // Cut short by the split view leaving the window: the window cancels the pointer it captured, which puts the
+        // divider back, then the end.
+        told.Clear();
+        ui.Down(Line(view), Y);
+        ui.Move(100, Y, buttons: PointerButtons.Primary);
+        ui.Window.Content = null;
+        Assert.Equal(["start", "100", "250", "end"], told);
+        Assert.False(view.IsDragging);
+
+        // The keys and the app move it without a drag.
+        told.Clear();
+        view.Position = 120;
+        Assert.Equal(["120"], told);
+    }
+
+    [Fact]
     public void With_the_second_pane_fixed_the_position_is_its_length_which_it_keeps_as_the_split_view_resizes()
     {
         var (ui, view, first, second, changes) = Open(new SplitView { Orientation = Orientation.Vertical, FixedPane = SplitPane.Second, Position = 60, MinFirst = 50 },
