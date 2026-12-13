@@ -24,6 +24,9 @@ public class AccessibilityCheckTests
         public int ItemCount => -1;
 
         public int Level => -1;
+        public int ColumnIndex => -1;
+        public int ColumnCount => -1;
+        public AccessibilitySortDirection SortDirection => AccessibilitySortDirection.None;
         public AccessibilityRange? Range { get; set; }
         public IAccessibilityText? Text => null;
 

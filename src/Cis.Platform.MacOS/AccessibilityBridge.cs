@@ -154,6 +154,77 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     }
 
     /// <summary>
+    /// The elements of a list's, tree's or table's rows (its children that are rows: a table's column headers are not),
+    /// or of those selected only, as an autoreleased array; 0 without a tree.
+    /// </summary>
+    public nint RowsOf(IAccessibilityNode node, bool selectedOnly = false) => ElementsOf(node, selectedOnly ? IsSelectedRow : IsRow);
+
+    /// <summary>The elements of a table's column headers, in column order, as an autoreleased array; 0 without a tree.</summary>
+    public nint ColumnHeadersOf(IAccessibilityNode node) => ElementsOf(node, static child => child.Role == AccessibilityRole.ColumnHeader);
+
+    /// <summary>The element of a table's cell in <paramref name="column"/> of the row at <paramref name="row"/>, or 0 when that row isn't made.</summary>
+    public nint CellOf(IAccessibilityNode node, nint column, nint row) => host.Tree is null ? 0 : ElementOf(Cell(node, column, row));
+
+    /// <summary>The cell among a table's rows made in <paramref name="column"/> of the row at <paramref name="row"/>, or null.</summary>
+    public static IAccessibilityNode? Cell(IAccessibilityNode table, nint column, nint row)
+    {
+        var rows = new List<IAccessibilityNode>();
+        table.GetChildren(rows);
+        foreach (var each in rows)
+        {
+            if (each.Role != AccessibilityRole.TableRow || each.ItemIndex != row) continue;
+            var cells = new List<IAccessibilityNode>();
+            each.GetChildren(cells);
+            foreach (var cell in cells)
+            {
+                if (cell.Role == AccessibilityRole.Cell && cell.ColumnIndex == column) return cell;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A table cell's place in its table as AppKit reads it (<c>accessibilityRowIndexRange</c>,
+    /// <c>accessibilityColumnIndexRange</c>): one row, its row's index, and one column, its own; not found where unknown.
+    /// </summary>
+    public static (NSRange Row, NSRange Column) CellRanges(IAccessibilityNode cell)
+    {
+        var row = cell.Parent?.ItemIndex ?? -1;
+        var column = cell.ColumnIndex;
+        return (row < 0 ? NSRange.Empty : new NSRange((nuint)row, 1), column < 0 ? NSRange.Empty : new NSRange((nuint)column, 1));
+    }
+
+    /// <summary>
+    /// A column header's sort direction as AppKit reads it (<c>NSAccessibilitySortDirection</c>): 1 ascending, 2
+    /// descending, 0 (unknown) when the rows aren't sorted by its column.
+    /// </summary>
+    public static nint SortDirectionOf(IAccessibilityNode node) => node.SortDirection switch
+    {
+        AccessibilitySortDirection.Ascending => 1,
+        AccessibilitySortDirection.Descending => 2,
+        _ => 0,
+    };
+
+    private static bool IsRow(IAccessibilityNode node) =>
+        node.Role is AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.TableRow;
+
+    private static bool IsSelectedRow(IAccessibilityNode node) => IsRow(node) && (node.States & AccessibilityStates.Selected) != 0;
+
+    private nint ElementsOf(IAccessibilityNode node, Func<IAccessibilityNode, bool> include)
+    {
+        if (host.Tree is null) return 0;
+        var nodes = new List<IAccessibilityNode>();
+        node.GetChildren(nodes);
+        var array = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("arrayWithCapacity:"), nodes.Count);
+        foreach (var child in nodes)
+        {
+            if (include(child) && ElementOf(child) is var element && element != 0) Msg.SendVoid(array, Sel.Get("addObject:"), element);
+        }
+        return array;
+    }
+
+    /// <summary>
     /// The elements of the items a tree's item shows under it, as an autoreleased array: those made, after it among its
     /// siblings, a level deeper, up to the next one at its level or above; 0 without a tree.
     /// </summary>
@@ -255,7 +326,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             peer.WasSelected = !peer.WasSelected;
             var parent = ParentOf(node);
             host.Post(parent, AccessibilityNotification.SelectedChildrenChanged);
-            if (node.Parent?.Role is AccessibilityRole.List or AccessibilityRole.Tree) host.Post(parent, AccessibilityNotification.SelectedRowsChanged);
+            if (node.Parent?.Role is AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Table) host.Post(parent, AccessibilityNotification.SelectedRowsChanged);
         }
         // An item of a tree showing or hiding the items under it tells it of itself, as an outline view's rows do.
         if ((changes & AccessibilityChanges.States) != 0 && ((node.States & AccessibilityStates.Expanded) != 0) != peer.WasExpanded)
@@ -268,7 +339,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         }
         if ((changes & AccessibilityChanges.Selection) != 0) host.Post(element, AccessibilityNotification.SelectedTextChanged);
         if ((changes & (AccessibilityChanges.Children | AccessibilityChanges.Layout)) != 0) host.Post(element, AccessibilityNotification.LayoutChanged);
-        if ((changes & AccessibilityChanges.Children) != 0 && node.Role is AccessibilityRole.List or AccessibilityRole.Tree)
+        if ((changes & AccessibilityChanges.Children) != 0 && node.Role is AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Table)
         {
             host.Post(element, AccessibilityNotification.RowCountChanged);
         }
@@ -340,6 +411,11 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.PopUpButton => "NSAccessibilityPopUpButtonRole",
         AccessibilityRole.Menu => "NSAccessibilityMenuRole",
         AccessibilityRole.MenuItem => "NSAccessibilityMenuItemRole",
+        AccessibilityRole.Table => "NSAccessibilityTableRole",
+        AccessibilityRole.TableRow => "NSAccessibilityRowRole",
+        AccessibilityRole.Cell => "NSAccessibilityCellRole",
+        // NSTableHeaderView's headers read so: buttons of the sort button subrole.
+        AccessibilityRole.ColumnHeader => "NSAccessibilityButtonRole",
         _ => "NSAccessibilityGroupRole",
     };
 
@@ -355,6 +431,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.Switch => "NSAccessibilitySwitchSubrole",
         AccessibilityRole.ToggleButton => "NSAccessibilityToggleSubrole",
         AccessibilityRole.Tab => "NSAccessibilityTabButtonSubrole",
+        AccessibilityRole.TableRow => "NSAccessibilityTableRowSubrole",
+        AccessibilityRole.ColumnHeader => "NSAccessibilitySortButtonSubrole",
         _ => null,
     };
 
@@ -466,7 +544,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     /// <summary>
     /// Whether AppKit may ask <paramref name="node"/> for what <paramref name="selector"/> reads or does
     /// (<c>isAccessibilitySelectorAllowed:</c>): text methods only for editable text, list methods only for lists and
-    /// their items, numbers and their bounds only for sliders and progress, pressing and stepping only where the node
+    /// their items (a table's rows, columns and cells only for tables and their parts), numbers and their bounds only for sliders and progress, pressing and stepping only where the node
     /// does them. Null for methods not named here: those are AppKit's to decide.
     /// </summary>
     public static bool? Allows(IAccessibilityNode node, string selector)
@@ -484,8 +562,12 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
             "accessibilityHelp" => node.Help is not null,
             "accessibilityMinValue" or "accessibilityMaxValue" => RangeOf(node) is not null,
             "accessibilityRows" or "accessibilityVisibleRows" or "accessibilityRowCount" or "accessibilitySelectedRows" =>
-                role is AccessibilityRole.List or AccessibilityRole.Tree,
-            "accessibilityIndex" => role is AccessibilityRole.ListItem or AccessibilityRole.TreeItem,
+                role is AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Table,
+            "accessibilityIndex" => role is AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.TableRow,
+            "accessibilityColumnCount" or "accessibilityColumnHeaderUIElements" or "accessibilityCellForColumn:row:" =>
+                role == AccessibilityRole.Table,
+            "accessibilityRowIndexRange" or "accessibilityColumnIndexRange" => role == AccessibilityRole.Cell,
+            "accessibilitySortDirection" => role == AccessibilityRole.ColumnHeader,
             "accessibilityDisclosureLevel" or "isAccessibilityDisclosed" or "accessibilityDisclosedRows" or "accessibilityDisclosedByRow" =>
                 role == AccessibilityRole.TreeItem,
             "setAccessibilityDisclosed:" => role == AccessibilityRole.TreeItem && (node.Actions & (AccessibilityActions.Expand | AccessibilityActions.Collapse)) != 0,

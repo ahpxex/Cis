@@ -28,6 +28,9 @@ public class AccessibilityBridgeTests
         public int ItemCount { get; set; } = -1;
 
         public int Level { get; set; } = -1;
+        public int ColumnIndex { get; set; } = -1;
+        public int ColumnCount { get; set; } = -1;
+        public AccessibilitySortDirection SortDirection { get; set; }
         public AccessibilityRange? Range { get; set; }
         public IAccessibilityText? Text { get; set; }
         public List<AccessibilityActions> Performed { get; } = [];
@@ -299,6 +302,12 @@ public class AccessibilityBridgeTests
         Assert.Equal("AXRadioButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Tab))));
         Assert.Equal("AXTabButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(new Node(AccessibilityRole.Tab))!)));
         Assert.Equal("AXDisclosureTriangle", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Disclosure))));
+        // A table's rows are rows of the table row subrole, its column headers buttons of the sort button subrole, as
+        // NSTableView's read.
+        Assert.Equal("AXTable", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Table))));
+        Assert.Equal("AXTableRow", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(new Node(AccessibilityRole.TableRow))!)));
+        Assert.Equal("AXCell", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Cell))));
+        Assert.Equal("AXSortButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.SubroleConstant(new Node(AccessibilityRole.ColumnHeader))!)));
         Assert.Equal("AXPopUpButton", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.PopUpButton))));
         Assert.Equal("AXMenu", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.Menu))));
         Assert.Equal("AXMenuItem", NSString.ToManaged(Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, AccessibilityBridge.RoleConstant(AccessibilityRole.MenuItem))));
@@ -874,6 +883,129 @@ public class AccessibilityBridgeTests
             Assert.Equal(0, Msg.Send(panelRow, Sel.Get("accessibilityDisclosedByRow")));
             Msg.SendVoid(panelRow, Sel.Get("setAccessibilityDisclosed:"), false);
             Assert.Single(panel.Performed);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    /// <summary>
+    /// A table reads as NSTableView's does: its rows apart from its column headers (sort buttons that say which way the
+    /// rows are sorted), its row and column counts, a cell found by its column and row, and each cell's row and column;
+    /// selecting a row and changing its rows are told by the table. Every method is allowed only where the node has what
+    /// it reads, and a dead part answers nothing.
+    /// </summary>
+    [Fact]
+    public unsafe void Table_elements_read_as_rows_of_cells_under_sort_button_headers()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var table = new Node(AccessibilityRole.Table) { Label = "Files", ItemCount = 50, ColumnCount = 2 };
+        var name = table.Add(new Node(AccessibilityRole.ColumnHeader)
+        {
+            Label = "Name",
+            ColumnIndex = 0,
+            SortDirection = AccessibilitySortDirection.Descending,
+            Actions = AccessibilityActions.Press,
+        });
+        var size = table.Add(new Node(AccessibilityRole.ColumnHeader) { Label = "Size", ColumnIndex = 1, Actions = AccessibilityActions.Press });
+        var first = table.Add(new Node(AccessibilityRole.TableRow) { ItemIndex = 7 });
+        var second = table.Add(new Node(AccessibilityRole.TableRow) { ItemIndex = 8 });
+        var cells = new List<Node>();
+        foreach (var row in new[] { first, second })
+        {
+            for (var column = 0; column < 2; column++)
+            {
+                var cell = row.Add(new Node(AccessibilityRole.Cell) { ColumnIndex = column });
+                cell.Add(new Node(AccessibilityRole.Text) { Label = $"{row.ItemIndex}:{column}" });
+                cells.Add(cell);
+            }
+        }
+        tree.Top.Add(table);
+        try
+        {
+            var tableElement = Assert.Single(Items(bridge.ChildrenOf(null)));
+            Assert.Equal("AXTable", Read(Msg.Send(tableElement, Sel.Get("accessibilityRole"))));
+            var children = Items(Msg.Send(tableElement, Sel.Get("accessibilityChildren")));
+            Assert.Equal(4, children.Count);
+            var (nameElement, sizeElement, firstRow, secondRow) = (children[0], children[1], children[2], children[3]);
+            Assert.Equal([firstRow, secondRow], Items(Msg.Send(tableElement, Sel.Get("accessibilityRows"))));
+            Assert.Equal([firstRow, secondRow], Items(Msg.Send(tableElement, Sel.Get("accessibilityVisibleRows"))));
+            Assert.Equal([nameElement, sizeElement], Items(Msg.Send(tableElement, Sel.Get("accessibilityColumnHeaderUIElements"))));
+            Assert.Equal(50, Msg.Send(tableElement, Sel.Get("accessibilityRowCount")));
+            Assert.Equal(2, Msg.Send(tableElement, Sel.Get("accessibilityColumnCount")));
+
+            // The column headers: sort buttons by their labels, the one the rows are sorted by saying which way.
+            Assert.Equal("AXButton", Read(Msg.Send(nameElement, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXSortButton", Read(Msg.Send(nameElement, Sel.Get("accessibilitySubrole"))));
+            Assert.Equal("Name", Read(Msg.Send(nameElement, Sel.Get("accessibilityLabel"))));
+            Assert.Equal(2, Msg.Send(nameElement, Sel.Get("accessibilitySortDirection")));
+            Assert.Equal(0, Msg.Send(sizeElement, Sel.Get("accessibilitySortDirection")));
+            name.SortDirection = AccessibilitySortDirection.Ascending;
+            Assert.Equal(1, Msg.Send(nameElement, Sel.Get("accessibilitySortDirection")));
+            Assert.True(Msg.SendBool(sizeElement, Sel.Get("accessibilityPerformPress")));
+            Assert.Equal([AccessibilityActions.Press], size.Performed);
+
+            // The rows: table rows at their index among all, each of cells that know their row and column.
+            Assert.Equal("AXRow", Read(Msg.Send(secondRow, Sel.Get("accessibilityRole"))));
+            Assert.Equal("AXTableRow", Read(Msg.Send(secondRow, Sel.Get("accessibilitySubrole"))));
+            Assert.Equal(8, Msg.Send(secondRow, Sel.Get("accessibilityIndex")));
+            var secondCells = Items(Msg.Send(secondRow, Sel.Get("accessibilityChildren")));
+            Assert.Equal(2, secondCells.Count);
+            Assert.Equal("AXCell", Read(Msg.Send(secondCells[1], Sel.Get("accessibilityRole"))));
+            Assert.Equal("{8, 1}", Msg.SendRange(secondCells[1], Sel.Get("accessibilityRowIndexRange")).ToString());
+            Assert.Equal("{1, 1}", Msg.SendRange(secondCells[1], Sel.Get("accessibilityColumnIndexRange")).ToString());
+            var words = Assert.Single(Items(Msg.Send(secondCells[1], Sel.Get("accessibilityChildren"))));
+            Assert.Equal("8:1", Read(Msg.Send(words, Sel.Get("accessibilityValue"))));
+            Assert.Equal(secondCells[1], ((delegate* unmanaged<nint, nint, nint, nint, nint>)Msg.Handle)(tableElement, Sel.Get("accessibilityCellForColumn:row:"), 1, 8));
+            Assert.Equal(0, ((delegate* unmanaged<nint, nint, nint, nint, nint>)Msg.Handle)(tableElement, Sel.Get("accessibilityCellForColumn:row:"), 1, 9));
+            Assert.Equal(0, ((delegate* unmanaged<nint, nint, nint, nint, nint>)Msg.Handle)(tableElement, Sel.Get("accessibilityCellForColumn:row:"), 2, 8));
+
+            // A row selected is the table's selected rows changing; its rows changing is its row count's.
+            second.States |= AccessibilityStates.Selected;
+            bridge.Notify(second, AccessibilityChanges.States);
+            bridge.Notify(table, AccessibilityChanges.Children);
+            Assert.Equal(
+                [
+                    (tableElement, AccessibilityNotification.SelectedChildrenChanged),
+                    (tableElement, AccessibilityNotification.SelectedRowsChanged),
+                    (tableElement, AccessibilityNotification.LayoutChanged),
+                    (tableElement, AccessibilityNotification.RowCountChanged),
+                ],
+                host.Posted);
+            Assert.Equal([secondRow], Items(Msg.Send(tableElement, Sel.Get("accessibilitySelectedRows"))));
+
+            var methods = ObjCRuntime.GetMethodNames(AccessibilityElements.Class.Handle);
+            Assert.Contains("accessibilityCellForColumn:row:", methods);
+            foreach (var (element, node) in new (nint, IAccessibilityNode)[]
+            {
+                (tableElement, table), (nameElement, name), (secondRow, second), (secondCells[1], cells[3]), (words, cells[3].Children[0]),
+            })
+            {
+                foreach (var method in methods)
+                {
+                    Assert.True(Allowed(element, method) == (AccessibilityBridge.Allows(node, method) ?? true), $"{node.Role} {method}");
+                }
+            }
+            Assert.True(Allowed(tableElement, "accessibilityColumnHeaderUIElements"));
+            Assert.False(Allowed(secondRow, "accessibilityColumnCount"));
+            Assert.True(Allowed(secondCells[1], "accessibilityColumnIndexRange"));
+            Assert.False(Allowed(secondRow, "accessibilityColumnIndexRange"));
+            Assert.True(Allowed(nameElement, "accessibilitySortDirection"));
+            Assert.False(Allowed(secondCells[1], "accessibilitySortDirection"));
+
+            cells[3].IsAlive = false;
+            Assert.True(Msg.SendRange(secondCells[1], Sel.Get("accessibilityRowIndexRange")).IsNotFound);
+            Assert.True(Msg.SendRange(secondCells[1], Sel.Get("accessibilityColumnIndexRange")).IsNotFound);
+            name.IsAlive = false;
+            Assert.Equal(0, Msg.Send(nameElement, Sel.Get("accessibilitySortDirection")));
+            table.IsAlive = false;
+            Assert.Equal(0, Msg.Send(tableElement, Sel.Get("accessibilityColumnCount")));
+            Assert.Equal(0, Msg.Send(tableElement, Sel.Get("accessibilityColumnHeaderUIElements")));
         }
         finally
         {

@@ -208,6 +208,12 @@ public sealed partial class FlowDocumentReader
 
         public int Level => -1;
 
+        public int ColumnIndex => -1;
+
+        public int ColumnCount => -1;
+
+        public AccessibilitySortDirection SortDirection => AccessibilitySortDirection.None;
+
         public AccessibilityRange? Range => null;
 
         public IAccessibilityText? Text => null;

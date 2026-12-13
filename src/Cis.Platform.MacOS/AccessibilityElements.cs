@@ -49,7 +49,7 @@ internal static unsafe class AccessibilityElements
             .AddMethod("isAccessibilityFocused", (nint)(delegate* unmanaged<nint, nint, byte>)&IsFocused, Bool)
             .AddMethod("isAccessibilitySelected", (nint)(delegate* unmanaged<nint, nint, byte>)&IsSelected, Bool)
             .AddMethod("accessibilitySelectedChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedChildren, Object)
-            .AddMethod("accessibilitySelectedRows", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedChildren, Object)
+            .AddMethod("accessibilitySelectedRows", (nint)(delegate* unmanaged<nint, nint, nint>)&SelectedRows, Object)
             .AddMethod("setAccessibilityFocused:", (nint)(delegate* unmanaged<nint, nint, byte, void>)&SetFocused, "v@:c")
             .AddMethod("accessibilityPerformPress", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformPress, Bool)
             .AddMethod("accessibilityPerformIncrement", (nint)(delegate* unmanaged<nint, nint, byte>)&PerformIncrement, Bool)
@@ -58,8 +58,14 @@ internal static unsafe class AccessibilityElements
             .AddMethod("accessibilityAttributeNames", (nint)(delegate* unmanaged<nint, nint, nint>)&AttributeNames, Object)
             .AddMethod("accessibilityAttributeValue:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&AttributeValue, "@@:@")
             .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&HitTest, "@@:" + TypeEncodings.CGPoint)
-            .AddMethod("accessibilityRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
-            .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Children, Object)
+            .AddMethod("accessibilityRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Rows, Object)
+            .AddMethod("accessibilityVisibleRows", (nint)(delegate* unmanaged<nint, nint, nint>)&Rows, Object)
+            .AddMethod("accessibilityColumnCount", (nint)(delegate* unmanaged<nint, nint, nint>)&ColumnCount, Integer)
+            .AddMethod("accessibilityColumnHeaderUIElements", (nint)(delegate* unmanaged<nint, nint, nint>)&ColumnHeaders, Object)
+            .AddMethod("accessibilityCellForColumn:row:", (nint)(delegate* unmanaged<nint, nint, nint, nint, nint>)&CellForColumnRow, "@@:qq")
+            .AddMethod("accessibilityRowIndexRange", (nint)(delegate* unmanaged<nint, nint, NSRange>)&RowIndexRange, range + "@:")
+            .AddMethod("accessibilityColumnIndexRange", (nint)(delegate* unmanaged<nint, nint, NSRange>)&ColumnIndexRange, range + "@:")
+            .AddMethod("accessibilitySortDirection", (nint)(delegate* unmanaged<nint, nint, nint>)&SortDirection, Integer)
             .AddMethod("accessibilityIndex", (nint)(delegate* unmanaged<nint, nint, nint>)&Index, Integer)
             .AddMethod("accessibilityRowCount", (nint)(delegate* unmanaged<nint, nint, nint>)&RowCount, Integer)
             .AddMethod("accessibilityDisclosureLevel", (nint)(delegate* unmanaged<nint, nint, nint>)&DisclosureLevel, Integer)
@@ -552,6 +558,118 @@ internal static unsafe class AccessibilityElements
         try
         {
             return Resolve(self, out var node, out var bridge) ? bridge.DisclosedByRowOf(node) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint Rows(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var bridge) ? bridge.RowsOf(node) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint SelectedRows(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var bridge) ? bridge.RowsOf(node, selectedOnly: true) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint ColumnCount(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? Math.Max(0, node.ColumnCount) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint ColumnHeaders(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var bridge) ? bridge.ColumnHeadersOf(node) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint CellForColumnRow(nint self, nint cmd, nint column, nint row)
+    {
+        try
+        {
+            return Resolve(self, out var node, out var bridge) ? bridge.CellOf(node, column, row) : 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange RowIndexRange(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? AccessibilityBridge.CellRanges(node).Row : NSRange.Empty;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static NSRange ColumnIndexRange(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? AccessibilityBridge.CellRanges(node).Column : NSRange.Empty;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return NSRange.Empty;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint SortDirection(nint self, nint cmd)
+    {
+        try
+        {
+            return Resolve(self, out var node, out _) ? AccessibilityBridge.SortDirectionOf(node) : 0;
         }
         catch (Exception ex)
         {

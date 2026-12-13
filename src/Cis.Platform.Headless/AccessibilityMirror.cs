@@ -27,6 +27,9 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         public int ItemIndex;
         public int ItemCount;
         public int Level;
+        public int ColumnIndex;
+        public int ColumnCount;
+        public AccessibilitySortDirection SortDirection;
         public AccessibilityRange? Range;
         public int TextLength = -1;
         public TextRange Selection;
@@ -105,6 +108,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             {
                 known!.Children = children;
                 known.ItemCount = node.ItemCount;
+                known.ColumnCount = node.ColumnCount;
             }
             foreach (var child in children)
             {
@@ -129,6 +133,8 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
                 known.States = (known.States & AccessibilityStates.Focused) | (node.States & ~AccessibilityStates.Focused);
                 known.Actions = node.Actions;
                 known.Level = node.Level;
+                known.ColumnIndex = node.ColumnIndex;
+                known.SortDirection = node.SortDirection;
             }
             if ((changes & AccessibilityChanges.Selection) != 0) known.Selection = node.Text?.Selection ?? default;
         }
@@ -179,6 +185,9 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             ItemIndex = node.ItemIndex,
             ItemCount = node.ItemCount,
             Level = node.Level,
+            ColumnIndex = node.ColumnIndex,
+            ColumnCount = node.ColumnCount,
+            SortDirection = node.SortDirection,
             Range = node.Range,
             TextLength = text?.Length ?? -1,
             Selection = text?.Selection ?? default,
@@ -216,6 +225,9 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
             Compare(node, "item index", snapshot.ItemIndex, fresh.ItemIndex);
             Compare(node, "item count", snapshot.ItemCount, fresh.ItemCount);
             Compare(node, "level", snapshot.Level, fresh.Level);
+            Compare(node, "column index", snapshot.ColumnIndex, fresh.ColumnIndex);
+            Compare(node, "column count", snapshot.ColumnCount, fresh.ColumnCount);
+            Compare(node, "sort direction", snapshot.SortDirection, fresh.SortDirection);
             Compare(node, "range", snapshot.Range, fresh.Range);
             Compare(node, "text length", snapshot.TextLength, fresh.TextLength);
             Compare(node, "selection", snapshot.Selection, fresh.Selection);
@@ -239,6 +251,7 @@ internal sealed class AccessibilityMirror(IAccessibilityTree tree)
         if (node.Label is { } label) text.Append(" '").Append(label).Append('\'');
         if (node.ItemIndex >= 0) text.Append(" #").Append(node.ItemIndex);
         if (node.Level >= 0) text.Append(" level ").Append(node.Level);
+        if (node.ColumnIndex >= 0) text.Append(" column ").Append(node.ColumnIndex);
         return text.ToString();
     }
 }

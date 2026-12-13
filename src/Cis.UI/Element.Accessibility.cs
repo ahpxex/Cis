@@ -136,6 +136,24 @@ public abstract partial class Element
     /// <summary>For an item of a tree, how deep its item lies (0 at the top); -1 otherwise.</summary>
     protected internal virtual int AccessibilityLevel => -1;
 
+    /// <summary>
+    /// For a cell or column header of a table, the index of its column (from 0); -1 otherwise. Tell changes with
+    /// <see cref="NotifyAccessibilityChanged"/> (<see cref="AccessibilityChanges.States"/>).
+    /// </summary>
+    protected internal virtual int AccessibilityColumnIndex => -1;
+
+    /// <summary>
+    /// For a table, how many columns it has; -1 otherwise. Tell changes with <see cref="NotifyAccessibilityChanged"/>
+    /// (<see cref="AccessibilityChanges.Children"/>).
+    /// </summary>
+    protected internal virtual int AccessibilityColumnCount => -1;
+
+    /// <summary>
+    /// For a column header, whether and how the table's rows are sorted by its column. Tell changes with
+    /// <see cref="NotifyAccessibilityChanged"/> (<see cref="AccessibilityChanges.States"/>).
+    /// </summary>
+    protected internal virtual AccessibilitySortDirection AccessibilitySortDirection => AccessibilitySortDirection.None;
+
     /// <summary>Carries out one of <see cref="DefaultAccessibilityActions"/>; returns whether it did.</summary>
     protected internal virtual bool OnAccessibilityAction(AccessibilityActions action) => false;
 
@@ -157,7 +175,8 @@ public abstract partial class Element
         Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter or Platform.AccessibilityRole.SpinButton or
         Platform.AccessibilityRole.RadioButton or
         Platform.AccessibilityRole.Switch or Platform.AccessibilityRole.ToggleButton or Platform.AccessibilityRole.PopUpButton or
-        Platform.AccessibilityRole.MenuItem or Platform.AccessibilityRole.Disclosure or Platform.AccessibilityRole.Link;
+        Platform.AccessibilityRole.MenuItem or Platform.AccessibilityRole.Disclosure or Platform.AccessibilityRole.Link or
+        Platform.AccessibilityRole.ColumnHeader;
 
     /// <summary>
     /// The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it; failing
@@ -333,11 +352,21 @@ internal sealed class ElementAccessibilityNode(Element element) : IAccessibility
     }
 
     public int ItemIndex =>
-        _element is { ListItemIndex: { } index, EffectiveAccessibilityRole: AccessibilityRole.ListItem or AccessibilityRole.TreeItem } ? index.Peek() : -1;
+        _element is { ListItemIndex: { } index, EffectiveAccessibilityRole: AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.TableRow }
+            ? index.Peek() : -1;
 
-    public int ItemCount => _element is { EffectiveAccessibilityRole: AccessibilityRole.List or AccessibilityRole.Tree } e ? e.AccessibilityItemCount : -1;
+    public int ItemCount =>
+        _element is { EffectiveAccessibilityRole: AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Table } e ? e.AccessibilityItemCount : -1;
 
     public int Level => _element is { EffectiveAccessibilityRole: AccessibilityRole.TreeItem } e ? e.AccessibilityLevel : -1;
+
+    public int ColumnIndex =>
+        _element is { EffectiveAccessibilityRole: AccessibilityRole.Cell or AccessibilityRole.ColumnHeader } e ? e.AccessibilityColumnIndex : -1;
+
+    public int ColumnCount => _element is { EffectiveAccessibilityRole: AccessibilityRole.Table } e ? e.AccessibilityColumnCount : -1;
+
+    public AccessibilitySortDirection SortDirection =>
+        _element is { EffectiveAccessibilityRole: AccessibilityRole.ColumnHeader } e ? e.AccessibilitySortDirection : AccessibilitySortDirection.None;
 
     public AccessibilityRange? Range => _element?.AccessibilityRange;
 

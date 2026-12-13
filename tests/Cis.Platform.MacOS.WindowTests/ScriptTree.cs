@@ -4,7 +4,7 @@ namespace Cis.Platform.MacOS.WindowTests;
 /// A small accessibility tree for the window tests: a button (with a context menu) and a text field side by side, and under them a text area
 /// with a link in its text; beside those a radio group of two radio buttons (the first chosen), and a toolbar holding
 /// a toggle button that is in; under all of them a tab group of two tabs (the first chosen) and a disclosure triangle
-/// showing what is under it.
+/// showing what is under it; last a table of files, sorted by name, with one row made of the two it has.
 /// </summary>
 internal sealed class ScriptTree : IAccessibilityTree
 {
@@ -20,10 +20,13 @@ internal sealed class ScriptTree : IAccessibilityTree
         public Rect Bounds => bounds;
         public IAccessibilityNode? Parent { get; private set; }
         public List<Node> Children { get; } = [];
-        public int ItemIndex => -1;
-        public int ItemCount => -1;
+        public int ItemIndex { get; init; } = -1;
+        public int ItemCount { get; init; } = -1;
 
         public int Level => -1;
+        public int ColumnIndex { get; init; } = -1;
+        public int ColumnCount { get; init; } = -1;
+        public AccessibilitySortDirection SortDirection { get; init; }
         public AccessibilityRange? Range => null;
         public IAccessibilityText? Text => null;
         public int Presses { get; private set; }
@@ -111,6 +114,16 @@ internal sealed class ScriptTree : IAccessibilityTree
         Actions = AccessibilityActions.Increment | AccessibilityActions.Decrement,
     };
 
+    public Node Files { get; } = new(AccessibilityRole.Table, "Files", new Rect(20, 180, 300, 70)) { ItemCount = 2, ColumnCount = 2 };
+
+    public Node NameHeader { get; }
+
+    public Node SizeHeader { get; }
+
+    public Node Row { get; }
+
+    public Node SizeCell { get; }
+
     public ScriptTree()
     {
         Link = Area.Add(new Node(AccessibilityRole.Link, "on to the lamps", new Rect(30, 90, 100, 20)) { Actions = AccessibilityActions.Press });
@@ -123,6 +136,18 @@ internal sealed class ScriptTree : IAccessibilityTree
         });
         Console = Panels.Add(new Node(AccessibilityRole.Tab, "Console", new Rect(22, 142, 70, 20)) { States = AccessibilityStates.Selected, Actions = AccessibilityActions.Press });
         Events = Panels.Add(new Node(AccessibilityRole.Tab, "Events", new Rect(94, 142, 70, 20)) { Actions = AccessibilityActions.Press });
+        NameHeader = Files.Add(new Node(AccessibilityRole.ColumnHeader, "Name", new Rect(20, 180, 200, 24))
+        {
+            ColumnIndex = 0,
+            SortDirection = AccessibilitySortDirection.Ascending,
+            Actions = AccessibilityActions.Press,
+        });
+        SizeHeader = Files.Add(new Node(AccessibilityRole.ColumnHeader, "Size", new Rect(220, 180, 100, 24)) { ColumnIndex = 1, Actions = AccessibilityActions.Press });
+        Row = Files.Add(new Node(AccessibilityRole.TableRow, "", new Rect(20, 204, 300, 24)) { ItemIndex = 1, States = AccessibilityStates.Selected });
+        var nameCell = Row.Add(new Node(AccessibilityRole.Cell, "", new Rect(20, 204, 200, 24)) { ColumnIndex = 0 });
+        nameCell.Add(new Node(AccessibilityRole.Text, "Notes.txt", new Rect(28, 208, 80, 16)));
+        SizeCell = Row.Add(new Node(AccessibilityRole.Cell, "", new Rect(220, 204, 100, 24)) { ColumnIndex = 1 });
+        SizeCell.Add(new Node(AccessibilityRole.Text, "4 KB", new Rect(228, 208, 40, 16)));
     }
 
     public void GetChildren(List<IAccessibilityNode> children)
@@ -135,6 +160,7 @@ internal sealed class ScriptTree : IAccessibilityTree
         children.Add(Panels);
         children.Add(Details);
         children.Add(Hour);
+        children.Add(Files);
     }
 
     public IAccessibilityNode? NodeAt(Point point) =>
@@ -152,6 +178,8 @@ internal sealed class ScriptTree : IAccessibilityTree
         : Panels.Bounds.Contains(point) ? Panels
         : Details.Bounds.Contains(point) ? Details
         : Hour.Bounds.Contains(point) ? Hour
+        : SizeCell.Bounds.Contains(point) ? SizeCell
+        : Files.Bounds.Contains(point) ? Files
         : null;
 
     public IAccessibilityNode? Focused => Field.IsAlive ? Field : null;

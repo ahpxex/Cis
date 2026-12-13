@@ -169,6 +169,46 @@ public enum AccessibilityRole : byte
     /// <see cref="AccessibilityStates.Checked"/>. A leaf: what it contains is read as its label.
     /// </summary>
     MenuItem,
+
+    /// <summary>
+    /// Items in rows, each told in the same columns, as a file list with its name, size and date: as a
+    /// <see cref="List"/>, of which only some rows may be made at a time. Its children are its
+    /// <see cref="ColumnHeader"/>s, one for each column in order (<see cref="IAccessibilityNode.ColumnCount"/> of them),
+    /// then the <see cref="TableRow"/>s made; <see cref="IAccessibilityNode.ItemCount"/> says how many rows there are.
+    /// </summary>
+    Table,
+
+    /// <summary>
+    /// A row of a <see cref="Table"/>, at <see cref="IAccessibilityNode.ItemIndex"/> among its rows, selected as a list's
+    /// item is (<see cref="AccessibilityStates.Selected"/>). Its children are its <see cref="Cell"/>s.
+    /// </summary>
+    TableRow,
+
+    /// <summary>
+    /// What a <see cref="TableRow"/> tells in one column (<see cref="IAccessibilityNode.ColumnIndex"/>); its row is its
+    /// parent. Not a leaf: what it shows (text, a check box) is its children.
+    /// </summary>
+    Cell,
+
+    /// <summary>
+    /// The heading of a <see cref="Table"/>'s column (<see cref="IAccessibilityNode.ColumnIndex"/>), which names what
+    /// the column tells; pressing it sorts the rows by the column, and <see cref="IAccessibilityNode.SortDirection"/>
+    /// says whether they are. A leaf: what it contains is read as its label.
+    /// </summary>
+    ColumnHeader,
+}
+
+/// <summary>How a <see cref="AccessibilityRole.Table"/>'s rows are sorted by one of its columns.</summary>
+public enum AccessibilitySortDirection : byte
+{
+    /// <summary>Not by this column.</summary>
+    None,
+
+    /// <summary>By this column, smallest (or first in order) at the top.</summary>
+    Ascending,
+
+    /// <summary>By this column, largest (or last in order) at the top.</summary>
+    Descending,
 }
 
 /// <summary>
@@ -265,8 +305,8 @@ public enum AccessibilityChanges : byte
     None = 0,
 
     /// <summary>
-    /// Which children the node has, or their order (for the top level when the node is null), and for a list how many
-    /// items it has.
+    /// Which children the node has, or their order (for the top level when the node is null), for a list how many
+    /// items it has, and for a table how many rows and columns.
     /// </summary>
     Children = 1 << 0,
 
@@ -280,8 +320,9 @@ public enum AccessibilityChanges : byte
     Value = 1 << 2,
 
     /// <summary>
-    /// <see cref="IAccessibilityNode.States"/> other than focus, <see cref="IAccessibilityNode.Actions"/>, and
-    /// <see cref="IAccessibilityNode.Level"/>.
+    /// <see cref="IAccessibilityNode.States"/> other than focus, <see cref="IAccessibilityNode.Actions"/>,
+    /// <see cref="IAccessibilityNode.Level"/>, <see cref="IAccessibilityNode.ColumnIndex"/> and
+    /// <see cref="IAccessibilityNode.SortDirection"/>.
     /// </summary>
     States = 1 << 3,
 
@@ -374,19 +415,36 @@ public interface IAccessibilityNode
     void GetChildren(List<IAccessibilityNode> children);
 
     /// <summary>
-    /// For a <see cref="AccessibilityRole.ListItem"/> or <see cref="AccessibilityRole.TreeItem"/>, the index of its item
-    /// in the list (among the items of a tree showing); -1 otherwise.
+    /// For a <see cref="AccessibilityRole.ListItem"/>, <see cref="AccessibilityRole.TreeItem"/> or
+    /// <see cref="AccessibilityRole.TableRow"/>, the index of its item in the list (among the items of a tree showing,
+    /// among the rows of a table); -1 otherwise.
     /// </summary>
     int ItemIndex { get; }
 
     /// <summary>
     /// For a <see cref="AccessibilityRole.List"/>, how many items it has, made or not (for a <see cref="AccessibilityRole.Tree"/>,
-    /// how many show: those at the top, and those under items expanded); -1 otherwise.
+    /// how many show: those at the top, and those under items expanded; for a <see cref="AccessibilityRole.Table"/>,
+    /// how many rows); -1 otherwise.
     /// </summary>
     int ItemCount { get; }
 
     /// <summary>For a <see cref="AccessibilityRole.TreeItem"/>, how deep its item lies: 0 at the top; -1 otherwise.</summary>
     int Level { get; }
+
+    /// <summary>
+    /// For a <see cref="AccessibilityRole.Cell"/> or <see cref="AccessibilityRole.ColumnHeader"/>, the index of its column
+    /// in the table, from 0; -1 otherwise.
+    /// </summary>
+    int ColumnIndex { get; }
+
+    /// <summary>For a <see cref="AccessibilityRole.Table"/>, how many columns it has; -1 otherwise.</summary>
+    int ColumnCount { get; }
+
+    /// <summary>
+    /// For a <see cref="AccessibilityRole.ColumnHeader"/>, whether and how the table's rows are sorted by its column;
+    /// <see cref="AccessibilitySortDirection.None"/> otherwise.
+    /// </summary>
+    AccessibilitySortDirection SortDirection { get; }
 
     /// <summary>
     /// For a <see cref="AccessibilityRole.Slider"/>, <see cref="AccessibilityRole.ProgressIndicator"/> or

@@ -500,8 +500,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         using var pool = AutoreleasePool.Push();
         var content = view.ContentView;
         var children = Msg.Send(content, Sel.Get("accessibilityChildren"));
-        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 8, "the view's accessibility children are the tree's eight top nodes");
-        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 8) return;
+        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 9, "the view's accessibility children are the tree's nine top nodes");
+        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 9) return;
         var button = Msg.Send(children, Sel.Get("objectAtIndex:"), 0);
         var field = Msg.Send(children, Sel.Get("objectAtIndex:"), 1);
         var area = Msg.Send(children, Sel.Get("objectAtIndex:"), 2);
@@ -510,6 +510,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         var panels = Msg.Send(children, Sel.Get("objectAtIndex:"), 5);
         var details = Msg.Send(children, Sel.Get("objectAtIndex:"), 6);
         var hour = Msg.Send(children, Sel.Get("objectAtIndex:"), 7);
+        var files = Msg.Send(children, Sel.Get("objectAtIndex:"), 8);
         // Announcements once assistive technology reads the view: posted to AppKit (what VoiceOver says is only heard).
         view.Announce("The window tests read the view", AnnouncementPriority.Polite);
         view.Announce("The window tests cut in", AnnouncementPriority.Assertive);
@@ -600,6 +601,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(Msg.SendBool(hour, Sel.Get("accessibilityPerformIncrement")) && Msg.SendBool(hour, Sel.Get("accessibilityPerformIncrement")) &&
             Msg.SendBool(hour, Sel.Get("accessibilityPerformDecrement")) && tree.Hour.Steps == 1, "stepping the spin button's element steps its node");
 
+        ReadTable(content, files, tree);
+
         Check(Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1, "pressing the element presses the node");
         Check(Msg.SendBool(button, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "pressing is allowed for a button");
         Check(!Msg.SendBool(field, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "but not for a field");
@@ -618,8 +621,62 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         view.NotifyAccessibilityChanged(tree.Field, AccessibilityChanges.Removed);
         view.NotifyAccessibilityChanged(null, AccessibilityChanges.Children);
         Check(!Msg.SendBool(field, Sel.Get("isAccessibilityElement")) && Msg.Send(field, Sel.Get("accessibilityValue")) == 0, "a removed node's element answers with nothing");
-        Check(Msg.Send(Msg.Send(content, Sel.Get("accessibilityChildren")), Sel.Get("count")) == 6, "the view has six children left");
+        Check(Msg.Send(Msg.Send(content, Sel.Get("accessibilityChildren")), Sel.Get("count")) == 8, "the view has eight children left");
         _tree = null;
+    }
+
+    /// <summary>
+    /// A table read as NSTableView's is: its rows apart from its column headers, which are sort buttons; a row's index
+    /// and cells, each cell's row and column, and a cell found by both.
+    /// </summary>
+    private void ReadTable(nint content, nint files, ScriptTree tree)
+    {
+        Check(NSString.ToManaged(Msg.Send(files, Sel.Get("accessibilityRole"))) == "AXTable" &&
+            NSString.ToManaged(Msg.Send(files, Sel.Get("accessibilityLabel"))) == "Files", "the table reads as one, by its label");
+        var all = Msg.Send(files, Sel.Get("accessibilityChildren"));
+        Check(all != 0 && Msg.Send(all, Sel.Get("count")) == 3, "the table's children are its two column headers and its row made");
+        Check(Msg.Send(files, Sel.Get("accessibilityRowCount")) == 2 && Msg.Send(files, Sel.Get("accessibilityColumnCount")) == 2,
+            "the table counts its rows, made or not, and its columns");
+        var rows = Msg.Send(files, Sel.Get("accessibilityRows"));
+        Check(rows != 0 && Msg.Send(rows, Sel.Get("count")) == 1, "the table's rows are its row made, not its column headers");
+        var row = rows != 0 && Msg.Send(rows, Sel.Get("count")) == 1 ? Msg.Send(rows, Sel.Get("objectAtIndex:"), 0) : 0;
+        var selected = Msg.Send(files, Sel.Get("accessibilitySelectedRows"));
+        Check(selected != 0 && Msg.Send(selected, Sel.Get("count")) == 1 && Msg.Send(selected, Sel.Get("objectAtIndex:"), 0) == row,
+            "the selected row is among the table's selected rows");
+        var headers = Msg.Send(files, Sel.Get("accessibilityColumnHeaderUIElements"));
+        Check(headers != 0 && Msg.Send(headers, Sel.Get("count")) == 2, "the table's column headers are its two");
+        if (headers != 0 && Msg.Send(headers, Sel.Get("count")) == 2)
+        {
+            var name = Msg.Send(headers, Sel.Get("objectAtIndex:"), 0);
+            var size = Msg.Send(headers, Sel.Get("objectAtIndex:"), 1);
+            Check(NSString.ToManaged(Msg.Send(name, Sel.Get("accessibilityRole"))) == "AXButton" &&
+                NSString.ToManaged(Msg.Send(name, Sel.Get("accessibilitySubrole"))) == "AXSortButton" &&
+                NSString.ToManaged(Msg.Send(name, Sel.Get("accessibilityLabel"))) == "Name", "a column header reads as a sort button, by its label");
+            Check(Msg.Send(name, Sel.Get("accessibilitySortDirection")) == 1 && Msg.Send(size, Sel.Get("accessibilitySortDirection")) == 0,
+                "the column the rows are sorted by reads ascending, the other unknown");
+            Check(Msg.SendBool(size, Sel.Get("accessibilityPerformPress")) && tree.SizeHeader.Presses == 1, "pressing a column header's element presses its node");
+            Check(!Msg.SendBool(name, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityRows")), "a column header has no rows");
+        }
+        if (row == 0) return;
+        Check(NSString.ToManaged(Msg.Send(row, Sel.Get("accessibilityRole"))) == "AXRow" &&
+            NSString.ToManaged(Msg.Send(row, Sel.Get("accessibilitySubrole"))) == "AXTableRow" &&
+            Msg.Send(row, Sel.Get("accessibilityIndex")) == 1, "the row reads as a table's row, at its index among the rows");
+        var cells = Msg.Send(row, Sel.Get("accessibilityChildren"));
+        Check(cells != 0 && Msg.Send(cells, Sel.Get("count")) == 2, "the row's children are its two cells");
+        var cell = Msg.Send(files, Sel.Get("accessibilityCellForColumn:row:"), 1, 1);
+        Check(cell != 0 && cells != 0 && Msg.Send(cells, Sel.Get("objectAtIndex:"), 1) == cell, "the table finds a cell by its column and row");
+        Check(Msg.Send(files, Sel.Get("accessibilityCellForColumn:row:"), 0, 0) == 0, "but none in a row not made");
+        if (cell == 0) return;
+        Check(NSString.ToManaged(Msg.Send(cell, Sel.Get("accessibilityRole"))) == "AXCell", "a cell reads as one");
+        var rowRange = Msg.SendRange(cell, Sel.Get("accessibilityRowIndexRange"));
+        var columnRange = Msg.SendRange(cell, Sel.Get("accessibilityColumnIndexRange"));
+        Check(rowRange.Location == 1 && rowRange.Length == 1 && columnRange.Location == 1 && columnRange.Length == 1,
+            $"a cell reads its row and column: {rowRange}, {columnRange}");
+        var text = Msg.Send(cell, Sel.Get("accessibilityChildren"));
+        Check(text != 0 && Msg.Send(text, Sel.Get("count")) == 1 &&
+            NSString.ToManaged(Msg.Send(Msg.Send(text, Sel.Get("objectAtIndex:"), 0), Sel.Get("accessibilityValue"))) == "4 KB", "a cell's child is what it shows");
+        var cellFrame = Msg.SendRect(cell, Sel.Get("accessibilityFrame"));
+        Check(Msg.Send(content, Sel.Get("accessibilityHitTest:"), new CGPoint(cellFrame.X + 80, cellFrame.Y + 4)) == cell, "the cell is found at its place on the screen");
     }
 
     private static unsafe void SetMarkedText(nint view, string text, NSRange selection, NSRange replacement) =>
