@@ -1,19 +1,30 @@
 using System.Globalization;
 using System.Text.Json;
+using Cis.Automate;
 using Cis.UI.Automation;
 
 // Drives a Cis app's windows through its automation server.
 //
-//   cis-automate [--socket PATH] [--wait SECONDS] COMMAND [NAME=VALUE ...]
-//   cis-automate [--socket PATH] [--wait SECONDS] --script FILE [--keep-going]
+//   cis-automate [--app NAME | --socket PATH] [--wait SECONDS] COMMAND [NAME=VALUE ...]
+//   cis-automate [--app NAME | --socket PATH] [--wait SECONDS] --script FILE [--keep-going]
+//   cis-automate launch [--app NAME] [--wait SECONDS] -- PROGRAM [ARGUMENTS ...]
+//   cis-automate stop --app NAME
+//   cis-automate apps
 //
 // The app serves automation when it allows it (DesktopOptions.AllowAutomation) and CIS_AUTOMATION names a socket in a
-// folder only you can open:
+// folder only you can open. launch does that for you: it starts the program with CIS_AUTOMATION set to a socket in a
+// private folder ($TMPDIR/cis-<user>/launched/NAME), apart from this process and its output in a log there, and waits
+// up to --wait seconds (120) for a window; when the app exits first it prints the end of the log. NAME is the
+// project's or assembly's (Cis.Gallery) unless --app gives one; launching a name that runs stops it first. stop closes
+// the app's windows (its own way out) and kills it, with what it started, only if that doesn't end it. apps lists them.
 //
-//   dir=$(mktemp -d); CIS_AUTOMATION=$dir/app dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll &
-//   dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/app tree
+//   cis-automate launch -- dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll
+//   cis-automate --app Cis.Gallery tree
+//   cis-automate launch --wait 300 -- dotnet watch run --project samples/Cis.Todo --non-interactive -- --sample
+//   cis-automate stop --app Cis.Todo
 //
-// The socket is --socket, else CIS_AUTOMATION. A command's arguments are NAME=VALUE pairs (quote values with spaces); a
+// The socket is --socket, else that of the app --app names (launched, or a development build serving in
+// $TMPDIR/cis-<user>, as apps lists), else CIS_AUTOMATION. A command's arguments are NAME=VALUE pairs (quote values with spaces); a
 // name with a dot sets a field of an object (from.label=Books to.x=40). The commands are listed in
 // src/Cis.UI/Automation/AutomationCommands.cs; some examples:
 //
@@ -49,11 +60,13 @@ using Cis.UI.Automation;
 // reply when it has none); a failure goes to stderr and the exit code is 1. The socket is waited for up to --wait
 // seconds (30), so the app may still be starting.
 
-var socket = Environment.GetEnvironmentVariable("CIS_AUTOMATION");
-var wait = TimeSpan.FromSeconds(30);
+string? socket = null;
+string? app = null;
+TimeSpan? waitGiven = null;
 string? script = null;
 var keepGoing = false;
 var rest = new List<string>();
+var program = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -61,8 +74,16 @@ for (var i = 0; i < args.Length; i++)
         case "--socket" when i + 1 < args.Length:
             socket = args[++i];
             break;
+        case "--app" when i + 1 < args.Length:
+            app = args[++i];
+            break;
         case "--wait" when i + 1 < args.Length:
-            wait = TimeSpan.FromSeconds(double.Parse(args[++i], CultureInfo.InvariantCulture));
+            waitGiven = TimeSpan.FromSeconds(double.Parse(args[++i], CultureInfo.InvariantCulture));
+            break;
+        case "--":
+            // What follows is the program to launch, its options its own.
+            program.AddRange(args.Skip(i + 1));
+            i = args.Length;
             break;
         case "--script" when i + 1 < args.Length:
             script = args[++i];
@@ -71,16 +92,47 @@ for (var i = 0; i < args.Length; i++)
             keepGoing = true;
             break;
         case "-h" or "--help":
-            Console.WriteLine("cis-automate [--socket PATH] [--wait SECONDS] COMMAND [NAME=VALUE ...] | --script FILE [--keep-going]   (see tools/Cis.Automate/Program.cs)");
+            Console.WriteLine("cis-automate [--app NAME | --socket PATH] [--wait SECONDS] COMMAND [NAME=VALUE ...] | --script FILE [--keep-going]\n" +
+                "cis-automate launch [--app NAME] [--wait SECONDS] -- PROGRAM [ARGUMENTS ...] | stop --app NAME | apps   (see tools/Cis.Automate/Program.cs)");
             return 0;
         default:
             rest.Add(args[i]);
             break;
     }
 }
+var launcher = new Launcher(Launcher.DefaultRoot, Console.Out, Console.Error);
+switch (rest.FirstOrDefault())
+{
+    case "launch":
+        return await launcher.LaunchAsync(app, waitGiven ?? TimeSpan.FromSeconds(120), program);
+    case "stop" when app is not null:
+        return await launcher.StopAsync(app);
+    case "stop":
+        Console.Error.WriteLine("cis-automate: say which app to stop: stop --app NAME (apps lists them).");
+        return 2;
+    case "apps":
+        return launcher.List();
+}
+if (program.Count > 0)
+{
+    Console.Error.WriteLine("cis-automate: a program after \"--\" is for launch only.");
+    return 2;
+}
+var wait = waitGiven ?? TimeSpan.FromSeconds(30);
+if (socket is null && app is not null)
+{
+    socket = launcher.SocketOf(app) ?? Launcher.DevelopmentSockets().Where(d => d.Name == app).Select(d => d.Socket).FirstOrDefault();
+    if (socket is null)
+    {
+        Console.Error.WriteLine($"cis-automate: no app \"{app}\" was launched, and no development build serves as it. What there is:");
+        launcher.List();
+        return 2;
+    }
+}
+socket ??= Environment.GetEnvironmentVariable("CIS_AUTOMATION");
 if (string.IsNullOrEmpty(socket))
 {
-    Console.Error.WriteLine("cis-automate: no socket: pass --socket PATH or set CIS_AUTOMATION.");
+    Console.Error.WriteLine("cis-automate: no socket: pass --app NAME (launch starts one) or --socket PATH, or set CIS_AUTOMATION.");
     return 2;
 }
 
