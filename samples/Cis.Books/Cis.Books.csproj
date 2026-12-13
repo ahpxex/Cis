@@ -27,6 +27,13 @@
     <CisBundleIdentifier>io.github.ahpxex.cis.books</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
   </PropertyGroup>
+  <!-- EPUB books open in it from the Finder, its Dock icon and Open With (AppState.AddFiles). Offered alongside Apple
+       Books, not in its place; the type is Apple Books' own, declared here too for a Mac without it. -->
+  <ItemGroup>
+    <CisDocumentType Include="EPUB Book" ContentTypes="org.idpf.epub-container" Role="Viewer" Rank="Alternate" />
+    <CisImportedType Include="org.idpf.epub-container" Description="EPUB Book" ConformsTo="public.data;public.composite-content"
+                     Extensions="epub" MimeTypes="application/epub+zip" />
+  </ItemGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->
   <PropertyGroup>

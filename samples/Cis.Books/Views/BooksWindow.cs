@@ -28,6 +28,15 @@ public static class BooksWindow
         // dark: night paper in a light system, sepia in a dark one.
         _ = new Effect(() => window.Appearance = state.Reading.Value is null ? null
             : Palette.Page(Palette.App(window.ColorScheme), state.Preferences.Look.Value).Dark ? ColorScheme.Dark : ColorScheme.Light);
+        // The library's messages are on its pages: one that comes while a book is read (a file opened from the Finder
+        // that isn't a book) shows over the page as well, one at a time.
+        Toast? told = null;
+        _ = new Effect(() =>
+        {
+            if (state.Problem.Value is not { } problem || state.Reading.Peek() is null) return;
+            told?.Close();
+            told = window.ShowToast(new Toast(problem) { Style = NoticeStyle.Error });
+        });
         Switch(() => state.Reading.Value, session =>
         {
             if (session is null) LibraryView.Create(state);

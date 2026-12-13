@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 
@@ -52,6 +53,17 @@ public sealed class BooksApp : Application
             }
             wasUnderWay = now;
         });
+    }
+
+    /// <summary>
+    /// The user opened books with the app from outside it (the Finder, its Dock icon, Open With; the bundle declares
+    /// EPUB books): they are added to the library, and one alone is opened to read (<see cref="AppState.OpenFiles"/>).
+    /// </summary>
+    protected override void OnOpenFiles(IReadOnlyList<PickedFile> files)
+    {
+        base.OnOpenFiles(files);
+        // The window (and its state) opens as the app starts, before the system tells it of any file.
+        if (State is { } state) _ = state.OpenFiles(files);
     }
 
     /// <summary>

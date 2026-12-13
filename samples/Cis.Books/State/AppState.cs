@@ -50,8 +50,8 @@ public sealed class AppState : IDisposable
 
     /// <param name="fonts">The fonts books are set in: the app's.</param>
     /// <param name="imports">
-    /// Files to add to the library once it is open; one file alone (as when the user opens a book with the app) is
-    /// opened to read as well.
+    /// Files to add to the library once it is open, by their full paths (those the app was started with), as
+    /// <see cref="OpenFiles"/> adds them: one book alone is opened to read as well.
     /// </param>
     /// <param name="http">What the catalogs, covers and downloads are fetched through: the network unless given (tests give a server in memory).</param>
     public AppState(string folder, Dispatcher dispatcher, FontLibrary fonts, IReadOnlyList<string> imports, HttpMessageHandler? http = null)
@@ -383,9 +383,7 @@ public sealed class AppState : IDisposable
             Problem.Value = $"Books can't be downloaded: “{Path.Combine(folder, "Downloads")}” couldn't be made ({ex.Message}).";
         }
         Library.Value = library;
-        Book? added = null;
-        foreach (var path in imports) added = await Import(path);
-        if (imports.Count == 1 && added is not null) await Read(added);
+        if (imports.Count > 0) await Opened([.. imports.Select(path => new PickedFile(path))]);
     }
 
     /// <summary>Saves the reader's choices once they have stayed put for a moment, those that changed.</summary>
@@ -505,17 +503,62 @@ public sealed class AppState : IDisposable
 
         async Task Add(IReadOnlyList<PickedFile> files)
         {
-            if (files.Count == 0) return;
-            // Looking through a folder takes a while: not on the UI thread.
-            var paths = await Task.Run(() => BooksAmong(files));
-            if (paths.Count == 0)
-            {
-                Problem.Value = files.Count == 1 ? $"“{files[0].Name}” isn't an EPUB book or a folder of them." : "None of these files is an EPUB book or a folder of them.";
-                return;
-            }
+            if (await BooksToAdd(files) is not { } paths) return;
             Shelf.Value = Books.Shelf.Library;
             foreach (var path in paths) await Import(path);
         }
+    }
+
+    /// <summary>
+    /// Adds the books among <paramref name="files"/>, which the user opened with the app from outside it (the Finder,
+    /// its Dock icon, Open With), as <see cref="AddFiles"/> does, whatever the window shows: once the library is open,
+    /// and with the cards over it put away. One book file alone is opened to read; more are shown on the library's
+    /// shelf, the book being read closed. Done when they are added (and the one is open).
+    /// </summary>
+    public Task OpenFiles(IReadOnlyList<PickedFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        return _dispatcher.Observe(Open(files));
+
+        async Task Open(IReadOnlyList<PickedFile> files)
+        {
+            await Opening;
+            await Opened(files);
+        }
+    }
+
+    /// <summary><see cref="OpenFiles"/> once the library is open (or couldn't be).</summary>
+    private async Task Opened(IReadOnlyList<PickedFile> files)
+    {
+        if (Library.Peek() is null || Closed is not null || await BooksToAdd(files) is not { } paths) return;
+        Details.Value = null;
+        CatalogDetails.Value = null;
+        if (files.Count == 1 && paths is [var only] && !Directory.Exists(files[0].Path))
+        {
+            if (await Import(only) is { } book) await Read(book);
+            return;
+        }
+        CloseBook();
+        Browsing.Value = null;
+        Search.Value = "";
+        Shelf.Value = Books.Shelf.Library;
+        foreach (var path in paths) await Import(path);
+    }
+
+    /// <summary>
+    /// The paths of the books among <paramref name="files"/> (<see cref="BooksAmong"/>, looked through off the UI
+    /// thread), or null when there are none, the user told so.
+    /// </summary>
+    private async Task<List<string>?> BooksToAdd(IReadOnlyList<PickedFile> files)
+    {
+        if (files.Count == 0) return null;
+        // What comes of these replaces what came of the last files given.
+        Problem.Value = null;
+        // Looking through a folder takes a while: not on the UI thread.
+        var paths = await Task.Run(() => BooksAmong(files));
+        if (paths.Count > 0) return paths;
+        Problem.Value = files.Count == 1 ? $"“{files[0].Name}” isn't an EPUB book or a folder of them." : "None of these files is an EPUB book or a folder of them.";
+        return null;
     }
 
     /// <summary>

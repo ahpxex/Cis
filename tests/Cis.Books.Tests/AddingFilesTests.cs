@@ -3,7 +3,7 @@ using Cis.Testing;
 
 namespace Cis.Books.Tests;
 
-/// <summary>Books as files in the library: pasted or dropped from the Finder, and a book's cover copied.</summary>
+/// <summary>Books as files in the library: pasted, dropped or opened from the Finder, and a book's cover copied.</summary>
 public sealed class AddingFilesTests : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("cis-books-clipboard-");
@@ -125,6 +125,99 @@ public sealed class AddingFilesTests : IDisposable
         ui.Frames();
         Assert.Equal("Emma", ui.State.Search.Peek());
         Assert.Equal(0, Count(ui));
+    }
+
+    [Fact]
+    public void A_book_opened_from_the_Finder_is_added_and_read_whatever_the_window_shows()
+    {
+        var emma = MakeBook("Emma", "Jane Austen");
+        var walden = MakeBook("Walden", "Henry David Thoreau");
+        var persuasion = MakeBook("Persuasion", "Jane Austen");
+
+        // The book that launched the app is read once the library is open.
+        using var ui = new BooksHarness(Library, opened: [emma]);
+        ui.WaitUntil(() => ui.State.Reading.Peek()?.Shown.Peek() is not null);
+        Assert.Equal("Emma", ui.State.Reading.Peek()!.Book.Title);
+        Assert.Equal(1, Count(ui));
+
+        // Another, while reading: read in its place.
+        ui.Platform.OpenFiles(walden);
+        ui.WaitUntil(() => ui.State.Reading.Peek() is { Book.Title: "Walden" } session && session.Shown.Peek() is not null);
+        Assert.Equal(2, Count(ui));
+
+        // One under a book's details: the card is put away.
+        ui.State.CloseBook();
+        ui.Frames();
+        ui.Show("All Books");
+        ui.Click("About Emma");
+        Assert.NotNull(ui.State.Details.Peek());
+        ui.Platform.OpenFiles(persuasion);
+        ui.WaitUntil(() => ui.State.Reading.Peek() is { Book.Title: "Persuasion" } session && session.Shown.Peek() is not null);
+        Assert.Null(ui.State.Details.Peek());
+
+        // A book already in the library is read, not added again.
+        ui.Platform.OpenFiles(emma);
+        ui.WaitUntil(() => ui.State.Reading.Peek() is { Book.Title: "Emma" } session && session.Shown.Peek() is not null);
+        Assert.Equal(3, Count(ui));
+        Assert.Null(ui.State.Problem.Peek());
+
+        // A file that isn't a book, while reading: said over the page, which stays; and again for the same file.
+        var notes = Path.Combine(_folder.FullName, "notes.txt");
+        File.WriteAllText(notes, "not a book");
+        const string NotABook = "“notes.txt” isn't an EPUB book or a folder of them.";
+        for (var i = 0; i < 2; i++)
+        {
+            ui.Platform.OpenFiles(notes);
+            ui.WaitUntil(() => ui.State.Problem.Peek() is not null);
+            Assert.Equal(NotABook, ui.Find(NotABook, AccessibilityRole.Group).Label);
+            Assert.Equal("Emma", ui.State.Reading.Peek()?.Book.Title);
+            ui.Press(Key.Escape);
+            ui.Frames();
+        }
+
+        // Back in the library the message is under the shelf's title, not over it.
+        ui.State.CloseBook();
+        ui.Frames();
+        var problem = ui.Find("Problem").Bounds;
+        // The shelf's title, beside the sidebar's item of the same name.
+        var title = ui.Driver.FindAll("All Books", AccessibilityRole.Text).Single(node => node.Bounds.Left >= problem.Left).Bounds;
+        Assert.True(problem.Top >= title.Bottom, ui.App.MainWindow!.DescribeLayout());
+    }
+
+    [Fact]
+    public void Books_opened_together_are_added_to_the_shelf_shown_with_nothing_over_it()
+    {
+        var shelf = Directory.CreateDirectory(Path.Combine(_folder.FullName, "Shelf"));
+        MakeBook("Walden", "Henry David Thoreau", folder: shelf.FullName);
+        var emma = MakeBook("Emma", "Jane Austen");
+        var persuasion = MakeBook("Persuasion", "Jane Austen");
+        var notes = Path.Combine(_folder.FullName, "notes.txt");
+        File.WriteAllText(notes, "not a book");
+
+        using var ui = new BooksHarness(Library, imports: [emma]);
+        ui.WaitUntil(() => ui.State.Reading.Peek()?.Shown.Peek() is not null);
+        ui.State.Search.Value = "Emma";
+
+        // Several, while reading and searching: the book closes, and the library's shelf shows them all.
+        ui.Platform.OpenFiles(persuasion, notes);
+        ui.WaitUntil(() => Count(ui) == 2);
+        Assert.Null(ui.State.Reading.Peek());
+        Assert.Equal("", ui.State.Search.Peek());
+        Assert.Equal(Shelf.Library, ui.State.Shelf.Peek());
+        Assert.Null(ui.State.Browsing.Peek());
+        Assert.Equal(["Persuasion", "Emma"], ui.Books());
+
+        // A folder alone is several books, however many it holds: shown on the shelf, none opened.
+        ui.Platform.OpenFiles(shelf.FullName);
+        ui.WaitUntil(() => Count(ui) == 3);
+        Assert.Null(ui.State.Reading.Peek());
+
+        // Files with no book among them say so, and leave the window as it is.
+        ui.Show("Finished");
+        ui.Platform.OpenFiles(notes);
+        ui.WaitUntil(() => ui.State.Problem.Peek() is not null);
+        Assert.Equal("“notes.txt” isn't an EPUB book or a folder of them.", ui.State.Problem.Peek());
+        Assert.Equal(Shelf.Finished, ui.State.Shelf.Peek());
     }
 
     [Fact]

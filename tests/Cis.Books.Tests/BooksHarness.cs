@@ -18,8 +18,9 @@ internal sealed class BooksHarness : IDisposable
     /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility, layout); off for tests
     /// that measure time or allocations, as checking takes both and reading the accessibility tree makes its nodes.</param>
     /// <param name="weights">Whether the sans-serif face is the variable one, with every weight (the default has one).</param>
+    /// <param name="opened">Files the app is launched to open, as the Finder launches it with them (the system tells it once it has launched).</param>
     public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light,
-        HttpMessageHandler? http = null, bool checkFrames = true, bool weights = false)
+        HttpMessageHandler? http = null, bool checkFrames = true, bool weights = false, IReadOnlyList<string>? opened = null)
     {
         Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
         {
@@ -30,6 +31,7 @@ internal sealed class BooksHarness : IDisposable
             ColorScheme = colorScheme,
         }, weights ? TestSystemFonts.SansWeights : TestSystemFonts.Sans, [TestSystemFonts.Cjk]));
         App = new BooksApp(folder, imports, http ?? new FakeHttp((_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException("No network in tests."))));
+        if (opened is not null) Platform.OpenFiles([.. opened]);
         Platform.Launch(App);
         View = Platform.Views[^1];
         if (size is { } given) View.Resize(given);
