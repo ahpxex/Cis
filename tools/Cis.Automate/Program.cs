@@ -5,7 +5,7 @@ using Cis.UI.Automation;
 // Drives a Cis app's windows through its automation server.
 //
 //   cis-automate [--socket PATH] [--wait SECONDS] COMMAND [NAME=VALUE ...]
-//   cis-automate [--socket PATH] [--wait SECONDS] --script FILE
+//   cis-automate [--socket PATH] [--wait SECONDS] --script FILE [--keep-going]
 //
 // The app serves automation when it allows it (DesktopOptions.AllowAutomation) and CIS_AUTOMATION names a socket in a
 // folder only you can open:
@@ -44,12 +44,15 @@ using Cis.UI.Automation;
 //
 // A script has one command a line, written the same way (AutomationScript): '#' starts a comment, and ${NAME} outside
 // '…' is the environment variable NAME, so a script can write its screenshots where it's told. It stops at the first
-// command that fails. The reply's text is printed (the JSON reply when it has none); a failure goes to stderr and the
-// exit code is 1. The socket is waited for up to --wait seconds (30), so the app may still be starting.
+// command that fails; with --keep-going it runs on to the end and lists every failure there (to see all a change broke
+// in one run, not one per run: later failures may follow from an earlier one). The reply's text is printed (the JSON
+// reply when it has none); a failure goes to stderr and the exit code is 1. The socket is waited for up to --wait
+// seconds (30), so the app may still be starting.
 
 var socket = Environment.GetEnvironmentVariable("CIS_AUTOMATION");
 var wait = TimeSpan.FromSeconds(30);
 string? script = null;
+var keepGoing = false;
 var rest = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -64,8 +67,11 @@ for (var i = 0; i < args.Length; i++)
         case "--script" when i + 1 < args.Length:
             script = args[++i];
             break;
+        case "--keep-going":
+            keepGoing = true;
+            break;
         case "-h" or "--help":
-            Console.WriteLine("cis-automate [--socket PATH] [--wait SECONDS] COMMAND [NAME=VALUE ...] | --script FILE   (see tools/Cis.Automate/Program.cs)");
+            Console.WriteLine("cis-automate [--socket PATH] [--wait SECONDS] COMMAND [NAME=VALUE ...] | --script FILE [--keep-going]   (see tools/Cis.Automate/Program.cs)");
             return 0;
         default:
             rest.Add(args[i]);
@@ -78,7 +84,7 @@ if (string.IsNullOrEmpty(socket))
     return 2;
 }
 
-IReadOnlyList<(int Line, IReadOnlyList<string> Words, string Request)> commands;
+List<(int Line, IReadOnlyList<string> Words, string Request)> commands;
 try
 {
     if (script is null)
@@ -107,6 +113,7 @@ if (client is null)
     Console.Error.WriteLine($"cis-automate: nothing serves automation at {socket} (waited {wait.TotalSeconds:0} s): is the app running, allowing automation, with CIS_AUTOMATION set to this path?");
     return 2;
 }
+var failures = new List<string>();
 foreach (var (line, words, request) in commands)
 {
     if (script is not null) Console.WriteLine($"> {string.Join(' ', words)}");
@@ -123,7 +130,10 @@ foreach (var (line, words, request) in commands)
     if (!reply.Ok)
     {
         Console.Error.WriteLine(line > 0 ? $"{script}:{line}: {reply.Error}" : reply.Error);
-        return 1;
+        if (!keepGoing || script is null) return 1;
+        // Its first line says what failed; the rest (what the window has) was printed above.
+        failures.Add($"{script}:{line}: {string.Join(' ', words)}\n    {(reply.Error ?? "").Split('\n')[0]}");
+        continue;
     }
     Console.WriteLine((reply.Text ?? reply.Json).TrimEnd('\n'));
     if (words[0] == "pick" && !IsCancel(request) && await Picked(client, request, PickNumber(reply)) is { } failure)
@@ -136,6 +146,12 @@ foreach (var (line, words, request) in commands)
         Console.Error.WriteLine("(the window hasn't settled in the time given: it still asks for frames)");
         if (reply.FrameRequests is { } frames) Console.Error.WriteLine(frames.TrimEnd('\n'));
     }
+}
+if (failures.Count > 0)
+{
+    Console.Error.WriteLine($"\n{failures.Count} of {commands.Count} commands failed:");
+    foreach (var failure in failures) Console.Error.WriteLine(failure);
+    return 1;
 }
 return 0;
 
