@@ -292,6 +292,49 @@ public class Table<T> : ListBox<T>
     }
 
     /// <summary>
+    /// How wide <paramref name="column"/> shows in the view as it is now, its width and the share it takes of the room
+    /// left if it fills; as the next layout lays it out, so it is right between a change and that layout.
+    /// </summary>
+    internal float ShownWidth(TableColumn<T> column)
+    {
+        if (!column.Fills) return column.Width;
+        var total = 0f;
+        var fills = 0;
+        foreach (var each in _columns)
+        {
+            total += each.Width;
+            if (each.Fills) fills++;
+        }
+        return column.Width + (MathF.Max(0, ViewportSize.Width - total) / fills);
+    }
+
+    /// <summary>
+    /// The width that shows <paramref name="column"/> <paramref name="shown"/> wide in the view as it is, as a divider
+    /// dragged or stepped to there: that width itself, but for a column that fills, which shows its share of the room
+    /// the columns leave besides. Where they leave room with it that wide, and other columns fill too, it is narrower,
+    /// by as much as its share of what that frees makes up; with no other column filling, no width shows it narrower
+    /// than the room left beside the others, and it is given the width (its edge stays until they take the room).
+    /// At least its least width.
+    /// </summary>
+    internal float WidthShowing(TableColumn<T> column, float shown)
+    {
+        if (column.Fills)
+        {
+            var others = 0f;
+            var fills = 0;
+            foreach (var each in _columns)
+            {
+                if (each.Fills) fills++;
+                if (each != column) others += each.Width;
+            }
+            // What the column and the room it shares in come to: with a width under it, the room left is shared out.
+            var room = ViewportSize.Width - others;
+            if (shown < room && fills > 1) shown = ((fills * shown) - room) / (fills - 1);
+        }
+        return MathF.Max(column.MinWidth, shown);
+    }
+
+    /// <summary>
     /// A column's width changed: the rows are at least as wide as the columns together, and every row made and the
     /// headings are laid out again (a column that fills may take up the change, leaving the rows as wide as they were).
     /// </summary>
@@ -464,6 +507,8 @@ public class Table<T> : ListBox<T>
         private readonly Icon _arrow = new() { Size = 10, IsVisible = false };
         private SortDirection? _sorted;
 
+        public Table<T> Table => _row.Table;
+
         public HeaderCell(HeaderRow row, TableColumn<T> column, int index)
         {
             _row = row;
@@ -495,7 +540,7 @@ public class Table<T> : ListBox<T>
         protected override void OnClick()
         {
             base.OnClick();
-            if (_column.Sortable) _row.Table.SortBy(_column);
+            if (_column.Sortable) Table.SortBy(_column);
         }
 
         protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.ColumnHeader;
@@ -522,8 +567,7 @@ public class Table<T> : ListBox<T>
                     case Key.ArrowLeft when alt:
                     case Key.ArrowRight when alt:
                         // From what it shows, as the divider drags: a column that fills shows wider than its width.
-                        var shown = MathF.Max(_column.Width, Bounds.Width);
-                        _column.Width = MathF.Max(_column.MinWidth, shown + (e.Key == Key.ArrowLeft ? -Divider.Step : Divider.Step));
+                        _column.Width = Table.WidthShowing(_column, Table.ShownWidth(_column) + (e.Key == Key.ArrowLeft ? -Divider.Step : Divider.Step));
                         e.Handled = true;
                         return;
                     case Key.ArrowLeft when plain:
@@ -543,7 +587,7 @@ public class Table<T> : ListBox<T>
                         e.Handled = true;
                         return;
                     case Key.ArrowDown when plain:
-                        _row.Table.Focus();
+                        Table.Focus();
                         e.Handled = true;
                         return;
                     case Key.ArrowUp or Key.PageUp or Key.PageDown when plain:
@@ -676,7 +720,7 @@ public class Table<T> : ListBox<T>
             _pointer = e.PointerId;
             _start = e.Position.X;
             _startWidth = _column.Width;
-            _shown = MathF.Max(_startWidth, _cell.Bounds.Width);
+            _shown = _cell.Table.ShownWidth(_column);
             e.Handled = true;
         }
 
@@ -687,7 +731,7 @@ public class Table<T> : ListBox<T>
             // The edge follows the pointer: the column is as wide as it showed, and as much wider or narrower as the
             // pointer has moved. A column that fills shows at least the room left beside the others, so made narrower
             // than that its edge stays until the others take the room.
-            _column.Width = MathF.Max(_column.MinWidth, _shown + (e.Position.X - _start));
+            _column.Width = _cell.Table.WidthShowing(_column, _shown + (e.Position.X - _start));
             e.Handled = true;
         }
 

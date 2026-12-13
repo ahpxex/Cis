@@ -467,12 +467,12 @@ public static partial class Markup
 
     /// <summary>
     /// A column of a <c>Table</c>: its heading and what its cells show of each item, as text (<paramref name="text"/>)
-    /// or as what a block builds (<paramref name="cell"/>), one of the two.
+    /// or as what a block builds (<paramref name="template"/>), one of the two.
     /// </summary>
     /// <typeparam name="T">The type of the table's items.</typeparam>
     /// <param name="header">The column's heading.</param>
     /// <param name="text">What a cell shows of its row's item, on one line ending in an ellipsis where it doesn't fit; signals it reads are followed.</param>
-    /// <param name="cell">Builds what a cell shows (one element, clipped to the cell) for the item the signal holds.</param>
+    /// <param name="template">Builds what a cell shows (one element, clipped to the cell) for the item the signal holds.</param>
     /// <param name="width">How wide the column is: a signal binds both ways (it follows the user dragging the divider after the heading).</param>
     /// <param name="minWidth">The least width the column has.</param>
     /// <param name="fill">Whether the column takes the room the columns leave in a wider table, shared with the others that fill.</param>
@@ -482,7 +482,7 @@ public static partial class Markup
     public static TableColumn<T> Column<T>(
         string header,
         Func<T, string?>? text = null,
-        [ContentBlock] Action<IReadOnlySignal<T>>? cell = null,
+        [ContentBlock] Action<IReadOnlySignal<T>>? template = null,
         Binding<float>? width = null,
         float minWidth = TableColumn<T>.DefaultMinWidth,
         bool fill = false,
@@ -490,9 +490,9 @@ public static partial class Markup
         bool sortable = false,
         string? key = null)
     {
-        if ((text is null) == (cell is null)) throw new ArgumentException("A column shows its cells as text or as what a block builds: give one of the two.");
+        if ((text is null) == (template is null)) throw new ArgumentException("A column shows its cells as text or as what a block builds: give one of the two.");
         var column = text is not null ? new TableColumn<T>(header, text) { MinWidth = minWidth, Fills = fill, Alignment = align, Sortable = sortable, Key = key ?? header }
-            : new TableColumn<T>(header, cell!) { MinWidth = minWidth, Fills = fill, Alignment = align, Sortable = sortable, Key = key ?? header };
+            : new TableColumn<T>(header, template!) { MinWidth = minWidth, Fills = fill, Alignment = align, Sortable = sortable, Key = key ?? header };
         column.WidthBinding = width;
         return column;
     }

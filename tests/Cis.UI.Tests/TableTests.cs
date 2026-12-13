@@ -75,40 +75,35 @@ public class TableTests
         Descendants(table).OfType<Label>().Single(l => l.Text == header);
 
     /// <summary>
-    /// A table focused from the keyboard with a row selected and sorted by name, and one scrolled across, narrower than
-    /// its columns: in both themes at 2×.
+    /// A table focused from the keyboard with a row selected, sorted by its size (a column aligned to its end, whose
+    /// arrow comes before its heading's text), and one scrolled across, narrower than its columns, many selected and
+    /// sorted by name: in each theme at 2×.
     /// </summary>
-    [Fact]
-    public void Tables_draw_their_headings_rows_and_selection_in_both_themes()
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Tables_draw_their_headings_rows_and_selection_in_both_themes(string scheme)
     {
         var files = Files(12);
-        void Sheet(Theme theme) => StackPanel(orientation: Orientation.Horizontal, spacing: 12, padding: 12, background: theme.Background, theme: theme, content: () =>
-        {
-            Card(padding: 0, width: 360, content: () =>
-                Table(files, Columns(), selected: new Signal<FileItem>(files[2]), sort: new Signal<TableSort?>(new TableSort("Name", SortDirection.Ascending)),
-                    rowHeight: 28, height: 150, accessibilityLabel: "Focused"));
-            Card(padding: 0, width: 220, content: () =>
+        var theme = scheme == "dark" ? Theme.Dark : Theme.Light;
+        using var ui = new UIHarness(Window("Tables", size: new Size(620, 186), theme: theme, content: () =>
+            StackPanel(orientation: Orientation.Horizontal, spacing: 12, padding: 12, background: theme.Background, content: () =>
             {
-                var scrolled = Table(files, Columns(), selection: new ReactiveList<FileItem>([files[1], files[2]]), multiple: true,
-                    sort: new Signal<TableSort?>(new TableSort("Size", SortDirection.Descending)), rowHeight: 28, height: 150, accessibilityLabel: "Scrolled");
-                scrolled.Offset = new Point(60, 0);
-            });
-        });
-        using var ui = new UIHarness(Window("Tables", size: new Size(620, 372), content: () => StackPanel(content: () =>
-        {
-            Sheet(Theme.Light);
-            Sheet(Theme.Dark);
-        })), TestSystemFonts.With(new HeadlessOptions { Scale = 2 }, TestSystemFonts.SansWeights));
+                Card(padding: 0, width: 360, content: () =>
+                    Table(files, Columns(), selected: new Signal<FileItem>(files[2]), sort: new Signal<TableSort?>(new TableSort("Size", SortDirection.Ascending)),
+                        rowHeight: 28, height: 150, accessibilityLabel: "Focused"));
+                Card(padding: 0, width: 220, content: () =>
+                    Table(files, Columns(), selection: new ReactiveList<FileItem>([files[1], files[2]]), multiple: true,
+                        sort: new Signal<TableSort?>(new TableSort("Name", SortDirection.Descending)), rowHeight: 28, height: 150,
+                        accessibilityLabel: "Scrolled"));
+            })), TestSystemFonts.With(new HeadlessOptions { Scale = 2 }, TestSystemFonts.SansWeights));
         ui.Frames();
-        foreach (var table in Descendants(ui.Window.Content!).OfType<Table<FileItem>>().Where(t => t.AccessibilityLabel == "Scrolled"))
-        {
-            table.Offset = new Point(60, 0);
-        }
+        Descendants(ui.Window.Content!).OfType<Table<FileItem>>().Single(t => t.AccessibilityLabel == "Scrolled").Offset = new Point(60, 0);
         ui.Frames();
         Assert.True(ui.Press(Key.Tab));
         ui.Frames();
-        Assert.IsType<Table<FileItem>>(ui.Window.FocusedElement);
-        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "tables");
+        Assert.Equal("Focused", ui.Window.FocusedElement?.AccessibilityLabel);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"tables-{scheme}");
     }
 
     [Fact]
@@ -231,6 +226,62 @@ public class TableTests
         ui.Frames();
         Assert.Equal(TableColumn<FileItem>.DefaultMinWidth, kindColumn.Width);
     }
+
+    /// <summary>
+    /// With two columns filling, each shows half the room left; dragged or stepped, a column shows just as much wider
+    /// or narrower as the pointer moved or the step, the other filling column taking up the difference until no room
+    /// is left (the first column's edge follows the pointer).
+    /// </summary>
+    [Fact]
+    public void With_two_columns_filling_a_dragged_or_stepped_column_shows_as_much_wider_as_the_pointer_moved_or_the_step()
+    {
+        var files = Files(10);
+        TableColumn<FileItem>[] columns =
+        [
+            Column<FileItem>("Name", text: f => f.Name, width: 100, fill: true),
+            Column<FileItem>("Kind", text: f => f.Kind, width: 60, fill: true),
+            Column<FileItem>("Size", text: SizeText, width: 80, align: Alignment.End),
+        ];
+        using var ui = Open(files, columns);
+        var table = s_built!;
+        // 380 - 240 = 140 left: 70 each.
+        var name = ui.Driver.Find("Name", AccessibilityRole.ColumnHeader).Bounds;
+        Assert.Equal(170, name.Width);
+        foreach (var moved in new[] { 10f, -30f, 25f, 100f, 200f })
+        {
+            name = ui.Driver.Find("Name", AccessibilityRole.ColumnHeader).Bounds;
+            var edge = new Point(name.Right, name.Y + (name.Height / 2));
+            ui.Driver.Drag(edge, new Point(edge.X + moved, edge.Y));
+            ui.Frames();
+            var after = ui.Driver.Find("Name", AccessibilityRole.ColumnHeader).Bounds;
+            // Wider than the room, the name's edge goes past the table's, which scrolls across.
+            Assert.Equal(name.Right + moved, after.Right, 0.01f);
+            Assert.Equal(after.Width, CellOf(ui, "File 000.txt", 0).Bounds.Width, 0.01f);
+        }
+        Assert.Equal(170 + 10 - 30 + 25 + 100 + 200, table.TableColumns[0].Width, 0.01f);
+
+        // Back to sharing room, then the keyboard: Option with Right on the kind heading shows it a step wider, the name
+        // (filling before it) giving up the step, and Left narrower.
+        table.TableColumns[0].Width = 100;
+        ui.Frames();
+        table.Focus();
+        Assert.True(ui.Press(Key.ArrowUp));
+        Assert.True(ui.Press(Key.ArrowRight));
+        Assert.Equal("Kind", ui.Driver.Focused()?.Label);
+        Assert.Equal(130, ui.Driver.Find("Kind", AccessibilityRole.ColumnHeader).Bounds.Width, 0.01f);
+        Assert.True(ui.Press(Key.ArrowRight, KeyModifiers.Alt));
+        ui.Frames();
+        Assert.Equal(130 + Step, ui.Driver.Find("Kind", AccessibilityRole.ColumnHeader).Bounds.Width, 0.01f);
+        Assert.Equal(170 - Step, ui.Driver.Find("Name", AccessibilityRole.ColumnHeader).Bounds.Width, 0.01f);
+        Assert.True(ui.Press(Key.ArrowLeft, KeyModifiers.Alt));
+        Assert.True(ui.Press(Key.ArrowLeft, KeyModifiers.Alt));
+        ui.Frames();
+        Assert.Equal(130 - Step, ui.Driver.Find("Kind", AccessibilityRole.ColumnHeader).Bounds.Width, 0.01f);
+        Assert.Equal(170 + Step, ui.Driver.Find("Name", AccessibilityRole.ColumnHeader).Bounds.Width, 0.01f);
+    }
+
+    /// <summary>How far Option with an arrow changes a column's width.</summary>
+    private const float Step = 10;
 
     [Fact]
     public void Pressing_a_sortable_heading_sorts_by_it_one_way_then_the_other_and_the_app_reorders_keeping_the_selection()
@@ -393,7 +444,7 @@ public class TableTests
         var files = Files(5);
         TableColumn<FileItem>[] columns =
         [
-            Column<FileItem>("Done", cell: item => CheckBox(false, accessibilityLabel: $"Done {item.Peek().Id}"), width: 60),
+            Column<FileItem>("Done", template: item => CheckBox(false, accessibilityLabel: $"Done {item.Peek().Id}"), width: 60),
             Column<FileItem>("Name", text: f => f.Name, width: 200),
         ];
         using var ui = Open(files, columns);
@@ -433,9 +484,9 @@ public class TableTests
         var files = Files(10_000);
         TableColumn<FileItem>[] columns =
         [
-            Column<FileItem>("A", cell: _ => Box(width: 20, height: 16), width: 200),
-            Column<FileItem>("B", cell: _ => Box(width: 20, height: 16), width: 200, fill: true),
-            Column<FileItem>("C", cell: _ => Box(width: 20, height: 16), width: 120),
+            Column<FileItem>("A", template: _ => Box(width: 20, height: 16), width: 200),
+            Column<FileItem>("B", template: _ => Box(width: 20, height: 16), width: 200, fill: true),
+            Column<FileItem>("C", template: _ => Box(width: 20, height: 16), width: 120),
         ];
         using var ui = Open(files, columns, width: 300, multiple: true, checkFrames: false);
         var table = s_built!;
