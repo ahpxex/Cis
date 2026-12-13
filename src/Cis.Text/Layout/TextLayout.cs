@@ -65,6 +65,7 @@ public sealed partial class TextLayout
     private float _firstLineIndent;
     private bool _hyphenation;
     private bool _breakWithinWords = true;
+    private int _maxLines;
     private bool _shaped;
     private bool _broken;
 
@@ -93,6 +94,13 @@ public sealed partial class TextLayout
     private int _hyphenatedInRow;
     private TextLine[] _lines = [];
     private int _lineCount;
+    // Whether the text needed more than MaxLines lines, so the last ends in an ellipsis and the rest isn't shown.
+    private bool _truncated;
+    // Where the text shown stops while the line cut short is being set: shaping sees no context past it, as the text
+    // after is gone (an Arabic letter before the ellipsis takes its final form). The text's length otherwise.
+    private int _shownEnd = int.MaxValue;
+    // The end of a line cut short, with the ellipsis after it where they are shaped together (see ShapeEnd).
+    private char[] _endText = [];
     private TextLayoutRun[] _runs = [];
     private int _runCount;
     private GlyphPlacement[] _glyphs = [];
@@ -242,6 +250,41 @@ public sealed partial class TextLayout
             if (value == _breakWithinWords) return;
             _breakWithinWords = value;
             _broken = false;
+        }
+    }
+
+    /// <summary>
+    /// The most lines the text is set in: 0 (the default) for as many as it takes. Text that takes more ends the last
+    /// line allowed with an ellipsis ("…"), after as much of the text from the line's start as fits with it, cut at a
+    /// grapheme cluster boundary (within a word if need be, as far as it fits, even where the whole text broke before
+    /// it) and without the spaces before it; the text after the cut is in no line (<see cref="IsTruncated"/>). The
+    /// ellipsis is set in the style of the text before it, in its font where that has one (else the first font of the
+    /// style's chain that does), at the paragraph's level, so it is at the end the paragraph runs to. Changing this
+    /// breaks the lines again but doesn't shape the text again, and finding the cut doesn't either (but for the item
+    /// it falls in, where cutting there changes its glyphs, as a line's end does).
+    /// </summary>
+    /// <remarks>
+    /// Positions after the cut are in no line: carets and hit tests treat them as at the end of the last line.
+    /// </remarks>
+    public int MaxLines
+    {
+        get => _maxLines;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (value == _maxLines) return;
+            _maxLines = value;
+            _broken = false;
+        }
+    }
+
+    /// <summary>Whether the text takes more than <see cref="MaxLines"/> lines, so the last ends in an ellipsis and the rest isn't shown.</summary>
+    public bool IsTruncated
+    {
+        get
+        {
+            Update();
+            return _truncated;
         }
     }
 
@@ -828,7 +871,8 @@ public sealed partial class TextLayout
     /// <summary>Shapes <paramref name="start"/> to <paramref name="end"/> of an item, with the rest of its paragraph as context.</summary>
     private TextShaper Run(LayoutContext context, in Paragraph paragraph, in Item item, int start, int end, bool rightToLeft)
     {
-        var text = _text.Span.Slice(paragraph.Start, paragraph.End - paragraph.Start);
+        // The shaper sees the paragraph around the text as context, but none past where a line cut short stops.
+        var text = _text.Span.Slice(paragraph.Start, Math.Min(paragraph.End, _shownEnd) - paragraph.Start);
         var shaper = context.Shaper;
         ShapedUnits += end - start;
         shaper.Shape(item.Typeface!, text, start - paragraph.Start, end - start, item.Script,
@@ -876,26 +920,41 @@ public sealed partial class TextLayout
         TextBuffers.Trim(ref _glyphAdvances, n);
         TextBuffers.Trim(ref _glyphClusters, n);
         _width = 0;
+        _truncated = false;
         var top = 0f;
-        for (var p = 0; p < _paragraphCount; p++)
+        for (var p = 0; p < _paragraphCount && !_truncated; p++)
         {
             var paragraph = _paragraphs[p];
             // Text that ends with a line separator (or a vertical tab or form feed) has an empty line after it, as one
             // with no text has a line: they hold the paragraph separator, if there is one.
             var emptyLast = paragraph.ContentEnd == paragraph.Start || _items[_unitItems[paragraph.ContentEnd - 1]].Kind == ItemKind.Break;
+            var paragraphsAfter = p < _paragraphCount - 1;
             _hyphenatedInRow = 0;
             for (var start = paragraph.Start; start < paragraph.ContentEnd;)
             {
                 _lineLimit = Math.Max(0, _maxWidth - IndentOf(start, paragraph));
                 var end = FindLineEnd(context, paragraph, start);
                 _hyphenatedInRow = _lineHyphenated ? _hyphenatedInRow + 1 : 0;
+                if (IsLastLineAllowed && (end < paragraph.ContentEnd || emptyLast || paragraphsAfter))
+                {
+                    Truncate(context, paragraph, start, ref top);
+                    break;
+                }
                 AddLine(context, paragraph, start, end, end == paragraph.ContentEnd && !emptyLast ? paragraph.End : end, ref top);
                 start = end;
             }
-            if (emptyLast)
+            if (emptyLast && !_truncated)
             {
                 _lineHyphenated = false;
-                AddLine(context, paragraph, paragraph.ContentEnd, paragraph.ContentEnd, paragraph.End, ref top);
+                if (IsLastLineAllowed && paragraphsAfter)
+                {
+                    _lineLimit = Math.Max(0, _maxWidth - IndentOf(paragraph.ContentEnd, paragraph));
+                    Truncate(context, paragraph, paragraph.ContentEnd, ref top);
+                }
+                else
+                {
+                    AddLine(context, paragraph, paragraph.ContentEnd, paragraph.ContentEnd, paragraph.End, ref top);
+                }
             }
         }
         _height = top;
@@ -903,6 +962,208 @@ public sealed partial class TextLayout
         PlaceObjects();
         Grow(ref _glyphRuns, _runCount);
         _glyphRuns.AsSpan(0, _runCount).Clear();
+    }
+
+    /// <summary>Whether the line about to be added is the last <see cref="MaxLines"/> allows.</summary>
+    private bool IsLastLineAllowed => _maxLines > 0 && _lineCount == _maxLines - 1;
+
+    /// <summary>
+    /// Adds the line from <paramref name="start"/> as the last one allowed, the text going on after it: as much of the
+    /// text from <paramref name="start"/> as fits with an ellipsis after it, cut between grapheme clusters and without
+    /// the spaces before the cut, then the ellipsis.
+    /// </summary>
+    /// <remarks>
+    /// The cut is found from the advances of the text's shaping; the end of the text before a cut, from the last place
+    /// breaking is safe, is shaped again with nothing after it, or with the ellipsis where that is in the same font and
+    /// direction (so a pair kerned against it, as "r…", is), which may make it wider or narrower than the advances say
+    /// (see <see cref="Fits"/>): the cut moves back while it doesn't fit, then on while the next does.
+    /// </remarks>
+    private void Truncate(LayoutContext context, in Paragraph paragraph, int start, ref float top)
+    {
+        _truncated = true;
+        _lineHyphenated = false;
+        var contentEnd = paragraph.ContentEnd;
+        // The working advances: the text's shaping (finding where the line would have ended may have shaped its end on
+        // its own), with the line's start shaped from there where breaking there isn't safe, as a line's start is.
+        _advances.AsSpan(start, contentEnd - start).CopyTo(_work.AsSpan(start));
+        if (start < contentEnd && !IsSafe(start)) Reshape(context, start, Math.Min(_items[_unitItems[start]].End, contentEnd));
+
+        // The longest text that fits by those advances, with the ellipsis in the style of its last character.
+        var text = _text.Span.Slice(0, contentEnd);
+        var cut = start;
+        var x = 0f;
+        var visible = 0f;
+        var lastVisible = -1;
+        var unit = start;
+        var ellipsis = EllipsisBefore(start, start, paragraph);
+        for (var boundary = start; boundary < contentEnd;)
+        {
+            var next = Graphemes.NextBoundary(text, boundary);
+            for (; unit < next; unit++)
+            {
+                x += Advance(unit, x);
+                if (IsHanging(unit)) continue;
+                visible = x;
+                if (lastVisible < 0 || _unitItems[unit] != _unitItems[lastVisible]) ellipsis = EllipsisIn(unit);
+                lastVisible = unit;
+            }
+            if (visible + ellipsis.Width > _lineLimit + Tolerance) break;
+            cut = next;
+            boundary = next;
+        }
+        cut = TrimHanging(start, cut);
+        while (!Fits(context, paragraph, start, cut)) cut = TrimHanging(start, PreviousGrapheme(start, cut));
+        for (var boundary = cut; boundary < contentEnd;)
+        {
+            boundary = Graphemes.NextBoundary(text, boundary);
+            var next = TrimHanging(start, boundary);
+            if (next <= cut) continue;
+            if (!Fits(context, paragraph, start, next)) break;
+            cut = next;
+        }
+
+        ellipsis = EllipsisBefore(cut, start, paragraph);
+        if (cut > start && ShapedWithEnd(ellipsis, paragraph)) ellipsis = ellipsis with { Joined = true };
+        _shownEnd = cut;
+        try
+        {
+            AddLine(context, paragraph, start, cut, cut, ref top, ellipsis);
+        }
+        finally
+        {
+            _shownEnd = int.MaxValue;
+        }
+    }
+
+    /// <summary>
+    /// Whether the text from <paramref name="start"/> to <paramref name="cut"/> fits on the line with the ellipsis after
+    /// it: up to the last place before the cut where breaking is safe, by the working advances; from there, shaped
+    /// again with nothing after it, or with the ellipsis (see <see cref="ShapedWithEnd"/>); by the working advances
+    /// alone where the cut itself is safe and the ellipsis is shaped apart. Nothing before the ellipsis always fits,
+    /// too wide as the ellipsis may be.
+    /// </summary>
+    private bool Fits(LayoutContext context, in Paragraph paragraph, int start, int cut)
+    {
+        if (cut <= start) return true;
+        var ellipsis = EllipsisBefore(cut, start, paragraph);
+        var joined = ShapedWithEnd(ellipsis, paragraph);
+        if (!joined && IsSafe(cut)) return Measure(start, cut) + ellipsis.Width <= _lineLimit + Tolerance;
+        ref readonly var item = ref _items[_unitItems[cut - 1]];
+        if (item.Kind != ItemKind.Text || item.Typeface is null) return Measure(start, cut) + ellipsis.Width <= _lineLimit + Tolerance;
+        // From the last place breaking is safe: what comes before it is shaped as the text is, whatever follows.
+        var from = cut - 1;
+        var earliest = Math.Max(item.Start, start);
+        while (from > earliest && !IsSafe(from)) from--;
+        var x = 0f;
+        for (var u = start; u < from; u++) x += Advance(u, x);
+        var shaper = ShapeEnd(context, paragraph, item, from, cut, joined);
+        var scale = item.Style.Size / item.Typeface.UnitsPerEm;
+        foreach (var position in shaper.Positions) x += position.XAdvance * scale;
+        return x + (joined ? 0 : ellipsis.Width) <= _lineLimit + Tolerance;
+    }
+
+    /// <summary>
+    /// Whether the ellipsis is shaped with the text before it: in the same font, at the same level, as the text it follows
+    /// would be shaped with it (laid out as text, it would be in that text's item).
+    /// </summary>
+    private bool ShapedWithEnd(in Ellipsis ellipsis, in Paragraph paragraph) =>
+        ellipsis.Count == 1 && ellipsis.Item >= 0 && _items[ellipsis.Item] is { Kind: ItemKind.Text } item &&
+        ReferenceEquals(item.Typeface, ellipsis.Typeface) && item.Level == paragraph.Level;
+
+    /// <summary>
+    /// Shapes the text of <paramref name="item"/> from <paramref name="from"/> to <paramref name="cut"/>, the end of a line
+    /// cut short, with the text before it as context and nothing after it but, if <paramref name="withEllipsis"/>, the
+    /// ellipsis, shaped with it (its glyphs' clusters are <paramref name="cut"/>). Clusters are offsets in the text.
+    /// </summary>
+    private TextShaper ShapeEnd(LayoutContext context, in Paragraph paragraph, in Item item, int from, int cut, bool withEllipsis)
+    {
+        // A few characters before are all the context shaping looks at (HarfBuzz keeps five), whole code points.
+        var contextStart = Math.Max(paragraph.Start, from - EndContext);
+        if (contextStart > paragraph.Start && char.IsLowSurrogate(_text.Span[contextStart])) contextStart--;
+        var length = cut - contextStart + (withEllipsis ? 1 : 0);
+        Grow(ref _endText, length);
+        _text.Span[contextStart..cut].CopyTo(_endText);
+        if (withEllipsis) _endText[cut - contextStart] = EllipsisCharacter;
+        var shaper = context.Shaper;
+        ShapedUnits += length - (from - contextStart);
+        shaper.Shape(item.Typeface!, _endText.AsSpan(0, length), from - contextStart, length - (from - contextStart), item.Script,
+            (item.Level & 1) == 1 ? TextDirection.RightToLeft : TextDirection.LeftToRight, item.Style.OpenTypeLanguage, item.Style.FeatureSettings,
+            beginningOfText: from == paragraph.Start, endOfText: false, pointSize: item.Style.Size, languageTag: item.Style.LanguageTag);
+        _endTextStart = contextStart;
+        return shaper;
+    }
+
+    /// <summary>How much of the text before the end of a line cut short its shaping sees.</summary>
+    private const int EndContext = 8;
+
+    // Where the text ShapeEnd last shaped starts in the layout's text: its clusters are from there.
+    private int _endTextStart;
+
+    /// <summary><paramref name="end"/>, less the spaces, tabs and separators before it, down to <paramref name="start"/>.</summary>
+    private int TrimHanging(int start, int end)
+    {
+        while (end > start && IsHanging(end - 1)) end--;
+        return end;
+    }
+
+    /// <summary>
+    /// The ellipsis after a line from <paramref name="start"/> cut at <paramref name="cut"/>: in the style of the
+    /// character before the cut; where the line keeps no text, of the line's first character, or of the separator that
+    /// ends the paragraph for an empty line.
+    /// </summary>
+    private Ellipsis EllipsisBefore(int cut, int start, in Paragraph paragraph)
+    {
+        if (cut > start) return EllipsisIn(cut - 1);
+        if (start < paragraph.End) return EllipsisIn(start);
+        return EllipsisIn(start > 0 ? start - 1 : -1);
+    }
+
+    /// <summary>
+    /// The ellipsis in the style of the text at <paramref name="unit"/> (the first style for -1): in the first font of
+    /// its chain where that has one, else in the font of the text where that does (as a common character is set,
+    /// see <see cref="FontLibrary.FontChain.Find"/>), else in the first font of the chain with one; three full stops
+    /// where none has it.
+    /// </summary>
+    private Ellipsis EllipsisIn(int unit)
+    {
+        var item = unit >= 0 ? _unitItems[unit] : -1;
+        var style = item >= 0 ? _items[item].Style : _styles[0].Style;
+        var chain = Fonts.GetChain(style.Font, style.Language);
+        Typeface? typeface = null;
+        if (chain.TryGet(0, out var first) && first.Face.TryGetGlyph(EllipsisCharacter, out _))
+        {
+            typeface = Fonts.GetTypeface(first, style.Font, style.Size);
+        }
+        else if (item >= 0 && _items[item].Typeface is { } own && own.Face.TryGetGlyph(EllipsisCharacter, out _))
+        {
+            typeface = own;
+        }
+        else if (chain.TryGet(chain.Find("\u2026", -1), out var entry))
+        {
+            typeface = Fonts.GetTypeface(entry, style.Font, style.Size);
+        }
+        if (typeface is null) return new Ellipsis(null, style.Size, 0, 0, 0, item);
+        var count = 1;
+        if (!typeface.Face.TryGetGlyph(EllipsisCharacter, out var glyph))
+        {
+            count = typeface.Face.TryGetGlyph('.', out glyph) ? 3 : 1;
+        }
+        var advance = typeface.GetAdvanceWidth(glyph) * style.Size / typeface.UnitsPerEm;
+        return new Ellipsis(typeface, style.Size, glyph, count, advance, item);
+    }
+
+    private const char EllipsisCharacter = '\u2026';
+
+    /// <summary>
+    /// The ellipsis a line cut short ends with: <paramref name="Count"/> of <paramref name="Glyph"/> (one ellipsis, or
+    /// three full stops) in <paramref name="Typeface"/> (none where no font has either), each <paramref name="Advance"/>
+    /// wide, drawn as the text of <paramref name="Item"/> is (its color, decoration and baseline); shaped with the end
+    /// of that text where <paramref name="Joined"/> (see <see cref="ShapedWithEnd"/>), so its glyph is the last of the
+    /// line's last run rather than a run of its own.
+    /// </summary>
+    private readonly record struct Ellipsis(Typeface? Typeface, float Size, ushort Glyph, int Count, float Advance, int Item, bool Joined = false)
+    {
+        public float Width => Count * Advance;
     }
 
     /// <summary>
@@ -1206,12 +1467,14 @@ public sealed partial class TextLayout
 
     /// <summary>
     /// Adds the line from <paramref name="start"/> to <paramref name="end"/>, with the separator after it up to
-    /// <paramref name="textEnd"/>: its runs in display order (rule L2, with L1's levels), their glyphs, and its metrics.
+    /// <paramref name="textEnd"/>: its runs in display order (rule L2, with L1's levels), their glyphs, and its metrics;
+    /// for a line cut short, with <paramref name="ellipsis"/> after its text, a run of its own at the paragraph's level.
     /// </summary>
-    private void AddLine(LayoutContext context, in Paragraph paragraph, int start, int end, int textEnd, ref float top)
+    private void AddLine(LayoutContext context, in Paragraph paragraph, int start, int end, int textEnd, ref float top, in Ellipsis ellipsis = default)
     {
         var length = textEnd - start;
-        context.GrowLine(length);
+        // A run for each unit at most, and the ellipsis.
+        context.GrowLine(length + 1);
         var levels = context.LineLevels.AsSpan(0, length);
         if (length > 0)
         {
@@ -1231,6 +1494,8 @@ public sealed partial class TextLayout
             if (_items[item].Kind != ItemKind.Break) context.LogicalRuns[runCount++] = new LogicalRun(u, v, item, level, 0, 0);
             u = v;
         }
+        // The ellipsis, after the text: a neutral at the line's end, so at the paragraph's level.
+        if (ellipsis.Count > 0 && !ellipsis.Joined) context.LogicalRuns[runCount++] = new LogicalRun(end, end, -1, paragraph.Level, 0, 0);
 
         // Glyphs and widths in logical order, so that tabs know how far along the line they start.
         var x = 0f;
@@ -1238,12 +1503,14 @@ public sealed partial class TextLayout
         {
             ref var run = ref context.LogicalRuns[r];
             run.GlyphStart = _glyphCount;
-            run.Width = _items[run.Item].Kind switch
-            {
-                ItemKind.Tab => TabsAdvance(run, x),
-                ItemKind.Object => _objects[_items[run.Item].Object].Width,
-                _ => AddGlyphs(context, run),
-            };
+            run.Width = run.Item < 0 ? AddEllipsis(ellipsis, end)
+                : ellipsis.Joined && r == runCount - 1 ? AddGlyphsWithEllipsis(context, paragraph, run)
+                : _items[run.Item].Kind switch
+                {
+                    ItemKind.Tab => TabsAdvance(run, x),
+                    ItemKind.Object => _objects[_items[run.Item].Object].Width,
+                    _ => AddGlyphs(context, run),
+                };
             // A line that ends inside a word ends with a hyphen, the last run's last glyph (its first, right to left).
             if (r == runCount - 1 && _lineHyphenated && end == run.End && HyphenAfter(end - 1) is var (hyphen, advance))
             {
@@ -1286,6 +1553,16 @@ public sealed partial class TextLayout
         for (var k = 0; k < runCount; k++)
         {
             ref readonly var run = ref context.LogicalRuns[context.Order[k]];
+            if (run.Item < 0)
+            {
+                // The ellipsis, drawn as the text before it is.
+                var source = ellipsis.Item >= 0 ? _items[ellipsis.Item] : default;
+                _runs[_runCount++] = new TextLayoutRun(ellipsis.Typeface, ellipsis.Size, run.GlyphStart, GlyphCountOf(context.Order[k], runCount, context),
+                    position, run.Width, run.Start, run.End, run.Level, source.Paint, source.Decoration, source.BaselineShift);
+                position += run.Width;
+                Extend(ellipsis.Typeface!, ellipsis.Size, source.BaselineShift, ref ascent, ref descent, ref gap, ref any);
+                continue;
+            }
             var item = _items[run.Item];
             var typeface = item.Kind == ItemKind.Tab ? null : item.Typeface;
             _runs[_runCount++] = new TextLayoutRun(typeface, item.Style.Size, run.GlyphStart,
@@ -1441,6 +1718,34 @@ public sealed partial class TextLayout
         _glyphClusters[run.GlyphStart] = run.End - 1;
     }
 
+    /// <summary>
+    /// Adds the glyphs of the line's last run, which ends where the line is cut short, shaped with the ellipsis after it
+    /// (see <see cref="ShapedWithEnd"/>); returns their width, the ellipsis's with it.
+    /// </summary>
+    private float AddGlyphsWithEllipsis(LayoutContext context, in Paragraph paragraph, in LogicalRun run)
+    {
+        ref readonly var item = ref _items[run.Item];
+        var shaper = ShapeEnd(context, paragraph, item, run.Start, run.End, withEllipsis: true);
+        var glyphs = shaper.Glyphs;
+        var positions = shaper.Positions;
+        var scale = item.Style.Size / item.Typeface!.UnitsPerEm;
+        var pen = 0f;
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            var advance = positions[i].XAdvance * scale;
+            AddGlyph((ushort)glyphs[i].Codepoint, pen + positions[i].XOffset * scale, -positions[i].YOffset * scale, advance, _endTextStart + glyphs[i].Cluster);
+            pen += advance;
+        }
+        return pen;
+    }
+
+    /// <summary>Adds the glyphs of <paramref name="ellipsis"/>, belonging to the text cut away from <paramref name="cut"/>; returns their width.</summary>
+    private float AddEllipsis(in Ellipsis ellipsis, int cut)
+    {
+        for (var i = 0; i < ellipsis.Count; i++) AddGlyph(ellipsis.Glyph, i * ellipsis.Advance, 0, ellipsis.Advance, cut);
+        return ellipsis.Width;
+    }
+
     private void AddGlyph(ushort id, float x, float y, float advance, int cluster)
     {
         if (_glyphCount == _glyphs.Length)
@@ -1496,7 +1801,9 @@ public sealed partial class TextLayout
             var alignment = _alignment;
             if (alignment == TextAlignment.Justify)
             {
-                var last = line.End == paragraph.End || (line.End > line.Start && _items[_unitItems[line.End - 1]].Kind == ItemKind.Break);
+                // The last line of a paragraph isn't widened, nor one cut short, which ends where the text stops showing.
+                var last = line.End == paragraph.End || (line.End > line.Start && _items[_unitItems[line.End - 1]].Kind == ItemKind.Break) ||
+                    (_truncated && l == _lineCount - 1);
                 alignment = float.IsFinite(_maxWidth) && !last && Justify(ref line, boxRight - boxLeft) ? TextAlignment.Left : TextAlignment.Start;
             }
             alignment = alignment switch
