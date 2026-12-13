@@ -76,7 +76,8 @@ public sealed partial class SecretStoreTests : IDisposable
     {
         await AddWithTool("theirs@example.org", anyApp: false);
 
-        // The system lets only the app that made it delete it (errSecInvalidOwnerEdit), so nothing is written into it.
+        // With its questions turned to errors, the system refuses to delete an item another app made
+        // (errSecInvalidOwnerEdit), so nothing is written into it.
         var failure = await Assert.ThrowsAsync<SecretStoreException>(() => _store.SetAsync(Service, "/Books/Library", "reader@example.org"));
         Assert.Equal(-25244, failure.Status);
         Assert.Contains(Service, failure.Message);

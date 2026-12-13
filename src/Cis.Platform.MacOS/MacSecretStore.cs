@@ -19,10 +19,10 @@ namespace Cis.Platform.MacOS;
 /// A secret is never written into an item already there: one of the name may be another app's, made with an access list
 /// that lets it read what goes in (and lets this app write without asking). Keeping a secret deletes any item of the name
 /// and adds its own, whose access list the system makes naming this app alone, so only this app reads it without the
-/// user allowing it. The system lets only the app that made an item delete it, so where another app (an earlier build
-/// signed ad hoc too, whose signature differs) made the item, keeping the secret fails and the item is left as it is,
-/// as forgetting it does. An item read is taken as it is: one another app planted gives this app a value it chose, but
-/// never shows that app a secret.
+/// user allowing it. Deleting an item another app made (an earlier build signed ad hoc too, whose signature differs) is
+/// the system's to allow: where it refuses (as it does with its questions to the user turned off, errSecInvalidOwnerEdit),
+/// keeping the secret fails and the item is left as it is, as forgetting it does. An item read is taken as it is: one
+/// another app planted gives this app a value it chose, but never shows that app a secret.
 /// </para>
 /// </remarks>
 internal sealed unsafe class MacSecretStore : ISecretStore
