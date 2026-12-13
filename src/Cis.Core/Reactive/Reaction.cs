@@ -20,7 +20,10 @@ public sealed class Reaction : Computation
     private readonly Action _invalidated;
     private Action? _action;
 
-    /// <param name="invalidated">Called when a value the last run read changes; once until the reaction runs again.</param>
+    /// <param name="invalidated">
+    /// Called when a value the last run read changes (or one an earlier run read, see <see cref="RunAlongside"/>); once
+    /// until the reaction runs again.
+    /// </param>
     public Reaction(Action invalidated)
         : this(invalidated, null)
     {
@@ -34,7 +37,10 @@ public sealed class Reaction : Computation
         Label = label;
     }
 
-    /// <summary>Whether a value read by the last run has changed since (or the reaction hasn't run yet).</summary>
+    /// <summary>
+    /// Whether a value read by the last run (or by an earlier one, see <see cref="RunAlongside"/>) has changed since, or the
+    /// reaction hasn't run yet.
+    /// </summary>
     public bool IsInvalidated => State != NodeState.Clean;
 
     /// <summary>Runs <paramref name="action"/>, tracking what it reads in place of what the last run read.</summary>
@@ -51,6 +57,31 @@ public sealed class Reaction : Computation
         finally
         {
             _action = null;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/>, tracking what it reads alongside what the runs since the reaction was last
+    /// invalidated read: the reaction calls back when any of them changes. For work that keeps the results of earlier
+    /// runs and uses them again (measurements kept for each size measured in): each result read its own values, and the
+    /// reaction must call back when any of those change. Invalidated (or not run yet), it runs as <see cref="Run"/> does,
+    /// starting the reads afresh.
+    /// </summary>
+    public void RunAlongside(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        _action = action;
+        KeepsEarlierReads = State == NodeState.Clean;
+        try
+        {
+            Execute();
+        }
+        finally
+        {
+            _action = null;
+            KeepsEarlierReads = false;
         }
     }
 

@@ -500,6 +500,69 @@ public class ReactiveTests
     }
 
     [Fact]
+    public void A_run_alongside_adds_its_reads_to_the_earlier_runs_until_the_reaction_is_invalidated()
+    {
+        var a = new Signal<int>(0);
+        var b = new Signal<int>(0);
+        var c = new Signal<int>(0);
+        var calls = 0;
+        using var reaction = new Reaction(() => calls++);
+        // Not run yet: as Run.
+        reaction.RunAlongside(() => _ = a.Value);
+        reaction.RunAlongside(() =>
+        {
+            _ = b.Value;
+            _ = a.Value;
+        });
+        reaction.RunAlongside(() => _ = c.Value);
+        // Every run's reads count, each once.
+        b.Value = 1;
+        Assert.Equal(1, calls);
+        reaction.RunAlongside(() => _ = c.Value);
+        // Invalidated: the run starts the reads afresh.
+        a.Value = 1;
+        b.Value = 2;
+        Assert.Equal(1, calls);
+        c.Value = 1;
+        Assert.Equal(2, calls);
+
+        // A plain run lets go of what the earlier ones read.
+        reaction.Run(() => _ = a.Value);
+        reaction.RunAlongside(() => _ = b.Value);
+        reaction.Run(() => _ = c.Value);
+        a.Value = 2;
+        b.Value = 3;
+        Assert.Equal(2, calls);
+        c.Value = 2;
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public void A_run_alongside_with_many_reads_keeps_each_once()
+    {
+        var signals = Enumerable.Range(0, 100).Select(i => new Signal<int>(i)).ToArray();
+        var calls = 0;
+        using var reaction = new Reaction(() => calls++);
+        reaction.Run(() =>
+        {
+            for (var i = 0; i < 60; i++) _ = signals[i].Value;
+        });
+        // Out of step from the start, over the earlier reads and past them.
+        reaction.RunAlongside(() =>
+        {
+            for (var i = 99; i >= 30; i--) _ = signals[i].Value;
+        });
+        Assert.Equal(100, reaction.SourceCount);
+        signals[0].Value = -1;
+        Assert.Equal(1, calls);
+        reaction.Run(() => _ = signals[99].Value);
+        Assert.Equal(1, reaction.SourceCount);
+        signals[0].Value = -2;
+        signals[50].Value = -2;
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void What_a_reaction_creates_outlives_its_next_run_and_its_cleanups_do_not()
     {
         var s = new Signal<int>(0);

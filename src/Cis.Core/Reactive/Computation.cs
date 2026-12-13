@@ -242,10 +242,48 @@ public abstract class Computation : SourceNode, IDisposable, IOwned
     }
 
     /// <summary>
-    /// Makes what the run read the node's sources: lets go of what the last run read and this one didn't, and puts the
-    /// reads out of step after the ones that matched.
+    /// Makes what the run read the node's sources (with what the earlier runs read, when it keeps them), and brings the
+    /// subscriptions in line with whether the node is watched.
     /// </summary>
     private void Settle()
+    {
+        var sources = _sources;
+        if (KeepsEarlierReads)
+        {
+            KeepEarlierReads();
+        }
+        else
+        {
+            LetGoOfUnread();
+        }
+        if (_seenInUse)
+        {
+            _seen!.Clear();
+            _seenInUse = false;
+        }
+        var watched = IsWatched;
+        if (_watchChangedWhileRunning || watched != _subscribing)
+        {
+            // Being watched started or stopped while the run was in progress: what it subscribed to doesn't say what it
+            // should be subscribed to now. Subscribing is idempotent, and so is letting go.
+            foreach (var source in sources)
+            {
+                if (watched) source.AddObserver(this);
+                else source.RemoveObserver(this);
+            }
+            _watchChangedWhileRunning = false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the run in progress adds what it reads to what the earlier runs read, rather than taking its place: set by
+    /// <see cref="Reaction.RunAlongside"/>, for work whose earlier results stay in use (measurements kept for other
+    /// sizes), so that a change to anything any of them read calls back.
+    /// </summary>
+    private protected bool KeepsEarlierReads;
+
+    /// <summary>Lets go of what the last run read and this one didn't, and puts the reads out of step after the ones that matched.</summary>
+    private void LetGoOfUnread()
     {
         var sources = _sources;
         if (_subscribing)
@@ -268,23 +306,53 @@ public abstract class Computation : SourceNode, IDisposable, IOwned
             _later.Clear();
             _laterVersions.Clear();
         }
-        if (_seenInUse)
+    }
+
+    /// <summary>
+    /// Keeps what the earlier runs read, subscribed, and adds what this run read besides (the reads out of step that
+    /// weren't among them), each once.
+    /// </summary>
+    private void KeepEarlierReads()
+    {
+        if (!_diverged) return;
+        var sources = _sources;
+        var earlier = sources.Count;
+        // The earlier reads past the matched part, looked through for each read out of step: in a set when both are many.
+        HashSet<SourceNode>? kept = null;
+        if ((earlier - _matched) * _later.Count > LinearLookups * LinearLookups)
         {
-            _seen!.Clear();
-            _seenInUse = false;
+            kept = new HashSet<SourceNode>(ReferenceEqualityComparer.Instance);
+            for (var i = _matched; i < earlier; i++) kept.Add(sources[i]);
         }
-        var watched = IsWatched;
-        if (_watchChangedWhileRunning || watched != _subscribing)
+        for (var j = 0; j < _later.Count; j++)
         {
-            // Being watched started or stopped while the run was in progress: what it subscribed to doesn't say what it
-            // should be subscribed to now. Subscribing is idempotent, and so is letting go.
-            foreach (var source in sources)
+            var read = _later[j];
+            var at = -1;
+            if (kept is null)
             {
-                if (watched) source.AddObserver(this);
-                else source.RemoveObserver(this);
+                for (var i = _matched; i < earlier; i++)
+                {
+                    if (ReferenceEquals(sources[i], read))
+                    {
+                        at = i;
+                        break;
+                    }
+                }
             }
-            _watchChangedWhileRunning = false;
+            else if (kept.Contains(read))
+            {
+                at = sources.IndexOf(read, _matched, earlier - _matched);
+            }
+            if (at >= 0)
+            {
+                _versions[at] = _laterVersions[j];
+                continue;
+            }
+            sources.Add(read);
+            _versions.Add(_laterVersions[j]);
         }
+        _later.Clear();
+        _laterVersions.Clear();
     }
 
     private bool ReadLater(SourceNode source)
