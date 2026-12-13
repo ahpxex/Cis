@@ -13,7 +13,7 @@ public sealed record PageInfo(GalleryPage Page, string Group, string Title, stri
 public static class Catalog
 {
     /// <summary>The groups, in the sidebar's order.</summary>
-    public static IReadOnlyList<string> Groups { get; } = ["Text", "Buttons", "Input", "Dates and times", "Collections", "Layout", "Content", "Feedback", "Drawing"];
+    public static IReadOnlyList<string> Groups { get; } = ["Text", "Buttons", "Input", "Dates and times", "Collections", "Layout", "Content", "Feedback", "Overlays", "Drawing"];
 
     /// <summary>Every page, in the sidebar's order: by group, then as each group lists them.</summary>
     public static IReadOnlyList<PageInfo> Pages { get; } =
@@ -72,7 +72,24 @@ public static class Catalog
         new(GalleryPage.PageHeader, "Content", "Page header", "A page's title, what it is for, and its actions.", ["PageHeader"]),
         new(GalleryPage.EmptyState, "Content", "Empty state", "What a page shows with nothing to show.", ["EmptyState"]),
         new(GalleryPage.ProgressBar, "Feedback", "Progress bar", "How far work has gone, or that it goes on.", ["ProgressBar"]),
+        new(GalleryPage.ProgressRing, "Feedback", "Progress ring", "How far work has gone around a circle, or a ring turning while it goes on.",
+            ["ProgressRing", "Spinner"]),
+        new(GalleryPage.InfoBar, "Feedback", "Info bar", "A banner in the page: news, a success, a warning or an error, with actions.",
+            ["InfoBar", "Notice"]),
+        new(GalleryPage.Toast, "Feedback", "Toast", "Short news at the bottom of the window that goes by itself, with an action to undo.",
+            ["Toast", "ShowToast", "Notification"]),
+        new(GalleryPage.ToolTip, "Feedback", "Tool tip", "A few words on what a control does, once the mouse rests on it.", ["ToolTip", "Help"]),
+        new(GalleryPage.Popover, "Overlays", "Pop-over", "A panel hanging from its button, closed by a press outside or Escape.", ["Popover"]),
+        new(GalleryPage.Menu, "Overlays", "Menu", "Commands in a menu: from a menu button, or a context menu where the user right-clicks.",
+            ["MenuButton", "MenuItem", "MenuSeparator", "ContextMenu"]),
+        new(GalleryPage.Dialog, "Overlays", "Dialog", "A question over the dimmed window, answered before going on.", ["Dialog", "Confirm"]),
+        new(GalleryPage.AskFirst, "Overlays", "Ask first", "A question in place of the button that asked it, for a step that needs a second thought.",
+            ["AskFirst", "Confirm"]),
         new(GalleryPage.Drawing, "Drawing", "Drawing", "What the app draws itself, with the same drawing the controls use.", ["Paint", "Clock"]),
+        new(GalleryPage.Animation, "Drawing", "Animation", "Values that move to where their target goes, eased as the app asks.",
+            ["Animate", "Easing"]),
+        new(GalleryPage.DocumentReader, "Drawing", "Document reader", "A document laid out by Cis, read a page at a time or as one scrolling column.",
+            ["FlowDocumentReader", "FlowDocument"]),
     ];
 
     /// <summary>The entry of <paramref name="page"/>.</summary>
@@ -217,8 +234,38 @@ public static class Catalog
             case GalleryPage.ProgressBar:
                 ProgressBarPage.Build(state.Busy);
                 break;
+            case GalleryPage.ProgressRing:
+                ProgressRingPage.Build();
+                break;
+            case GalleryPage.InfoBar:
+                InfoBarPage.Build();
+                break;
+            case GalleryPage.Toast:
+                ToastPage.Build();
+                break;
+            case GalleryPage.ToolTip:
+                ToolTipPage.Build();
+                break;
+            case GalleryPage.Popover:
+                PopoverPage.Build();
+                break;
+            case GalleryPage.Menu:
+                MenuPage.Build();
+                break;
+            case GalleryPage.Dialog:
+                DialogPage.Build();
+                break;
+            case GalleryPage.AskFirst:
+                AskFirstPage.Build();
+                break;
             case GalleryPage.Drawing:
                 DrawingPage.Build(state.Animating);
+                break;
+            case GalleryPage.Animation:
+                AnimationPage.Build();
+                break;
+            case GalleryPage.DocumentReader:
+                DocumentReaderPage.Build();
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(page), page, "Not a page of the gallery.");

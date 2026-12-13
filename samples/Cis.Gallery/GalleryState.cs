@@ -43,7 +43,17 @@ public enum GalleryPage
     PageHeader,
     EmptyState,
     ProgressBar,
+    ProgressRing,
+    InfoBar,
+    Toast,
+    ToolTip,
+    Popover,
+    Menu,
+    Dialog,
+    AskFirst,
     Drawing,
+    Animation,
+    DocumentReader,
 }
 
 /// <summary>

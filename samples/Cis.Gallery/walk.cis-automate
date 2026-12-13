@@ -167,6 +167,52 @@ wait "label=Copying files" role=ProgressIndicator "value=8 of 20 files"
 audit
 screenshot path=${OUT}/gallery-progress-bar.png
 
+# Feedback: rings, banners, toasts and tips.
+perform "label=Progress ring" role=ListItem action=ScrollIntoView
+click "label=Progress ring" role=ListItem
+click "label=Upload more"
+wait "label=70% uploaded" role=Text
+wait label=Uploading role=ProgressIndicator "value=70 percent"
+click label=Syncing role=CheckBox
+wait label=Syncing role=BusyIndicator                # turns while ticked
+audit
+screenshot path=${OUT}/gallery-progress-ring.png
+click label=Syncing role=CheckBox
+wait label=Syncing role=BusyIndicator gone=true
+perform "label=Info bar" role=ListItem action=ScrollIntoView
+click "label=Info bar" role=ListItem
+audit
+screenshot path=${OUT}/gallery-info-bar.png
+click label=Close role=Button                        # the only bar that closes
+wait label=Tip role=Group gone=true
+wait "label=The tip is closed." role=Text
+click "label=Show it again"
+wait label=Tip role=Group
+perform "label=Update now" action=ScrollIntoView
+click "label=Update now"
+wait "label=Update available" role=Group gone=true
+perform label=Toast role=ListItem action=ScrollIntoView
+click label=Toast role=ListItem
+click label=Success role=Button
+wait "label=Exported 12 photos." role=Group
+click "label=Delete Notes.txt"
+wait "label=Deleted “Notes.txt”." role=Group
+wait "label=Notes.txt is in the trash." role=Text
+audit
+screenshot path=${OUT}/gallery-toast.png
+click label=Undo role=Button                         # the toast closes, then the delete is undone
+wait "label=Notes.txt is in the folder." role=Text
+wait "label=Deleted “Notes.txt”." role=Group gone=true
+click label=Dismiss role=Button
+wait "label=Exported 12 photos." role=Group gone=true
+perform "label=Tool tip" role=ListItem action=ScrollIntoView
+click "label=Tool tip" role=ListItem
+find "label=New folder" role=Button                  # its tip is its help
+click "label=New folder" role=Button
+wait "label=New folder: done." role=Text
+audit
+screenshot path=${OUT}/gallery-tool-tip.png
+
 # More input: finding, numbers, colors.
 perform "label=Search box" role=ListItem action=ScrollIntoView
 click "label=Search box" role=ListItem
@@ -396,6 +442,68 @@ wait "label=No notes" role=Text
 audit
 screenshot path=${OUT}/gallery-empty-state.png
 
+# Overlays: pop-overs, menus, dialogs and questions asked in place.
+perform label=Pop-over role=ListItem action=ScrollIntoView
+click label=Pop-over role=ListItem
+click label=Filters… role=Button
+wait label=Filters role=Group
+click "label=Only favorites" role=CheckBox
+wait "label=Only favorites" role=CheckBox checked=true
+audit
+screenshot path=${OUT}/gallery-pop-over.png
+press key=Escape                                     # closes it; the keyboard goes back to its button
+wait label=Filters role=Group gone=true
+wait "label=Closed: showing photos and videos, favorites only." role=Text   # while open, only the pop-over reads
+click "label=About this file" role=Button
+wait "label=About this file" role=Group
+audit
+press key=Escape
+wait "label=About this file" role=Group gone=true
+perform label=Menu role=ListItem action=ScrollIntoView
+click label=Menu role=ListItem
+click label=Edit role=PopUpButton
+click label=Copy role=MenuItem
+wait "label=Copied. Lines wrap; zoomed to 100%." role=Text
+click label=Edit role=PopUpButton
+click label=Zoom role=MenuItem                       # opens its submenu
+wait label=200% role=MenuItem
+audit
+screenshot path=${OUT}/gallery-menu.png
+click label=200% role=MenuItem
+wait "label=Copied. Lines wrap; zoomed to 200%." role=Text
+click "label=Right-click or Control-click here" role=Text button=secondary
+click label=Rate role=MenuItem
+click label=★★★★ role=MenuItem
+wait "label=Rated 4 of 5." role=Text
+perform label=Dialog role=ListItem action=ScrollIntoView
+click label=Dialog role=ListItem
+click label=Rename… role=Button
+wait "label=Rename the document" role=Dialog
+type "text=Budget 2027"                              # the name box has the keyboard, its text chosen
+audit
+screenshot path=${OUT}/gallery-dialog.png
+press key=Enter                                      # renames
+wait "label=The document is called “Budget 2027”." role=Text
+click label=Delete… role=Button
+wait "label=Delete “Old drafts”?" role=Dialog
+press key=Enter                                      # Cancel is the default where continuing destroys
+wait "label=Delete “Old drafts”?" role=Dialog gone=true
+wait "label=Nothing deleted." role=Text
+click label=Delete… role=Button
+click label=Delete role=Button
+wait label=Deleted. role=Text
+perform "label=Ask first" role=ListItem action=ScrollIntoView
+click "label=Ask first" role=ListItem
+click "label=Empty Trash…" role=Button
+wait "label=Empty the trash? Its 14 items go for good." role=Group
+audit
+screenshot path=${OUT}/gallery-ask-first.png
+press key=Escape                                     # cancels; the keyboard goes back to the button
+wait "label=Empty the trash? Its 14 items go for good." role=Group gone=true
+click "label=Empty Trash…" role=Button
+click "label=Empty Trash" role=Button
+wait "label=The trash is empty." role=Text
+
 perform label=Drawing role=ListItem action=ScrollIntoView
 click label=Drawing role=ListItem
 click "label=Pause animation"
@@ -403,6 +511,25 @@ wait "label=Resume animation" role=Button
 screenshot path=${OUT}/gallery-drawing.png
 click "label=Resume animation"
 wait "label=Pause animation" role=Button
+
+perform label=Animation role=ListItem action=ScrollIntoView
+click label=Animation role=ListItem
+click "label=Move across"
+click "label=Switched on" role=Switch
+settle                                               # the dots have crossed and the color has eased
+wait "label=Move back" role=Button
+audit
+screenshot path=${OUT}/gallery-animation.png
+perform "label=Document reader" role=ListItem action=ScrollIntoView
+click "label=Document reader" role=ListItem
+wait "label=At character 0 of" match=prefix role=Text
+click "label=Pride and Prejudice, the first chapters" role=TextArea
+press key=ArrowRight                                 # the next page
+wait "label=At character 0 of" match=prefix role=Text gone=true
+audit
+screenshot path=${OUT}/gallery-document-reader.png
+click label=Scrolling role=RadioButton
+audit
 
 # One list changed item by item, shown by For's chips and a virtual list's rows alike.
 perform "label=Changing list" role=ListItem action=ScrollIntoView

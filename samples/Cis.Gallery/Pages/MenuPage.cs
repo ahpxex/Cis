@@ -1,0 +1,97 @@
+using Cis.Platform;
+using Cis.Reactive;
+using Cis.UI;
+using static Cis.Gallery.Components;
+using static Cis.UI.Markup;
+
+namespace Cis.Gallery;
+
+/// <summary>Menus: a menu button's menu with icons, shortcuts, ticks, a submenu and a disabled item; and a context menu.</summary>
+public static class MenuPage
+{
+    /// <summary>The menu button's text and name, which the walk and the tests find it by.</summary>
+    public const string EditName = "Edit";
+
+    /// <summary>The words on the area whose context menu the page shows, which the walk and the tests press.</summary>
+    public const string AreaText = "Right-click or Control-click here";
+
+    public static void Build() =>
+        Page(GalleryPage.Menu, () =>
+        {
+            Example("A menu button", () =>
+            {
+                var last = new Signal<string>("Nothing chosen yet.");
+                var wrap = new Signal<bool>(true);
+                var zoom = new Signal<int>(100);
+                StackPanel(spacing: 10, content: () =>
+                {
+                    Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
+                    {
+                        MenuButton(text: EditName, menu: () =>
+                        {
+                            MenuItem("Cut", shortcut: new KeyGesture(Key.X, WithShortcutModifier: true), onClick: () => last.Value = "Cut.");
+                            MenuItem("Copy", icon: Icons.Copy, shortcut: new KeyGesture(Key.C, WithShortcutModifier: true), onClick: () => last.Value = "Copied.");
+                            MenuItem("Paste", shortcut: new KeyGesture(Key.V, WithShortcutModifier: true), onClick: () => last.Value = "Pasted.");
+                            // Disabled: the keys pass it by, and it reads as dimmed.
+                            MenuItem("Paste and Match Style", enabled: false);
+                            MenuSeparator();
+                            MenuItem("Wrap Lines", isChecked: wrap, onClick: () => wrap.Value = !wrap.Peek());
+                            MenuItem("Zoom", submenu: () =>
+                            {
+                                foreach (var percent in (int[])[50, 100, 200])
+                                {
+                                    MenuItem($"{percent}%", isChecked: Bind(() => zoom.Value == percent), onClick: () => zoom.Value = percent);
+                                }
+                            });
+                        });
+                        // A menu button that looks like an icon button: a name for screen readers, a tip for the pointer.
+                        MenuButton(style: ButtonStyle.Borderless, chevron: false, accessibilityLabel: "More actions", toolTip: "More actions",
+                            content: () => Icon(Icons.More), menu: () =>
+                            {
+                                MenuItem("Duplicate", onClick: () => last.Value = "Duplicated.");
+                                MenuItem("Rename…", icon: Icons.Edit, onClick: () => last.Value = "Renaming.");
+                                MenuSeparator();
+                                MenuItem("Move to Trash", icon: Icons.Trash, onClick: () => last.Value = "Moved to the trash.");
+                            });
+                    });
+                    Note(() => $"{last.Value} Lines {(wrap.Value ? "wrap" : "don't wrap")}; zoomed to {zoom.Value}%.");
+                });
+            });
+            Example("A context menu", () =>
+            {
+                var rating = new Signal<int>(0);
+                var last = new Signal<string>("");
+                StackPanel(spacing: 10, content: () =>
+                {
+                    // The menu belongs to the area: a right click (or a Control-click) anywhere on it opens it where pressed.
+                    Box(height: 120, cornerRadius: 8, background: Themed(t => t.Background), borderBrush: Themed(t => t.Border), borderWidth: 1,
+                        contextMenu: () =>
+                        {
+                            MenuItem("Open", onClick: () => last.Value = "Opened.");
+                            MenuItem("Copy", shortcut: new KeyGesture(Key.C, WithShortcutModifier: true), onClick: () => last.Value = "Copied.");
+                            MenuSeparator();
+                            MenuItem("Rate", submenu: () =>
+                            {
+                                for (var stars = 1; stars <= 5; stars++)
+                                {
+                                    var count = stars;
+                                    MenuItem(new string('★', count), isChecked: Bind(() => rating.Value == count), onClick: () => rating.Value = count);
+                                }
+                            });
+                        },
+                        content: () => Label(AreaText, style: LabelStyle.Secondary,
+                            horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center));
+                    Note(() => $"{last.Value} {(rating.Value == 0 ? "Not rated." : $"Rated {rating.Value} of 5.")}".TrimStart());
+                });
+            });
+            Keyboard(
+                ("Space, Enter or Down", "On a menu button, opens its menu on its first item."),
+                ("Up, Down, Home, End", "Move through the menu, passing separators and disabled items by."),
+                ("Right, Left", "Open a submenu, and go back from it."),
+                ("A letter", "Goes to the next item starting with it."),
+                ("Enter or Space", "Runs the item: the menu closes, the keyboard goes back where it was, then the item runs."),
+                ("Shift+F10 or the Menu key", "Opens the context menu of what has the keyboard, under it."));
+            ScreenReader("A menu button reads as a pop-up button that opens a menu; the menu reads as a menu of menu items, " +
+                "ticked ones as ticked, with their shortcuts. VoiceOver's Show Menu opens an element's context menu.");
+        });
+}

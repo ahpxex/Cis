@@ -29,6 +29,9 @@ public static class DrawingPage
                     Button(() => animating.Value ? "Pause animation" : "Resume animation", onClick: () => animating.Value = !animating.Value,
                         horizontalAlignment: Alignment.Start);
                 }));
+            Keyboard(("Tab", "Passes what the app draws by, unless the app makes it take the keyboard: here, it stops at the button."));
+            ScreenReader("What the app draws reads as nothing unless the app says what it is: given a name and the image role, as " +
+                "here, it reads as a picture of that name. Clock runs the drawing every frame only while it runs and shows.");
         });
 
     /// <summary>A gradient card with a shadow, a radial gradient, and a star spinning in a rounded clip, faded in a group.</summary>

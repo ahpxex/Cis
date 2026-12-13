@@ -40,6 +40,9 @@ public static class ChangesPage
             Example("Rows of a virtual list", () =>
                 VirtualList(items, rowHeight: RowHeight, height: RowHeight * RowsShown, accessibilityLabel: "Tasks", template: task =>
                     Label(() => task.Value, verticalAlignment: Alignment.Center, padding: new Thickness(8, 0), maxLines: 1)));
+            Keyboard(("Tab", "Stops at the buttons that change the list; the chips and the rows only show it."));
+            ScreenReader("The chips read as text, one after another, and the rows as list items of a list that tells how many it has. " +
+                "A change reaches assistive technology as the items it touched: an item added is a new node, one removed goes, the others keep theirs.");
         });
     }
 }

@@ -59,7 +59,7 @@ public class GalleryTests
             Assert.Equal("close", replies[^1].Step.Words[0]);
             platform.RunUntil(() => view.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
-            Assert.Equal(43, shots.Length);
+            Assert.Equal(53, shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));
             Assert.Equal((1280, 960), (width, height));
         }
@@ -341,6 +341,9 @@ public class GalleryTests
                 Frame(platform);
                 platform.AdvanceTime(platform.Options.RefreshInterval);
                 platform.RenderFrames();
+                // What a page opens over the window (a toast whose action reaches into the page, a dialog, a pop-over, a
+                // menu) is still showing when the next page is chosen, the first time round.
+                if (round == 0) OpenWhatThePageOpens(platform, window, page);
                 // The page is what the switch built in the box beside the sidebar.
                 var host = GalleryWindow.PageOf(window)!;
                 shown.Add((page, new WeakReference<Element>(host.GetChild(0))));
@@ -349,6 +352,55 @@ public class GalleryTests
         state.Page.Value = GalleryPage.Label;
         Frame(platform);
         return shown;
+    }
+
+    private static void OpenWhatThePageOpens(HeadlessPlatform platform, Window window, GalleryPage page)
+    {
+        var label = page switch
+        {
+            GalleryPage.Toast => "Delete Notes.txt",
+            GalleryPage.Dialog => "Rename…",
+            GalleryPage.Popover => "Filters…",
+            GalleryPage.Menu => MenuPage.EditName,
+            _ => null,
+        };
+        if (label is null) return;
+        new WindowDriver(window).Click(label, page == GalleryPage.Menu ? AccessibilityRole.PopUpButton : AccessibilityRole.Button);
+        Frame(platform);
+        var opened = page switch
+        {
+            GalleryPage.Toast => window.Toasts.Count == 1,
+            GalleryPage.Dialog => new WindowDriver(window).Has(DialogPage.RenameTitle, AccessibilityRole.Dialog),
+            GalleryPage.Popover => new WindowDriver(window).Has(PopoverPage.FiltersName, AccessibilityRole.Group),
+            _ => new WindowDriver(window).Has("Copy", AccessibilityRole.MenuItem),
+        };
+        if (!opened) throw new InvalidOperationException($"Pressing “{label}” on the {page} page opened nothing.");
+    }
+
+    /// <summary>
+    /// Resting the mouse on a button with a tip shows the tip, under the pointer, after a moment; and the tip is the
+    /// button's help to assistive technology all along.
+    /// </summary>
+    [Fact]
+    public void Resting_the_pointer_on_a_button_shows_its_tip()
+    {
+        var platform = Platform(checkFrames: true, scale: 2);
+        var state = new GalleryState(GalleryPage.ToolTip);
+        var window = GalleryWindow.Create(state);
+        window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
+        // Tips show only in the window with the keyboard, the one the user is in.
+        platform.Views[^1].SetFocus(true);
+        Frame(platform);
+        var driver = new WindowDriver(window);
+        var button = driver.Find(ToolTipPage.FirstName, AccessibilityRole.Button);
+        Assert.Equal(ToolTipPage.FirstTip, button.Help);
+        driver.MoveTo(driver.PointOn(button));
+        Frame(platform);
+        Assert.DoesNotContain(ToolTipPage.FirstTip, window.DescribeLayout(), StringComparison.Ordinal);
+        platform.AdvanceTime(TimeSpan.FromSeconds(1));
+        platform.RenderFrames();
+        Assert.Contains(ToolTipPage.FirstTip, window.DescribeLayout(), StringComparison.Ordinal);
+        LayoutChecks.Check(window);
     }
 
     /// <summary>The roles of what a user acts on or reads as a whole, each of which must say what it is for.</summary>

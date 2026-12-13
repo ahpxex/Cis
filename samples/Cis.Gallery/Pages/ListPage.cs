@@ -1,5 +1,6 @@
 using Cis.Reactive;
 using Cis.UI;
+using static Cis.Gallery.Components;
 using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
@@ -19,12 +20,13 @@ public static class ListPage
     // The list gets the height left under the title: in unlimited height it would make every row, so this page
     // doesn't scroll as a whole as the others do.
     public static void Build() =>
-        Grid(rows: [Auto, Fill()], rowSpacing: 16, margin: 24, content: () =>
+        Page(GalleryPage.List, () =>
         {
-            var info = Catalog.Of(GalleryPage.List);
-            PageHeader(info.Title, info.Summary);
-            Card(row: 1, padding: new Thickness(4, 8), content: () =>
-                VirtualList(ItemCount, rowHeight: 40, template: Row, minRowWidth: RowMinWidth, accessibilityLabel: $"{ItemCount:N0} items"));
+            Example("Rows made as they come into view", () =>
+                VirtualList(ItemCount, rowHeight: 40, height: 440, template: Row, minRowWidth: RowMinWidth, accessibilityLabel: $"{ItemCount:N0} items"));
+            Keyboard(("Tab", "Passes a virtual list by: it scrolls with the wheel, the trackpad and its scroll bar, and the controls in its rows take the keyboard. A list to choose from is a list box."));
+            ScreenReader("A virtual list reads as a list of its name with the number of items it has, all of them, though only the rows " +
+                "in view exist; each row reads as a list item. A row that comes back into view showing another item is a new item to VoiceOver.");
         });
 
     /// <summary>A row of the list; rows are reused as it scrolls, so the item it shows is a signal.</summary>

@@ -72,7 +72,17 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.PageHeader] = 6,
         [GalleryPage.EmptyState] = 7,
         [GalleryPage.ProgressBar] = 5,
+        [GalleryPage.ProgressRing] = 6,
+        [GalleryPage.InfoBar] = 16,
+        [GalleryPage.Toast] = 6,
+        [GalleryPage.ToolTip] = 6,
+        [GalleryPage.Popover] = 6,
+        [GalleryPage.Menu] = 6,
+        [GalleryPage.Dialog] = 6,
+        [GalleryPage.AskFirst] = 6,
         [GalleryPage.Drawing] = 19,
+        [GalleryPage.Animation] = 6,
+        [GalleryPage.DocumentReader] = 11,
     };
 
     public static TheoryData<GalleryPage, double> Pages
