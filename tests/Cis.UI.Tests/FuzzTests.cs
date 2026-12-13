@@ -447,13 +447,14 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 or 1 => NewCheckBox(),
                 6 => NewRadioButton(),
-                7 => _random.Next(6) switch
+                7 => _random.Next(7) switch
                 {
                     0 => NewComboBox(),
                     1 => NewToggleButton(),
                     2 => NewSwatchPicker(),
                     3 => NewMenuButton(),
                     4 => NewAskFirst(),
+                    5 => NewLink(),
                     _ => NewSegmentedControl(),
                 },
                 2 => NewSlider(),
@@ -777,6 +778,15 @@ internal sealed class UIFuzzer : IDisposable
         button.Style = (ButtonStyle)_random.Next(5);
         button.Click += () => React(button, "click");
         return button;
+    }
+
+    /// <summary>A link, underlined or not, to a URL or none (the platform records what it opens), reacting as it is pressed.</summary>
+    private Link NewLink()
+    {
+        var link = new Link(s_texts[_random.Next(s_texts.Length)]) { IsUnderlined = _random.Next(2) == 0 };
+        if (_random.Next(2) == 0) link.Url = new Uri("https://example.com/" + _random.Next(100).ToString(CultureInfo.InvariantCulture));
+        link.Click += () => React(link, "link pressed");
+        return link;
     }
 
     /// <summary>

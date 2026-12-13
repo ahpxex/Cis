@@ -252,6 +252,16 @@ public static partial class Markup
 
     private static Badge NewBadge(Func<string> text, Prop<BadgeStyle>? style) => NewBadge(Bind(text), style);
 
+    private static Link NewLink(Prop<string> text, Prop<Uri?>? url, Action? onClick, Prop<bool>? underlined)
+    {
+        var link = new Link();
+        text.Apply(link, static (l, v) => l.Text = v);
+        url?.Apply(link, static (l, v) => l.Url = v);
+        underlined?.Apply(link, static (l, v) => l.IsUnderlined = v);
+        if (onClick is not null) link.Click += onClick;
+        return link;
+    }
+
     private static Icon NewIcon(Prop<VectorIcon> icon, Prop<float>? size)
     {
         var element = new Icon();

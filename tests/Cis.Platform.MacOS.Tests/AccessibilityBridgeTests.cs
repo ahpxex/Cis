@@ -624,6 +624,30 @@ public class AccessibilityBridgeTests
     /// stepped by its actions, by method and by name.
     /// </summary>
     [Fact]
+    public void A_link_on_its_own_answers_as_a_link_named_by_its_words_and_is_pressed()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var link = new Node(AccessibilityRole.Link) { Label = "Read the guide", Actions = AccessibilityActions.Press | AccessibilityActions.Focus };
+        tree.Top.Add(link);
+        try
+        {
+            var element = Assert.Single(Items(bridge.ChildrenOf(null)));
+            Assert.Equal("AXLink", Read(Msg.Send(element, Sel.Get("accessibilityRole"))));
+            Assert.Equal("Read the guide", Read(Msg.Send(element, Sel.Get("accessibilityLabel"))));
+            Assert.True(Msg.SendBool(element, Sel.Get("accessibilityPerformPress")));
+            Assert.Equal([AccessibilityActions.Press], link.Performed);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    [Fact]
     public void A_spin_button_element_answers_as_an_incrementor_with_its_text_and_steps()
     {
         using var pool = AutoreleasePool.Push();

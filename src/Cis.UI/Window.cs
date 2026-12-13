@@ -48,6 +48,7 @@ public partial class Window : IViewHandler
     private List<Action<Dispatcher>>? _whenOpened;
     private bool _themeFollowsSystem = true;
     private IPlatformView? _view;
+    private IPlatform? _platform;
     private bool _isTopmost;
     private FontLibrary? _fonts;
     private ViewMetrics _metrics;
@@ -375,6 +376,7 @@ public partial class Window : IViewHandler
         ArgumentNullException.ThrowIfNull(fonts);
         if (_view is not null) throw new InvalidOperationException("The window is already open.");
         _fonts = fonts;
+        _platform = platform;
         Clipboard = platform.Clipboard;
         KeyBindings = platform.KeyBindings;
         _dispatcher = platform.Dispatcher;
@@ -438,6 +440,18 @@ public partial class Window : IViewHandler
         var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
         return view.OpenFilesAsync(options);
     }
+
+    /// <summary>
+    /// Opens <paramref name="url"/> in the app the system has for it, a browser for a web address
+    /// (<see cref="IPlatform.OpenUrl"/>), whether or not the window was opened in an <see cref="Application"/>; false when
+    /// the system has nothing to open it with.
+    /// </summary>
+    /// <exception cref="ArgumentException">The URL is relative.</exception>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public bool OpenUrl(Uri url) => (_platform ?? throw new InvalidOperationException("The window isn't open, so it has no system to open a URL with.")).OpenUrl(url);
+
+    /// <summary>The platform the window is open on; null while it isn't.</summary>
+    internal IPlatform? Platform => _platform;
 
     /// <summary>
     /// Asks for a frame: the next one, or while one is being produced, another after it (call it from
@@ -561,6 +575,7 @@ public partial class Window : IViewHandler
     void IViewHandler.OnClosed()
     {
         _view = null;
+        _platform = null;
         _phase = FramePhase.None;
         if (_overlay is { } overlay)
         {

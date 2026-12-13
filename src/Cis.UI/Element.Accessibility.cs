@@ -157,7 +157,7 @@ public abstract partial class Element
         Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter or Platform.AccessibilityRole.SpinButton or
         Platform.AccessibilityRole.RadioButton or
         Platform.AccessibilityRole.Switch or Platform.AccessibilityRole.ToggleButton or Platform.AccessibilityRole.PopUpButton or
-        Platform.AccessibilityRole.MenuItem or Platform.AccessibilityRole.Disclosure;
+        Platform.AccessibilityRole.MenuItem or Platform.AccessibilityRole.Disclosure or Platform.AccessibilityRole.Link;
 
     /// <summary>
     /// The label read out: the one set, the element's own, or (for a leaf such as a button) the text inside it; failing
