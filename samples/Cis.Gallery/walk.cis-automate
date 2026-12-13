@@ -198,11 +198,13 @@ wait "label=Exported 12 photos." role=Group
 click "label=Delete Notes.txt"
 wait "label=Deleted “Notes.txt”." role=Group
 wait "label=Notes.txt is in the trash." role=Text
+move "label=Exported 12 photos." role=Group          # the pointer on a toast holds its time
 audit
 screenshot path=${OUT}/gallery-toast.png
 click label=Undo role=Button                         # the toast closes, then the delete is undone
 wait "label=Notes.txt is in the folder." role=Text
 wait "label=Deleted “Notes.txt”." role=Group gone=true
+move "label=Exported 12 photos." role=Group          # still held, now the only one
 click label=Dismiss role=Button
 wait "label=Exported 12 photos." role=Group gone=true
 perform "label=Tool tip" role=ListItem action=ScrollIntoView
