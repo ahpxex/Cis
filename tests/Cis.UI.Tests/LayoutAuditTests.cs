@@ -138,7 +138,7 @@ public class LayoutAuditTests
             ├ TestBox (0,0 200×150) disabled
             │ └ TestBox (-50,140 300×10) given (0,0 200×150)
             │     !! is 300×10 but was given 200×150, so it runs 50 left of and 50 right of its slot: its fixed or least size is more than the room there
-            └ TestBox (0,0 0×0) hidden
+            └ TestBox hidden
 
             1 layout problem:
             - TestBox > TestBox[1] > TestBox[0]: is 300×10 but was given 200×150, so it runs 50 left of and 50 right of its slot: its fixed or least size is more than the room there

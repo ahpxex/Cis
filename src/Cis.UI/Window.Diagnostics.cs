@@ -27,8 +27,10 @@ public partial class Window
     /// <summary>
     /// The window's elements as text, one a line, indented under their parents: each one's type, its text or the name
     /// assistive technology reads, its bounds in the window's coordinates, the size it needs where it got less, the
-    /// room its parent gave it where that isn't its bounds, and whether it is hidden, clips, is scrolled, disabled,
-    /// focused, modal or cut short with an ellipsis; then each open popup's, under the anchor it is beside; then the labels cut short, with their whole text, and the faults
+    /// room its parent gave it where that isn't its bounds, and whether it clips, is scrolled, disabled, focused, modal
+    /// or cut short with an ellipsis; a hidden one only as hidden, as it takes no room and shows nothing (where it was
+    /// last placed says only how layout got here); then each open popup's, under the anchor it is beside; then the
+    /// labels cut short, with their whole text, and the faults
     /// <see cref="AuditLayout"/> finds, which also show under the elements at fault. For reading what a window shows
     /// without seeing it.
     /// </summary>

@@ -234,10 +234,10 @@ internal static class LayoutDescription
         text.Append(indent);
         if (!root) text.Append(last ? "└ " : "├ ");
         text.Append(NameOf(element));
-        var bounds = element.BoundsInWindow;
-        text.Append(' ').Append(Rectangle(bounds));
         if (element.IsVisible)
         {
+            var bounds = element.BoundsInWindow;
+            text.Append(' ').Append(Rectangle(bounds));
             // What it needs where it got less (it was squeezed), and the room it was given where it took other than that.
             var wanted = element.WantedSize;
             if (wanted.Width > bounds.Width + 0.01f || wanted.Height > bounds.Height + 0.01f)
