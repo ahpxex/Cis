@@ -256,8 +256,7 @@ public sealed partial class MetalRenderer : IRenderer
         _largeMasks.Clear();
         _bitmaps.Clear();
         ReleaseRetired();
-        ReleaseOwnUploadBuffers();
-        _uploads.Clear();
+        ClearUploads();
         foreach (var texture in _atlasTextures) ObjCRuntime.objc_release(texture);
         _atlasTextures.Clear();
         foreach (var texture in _colorAtlasTextures) ObjCRuntime.objc_release(texture);
@@ -324,7 +323,7 @@ public sealed partial class MetalRenderer : IRenderer
             }
             Msg.SendVoid(blit, Sel.Get("endEncoding"));
             // The command buffer keeps the buffers its copies read until the GPU is done with them.
-            ReleaseOwnUploadBuffers();
+            ClearUploads();
         }
 
         if (_batchCount > 0)
@@ -345,8 +344,6 @@ public sealed partial class MetalRenderer : IRenderer
             }
         }
 
-        _uploads.Clear();
-        _stagingLength = 0;
         _instanceCount = 0;
         _batchCount = 0;
         _passCount = 0;
@@ -405,13 +402,18 @@ public sealed partial class MetalRenderer : IRenderer
         }
     }
 
-    /// <summary>Gives up the buffers of their own that the recorded uploads copy from.</summary>
-    private void ReleaseOwnUploadBuffers()
+    /// <summary>
+    /// Forgets the recorded uploads, giving up the buffers of their own they copy from, in one step so that no released
+    /// buffer stays recorded.
+    /// </summary>
+    private void ClearUploads()
     {
         foreach (var upload in _uploads)
         {
             if (upload.Buffer != 0) ObjCRuntime.objc_release(upload.Buffer);
         }
+        _uploads.Clear();
+        _stagingLength = 0;
     }
 
     /// <summary>The per-frame GPU buffers of one frame in flight, and the command buffer that last used them.</summary>
