@@ -14,6 +14,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether the app is taken to have been installed with an icon of its own (<see cref="IPlatform.HasInstalledIcon"/>).</summary>
     public bool HasInstalledIcon { get; init; }
 
+    /// <summary>Whether the system is taken to have an app for every URL the app opens (<see cref="IPlatform.OpenUrl"/>).</summary>
+    public bool OpensUrls { get; init; } = true;
+
     /// <summary>Device pixels per logical unit of every new view.</summary>
     public float Scale { get; init; } = 1;
 
@@ -166,6 +169,22 @@ public sealed class HeadlessPlatform : IPlatform
     {
         Dispatcher.VerifyAccess();
         ApplicationIcon = icon;
+    }
+
+    private readonly List<Uri> _openedUrls = new();
+
+    /// <summary>The URLs the app opened (<see cref="IPlatform.OpenUrl"/>), in order, whether or not the system had an app for them.</summary>
+    public IReadOnlyList<Uri> OpenedUrls => _openedUrls;
+
+    /// <inheritdoc/>
+    /// <remarks>Nothing opens: the URL is recorded in <see cref="OpenedUrls"/>, and the answer is <see cref="HeadlessOptions.OpensUrls"/>.</remarks>
+    public bool OpenUrl(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        if (!url.IsAbsoluteUri) throw new ArgumentException($"'{url}' is not an absolute URL.", nameof(url));
+        Dispatcher.VerifyAccess();
+        _openedUrls.Add(url);
+        return Options.OpensUrls;
     }
 
     /// <summary>An in-memory clipboard shared by the platform's views.</summary>

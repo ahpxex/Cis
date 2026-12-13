@@ -113,6 +113,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(!_platform!.HasInstalledIcon, "the app outside a bundle has no icon of its own, so the one it sets shows");
         CheckBundleIcons();
 
+        Step("open a URL");
+        // A scheme no app claims: Launch Services answers without opening anything.
+        Check(!_platform.OpenUrl(new Uri("cis-window-tests-nobody-opens:here")), "a URL no app opens is reported as not opened");
+
         Step("keys");
         Send(KeyEvent(KeyDown, 0x00, 0, "a"));
         Send(KeyEvent(KeyUp, 0x00, 0, "a"));

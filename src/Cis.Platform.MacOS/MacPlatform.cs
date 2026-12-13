@@ -175,6 +175,23 @@ public sealed class MacPlatform : IPlatform
         _iconSet = icon is not null;
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>-[NSWorkspace openURL:]</c>: Launch Services finds the app for the URL's scheme (or, for a file URL, the
+    /// file's type) and opens it there, bringing that app forward.
+    /// </remarks>
+    public bool OpenUrl(Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        if (!url.IsAbsoluteUri) throw new ArgumentException($"'{url}' is not an absolute URL.", nameof(url));
+        Dispatcher.VerifyAccess();
+        using var pool = AutoreleasePool.Push();
+        var nsUrl = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("URLWithString:"), NSString.Create(url.AbsoluteUri));
+        if (nsUrl == 0) return false;
+        var workspace = Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace"));
+        return Msg.SendBool(workspace, Sel.Get("openURL:"), nsUrl);
+    }
+
     /// <summary>
     /// Whether anything on screen can be seen: the displays are awake, the screen is not locked and this login session
     /// is the one on the console. AppKit reports none of these as window occlusion, yet no frames come while they last.

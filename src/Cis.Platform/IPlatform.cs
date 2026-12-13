@@ -111,6 +111,18 @@ public interface IPlatform
     /// (512 or 1024 pixels on a side) so that it stays sharp where it is shown big; the system scales it down.
     /// </param>
     void SetApplicationIcon(Bitmap? icon);
+
+    /// <summary>
+    /// Opens <paramref name="url"/> in the app the system has for it: a browser for <c>https</c>, the mail app for
+    /// <c>mailto</c>. Returns once the system has it, not once it is open; false when the system has nothing to open it
+    /// with. Called on the UI thread.
+    /// </summary>
+    /// <param name="url">
+    /// An absolute URL. What it opens is the app's to decide: one taken from a document or a server can name any scheme
+    /// the system handles, files and other apps included.
+    /// </param>
+    /// <exception cref="ArgumentException">The URL is relative.</exception>
+    bool OpenUrl(Uri url);
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

@@ -85,6 +85,14 @@ public class Application : IApplication
     /// <summary>The UI thread's dispatcher once the app launched; null before.</summary>
     internal Dispatcher? LaunchedDispatcher => _platform?.Dispatcher;
 
+    /// <summary>
+    /// Opens <paramref name="url"/> in the app the system has for it, a browser for a web address
+    /// (<see cref="IPlatform.OpenUrl"/>); false when the system has nothing to open it with.
+    /// </summary>
+    /// <exception cref="ArgumentException">The URL is relative.</exception>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public bool OpenUrl(Uri url) => Platform.OpenUrl(url);
+
     /// <summary>How many times hot reload rebuilt the app (<see cref="Reload"/>).</summary>
     internal int Reloads { get; private set; }
 
