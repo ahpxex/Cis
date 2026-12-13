@@ -808,7 +808,10 @@ internal sealed class UIFuzzer : IDisposable
         return box;
     }
 
-    /// <summary>A calendar whose date follows the count, bounded or not, its weeks starting on any day, reacting as it changes.</summary>
+    /// <summary>
+    /// A calendar whose date follows the level (not the count, which handlers move: calendars reacting to their own
+    /// changes would feed each other), bounded or not, its weeks starting on any day, reacting as it changes.
+    /// </summary>
     private Calendar NewCalendar()
     {
         var calendar = new Calendar { FirstDayOfWeek = (DayOfWeek)_random.Next(7) };
@@ -818,7 +821,7 @@ internal sealed class UIFuzzer : IDisposable
             calendar.Minimum = start.AddDays(-_random.Next(60));
             calendar.Maximum = start.AddDays(_random.Next(60));
         }
-        calendar.With(() => _count.Value % 3 == 0 ? null : (DateOnly?)start.AddDays(_count.Value * 5), static (c, v) => c.SelectedDate = v);
+        calendar.With(() => _level.Value < 0 ? null : (DateOnly?)start.AddDays((int)_level.Value), static (c, v) => c.SelectedDate = v);
         calendar.SelectedDateChanged += _ => React(calendar, "date changed");
         calendar.DateChosen += _ => React(calendar, "date chosen");
         return calendar;

@@ -9,16 +9,18 @@ namespace Cis.UI;
 /// <summary>
 /// A month of days to choose a date from: the month and year over buttons to the months before and after, the days
 /// of the week, and six weeks of days, the chosen one (<see cref="SelectedDate"/>) filled in the accent color and
-/// today's in it. Dates outside <see cref="Minimum"/> and <see cref="Maximum"/> can't be chosen. Days, weeks and
-/// names are the culture's (<see cref="CultureInfo.CurrentCulture"/> as it is made).
+/// today's in it. Dates outside <see cref="Minimum"/> and <see cref="Maximum"/> can't be chosen (the app may still
+/// set one, which then shows chosen). Days, weeks and names are the culture's (<see cref="CultureInfo.CurrentCulture"/>
+/// as it is made), the dates Gregorian whatever its calendar.
 /// </summary>
 /// <remarks>
 /// <para>
 /// It is one stop for Tab. With focus, as a system calendar does, the arrow keys choose the day before or after, or
 /// the same day a week before or after; Page Up and Page Down the same day a month before or after (a year, with
-/// Shift); Home and End the first and last day of the week. The month shown follows the date chosen. Enter or Space,
-/// like a press on a day, also tell that the user has picked it (<see cref="DateChosen"/>), which a
-/// date picker closes on.
+/// Shift); Home and End the first and last day of the week. The month shown follows the date chosen. With no date
+/// chosen in the month shown, the keys move from today if it shows, else the month's first day; a ring shows that day
+/// while the calendar has focus. Enter or Space, like a press on a day, picks it and tells that the user has
+/// (<see cref="DateChosen"/>), which a date picker closes on.
 /// </para>
 /// <para>
 /// It reads as a group (give it an <see cref="Element.AccessibilityLabel"/>) holding the month's name and a button for
@@ -37,7 +39,7 @@ public class Calendar : Element
     private static readonly DateOnly s_firstMonth = new(1, 2, 1);
     private static readonly DateOnly s_lastMonth = new(9999, 11, 1);
 
-    private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
+    private readonly CultureInfo _culture = GregorianCulture(CultureInfo.CurrentCulture);
     private readonly string[] _dayTexts = new string[32];
     private readonly MonthTitle _title = new() { MaxLines = 1, VerticalAlignment = Alignment.Center };
     private readonly MonthButton _previous;
@@ -163,6 +165,30 @@ public class Calendar : Element
 
     private static DateOnly MonthOf(DateOnly date) => new(date.Year, date.Month, 1);
 
+    /// <summary>
+    /// <paramref name="culture"/>, writing dates in the Gregorian calendar the days are laid out in (and
+    /// <see cref="DateOnly"/> counts in), where its own calendar is another (Hijri, Persian, Thai Buddhist): its names
+    /// for the Gregorian months and days, which every culture has.
+    /// </summary>
+    internal static CultureInfo GregorianCulture(CultureInfo culture)
+    {
+        if (culture.Calendar is GregorianCalendar) return culture;
+        foreach (var calendar in culture.OptionalCalendars)
+        {
+            if (calendar is not GregorianCalendar) continue;
+            var gregorian = (CultureInfo)culture.Clone();
+            gregorian.DateTimeFormat.Calendar = calendar;
+            return CultureInfo.ReadOnly(gregorian);
+        }
+        return CultureInfo.InvariantCulture;
+    }
+
+    /// <summary>
+    /// The day the keys move from and Enter picks, ringed while the calendar shows focus: the date chosen if it
+    /// shows, else today if it shows, else the month's first day.
+    /// </summary>
+    private DateOnly KeyDay => _selected is { } chosen && MonthOf(chosen) == _month ? chosen : MonthOf(_today) == _month ? _today : _month;
+
     /// <summary>Today, by <paramref name="time"/>: the window's clock once it opens, the system's before.</summary>
     private static DateOnly Today(TimeProvider time) => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
 
@@ -198,7 +224,12 @@ public class Calendar : Element
 
     private void ShowSelection()
     {
-        foreach (var day in _days) day.IsSelected = day.Date == _selected;
+        var keyDay = KeyDay;
+        foreach (var day in _days)
+        {
+            day.IsSelected = day.Date == _selected;
+            day.IsKeyDay = day.Date == keyDay;
+        }
     }
 
     /// <summary>Chooses <paramref name="date"/> as the user does, if it can be chosen; a pick also tells <see cref="DateChosen"/>.</summary>
@@ -222,8 +253,7 @@ public class Calendar : Element
         if (e.Handled) return;
         var shift = e.Modifiers == KeyModifiers.Shift;
         if (e.Modifiers != KeyModifiers.None && !(shift && e.Key is Key.PageUp or Key.PageDown)) return;
-        // From the date chosen; with none, from today if it shows, else the month's first day.
-        var from = _selected ?? (MonthOf(_today) == _month ? _today : _month);
+        var from = KeyDay;
         DateOnly? to;
         try
         {
@@ -255,10 +285,10 @@ public class Calendar : Element
             Choose(date, picked: false);
             return;
         }
-        if (e.Key is Key.Enter or Key.Space && _selected is { } chosen)
+        if (e.Key is Key.Enter or Key.Space && CanChoose(from))
         {
             e.Handled = true;
-            Choose(chosen, picked: true);
+            Choose(from, picked: true);
         }
     }
 
@@ -281,7 +311,8 @@ public class Calendar : Element
         var window = Window!;
         window.WhenOpened(dispatcher =>
         {
-            if (Window != window) return;
+            // Attached again before the window opened, it was asked twice.
+            if (Window != window || _midnight is not null) return;
             _midnight = dispatcher.CreateTimer(OnMidnight);
             OnMidnight();
         });
@@ -413,6 +444,7 @@ public class Calendar : Element
         private bool _inMonth;
         private bool _isToday;
         private bool _isSelected;
+        private bool _isKeyDay;
 
         public DayCell(Calendar calendar)
         {
@@ -421,6 +453,18 @@ public class Calendar : Element
         }
 
         public DateOnly Date { get; private set; }
+
+        /// <summary>Whether it is the day the keys move from, ringed while the calendar shows focus.</summary>
+        public bool IsKeyDay
+        {
+            get => _isKeyDay;
+            set
+            {
+                if (_isKeyDay == value) return;
+                _isKeyDay = value;
+                InvalidateVisualTree();
+            }
+        }
 
         public bool IsSelected
         {
@@ -460,7 +504,7 @@ public class Calendar : Element
             var round = new CornerRadius(circle.Width / 2);
             if (_isSelected) context.FillRectangle(circle, IsEffectivelyEnabled ? theme.Accent : theme.ControlFillDisabled, round);
             else if (IsPointerOver && IsEffectivelyEnabled) context.FillRectangle(circle, theme.ControlFillHover, round);
-            if (_isSelected && _calendar.IsFocusVisible)
+            if (_isKeyDay && _calendar.IsFocusVisible)
             {
                 var width = theme.FocusRingWidth;
                 context.DrawBorder(circle.Inflate(width - 1), width, theme.FocusRing, new CornerRadius((circle.Width / 2) + width - 1));

@@ -241,6 +241,82 @@ public class CalendarTests
         });
     }
 
+    [Fact]
+    public void With_nothing_chosen_in_the_month_shown_the_keys_start_from_today_or_the_month_s_first_day()
+    {
+        In("en-US", () =>
+        {
+            var date = new Signal<DateOnly?>(null);
+            var picked = new List<DateOnly>();
+            var (ui, calendar) = Make(date, chosen: picked.Add);
+            using var _ = ui;
+            ui.Press(Key.Tab);
+            Assert.True(ui.Press(Key.Enter));
+            Assert.Equal(new DateOnly(2026, 3, 18), date.Value);
+            Assert.Equal([new DateOnly(2026, 3, 18)], picked);
+
+            // Shown another month than the date's, from its first day.
+            ui.Driver.Click("Next Month", AccessibilityRole.Button);
+            ui.Press(Key.ArrowRight);
+            Assert.Equal(new DateOnly(2026, 4, 2), date.Value);
+            ui.Driver.Click("Next Month", AccessibilityRole.Button);
+            ui.Press(Key.Space);
+            Assert.Equal(new DateOnly(2026, 5, 1), date.Value);
+            Assert.Equal(new DateOnly(2026, 5, 1), calendar.DisplayMonth);
+        });
+    }
+
+    [Fact]
+    public void A_day_shows_the_pointer_over_it_and_lets_go_as_it_moves_on()
+    {
+        In("en-US", () =>
+        {
+            var date = new Signal<DateOnly?>(new DateOnly(2026, 3, 2));
+            var (ui, _) = Make(date);
+            using var __ = ui;
+            // The frames' damage is checked against drawing them whole: a day left lit would differ.
+            foreach (var day in (int[])[10, 11, 12, 19, 18])
+            {
+                ui.Driver.MoveTo(ui.Driver.PointOn(ui.Driver.Find(Name(new DateOnly(2026, 3, day)), AccessibilityRole.Button)));
+                ui.Frames();
+            }
+            ui.Driver.MoveTo(new Point(290, 330));
+            ui.Frames();
+            Assert.Equal(new DateOnly(2026, 3, 2), date.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("ar-SA")]
+    [InlineData("th-TH")]
+    [InlineData("fa-IR")]
+    public void Dates_are_Gregorian_whatever_the_culture_s_own_calendar(string culture)
+    {
+        In(culture, () =>
+        {
+            var date = new Signal<DateOnly?>(new DateOnly(2026, 3, 12));
+            var (ui, calendar) = Make(date);
+            using var _ = ui;
+            var chosen = ui.Driver.FindAll(role: AccessibilityRole.Button).Single(node => node.States.HasFlag(AccessibilityStates.Selected));
+            // The year the grid counts in, not the culture's own (1447, 2569, 1404).
+            Assert.Contains("2026", chosen.Label, StringComparison.Ordinal);
+            Assert.Equal(new DateOnly(2026, 3, 1), calendar.DisplayMonth);
+        });
+    }
+
+    [Fact]
+    public void With_focus_and_nothing_chosen_a_ring_shows_where_the_keys_start()
+    {
+        In("en-US", () =>
+        {
+            var (ui, _) = Make(new Signal<DateOnly?>(null), theme: Theme.Light);
+            using var __ = ui;
+            ui.Press(Key.Tab);
+            ui.Frames();
+            Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "calendar-unchosen-light");
+        });
+    }
+
     [Theory]
     [InlineData("light")]
     [InlineData("dark")]
