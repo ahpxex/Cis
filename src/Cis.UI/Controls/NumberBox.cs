@@ -236,16 +236,21 @@ public sealed class NumberBox : TextBox
     protected override Size MeasureOverride(Size available)
     {
         var size = base.MeasureOverride(available);
-        _stepper.Measure(new Size(StepperWidth, size.Height));
+        // The height it will be arranged at unless the box is given more than it asks for (which arranging measures it
+        // for): the box's, its padding and border around the content, less the inset above and below.
+        _stepper.Measure(new Size(StepperWidth, StepperHeight(size.Height + Chrome.Vertical)));
         return size;
     }
 
     protected override void ArrangeOverride(Rect content)
     {
-        var height = Bounds.Height;
-        var stepper = MathF.Max(0, height - (2 * Inset));
+        var stepper = StepperHeight(Bounds.Height);
+        // Its chevrons fit the height it gets: measured for it (nothing, at the height measuring assumed).
+        _stepper.Measure(new Size(StepperWidth, stepper));
         _stepper.Arrange(new Rect(Bounds.Width - Inset - StepperWidth, Inset, StepperWidth, stepper));
     }
+
+    private static float StepperHeight(float boxHeight) => MathF.Max(0, boxHeight - (2 * Inset));
 
     protected internal override AccessibilityActions DefaultAccessibilityActions =>
         base.DefaultAccessibilityActions | (IsReadOnly ? AccessibilityActions.None : AccessibilityActions.Increment | AccessibilityActions.Decrement);
@@ -279,9 +284,17 @@ public sealed class NumberBox : TextBox
     /// </summary>
     private sealed class Stepper : Element
     {
+        /// <summary>The chevrons' size in a stepper tall enough for it; a shorter one has smaller chevrons.</summary>
+        private const float ChevronSize = 12;
+
+        /// <summary>How far the chevrons' boxes reach past the middle into each other's half, bringing the chevrons together.</summary>
+        private const float Overlap = 1;
+
         private readonly NumberBox _box;
         private readonly Half _up;
         private readonly Half _down;
+        private readonly Icon _upChevron = new() { Source = Icons.ChevronUp, Size = ChevronSize };
+        private readonly Icon _downChevron = new() { Source = Icons.ChevronDown, Size = ChevronSize };
         private DispatcherTimer? _repeat;
         private int _held;
         private long _pointerId;
@@ -289,16 +302,26 @@ public sealed class NumberBox : TextBox
         public Stepper(NumberBox box)
         {
             _box = box;
-            _up = new Half(box, 1) { new Icon { Source = Icons.ChevronUp, Size = 12 } };
-            _down = new Half(box, -1) { new Icon { Source = Icons.ChevronDown, Size = 12 } };
+            _up = new Half(box, 1) { _upChevron };
+            _down = new Half(box, -1) { _downChevron };
             AddChild(_up);
             AddChild(_down);
             Cursor = PointerCursor.Arrow;
             FocusOnPress = false;
         }
 
+        /// <summary>
+        /// Measured at the height it is arranged at, the chevrons' size: <see cref="ChevronSize"/>, or in a stepper too short for
+        /// two of them meeting in the middle (a box in a small font), as large as fits, so neither runs past it.
+        /// </summary>
+        // Always as wide as the stepper and asking for no height: a chevron measured again only arranges it again.
+        private protected override bool SizeDependsOnChildren => false;
+
         protected override Size MeasureOverride(Size available)
         {
+            var chevron = float.IsFinite(available.Height) ? Math.Clamp(MathF.Floor((available.Height / 2) + Overlap), 0, ChevronSize) : ChevronSize;
+            _upChevron.Size = chevron;
+            _downChevron.Size = chevron;
             _up.Measure(available);
             _down.Measure(available);
             return new Size(StepperWidth, 0);
@@ -309,8 +332,11 @@ public sealed class NumberBox : TextBox
             var half = content.Height / 2;
             var size = _up.DesiredSize;
             var x = content.X + MathF.Round((content.Width - size.Width) / 2);
-            _up.Arrange(new Rect(x, content.Y + MathF.Round(half - size.Height + 1), size.Width, size.Height));
-            _down.Arrange(new Rect(x, content.Y + MathF.Round(half - 1), size.Width, size.Height));
+            // Each in its half, reaching a point past the middle; kept within the stepper where rounding would put it out.
+            var up = Math.Clamp(MathF.Round(half - size.Height + Overlap), 0, MathF.Max(0, content.Height - size.Height));
+            var down = Math.Clamp(MathF.Round(half - Overlap), 0, MathF.Max(0, content.Height - size.Height));
+            _up.Arrange(new Rect(x, content.Y + up, size.Width, size.Height));
+            _down.Arrange(new Rect(x, content.Y + down, size.Width, size.Height));
         }
 
         protected override void OnRender(DrawingContext context)

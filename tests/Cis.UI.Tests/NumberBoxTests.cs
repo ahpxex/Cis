@@ -92,6 +92,34 @@ public class NumberBoxTests
         Assert.Equal(1.25, value.Value);
     }
 
+    /// <summary>
+    /// In a box too short for two full-size chevrons meeting in the middle (a small font: the system's text measured a
+    /// box 28.5 points tall, its stepper 20.5), the chevrons shrink to fit, neither running past the stepper, which the
+    /// layout audit checks every frame; at every height from that up, and in a box of the usual size they keep theirs.
+    /// </summary>
+    [Fact]
+    public void In_a_short_box_the_stepper_s_chevrons_shrink_to_fit_it()
+    {
+        foreach (var size in s_fontSizes)
+        {
+            var (ui, box) = Make(new Signal<double>(5), theme: Theme.Light with { FontSize = size });
+            using (ui)
+            {
+                var stepper = box.GetChild(0);
+                for (var i = 0; i < stepper.ChildCount; i++)
+                {
+                    var half = stepper.GetChild(i);
+                    Assert.InRange(half.Bounds.Y, 0, stepper.Bounds.Height - half.Bounds.Height);
+                }
+                Assert.True(stepper.Bounds.Height >= 22 || stepper.GetChild(0).Bounds.Height < 12, $"at {size} points");
+            }
+        }
+        var (usual, usualBox) = Make(new Signal<double>(5), theme: Theme.Light with { FontSize = 18 });
+        using (usual) Assert.Equal(12, usualBox.GetChild(0).GetChild(0).Bounds.Height);
+    }
+
+    private static readonly float[] s_fontSizes = [9, 10, 11, 12, 13, 13.5f, 14];
+
     [Fact]
     public void Its_stepper_steps_it_and_held_repeats_until_the_bound()
     {
