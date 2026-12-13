@@ -117,6 +117,8 @@ public sealed class Downloads
     private readonly TimeSpan _stallTimeout;
     private readonly Dictionary<(string Source, string Id), Download> _downloads = new();
     private readonly List<Download> _waiting = new();
+    // The downloads asked for since none was under way, which the progress counts together.
+    private readonly ReactiveList<Download> _together = new();
     private readonly HashSet<Task> _running = new();
     private bool _closed;
 
@@ -146,6 +148,43 @@ public sealed class Downloads
 
     /// <summary>Every download asked for since the library opened, the latest last. Reactive.</summary>
     public ReactiveList<Download> All { get; } = new();
+
+    /// <summary>
+    /// How far the downloads asked for together are, from 0 to 1, while any of them is under way; null while none is.
+    /// Those asked for together are the ones asked for since none was under way: each counts the same (sizes come only
+    /// as each starts), one done counts as whole, and one that failed or was stopped no longer counts, so the progress
+    /// doesn't go back as one ends. Reactive.
+    /// </summary>
+    public double? Progress
+    {
+        get
+        {
+            var counted = 0;
+            var sum = 0.0;
+            var underWay = false;
+            foreach (var download in _together)
+            {
+                switch (download.Status.Value)
+                {
+                    case DownloadStatus.Done:
+                        sum += 1;
+                        counted++;
+                        break;
+                    case DownloadStatus.Adding:
+                        sum += 1;
+                        counted++;
+                        underWay = true;
+                        break;
+                    case DownloadStatus.Waiting or DownloadStatus.Downloading:
+                        sum += download.Fraction;
+                        counted++;
+                        underWay = true;
+                        break;
+                }
+            }
+            return underWay ? sum / counted : null;
+        }
+    }
 
     /// <summary>The download of <paramref name="book"/>, if one was asked for.</summary>
     public Download? Find(CatalogBook book)
@@ -204,6 +243,9 @@ public sealed class Downloads
 
     private void Queue(Download download)
     {
+        var together = _together.Peek();
+        if (!together.Any(d => d.Status.Peek() is DownloadStatus.Waiting or DownloadStatus.Downloading or DownloadStatus.Adding)) _together.Clear();
+        if (!together.Contains(download)) _together.Add(download);
         download.Problem.Value = null;
         download.Status.Value = DownloadStatus.Waiting;
         _waiting.Add(download);

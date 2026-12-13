@@ -369,6 +369,42 @@ public sealed class DownloadsTests : IDisposable
     }
 
     [Fact]
+    public void Downloads_asked_for_together_go_forward_together_and_one_done_counts_whole_until_all_are()
+    {
+        var data = Epub();
+        using var server = new FileServer(data) { PauseAt = data.Length / 2 };
+        var (_, downloads) = Open(server, concurrency: 1);
+        Assert.Null(App(() => downloads.Progress));
+        var first = App(() => downloads.Get(s_emma));
+        var second = App(() => downloads.Get(s_emma with { SourceId = "second" }));
+        _platform.RunUntil(() => first.Received.Peek() == data.Length / 2);
+        // Half of one, none of the other (waiting).
+        Assert.Equal(0.25, App(() => downloads.Progress)!.Value, 3);
+
+        server.Resume.Release();
+        WaitFor(first, DownloadStatus.Done);
+        _platform.RunUntil(() => second.Received.Peek() == data.Length / 2);
+        // The first, done, still counts whole: the progress doesn't go back as it ends.
+        Assert.Equal(0.75, App(() => downloads.Progress)!.Value, 3);
+        server.Resume.Release();
+        WaitFor(second, DownloadStatus.Done);
+        Assert.Null(App(() => downloads.Progress));
+
+        // Asked for once none is under way, a download is counted on its own.
+        var third = App(() => downloads.Get(s_emma with { SourceId = "third" }));
+        _platform.RunUntil(() => third.Received.Peek() == data.Length / 2);
+        Assert.Equal(0.5, App(() => downloads.Progress)!.Value, 3);
+        // One stopped no longer counts.
+        var fourth = App(() => downloads.Get(s_emma with { SourceId = "fourth" }));
+        Assert.Equal(0.25, App(() => downloads.Progress)!.Value, 3);
+        App(() => downloads.Cancel(fourth));
+        Assert.Equal(0.5, App(() => downloads.Progress)!.Value, 3);
+        server.Resume.Release();
+        WaitFor(third, DownloadStatus.Done);
+        Assert.Null(App(() => downloads.Progress));
+    }
+
+    [Fact]
     public void Part_files_left_longer_than_a_week_are_deleted_when_downloads_start()
     {
         Directory.CreateDirectory(Parts);

@@ -1,11 +1,14 @@
+using Cis.Reactive;
 using Cis.UI;
 
 namespace Cis.Books;
 
 /// <summary>
 /// The e-book reader: one window over the library in a folder, which opens in the background; the books named are
-/// added once it has.
+/// added once it has. The Dock icon shows how far the books coming from the catalogs are.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "An app ends with the platform's run, not when disposed: it stops following the downloads as it exits (OnExiting).")]
 public sealed class BooksApp : Application
 {
     /// <param name="http">What books and catalogs are fetched through: the network unless given (tests give a server in memory).</param>
@@ -23,6 +26,9 @@ public sealed class BooksApp : Application
     public static string DefaultFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Cis Books");
 
+    private Effect? _downloadsEnded;
+    private IDisposable? _attention;
+
     /// <summary>The state of the app's window, once it is open.</summary>
     public AppState? State { get; private set; }
 
@@ -30,11 +36,33 @@ public sealed class BooksApp : Application
     {
         Icon = AppIcon.Load();
         base.OnStarted();
+        // The books coming from the catalogs, over the Dock icon; once they have all come (or stopped), a bounce if the
+        // user is in another app.
+        var progress = new Computed<double?>(() => State?.Downloads.Value?.Progress);
+        Tile.Progress = progress;
+        var underWay = new Computed<bool>(() => progress.Value is not null);
+        var wasUnderWay = false;
+        _downloadsEnded = new Effect(() =>
+        {
+            var now = underWay.Value;
+            if (wasUnderWay && !now)
+            {
+                _attention?.Dispose();
+                _attention = Tile.RequestAttention();
+            }
+            wasUnderWay = now;
+        });
     }
 
     /// <summary>
     /// The window has closed and the app ends: what the library still has queued (the last reading position) is written
     /// before the process exits, which it may do as soon as this returns (when macOS ends the app at log out).
     /// </summary>
-    public override void OnExiting() => State?.Finish().GetAwaiter().GetResult();
+    public override void OnExiting()
+    {
+        // The downloads stop as the library closes: that isn't them having come.
+        _downloadsEnded?.Dispose();
+        _attention?.Dispose();
+        State?.Finish().GetAwaiter().GetResult();
+    }
 }
