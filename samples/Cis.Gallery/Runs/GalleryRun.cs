@@ -22,7 +22,8 @@ namespace Cis.Gallery;
 /// Exit codes every run shares: 0 passed; 1 no frame reached the display; 2 Metal required but not used; 3 stalled (a
 /// hang); 4 the window stayed hidden longer than <see cref="HiddenLimit"/> (the screen locked or asleep, or another desktop
 /// or full-screen app in front: the gallery keeps a run's windows above other apps' windows, so these alone hide them),
-/// so nothing was checked. Each run adds its own from 5 on.
+/// so nothing was checked; 9 the first frame reached the display more than <see cref="StartupBudget"/> after the
+/// process started (checked when <see cref="ProcessStart"/> is given). Each run adds its own from 5 on.
 /// </para>
 /// </remarks>
 public abstract class GalleryRun
@@ -33,7 +34,17 @@ public abstract class GalleryRun
     /// <summary>The longest the window may stay hidden before the run gives up.</summary>
     public static readonly TimeSpan HiddenLimit = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// The longest from the process starting to its window's first frame reaching the display: the runtime starting,
+    /// the app's code running for the first time (compiled ahead of time or by the JIT), the window opening, the GPU
+    /// context made (shaders compiled), and the first frame drawn with every cache empty. Measured on an M5 Pro, about
+    /// 400 ms under the JIT and 160 ms published with NativeAOT (800 ms the first time a newly built app is launched);
+    /// the budget leaves the room the renderer's frame budgets do, so that only a real regression fails it.
+    /// </summary>
+    public static readonly TimeSpan StartupBudget = TimeSpan.FromSeconds(5);
+
     private readonly string _name;
+    private TimeSpan? _startup;
     private readonly bool _requireMetal;
     private IPlatformView? _view;
     private int _frames;
@@ -60,6 +71,12 @@ public abstract class GalleryRun
 
     /// <summary>The frames the run drives before it checks.</summary>
     public int FrameCount { get; }
+
+    /// <summary>
+    /// When the process started, to time how long its first frame took to reach the display (see
+    /// <see cref="StartupBudget"/>); null for a run in a process that started for something else (a test host).
+    /// </summary>
+    public DateTime? ProcessStart { get; init; }
 
     public int ExitCode { get; private set; } = 3;
 
@@ -89,6 +106,8 @@ public abstract class GalleryRun
         Volatile.Write(ref _frames, frame);
         // Producing the required frames is progress; after that, only reaching the display (which ends the run) is.
         if (frame <= FrameCount) Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        // Frames start a refresh apart: the first that finds one presented finds it within one of being shown.
+        if (_startup is null && ProcessStart is { } start && view.Statistics.Presented > 0) _startup = DateTime.Now - start;
         Drive(window, frame);
         window.RequestFrame();
         if (frame < FrameCount) return;
@@ -99,6 +118,15 @@ public abstract class GalleryRun
 
         Print(Describe(stats));
         ExitCode = Check(window, stats);
+        if (_startup is { } startup)
+        {
+            Print($"the first frame reached the display {startup.TotalMilliseconds:F0} ms after the process started");
+            if (startup > StartupBudget && ExitCode == 0)
+            {
+                PrintError($"starting took {startup.TotalMilliseconds:F0} ms, over the {StartupBudget.TotalMilliseconds:F0} ms budget.");
+                ExitCode = 9;
+            }
+        }
         if (_requireMetal && stats.Renderer != "Metal")
         {
             PrintError($"Metal is required but the window used {stats.Renderer}.");

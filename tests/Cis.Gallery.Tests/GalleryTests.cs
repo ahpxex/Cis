@@ -21,8 +21,30 @@ public class GalleryTests
     [Fact]
     public void The_smoke_run_scrolls_resizes_and_closes_the_window_with_every_frame_checked()
     {
+        // Started just now, as the gallery's own process would have: within the start-up budget.
+        var smoke = new SmokeTest(requireMetal: false) { ProcessStart = DateTime.Now };
+        var (view, sizes) = RunSmoke(smoke);
+
+        Assert.True(view.IsClosed);
+        Assert.Equal(0, smoke.ExitCode);
+        Assert.Equal([new Size(1000, 680), new Size(640, 480), new Size(1000, 680)], sizes);
+        Assert.Equal(SmokeTest.Frames, view.FrameCount);
+    }
+
+    [Fact]
+    public void A_run_whose_first_frame_was_shown_too_long_after_its_process_started_fails()
+    {
+        var smoke = new SmokeTest(requireMetal: false) { ProcessStart = DateTime.Now - GalleryRun.StartupBudget - TimeSpan.FromSeconds(1) };
+        var (view, _) = RunSmoke(smoke);
+
+        Assert.True(view.IsClosed);
+        Assert.Equal(9, smoke.ExitCode);
+    }
+
+    /// <summary>Runs <paramref name="smoke"/> to its end; returns its window and the sizes the window had.</summary>
+    private static (HeadlessView View, List<Size> Sizes) RunSmoke(SmokeTest smoke)
+    {
         var platform = Platform(checkFrames: true, scale: 2);
-        var smoke = new SmokeTest(requireMetal: false);
         var app = new GalleryApp(smoke);
         platform.Launch(app);
         var view = platform.Views[^1];
@@ -35,11 +57,7 @@ public class GalleryTests
             LayoutChecks.CheckAll(app);
             if (view.Metrics.Size != sizes[^1]) sizes.Add(view.Metrics.Size);
         }
-
-        Assert.True(view.IsClosed);
-        Assert.Equal(0, smoke.ExitCode);
-        Assert.Equal([new Size(1000, 680), new Size(640, 480), new Size(1000, 680)], sizes);
-        Assert.Equal(SmokeTest.Frames, view.FrameCount);
+        return (view, sizes);
     }
 
     [Fact]

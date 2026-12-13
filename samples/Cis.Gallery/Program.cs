@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Cis.Desktop;
 using Cis.Gallery;
 
@@ -11,7 +12,7 @@ var requireMetal = Environment.GetEnvironmentVariable("CIS_REQUIRE_METAL") == "1
 GalleryRun? run = null;
 if (args.Contains("--smoke"))
 {
-    run = new SmokeTest(requireMetal);
+    run = new SmokeTest(requireMetal) { ProcessStart = Process.GetCurrentProcess().StartTime };
 }
 else if (Array.IndexOf(args, "--soak") is var soak and >= 0)
 {
@@ -21,7 +22,7 @@ else if (Array.IndexOf(args, "--soak") is var soak and >= 0)
         Console.Error.WriteLine($"--soak takes a number of cycles, at least {SoakTest.MinCycles}: {args[soak + 1]}");
         return 64;
     }
-    run = new SoakTest(cycles, requireMetal);
+    run = new SoakTest(cycles, requireMetal) { ProcessStart = Process.GetCurrentProcess().StartTime };
 }
 var app = new GalleryApp(run);
 using var watchdog = run is null ? null : new Timer(_ => run.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
