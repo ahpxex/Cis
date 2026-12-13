@@ -616,16 +616,24 @@ public sealed class AppState : IDisposable
     }
 
     /// <summary>
-    /// Adds the books among the files on <paramref name="window"/>'s clipboard (copied in the Finder), as
-    /// <see cref="AddFiles"/> does. Gives whether there were files to take, so a Paste with none (text, an image) is
-    /// left to whatever else takes it.
+    /// Whether <see cref="PasteBooks"/> has files to take from <paramref name="window"/>'s clipboard now: the library
+    /// takes them (<see cref="CanAddFiles"/>) and some were copied (text or an image is left to whatever else takes a
+    /// Paste).
     /// </summary>
-    public bool PasteBooks(Window window)
+    public bool CanPasteBooks(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        if (!CanAddFiles || window.Clipboard is not { } clipboard || (clipboard.Formats & ClipboardFormats.Files) == 0) return false;
-        _ = _dispatcher.Observe(Paste(clipboard));
-        return true;
+        return CanAddFiles && window.Clipboard is { } clipboard && (clipboard.Formats & ClipboardFormats.Files) != 0;
+    }
+
+    /// <summary>
+    /// Adds the books among the files on <paramref name="window"/>'s clipboard (copied in the Finder), as
+    /// <see cref="AddFiles"/> does, where there are some (<see cref="CanPasteBooks"/>).
+    /// </summary>
+    public void PasteBooks(Window window)
+    {
+        if (!CanPasteBooks(window)) return;
+        _ = _dispatcher.Observe(Paste(window.Clipboard!));
 
         async Task Paste(IClipboard clipboard) => await AddFiles(await clipboard.GetFilesAsync());
     }

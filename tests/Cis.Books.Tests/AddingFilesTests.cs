@@ -43,11 +43,14 @@ public sealed class AddingFilesTests : IDisposable
         Assert.Equal(["Walden", "Emma"], ui.Books());
         Assert.Null(ui.State.Problem.Peek());
 
-        // With the keyboard in the sidebar too; what was added shows.
+        // With the keyboard in the sidebar too, and from the Edit menu, whose Paste is enabled while there are files
+        // to take (Copy has nothing to copy here); what was added shows.
         ui.Show("Finished");
         Assert.NotNull(ui.Driver.Focused());
         ui.Platform.Clipboard.Set(new ClipboardContent { Files = [persuasion] });
-        Assert.True(ui.Driver.PressShortcut(Key.V));
+        Assert.True(ui.View.IsEditCommandEnabled(EditCommand.Paste));
+        Assert.False(ui.View.IsEditCommandEnabled(EditCommand.Copy));
+        Assert.True(ui.View.ChooseEditCommand(EditCommand.Paste));
         ui.WaitUntil(() => Count(ui) == 3);
         Assert.Equal(Shelf.Library, ui.State.Shelf.Peek());
 
@@ -58,8 +61,9 @@ public sealed class AddingFilesTests : IDisposable
         Assert.Equal("“notes.txt” isn't an EPUB book or a folder of them.", ui.State.Problem.Peek());
         ui.State.Problem.Value = null;
 
-        // Text alone is not the shelf's to take.
+        // Text alone is not the shelf's to take: Paste is disabled, and its shortcut unused.
         ui.Platform.Clipboard.SetText("Persuasion");
+        Assert.False(ui.View.IsEditCommandEnabled(EditCommand.Paste));
         Assert.False(ui.Driver.PressShortcut(Key.V));
         ui.Frames();
         Assert.Equal(3, Count(ui));
@@ -124,6 +128,10 @@ public sealed class AddingFilesTests : IDisposable
         Assert.True(ui.Driver.PressShortcut(Key.V));
         ui.Frames();
         Assert.Equal("Emma", ui.State.Search.Peek());
+        // The Edit menu's Paste is the text's too.
+        Assert.True(ui.View.ChooseEditCommand(EditCommand.Paste));
+        ui.Frames();
+        Assert.Equal("EmmaEmma", ui.State.Search.Peek());
         Assert.Equal(0, Count(ui));
     }
 

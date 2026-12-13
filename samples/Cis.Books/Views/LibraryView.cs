@@ -33,12 +33,14 @@ public static class LibraryView
         var window = UseWindow();
         // Whether files dragged from the Finder are over the window, to be added if dropped: it shows by an outline.
         var dropping = new Signal<bool>(false);
-        // Paste (the shortcut, where no text is being typed) and a drop add the books among the files copied or
-        // dragged in the Finder, while no card is over the shelf. With nothing focused the window gives keys to its
-        // content, which this is.
-        Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), onKeyDown: e =>
+        // Edit > Paste (or its shortcut, where no text is being typed) and a drop add the books among the files copied
+        // or dragged in the Finder, while no card is over the shelf; Paste is enabled while there are files to take.
+        // With nothing focused the window offers the Edit menu's commands to its content, which this is.
+        Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), onEditCommand: e =>
         {
-            if (e.IsShortcut(Key.V) && !e.IsTextInputActive) e.Handled = state.PasteBooks(window);
+            if (e.Command != EditCommand.Paste || !state.CanPasteBooks(window)) return;
+            e.Handled = true;
+            if (e.Performs) state.PasteBooks(window);
         }, onDragOver: e =>
         {
             if ((e.AllowedEffects & DropEffects.Copy) == 0 || !state.CanAddFiles) return;
