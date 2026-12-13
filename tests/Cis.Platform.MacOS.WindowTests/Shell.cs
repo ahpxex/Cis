@@ -165,6 +165,13 @@ internal sealed partial class WindowScript
             Msg.Send(progressView, Sel.Get("image")) != 0, "progress shows as a picture of the icon with its bar");
         tile.Progress = 0.9;
         Check(Msg.Send(dockTile, Sel.Get("contentView")) == progressView, "more progress draws it again in the same view");
+        // Kept while it is compared, so a new picture can't come at its address.
+        var drawn = ObjCRuntime.objc_retain(Msg.Send(progressView, Sel.Get("image")));
+        tile.Progress = 0.900001;
+        Check(Msg.Send(progressView, Sel.Get("image")) == drawn, "progress finer than a pixel of the bar draws nothing new");
+        tile.Progress = 0.95;
+        Check(Msg.Send(progressView, Sel.Get("image")) != drawn, "progress a pixel or more draws the bar again");
+        ObjCRuntime.objc_release(drawn);
         tile.Progress = null;
         Check(Msg.Send(dockTile, Sel.Get("contentView")) == 0, "no progress puts the icon back");
         Check(Msg.Send(AppDelegate, Sel.Get("applicationDockMenu:"), App) == 0, "without commands, the Dock has no menu of the app's");

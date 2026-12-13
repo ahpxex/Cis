@@ -16,6 +16,8 @@ internal sealed unsafe class MacAppTile : IAppTile
     private double? _progress;
     // The image view showing the icon with the progress bar, while there is one (+1 reference).
     private nint _progressView;
+    // How many of the main screen's pixels wide the bar's filled part was drawn: a change finer than one draws nothing new.
+    private long _drawnPixels = -1;
 
     public MacAppTile(MacPlatform platform, nint app)
     {
@@ -85,12 +87,17 @@ internal sealed unsafe class MacAppTile : IAppTile
     /// <summary>The app's icon changed (<see cref="MacPlatform.SetApplicationIcon"/>): a progress picture is drawn again over it.</summary>
     public void OnIconChanged()
     {
-        if (_progress is not null) ShowProgress();
+        if (_progress is null) return;
+        // The bar is as wide as it was, the icon under it isn't.
+        _drawnPixels = -1;
+        ShowProgress();
     }
 
     /// <summary>
     /// Shows the progress as the tile's content: the app's icon as the Dock draws it, with a rounded bar over its foot,
-    /// dark under the part to go and white over the part done; none puts the icon back.
+    /// dark under the part to go and white over the part done; none puts the icon back. The picture is drawn again only
+    /// when the filled part's width changes by a pixel of the main screen, so progress told at every piece of a download
+    /// draws the Dock icon as often as it looks different.
     /// </summary>
     private void ShowProgress()
     {
@@ -102,9 +109,19 @@ internal sealed unsafe class MacAppTile : IAppTile
             Msg.SendVoid(tile, Sel.Get("display"));
             if (_progressView != 0) _platform.ReleaseLater(_progressView);
             _progressView = 0;
+            _drawnPixels = -1;
             return;
         }
         var size = Msg.SendSize(tile, Sel.Get("size"));
+        var height = size.Height * 0.12;
+        var track = new CGRect(size.Width * 0.1, size.Height * 0.08, size.Width * 0.8, height);
+        var inset = height * 0.18;
+        var inner = new CGRect(track.X + inset, track.Y + inset, (track.Width - (2 * inset)) * progress, height - (2 * inset));
+        var screen = Msg.Send(ObjCRuntime.GetClass("NSScreen"), Sel.Get("mainScreen"));
+        var scale = screen == 0 ? 1 : Msg.SendDouble(screen, Sel.Get("backingScaleFactor"));
+        var pixels = (long)Math.Round(inner.Width * scale);
+        if (_progressView != 0 && pixels == _drawnPixels) return;
+        _drawnPixels = pixels;
         var image = ((delegate* unmanaged<nint, nint, CGSize, nint>)Msg.Handle)(Msg.Send(ObjCRuntime.GetClass("NSImage"), Sel.Get("alloc")),
             Sel.Get("initWithSize:"), size);
         Msg.SendVoid(image, Sel.Get("lockFocus"));
@@ -114,11 +131,7 @@ internal sealed unsafe class MacAppTile : IAppTile
             // NSCompositingOperationSourceOver.
             ((delegate* unmanaged<nint, nint, CGRect, CGRect, nuint, double, void>)Msg.Handle)(icon, Sel.Get("drawInRect:fromRect:operation:fraction:"),
                 new CGRect(0, 0, size.Width, size.Height), default, 2, 1.0);
-            var height = size.Height * 0.12;
-            var track = new CGRect(size.Width * 0.1, size.Height * 0.08, size.Width * 0.8, height);
             Fill(track, height / 2, 0, 0.6);
-            var inset = height * 0.18;
-            var inner = new CGRect(track.X + inset, track.Y + inset, (track.Width - (2 * inset)) * progress, height - (2 * inset));
             if (inner.Width > 0) Fill(inner, inner.Height / 2, 1, 1);
         }
         finally
@@ -161,6 +174,7 @@ internal sealed unsafe class MacAppTile : IAppTile
         _progressView = 0;
         _badge = null;
         _progress = null;
+        _drawnPixels = -1;
         Menu.ReleaseAll();
     }
 }
