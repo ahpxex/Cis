@@ -113,6 +113,19 @@ internal sealed partial class WindowScript
         Check(Titles(nsFile).StartsWith("New Reminder|", StringComparison.Ordinal) && Msg.Send(Item(nsFile, 4), Sel.Get("state")) == 0,
             $"the item's title and check follow: {Titles(nsFile)}");
         Check(Msg.Send(nsNew, Sel.Get("keyEquivalentModifierMask")) == (NS.ModifierCommand | NS.ModifierShift), "and its shortcut");
+        using (AutoreleasePool.Push())
+        {
+            // A letter with Shift: the event's characters are the capital, the item's key the small letter with Shift
+            // in its mask, as AppKit's own menus write it, and AppKit matches the two.
+            chosen.Clear();
+            var used = Msg.SendBool(main, Sel.Get("performKeyEquivalent:"),
+                KeyEvent(KeyDown, KeyCodeN, NS.ModifierCommand | NS.ModifierShift | NS.DeviceLeftCommand | NS.DeviceLeftShift, "N"));
+            Check(used && chosen is ["new"], $"the main menu takes Shift+Command+N for it: used {used}, {string.Join(", ", chosen)}");
+            chosen.Clear();
+            used = Msg.SendBool(main, Sel.Get("performKeyEquivalent:"), KeyEvent(KeyDown, KeyCodeN, NS.ModifierCommand | NS.DeviceLeftCommand, "n"));
+            Check(!chosen.Contains("new"), $"and no longer Command+N: used {used}, {string.Join(", ", chosen)}");
+            chosen.Clear();
+        }
         file.Text = "Reminders";
         Check(Titles(main) == $"{name}|Reminders|Edit|Window", $"the menu's title follows: {Titles(main)}");
 
