@@ -15,4 +15,8 @@
     <ProjectReference Include="../../src/Cis.Rendering.Software/Cis.Rendering.Software.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Generators.Tests" />
+  </ItemGroup>
+
 </Project>

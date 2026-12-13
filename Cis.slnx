@@ -34,6 +34,7 @@
     <Project Path="tests/Cis.Core.Tests/Cis.Core.Tests.csproj" />
     <Project Path="tests/Cis.Counter.Tests/Cis.Counter.Tests.csproj" />
     <Project Path="tests/Cis.Form.Tests/Cis.Form.Tests.csproj" />
+    <Project Path="tests/Cis.Generators.Tests/Cis.Generators.Tests.csproj" />
     <Project Path="tests/Cis.Desktop.Tests/Cis.Desktop.Tests.csproj" />
     <Project Path="tests/Cis.Gallery.Tests/Cis.Gallery.Tests.csproj" />
     <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
