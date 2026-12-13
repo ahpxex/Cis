@@ -393,6 +393,60 @@ public class VirtualListTests
         Assert.All(rows.Where(r => r.IsVisible), r => Assert.Equal(40, r.Bounds.Height));
     }
 
+    [Fact]
+    public void Scrolling_across_rows_are_laid_out_at_their_least_width_and_scroll_sideways_without_new_items()
+    {
+        var (ui, list, rows) = Open(1000);
+        using var _ = ui;
+        list.HorizontalScroll = true;
+        list.MinRowWidth = 500;
+        ui.Frames();
+        Assert.Equal(new Size(500, 30_000), list.Extent);
+        Assert.Equal(new Point(300, 29_700), list.MaxOffset);
+        Assert.All(rows.Where(r => r.IsVisible), r => Assert.Equal(500, r.Bounds.Width));
+        var before = rows.Select(r => (r.Measures, r.Arranges, r.Renders)).ToArray();
+        // Sideways, the rows only move: none is given another item, laid out or drawn again.
+        Assert.True(list.ScrollBy(120, 0));
+        Assert.Equal(1, ui.Frames());
+        Assert.Equal(before, rows.Select(r => (r.Measures, r.Arranges, r.Renders)).ToArray());
+        Assert.Equal(-120, rows.First(r => r.IsVisible).BoundsInWindow.X);
+        // A wheel across scrolls it too.
+        ui.View.SendScroll(new ScrollEvent(new Point(100, 100), new System.Numerics.Vector2(-40, 0), ScrollUnit.Logical, GesturePhase.None, false, KeyModifiers.None, TimeSpan.Zero));
+        ui.Frames();
+        Assert.Equal(80, list.Offset.X);
+
+        // A view wider than the least width lays the rows out as wide as it, with nothing to scroll across.
+        ui.View.Resize(new Size(600, 320));
+        ui.Frames();
+        Assert.Equal(600, list.Extent.Width);
+        Assert.Equal(0, list.Offset.X);
+        Assert.All(rows.Where(r => r.IsVisible), r => Assert.Equal(600, r.Bounds.Width));
+
+        // Not scrolling across, the least width counts for nothing: the rows are as wide as the view.
+        ui.View.Resize(new Size(200, 320));
+        list.HorizontalScroll = false;
+        ui.Frames();
+        Assert.Equal(200, list.Extent.Width);
+        Assert.All(rows.Where(r => r.IsVisible), r => Assert.Equal(200, r.Bounds.Width));
+    }
+
+    [Fact]
+    public void A_list_scrolling_across_given_unlimited_width_asks_for_its_rows_least_width()
+    {
+        var list = new VirtualList(_ => new TestBox(10, 30)) { Count = 50, RowHeight = 30, HorizontalScroll = true, MinRowWidth = 250, Height = 300 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Add(list);
+        using var ui = new UIHarness(row, new Size(400, 320));
+        ui.Frames();
+        Assert.Equal(250, list.Bounds.Width);
+        Assert.Equal(250, list.Extent.Width);
+        list.MinRowWidth = 300;
+        ui.Frames();
+        Assert.Equal(300, list.Bounds.Width);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.MinRowWidth = -1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.MinRowWidth = float.PositiveInfinity);
+    }
+
     /// <summary>A row as text that wraps onto a second line when it gets less than <c>wraps</c> wide: 20 tall, or 40.</summary>
     private sealed class WrappingRow(float wraps) : Element
     {

@@ -20,7 +20,8 @@ namespace Cis.UI;
 /// that element. Rows belong to the list and are disposed with it.
 /// </para>
 /// <para>
-/// The list is as tall as its rows together and as wide as it is given, whatever its rows ask for, and a row measured
+/// The list is as tall as its rows together and as wide as it is given, whatever its rows ask for (or, scrolling
+/// across, as wide as <see cref="MinRowWidth"/> where it is given less), and a row measured
 /// again lays out nothing above the list (unless, with no <see cref="RowHeight"/> given, it grows the rows). Give it a bounded height (a fixed one, or a star row of a grid): in
 /// unlimited height it would be as tall as all its rows, and make them all.
 /// </para>
@@ -35,6 +36,7 @@ public abstract class VirtualListBase : Scroller
     private bool _grewInLayout;
     private float _itemWidth = float.NaN;
     private float _columnSpacing;
+    private float _minRowWidth = float.NaN;
     // Items to a row, as last arranged (0 before the first arrange).
     private int _columns;
     private bool _arranging;
@@ -140,6 +142,39 @@ public abstract class VirtualListBase : Scroller
             InvalidateContentMeasure();
         }
     }
+
+    /// <summary>
+    /// With <see cref="Scroller.HorizontalScroll"/>, the least width the rows are laid out at: as wide as the view until
+    /// the view is narrower than this, then this wide, scrolling across, as a table whose columns together are wider
+    /// than the view does. NaN (the default) lays them out as wide as the view; in unlimited width, the list asks for
+    /// this.
+    /// </summary>
+    public float MinRowWidth
+    {
+        get => _minRowWidth;
+        set
+        {
+            if (!float.IsNaN(value) && !(value >= 0 && float.IsFinite(value)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A least width is zero or more and finite, or NaN for none.");
+            }
+            if (_minRowWidth.Equals(value)) return;
+            _minRowWidth = value;
+            InvalidateContentMeasure();
+        }
+    }
+
+    /// <summary>
+    /// The width rows are laid out at in a view <paramref name="viewport"/> wide: the view's, or scrolling across, at
+    /// least <see cref="MinRowWidth"/>.
+    /// </summary>
+    private float RowWidthIn(float viewport)
+    {
+        var width = float.IsFinite(viewport) ? viewport : 0;
+        return HorizontalScroll && !float.IsNaN(_minRowWidth) ? MathF.Max(width, _minRowWidth) : width;
+    }
+
+    private protected override float WidthAcross(float viewport) => RowWidthIn(viewport);
 
     /// <summary>How many items are in a row, as last laid out (one before then, or without an <see cref="ItemWidth"/>).</summary>
     public int Columns => Math.Max(1, _columns);
@@ -259,7 +294,7 @@ public abstract class VirtualListBase : Scroller
 
     protected override Size MeasureContent(Size available)
     {
-        var width = float.IsFinite(available.Width) ? available.Width : 0;
+        var width = RowWidthIn(available.Width);
         var columns = ColumnsIn(width);
         var grewInLayout = _grewInLayout;
         _grewInLayout = false;
@@ -301,8 +336,9 @@ public abstract class VirtualListBase : Scroller
 
     protected override Size ArrangeContent(Size size)
     {
-        var columns = ColumnsIn(size.Width);
-        var extent = new Size(size.Width, Lines(columns) * LaidRowHeight);
+        var width = RowWidthIn(size.Width);
+        var columns = ColumnsIn(width);
+        var extent = new Size(width, Lines(columns) * LaidRowHeight);
         _arranging = true;
         try
         {
@@ -327,7 +363,7 @@ public abstract class VirtualListBase : Scroller
                 if (offset != Offset.Y) MoveOffsetWhileArranging(new Point(Offset.X, offset), extent);
             }
             var (first, last) = Visible(size.Height);
-            Realize(first, last, size.Width);
+            Realize(first, last, width);
         }
         finally
         {
