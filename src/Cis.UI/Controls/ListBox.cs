@@ -29,7 +29,7 @@ namespace Cis.UI;
 /// </remarks>
 public class ListBox<T> : VirtualList<T>
 {
-    private readonly Func<IReadOnlySignal<T>, Element> _createContent;
+    private readonly Func<IReadOnlySignal<T>, Element>? _createContent;
     private readonly List<T> _selected = [];
     private readonly HashSet<T>? _selectedItems;
     private readonly HashSet<object?>? _selectedKeys;
@@ -55,10 +55,16 @@ public class ListBox<T> : VirtualList<T>
     /// selection and the current item are kept by it. The item itself without one.
     /// </param>
     public ListBox(ReactiveList<T> items, Func<IReadOnlySignal<T>, Element> createContent, Func<T, object?>? itemKey = null)
-        : base(items, itemKey)
+        : this(items, itemKey)
     {
         ArgumentNullException.ThrowIfNull(createContent);
         _createContent = createContent;
+    }
+
+    /// <summary>For a list that makes what its rows show itself (<see cref="MakeContent"/>).</summary>
+    private protected ListBox(ReactiveList<T> items, Func<T, object?>? itemKey)
+        : base(items, itemKey)
+    {
         if (itemKey is null) _selectedItems = new HashSet<T>(EqualityComparer<T>.Default);
         else _selectedKeys = [];
         Focusable = true;
@@ -113,6 +119,9 @@ public class ListBox<T> : VirtualList<T>
     public bool IsSelected(T item) => _selectedKeys is { } keys ? keys.Contains(KeyOf(item)) : _selectedItems!.Contains(item);
 
     internal bool IsCurrent(T item) => _hasCurrent && Same(_current, item);
+
+    /// <summary>The index of the current item among the items; -1 while there is none.</summary>
+    internal int CurrentIndex => _hasCurrent ? IndexOfItem(_current) : -1;
 
     /// <summary>Whether the item at <paramref name="index"/> is selected; false past the items.</summary>
     internal bool IsSelectedAt(int index)
@@ -249,7 +258,13 @@ public class ListBox<T> : VirtualList<T>
     /// <summary>Below the current item's row, while it is made.</summary>
     internal override Rect? ContextMenuFocusArea => _hasCurrent && IndexOfItem(_current) is >= 0 and var index ? AreaOfItem(index) : null;
 
-    private protected override Element MakeRow(IReadOnlySignal<T> item, IReadOnlySignal<int> index) => new ListBoxRow<T>(this, item, index, _createContent(item));
+    private protected override Element MakeRow(IReadOnlySignal<T> item, IReadOnlySignal<int> index) => new ListBoxRow<T>(this, item, index, MakeContent(item));
+
+    /// <summary>Makes what a row shows for the item the signal holds: the function given, unless a list makes it itself.</summary>
+    private protected virtual Element MakeContent(IReadOnlySignal<T> item) => _createContent!(item);
+
+    /// <summary>The padding around what a row shows.</summary>
+    internal virtual Thickness RowPadding => new(8, 4);
 
     /// <summary>A row was pressed: the item selected as the modifiers say, or activated on a double click.</summary>
     internal void OnRowPressed(T item, KeyModifiers modifiers, int clicks)
@@ -433,7 +448,10 @@ internal sealed class ListBoxRow<T> : Element
         InvalidateVisual();
     }
 
-    protected override Thickness DefaultPadding => new(8, 4);
+    /// <summary>What the row shows.</summary>
+    public Element Content => Children[0];
+
+    protected override Thickness DefaultPadding => _list.RowPadding;
 
     protected override CornerRadius DefaultCornerRadius => new(5);
 
