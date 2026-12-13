@@ -456,7 +456,7 @@ internal sealed class UIFuzzer : IDisposable
                 3 => NewProgressBar(),
                 _ => NewButton(),
             },
-            2 => NewTextBox(),
+            2 => _random.Next(4) == 0 ? NewNumberBox() : NewTextBox(),
             3 => new Box { Width = Next(4, 60), Height = Next(4, 40) }
                 .With(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255)), static (b, v) => b.Background = v),
             4 => new Box { Margin = Next(0, 6) }.With(() => 0.4f + (_shade.Value * 0.6f), static (b, v) => b.Opacity = v),
@@ -784,6 +784,20 @@ internal sealed class UIFuzzer : IDisposable
         ask.Confirmed += () => React(ask, "confirmed");
         ask.Cancelled += () => React(ask, "cancelled");
         return ask;
+    }
+
+    /// <summary>A number box over the level, bounded or not, stepped by any amount, committing as any handler reacts.</summary>
+    private NumberBox NewNumberBox()
+    {
+        var box = new NumberBox { Decimals = _random.Next(3), Step = _random.Next(3) == 0 ? 0.25 : 1 };
+        if (_random.Next(2) == 0)
+        {
+            box.Minimum = -5;
+            box.Maximum = _random.Next(2) == 0 ? 5 : 500;
+        }
+        box.With(() => _level.Value * 10, static (b, v) => b.Value = v);
+        box.ValueChanged += _ => React(box, "value changed");
+        return box;
     }
 
     private CheckBox NewCheckBox()

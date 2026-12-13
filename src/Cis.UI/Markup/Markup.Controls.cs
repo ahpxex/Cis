@@ -853,6 +853,23 @@ public static partial class Markup
         return box;
     }
 
+    private static NumberBox NewNumberBox(
+        Binding<double> value, Prop<double>? minimum, Prop<double>? maximum, Prop<double>? step, Prop<int>? decimals, Prop<bool>? readOnly,
+        Prop<bool>? invalid, bool selectAllOnFocus, Action<double>? onValueChanged)
+    {
+        var box = new NumberBox { SelectsAllOnFocus = selectAllOnFocus };
+        // What the value may be depends on these: set them first.
+        decimals?.Apply(box, static (b, v) => b.Decimals = v);
+        minimum?.Apply(box, static (b, v) => b.Minimum = v);
+        maximum?.Apply(box, static (b, v) => b.Maximum = v);
+        step?.Apply(box, static (b, v) => b.Step = v);
+        readOnly?.Apply(box, static (b, v) => b.IsReadOnly = v);
+        invalid?.Apply(box, static (b, v) => b.IsInvalid = v);
+        if (value.Apply(box, static (b, v) => b.Value = v) is { } write) box.ValueChanged += write;
+        if (onValueChanged is not null) box.ValueChanged += onValueChanged;
+        return box;
+    }
+
     private static ToggleButton NewToggleButton(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged, Prop<ButtonStyle>? style)
     {
         var button = new ToggleButton();
