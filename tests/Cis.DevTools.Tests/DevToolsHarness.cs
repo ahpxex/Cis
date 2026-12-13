@@ -63,7 +63,8 @@ internal sealed class DevToolsHarness : IDisposable
     {
         var done = false;
         using var timer = Platform.Dispatcher.PostDelayed(time, () => done = true);
-        Platform.RunInRealTime(() => done, time + HeadlessPlatform.DefaultWait);
+        // The limit is scaled for a busy machine as given, so the default wait's ten seconds go in unscaled.
+        Platform.RunInRealTime(() => done, time + TimeSpan.FromSeconds(10));
         Session.Settle();
     }
 

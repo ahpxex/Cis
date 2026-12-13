@@ -252,8 +252,9 @@ public sealed class HeadlessPlatform : IPlatform
     /// <see cref="RunInRealTime"/>). An exception posted work throws comes out of this call.
     /// </summary>
     /// <param name="timeout">
-    /// How long to wait in real time before giving up, which fails: <see cref="DefaultWait"/> unless given. It only
-    /// bounds a test that would otherwise hang; nothing here measures or waits for time.
+    /// How long to wait in real time before giving up, which fails: <see cref="DefaultWait"/> unless given, and a given
+    /// limit is multiplied by <see cref="WaitScaleVariable"/> as the default is. It only bounds a test that would
+    /// otherwise hang; nothing here measures or waits for time.
     /// </param>
     /// <param name="frames">
     /// Whether each pass also produces the frames the views asked for (<see cref="RenderFrames"/>), as an event loop
@@ -265,7 +266,7 @@ public sealed class HeadlessPlatform : IPlatform
         [CallerArgumentExpression(nameof(condition))] string? expression = null)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        var limit = timeout ?? DefaultWait;
+        var limit = timeout is { } given ? ScaledWait(given) : DefaultWait;
         var waited = Stopwatch.StartNew();
         while (true)
         {
@@ -298,13 +299,16 @@ public sealed class HeadlessPlatform : IPlatform
     /// Frames aren't produced (<see cref="RenderFrames"/>). An exception posted work or a timer throws comes out of
     /// this call.
     /// </summary>
-    /// <param name="timeout">How long to run before giving up, which fails: <see cref="DefaultWait"/> unless given.</param>
+    /// <param name="timeout">
+    /// How long to run before giving up, which fails: <see cref="DefaultWait"/> unless given, and a given limit is
+    /// multiplied by <see cref="WaitScaleVariable"/> as the default is.
+    /// </param>
     /// <exception cref="TimeoutException">The condition didn't hold within <paramref name="timeout"/>.</exception>
     public void RunInRealTime(Func<bool> condition, TimeSpan? timeout = null,
         [CallerArgumentExpression(nameof(condition))] string? expression = null)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        var limit = timeout ?? DefaultWait;
+        var limit = timeout is { } given ? ScaledWait(given) : DefaultWait;
         var real = Stopwatch.StartNew();
         var start = _clock.Now;
         while (true)
@@ -331,15 +335,31 @@ public sealed class HeadlessPlatform : IPlatform
         static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 
-    /// <summary>The environment variable that multiplies <see cref="DefaultWait"/>: <c>CIS_WAIT_SCALE=3</c> on a slow or busy machine.</summary>
+    /// <summary>
+    /// The environment variable that multiplies every limit <see cref="RunUntil"/> and <see cref="RunInRealTime"/> wait
+    /// for, the default and given ones alike: <c>CIS_WAIT_SCALE=3</c> on a slow or busy machine.
+    /// </summary>
     public const string WaitScaleVariable = "CIS_WAIT_SCALE";
+
+    // Read once, before DefaultWait (static initializers run in the order written).
+    private static readonly double s_waitScale = WaitScale();
 
     /// <summary>
     /// How long <see cref="RunUntil"/> and <see cref="RunInRealTime"/> wait unless told: 10 seconds, times
     /// <see cref="WaitScaleVariable"/> when that is set to a positive number. Waits only bound tests that would otherwise
     /// hang, so a longer one changes no result, only how soon a hang is reported.
     /// </summary>
-    public static TimeSpan DefaultWait { get; } = TimeSpan.FromSeconds(10 * WaitScale());
+    public static TimeSpan DefaultWait { get; } = ScaledWait(TimeSpan.FromSeconds(10));
+
+    /// <summary>
+    /// <paramref name="limit"/> times <see cref="WaitScaleVariable"/> (when set to a positive number): how a wait's limit
+    /// stretches on a slow or busy machine. A limit too long to multiply is the longest there is.
+    /// </summary>
+    public static TimeSpan ScaledWait(TimeSpan limit)
+    {
+        var scale = s_waitScale;
+        return limit.Ticks <= TimeSpan.MaxValue.Ticks / scale ? TimeSpan.FromTicks((long)(limit.Ticks * scale)) : TimeSpan.MaxValue;
+    }
 
     private static double WaitScale() =>
         double.TryParse(Environment.GetEnvironmentVariable(WaitScaleVariable), System.Globalization.NumberStyles.Float,
