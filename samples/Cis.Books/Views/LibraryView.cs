@@ -169,10 +169,10 @@ public static class LibraryView
             Problem(state);
         });
 
-    /// <summary>What went wrong, if something did, in red.</summary>
-    private static void Problem(AppState state) =>
+    /// <summary>What went wrong, if something did, in red; in <paramref name="row"/> of a grid it is put in.</summary>
+    private static void Problem(AppState state, int row = 0) =>
         Show(() => state.Problem.Value is not null, () =>
-            Label(() => state.Problem.Value ?? "", wrapping: TextWrapping.Wrap, foreground: Palette.Problem, accessibilityLabel: "Problem"));
+            Label(() => state.Problem.Value ?? "", row: row, wrapping: TextWrapping.Wrap, foreground: Palette.Problem, accessibilityLabel: "Problem"));
 
     private static void ShelfPage(AppState state, BookLibrary library, Shelf shelf)
     {
@@ -182,7 +182,7 @@ public static class LibraryView
             padding: Bind(() => new Thickness(32, MathF.Max(20, window.SafeArea.Top + 6), 0, 0)), content: () =>
             {
                 Header(state, shelf, books);
-                Problem(state);
+                Problem(state, row: 1);
                 Show(() => books.Value.IsEmpty,
                     () => Empty(state, library, shelf, row: 2),
                     () =>
