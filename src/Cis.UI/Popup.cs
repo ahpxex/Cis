@@ -109,6 +109,12 @@ public sealed class Popup
     /// </summary>
     internal bool PassesThrough { get; init; }
 
+    /// <summary>
+    /// For one that takes no focus, where focus was when it last came into it from elsewhere in the window: focus goes
+    /// back there if it is in it when it closes. Null for none, or once that element has left the tree.
+    /// </summary>
+    internal Element? FocusBefore { get; set; }
+
     /// <summary>Whether it is still shown: it hasn't closed.</summary>
     public bool IsOpen { get; private set; } = true;
 

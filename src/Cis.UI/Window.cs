@@ -920,7 +920,11 @@ public partial class Window : IViewHandler
     internal void OnDetaching(Element element)
     {
         // The popups shown beside what leaves go first, while their anchors are still in the tree.
-        if (_popups.Count > 0) ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone);
+        if (_popups.Count > 0)
+        {
+            ClosePopupsAnchoredIn(element, PopupCloseReason.AnchorGone);
+            ForgetFocusBeforeWithin(element);
+        }
         ListingVersion++;
         ReleaseInput(element);
         RetireAccessibility(element);

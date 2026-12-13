@@ -679,6 +679,7 @@ public partial class Window
             return;
         }
         var move = ++_focusMoves;
+        var previous = _focused;
         var holder = _focusHolder;
         var heldBy = element is null ? null : FocusHolderOf(element);
         // The holder keeps focus while it goes to the holder's popup, back to the holder, or nowhere as the popup
@@ -728,6 +729,7 @@ public partial class Window
         if (returning) _focusHolder = null;
         _focusVisible = element is not null && visible;
         _focused = element;
+        if (element is not null && previous is not null && _popups.Count > 0) NoteFocusEntering(previous, element);
         if (element is not null)
         {
             element.SetState(InteractionStates.Focused, _viewFocused);
@@ -745,6 +747,22 @@ public partial class Window
         SyncTextInput();
         NotifyAccessibilityFocus();
         Application?.Watcher?.OnFocusChanged(this);
+    }
+
+    /// <summary>
+    /// Focus went from <paramref name="previous"/> to <paramref name="element"/>: if that took it into a popup that
+    /// takes no focus from elsewhere, the popup remembers where it was, to give it back there when it closes (from
+    /// another such popup, where focus was before that one).
+    /// </summary>
+    private void NoteFocusEntering(Element previous, Element element)
+    {
+        var to = element;
+        while (to.Parent is { } parent) to = parent;
+        if (to.HostPopup is not { TakesFocus: false } popup || previous.Window != this) return;
+        var from = previous;
+        while (from.Parent is { } parent) from = parent;
+        if (from == to) return;
+        popup.FocusBefore = from.HostPopup is { TakesFocus: false, FocusBefore: { } earlier } ? earlier : previous;
     }
 
     /// <summary>The anchor that holds focus for <paramref name="element"/>, in an open popup that holds its anchor's focus; null if none does.</summary>
@@ -807,18 +825,22 @@ public partial class Window
     /// (<see cref="Element.IsTabStop"/>), wrapping around, and shows it. With only the focused element focusable, focus
     /// stays there and shows.
     /// </summary>
+    /// <remarks>
+    /// While a modal is shown, Tab goes round what is in it. Else it goes through the window's roots in turn: the
+    /// content, then the popups (but those input passes through) as they opened, so a notice on the window that takes
+    /// no focus is reached after the content's last stop, and the content's first after it.
+    /// </remarks>
     /// <returns>Whether an element has focus now.</returns>
     public bool MoveFocus(bool forward)
     {
-        // Within the modal shown, if there is one.
-        if (((_modals.Count > 0 ? ActiveModal : null) ?? _content) is not { } root) return false;
-        var start = _focused is { } focused && IsWithin(focused, root) ? focused : null;
+        var modal = _modals.Count > 0 ? ActiveModal : null;
+        var start = _focused is { } focused && TabRootOf(focused, modal) is not null ? focused : null;
         var element = start;
         Element? first = null;
-        // Once around the tree: back at the focused element, or at the first one visited when none had focus.
+        // Once around the roots: back at the focused element, or at the first one visited when none had focus.
         while (true)
         {
-            element = forward ? NextInOrder(root, element) : PreviousInOrder(root, element);
+            element = forward ? NextTabElement(element, modal) : PreviousTabElement(element, modal);
             if (element is not null && element == start)
             {
                 SetFocus(start, visible: true);
@@ -835,6 +857,63 @@ public partial class Window
                 return true;
             }
         }
+    }
+
+    /// <summary>The element after <paramref name="element"/> for Tab: the next in its root, else the first of the next root; the first root's after null.</summary>
+    private Element? NextTabElement(Element? element, Element? modal)
+    {
+        if (element is null || TabRootOf(element, modal) is not { } root) return AdjacentTabRoot(null, forward: true, modal);
+        var next = NextInOrder(root, element);
+        return next == root ? AdjacentTabRoot(root, forward: true, modal) : next;
+    }
+
+    /// <summary>The element before <paramref name="element"/> for Tab: the previous in its root, else the last of the root before; the last root's last after null.</summary>
+    private Element? PreviousTabElement(Element? element, Element? modal)
+    {
+        if (element is null || TabRootOf(element, modal) is not { } root)
+        {
+            return AdjacentTabRoot(null, forward: false, modal) is { } last ? LastInOrder(last) : null;
+        }
+        if (element != root) return PreviousInOrder(root, element);
+        return AdjacentTabRoot(root, forward: false, modal) is { } before ? LastInOrder(before) : null;
+    }
+
+    /// <summary>
+    /// The root Tab goes through that <paramref name="element"/> is in: the modal shown, if there is one; else the
+    /// content or a popup's element. Null when it is in none (outside the modal shown, in a popup input passes through).
+    /// </summary>
+    private Element? TabRootOf(Element element, Element? modal)
+    {
+        if (modal is not null) return IsWithin(element, modal) ? modal : null;
+        var root = element;
+        while (root.Parent is { } parent) root = parent;
+        if (root == _content) return root;
+        return root.HostPopup is { PassesThrough: false } popup && _popups.Contains(popup) ? root : null;
+    }
+
+    /// <summary>
+    /// The root Tab goes to after (or before) <paramref name="root"/>, round the roots and back to it when it is the
+    /// only one: the modal shown, alone; else the content, then the popups' elements but those input passes through.
+    /// The first (or last) after null; null when there are none.
+    /// </summary>
+    private Element? AdjacentTabRoot(Element? root, bool forward, Element? modal)
+    {
+        if (modal is not null) return modal;
+        // The content is root 0, each popup the one after it.
+        var count = _popups.Count + 1;
+        var at = forward ? -1 : count;
+        if (root is not null)
+        {
+            at = root == _content ? 0 : root.HostPopup is { } host ? _popups.IndexOf(host) + 1 : -1;
+            if (at < 0) at = forward ? -1 : count;
+        }
+        for (var step = 0; step < count; step++)
+        {
+            at = forward ? (at + 1) % count : (at - 1 + count) % count;
+            var candidate = at == 0 ? _content : _popups[at - 1] is { PassesThrough: false } popup ? popup.Content : null;
+            if (candidate is not null) return candidate;
+        }
+        return null;
     }
 
     /// <summary>

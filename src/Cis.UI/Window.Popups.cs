@@ -154,6 +154,10 @@ public partial class Window
         // leaves (the popups anchored in it closing, a press cut short) sees it closed already.
         _popups.RemoveAt(index);
         var content = popup.Content;
+        // Focus that came into one taking no focus goes back where it came from, if it is still in it.
+        var focusReturns = !popup.TakesFocus && reason != PopupCloseReason.WindowClosed && popup.FocusBefore is not null
+            && _focused is { } focused && IsWithin(focused, content);
+        var focusVisible = _focusVisible;
         if (content.Window is not null) content.Detach();
         content.HostPopup = null;
         // A tooltip closed from outside (its element went) waits for the mouse to rest again.
@@ -165,14 +169,33 @@ public partial class Window
         if (!popup.PassesThrough) OnAccessibilityStructureChanged(null);
         Ask("a popup closed");
         popup.OnClosed();
-        // Closed by the tree, maybe while it changes or is laid out: told once that is done (see Popup).
+        var before = focusReturns ? popup.FocusBefore : null;
+        popup.FocusBefore = null;
+        // Closed by the tree, maybe while it changes or is laid out: focus goes back and it is told once that is done (see Popup).
         if (reason is PopupCloseReason.AnchorGone or PopupCloseReason.ContentGone && _dispatcher is { } dispatcher)
         {
+            if (before is not null) dispatcher.Post(() => ReturnFocus(before, focusVisible));
             dispatcher.Post(() => popup.RaiseClosed(reason));
         }
         else
         {
+            if (before is not null) ReturnFocus(before, focusVisible);
             popup.RaiseClosed(reason);
+        }
+    }
+
+    /// <summary>Gives focus back to <paramref name="before"/> after a popup it went into closed, if focus went nowhere since and it can take it.</summary>
+    private void ReturnFocus(Element before, bool visible)
+    {
+        if (_focused is null && IsOpen && CanFocus(before)) SetFocus(before, visible);
+    }
+
+    /// <summary><paramref name="element"/>'s subtree is leaving the tree: no popup gives focus back to what is in it.</summary>
+    private void ForgetFocusBeforeWithin(Element element)
+    {
+        foreach (var popup in _popups)
+        {
+            if (popup.FocusBefore is { } before && IsWithin(before, element)) popup.FocusBefore = null;
         }
     }
 

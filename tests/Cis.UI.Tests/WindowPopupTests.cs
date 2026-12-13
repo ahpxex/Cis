@@ -224,6 +224,128 @@ public class WindowPopupTests
         Assert.Throws<ArgumentException>(() => ui.Window.ShowPopup(new TestBox(), null, holdsAnchorFocus: true));
     }
 
+    /// <summary>A window with two buttons in its content, and a notice on it with a button of its own that takes no focus.</summary>
+    private static (UIHarness Ui, Button First, Button Second, Button Notice, Popup Popup) OpenWithNotice()
+    {
+        var first = new Button("First");
+        var second = new Button("Second");
+        var ui = new UIHarness(new StackPanel { first, second }, new Size(300, 200));
+        ui.Frames();
+        var notice = new Button("Undo");
+        var popup = ui.Window.ShowPopup(notice, null, PopupPlacement.Below, takesFocus: false, lightDismiss: false, alignment: PopupAlignment.Center, gap: 8);
+        ui.Frames();
+        return (ui, first, second, notice, popup);
+    }
+
+    [Fact]
+    public void Tab_goes_from_the_contents_last_stop_into_a_popup_on_the_window_and_on_to_the_contents_first()
+    {
+        var (ui, first, second, notice, _) = OpenWithNotice();
+        using var _ = ui;
+        first.Focus();
+        ui.Press(Key.Tab);
+        Assert.Same(second, ui.Window.FocusedElement);
+        ui.Press(Key.Tab);
+        Assert.Same(notice, ui.Window.FocusedElement);
+        Assert.True(notice.IsFocusVisible);
+        ui.Press(Key.Tab);
+        Assert.Same(first, ui.Window.FocusedElement);
+
+        // Back the other way.
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        Assert.Same(notice, ui.Window.FocusedElement);
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        Assert.Same(second, ui.Window.FocusedElement);
+
+        // With nothing focused, Tab starts at the content's first stop, Shift+Tab at the last popup's last.
+        ui.Window.Unfocus(ui.Window.FocusedElement!);
+        ui.Press(Key.Tab);
+        Assert.Same(first, ui.Window.FocusedElement);
+        ui.Window.Unfocus(ui.Window.FocusedElement!);
+        ui.Press(Key.Tab, KeyModifiers.Shift);
+        Assert.Same(notice, ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void While_a_modal_is_shown_Tab_stays_in_it_and_doesnt_reach_a_popup_on_the_window()
+    {
+        var (ui, first, _, notice, _) = OpenWithNotice();
+        using var _ = ui;
+        var one = new Button("One");
+        var two = new Button("Two");
+        ui.Window.ShowPopup(new StackPanel { one, two }, first);
+        ui.Frames();
+        Assert.Same(one, ui.Window.FocusedElement);
+        ui.Press(Key.Tab);
+        Assert.Same(two, ui.Window.FocusedElement);
+        ui.Press(Key.Tab);
+        Assert.Same(one, ui.Window.FocusedElement);
+        Assert.False(notice.Focus());
+    }
+
+    [Fact]
+    public void Focus_that_went_into_a_popup_taking_no_focus_goes_back_where_it_came_from_when_it_closes()
+    {
+        var (ui, first, second, notice, popup) = OpenWithNotice();
+        using var _ = ui;
+        second.Focus();
+        ui.Press(Key.Tab);
+        Assert.Same(notice, ui.Window.FocusedElement);
+        var focusWhenClosed = (Element?)null;
+        popup.Closed += _ => focusWhenClosed = ui.Window.FocusedElement;
+        popup.Close();
+        // Back before it is told it closed, shown as it was.
+        Assert.Same(second, focusWhenClosed);
+        Assert.Same(second, ui.Window.FocusedElement);
+        Assert.True(second.IsFocusVisible);
+
+        // From one notice to another, it goes back to where it was before the first.
+        var one = new Button("One");
+        var two = new Button("Two");
+        var onePopup = ui.Window.ShowPopup(one, null, PopupPlacement.Above, takesFocus: false, lightDismiss: false);
+        var twoPopup = ui.Window.ShowPopup(two, null, PopupPlacement.Below, takesFocus: false, lightDismiss: false);
+        ui.Frames();
+        first.Focus();
+        ui.Press(Key.Tab);
+        ui.Press(Key.Tab);
+        Assert.Same(one, ui.Window.FocusedElement);
+        ui.Press(Key.Tab);
+        Assert.Same(two, ui.Window.FocusedElement);
+        twoPopup.Close();
+        // Focus came into the first from the content's second button.
+        Assert.Same(second, ui.Window.FocusedElement);
+
+        // Focus that has gone on since stays where it went.
+        ui.Press(Key.Tab);
+        Assert.Same(one, ui.Window.FocusedElement);
+        first.Focus();
+        onePopup.Close();
+        Assert.Same(first, ui.Window.FocusedElement);
+    }
+
+    [Fact]
+    public void Focus_goes_nowhere_when_where_it_came_from_has_left_the_tree()
+    {
+        var (ui, first, second, notice, popup) = OpenWithNotice();
+        using var _ = ui;
+        second.Focus();
+        notice.Focus();
+        ((StackPanel)ui.Window.Content!).Remove(second);
+        ui.Frames();
+        popup.Close();
+        Assert.Null(ui.Window.FocusedElement);
+        // Disposed with focus in it, it gives focus back once the tree is done changing.
+        first.Focus();
+        var other = new Button("Other");
+        var otherPopup = ui.Window.ShowPopup(other, null, takesFocus: false, lightDismiss: false);
+        ui.Frames();
+        other.Focus();
+        other.Dispose();
+        Assert.False(otherPopup.IsOpen);
+        ui.Frames();
+        Assert.Same(first, ui.Window.FocusedElement);
+    }
+
     private static List<IAccessibilityNode> Children(IAccessibilityTree tree)
     {
         var children = new List<IAccessibilityNode>();
