@@ -270,8 +270,7 @@ public sealed class AppState : IDisposable
     public static readonly TimeSpan PreferenceSaveDelay = TimeSpan.FromSeconds(0.5);
 
     // Watches the choices once the library is open, saving them when they change.
-    private Effect? _savePreferences;
-    private IDisposable? _preferenceSave;
+    private Debounce<IReadOnlyList<(string Name, string Value)>>? _savePreferences;
 
     /// <summary>The library, once it is open; null until then, or if it couldn't be.</summary>
     public Signal<BookLibrary?> Library { get; } = new(null);
@@ -378,21 +377,14 @@ public sealed class AppState : IDisposable
         if (imports.Count == 1 && added is not null) await Read(added);
     }
 
-    /// <summary>Saves the reader's choices a moment after they change, those that changed.</summary>
+    /// <summary>Saves the reader's choices once they have stayed put for a moment, those that changed.</summary>
     private void WatchPreferences(BookLibrary library)
     {
         var saved = Preferences.Saved();
-        _savePreferences = new Effect(() =>
+        _savePreferences = new(_dispatcher, PreferenceSaveDelay, Preferences.Saved, now =>
         {
-            var now = Preferences.Saved();
-            _preferenceSave?.Dispose();
-            _preferenceSave = _dispatcher.PostDelayed(PreferenceSaveDelay, () =>
-            {
-                _preferenceSave = null;
-                if (Closed is not null) return;
-                foreach (var (name, value) in now.Except(saved)) _ = _dispatcher.Observe(Save(name, value));
-                saved = now;
-            });
+            foreach (var (name, value) in now.Except(saved)) _ = _dispatcher.Observe(Save(name, value));
+            saved = now;
         });
 
         async Task Save(string name, string value)
@@ -557,8 +549,9 @@ public sealed class AppState : IDisposable
     {
         if (Closed is not null) return;
         CloseBook();
+        // A choice made a moment ago is saved before the library closes.
+        _savePreferences?.Flush();
         _savePreferences?.Dispose();
-        _preferenceSave?.Dispose();
         Covers?.Close();
         RemoteCovers.Close();
         foreach (var catalog in Catalogs) catalog.Dispose();

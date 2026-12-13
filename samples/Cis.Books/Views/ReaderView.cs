@@ -46,19 +46,9 @@ public static class ReaderView
         var bar = new ReaderChrome(window.Dispatcher,
             () => contentsOpen.Peek() || settingsOpen.Peek() || searchOpen.Peek() || editing.Peek() is not null);
         OnCleanup(bar.Dispose);
-        var opened = false;
-        _ = new Effect(() =>
-        {
-            _ = session.Offset.Value;
-            if (session.Shown.Value is null) return;
-            // The place the book opens at isn't a move.
-            if (!opened)
-            {
-                opened = true;
-                return;
-            }
-            bar.ReaderMoved();
-        });
+        // The place the book opens at isn't a move: moves are followed from the first page shown.
+        Show(() => session.Shown.Value is not null, () =>
+            Reactive.Reactive.Follow(() => (session.Shown.Value, session.Offset.Value), _ => bar.ReaderMoved(), initially: false));
         // Highlights the words selected, and shows the new highlight in its panel, to color it or write a note on it.
         void Highlight()
         {
@@ -77,12 +67,8 @@ public static class ReaderView
                 editing.Value = highlight.Id;
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
         }
-        // The book is set as the reader chose, and set again when they choose otherwise (after the change, not inside it).
-        _ = new Effect(() =>
-        {
-            var settings = preferences.Settings();
-            window.Dispatcher.Post(() => session.Restyle(settings));
-        });
+        // The book is set again when the reader chooses otherwise (it opened as they had chosen).
+        _ = Reactive.Reactive.Follow(preferences.Settings, session.Restyle, initially: false);
         // The keyboard stays with the page: a press on the chrome around it, or on one of its buttons, leaves focus be,
         // as the Mac's toolbars do. Tab still reaches the buttons.
         Grid(rows: [Auto, Auto, Fill()], theme: Bind(() => Palette.PaperTheme(windowTheme.Value, page.Value)), background: Bind(() => page.Value.Ground),

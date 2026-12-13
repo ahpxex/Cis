@@ -66,16 +66,12 @@ public sealed class ReadingSession : IAsyncDisposable
     // Parts made ready (null where a part can't be shown), and those being made, by the move they were asked for in.
     private readonly Dictionary<int, ShownPart?> _ready = new();
     private readonly Dictionary<int, (Task<Outcome> Task, int Generation)> _making = new();
-    private readonly Effect _watch;
-    // Saves the place once it settles: one timer, started again, for the whole session.
-    private readonly DispatcherTimer _saveTimer;
+    // Saves the place once it has stayed put for SaveDelay: made when the first part is shown, which is where the book
+    // opened rather than a move (saved, it would put a book only looked into among those being read).
+    private Debounce<(ReadingPosition Position, double Progress)>? _save;
     // Read on the worker: work asked for in an earlier move is skipped.
     private int _generation;
     private bool _turning;
-    private bool _started;
-    private (ReadingPosition Position, double Progress)? _pending;
-    // When the place last moved, on the dispatcher's clock.
-    private long _moved;
     private Task? _closed;
 
     private ReadingSession(BookLibrary library, Book book, ExclusiveWorker<OpenBook> worker, Contents contents, FontLibrary fonts,
@@ -107,28 +103,9 @@ public sealed class ReadingSession : IAsyncDisposable
             _share[i] = (double)contents.Lengths[i] / total;
             sum += contents.Lengths[i];
         }
-        _saveTimer = dispatcher.CreateTimer(SaveWhenSettled);
         // The same entry is the same object: compared by reference, as a record's equality would compare its children.
         Current = new Computed<TocEntry?>(() => Shown.Value is { } shown ? EntryAt(shown, Offset.Value) : null, ReferenceEqualityComparer.Instance);
         Search = new BookSearch(this, dispatcher);
-        _watch = new Effect(() =>
-        {
-            if (Shown.Value is not { } shown) return;
-            var offset = Offset.Value;
-            // The first part shown is where the book opened: nothing has moved yet.
-            if (!_started)
-            {
-                _started = true;
-                return;
-            }
-            var length = shown.Chapter.Document.Text.Length;
-            var progress = _before[shown.Part] + (_share[shown.Part] * (length == 0 ? 0 : (double)offset / length));
-            _pending = (new ReadingPosition(shown.Part, offset), progress);
-            _moved = _dispatcher.Time.GetTimestamp();
-            // One timer stands for every move within the delay (a page turn makes none of its own): when it fires
-            // early for the last move, it waits on for the rest.
-            if (!_saveTimer.IsScheduled) _saveTimer.Start(SaveDelay);
-        });
     }
 
     /// <summary>
@@ -599,33 +576,30 @@ public sealed class ReadingSession : IAsyncDisposable
     private Task Closing()
     {
         if (_closed is not null) return _closed;
-        _watch.Dispose();
+        Flush();
+        _save?.Dispose();
         Current.Dispose();
         Search.Dispose();
         Images.Close();
         Interlocked.Increment(ref _generation);
-        Flush();
-        _saveTimer.Dispose();
         _closed = _worker.DisposeAsync().AsTask();
         return _closed;
     }
 
-    /// <summary>Saves the reader's place once it has stayed put for <see cref="SaveDelay"/>; until then, waits the rest of it.</summary>
-    private void SaveWhenSettled()
+    /// <summary>Saves the reader's place now, if it moved since it was last saved.</summary>
+    public void Flush() => _save?.Flush();
+
+    /// <summary>Where the reader is, and how much of the book that is: what is saved. Read at every move, so it allocates nothing.</summary>
+    private (ReadingPosition Position, double Progress) Place()
     {
-        var still = _dispatcher.Time.GetElapsedTime(_moved);
-        if (still < SaveDelay) _saveTimer.Start(SaveDelay - still);
-        else Flush();
+        if (Shown.Value is not { } shown) return default;
+        var offset = Offset.Value;
+        var length = shown.Chapter.Document.Text.Length;
+        var progress = _before[shown.Part] + (_share[shown.Part] * (length == 0 ? 0 : (double)offset / length));
+        return (new ReadingPosition(shown.Part, offset), progress);
     }
 
-    /// <summary>Saves the reader's place now, if it moved since it was last saved.</summary>
-    public void Flush()
-    {
-        _saveTimer.Stop();
-        if (_pending is not var (position, progress)) return;
-        _pending = null;
-        LastSave = Save(position, progress);
-    }
+    private void Save((ReadingPosition Position, double Progress) place) => LastSave = Save(place.Position, place.Progress);
 
     private async Task Save(ReadingPosition position, double progress)
     {
@@ -698,6 +672,9 @@ public sealed class ReadingSession : IAsyncDisposable
             Shown.Value = shown;
             Offset.Value = Math.Clamp(offset, 0, shown.Chapter.Document.Text.Length);
         });
+        // Where the book opened is where things stand; from here on, the place is saved as it moves. Made as an event
+        // handler makes things, so that it belongs to the session alone, not to what was running when the part came.
+        if (_save is null) Detached(this, static session => session._save = new(session._dispatcher, SaveDelay, session.Place, session.Save));
         // Keep the parts a turn either way would show, and let the other laid-out ones go (what can't be shown is
         // remembered: it costs nothing, and saves reading it again).
         var after = Nearest(shown.Part, 1);

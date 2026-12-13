@@ -37,10 +37,11 @@ public sealed class BookSearch : IDisposable
     private const int ContextBefore = 20, ContextAfter = 90;
 
     private readonly ReadingSession _session;
-    private readonly Dispatcher _dispatcher;
-    private readonly Effect _watch;
     private readonly Resource<string, Found> _found;
-    private IDisposable? _typing;
+    // What is typed, searched for once typing pauses. What it last acted on is what is searched for: only Run, through
+    // it or when nothing typed is waiting, sets Searched.
+    private readonly Debounce<string> _typing;
+    private Task _running = Task.CompletedTask;
     private Task? _indexing;
 
     public BookSearch(ReadingSession session, Dispatcher dispatcher)
@@ -48,18 +49,11 @@ public sealed class BookSearch : IDisposable
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(dispatcher);
         _session = session;
-        _dispatcher = dispatcher;
         _found = new Resource<string, Found>(dispatcher, () => Searched.Value, Search, Found.Nothing,
             e => e is Data.SqliteException ? $"The book couldn't be searched: {e.Message}" : null);
         Hits = new Computed<ImmutableArray<SearchHit>>(() => _found.Current.Value.Hits);
         HasMore = new Computed<bool>(() => _found.Current.Value.More);
-        // What is typed is searched for once typing pauses.
-        _watch = new Effect(() =>
-        {
-            var query = Query.Value;
-            _typing?.Dispose();
-            _typing = query.Trim() == Searched.Peek() ? null : _dispatcher.PostDelayed(TypingPause, () => _ = Run());
-        });
+        _typing = new Debounce<string>(dispatcher, TypingPause, () => Query.Value.Trim(), _ => _running = SearchNow());
     }
 
     /// <summary>What is typed to search for.</summary>
@@ -95,8 +89,14 @@ public sealed class BookSearch : IDisposable
     /// </summary>
     public Task Run()
     {
-        _typing?.Dispose();
-        _typing = null;
+        // What is typed and still waiting for the pause is searched for now, and not again once the pause is over.
+        if (!_typing.IsPending) return SearchNow();
+        _typing.Flush();
+        return _running;
+    }
+
+    private Task SearchNow()
+    {
         Chosen.Value = null;
         var query = Query.Peek().Trim();
         if (query == Searched.Peek()) return _found.Reload();
@@ -213,9 +213,7 @@ public sealed class BookSearch : IDisposable
 
     public void Dispose()
     {
-        _watch.Dispose();
-        _typing?.Dispose();
-        _typing = null;
+        _typing.Dispose();
         _found.Dispose();
     }
 }
