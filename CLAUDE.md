@@ -75,6 +75,8 @@ dotnet run -c Release --project tools/Cis.Generators -- <生成器> <参数>  # 
   - CIS0003（警告）：应用自己的组件在这样的 lambda 里调用。组件是方法体直接或经别的方法调用控件函数的方法，在编译结束时推断。
   - CIS0002（警告）：在建块的地方读 signal 的 `.Value`（或 `ReactiveList` 的 `Count`、下标、`IndexOf`、`Contains`、`foreach`）。这里只读一次，建出的东西不跟着变：传 signal 或函数（`Bind(() => ...)`），有意只读一次就写 `Peek()`。
   
+  编译不过的调用（参数名写错、类型不对、调用的东西不存在）里的 lambda 没被转成委托，是不是块无从判断，CIS0001、CIS0003 都不报：一处编译错误不会再带出一串规则的错误，先看编译器的那一个。
+
   组件自己的块参数写成 `Content`，其他委托类型的块参数标 `[ContentBlock]`。
 
 ## 架构
