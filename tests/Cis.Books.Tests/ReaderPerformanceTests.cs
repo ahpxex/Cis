@@ -267,7 +267,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
                 Assert.NotEqual(before.Position, session.Position);
                 pages++;
             }
-            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Contents", AccessibilityRole.ToggleButton);
             ui.Click("Part 1", AccessibilityRole.Button);
             ui.WaitFor(session.Moving);
             Assert.Equal(new ReadingPosition(0, 0), session.Position);
@@ -322,7 +322,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             // Opened where it was left, then back to the start from the contents, and read on into the next part.
             var session = ui.OpenFromShelf("Long");
             ui.WaitFor(session.MakingNeighbors);
-            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Contents", AccessibilityRole.ToggleButton);
             ui.Click("Part 1", AccessibilityRole.Button);
             ui.WaitFor(session.Moving);
             Assert.Equal(new ReadingPosition(0, 0), session.Position);
@@ -338,8 +338,8 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             ui.Frames();
             ui.View.Resize(new Size(1000, 700));
             ui.Frames();
-            ui.Click("Scroll", AccessibilityRole.Button);
-            ui.Click("Pages", AccessibilityRole.Button);
+            ui.Click("Scroll", AccessibilityRole.RadioButton);
+            ui.Click("Pages", AccessibilityRole.RadioButton);
             Assert.InRange(place - session.Offset.Peek(), 0, 2000);
 
             ui.Click("Add Bookmark", AccessibilityRole.Button);
@@ -364,6 +364,8 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             ui.Click(ui.Nodes().First(node => node.Label == $"Part 1: {first.Before}{first.Match}{first.After}").Bounds.Center);
             ui.WaitFor(session.Moving);
             Assert.Equal(first.Position, session.Position);
+            // Escape clears the words, and again puts the search away.
+            ui.Press(Key.Escape);
             ui.Press(Key.Escape);
 
             ui.Click("‹ Library", AccessibilityRole.Button);

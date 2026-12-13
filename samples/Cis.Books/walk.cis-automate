@@ -19,7 +19,7 @@ screenshot path=${OUT}/books-reader.png
 # Pages turn with the keys, and before a chapter's first page back into the one before.
 press key=Right
 wait "label=Page 2 of " match=prefix role=Text
-click label=Contents role=Button
+click label=Contents role=ToggleButton
 click label=Spring role=Button        # choosing closes the contents
 wait label=Spring role=Text
 press key=Left
@@ -30,7 +30,7 @@ wait label=Spring role=Text
 
 # A link in the text reads as one and goes where it leads: clicked once it is in view, or pressed as assistive
 # technology does, wherever it is.
-click label=Contents role=Button
+click label=Contents role=ToggleButton
 click label=Winter role=Button
 wait "label=Page 1 of " match=prefix role=Text
 perform "label=what the old lamps were made of" role=Link action=ScrollIntoView
@@ -38,35 +38,35 @@ wait "label=Last page in this chapter" match=contains role=Text
 click "label=what the old lamps were made of" role=Link
 wait label=Summer role=Text
 wait "label=what the old lamps were made of" role=Link gone=true
-click label=Contents role=Button
+click label=Contents role=ToggleButton
 click label=Winter role=Button
 wait label=Winter role=Text
 perform "label=what the old lamps were made of" role=Link action=Press
 wait label=Summer role=Text
 
 # The contents go to a chapter; a bookmark is listed under them.
-click label=Contents role=Button
+click label=Contents role=ToggleButton
 click label=Summer role=Button
 wait label=Summer role=Text
 click "label=Add Bookmark"
 wait "label=Remove Bookmark" role=Button
-click label=Contents role=Button
+click label=Contents role=ToggleButton
 wait "label=Bookmarks" role=Text
 wait "label=Summer: Summer — " match=prefix role=Button
 screenshot path=${OUT}/books-contents.png
-click label=Contents role=Button
+click label=Contents role=ToggleButton
 wait "label=Bookmarks" role=Text gone=true
 
 # Reading settings: the night paper, and a larger size.
 click "label=Reading Settings"
-wait "label=Reading Settings" role=Dialog
+wait "label=Reading Settings" role=Group
 click label=Night role=Button
 wait label=Night role=Button selected=true
 perform "label=Text size" action=Increment
 wait "label=Text size" value=20
 screenshot path=${OUT}/books-night.png
 press key=Escape
-wait "label=Reading Settings" role=Dialog gone=true
+wait "label=Reading Settings" role=Group gone=true
 
 # Searching the book: the matches come after a pause in typing, and one goes to its page.
 click "label=Search Book"
@@ -75,27 +75,28 @@ wait "label=2 matches" role=Text
 click "label=Autumn: " match=prefix role=ListItem
 wait label=Autumn role=Text
 screenshot path=${OUT}/books-search.png
+# Escape clears the words, as in any search field, and again puts the search away.
 press key=Escape
-wait "label=Search Book" role=Dialog gone=true
+press key=Escape
+wait "label=Search Book" role=Group gone=true
 
 # The library has the book, a little read.
 click "label=‹ Library"
-wait "label=All Books" role=Text
-wait "label=All Books" role=Button selected=true
+wait "label=All Books, 1" role=ListItem selected=true
 wait "label=1 book" role=Text
 wait "label=The Lamplighter's Almanac" match=prefix role=Button
 audit
 screenshot path=${OUT}/books-library.png
 
 # A book source can't be reached offline, and says so.
-click "label=Project Gutenberg" role=Button
+click "label=Project Gutenberg" role=ListItem
 wait "label=Project Gutenberg couldn't be reached. Check the connection." role=Text
 click "label=Try Again"
 wait "label=Project Gutenberg couldn't be reached. Check the connection." role=Text
 audit
 
 resize width=760 height=560
-click "label=Reading Now" role=Button
+click "label=Reading Now" match=prefix role=ListItem
 audit
 screenshot path=${OUT}/books-small.png
 close

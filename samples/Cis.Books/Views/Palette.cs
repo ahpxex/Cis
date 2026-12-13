@@ -110,9 +110,6 @@ public static class Palette
     /// <summary>What is new, and the app's icons: the system's blue, as in the light theme (see <see cref="App"/>).</summary>
     public static readonly Color Accent = Color.FromRgb(0, 122, 255);
 
-    /// <summary>The track a progress bar runs in.</summary>
-    public static Color Track(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.14f) : new Color(0, 0, 0, 0.1f);
-
     /// <summary>The cloths a cover is made in when a book has none: deep, bookish colors, one picked by the title.</summary>
     private static readonly Color[] s_cloths =
     [

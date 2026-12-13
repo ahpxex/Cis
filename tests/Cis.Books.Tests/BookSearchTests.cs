@@ -81,7 +81,10 @@ public sealed class BookSearchTests : IDisposable
         Assert.Equal("naïve", Assert.Single(search.Hits.Peek()).Match);
         Assert.True(ui.Has("1 match"));
 
-        // Escape puts the search away.
+        // Escape clears the words, as in any search field, and again puts the search away.
+        ui.Press(Key.Escape);
+        Assert.Equal("", search.Query.Peek());
+        Assert.True(ui.Has("Matches"));
         ui.Press(Key.Escape);
         Assert.False(ui.Has("Matches"));
     }
@@ -161,6 +164,8 @@ public sealed class BookSearchTests : IDisposable
         Assert.True(Wait(ui, library.HasText(book)));
         Assert.Equal([0, 1], Wait(ui, library.TextHolding(book, "cafe")).Select(part => part.Part).ToArray());
 
+        // Escape clears the words, and again puts the search away.
+        ui.Press(Key.Escape);
         ui.Press(Key.Escape);
         ui.Click("‹ Library", AccessibilityRole.Button);
         Assert.Null(ui.State.Reading.Peek());
@@ -202,7 +207,8 @@ public sealed class BookSearchTests : IDisposable
         Assert.Equal(third, session.Search.Chosen.Peek());
         Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "book-search-marked-light");
 
-        // Put away, the search's marks go with it.
+        // Put away (Escape clears the words, then puts the search away), the search's marks go with it.
+        ui.Press(Key.Escape);
         ui.Press(Key.Escape);
         Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "book-search-closed-light");
     }

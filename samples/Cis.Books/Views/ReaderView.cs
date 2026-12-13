@@ -109,6 +109,7 @@ public static class ReaderView
             }, content: () =>
             {
                 // The title bar and the toolbar, fading in and out together; their space stays, so the page doesn't move.
+                Button? searchButton = null, settingsButton = null;
                 TitleAndToolbar(bar, () =>
                 {
                     // The title bar: the book's title, centered, kept clear of the window's buttons at its left (some 70
@@ -116,7 +117,7 @@ public static class ReaderView
                     Label(session.Book.Title, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
                         horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
                         height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
-                    Toolbar(state, session, bar, page, contentsOpen, settingsOpen, searchOpen, pageShown, selected, Highlight);
+                    (searchButton, settingsButton) = Toolbar(state, session, bar, page, contentsOpen, settingsOpen, searchOpen, pageShown, selected, Highlight);
                 });
                 FlowDocumentReader? reader = null;
                 // The contents down the side, the whole height; the page, and below it the footer, centered under it.
@@ -127,9 +128,18 @@ public static class ReaderView
                     shownReader.Value = reader;
                     Footer(session, reader, page);
                 });
-                Show(() => settingsOpen.Value, () => Settings(preferences, windowTheme, page, settingsOpen));
-                Show(() => searchOpen.Value, () => SearchPanel(session, page, searchOpen));
-                Show(() => editing.Value is { } id && session.FindHighlight(id) is not null, () => HighlightPanel(session, page, editing, lastColor));
+                // The settings and the search hang from their buttons; a highlight's panel, shown by a click on the page
+                // too, from the toolbar's end, where the settings do.
+                Popover(settingsOpen, settingsButton!, alignment: PopupAlignment.End, width: SettingsWidth, spacing: 14,
+                    background: Bind(() => page.Value.Panel), borderBrush: Bind(() => page.Value.Border), accessibilityLabel: "Reading Settings",
+                    content: () => Settings(preferences, windowTheme));
+                Popover(searchOpen, searchButton!, alignment: PopupAlignment.End, width: SearchWidth, padding: new Thickness(12, 12, 4, 8), spacing: 8,
+                    background: Bind(() => page.Value.Panel), borderBrush: Bind(() => page.Value.Border), accessibilityLabel: "Search Book",
+                    content: () => SearchPanel(session, page));
+                Switch(() => editing.Value is { } id && session.FindHighlight(id) is not null ? id : (long?)null, id =>
+                {
+                    if (id is { } shown) HighlightPanel(session, page, settingsButton!, shown, editing, lastColor);
+                });
             });
     }
 
@@ -160,26 +170,30 @@ public static class ReaderView
         Box(rowSpan: 2, onPointerEnter: () => bar.PointerOver(true), onPointerLeave: () => bar.PointerOver(false), content: () =>
             StackPanel(opacity: Animate(() => bar.Shown.Value ? 1 : 0, s_chromeFade, s_chromeEasing), content: content));
 
-    private static void Toolbar(AppState state, ReadingSession session, ReaderChrome bar, Computed<Palette.PageColors> page, Signal<bool> contentsOpen,
-        Signal<bool> settingsOpen, Signal<bool> searchOpen, Computed<(int Start, int End)?> pageShown, Signal<bool> selected, Action highlight)
+    /// <summary>The toolbar; returns the buttons the search and the settings hang from.</summary>
+    private static (Button Search, Button Settings) Toolbar(AppState state, ReadingSession session, ReaderChrome bar,
+        Computed<Palette.PageColors> page, Signal<bool> contentsOpen, Signal<bool> settingsOpen, Signal<bool> searchOpen,
+        Computed<(int Start, int End)?> pageShown, Signal<bool> selected, Action highlight)
     {
+        Button? search = null, settings = null;
         var chrome = Bind(() => page.Value.Chrome);
         var marked = Bind(() => pageShown.Value is { } shown && session.HasBookmarkIn(shown.Start, shown.End));
         // The keyboard on a button (by Tab) shows the toolbar and keeps it.
         Action gotFocus = () => bar.Focused(true), lostFocus = () => bar.Focused(false);
-        Grid(columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
+        Grid(columns: [Auto, Auto, Fill(), Auto, Auto, Auto, Auto, Auto], columnSpacing: 4, padding: new Thickness(12, 0, 12, 4), content: () =>
         {
             Button("‹ Library", style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, onClick: state.CloseBook);
-            Button("Contents", column: 1, style: Bind(() => contentsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless),
+            ToggleButton(contentsOpen, "Contents", column: 1, style: ButtonStyle.Borderless,
                 foreground: chrome, enabled: Bind(() => !session.Toc.IsEmpty || !session.Bookmarks.Value.IsEmpty || !session.Highlights.Value.IsEmpty),
-                focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus,
-                onClick: () => contentsOpen.Value = !contentsOpen.Peek());
+                focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus);
             // Where in the book the reader is: the contents' entry they are in.
             Label(() => session.Current.Value?.Title ?? "", column: 2,
                 fontSize: 13, foreground: chrome, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
-            ModeButton(state, "Pages", ReadingMode.Paged, column: 3, chrome, gotFocus, lostFocus);
-            ModeButton(state, "Scroll", ReadingMode.Scroll, column: 4, chrome, gotFocus, lostFocus);
-            Button(column: 5, style: Bind(() => searchOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
+            // Turning pages, or scrolling down one long column.
+            SegmentedControl(state.Mode, [ReadingMode.Paged, ReadingMode.Scroll], itemText: static mode => mode == ReadingMode.Paged ? "Pages" : "Scroll",
+                column: 3, width: 140, verticalAlignment: Alignment.Center, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus,
+                accessibilityLabel: "Reading Mode");
+            search = Button(column: 4, style: Bind(() => searchOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
                 focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4), accessibilityLabel: "Search Book",
                 onClick: () =>
                 {
@@ -188,10 +202,10 @@ public static class ReaderView
                 },
                 content: () => Icon(Icons.Search, size: 15, verticalAlignment: Alignment.Center));
             // Highlights the words selected on the page.
-            Button(column: 6, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
+            Button(column: 5, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
                 enabled: selected, accessibilityLabel: "Highlight", onClick: highlight, content: () => Icon(BooksIcons.Highlight, size: 15, verticalAlignment: Alignment.Center));
             // Marks the page shown, or unmarks it: the ribbon filled while it is marked.
-            Button(column: 7, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
+            Button(column: 6, style: ButtonStyle.Borderless, foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, padding: new Thickness(8, 4),
                 enabled: Bind(() => pageShown.Value is not null),
                 accessibilityLabel: Bind(() => marked.Value ? "Remove Bookmark" : "Add Bookmark"),
                 onClick: () =>
@@ -200,128 +214,82 @@ public static class ReaderView
                 },
                 content: () => Switch(() => marked.Value, isMarked => Icon(isMarked ? BooksIcons.Bookmarked : Icons.Bookmark, size: 15,
                     foreground: isMarked ? Palette.Bookmark : null, verticalAlignment: Alignment.Center)));
-            Button("Aa", column: 8, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
+            settings = Button("Aa", column: 7, style: Bind(() => settingsOpen.Value ? ButtonStyle.Standard : ButtonStyle.Borderless), foreground: chrome,
                 focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, accessibilityLabel: "Reading Settings", onClick: () =>
                 {
                     searchOpen.Value = false;
                     settingsOpen.Value = !settingsOpen.Peek();
                 });
         });
+        return (search!, settings!);
     }
-
-    private static void ModeButton(AppState state, string text, ReadingMode mode, int column, Computed<Color> chrome, Action gotFocus, Action lostFocus) =>
-        Button(text, column: column, style: Bind(() => state.Mode.Value == mode ? ButtonStyle.Standard : ButtonStyle.Borderless),
-            accessibilitySelected: Bind(() => state.Mode.Value == mode), foreground: chrome, focusOnPress: false, onGotFocus: gotFocus, onLostFocus: lostFocus, onClick: () => state.Mode.Value = mode);
 
     private const float SettingsWidth = 300;
 
     /// <summary>
-    /// The reading settings, on a panel under the toolbar: the text's size, the page's look, the face, and justified
-    /// lines; each takes effect at once. A click outside, Escape or the button again puts it away.
+    /// The reading settings, on a popover under their button: the text's size, the page's look, the face, and justified
+    /// lines; each takes effect at once.
     /// </summary>
-    private static void Settings(ReadingPreferences preferences, IReadOnlySignal<Theme> windowTheme, Computed<Palette.PageColors> page, Signal<bool> open)
+    private static void Settings(ReadingPreferences preferences, IReadOnlySignal<Theme> windowTheme)
     {
-        // Around the panel: a click there puts it away.
-        Box(rowSpan: 3, background: Colors.Transparent, accessibilityHidden: true, onPointerDown: e =>
+        Grid(columns: [Auto, Fill(), Auto], columnSpacing: 10, content: () =>
         {
-            open.Value = false;
-            e.Handled = true;
+            Label("A", fontSize: 13, verticalAlignment: Alignment.Center, accessibilityHidden: true);
+            Slider(preferences.TextSize, minimum: ReadingPreferences.MinTextSize, maximum: ReadingPreferences.MaxTextSize, step: 1,
+                valueText: v => $"{v:0} points", column: 1, accessibilityLabel: "Text size");
+            Label("A", column: 2, fontSize: 22, verticalAlignment: Alignment.Center, accessibilityHidden: true);
         });
-        StackPanel(row: 2, width: SettingsWidth, spacing: 14, padding: 16, margin: new Thickness(0, 0, 12, 0), cornerRadius: 12,
-            horizontalAlignment: Alignment.End, verticalAlignment: Alignment.Start, background: Bind(() => page.Value.Panel),
-            borderBrush: Bind(() => page.Value.Border), borderWidth: 1, shadow: new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 8, 24),
-            modal: true, accessibilityLabel: "Reading Settings", onPointerDown: e => e.Handled = true,
-            onKeyDown: e =>
-            {
-                if (e.Key != Key.Escape) return;
-                open.Value = false;
-                e.Handled = true;
-            }, content: () =>
-            {
-                Grid(columns: [Auto, Fill(), Auto], columnSpacing: 10, content: () =>
-                {
-                    Label("A", fontSize: 13, verticalAlignment: Alignment.Center, accessibilityHidden: true);
-                    Slider(preferences.TextSize, minimum: ReadingPreferences.MinTextSize, maximum: ReadingPreferences.MaxTextSize, step: 1,
-                        valueText: v => $"{v:0} points", column: 1, autoFocus: true, accessibilityLabel: "Text size");
-                    Label("A", column: 2, fontSize: 22, verticalAlignment: Alignment.Center, accessibilityHidden: true);
-                });
-                Grid(columns: [Fill(), Fill(), Fill()], columnSpacing: 10, content: () =>
-                {
-                    LookButton(preferences, windowTheme, PageLook.Paper, "Paper", 0);
-                    LookButton(preferences, windowTheme, PageLook.Sepia, "Sepia", 1);
-                    LookButton(preferences, windowTheme, PageLook.Night, "Night", 2);
-                });
-                Grid(columns: [Fill(), Fill()], columnSpacing: 6, content: () =>
-                {
-                    FaceButton(preferences, BookFace.Serif, "Serif", 0);
-                    FaceButton(preferences, BookFace.Sans, "Sans Serif", 1);
-                });
-                CheckBox(preferences.Justify, text: "Justify Lines");
-            });
+        Grid(columns: [Fill(), Fill(), Fill()], columnSpacing: 10, content: () =>
+        {
+            LookButton(preferences, windowTheme, PageLook.Paper, "Paper", 0);
+            LookButton(preferences, windowTheme, PageLook.Sepia, "Sepia", 1);
+            LookButton(preferences, windowTheme, PageLook.Night, "Night", 2);
+        });
+        SegmentedControl(preferences.Face, [BookFace.Serif, BookFace.Sans], itemText: static face => face == BookFace.Serif ? "Serif" : "Sans Serif",
+            horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Font");
+        CheckBox(preferences.Justify, text: "Justify Lines");
     }
 
     private const float SearchWidth = 340;
 
     /// <summary>
-    /// Searching the book: a box for the words, what the search found (or why not), and the places, each going there
-    /// with a click while the panel stays for the next. Escape, or a click beside it, puts it away.
+    /// Searching the book, on a popover under its button: a box for the words, what the search found (or why not), and
+    /// the places, each going there with a click while the popover stays for the next.
     /// </summary>
-    private static void SearchPanel(ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> open)
+    private static void SearchPanel(ReadingSession session, Computed<Palette.PageColors> page)
     {
         var search = session.Search;
-        Box(rowSpan: 3, background: Colors.Transparent, accessibilityHidden: true, onPointerDown: e =>
-        {
-            open.Value = false;
-            e.Handled = true;
-        });
-        Grid(row: 2, rows: [Auto, Auto, Fill()], rowSpacing: 8, width: SearchWidth, padding: new Thickness(12, 12, 4, 8),
-            margin: new Thickness(0, 0, 12, 12), cornerRadius: 12, horizontalAlignment: Alignment.End,
-            background: Bind(() => page.Value.Panel), borderBrush: Bind(() => page.Value.Border), borderWidth: 1,
-            shadow: new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 8, 24), modal: true, accessibilityLabel: "Search Book",
-            onPointerDown: e => e.Handled = true,
-            onKeyDown: e =>
-            {
-                if (e.Key != Key.Escape) return;
-                open.Value = false;
-                e.Handled = true;
-            }, content: () =>
-            {
-                Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), margin: new Thickness(0, 0, 8, 0), cornerRadius: 7,
-                    background: Bind(() => page.Value.Fill), content: () =>
-                    {
-                        Icon(Icons.Search, size: 13, foreground: Bind(() => page.Value.Chrome), verticalAlignment: Alignment.Center);
-                        TextBox(search.Query, placeholder: "Search Book", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true, autoFocus: true,
-                            accessibilityLabel: "Search for", onSubmit: () => _ = search.Run());
-                    });
-                Label(() => Status(search), row: 1, fontSize: 12, wrapping: TextWrapping.Wrap, margin: new Thickness(4, 0, 8, 0),
+        SearchBox(search.Query, placeholder: "Search Book", selectAllOnFocus: true, autoFocus: true, margin: new Thickness(0, 0, 8, 0),
+            accessibilityLabel: "Search for", onSubmit: () => _ = search.Run());
+        Label(() => Status(search), fontSize: 12, wrapping: TextWrapping.Wrap, margin: new Thickness(4, 0, 8, 0),
                     foreground: Bind(() => search.Problem.Value is null ? page.Value.Chrome : Palette.Problem),
                     visible: Bind(() => Status(search).Length > 0));
-                // A row holds where the match is, in one line, and two lines around it, with the button's padding.
-                VirtualList(Bind(() => search.Hits.Value.Length), rowHeight: 64, row: 2, accessibilityLabel: "Matches", template: index =>
+        // A row holds where the match is, in one line, and two lines around it, with the button's padding; the list as
+        // long as its rows, up to seven of them.
+        VirtualList(Bind(() => search.Hits.Value.Length), rowHeight: 64, maxHeight: 7 * 64, accessibilityLabel: "Matches", template: index =>
+        {
+            var hit = Bind(() => index.Value < search.Hits.Value.Length ? search.Hits.Value[index.Value] : null);
+            Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, margin: new Thickness(0, 0, 8, 0),
+                accessibilityLabel: Bind(() => hit.Value is { } h ? $"{h.Where}: {h.Before}{h.Match}{h.After}" : ""),
+                onClick: () =>
                 {
-                    var hit = Bind(() => index.Value < search.Hits.Value.Length ? search.Hits.Value[index.Value] : null);
-                    Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, margin: new Thickness(0, 0, 8, 0),
-                        accessibilityLabel: Bind(() => hit.Value is { } h ? $"{h.Where}: {h.Before}{h.Match}{h.After}" : ""),
-                        onClick: () =>
-                        {
-                            if (hit.Peek() is not { } chosen) return;
-                            search.Chosen.Value = chosen;
-                            session.GoTo(chosen.Position);
-                        },
-                        content: () => StackPanel(spacing: 2, horizontalAlignment: Alignment.Stretch, content: () =>
-                        {
-                            Label(() => hit.Value?.Where ?? "", fontSize: 11, maxLines: 1, foreground: Bind(() => page.Value.Chrome));
-                            // The words found in bold, among those around them.
-                            Label(text =>
-                            {
-                                if (hit.Value is not { } h) return;
-                                text.Append(h.Before);
-                                text.Append(h.Match, fontWeight: 700);
-                                text.Append(h.After);
-                            }, fontSize: 12, maxLines: 2, wrapping: TextWrapping.Wrap);
-                        }));
-                });
-            });
+                    if (hit.Peek() is not { } chosen) return;
+                    search.Chosen.Value = chosen;
+                    session.GoTo(chosen.Position);
+                },
+                content: () => StackPanel(spacing: 2, horizontalAlignment: Alignment.Stretch, content: () =>
+                {
+                    Label(() => hit.Value?.Where ?? "", fontSize: 11, maxLines: 1, foreground: Bind(() => page.Value.Chrome));
+                    // The words found in bold, among those around them.
+                    Label(text =>
+                    {
+                        if (hit.Value is not { } h) return;
+                        text.Append(h.Before);
+                        text.Append(h.Match, fontWeight: 700);
+                        text.Append(h.After);
+                    }, fontSize: 12, maxLines: 2, wrapping: TextWrapping.Wrap);
+                }));
+        });
     }
 
     /// <summary>What the search is doing or found, in words; nothing before a search.</summary>
@@ -358,11 +326,6 @@ public static class ReaderView
                     foreground: Bind(() => chosen.Value ? Palette.Accent : theme.Value.SecondaryForeground));
             }));
     }
-
-    private static void FaceButton(ReadingPreferences preferences, BookFace face, string name, int column) =>
-        Button(name, column: column, horizontalAlignment: Alignment.Stretch,
-            style: Bind(() => preferences.Face.Value == face ? ButtonStyle.Standard : ButtonStyle.Borderless),
-            accessibilitySelected: Bind(() => preferences.Face.Value == face), onClick: () => preferences.Face.Value = face);
 
     /// <summary>The contents, every level of it, to go to with a click.</summary>
     private static void Contents(ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
@@ -540,47 +503,35 @@ public static class ReaderView
         [(HighlightColor.Yellow, "Yellow"), (HighlightColor.Green, "Green"), (HighlightColor.Blue, "Blue"), (HighlightColor.Pink, "Pink"), (HighlightColor.Purple, "Purple")];
 
     /// <summary>
-    /// A highlight looked at: its words, its color to change, a note to write on it, and a button that takes it away.
-    /// Each change is kept as it is made. Escape, or a click beside it, puts it away.
+    /// A highlight looked at, on a popover hanging from <paramref name="anchor"/> at the toolbar's end: its words, its color to change, a note to write on
+    /// it, and a button that takes it away. Each change is kept as it is made. Escape, or a click beside it, puts it
+    /// away, and a click on another highlight shows that one instead.
     /// </summary>
-    private static void HighlightPanel(ReadingSession session, Computed<Palette.PageColors> page, Signal<long?> editing, Signal<HighlightColor> lastColor)
+    private static void HighlightPanel(ReadingSession session, Computed<Palette.PageColors> page, Element anchor, long id, Signal<long?> editing,
+        Signal<HighlightColor> lastColor)
     {
-        var id = editing.Peek()!.Value;
         var highlight = Bind(() => session.FindHighlight(id));
         var note = new Signal<string>(highlight.Peek()?.Note ?? "");
-        Box(rowSpan: 3, background: Colors.Transparent, accessibilityHidden: true, onPointerDown: e =>
-        {
-            editing.Value = null;
-            e.Handled = true;
-        });
-        StackPanel(row: 2, width: HighlightWidth, spacing: 12, padding: 16, margin: new Thickness(0, 0, 12, 0), cornerRadius: 12,
-            horizontalAlignment: Alignment.End, verticalAlignment: Alignment.Start, background: Bind(() => page.Value.Panel),
-            borderBrush: Bind(() => page.Value.Border), borderWidth: 1, shadow: new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 8, 24),
-            modal: true, accessibilityLabel: "Highlight", onPointerDown: e => e.Handled = true,
-            onKeyDown: e =>
+        var color = new Signal<HighlightColor>(highlight.Peek()?.Color ?? lastColor.Peek());
+        var open = new Signal<bool>(true);
+        Popover(open, anchor, alignment: PopupAlignment.End, width: HighlightWidth, background: Bind(() => page.Value.Panel),
+            borderBrush: Bind(() => page.Value.Border), accessibilityLabel: "Highlight",
+            // Put away by the user: no highlight is looked at (unless another took its place meanwhile).
+            onClosed: () =>
             {
-                if (e.Key != Key.Escape) return;
-                editing.Value = null;
-                e.Handled = true;
-            }, content: () =>
+                if (editing.Peek() == id) editing.Value = null;
+            },
+            content: () =>
             {
                 Label(() => highlight.Value is { } shown ? $"“{shown.Excerpt}”" : "", fontSize: 13, maxLines: 4, wrapping: TextWrapping.Wrap);
-                Grid(columns: [Fill(), Fill(), Fill(), Fill(), Fill()], content: () =>
-                {
-                    for (var i = 0; i < s_colors.Length; i++)
+                SwatchPicker(color, [.. s_colors.Select(c => c.Color)], (c, _) => Palette.Swatch(c), itemText: c => Array.Find(s_colors, n => n.Color == c).Name,
+                    // A color picked leaves the keyboard in the note.
+                    swatchSize: 36, spacing: 18, horizontalAlignment: Alignment.Center, focusOnPress: false, accessibilityLabel: "Color",
+                    onChanged: chosen =>
                     {
-                        var (color, name) = s_colors[i];
-                        var chosen = Bind(() => highlight.Value?.Color == color);
-                        Button(style: ButtonStyle.Plain, column: i, horizontalAlignment: Alignment.Center, focusOnPress: false, accessibilityLabel: name,
-                            onClick: () =>
-                            {
-                                lastColor.Value = color;
-                                _ = session.Recolor(id, color);
-                            },
-                            content: () => Box(width: 28, height: 28, cornerRadius: 14, background: Palette.Swatch(color),
-                                borderWidth: Bind(() => chosen.Value ? 2.5f : 0f), borderBrush: Bind(() => page.Value.Ink)));
-                    }
-                });
+                        lastColor.Value = chosen;
+                        _ = session.Recolor(id, chosen);
+                    });
                 TextBox(note, placeholder: "Add a note", multiline: true, wrapping: TextWrapping.Wrap, height: 88, autoFocus: true,
                     accessibilityLabel: "Note", onTextChanged: text => _ = session.Annotate(id, text));
                 Button("Remove Highlight", style: ButtonStyle.Borderless, foreground: Palette.Problem, horizontalAlignment: Alignment.Start,

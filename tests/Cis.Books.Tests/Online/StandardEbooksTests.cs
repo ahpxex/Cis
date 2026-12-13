@@ -87,7 +87,7 @@ public sealed class StandardEbooksTests : IDisposable
         using var server = Server();
         using (var ui = Open(server))
         {
-            ui.Click("Standard Ebooks");
+            ui.Show("Standard Ebooks");
             var catalog = Catalog(ui);
             ui.WaitUntil(() => catalog.Books.Peek().Length == 3 && !catalog.Loading.Peek());
             Assert.Equal(["When We Were Very Young", "The Italian", "An Enquiry Concerning the Principles of Morals"], ui.Books());

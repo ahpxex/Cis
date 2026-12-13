@@ -58,7 +58,7 @@ public sealed class HighlightsTests : IDisposable
             Assert.True(ui.Has("Note"));
             ui.View.SendText("Where it starts.");
             ui.Frames();
-            ui.Click("Green", AccessibilityRole.Button);
+            ui.Click("Green", AccessibilityRole.RadioButton);
             Assert.Equal((HighlightColor.Green, "Where it starts."), (session.Highlights.Peek()[0].Color, session.Highlights.Peek()[0].Note));
             ui.Press(Key.Escape);
             Assert.False(ui.Has("Note"));
@@ -79,7 +79,7 @@ public sealed class HighlightsTests : IDisposable
             ui.Press(Key.End);
             ui.Press(Key.ArrowRight);
             ui.WaitFor(session.Moving);
-            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Contents", AccessibilityRole.ToggleButton);
             Assert.True(ui.Has("Highlights"));
             ui.Click($"One: {merged.Excerpt}");
             ui.WaitFor(session.Moving);
@@ -125,10 +125,10 @@ public sealed class HighlightsTests : IDisposable
         ui.Click("Highlight", AccessibilityRole.Button);
         ui.WaitUntil(() => session.Highlights.Peek().Length == 1);
         ui.View.SendText("A note on it.");
-        ui.Click("Pink", AccessibilityRole.Button);
+        ui.Click("Pink", AccessibilityRole.RadioButton);
         Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "highlight-panel-light");
         ui.Press(Key.Escape);
-        ui.Click("Contents", AccessibilityRole.Button);
+        ui.Click("Contents", AccessibilityRole.ToggleButton);
         Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "highlights-contents-light");
     }
 

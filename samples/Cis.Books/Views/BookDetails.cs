@@ -76,38 +76,30 @@ public static class BookDetails
         if (!string.IsNullOrWhiteSpace(book.Language)) facts.Add(("Language", () => LanguageName(book.Language!)));
         facts.Add(("Added", () => Date(book.Added, zone)));
         facts.Add(("Size", () => Size(book.FileSize)));
-        Grid(columns: [Auto, Fill()], rows: [.. facts.Select(_ => Auto)], columnSpacing: 12, rowSpacing: 3, margin: new Thickness(0, 14, 0, 0), content: () =>
+        KeyValueList(rowSpacing: 3, margin: new Thickness(0, 14, 0, 0), content: () =>
         {
-            for (var row = 0; row < facts.Count; row++)
-            {
-                Label(facts[row].Name, row: row, fontSize: 12, foreground: Themed(Palette.Secondary));
-                Label(facts[row].Value, row: row, column: 1, fontSize: 12, maxLines: 2);
-            }
+            foreach (var (name, value) in facts) KeyValue(name, Bind(value));
         });
     }
 
-    private static void Actions(AppState state, Book book, Signal<bool> confirming, int row)
-    {
-        Show(() => confirming.Value,
-            () => Grid(row: row, columnSpan: 2, columns: [Fill(), Auto, Auto], columnSpacing: 8, content: () =>
-            {
-                Label($"Delete “{book.Title}”? Its file and your place in it go too.", wrapping: TextWrapping.Wrap,
-                    verticalAlignment: Alignment.Center, fontSize: 13);
-                Button("Cancel", column: 1, autoFocus: true, onClick: () => confirming.Value = false);
-                Button("Delete", column: 2, foreground: Palette.Problem, onClick: () => _ = state.Delete(book));
-            }),
-            () => Grid(row: row, columnSpan: 2, columns: [Auto, Fill(), Auto, Auto], columnSpacing: 8, content: () =>
-            {
-                Button("Delete…", style: ButtonStyle.Borderless, foreground: Palette.Problem, onClick: () => confirming.Value = true);
-                Button(() => book.Position.Value is null ? "Read" : "Continue Reading", column: 2, style: ButtonStyle.Accent,
-                    onClick: () =>
-                    {
-                        state.Details.Value = null;
-                        _ = state.OpenBook(book);
-                    });
-                Button("Done", column: 3, autoFocus: true, onClick: () => state.Details.Value = null);
-            }));
-    }
+    /// <summary>
+    /// What can be done with the book: deleting it, which asks first in place of these buttons (Cancel the default, so
+    /// Enter deletes nothing), reading it, and putting the card away.
+    /// </summary>
+    private static void Actions(AppState state, Book book, Signal<bool> confirming, int row) =>
+        AskFirst(confirming, $"Delete “{book.Title}”? Its file and your place in it go too.", confirm: "Delete", destructive: true,
+            onConfirm: () => _ = state.Delete(book), row: row, columnSpan: 2, content: () =>
+                Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 8, content: () =>
+                {
+                    Button("Delete…", style: ButtonStyle.Borderless, foreground: Palette.Problem, onClick: () => confirming.Value = true);
+                    Button(() => book.Position.Value is null ? "Read" : "Continue Reading", column: 2, style: ButtonStyle.Accent,
+                        onClick: () =>
+                        {
+                            state.Details.Value = null;
+                            _ = state.OpenBook(book);
+                        });
+                    Button("Done", column: 3, autoFocus: true, onClick: () => state.Details.Value = null);
+                }));
 
     private static string Progress(Book book, TimeZoneInfo zone)
     {

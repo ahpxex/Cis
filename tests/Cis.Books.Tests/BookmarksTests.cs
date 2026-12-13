@@ -57,7 +57,7 @@ public sealed class BookmarksTests : IDisposable
             ui.Press(Key.ArrowRight);
             ui.WaitFor(session.Moving);
             Assert.Equal(1, session.Position!.Value.Part);
-            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Contents", AccessibilityRole.ToggleButton);
             Assert.True(ui.Has("Bookmarks"));
             ui.Click($"One: {session.Bookmarks.Peek()[1].Excerpt}");
             ui.WaitFor(session.Moving);
@@ -65,10 +65,10 @@ public sealed class BookmarksTests : IDisposable
             Assert.True(ui.Has("Remove Bookmark"));
 
             // Taken away from the contents.
-            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Contents", AccessibilityRole.ToggleButton);
             ui.Click($"Remove Bookmark: {first.Excerpt}");
             Assert.Single(session.Bookmarks.Peek());
-            ui.Click("Contents", AccessibilityRole.Button);
+            ui.Click("Contents", AccessibilityRole.ToggleButton);
             ui.WaitFor(ui.State.Library.Peek()!.Bookmarks(session.Book));
         }
 
@@ -95,7 +95,7 @@ public sealed class BookmarksTests : IDisposable
         ui.Press(Key.ArrowRight);
         ui.Click("Add Bookmark");
         ui.WaitUntil(() => session.Bookmarks.Peek().Length == 1);
-        ui.Click("Contents", AccessibilityRole.Button);
+        ui.Click("Contents", AccessibilityRole.ToggleButton);
         Cis.Testing.Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "bookmarks-light");
     }
 

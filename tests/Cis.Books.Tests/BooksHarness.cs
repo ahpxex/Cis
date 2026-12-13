@@ -124,8 +124,34 @@ internal sealed class BooksHarness : IDisposable
 
     public bool Has(string label) => Driver.Has(label);
 
-    /// <summary>The labels of what reads as list items: the books on the shelf.</summary>
-    public List<string?> Books() => Driver.Labels(AccessibilityRole.ListItem);
+    /// <summary>The labels of the books on the shelf: what reads as list items, but the sidebar's places.</summary>
+    public List<string?> Books()
+    {
+        var places = Find("Places", AccessibilityRole.List);
+        return [.. Nodes().Where(node => node.Role == AccessibilityRole.ListItem && node.Parent != places).Select(node => node.Label)];
+    }
+
+    /// <summary>The sidebar's places, each read with its count if it has one: "All Books, 4".</summary>
+    public List<string?> Places()
+    {
+        var places = Find("Places", AccessibilityRole.List);
+        return [.. Nodes().Where(node => node.Role == AccessibilityRole.ListItem && node.Parent == places).Select(node => node.Label)];
+    }
+
+    /// <summary>The shelf or catalog <paramref name="name"/> in the sidebar, read with its count if it has one.</summary>
+    public IAccessibilityNode Place(string name) =>
+        Driver.Find(node => node.Role == AccessibilityRole.ListItem && node.Label is { } label && (label == name || label.StartsWith(name + ", ", StringComparison.Ordinal)),
+            $"the place \"{name}\" in the sidebar");
+
+    /// <summary>Shows the shelf or catalog <paramref name="name"/>, as a click on it in the sidebar does.</summary>
+    public void Show(string name)
+    {
+        Driver.Click(Place(name));
+        Frames();
+    }
+
+    /// <summary>Puts the books in the order <paramref name="order"/> ("Title"), as a click on it beside the shelf's name does.</summary>
+    public void SortBy(string order) => Click(order, AccessibilityRole.RadioButton);
 
     /// <summary>Closes the window and waits for the library to close, so its files can go.</summary>
     public void Dispose()

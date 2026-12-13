@@ -43,7 +43,7 @@ public static class DiscoverView
                 Label(() => Count(catalog), fontSize: 12, foreground: Themed(Palette.Secondary));
             });
             Show(() => catalog.CanSearch.Value, () =>
-                TextBox(catalog.Query, column: 1, placeholder: $"Search {catalog.Catalog.Name}", width: 260, verticalAlignment: Alignment.End,
+                SearchBox(catalog.Query, placeholder: $"Search {catalog.Catalog.Name}", column: 1, width: 260, verticalAlignment: Alignment.End,
                     accessibilityLabel: $"Search {catalog.Catalog.Name}", onSubmit: () => _ = catalog.Search(catalog.Query.Peek())));
         });
     }
@@ -263,9 +263,13 @@ public static class DiscoverView
                 {
                     if (now == Standing.Coming)
                     {
-                        var fraction = Bind(() => download.Value is { } d ? (float)d.Fraction : 0f);
-                        Paint? ring = null;
-                        ring = Paint((context, size) => DrawRing(context, size, fraction.Value, ring!.Theme), width: RingSize, height: RingSize);
+                        // The ring filling with the download's progress, round the square that says a click stops it.
+                        Grid(content: () =>
+                        {
+                            ProgressRing(Bind(() => download.Value is { } d ? d.Fraction : 0), diameter: RingSize);
+                            Box(width: 7, height: 7, cornerRadius: 1, background: Palette.Accent,
+                                horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
+                        });
                         return;
                     }
                     Label(now switch
@@ -292,23 +296,6 @@ public static class DiscoverView
         DownloadStatus.Downloading when download.Total.Value is not null => $"{(int)(download.Fraction * 100)}% downloaded",
         _ => "downloading",
     };
-
-    private static void DrawRing(DrawingContext context, Size size, float fraction, Theme theme)
-    {
-        var center = new Point(size.Width / 2, size.Height / 2);
-        var radius = MathF.Min(size.Width, size.Height) / 2 - 1.5f;
-        context.DrawCircleOutline(center, radius, 2.5f, Palette.Track(theme));
-        if (fraction > 0)
-        {
-            // From the top, clockwise.
-            var angle = MathF.Min(fraction, 0.999f) * MathF.Tau;
-            var end = new Point(center.X + radius * MathF.Sin(angle), center.Y - radius * MathF.Cos(angle));
-            var arc = new PathBuilder().MoveTo(center.X, center.Y - radius).ArcTo(radius, radius, 0, angle > MathF.PI, true, end).Build();
-            context.StrokePath(arc, new StrokeStyle(2.5f, LineCap.Round, LineJoin.Round), Palette.Accent);
-        }
-        var stop = 3.5f;
-        context.FillRectangle(new Rect(center.X - stop, center.Y - stop, stop * 2, stop * 2), Palette.Accent, new CornerRadius(1));
-    }
 
     /// <summary>
     /// A catalog's book on a card over the dimmed catalog: its cover, title and authors, its language, what the catalog
@@ -342,15 +329,10 @@ public static class DiscoverView
                 {
                     Label(book.Title, fontSize: 22, fontWeight: 700, maxLines: 3);
                     Label(book.Byline, fontSize: 15, maxLines: 2, foreground: Themed(Palette.Secondary));
-                    Grid(columns: [Auto, Fill()], rows: [Auto, Auto], columnSpacing: 12, rowSpacing: 3, margin: new Thickness(0, 14, 0, 0), content: () =>
+                    KeyValueList(rowSpacing: 3, margin: new Thickness(0, 14, 0, 0), content: () =>
                     {
-                        Label("From", fontSize: 12, foreground: Themed(Palette.Secondary));
-                        Label(state.Catalogs.FirstOrDefault(c => c.Catalog.Source == book.Source)?.Catalog.Name ?? book.Source, column: 1, fontSize: 12);
-                        if (book.Language is { Length: > 0 } language)
-                        {
-                            Label("Language", row: 1, fontSize: 12, foreground: Themed(Palette.Secondary));
-                            Label(BookDetails.LanguageName(language), row: 1, column: 1, fontSize: 12);
-                        }
+                        KeyValue("From", state.Catalogs.FirstOrDefault(c => c.Catalog.Source == book.Source)?.Catalog.Name ?? book.Source);
+                        if (book.Language is { Length: > 0 } language) KeyValue("Language", BookDetails.LanguageName(language));
                     });
                     if (!string.IsNullOrWhiteSpace(book.Summary))
                     {

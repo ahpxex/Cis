@@ -154,7 +154,7 @@ public sealed class DiscoverTests : IDisposable
         // Nothing is asked of a catalog until it is shown.
         Assert.Empty(catalog.Asked);
 
-        ui.Click("Project Gutenberg");
+        ui.Show("Project Gutenberg");
         ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Length == 3 && !ui.State.Catalogs[0].Loading.Peek());
         // The first page, then the next once its end came into view.
         Assert.Equal(["Emma", "Moby Dick", "Pride and Prejudice"], ui.Books());
@@ -171,9 +171,9 @@ public sealed class DiscoverTests : IDisposable
         Assert.True(ui.Has("1 book for “persuasion”"));
 
         // The library's shelves are a click away, and the catalog keeps its place.
-        ui.Click("All Books");
-        Assert.True(ui.Has("No books yet. Add EPUB books with “Add Books…”, or open one with Books."));
-        ui.Click("Project Gutenberg");
+        ui.Show("All Books");
+        Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books, or open one with Books."));
+        ui.Show("Project Gutenberg");
         Assert.Equal(["Persuasion"], ui.Books());
     }
 
@@ -204,7 +204,7 @@ public sealed class DiscoverTests : IDisposable
     {
         var catalog = new Catalog();
         using var ui = Open(Library, catalog);
-        ui.Click("Project Gutenberg");
+        ui.Show("Project Gutenberg");
         ui.WaitUntil(() => ui.Has("Get Emma"));
 
         ui.Click("Get Emma");
@@ -225,7 +225,7 @@ public sealed class DiscoverTests : IDisposable
     {
         var catalog = new Catalog { Gate = new SemaphoreSlim(0) };
         using var ui = Open(Library, catalog);
-        ui.Click("Project Gutenberg");
+        ui.Show("Project Gutenberg");
         ui.WaitUntil(() => ui.Has("Get Emma"));
         ui.Click("Get Emma");
         // The catalog holds the download at half: the progress climbs to it as the bytes come, whatever it showed on the way.
@@ -233,6 +233,8 @@ public sealed class DiscoverTests : IDisposable
         var stop = Assert.Single(ui.Nodes(), n => n.Label?.StartsWith("Stop getting Emma", StringComparison.Ordinal) == true);
         // The sidebar says a book is coming from the catalog.
         Assert.True(ui.Has("Project Gutenberg, 1 book coming"));
+        // The ring half full round the square that stops it, and the count beside the catalog.
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "discover-coming-light");
 
         ui.Click(stop.Bounds.Center);
         ui.WaitUntil(() => ui.Has("Get Emma"));
@@ -245,7 +247,7 @@ public sealed class DiscoverTests : IDisposable
     {
         var catalog = new Catalog { Down = true };
         using var ui = Open(Library, catalog);
-        ui.Click("Project Gutenberg");
+        ui.Show("Project Gutenberg");
         ui.WaitUntil(() => !ui.State.Catalogs[0].Loading.Peek());
         Assert.True(ui.Has("Project Gutenberg couldn't be reached. Check the connection."));
         Assert.Empty(ui.Books());
@@ -262,7 +264,7 @@ public sealed class DiscoverTests : IDisposable
     {
         var catalog = new Catalog();
         using var ui = Open(Library, catalog);
-        ui.Click("Project Gutenberg");
+        ui.Show("Project Gutenberg");
         ui.WaitUntil(() => ui.Has("About Emma"));
         ui.Click("About Emma");
         _ = ui.Find("About Emma", AccessibilityRole.Dialog);
@@ -280,7 +282,7 @@ public sealed class DiscoverTests : IDisposable
         const string Frankenstein = "Frankenstein; Or, The Modern Prometheus";
         var catalog = new Catalog { Refusing = true };
         using var ui = Open(Library, catalog);
-        ui.Click("Project Gutenberg");
+        ui.Show("Project Gutenberg");
         ui.WaitUntil(() => ui.Has($"Get {Frankenstein}") && ui.Has("Get Emma"));
         ui.Click($"Get {Frankenstein}");
         ui.WaitUntil(() => ui.Has($"Try again to get {Frankenstein}"));
@@ -314,7 +316,7 @@ public sealed class DiscoverTests : IDisposable
     {
         var catalog = new Catalog();
         using var ui = Open(Library, catalog, scheme);
-        ui.Click("Project Gutenberg");
+        ui.Show("Project Gutenberg");
         ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Length == 3 && !ui.State.Catalogs[0].Loading.Peek()
             && ui.State.RemoteCovers.Running == 0 && ui.State.RemoteCovers.Waiting == 0);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"discover-{(scheme == ColorScheme.Dark ? "dark" : "light")}");

@@ -58,7 +58,7 @@ public sealed class BooksAppTests : IDisposable
         using var ui = new BooksHarness(Library, [fake]);
         ui.WaitFor(ui.State.Opening);
         Assert.Empty(ui.Books());
-        Assert.True(ui.Has("No books yet. Add EPUB books with “Add Books…”, or open one with Books."));
+        Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books, or open one with Books."));
         Assert.StartsWith("“fake.epub” couldn't be added", ui.State.Problem.Peek(), StringComparison.Ordinal);
         Assert.True(ui.Has("Problem"));
     }
@@ -190,7 +190,7 @@ public sealed class BooksAppTests : IDisposable
         Assert.True(place > 0);
         Assert.StartsWith("Page 3 of ", ui.Footer(), StringComparison.Ordinal);
 
-        ui.Click("Scroll", AccessibilityRole.Button);
+        ui.Click("Scroll", AccessibilityRole.RadioButton);
         Assert.Equal(ReadingMode.Scroll, ui.State.Mode.Peek());
         Assert.Equal(place, session.Offset.Peek());
         Assert.True(InSight(ui.Page("Parts"), place));
@@ -208,7 +208,7 @@ public sealed class BooksAppTests : IDisposable
         Assert.True(InSight(page, page.Text!.Length - 1));
 
         // Back on pages, the page shown is the one holding the place: the last.
-        ui.Click("Pages", AccessibilityRole.Button);
+        ui.Click("Pages", AccessibilityRole.RadioButton);
         Assert.Equal(ReadingMode.Paged, ui.State.Mode.Peek());
         Assert.EndsWith("Last page in this chapter", ui.Footer(), StringComparison.Ordinal);
         Assert.True(InSight(ui.Page("Parts"), ui.Page("Parts").Text!.Length - 1));
@@ -242,7 +242,7 @@ public sealed class BooksAppTests : IDisposable
         var session = ui.State.Reading.Peek()!;
         Assert.True(ui.Has("One"));
 
-        ui.Click("Contents", AccessibilityRole.Button);
+        ui.Click("Contents", AccessibilityRole.ToggleButton);
         Assert.Equal(["One", "Two", "Three"], ui.Nodes().Where(node => node.Role == AccessibilityRole.Button && node.Label is "One" or "Two" or "Three").Select(node => node.Label));
         ui.Click("Three", AccessibilityRole.Button);
         ui.WaitFor(session.Moving);
@@ -252,7 +252,7 @@ public sealed class BooksAppTests : IDisposable
         Assert.DoesNotContain(ui.Nodes(), node => node.Role == AccessibilityRole.Button && node.Label == "One");
         Assert.Equal(AccessibilityRole.Text, ui.Find("Three").Role);
 
-        ui.Click("Contents", AccessibilityRole.Button);
+        ui.Click("Contents", AccessibilityRole.ToggleButton);
         ui.Click("One", AccessibilityRole.Button);
         ui.WaitFor(session.Moving);
         Assert.Equal(new ReadingPosition(0, 0), session.Position);
@@ -307,7 +307,7 @@ public sealed class BooksAppTests : IDisposable
         var session = ui.State.Reading.Peek()!;
         Assert.Equal("Chapter 1", session.Current.Peek()?.Title);
 
-        ui.Click("Contents", AccessibilityRole.Button);
+        ui.Click("Contents", AccessibilityRole.ToggleButton);
         var contents = ui.Find("Contents", AccessibilityRole.ScrollArea).Bounds;
         Assert.False(contents.Contains(ui.Find("Chapter 50", AccessibilityRole.Button).Bounds.Center), "The list is longer than the window.");
         ui.Click("Chapter 3", AccessibilityRole.Button);
@@ -324,7 +324,7 @@ public sealed class BooksAppTests : IDisposable
             session.GoTo(session.Toc[49]);
             return session.Moving;
         });
-        ui.Click("Contents", AccessibilityRole.Button);
+        ui.Click("Contents", AccessibilityRole.ToggleButton);
         var row = ui.Find("Chapter 50", AccessibilityRole.Button).Bounds;
         Assert.True(row.Y >= contents.Y && row.Bottom <= contents.Bottom, $"{row} is not within the contents, {contents}.");
     }
@@ -353,7 +353,7 @@ public sealed class BooksAppTests : IDisposable
         builder.Authors.Add("Jane Austen");
         using var ui = new BooksHarness(Library, [builder.BuildFile(_folder.FullName, "pride.epub")], size: new Size(960, 640), colorScheme: scheme);
         ui.WaitFor(ui.State.Opening);
-        ui.Click("Contents", AccessibilityRole.Button);
+        ui.Click("Contents", AccessibilityRole.ToggleButton);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"reader-{(scheme == ColorScheme.Dark ? "dark" : "light")}");
     }
 

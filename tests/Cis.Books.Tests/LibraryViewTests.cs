@@ -48,14 +48,16 @@ public sealed class LibraryViewTests : IDisposable
         Read(ui, "Walden", 1);
 
         Assert.Equal(["Walden", "Emma", "Moby Dick"], ui.Books());
+        // Each shelf is read with how many books are on it; the catalogs with none coming, as they are.
+        Assert.Equal(["Reading Now, 1", "All Books, 3", "Finished, 1", "Project Gutenberg", "Standard Ebooks"], ui.Places());
         // The status under each cover reads after its title.
         Assert.True(ui.Has("40% read"));
         Assert.True(ui.Has("New"));
         Assert.True(ui.Has("Finished"));
 
-        ui.Click("Reading Now");
+        ui.Show("Reading Now");
         Assert.Equal(["Emma"], ui.Books());
-        ui.Click("Finished");
+        ui.Show("Finished");
         Assert.Equal(["Walden"], ui.Books());
         Assert.True(ui.Has("1 book"));
 
@@ -63,7 +65,8 @@ public sealed class LibraryViewTests : IDisposable
         Read(ui, "Walden", 0.5);
         Assert.Empty(ui.Books());
         Assert.True(ui.Has("Books you read to the end show here."));
-        ui.Click("All Books");
+        Assert.Equal(["Reading Now, 2", "All Books, 3", "Finished"], ui.Places()[..3]);
+        ui.Show("All Books");
         Assert.True(ui.Has("3 books"));
     }
 
@@ -79,12 +82,12 @@ public sealed class LibraryViewTests : IDisposable
         ]);
         ui.WaitFor(ui.State.Opening);
         Assert.Equal(["Persuasion", "Middlemarch", "A Room with a View", "The Waves"], ui.Books());
-        ui.Click("Sort by Title");
+        ui.SortBy("Title");
         Assert.Equal(["Middlemarch", "Persuasion", "A Room with a View", "The Waves"], ui.Books());
-        ui.Click("Sort by Author");
+        ui.SortBy("Author");
         Assert.Equal(["Persuasion", "Middlemarch", "A Room with a View", "The Waves"], ui.Books());
         // Opening a book brings it to the front of the most recent.
-        ui.Click("Sort by Recent");
+        ui.SortBy("Recent");
         ui.OpenFromShelf("The Waves");
         ui.Click("‹ Library");
         Assert.Equal("The Waves", ui.Books()[0]);
@@ -95,7 +98,7 @@ public sealed class LibraryViewTests : IDisposable
     {
         using var ui = new BooksHarness(Library);
         ui.WaitFor(ui.State.Opening);
-        Assert.True(ui.Has("No books yet. Add EPUB books with “Add Books…”, or open one with Books."));
+        Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books, or open one with Books."));
 
         ui.Click("Add Books");
         var request = ui.View.OpenFileRequest!;
@@ -105,7 +108,7 @@ public sealed class LibraryViewTests : IDisposable
         ui.Frames();
         Assert.Empty(ui.Books());
 
-        ui.Click("Finished");
+        ui.Show("Finished");
         ui.Click("Add Books");
         ui.View.AnswerOpenFiles(MakeBook("Emma", "Jane Austen"), MakeBook("Walden", "Henry David Thoreau"));
         ui.WaitUntil(() => ui.State.Library.Peek()!.Books.Peek().Length == 2);
@@ -154,7 +157,7 @@ public sealed class LibraryViewTests : IDisposable
             MakeBook("Moby Dick", "Herman Melville"),
         ]);
         ui.WaitFor(ui.State.Opening);
-        ui.Click("Sort by Title");
+        ui.SortBy("Title");
 
         ui.Click("Search Library");
         ui.View.SendText("AUSTEN");
@@ -181,7 +184,7 @@ public sealed class LibraryViewTests : IDisposable
         Assert.True(ui.Has("No books in your library"));
 
         // Choosing a shelf puts the search away.
-        ui.Click("Reading Now");
+        ui.Show("Reading Now");
         Assert.Equal("", ui.State.Search.Peek());
         Assert.True(ui.Has("Books you start reading show here."));
     }

@@ -53,7 +53,7 @@ public sealed class ReadingSettingsTests : IDisposable
             Assert.Equal("21 points", ui.Find("Text size", AccessibilityRole.Slider).Value);
 
             ui.Click("Sepia");
-            ui.Click("Sans Serif");
+            ui.Click("Sans Serif", AccessibilityRole.RadioButton);
             // Lines are justified at first; the box sets them ragged.
             Assert.True(ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings.Justify);
             ui.Click("Justify Lines");

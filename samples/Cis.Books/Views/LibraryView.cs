@@ -69,23 +69,13 @@ public static class LibraryView
     {
         var window = UseWindow();
         // Below the window's buttons, where the title bar is overlaid.
-        Grid(rows: [Auto, Auto, Auto, Auto, Auto, Fill(), Auto], rowSpacing: 4, background: Themed(Palette.Sidebar), focusOnPress: false,
+        Grid(rows: [Auto, Fill(), Auto], rowSpacing: 8, background: Themed(Palette.Sidebar), focusOnPress: false,
             padding: Bind(() => new Thickness(10, MathF.Max(16, window.SafeArea.Top + 10), 10, 12)), content: () =>
             {
-                SearchBox(state);
-                Label("Library", row: 1, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 12, 0, 2), foreground: Themed(Palette.Secondary));
-                StackPanel(row: 2, spacing: 2, content: () =>
-                {
-                    SidebarRow(state, Shelf.ReadingNow, "Reading Now", BooksIcons.ReadingNow);
-                    SidebarRow(state, Shelf.Library, "All Books", BooksIcons.Library);
-                    SidebarRow(state, Shelf.Finished, "Finished", BooksIcons.Finished);
-                });
-                Label("Discover", row: 3, fontSize: 11, fontWeight: 600, margin: new Thickness(8, 14, 0, 2), foreground: Themed(Palette.Secondary));
-                StackPanel(row: 4, spacing: 2, content: () =>
-                {
-                    foreach (var catalog in state.Catalogs) CatalogRow(state, catalog);
-                });
-                Button(row: 6, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
+                SearchBox(state.Search, placeholder: "Search Library", selectAllOnFocus: true, enabled: Bind(() => state.Library.Value is not null),
+                    accessibilityLabel: "Search Library");
+                ScrollView(row: 1, content: () => Places(state));
+                Button(row: 2, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
                     focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddBooks(window),
                     content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
                     {
@@ -95,53 +85,52 @@ public static class LibraryView
             });
     }
 
-    /// <summary>The search box: what is typed in it finds books in the library as it is typed; Escape clears it.</summary>
-    private static void SearchBox(AppState state) =>
-        Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), cornerRadius: 7, background: Themed(Palette.SidebarSelection),
-            content: () =>
-            {
-                Icon(Icons.Search, size: 13, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
-                TextBox(state.Search, placeholder: "Search Library", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true,
-                    enabled: Bind(() => state.Library.Value is not null), onCancel: () => state.Search.Value = "", accessibilityLabel: "Search Library");
-            });
-
-    private static void SidebarRow(AppState state, Shelf shelf, string name, VectorIcon icon)
+    /// <summary>A place the sidebar shows: a shelf of the library, or a catalog to find books in.</summary>
+    private abstract record Place
     {
-        var shown = Bind(() => !state.Searching && state.Browsing.Value is null && state.Shelf.Value == shelf);
-        Button(style: ButtonStyle.Plain, cornerRadius: 6, accessibilityLabel: name, accessibilitySelected: shown, focusOnPress: false,
-            background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent),
-            onClick: () => state.ShowShelf(shelf),
-            content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
-            {
-                Icon(icon, foreground: Palette.Accent, verticalAlignment: Alignment.Center);
-                Label(name, column: 1, verticalAlignment: Alignment.Center);
-                Label(() => $"{state.BooksOn(shelf).Length}", column: 2, fontSize: 12, verticalAlignment: Alignment.Center,
-                    foreground: Themed(Palette.Secondary), visible: Bind(() => state.BooksOn(shelf).Length > 0));
-            }));
+        public sealed record OnShelf(Shelf Shelf) : Place;
+
+        public sealed record InCatalog(CatalogBrowser Catalog) : Place;
     }
 
-    /// <summary>A catalog in the sidebar: shows it, with how many of its books are coming.</summary>
-    private static void CatalogRow(AppState state, CatalogBrowser catalog)
+    /// <summary>
+    /// The shelves, each with how many books are on it, and the catalogs, each with how many of its books are coming:
+    /// one stop for Tab, the arrow keys showing another; none is chosen during a search, and showing one ends it.
+    /// </summary>
+    private static void Places(AppState state)
     {
-        var shown = Bind(() => !state.Searching && state.Browsing.Value == catalog);
-        var coming = Bind(() => state.Downloads.Value?.All.Count(d => d.Book.Source == catalog.Catalog.Source && d.Active) ?? 0);
-        // Read as the catalog, and how many of its books are coming.
-        Button(style: ButtonStyle.Plain, cornerRadius: 6, focusOnPress: false, accessibilitySelected: shown,
-            accessibilityLabel: Bind(() => coming.Value switch
+        var chosen = new Binding<Place?>(
+            () => state.Searching ? null : state.Browsing.Value is { } catalog ? new Place.InCatalog(catalog) : new Place.OnShelf(state.Shelf.Value),
+            place =>
             {
-                0 => catalog.Catalog.Name,
-                1 => $"{catalog.Catalog.Name}, 1 book coming",
-                var n => $"{catalog.Catalog.Name}, {n} books coming",
-            }),
-            background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent),
-            onClick: () => state.Browse(catalog),
-            content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 9, padding: new Thickness(8, 6), content: () =>
+                if (place is Place.InCatalog inCatalog) state.Browse(inCatalog.Catalog);
+                else if (place is Place.OnShelf onShelf) state.ShowShelf(onShelf.Shelf);
+            });
+        NavigationList(accessibilityLabel: "Places", content: () =>
+        {
+            NavigationHeader("Library");
+            Shelf(Books.Shelf.ReadingNow, "Reading Now", BooksIcons.ReadingNow);
+            Shelf(Books.Shelf.Library, "All Books", BooksIcons.Library);
+            Shelf(Books.Shelf.Finished, "Finished", BooksIcons.Finished);
+            NavigationHeader("Discover");
+            foreach (var catalog in state.Catalogs)
             {
-                Icon(BooksIcons.Catalog, foreground: Palette.Accent, verticalAlignment: Alignment.Center);
-                Label(catalog.Catalog.Name, column: 1, maxLines: 1, verticalAlignment: Alignment.Center);
-                Label(() => $"{coming.Value}", column: 2, fontSize: 12, verticalAlignment: Alignment.Center,
-                    foreground: Themed(Palette.Secondary), visible: Bind(() => coming.Value > 0));
-            }));
+                var coming = Bind(() => state.Downloads.Value?.All.Count(d => d.Book.Source == catalog.Catalog.Source && d.Active) ?? 0);
+                // Read as the catalog, and how many of its books are coming.
+                NavigationItem(chosen, new Place.InCatalog(catalog), catalog.Catalog.Name, icon: BooksIcons.Catalog,
+                    count: Bind<int?>(() => coming.Value > 0 ? coming.Value : null),
+                    accessibilityLabel: Bind(() => coming.Value switch
+                    {
+                        0 => catalog.Catalog.Name,
+                        1 => $"{catalog.Catalog.Name}, 1 book coming",
+                        var n => $"{catalog.Catalog.Name}, {n} books coming",
+                    }));
+            }
+        });
+
+        void Shelf(Shelf shelf, string name, VectorIcon icon) =>
+            NavigationItem(chosen, new Place.OnShelf(shelf), name, icon: icon,
+                count: Bind<int?>(() => state.BooksOn(shelf).Length is > 0 and var count ? count : null));
     }
 
     private static void Message(AppState state, string text) =>
@@ -166,8 +155,7 @@ public static class LibraryView
                 Header(state, shelf, books);
                 Problem(state);
                 Show(() => books.Value.IsEmpty,
-                    () => Label(Empty(shelf, library), row: 2, wrapping: TextWrapping.Wrap, foreground: Themed(Palette.Secondary),
-                        margin: new Thickness(0, 24, 32, 0)),
+                    () => Empty(state, library, shelf, row: 2),
                     () =>
                     {
                         if (shelf == Shelf.ReadingNow) Cards(state, books, row: 2);
@@ -188,21 +176,9 @@ public static class LibraryView
         Grid(column: 1, rows: [Auto, Auto, Fill()], rowSpacing: 12,
             padding: Bind(() => new Thickness(32, MathF.Max(20, window.SafeArea.Top + 6), 0, 0)), content: () =>
             {
-                Grid(columns: [Auto, Fill(), Auto], columnSpacing: 12, margin: new Thickness(0, 0, 32, 0), content: () =>
-                {
-                    StackPanel(spacing: 2, content: () =>
-                    {
-                        Label(() => $"Results for “{query.Value}”", fontSize: 26, fontWeight: 700, maxLines: 1);
-                        Label(() => books.Value.Length switch { 0 => "No books in your library", 1 => "1 book", var n => $"{n} books" },
-                            fontSize: 12, foreground: Themed(Palette.Secondary));
-                    });
-                    StackPanel(column: 2, orientation: Orientation.Horizontal, spacing: 2, verticalAlignment: Alignment.End, focusOnPress: false, content: () =>
-                    {
-                        OrderButton(state, BookOrder.Recent, "Recent");
-                        OrderButton(state, BookOrder.Title, "Title");
-                        OrderButton(state, BookOrder.Author, "Author");
-                    });
-                });
+                PageHeader(Bind(() => $"Results for “{query.Value}”"),
+                    subtitle: Bind(() => books.Value.Length switch { 0 => "No books in your library", 1 => "1 book", var n => $"{n} books" }),
+                    margin: new Thickness(0, 0, 32, 0), content: () => Order(state));
                 // Where else to look: each catalog, searched for the same words.
                 StackPanel(row: 1, orientation: Orientation.Horizontal, spacing: 8, focusOnPress: false, content: () =>
                 {
@@ -223,40 +199,40 @@ public static class LibraryView
             });
     }
 
-    private static string Empty(Shelf shelf, BookLibrary library) => shelf switch
+    /// <summary>
+    /// A shelf with no books on it: what shows there once there are, and in an empty library a way to add some.
+    /// </summary>
+    private static void Empty(AppState state, BookLibrary library, Shelf shelf, int row)
     {
-        _ when library.Books.Peek().IsEmpty => "No books yet. Add EPUB books with “Add Books…”, or open one with Books.",
-        Shelf.ReadingNow => "Books you start reading show here.",
-        Shelf.Finished => "Books you read to the end show here.",
-        _ => "No books yet.",
-    };
-
-    /// <summary>The shelf's name and how many books are on it, and for the library the order they are in.</summary>
-    private static void Header(AppState state, Shelf shelf, Computed<ImmutableArray<Book>> books)
-    {
-        Grid(columns: [Auto, Fill(), Auto], columnSpacing: 12, margin: new Thickness(0, 0, 32, 0), content: () =>
-        {
-            StackPanel(spacing: 2, content: () =>
+        var window = UseWindow();
+        var none = library.Books.Peek().IsEmpty;
+        EmptyState(none ? "No Books Yet" : shelf switch { Shelf.ReadingNow => "Nothing Being Read", Shelf.Finished => "Nothing Finished", _ => "No Books Yet" },
+            message: none ? "Add EPUB books, or open one with Books." : shelf switch
             {
-                Label(shelf switch { Shelf.ReadingNow => "Reading Now", Shelf.Finished => "Finished", _ => "All Books" },
-                    fontSize: 26, fontWeight: 700);
-                Label(() => books.Value.Length == 1 ? "1 book" : $"{books.Value.Length} books", fontSize: 12, foreground: Themed(Palette.Secondary));
+                Shelf.ReadingNow => "Books you start reading show here.",
+                Shelf.Finished => "Books you read to the end show here.",
+                _ => "Books you add show here.",
+            },
+            icon: shelf switch { Shelf.ReadingNow => BooksIcons.ReadingNow, Shelf.Finished => BooksIcons.Finished, _ => BooksIcons.Library },
+            row: row, margin: new Thickness(0, 0, 32, 48), content: () =>
+            {
+                if (none) Button("Add Books…", onClick: () => _ = state.AddBooks(window));
             });
-            if (shelf != Shelf.ReadingNow)
-            {
-                StackPanel(column: 2, orientation: Orientation.Horizontal, spacing: 2, verticalAlignment: Alignment.End, focusOnPress: false, content: () =>
-                {
-                    OrderButton(state, BookOrder.Recent, "Recent");
-                    OrderButton(state, BookOrder.Title, "Title");
-                    OrderButton(state, BookOrder.Author, "Author");
-                });
-            }
-        });
     }
 
-    private static void OrderButton(AppState state, BookOrder order, string text) =>
-        Button(text, style: Bind(() => state.Order.Value == order ? ButtonStyle.Standard : ButtonStyle.Borderless), focusOnPress: false,
-            accessibilityLabel: $"Sort by {text}", accessibilitySelected: Bind(() => state.Order.Value == order), onClick: () => state.Order.Value = order);
+    /// <summary>The shelf's name and how many books are on it, and for the library the order they are in.</summary>
+    private static void Header(AppState state, Shelf shelf, Computed<ImmutableArray<Book>> books) =>
+        PageHeader(shelf switch { Shelf.ReadingNow => "Reading Now", Shelf.Finished => "Finished", _ => "All Books" },
+            subtitle: Bind(() => books.Value.Length == 1 ? "1 book" : $"{books.Value.Length} books"), margin: new Thickness(0, 0, 32, 0),
+            content: () =>
+            {
+                if (shelf != Shelf.ReadingNow) Order(state);
+            });
+
+    /// <summary>The order the books are in: most recent first, or by title or author.</summary>
+    private static void Order(AppState state) =>
+        SegmentedControl(state.Order, [BookOrder.Recent, BookOrder.Title, BookOrder.Author], itemText: static order => order.ToString(),
+            width: 210, focusOnPress: false, accessibilityLabel: "Sort by");
 
     /// <summary>The covers on a grid, as many to a row as fit, made only as they come into view.</summary>
     private static void CoverGrid(AppState state, Computed<ImmutableArray<Book>> books, int row)

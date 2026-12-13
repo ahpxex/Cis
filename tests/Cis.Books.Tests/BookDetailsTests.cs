@@ -124,7 +124,7 @@ public sealed class BookDetailsTests : IDisposable
         var library = ui.State.Library.Peek()!;
         ui.Do(() => Task.WhenAll(library.MarkOpened(BookTitled(ui, "Emma")), library.SavePosition(BookTitled(ui, "Emma"), new ReadingPosition(0, 3), 0.62)));
 
-        ui.Click("Reading Now");
+        ui.Show("Reading Now");
         Assert.Equal(["Emma"], ui.Books());
         // The card reads as what it says: the book, its author and how far it is read.
         Assert.True(ui.Has("Emma, Jane Austen, 62% read"));
@@ -149,7 +149,7 @@ public sealed class BookDetailsTests : IDisposable
             ui.WaitFor(ui.State.Opening);
             var library = ui.State.Library.Peek()!;
             ui.Do(() => Task.WhenAll(library.MarkOpened(BookTitled(ui, "Emma")), library.SavePosition(BookTitled(ui, "Emma"), new ReadingPosition(0, 3), 0.62)));
-            ui.Click("Reading Now");
+            ui.Show("Reading Now");
             var covers = ui.State.Covers!;
             ui.WaitUntil(() => covers.Running == 0);
             var name = scheme == ColorScheme.Dark ? "dark" : "light";
