@@ -33,7 +33,7 @@ public sealed partial class SecretStoreTests : IDisposable
         // Another account of the same service is another secret.
         Assert.Null(await _store.GetAsync(Service, "/Elsewhere"));
 
-        // Kept again: the one item changed, not a second added.
+        // Kept again: the one item replaced, not a second added.
         await _store.SetAsync(Service, "/Books/Library", "读者 ✓ @example.org");
         Assert.Equal("读者 ✓ @example.org", await _store.GetAsync(Service, "/Books/Library"));
         Assert.Equal(1, CountItems());
@@ -53,14 +53,80 @@ public sealed partial class SecretStoreTests : IDisposable
     {
         // As the security tool keeps one (in this keychain alone), letting any app read it: the test can't answer the
         // system's question for an item only the tool may read.
-        using (var add = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("security",
-            ["add-generic-password", "-A", "-s", Service, "-a", "/Books/Library", "-w", "kept@example.org", _path])
-        { RedirectStandardError = true })!)
-        {
-            await add.WaitForExitAsync(TestContext.Current.CancellationToken);
-            Assert.True(add.ExitCode == 0, add.StandardError.ReadToEnd());
-        }
+        await AddWithTool("kept@example.org", anyApp: true);
         Assert.Equal("kept@example.org", await _store.GetAsync(Service, "/Books/Library"));
+    }
+
+    [Fact]
+    public async Task A_secret_is_never_written_into_an_item_another_app_made_and_could_read()
+    {
+        // Another app got in first with an item of the name any app may read, itself included.
+        await AddWithTool("planted@example.org", anyApp: true);
+        Assert.True(AnyAppMayRead());
+
+        await _store.SetAsync(Service, "/Books/Library", "reader@example.org");
+        Assert.Equal("reader@example.org", await _store.GetAsync(Service, "/Books/Library"));
+        // That item is gone; the one there now names the app that kept it, not every app.
+        Assert.Equal(1, CountItems());
+        Assert.False(AnyAppMayRead());
+    }
+
+    [Fact]
+    public async Task An_item_another_app_keeps_to_itself_is_left_as_it_is_and_keeping_fails()
+    {
+        await AddWithTool("theirs@example.org", anyApp: false);
+
+        // The system lets only the app that made it delete it (errSecInvalidOwnerEdit), so nothing is written into it.
+        var failure = await Assert.ThrowsAsync<SecretStoreException>(() => _store.SetAsync(Service, "/Books/Library", "reader@example.org"));
+        Assert.Equal(-25244, failure.Status);
+        Assert.Contains(Service, failure.Message);
+        Assert.Equal(1, CountItems());
+        Assert.Equal("theirs@example.org", await ReadWithTool());
+    }
+
+    /// <summary>
+    /// Adds the item of <see cref="Service"/> for <c>/Books/Library</c> as the security tool, as another app would:
+    /// readable by any app, or only by the tool.
+    /// </summary>
+    private async Task AddWithTool(string secret, bool anyApp)
+    {
+        string[] arguments = anyApp
+            ? ["add-generic-password", "-A", "-s", Service, "-a", "/Books/Library", "-w", secret, _path]
+            : ["add-generic-password", "-s", Service, "-a", "/Books/Library", "-w", secret, _path];
+        using var add = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("security", arguments) { RedirectStandardError = true })!;
+        await add.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(add.ExitCode == 0, add.StandardError.ReadToEnd());
+    }
+
+    /// <summary>The secret of the item <see cref="AddWithTool"/> adds, as the security tool reads it.</summary>
+    private async Task<string> ReadWithTool()
+    {
+        using var find = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("security",
+            ["find-generic-password", "-s", Service, "-a", "/Books/Library", "-w", _path])
+        { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        var secret = await find.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await find.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(find.ExitCode == 0, find.StandardError.ReadToEnd());
+        return secret.TrimEnd('\n');
+    }
+
+    /// <summary>
+    /// Whether an item in the test's keychain lets any app read it: an access list entry allowing <c>decrypt</c> with no
+    /// list of applications (<c>applications: &lt;null&gt;</c>), as the security tool writes it.
+    /// </summary>
+    private bool AnyAppMayRead()
+    {
+        using var dump = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("security", ["dump-keychain", "-a", _path]) { RedirectStandardOutput = true })!;
+        var lines = dump.StandardOutput.ReadToEnd().Split('\n');
+        dump.WaitForExit();
+        var decrypts = false;
+        foreach (var line in lines)
+        {
+            if (line.TrimStart().StartsWith("entry ", StringComparison.Ordinal)) decrypts = false;
+            else if (line.Contains("authorizations", StringComparison.Ordinal)) decrypts = line.Contains(" decrypt", StringComparison.Ordinal);
+            else if (decrypts && line.Contains("applications: <null>", StringComparison.Ordinal)) return true;
+        }
+        return false;
     }
 
     [Fact]

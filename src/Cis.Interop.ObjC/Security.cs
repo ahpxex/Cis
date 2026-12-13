@@ -28,9 +28,6 @@ internal static unsafe partial class Security
     public static partial int SecItemCopyMatching(nint query, nint* result);
 
     [LibraryImport(Frameworks.Security)]
-    public static partial int SecItemUpdate(nint query, nint attributesToUpdate);
-
-    [LibraryImport(Frameworks.Security)]
     public static partial int SecItemDelete(nint query);
 
     /// <summary>The system's words for <paramref name="status"/> (a <c>CFString</c> the caller owns), or null.</summary>

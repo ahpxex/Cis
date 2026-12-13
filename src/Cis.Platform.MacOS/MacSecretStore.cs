@@ -16,11 +16,20 @@ namespace Cis.Platform.MacOS;
 /// the system asks while the call waits, off the UI thread.
 /// </para>
 /// <para>
-/// Items are added, then updated when one of the name is there already, so an item keeps the access the user gave it.
+/// A secret is never written into an item already there: one of the name may be another app's, made with an access list
+/// that lets it read what goes in (and lets this app write without asking). Keeping a secret deletes any item of the name
+/// and adds its own, whose access list the system makes naming this app alone, so only this app reads it without the
+/// user allowing it. The system lets only the app that made an item delete it, so where another app (an earlier build
+/// signed ad hoc too, whose signature differs) made the item, keeping the secret fails and the item is left as it is,
+/// as forgetting it does. An item read is taken as it is: one another app planted gives this app a value it chose, but
+/// never shows that app a secret.
 /// </para>
 /// </remarks>
 internal sealed unsafe class MacSecretStore : ISecretStore
 {
+    /// <summary>How many times an item of the name is deleted to add the secret's own before keeping it fails.</summary>
+    private const int ReplaceAttempts = 3;
+
     private readonly nint _keychain;
 
     /// <param name="keychain">
@@ -84,15 +93,20 @@ internal sealed unsafe class MacSecretStore : ISecretStore
         {
             using var item = Item(service, account, forSearch: false);
             item.Add(Security.Constant("kSecValueData"), data);
-            var status = Security.SecItemAdd(item.Create(), null);
-            if (status == Security.DuplicateItem)
+            // Added afresh, never updated (see the remarks); another made between the delete and the add is deleted in
+            // turn, a few times before giving up.
+            for (var attempt = 0; ; attempt++)
             {
+                var status = Security.SecItemAdd(item.Create(), null);
+                if (status != Security.DuplicateItem || attempt == ReplaceAttempts)
+                {
+                    ThrowIfFailed(status, "keep", service);
+                    return;
+                }
                 using var query = Item(service, account, forSearch: true);
-                using var change = new Attributes();
-                change.Add(Security.Constant("kSecValueData"), data);
-                status = Security.SecItemUpdate(query.Create(), change.Create());
+                status = Security.SecItemDelete(query.Create());
+                if (status != Security.ItemNotFound) ThrowIfFailed(status, "replace", service);
             }
-            ThrowIfFailed(status, "keep", service);
         }
         finally
         {
