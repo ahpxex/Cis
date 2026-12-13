@@ -580,11 +580,11 @@ public partial class Window : IViewHandler
             window._scale.Value = window.LayoutScale;
         });
         // The platform requests a frame itself; the content gets a new size to measure in, or new insets. Elements
-        // are placed on device pixels, so a new scale places all of them again.
+        // are measured in whole device pixels and placed on them, so a new scale measures and places all of them again.
         if (rescaled)
         {
-            _content?.InvalidateArrangeTree();
-            foreach (var popup in _popups) popup.Content.InvalidateArrangeTree();
+            _content?.InvalidateLayoutTree();
+            foreach (var popup in _popups) popup.Content.InvalidateLayoutTree();
         }
         else
         {

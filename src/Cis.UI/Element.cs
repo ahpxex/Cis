@@ -1097,11 +1097,14 @@ public abstract partial class Element : Owner
         for (var i = 0; i < _childCount; i++) _children[i].InvalidateMeasureTree();
     }
 
-    /// <summary>Arranges the whole subtree again (the pixels its edges are rounded to changed).</summary>
-    internal void InvalidateArrangeTree()
+    /// <summary>
+    /// Measures and arranges the whole subtree again: the device pixels its measured lengths are rounded up to and its
+    /// edges rounded to changed (see <see cref="MeasuredLength"/>).
+    /// </summary>
+    internal void InvalidateLayoutTree()
     {
-        InvalidateArrange();
-        for (var i = 0; i < _childCount; i++) _children[i].InvalidateArrangeTree();
+        InvalidateMeasure();
+        for (var i = 0; i < _childCount; i++) _children[i].InvalidateLayoutTree();
     }
 
     /// <summary>Lays out and draws the subtree again with its new theme, and the popups anchored in it, which take theirs from it.</summary>

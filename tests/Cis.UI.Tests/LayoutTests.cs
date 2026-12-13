@@ -133,6 +133,22 @@ public class LayoutTests
     }
 
     [Fact]
+    public void A_new_scale_measures_every_element_again_in_the_new_pixels()
+    {
+        // Measured lengths are rounded up to whole device pixels: 10.3 is 11 at scale 1, 10.5 at scale 2.
+        var inner = new TestBox(10.3f, 10.3f) { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        var outer = new TestBox { HorizontalAlignment = Alignment.Start, VerticalAlignment = Alignment.Start };
+        outer.AddChild(inner);
+        using var ui = new UIHarness(outer);
+        ui.Frames();
+        Assert.Equal(new Size(11, 11), outer.DesiredSize);
+        ui.View.SetMetrics(ui.View.Metrics with { Scale = 2 });
+        ui.Frames();
+        Assert.Equal(new Size(10.5f, 10.5f), inner.DesiredSize);
+        Assert.Equal(new Size(10.5f, 10.5f), outer.Bounds.Size);
+    }
+
+    [Fact]
     public void Laying_out_again_measures_and_arranges_only_what_changed()
     {
         var a = new TestBox(10, 10);
