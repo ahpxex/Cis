@@ -129,7 +129,8 @@ public sealed partial class SoftwareRenderer
         // Masks are cached for the fractional part of the translation, so moving a path by whole pixels reuses them.
         var fraction = MaskCache.SplitTranslation(transform, out var x, out var y);
         var key = new PathMaskKey(path, fraction, stroke);
-        if (_masks.FitsInAtlas(path, fraction, stroke))
+        var fits = _masks.FitsInAtlas(path, fraction, stroke);
+        if (fits && _masks.Keeps(key))
         {
             if (!_masks.TryGetPath(key, out var entry))
             {
@@ -140,17 +141,21 @@ public sealed partial class SoftwareRenderer
             CompositeAtlas(entry, x, y, paint);
             return;
         }
-        if (_largeMasks.TryGet(key, out var large))
+        if (!fits && _largeMasks.TryGet(key, out var large))
         {
             Composite(large.Pixels, large.Width, new PixelRect(x + large.OffsetX, y + large.OffsetY, large.Width, large.Height), paint, 1);
             return;
         }
-        if (_masks.TryRasterizeLarge(key, out var image))
+        if (_masks.TryRasterizeWhole(key, out var image))
         {
             if (image.IsEmpty) return;
-            large = new LargeMask(image.Pixels.ToArray(), image.Width, image.Height, image.OffsetX, image.OffsetY);
-            _largeMasks.Add(key, large, large.Pixels.Length);
-            Composite(large.Pixels, large.Width, new PixelRect(x + large.OffsetX, y + large.OffsetY, large.Width, large.Height), paint, 1);
+            if (!fits && _masks.Keeps(key))
+            {
+                large = new LargeMask(image.Pixels.ToArray(), image.Width, image.Height, image.OffsetX, image.OffsetY);
+                _largeMasks.Add(key, large, large.Pixels.Length);
+            }
+            // Kept or not, the mask has the pixels it has in the atlas or the large masks.
+            Composite(image.Pixels, image.Width, new PixelRect(x + image.OffsetX, y + image.OffsetY, image.Width, image.Height), paint, 1);
             return;
         }
         // Too large to cache: rasterize the part inside the clip, at the exact transform, whenever it is drawn.

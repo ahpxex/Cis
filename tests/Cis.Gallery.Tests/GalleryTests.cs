@@ -163,17 +163,13 @@ public class GalleryTests
         Assert.True(view.FrameCount >= frameCount + 120);
     }
 
-    /// <summary>The drawing page animating: once warm, a frame allocates nothing.</summary>
-    /// <remarks>
-    /// Skipped until the renderers stop allocating for its turning star: a path under a transform that changes every
-    /// frame misses the mask cache each frame, and is flattened and stroked anew, which allocates (roadmap 1.9). The
-    /// rest of the page's animation allocates nothing, which <c>A_clock_driving_a_paint_allocates_nothing_once_warm</c>
-    /// in Cis.UI.Tests checks.
-    /// </remarks>
+    /// <summary>
+    /// The drawing page animating: once warm, a frame allocates nothing, the star turning every frame included (its
+    /// mask, new every frame, is drawn without being kept, flattened and stroked in reused buffers).
+    /// </summary>
     [Fact]
     public void Animating_the_drawing_allocates_nothing_once_warm()
     {
-        Assert.Skip("A path turning every frame misses the mask cache and allocates in both renderers (roadmap 1.9).");
         var platform = Platform(checkFrames: false, scale: 1);
         var window = GalleryWindow.Create(new GalleryState(GalleryPage.Drawing));
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));

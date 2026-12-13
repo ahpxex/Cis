@@ -2,57 +2,63 @@ using System.Numerics;
 
 namespace Cis.Graphics;
 
-/// <summary>A polyline produced by flattening one subpath.</summary>
-public sealed class Polyline(List<Point> points, bool closed)
-{
-    public List<Point> Points { get; } = points;
-    public bool Closed { get; } = closed;
-}
-
 /// <summary>
-/// Converts curves into line segments whose distance from the true curve stays within a tolerance.
-/// Also usable as an <see cref="IPathSink"/> (e.g. for font outlines), with an optional transform.
+/// Converts curves into line segments whose distance from the true curve stays within a tolerance, writing the
+/// contours into a <see cref="Contours"/>. Also usable as an <see cref="IPathSink"/> (e.g. for font outlines), with a
+/// transform. Reuse one instance and one <see cref="Contours"/> for every shape: flattening then allocates nothing.
 /// </summary>
 public sealed class Flattener : IPathSink
 {
-    private readonly float _tolerance;
-    private readonly Matrix3x2 _transform;
-    private readonly List<Polyline> _result = [];
-    private List<Point>? _current;
+    private Contours? _target;
+    private float _tolerance;
+    private Matrix3x2 _transform;
     private Point _last;
 
-    /// <param name="tolerance">Maximum deviation, in output (post-transform) units.</param>
-    public Flattener(float tolerance, Matrix3x2 transform)
+    /// <summary>Flattens <paramref name="path"/> into a new <see cref="Contours"/>.</summary>
+    public static Contours Flatten(Path path, Matrix3x2 transform, float tolerance)
     {
+        ArgumentNullException.ThrowIfNull(path);
+        var contours = new Contours();
+        var flattener = new Flattener();
+        flattener.Begin(contours, transform, tolerance);
+        path.Replay(flattener);
+        flattener.End();
+        return contours;
+    }
+
+    /// <summary>
+    /// Directs the following outline into <paramref name="target"/>, after what it holds. <paramref name="transform"/>
+    /// maps outline coordinates to the output's; <paramref name="tolerance"/> is the most deviation, in output units.
+    /// </summary>
+    public void Begin(Contours target, Matrix3x2 transform, float tolerance)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        _target = target;
         _tolerance = MathF.Max(tolerance, 1e-4f);
         _transform = transform;
+        _last = default;
     }
 
-    public static List<Polyline> Flatten(Path path, Matrix3x2 transform, float tolerance)
-    {
-        var f = new Flattener(tolerance, transform);
-        path.Replay(f);
-        return f.Finish();
-    }
-
-    public List<Polyline> Finish()
+    /// <summary>Ends the last contour, open, and detaches from the target.</summary>
+    public void End()
     {
         EndContour(false);
-        return _result;
+        _target = null;
     }
 
     public void MoveTo(Point p)
     {
         EndContour(false);
         _last = p.Transform(_transform);
-        _current = [_last];
+        Target.Begin();
+        Target.Add(_last);
     }
 
     public void LineTo(Point p)
     {
         EnsureContour();
         var t = p.Transform(_transform);
-        if (t != _last) _current!.Add(t);
+        if (t != _last) Target.Add(t);
         _last = t;
     }
 
@@ -65,7 +71,7 @@ public sealed class Flattener : IPathSink
         var n = QuadSegments(p0, p1, p2, _tolerance);
         for (var i = 1; i <= n; i++)
         {
-            _current!.Add(EvaluateQuad(p0, p1, p2, (float)i / n));
+            Target.Add(EvaluateQuad(p0, p1, p2, (float)i / n));
         }
         _last = p2;
     }
@@ -80,12 +86,14 @@ public sealed class Flattener : IPathSink
         var n = CubicSegments(p0, p1, p2, p3, _tolerance);
         for (var i = 1; i <= n; i++)
         {
-            _current!.Add(EvaluateCubic(p0, p1, p2, p3, (float)i / n));
+            Target.Add(EvaluateCubic(p0, p1, p2, p3, (float)i / n));
         }
         _last = p3;
     }
 
     public void Close() => EndContour(true);
+
+    private Contours Target => _target ?? throw new InvalidOperationException("Begin the flattener with a target first.");
 
     /// <summary>
     /// The number of equal-parameter line segments that keep a quadratic curve (already in output space) within
@@ -118,17 +126,26 @@ public sealed class Flattener : IPathSink
 
     private void EnsureContour()
     {
-        _current ??= [_last];
+        if (Target.OpenCount > 0) return;
+        Target.Begin();
+        Target.Add(_last);
     }
 
+    /// <summary>Ends the contour being built, if it has a segment (a lone point is dropped).</summary>
     private void EndContour(bool closed)
     {
-        if (_current is { Count: > 1 })
+        var target = Target;
+        var open = target.Open;
+        if (open.Length > 1)
         {
-            if (closed && _current[^1] == _current[0]) _current.RemoveAt(_current.Count - 1);
-            _result.Add(new Polyline(_current, closed));
-            _last = closed ? _current[0] : _last;
+            if (closed && open[^1] == open[0]) target.RemoveLast();
+            var first = open[0];
+            target.End(closed);
+            if (closed) _last = first;
         }
-        _current = null;
+        else
+        {
+            target.End(closed, least: 2);
+        }
     }
 }

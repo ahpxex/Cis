@@ -4,7 +4,7 @@ namespace Cis.Graphics.Rasterization;
 
 /// <summary>
 /// Feeds outlines straight into a <see cref="CoverageRasterizer"/>, transforming points and flattening curves as they
-/// arrive. Unlike <see cref="Flattener"/> it keeps no polylines, so rasterizing a shape allocates nothing; reuse one
+/// arrive. Unlike <see cref="Flattener"/> it keeps no contours, so rasterizing a shape allocates nothing; reuse one
 /// instance for every shape.
 /// </summary>
 /// <remarks>

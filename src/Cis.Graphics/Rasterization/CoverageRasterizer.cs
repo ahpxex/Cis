@@ -40,13 +40,11 @@ public sealed class CoverageRasterizer
         AddLine(points[^1], points[0]);
     }
 
-    public void AddPolylines(List<Polyline> polylines)
+    /// <summary>Adds every contour, closed whether or not it is: fill semantics close them all.</summary>
+    public void AddContours(Contours contours)
     {
-        foreach (var pl in polylines)
-        {
-            // Fill semantics close every contour, open or not.
-            AddPolygon(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pl.Points));
-        }
+        ArgumentNullException.ThrowIfNull(contours);
+        for (var i = 0; i < contours.Count; i++) AddPolygon(contours[i]);
     }
 
     /// <summary>

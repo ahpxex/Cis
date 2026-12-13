@@ -14,7 +14,7 @@ public readonly record struct MaskEntry(int Page, PixelRect Rect, int OffsetX, i
 
 /// <summary>
 /// A coverage mask outside the atlas, borrowed from <see cref="MaskCache"/>'s reusable buffer: valid until the next
-/// call to <see cref="MaskCache.TryRasterizeLarge"/> or <see cref="MaskCache.RasterizeClipped"/>. Its top-left pixel
+/// call to <see cref="MaskCache.TryRasterizeWhole"/> or <see cref="MaskCache.RasterizeClipped"/>. Its top-left pixel
 /// goes at (<see cref="OffsetX"/>, <see cref="OffsetY"/>) relative to the integer device origin it was rasterized for.
 /// </summary>
 public readonly ref struct MaskImage(ReadOnlySpan<byte> pixels, int width, int height, int offsetX, int offsetY)
@@ -44,11 +44,16 @@ public readonly record struct PathMaskKey(Path Path, Matrix3x2 Transform, Stroke
 /// text keeps sub-pixel positioning without re-rasterizing per frame. Paths are keyed by <see cref="PathMaskKey"/>.
 /// </para>
 /// <para>
+/// A path's mask is kept from the second time it is asked for (<see cref="Keeps"/>): the first time, the renderer draws
+/// it from <see cref="TryRasterizeWhole"/>, which gives the same pixels and keeps nothing, so a path whose transform
+/// changes every frame neither fills the atlas nor allocates.
+/// </para>
+/// <para>
 /// Paths too large for an atlas page take one of two routes. Up to <see cref="MaxLargeMaskSide"/> pixels per side,
-/// <see cref="TryRasterizeLarge"/> produces the whole mask once; the renderer uploads it and keeps the texture in an
+/// <see cref="TryRasterizeWhole"/> produces the whole mask; the renderer uploads it and keeps the texture in an
 /// <see cref="LruCache{TKey, TValue}"/> under its <see cref="PathMaskKey"/>, so the CPU keeps no copy. Larger paths
 /// are rasterized every draw by <see cref="RasterizeClipped"/>, limited to the visible pixels. Both reuse one buffer,
-/// so filling allocates only when a mask is larger than any before it (stroking also builds an outline).
+/// and flattening and stroking reuse theirs, so a mask allocates only when it is larger than any before it.
 /// </para>
 /// <para>
 /// Entries live until their page is evicted: when the atlas is full, <see cref="MakeRoom"/> evicts the page used longest
@@ -80,12 +85,22 @@ public sealed class MaskCache
 
     private const float Tolerance = 0.1f;
 
+    /// <summary>How many path masks asked for once <see cref="Keeps"/> remembers (a power of two).</summary>
+    private const int SightedSlots = 1 << 12;
+
     private readonly Dictionary<GlyphKey, MaskEntry> _glyphs = [];
     private readonly Dictionary<PathMaskKey, MaskEntry> _paths = [];
     private readonly CoverageRasterizer _rasterizer = new();
     private readonly RasterizerSink _sink = new();
     private byte[] _scratch = new byte[64 * 64];
     private byte[] _largeScratch = [];
+    // The contours of the mask being made, and of a stroked path before it is stroked; reused for every mask.
+    private readonly Contours _contours = new();
+    private readonly Contours _centerLines = new();
+    private readonly Flattener _flattener = new();
+    private readonly Stroker _stroker = new();
+    // Hashes of path masks asked for once (see Keeps), each in the slot its low bits pick; 0 is an empty slot.
+    private readonly int[] _sighted = new int[SightedSlots];
     // How many glyphs and paths with pixels each page holds.
     private readonly int[] _glyphsOn;
     private readonly int[] _pathsOn;
@@ -126,14 +141,17 @@ public sealed class MaskCache
 
         var s = pixelSize / face.UnitsPerEm;
         var transform = new Matrix3x2(s, 0, 0, -s, subpixelBin / (float)SubpixelBins, 0);
-        var flattener = new Flattener(Tolerance, transform);
-        if (!face.TryGetGlyphOutline(glyphId, flattener))
+        _contours.Clear();
+        _flattener.Begin(_contours, transform, Tolerance);
+        var outlined = face.TryGetGlyphOutline(glyphId, _flattener);
+        _flattener.End();
+        if (!outlined)
         {
             entry = MaskEntry.Empty;
             _glyphs[key] = entry;
             return true;
         }
-        if (!TryRasterizeToAtlas(flattener.Finish(), FillRule.NonZero, out entry)) return false;
+        if (!TryRasterizeToAtlas(FillRule.NonZero, out entry)) return false;
         _glyphs[key] = entry;
         if (!entry.IsEmpty) _glyphsOn[entry.Page]++;
         return true;
@@ -186,6 +204,24 @@ public sealed class MaskCache
     }
 
     /// <summary>
+    /// Whether the mask of <paramref name="key"/> is worth keeping: it is kept already, or it was asked about before.
+    /// The first time a mask is asked about, the answer is no: draw it from <see cref="TryRasterizeWhole"/>, which has
+    /// the same pixels, and it is kept from the second time on. So a path whose transform changes every frame (turning,
+    /// growing) never fills the atlas with masks no frame draws again, and a path that stays as it is is kept from its
+    /// second frame. What was asked about is remembered by hash in a fixed table, so it keeps no path alive and costs
+    /// nothing to remember; a hash that collides only keeps a mask a little early.
+    /// </summary>
+    public bool Keeps(PathMaskKey key)
+    {
+        if (_paths.ContainsKey(key)) return true;
+        var hash = key.GetHashCode() | 1;
+        ref var slot = ref _sighted[hash & (SightedSlots - 1)];
+        if (slot == hash) return true;
+        slot = hash;
+        return false;
+    }
+
+    /// <summary>
     /// Gets the atlas mask of a filled (or, with a stroke, stroked) path. The key's transform must already have its
     /// translation reduced to the fractional part (see <see cref="SplitTranslation"/>).
     /// </summary>
@@ -205,8 +241,8 @@ public sealed class MaskCache
             _shortOf = Shortage.Paths;
             return false;
         }
-        var polygons = BuildPathPolygons(key.Path, key.Transform, key.Stroke, out var rule);
-        if (!TryRasterizeToAtlas(polygons, rule, out entry)) return false;
+        var rule = BuildContours(key.Path, key.Transform, key.Stroke);
+        if (!TryRasterizeToAtlas(rule, out entry)) return false;
         _paths[key] = entry;
         if (!entry.IsEmpty) _pathsOn[entry.Page]++;
         return true;
@@ -285,14 +321,16 @@ public sealed class MaskCache
         path.Bounds.Inflate(stroke?.OutlineReach ?? 0).TransformBounds(transform);
 
     /// <summary>
-    /// Rasterizes the whole mask of a path too large for the atlas, for the renderer to upload and cache under
-    /// <paramref name="key"/> (whose translation is fractional, see <see cref="SplitTranslation"/>).
+    /// Rasterizes the whole mask of a path, with the pixels it would have in the atlas, for a mask the atlas doesn't
+    /// keep: one too large for a page, which the renderer uploads and keeps under <paramref name="key"/> (whose
+    /// translation is fractional, see <see cref="SplitTranslation"/>), or one not worth keeping (see
+    /// <see cref="Keeps"/>), drawn and forgotten.
     /// </summary>
     /// <returns>
     /// False when the mask would exceed <see cref="MaxLargeMaskSide"/> on either side; use
     /// <see cref="RasterizeClipped"/> instead.
     /// </returns>
-    public bool TryRasterizeLarge(PathMaskKey key, out MaskImage image)
+    public bool TryRasterizeWhole(PathMaskKey key, out MaskImage image)
     {
         // Reject oversized paths from their bounds, before paying for flattening and stroking.
         var estimate = DeviceBounds(key.Path, key.Transform, key.Stroke);
@@ -301,8 +339,8 @@ public sealed class MaskCache
             image = default;
             return false;
         }
-        var polygons = BuildPathPolygons(key.Path, key.Transform, key.Stroke, out var rule);
-        if (Bounds(polygons) is not { } b)
+        var rule = BuildContours(key.Path, key.Transform, key.Stroke);
+        if (_contours.Bounds() is not { } b)
         {
             image = default;
             return true;
@@ -314,7 +352,7 @@ public sealed class MaskCache
             image = default;
             return false;
         }
-        image = RasterizeLargeRegion(polygons, rule, x0, y0, w, h);
+        image = RasterizeLargeRegion(rule, x0, y0, w, h);
         return true;
     }
 
@@ -323,8 +361,8 @@ public sealed class MaskCache
     /// large to cache. <paramref name="deviceTransform"/> is the full transform, translation included.
     /// </summary>
     /// <remarks>
-    /// Runs on every draw, so fills stream straight into the rasterizer and allocate nothing once the buffer is large
-    /// enough. Strokes still build their outline with <see cref="Stroker"/>, which allocates.
+    /// Runs on every draw, so it allocates nothing once its buffers are large enough: fills stream straight into the
+    /// rasterizer, and strokes build their outline in reused buffers.
     /// </remarks>
     public MaskImage RasterizeClipped(Path path, Matrix3x2 deviceTransform, StrokeStyle? stroke, PixelRect clip)
     {
@@ -341,17 +379,18 @@ public sealed class MaskCache
             _rasterizer.Resolve(pixels, region.Width, path.FillRule);
             return new MaskImage(pixels, region.Width, region.Height, region.X, region.Y);
         }
-        var polygons = BuildPathPolygons(path, deviceTransform, stroke, out var rule);
-        if (Bounds(polygons) is not { } b) return default;
+        var rule = BuildContours(path, deviceTransform, stroke);
+        if (_contours.Bounds() is not { } b) return default;
         int x0 = Math.Max(clip.X, (int)MathF.Floor(b.Left)), y0 = Math.Max(clip.Y, (int)MathF.Floor(b.Top));
         int x1 = Math.Min(clip.Right, (int)MathF.Ceiling(b.Right)), y1 = Math.Min(clip.Bottom, (int)MathF.Ceiling(b.Bottom));
-        return x1 <= x0 || y1 <= y0 ? default : RasterizeLargeRegion(polygons, rule, x0, y0, x1 - x0, y1 - y0);
+        return x1 <= x0 || y1 <= y0 ? default : RasterizeLargeRegion(rule, x0, y0, x1 - x0, y1 - y0);
     }
 
-    private MaskImage RasterizeLargeRegion(List<Polyline> polygons, FillRule rule, int x0, int y0, int w, int h)
+    /// <summary>Rasterizes the contours built last into the large buffer, for the pixels from (<paramref name="x0"/>, <paramref name="y0"/>).</summary>
+    private MaskImage RasterizeLargeRegion(FillRule rule, int x0, int y0, int w, int h)
     {
         var pixels = LargeScratch(w * h);
-        Rasterize(polygons, x0, y0, w, h, rule, pixels);
+        Rasterize(x0, y0, w, h, rule, pixels);
         return new MaskImage(pixels, w, h, x0, y0);
     }
 
@@ -361,32 +400,36 @@ public sealed class MaskCache
         return _largeScratch.AsSpan(0, size);
     }
 
-    private static List<Polyline> BuildPathPolygons(Path path, Matrix3x2 transform, StrokeStyle? stroke, out FillRule rule)
+    /// <summary>
+    /// Builds the contours of a filled or stroked path under <paramref name="transform"/>, replacing those built before;
+    /// returns the rule that fills them.
+    /// </summary>
+    private FillRule BuildContours(Path path, Matrix3x2 transform, StrokeStyle? stroke)
     {
+        _contours.Clear();
         if (stroke is not { } style)
         {
-            rule = path.FillRule;
-            return Flattener.Flatten(path, transform, Tolerance);
+            _flattener.Begin(_contours, transform, Tolerance);
+            path.Replay(_flattener);
+            _flattener.End();
+            return path.FillRule;
         }
         // Stroke in local space so the pen is transformed with the geometry (non-uniform scale widens it correctly).
         var scale = MathF.Sqrt(MathF.Abs(transform.M11 * transform.M22 - transform.M12 * transform.M21));
         var localTol = Tolerance / MathF.Max(scale, 1e-3f);
-        var local = Flattener.Flatten(path, Matrix3x2.Identity, localTol);
-        var outline = Stroker.Stroke(local, style, localTol);
-        var result = new List<Polyline>(outline.Count);
-        foreach (var poly in outline)
-        {
-            var pts = new List<Point>(poly.Length);
-            foreach (var p in poly) pts.Add(p.Transform(transform));
-            result.Add(new Polyline(pts, true));
-        }
-        rule = FillRule.NonZero;
-        return result;
+        _centerLines.Clear();
+        _flattener.Begin(_centerLines, Matrix3x2.Identity, localTol);
+        path.Replay(_flattener);
+        _flattener.End();
+        _stroker.Stroke(_centerLines, style, localTol, _contours);
+        _contours.Transform(transform);
+        return FillRule.NonZero;
     }
 
-    private bool TryRasterizeToAtlas(List<Polyline> polygons, FillRule rule, out MaskEntry entry)
+    /// <summary>Rasterizes the contours built last into the atlas.</summary>
+    private bool TryRasterizeToAtlas(FillRule rule, out MaskEntry entry)
     {
-        if (Bounds(polygons) is not { } b)
+        if (_contours.Bounds() is not { } b)
         {
             entry = MaskEntry.Empty;
             return true;
@@ -405,41 +448,26 @@ public sealed class MaskCache
             return false;
         }
         if (_scratch.Length < w * h) _scratch = new byte[Math.Max(w * h, _scratch.Length * 2)];
-        Rasterize(polygons, x0, y0, w, h, rule, _scratch);
+        Rasterize(x0, y0, w, h, rule, _scratch);
         Atlas.Write(page, rect, _scratch, w);
         entry = new MaskEntry(page, rect, x0, y0);
         return true;
     }
 
-    private void Rasterize(List<Polyline> polygons, int x0, int y0, int w, int h, FillRule rule, Span<byte> destination)
+    /// <summary>Rasterizes the contours built last, every one closed, for the pixels from (<paramref name="x0"/>, <paramref name="y0"/>).</summary>
+    private void Rasterize(int x0, int y0, int w, int h, FillRule rule, Span<byte> destination)
     {
         _rasterizer.Reset(w, h);
         var offset = new Point(x0, y0);
-        foreach (var pl in polygons)
+        for (var c = 0; c < _contours.Count; c++)
         {
-            var pts = pl.Points;
-            for (var i = 0; i < pts.Count; i++)
+            var pts = _contours[c];
+            for (var i = 0; i < pts.Length; i++)
             {
-                _rasterizer.AddLine(pts[i] - offset, pts[(i + 1) % pts.Count] - offset);
+                _rasterizer.AddLine(pts[i] - offset, pts[(i + 1) % pts.Length] - offset);
             }
         }
         _rasterizer.Resolve(destination, w, rule);
-    }
-
-    private static Rect? Bounds(List<Polyline> polygons)
-    {
-        float l = float.MaxValue, t = float.MaxValue, r = float.MinValue, b = float.MinValue;
-        foreach (var pl in polygons)
-        {
-            foreach (var p in pl.Points)
-            {
-                l = MathF.Min(l, p.X);
-                t = MathF.Min(t, p.Y);
-                r = MathF.Max(r, p.X);
-                b = MathF.Max(b, p.Y);
-            }
-        }
-        return l > r || t > b ? null : Rect.FromLTRB(l, t, r, b);
     }
 
     /// <summary>

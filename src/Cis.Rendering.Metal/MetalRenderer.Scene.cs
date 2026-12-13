@@ -421,7 +421,8 @@ public sealed partial class MetalRenderer
         // Masks are cached for the fractional part of the translation, so moving a path by whole pixels reuses them.
         var fraction = MaskCache.SplitTranslation(transform, out var x, out var y);
         var key = new PathMaskKey(path, fraction, stroke);
-        if (_masks.FitsInAtlas(path, fraction, stroke))
+        var fits = _masks.FitsInAtlas(path, fraction, stroke);
+        if (fits && _masks.Keeps(key))
         {
             if (!_masks.TryGetPath(key, out var entry))
             {
@@ -432,9 +433,9 @@ public sealed partial class MetalRenderer
             AddAtlasMask(ref instance, entry, x, y);
             return;
         }
-        if (!_largeMasks.TryGet(key, out var large))
+        if (fits || !_largeMasks.TryGet(key, out var large))
         {
-            if (!_masks.TryRasterizeLarge(key, out var image))
+            if (!_masks.TryRasterizeWhole(key, out var image))
             {
                 // Too large to cache: rasterize the part inside the clip, at the exact transform, whenever it is drawn.
                 var clipped = _masks.RasterizeClipped(path, transform, stroke, Clip.Window);
@@ -443,6 +444,13 @@ public sealed partial class MetalRenderer
                 return;
             }
             if (image.IsEmpty) return;
+            if (fits || !_masks.Keeps(key))
+            {
+                // Drawn once (a path turning every frame draws a new mask every frame): not kept, with the pixels it
+                // would have if it were.
+                AddTransientMask(ref instance, image.Pixels, image.Width, new PixelRect(x + image.OffsetX, y + image.OffsetY, image.Width, image.Height));
+                return;
+            }
             var texture = _context.NewTexture(MTL.PixelFormatR8Unorm, image.Width, image.Height, MTL.TextureUsageShaderRead);
             Stage(texture, new PixelRect(0, 0, image.Width, image.Height), image.Pixels, image.Width);
             large = new MaskTexture(texture, image.Width, image.Height, image.OffsetX, image.OffsetY);

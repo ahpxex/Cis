@@ -86,7 +86,7 @@ public class CacheTests
     {
         var cache = new MaskCache(new MaskAtlas(pageSize: 256));
         var key = new PathMaskKey(Path.Rectangle(new Rect(0, 0, 1000, 600)), Matrix3x2.Identity, null);
-        Assert.True(cache.TryRasterizeLarge(key, out var first));
+        Assert.True(cache.TryRasterizeWhole(key, out var first));
         Assert.Equal((1000, 600, 0, 0), (first.Width, first.Height, first.OffsetX, first.OffsetY));
         Assert.Equal(255, first.Pixels[(300 * 1000) + 500]);
 
@@ -100,7 +100,7 @@ public class CacheTests
 
         static int Rasterize(MaskCache cache, PathMaskKey key)
         {
-            Assert.True(cache.TryRasterizeLarge(key, out var image));
+            Assert.True(cache.TryRasterizeWhole(key, out var image));
             return image.Pixels.Length;
         }
     }
@@ -110,7 +110,7 @@ public class CacheTests
     {
         var cache = new MaskCache(new MaskAtlas(pageSize: 256));
         var path = Path.Rectangle(new Rect(0, 0, MaskCache.MaxLargeMaskSide + 100, 50));
-        Assert.False(cache.TryRasterizeLarge(new PathMaskKey(path, Matrix3x2.Identity, null), out _));
+        Assert.False(cache.TryRasterizeWhole(new PathMaskKey(path, Matrix3x2.Identity, null), out _));
 
         var image = cache.RasterizeClipped(path, Matrix3x2.CreateTranslation(-10, 0), null, new PixelRect(0, 0, 300, 200));
         Assert.Equal((300, 50, 0, 0), (image.Width, image.Height, image.OffsetX, image.OffsetY));

@@ -158,6 +158,8 @@ public class FrameTests
         }
         using (var renderer = Gpu.CreateRenderer())
         {
+            // Masks are kept from the second time they are drawn: the second cycle keeps those the first drew.
+            Cycle(renderer);
             Cycle(renderer);
             // Resizing replaced textures, whose memory may still be on its way back.
             var plateau = GpuMemory.Settled(device);

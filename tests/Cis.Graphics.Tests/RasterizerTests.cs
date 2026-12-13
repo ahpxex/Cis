@@ -11,12 +11,11 @@ public class RasterizerTests
         r.Reset(w, h);
         if (stroke is { } s)
         {
-            foreach (var poly in Stroker.Stroke(Flattener.Flatten(path, Matrix3x2.Identity, 0.05f), s, 0.05f))
-                r.AddPolygon(poly);
+            r.AddContours(Stroker.Stroke(Flattener.Flatten(path, Matrix3x2.Identity, 0.05f), s, 0.05f));
         }
         else
         {
-            r.AddPolylines(Flattener.Flatten(path, transform ?? Matrix3x2.Identity, 0.005f));
+            r.AddContours(Flattener.Flatten(path, transform ?? Matrix3x2.Identity, 0.005f));
         }
         var dst = new byte[w * h];
         r.Resolve(dst, w, stroke is null ? path.FillRule : FillRule.NonZero);
