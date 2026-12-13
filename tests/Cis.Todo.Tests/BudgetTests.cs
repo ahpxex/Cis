@@ -24,7 +24,9 @@ public sealed class BudgetTests(ITestOutputHelper output) : IDisposable
     /// sidebar and the list's heading changing), on the list the user is looking at; and, half a second on, saving them
     /// (serializing all of them on the UI thread; the write is off it). Once the reactive graph matched a computation's
     /// reads by position, rather than looking each one up, the model alone went from 1.8 s to 2.3 ms; the old saver
-    /// serialized everything at every change.
+    /// serialized everything at every change. The Dock icon counts today's reminders and the notifications follow
+    /// them throughout, as in the app, and once changes have settled for <see cref="TodoAlerts.Settle"/> the
+    /// notifications they touched are posted, saving with them: that is timed too.
     /// </summary>
     [Fact]
     public void Ticking_one_of_five_thousand_reminders_and_saving_them_each_take_less_than_a_frame()
@@ -38,7 +40,7 @@ public sealed class BudgetTests(ITestOutputHelper output) : IDisposable
             reminder.Flagged.Value = i % 7 == 0;
         }
         var storage = new TodoStorage(Path.Combine(_folder.FullName, "todos.json"));
-        using var ui = new TodoHarness(store, storage: storage, checkFrames: false);
+        using var ui = new TodoHarness(store, storage: storage, checkFrames: false, alerts: true);
         ui.ShowList("List 0");
         var shown = store.Reminders.Peek().Where(r => r.List == lists[0]).ToArray();
 
@@ -70,11 +72,28 @@ public sealed class BudgetTests(ITestOutputHelper output) : IDisposable
         var saves = Enumerable.Range(0, 20).Select(_ => Save()).Order().ToArray();
         var saveMedian = saves[saves.Length / 2];
         output.WriteLine($"Saving {Reminders} reminders on the UI thread: median {saveMedian:F2} ms, fastest {saves[0]:F2} ms, slowest {saves[^1]:F2} ms");
+
+        // The clock moved on to when the notifications settle (the save falling due on the way).
+        double Settle()
+        {
+            Tick();
+            var stopwatch = Stopwatch.StartNew();
+            ui.Platform.AdvanceTime(TodoAlerts.Settle);
+            ui.Frames();
+            return stopwatch.Elapsed.TotalMilliseconds;
+        }
+        var posts = ui.Platform.Notifications!.PostCount;
+        for (var i = 0; i < 10; i++) Settle();
+        Assert.True(ui.Platform.Notifications!.PostCount > posts, "Ticking reminders off and on never posted their notifications again.");
+        var settles = Enumerable.Range(0, 20).Select(_ => Settle()).Order().ToArray();
+        var settleMedian = settles[settles.Length / 2];
+        output.WriteLine($"Saving and settling the notifications of {Reminders} reminders: median {settleMedian:F2} ms, fastest {settles[0]:F2} ms, slowest {settles[^1]:F2} ms");
         Assert.True(SpinWait.SpinUntil(() => storage.Exists, Platform.Headless.HeadlessPlatform.DefaultWait), "The reminders were never written.");
 
         Allocations.SkipUnlessOptimized();
         Assert.True(median < 16, $"Ticking one of {Reminders} reminders and showing it took {median:F2} ms (median), more than a frame at 60 Hz.");
         Assert.True(saveMedian < 16, $"Saving {Reminders} reminders took {saveMedian:F2} ms (median) on the UI thread, more than a frame at 60 Hz.");
+        Assert.True(settleMedian < 16, $"Saving and settling the notifications of {Reminders} reminders took {settleMedian:F2} ms (median) on the UI thread, more than a frame at 60 Hz.");
     }
 
     public void Dispose() => _folder.Delete(recursive: true);

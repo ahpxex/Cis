@@ -151,29 +151,91 @@ public class ShellTests
     [Fact]
     public void Reminders_due_on_days_to_come_are_left_with_the_system_at_nine_on_their_day()
     {
+        // The platform's clock starts at noon, UTC as its time zone, so today's nine o'clock has passed wherever it runs.
         using var ui = new TodoHarness(alerts: true);
         var center = ui.Platform.Notifications!;
+        Assert.Empty(center.Posted);
+        Settled(ui);
         Assert.Equal(1, center.AccessRequests);
         Assert.Equal(
             ["Book a table for Friday", "Pay the electricity bill", "Plan next sprint", "Return the library books", "Write the release notes"],
             center.Posted.Select(n => n.Title).Order());
         var today = ui.Store.Today.Peek();
         var table = center.Posted.Single(n => n.Title == "Book a table for Friday");
-        Assert.Equal(TodoAlerts.AlertOn(today.AddDays(1)), table.DeliverAt);
+        Assert.Equal(new DateTimeOffset(today.AddDays(1).ToDateTime(TodoAlerts.AlertTime), TimeSpan.Zero), table.DeliverAt);
+        Assert.Equal(ui.App.Alerts!.AlertOn(today.AddDays(1)), table.DeliverAt);
         Assert.Equal("Reminders", table.Body);
         Assert.Equal([TodoAlerts.DoneAction], table.Actions.Select(a => a.Id));
 
         // Changed, it is posted again; with no day, or done, taken back.
         var bill = ui.Store.Reminders.Peek().Single(r => r.Title.Peek() == "Pay the electricity bill");
         bill.Title.Value = "Pay the gas bill";
+        Settled(ui);
         Assert.Contains("Pay the gas bill", center.Posted.Select(n => n.Title));
         Assert.Equal(5, center.Posted.Count);
         bill.Due.Value = null;
+        Settled(ui);
         Assert.Equal(4, center.Posted.Count);
         var sprint = ui.Store.Reminders.Peek().Single(r => r.Title.Peek() == "Plan next sprint");
         ui.Store.SetDone(sprint, true);
+        Settled(ui);
         Assert.Equal(3, center.Posted.Count);
         Assert.Equal(1, center.AccessRequests);
+    }
+
+    [Fact]
+    public void A_title_typed_is_posted_once_with_what_was_typed_when_typing_stops()
+    {
+        using var ui = new TodoHarness(alerts: true);
+        var center = ui.Platform.Notifications!;
+        Settled(ui);
+        var posts = center.PostCount;
+        var table = ui.Store.Reminders.Peek().Single(r => r.Title.Peek() == "Book a table for Friday");
+        foreach (var title in new[] { "Book a table for S", "Book a table for Sa", "Book a table for Sat" })
+        {
+            table.Title.Value = title;
+            ui.Platform.AdvanceTime(TodoAlerts.Settle / 4);
+        }
+        Assert.Equal(posts, center.PostCount);
+        Settled(ui);
+        Assert.Equal(posts + 1, center.PostCount);
+        Assert.Equal("Book a table for Sat", center.Posted.Single(n => n.Id == TodoAlerts.IdOf(table)).Title);
+    }
+
+    [Fact]
+    public void Reminders_added_are_posted_and_those_deleted_or_moved_to_a_new_day_taken_back()
+    {
+        using var ui = new TodoHarness(alerts: true);
+        var center = ui.Platform.Notifications!;
+        Settled(ui);
+        var store = ui.Store;
+        var list = store.Lists.Peek()[0];
+        var added = store.AddReminder(list, "Renew the passport");
+        added.Due.Value = store.Today.Peek().AddDays(30);
+        Settled(ui);
+        Assert.Contains("Renew the passport", center.Posted.Select(n => n.Title));
+
+        store.Remove(added);
+        var library = store.Reminders.Peek().Single(r => r.Title.Peek() == "Return the library books");
+        store.Remove(library);
+        Settled(ui);
+        Assert.DoesNotContain(center.Posted, n => n.Id == TodoAlerts.IdOf(added) || n.Id == TodoAlerts.IdOf(library));
+        Assert.Equal(4, center.Posted.Count);
+
+        // A new day takes back what was due on it, its nine o'clock having passed by noon.
+        var tomorrow = store.Today.Peek().AddDays(1);
+        var dueTomorrow = center.Posted.Count(n => n.DeliverAt == ui.App.Alerts!.AlertOn(tomorrow));
+        Assert.True(dueTomorrow > 0);
+        using (var later = new TodoHarness(alerts: true, followClock: true))
+        {
+            // Only checked here, the app's own day: the clock moving on to tomorrow moves the store with it.
+            later.Platform.AdvanceTime(TimeSpan.FromDays(1));
+            Assert.Equal(TodoHarness.Today.AddDays(1), later.Store.Today.Peek());
+        }
+        ui.Platform.AdvanceTime(TimeSpan.FromDays(1));
+        store.Today.Value = tomorrow;
+        Settled(ui);
+        Assert.Equal(4 - dueTomorrow, center.Posted.Count);
     }
 
     [Fact]
@@ -181,11 +243,14 @@ public class ShellTests
     {
         using var ui = new TodoHarness(alerts: true);
         var center = ui.Platform.Notifications!;
+        Settled(ui);
         var table = ui.Store.Reminders.Peek().Single(r => r.Title.Peek() == "Book a table for Friday");
         var library = ui.Store.Reminders.Peek().Single(r => r.Title.Peek() == "Return the library books");
 
         center.Respond(TodoAlerts.IdOf(table), TodoAlerts.DoneAction);
         Assert.True(table.IsDone);
+        Settled(ui);
+        Assert.DoesNotContain(center.Posted, n => n.Id == TodoAlerts.IdOf(table));
 
         center.Respond(TodoAlerts.IdOf(library));
         ui.Frames();
@@ -201,9 +266,30 @@ public class ShellTests
     {
         using var ui = new TodoHarness(alerts: true, grantsNotifications: false);
         var center = ui.Platform.Notifications!;
+        Settled(ui);
         Assert.Empty(center.Posted);
         ui.Store.Reminders.Peek()[0].Due.Value = ui.Store.Today.Peek().AddDays(4);
+        Settled(ui);
         Assert.Empty(center.Posted);
         Assert.Equal(1, center.AccessRequests);
+    }
+
+    [Fact]
+    public void Changes_not_yet_settled_are_posted_as_the_app_exits()
+    {
+        using var ui = new TodoHarness(alerts: true);
+        var center = ui.Platform.Notifications!;
+        Settled(ui);
+        var table = ui.Store.Reminders.Peek().Single(r => r.Title.Peek() == "Book a table for Friday");
+        table.Title.Value = "Book a table for Saturday";
+        ui.App.OnExiting();
+        Assert.Equal("Book a table for Saturday", center.Posted.Single(n => n.Id == TodoAlerts.IdOf(table)).Title);
+    }
+
+    // Lets the changes made settle: the alerts post them once they stop for a while.
+    private static void Settled(TodoHarness ui)
+    {
+        ui.Platform.AdvanceTime(TodoAlerts.Settle);
+        ui.Frames();
     }
 }

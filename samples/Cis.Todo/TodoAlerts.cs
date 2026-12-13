@@ -1,6 +1,8 @@
 using Cis.Platform;
 using Cis.Reactive;
+using Cis.Threading;
 using Cis.UI;
+using static Cis.Reactive.Reactive;
 
 namespace Cis.Todo;
 
@@ -11,10 +13,19 @@ namespace Cis.Todo;
 /// posts it again (the system replaces one with the same id), one done, deleted or past is taken back. Permission is
 /// asked once, the first time there is one to post.
 /// </summary>
+/// <remarks>
+/// A change costs what it touched, however many reminders there are: each reminder has an effect of its own that only
+/// notes the reminder changed, and what the notes name is settled together once changes stop for <see cref="Settle"/>
+/// (typing a title posts once, with the title typed). Only reminders coming or going, and a new day, look through all
+/// of them, as the store's own counts do.
+/// </remarks>
 public sealed class TodoAlerts : IDisposable
 {
     /// <summary>When on its day a reminder's notification shows.</summary>
     public static readonly TimeOnly AlertTime = new(9, 0);
+
+    /// <summary>How long after the last change the notifications it touched are posted or taken back.</summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
 
     /// <summary>The id of the notification's button that marks its reminder completed.</summary>
     public const string DoneAction = "done";
@@ -23,16 +34,42 @@ public sealed class TodoAlerts : IDisposable
 
     private readonly NotificationCenter _center;
     private readonly TodoStore _store;
+    private readonly TimeProvider _time;
+    private readonly DispatcherTimer _settle;
+    private readonly IDisposable _following;
+    private readonly Effect _day;
+    // Each reminder in the store, with the effect that notes when what its notification shows changed.
+    private readonly Dictionary<Reminder, Effect> _watched = [];
+    // The reminders changed since the last settling, still to post or take back.
+    private readonly HashSet<Reminder> _changed = [];
     // What is posted, by id, as last posted.
     private readonly Dictionary<string, Notification> _posted = [];
-    private readonly Effect _effect;
+    // Kept for settling who came and went.
+    private readonly HashSet<Reminder> _present = [];
+    private readonly List<Reminder> _gone = [];
+    private bool _comeOrGone = true;
     private Task<NotificationAccess>? _access;
 
-    public TodoAlerts(NotificationCenter center, TodoStore store)
+    /// <param name="center">Where the notifications go.</param>
+    /// <param name="store">The reminders.</param>
+    /// <param name="dispatcher">Whose clock times the settling and says what time, and which time zone, it is.</param>
+    public TodoAlerts(NotificationCenter center, TodoStore store, Dispatcher dispatcher)
     {
+        ArgumentNullException.ThrowIfNull(center);
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(dispatcher);
         _center = center;
         _store = store;
-        _effect = new Effect(Update);
+        _time = dispatcher.Time;
+        _settle = dispatcher.CreateTimer(SettleChanges);
+        _following = store.Reminders.Follow(OnRemindersChanged);
+        // A new day takes back the notifications whose time passed.
+        _day = new Effect(() =>
+        {
+            _ = _store.Today.Value;
+            foreach (var reminder in _watched.Keys) _changed.Add(reminder);
+            _settle.Start(Settle);
+        });
     }
 
     /// <summary>The notification's id for <paramref name="reminder"/>.</summary>
@@ -49,45 +86,95 @@ public sealed class TodoAlerts : IDisposable
         return null;
     }
 
-    /// <summary>When the notification for a reminder due on <paramref name="day"/> shows, in local time.</summary>
-    public static DateTimeOffset AlertOn(DateOnly day)
+    /// <summary>When the notification for a reminder due on <paramref name="day"/> shows, in the clock's local time.</summary>
+    public DateTimeOffset AlertOn(DateOnly day)
     {
         var local = day.ToDateTime(AlertTime);
-        return new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local));
+        return new DateTimeOffset(local, _time.LocalTimeZone.GetUtcOffset(local));
     }
 
-    private void Update()
+    private void OnRemindersChanged(ListChange change)
     {
-        // The day read so that a new one takes back the notifications whose time passed.
-        _ = _store.Today.Value;
-        var now = _store.Now;
-        var wanted = new Dictionary<string, Notification>();
-        foreach (var reminder in _store.Reminders)
+        // Told in the middle of the change: noted here, looked at once it settles.
+        if (change.Kind == ListChangeKind.Moved) return;
+        _comeOrGone = true;
+        _settle.Start(Settle);
+    }
+
+    private void Watch(Reminder reminder) =>
+        _watched.Add(reminder, new Effect(() =>
         {
-            if (reminder.IsDone || reminder.IsBlank || reminder.Due.Value is not { } due) continue;
-            var at = AlertOn(due);
-            if (at <= now) continue;
-            var id = IdOf(reminder);
-            wanted[id] = new Notification(id, reminder.Title.Value)
-            {
-                Body = reminder.List.Name.Value,
-                DeliverAt = at,
-                PlaysSound = true,
-                Group = "reminders",
-                Actions = [new NotificationAction(DoneAction, "Mark as Completed")],
-            };
-        }
-        foreach (var id in _posted.Keys.Where(id => !wanted.ContainsKey(id)).ToList())
+            _ = reminder.Title.Value;
+            _ = reminder.Due.Value;
+            _ = reminder.Completed.Value;
+            _ = reminder.List.Name.Value;
+            _changed.Add(reminder);
+            _settle.Start(Settle);
+        }));
+
+    private void SettleChanges()
+    {
+        // Effects made here belong to no block: they last until their reminder goes or the alerts are disposed.
+        Detached(this, static self =>
         {
-            _posted.Remove(id);
-            _center.Remove(id);
-        }
-        foreach (var (id, notification) in wanted)
+            if (self._comeOrGone) self.SettleWhoCameAndWent();
+            var now = self._time.GetUtcNow();
+            foreach (var reminder in self._changed) self.SettleOne(reminder, now);
+            self._changed.Clear();
+            // Watching the reminders that came noted them changed, and they were settled with the rest.
+            self._settle.Stop();
+        });
+    }
+
+    private void SettleWhoCameAndWent()
+    {
+        _comeOrGone = false;
+        _present.Clear();
+        foreach (var reminder in _store.Reminders.Peek())
         {
-            if (_posted.TryGetValue(id, out var posted) && Same(posted, notification)) continue;
-            _posted[id] = notification;
-            _ = PostAsync(notification);
+            _present.Add(reminder);
+            if (!_watched.ContainsKey(reminder)) Watch(reminder);
         }
+        foreach (var reminder in _watched.Keys)
+        {
+            if (!_present.Contains(reminder)) _gone.Add(reminder);
+        }
+        foreach (var reminder in _gone)
+        {
+            _watched.Remove(reminder, out var effect);
+            effect!.Dispose();
+            _changed.Remove(reminder);
+            TakeBack(IdOf(reminder));
+        }
+        _gone.Clear();
+        _present.Clear();
+    }
+
+    private void SettleOne(Reminder reminder, DateTimeOffset now)
+    {
+        var id = IdOf(reminder);
+        var at = reminder.Due.Peek() is { } due ? AlertOn(due) : (DateTimeOffset?)null;
+        if (at is null || at <= now || reminder.Completed.Peek() is not null || string.IsNullOrWhiteSpace(reminder.Title.Peek()))
+        {
+            TakeBack(id);
+            return;
+        }
+        var notification = new Notification(id, reminder.Title.Peek())
+        {
+            Body = reminder.List.Name.Peek(),
+            DeliverAt = at.Value,
+            PlaysSound = true,
+            Group = "reminders",
+            Actions = [new NotificationAction(DoneAction, "Mark as Completed")],
+        };
+        if (_posted.TryGetValue(id, out var posted) && Same(posted, notification)) return;
+        _posted[id] = notification;
+        _ = PostAsync(notification);
+    }
+
+    private void TakeBack(string id)
+    {
+        if (_posted.Remove(id)) _center.Remove(id);
     }
 
     private static bool Same(Notification a, Notification b) => (a.Title, a.Body, a.DeliverAt) == (b.Title, b.Body, b.DeliverAt);
@@ -114,6 +201,17 @@ public sealed class TodoAlerts : IDisposable
         return access == NotificationAccess.NotDetermined ? await _center.RequestAccessAsync() : access;
     }
 
-    /// <summary>Stops following the reminders. What is posted stays with the system: it shows at its time all the same.</summary>
-    public void Dispose() => _effect.Dispose();
+    /// <summary>
+    /// Stops following the reminders, first posting or taking back what changes not yet settled touched. What is
+    /// posted stays with the system: it shows at its time all the same.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_settle.IsScheduled) SettleChanges();
+        _settle.Dispose();
+        _following.Dispose();
+        _day.Dispose();
+        foreach (var effect in _watched.Values) effect.Dispose();
+        _watched.Clear();
+    }
 }
