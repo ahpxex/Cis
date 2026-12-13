@@ -24,6 +24,13 @@ public static class ReaderView
 
     private const float ContentsWidth = 280;
 
+    /// <summary>The page's colors (as the reader's look and the window's appearance make them), provided by the reader for all it builds.</summary>
+    private static readonly Context<Computed<Palette.PageColors>?> s_page = new(null, "Page colors");
+
+    /// <summary>The page's colors the reader provided to the block building.</summary>
+    private static Computed<Palette.PageColors> UsePage() =>
+        Use(s_page) ?? throw new InvalidOperationException("A part of the reader was built outside it, where no page colors are provided.");
+
     public static void Create(AppState state, ReadingSession session)
     {
         var window = UseWindow();
@@ -71,7 +78,8 @@ public static class ReaderView
         _ = Reactive.Reactive.Follow(preferences.Settings, session.Restyle, initially: false);
         // The keyboard stays with the page: a press on the chrome around it, or on one of its buttons, leaves focus be,
         // as the Mac's toolbars do. Tab still reaches the buttons.
-        Grid(rows: [Auto, Auto, Fill()], theme: Bind(() => Palette.PaperTheme(windowTheme.Value, page.Value)), background: Bind(() => page.Value.Ground),
+        // The page's colors reach everything built inside, however deep, without being passed down.
+        Provide(s_page, page, () => Grid(rows: [Auto, Auto, Fill()], theme: Bind(() => Palette.PaperTheme(windowTheme.Value, page.Value)), background: Bind(() => page.Value.Ground),
             focusOnPress: false, onPointerMove: _ => bar.PointerMoved(),
             onKeyDown: e =>
             {
@@ -105,16 +113,16 @@ public static class ReaderView
                     Label(session.Book.Title, fontSize: 13, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
                         horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center,
                         height: Bind(() => MathF.Max(window.SafeArea.Top, 12)), padding: new Thickness(80, 0));
-                    (searchButton, settingsButton) = Toolbar(state, session, bar, page, contentsOpen, settingsOpen, searchOpen, pageShown, selected, Highlight);
+                    (searchButton, settingsButton) = Toolbar(state, session, bar, contentsOpen, settingsOpen, searchOpen, pageShown, selected, Highlight);
                 });
                 FlowDocumentReader? reader = null;
                 // The contents down the side, the whole height; the page, and below it the footer, centered under it.
                 Grid(row: 2, columns: [Auto, Fill()], rows: [Fill(), Auto], content: () =>
                 {
-                    Show(() => contentsOpen.Value, () => Contents(session, page, contentsOpen));
-                    reader = Page(state, session, page, searchOpen, selected, editing);
+                    Show(() => contentsOpen.Value, () => Contents(session, contentsOpen));
+                    reader = Page(state, session, searchOpen, selected, editing);
                     shownReader.Value = reader;
-                    Footer(session, reader, page);
+                    Footer(session, reader);
                 });
                 // The settings and the search hang from their buttons; a highlight's panel, shown by a click on the page
                 // too, from the toolbar's end, where the settings do.
@@ -123,12 +131,12 @@ public static class ReaderView
                     content: () => Settings(preferences, windowTheme));
                 Popover(searchOpen, searchButton!, alignment: PopupAlignment.End, width: SearchWidth, padding: new Thickness(12, 12, 4, 8), spacing: 8,
                     background: Bind(() => page.Value.Panel), borderBrush: Bind(() => page.Value.Border), accessibilityLabel: "Search Book",
-                    content: () => SearchPanel(session, page));
+                    content: () => SearchPanel(session));
                 Switch(() => editing.Value is { } id && session.FindHighlight(id) is not null ? id : (long?)null, id =>
                 {
-                    if (id is { } shown) HighlightPanel(session, page, settingsButton!, shown, editing, lastColor);
+                    if (id is { } shown) HighlightPanel(session, settingsButton!, shown, editing, lastColor);
                 });
-            });
+            }));
     }
 
     /// <summary>The stretch of the part's text on the page or pages shown, from the first's start up to the next's; null while none is.</summary>
@@ -160,9 +168,10 @@ public static class ReaderView
 
     /// <summary>The toolbar; returns the buttons the search and the settings hang from.</summary>
     private static (Button Search, Button Settings) Toolbar(AppState state, ReadingSession session, ReaderChrome bar,
-        Computed<Palette.PageColors> page, Signal<bool> contentsOpen, Signal<bool> settingsOpen, Signal<bool> searchOpen,
+        Signal<bool> contentsOpen, Signal<bool> settingsOpen, Signal<bool> searchOpen,
         Computed<(int Start, int End)?> pageShown, Signal<bool> selected, Action highlight)
     {
+        var page = UsePage();
         Button? search = null, settings = null;
         var chrome = Bind(() => page.Value.Chrome);
         var marked = Bind(() => pageShown.Value is { } shown && session.HasBookmarkIn(shown.Start, shown.End));
@@ -244,8 +253,9 @@ public static class ReaderView
     /// Searching the book, on a popover under its button: a box for the words, what the search found (or why not), and
     /// the places, each going there with a click while the popover stays for the next.
     /// </summary>
-    private static void SearchPanel(ReadingSession session, Computed<Palette.PageColors> page)
+    private static void SearchPanel(ReadingSession session)
     {
+        var page = UsePage();
         var search = session.Search;
         SearchBox(search.Query, placeholder: "Search Book", selectAllOnFocus: true, autoFocus: true, margin: new Thickness(0, 0, 8, 0),
             accessibilityLabel: "Search for", onSubmit: () => _ = search.Run());
@@ -318,8 +328,9 @@ public static class ReaderView
     }
 
     /// <summary>The contents, every level of it, to go to with a click.</summary>
-    private static void Contents(ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
+    private static void Contents(ReadingSession session, Signal<bool> contentsOpen)
     {
+        var page = UsePage();
         ScrollView(width: ContentsWidth, rowSpan: 2, background: Bind(() => page.Value.Panel), accessibilityLabel: "Contents", content: () =>
             StackPanel(spacing: 0, padding: new Thickness(8, 8, 8, 16), content: () =>
             {
@@ -342,13 +353,13 @@ public static class ReaderView
                 {
                     Label("Bookmarks", fontSize: 11, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
                         margin: new Thickness(10, session.Toc.IsEmpty ? 4 : 18, 0, 4));
-                    For(() => session.Bookmarks.Value, mark => BookmarkRow(session, mark, page, contentsOpen), key: mark => mark.Id);
+                    For(() => session.Bookmarks.Value, mark => BookmarkRow(session, mark, contentsOpen), key: mark => mark.Id);
                 });
                 Show(() => !session.Highlights.Value.IsEmpty, () =>
                 {
                     Label("Highlights", fontSize: 11, fontWeight: 600, foreground: Bind(() => page.Value.Chrome),
                         margin: new Thickness(10, session.Toc.IsEmpty && session.Bookmarks.Peek().IsEmpty ? 4 : 18, 0, 4));
-                    For(() => session.Highlights.Value, highlight => HighlightRow(session, highlight, page, contentsOpen), key: highlight => highlight.Id);
+                    For(() => session.Highlights.Value, highlight => HighlightRow(session, highlight, contentsOpen), key: highlight => highlight.Id);
                 });
             }));
     }
@@ -357,8 +368,9 @@ public static class ReaderView
     /// A highlight in the contents: its color, where it is, its words and the note on it, going there with a click; and
     /// a button that takes it away. Its color and note follow changes made to it.
     /// </summary>
-    private static void HighlightRow(ReadingSession session, Highlight highlight, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
+    private static void HighlightRow(ReadingSession session, Highlight highlight, Signal<bool> contentsOpen)
     {
+        var page = UsePage();
         var id = highlight.Id;
         var current = Bind(() => session.FindHighlight(id));
         var where = session.TitleOfPart(highlight.Part);
@@ -387,8 +399,9 @@ public static class ReaderView
     }
 
     /// <summary>A bookmark in the contents: where it is and the words there, going there with a click; and a button that takes it away.</summary>
-    private static void BookmarkRow(ReadingSession session, Bookmark mark, Computed<Palette.PageColors> page, Signal<bool> contentsOpen)
+    private static void BookmarkRow(ReadingSession session, Bookmark mark, Signal<bool> contentsOpen)
     {
+        var page = UsePage();
         var where = session.TitleOfPart(mark.Position.Part);
         Grid(columns: [Fill(), Auto], content: () =>
         {
@@ -410,9 +423,10 @@ public static class ReaderView
         });
     }
 
-    private static FlowDocumentReader Page(AppState state, ReadingSession session, Computed<Palette.PageColors> page, Signal<bool> searchOpen,
+    private static FlowDocumentReader Page(AppState state, ReadingSession session, Signal<bool> searchOpen,
         Signal<bool> selected, Signal<long?> editing)
     {
+        var page = UsePage();
         var window = UseWindow();
         var reader = FlowDocumentReader(
             layout: Bind(() => session.Shown.Value?.Layout),
@@ -497,9 +511,10 @@ public static class ReaderView
     /// it, and a button that takes it away. Each change is kept as it is made. Escape, or a click beside it, puts it
     /// away, and a click on another highlight shows that one instead.
     /// </summary>
-    private static void HighlightPanel(ReadingSession session, Computed<Palette.PageColors> page, Element anchor, long id, Signal<long?> editing,
+    private static void HighlightPanel(ReadingSession session, Element anchor, long id, Signal<long?> editing,
         Signal<HighlightColor> lastColor)
     {
+        var page = UsePage();
         var highlight = Bind(() => session.FindHighlight(id));
         var note = new Signal<string>(highlight.Peek()?.Note ?? "");
         var color = new Signal<HighlightColor>(highlight.Peek()?.Color ?? lastColor.Peek());
@@ -534,8 +549,9 @@ public static class ReaderView
     }
 
     /// <summary>How far through the chapter the reader is, below the page.</summary>
-    private static void Footer(ReadingSession session, FlowDocumentReader reader, Computed<Palette.PageColors> page)
+    private static void Footer(ReadingSession session, FlowDocumentReader reader)
     {
+        var page = UsePage();
         // Written into the label's builder: it changes with every page turned, and allocates nothing doing so.
         Label(text =>
         {
