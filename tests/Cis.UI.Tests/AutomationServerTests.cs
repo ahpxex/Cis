@@ -77,14 +77,16 @@ public sealed class AutomationServerTests : IDisposable
         Assert.StartsWith("Text \"1 added\"", Text(Send(client, """{"command": "find", "label": "1 a", "match": "prefix"}""")), StringComparison.Ordinal);
         Assert.StartsWith("Text \"1 added\"", Text(Send(client, """{"command": "find", "label": "added", "match": "contains"}""")), StringComparison.Ordinal);
         Assert.StartsWith("Slider \"Volume\"", Text(Send(client, """{"command": "find", "label": "Vol", "match": "prefix", "value": "3"}""")), StringComparison.Ordinal);
-        Assert.StartsWith("Nothing in the window is read as starting with \"Vol\" valued \"9\". It has:\n",
-            Send(client, """{"command": "find", "label": "Vol", "match": "prefix", "value": "9"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+        // None found says what came close and how it differs, then the whole tree.
+        var nine = Send(client, """{"command": "find", "label": "Vol", "match": "prefix", "value": "9"}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("Nothing in the window is read as starting with \"Vol\" valued \"9\".\nClose to it:\n  Slider \"Volume\"", nine, StringComparison.Ordinal);
+        Assert.Contains(": valued \"3\", not \"9\"\nThe window has:\n", nine, StringComparison.Ordinal);
         Assert.Equal("A label matches \"exact\", \"prefix\" or \"contains\", not \"regex\".",
             Send(client, """{"command": "find", "label": "V", "match": "regex"}""").GetProperty("error").GetString());
 
         var missing = Send(client, """{"command": "click", "label": "Remove"}""");
         Assert.False(missing.GetProperty("ok").GetBoolean());
-        Assert.StartsWith("Nothing in the window is read as \"Remove\". It has:\n", missing.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("Nothing in the window is read as \"Remove\".\nThe window has:\n", missing.GetProperty("error").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -887,6 +889,118 @@ public sealed class AutomationServerTests : IDisposable
         // What an earlier run left behind, that nothing serves on, is taken over.
         File.WriteAllText(SocketPath, "");
         AutomationServer.Start(_app, SocketPath).Dispose();
+    }
+
+    [Fact]
+    public void An_argument_a_command_doesnt_take_is_refused_with_what_it_takes()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+
+        // A misspelled or misplaced argument used to be dropped without a word, and the command did something else.
+        var focus = Send(client, """{"command": "focus", "label": "Name", "lable": "Name"}""");
+        Assert.StartsWith("\"focus\" doesn't take \"lable\". It takes ", focus.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Contains("label", focus.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Null(_window.FocusedElement);
+
+        var windows = Send(client, """{"command": "windows", "label": "Add"}""");
+        Assert.StartsWith("\"windows\" doesn't take \"label\".", windows.GetProperty("error").GetString(), StringComparison.Ordinal);
+
+        // What every command takes is never refused.
+        Assert.StartsWith("0: \"Main\"", Text(Send(client, """{"command": "windows", "id": 7, "window": "Main", "settle": 0}""")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Focus_with_a_target_focuses_it_as_the_keyboard_does()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+
+        var focused = Text(Send(client, """{"command": "focus", "label": "Name"}"""));
+        Assert.StartsWith("Focused TextBox", focused, StringComparison.Ordinal);
+        Assert.Same(_name, _window.FocusedElement);
+        Assert.True(_name.IsFocusVisible, "Focus given by automation shows, as focus moved with the keyboard does.");
+
+        // A label read on something that can't take focus focuses what around it can; nothing able to is refused.
+        var label = Send(client, """{"command": "focus", "label": "0 added"}""");
+        Assert.StartsWith("Neither Label", label.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Same(_name, _window.FocusedElement);
+
+        // Without a target it only takes the keyboard, as before.
+        Assert.StartsWith("The window has the keyboard", Text(Send(client, """{"command": "focus"}""")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Find_by_role_lists_every_match_and_a_miss_says_what_is_close()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+
+        var fields = Send(client, """{"command": "find", "role": "TextField"}""");
+        Assert.Equal(2, fields.GetProperty("count").GetInt32());
+        var lines = Text(fields).Split('\n');
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("TextField \"Name\" (", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("TextField \"Password\" [protected] (", lines[1], StringComparison.Ordinal);
+
+        var wrongCase = Send(client, """{"command": "find", "label": "name"}""").GetProperty("error").GetString()!;
+        Assert.StartsWith("Nothing in the window is read as \"name\".\nClose to it:\n  TextField \"Name\"", wrongCase, StringComparison.Ordinal);
+        Assert.Contains(": the label but for case\n", wrongCase, StringComparison.Ordinal);
+
+        var wrongRole = Send(client, """{"command": "click", "label": "Add", "role": "CheckBox"}""").GetProperty("error").GetString()!;
+        Assert.Contains("Button \"Add\"", wrongRole, StringComparison.Ordinal);
+        Assert.Contains(": role Button, not CheckBox\n", wrongRole, StringComparison.Ordinal);
+
+        var part = Send(client, """{"command": "find", "label": "Volume level"}""").GetProperty("error").GetString()!;
+        Assert.Contains(": its label is part of it\n", part, StringComparison.Ordinal);
+
+        Assert.StartsWith("Say what to find: a \"label\", a \"role\", or both.", Send(client, """{"command": "find"}""").GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Reveal_scrolls_what_is_out_of_sight_into_view_before_acting_on_it()
+    {
+        var far = new Button("Far");
+        var pressed = 0;
+        far.Click += () => pressed++;
+        var rows = new StackPanel();
+        for (var i = 0; i < 30; i++) rows.Add(new Label($"Row {i}"));
+        rows.Add(far);
+        var scroller = new ScrollView { Content = rows };
+        _window.Content = scroller;
+        _platform.RenderFrames();
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+
+        var refused = Send(client, """{"command": "click", "label": "Far"}""").GetProperty("error").GetString()!;
+        Assert.Contains("(Add reveal=true to scroll it into view first.)", refused, StringComparison.Ordinal);
+        Assert.Equal(0, pressed);
+
+        Text(Send(client, """{"command": "click", "label": "Far", "reveal": true}"""));
+        Assert.Equal(1, pressed);
+        Assert.True(scroller.Offset.Y > 0);
+    }
+
+    [Fact]
+    public void A_screenshot_of_an_element_is_cropped_to_it_and_can_be_zoomed()
+    {
+        using var server = AutomationServer.Start(_app, SocketPath);
+        using var client = Connect();
+        var box = _name.BoundsInWindow;
+
+        var path = Path.Combine(_folder, "made", "for", "it", "name.png");
+        var shot = Send(client, $$"""{"command": "screenshot", "path": "{{path}}", "label": "Name", "pad": 4, "zoom": 2}""");
+        Assert.Contains("of TextBox", Text(shot), StringComparison.Ordinal);
+        var (width, height, _) = Cis.Testing.Png.Decode(File.ReadAllBytes(path));
+        // The headless window draws at scale 1: the box and 4 points around it, every pixel drawn as 2 by 2.
+        var area = box.Inflate(4).Intersect(new Rect(0, 0, 300, 240));
+        var pixels = ((int)MathF.Ceiling(area.Right) - (int)MathF.Floor(area.X), (int)MathF.Ceiling(area.Bottom) - (int)MathF.Floor(area.Y));
+        Assert.Equal((pixels.Item1 * 2, pixels.Item2 * 2), (width, height));
+
+        var noElement = Send(client, $$"""{"command": "screenshot", "path": "{{path}}", "zoom": 2}""");
+        Assert.False(noElement.GetProperty("ok").GetBoolean());
+        var tooFar = Send(client, $$"""{"command": "screenshot", "path": "{{path}}", "label": "Name", "zoom": 20}""");
+        Assert.False(tooFar.GetProperty("ok").GetBoolean());
     }
 
     private Socket Connect()

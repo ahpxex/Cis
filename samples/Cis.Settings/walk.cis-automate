@@ -4,8 +4,10 @@
 # checked at a small size, and screenshots in ${OUT}. Start the app on the settings as they start, kept in memory only
 # (--defaults), so the walk never touches the user's own:
 #
-#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Settings/release/Cis.Settings.dll --defaults &
-#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Settings/walk.cis-automate
+#   cis=artifacts/bin/Cis.Automate/release/cis-automate.dll
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.Settings/release/Cis.Settings.dll --defaults
+#   OUT=$(mktemp -d) dotnet $cis --app Cis.Settings --script samples/Cis.Settings/walk.cis-automate
+#   dotnet $cis stop --app Cis.Settings
 #
 # Cis.Settings.Tests runs it on the headless platform, so it stays true to the app.
 
@@ -52,8 +54,7 @@ click "label=Allow notifications" role=Switch
 click "label=Quiet hours" role=Switch
 wait "label=Quiet hours" role=Switch checked=true
 click label=From role=PopUpButton
-perform "label=11 PM" role=MenuItem action=ScrollIntoView   # the list shows the hour chosen, at its edge
-click "label=11 PM" role=MenuItem
+click "label=11 PM" role=MenuItem reveal=true   # the list shows the hour chosen, at its edge
 wait label=From role=PopUpButton "value=11 PM"
 audit
 

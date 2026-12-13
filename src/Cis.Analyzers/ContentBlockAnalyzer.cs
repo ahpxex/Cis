@@ -123,6 +123,14 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
         });
     }
 
+    /// <summary>Whether a lambda is a content block: yes, no, or not known (the code around it doesn't compile).</summary>
+    private enum Block
+    {
+        Yes,
+        No,
+        Unknown,
+    }
+
     /// <summary>The types the rules look for, from the compilation's references.</summary>
     private sealed class Symbols(
         INamedTypeSymbol requiresContentBlock, INamedTypeSymbol? contentBlock, INamedTypeSymbol? content, INamedTypeSymbol? signal,
@@ -134,22 +142,29 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
         /// Whether <paramref name="lambda"/> is a content block. If it isn't, <paramref name="runsAs"/> says what it is,
         /// for the message.
         /// </summary>
-        public bool IsBlock(IAnonymousFunctionOperation lambda, out string runsAs)
+        /// <remarks>
+        /// A lambda that wasn't made into a delegate at all is neither: that happens only where the code around it
+        /// doesn't compile (a call with a misspelt argument, of something that doesn't exist), whose lambda isn't
+        /// converted to the parameter's type while the call doesn't bind. What it would be isn't known, and reporting
+        /// what is in it would pile the rules' errors on the one the compiler gives.
+        /// </remarks>
+        public Block Judge(IAnonymousFunctionOperation lambda, out string runsAs)
         {
             runsAs = "a lambda";
-            if (lambda.Parent is not IDelegateCreationOperation creation) return false;
-            if (content is not null && SymbolEqualityComparer.Default.Equals(creation.Type?.OriginalDefinition, content)) return true;
+            if (lambda.Parent is not IDelegateCreationOperation creation) return Block.Unknown;
+            if (content is not null && SymbolEqualityComparer.Default.Equals(creation.Type?.OriginalDefinition, content)) return Block.Yes;
             // Up to the argument through what passes the delegate on: a cast, either side of ?: or ??.
             IOperation outer = creation;
             while (outer.Parent is IConversionOperation or IConditionalOperation or ICoalesceOperation) outer = outer.Parent;
+            if (outer.Parent is IInvalidOperation || outer.Parent is IArgumentOperation { Parent: IInvalidOperation }) return Block.Unknown;
             if (outer.Parent is IArgumentOperation { Parameter: { } parameter })
             {
-                if (contentBlock is not null && Has(parameter.OriginalDefinition, contentBlock)) return true;
+                if (contentBlock is not null && Has(parameter.OriginalDefinition, contentBlock)) return Block.Yes;
                 runsAs = $"given as '{parameter.Name}' to '{parameter.ContainingSymbol.Name}'";
-                return false;
+                return Block.No;
             }
             if (creation.Type is { } type) runsAs = $"made into a '{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'";
-            return false;
+            return Block.No;
         }
 
         public bool IsSignalValue(IPropertySymbol property)
@@ -281,7 +296,7 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
                     else _building.Add(function);
                 }
                 if (caller is not null) components.BuildsDirectly(caller.OriginalDefinition, target.Name);
-                if (function is IAnonymousFunctionOperation lambda && !symbols.IsBlock(lambda, out var runsAs))
+                if (function is IAnonymousFunctionOperation lambda && symbols.Judge(lambda, out var runsAs) == Block.No)
                 {
                     context.ReportDiagnostic(Diagnostic.Create(s_outsideBlock, NameLocation(invocation), target.Name, runsAs));
                 }
@@ -293,7 +308,7 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
             {
                 components.Calls(caller.OriginalDefinition, target.OriginalDefinition);
             }
-            else if (function is IAnonymousFunctionOperation lambda && !symbols.IsBlock(lambda, out var runsAs))
+            else if (function is IAnonymousFunctionOperation lambda && symbols.Judge(lambda, out var runsAs) == Block.No)
             {
                 components.CalledFromLambda(target.OriginalDefinition, NameLocation(invocation), runsAs);
             }
@@ -336,7 +351,7 @@ public sealed class ContentBlockAnalyzer : DiagnosticAnalyzer
         private bool IsBuilt(IOperation? function) => function switch
         {
             null => _bodyBuilds || symbols.MarkedRequiresBlock(owner),
-            IAnonymousFunctionOperation lambda => symbols.IsBlock(lambda, out _),
+            IAnonymousFunctionOperation lambda => symbols.Judge(lambda, out _) == Block.Yes,
             ILocalFunctionOperation local => _building.Contains(local) || symbols.MarkedRequiresBlock(local.Symbol),
             _ => false,
         };

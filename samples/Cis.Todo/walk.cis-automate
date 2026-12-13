@@ -2,8 +2,10 @@
 # deleting one, the layout checked at two sizes, and screenshots in ${OUT}. Run it against a real window on the
 # sample data (--sample keeps it in memory: nothing is read from or written to the user's file):
 #
-#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Todo/release/Cis.Todo.dll --sample &
-#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Todo/walk.cis-automate
+#   cis=artifacts/bin/Cis.Automate/release/cis-automate.dll
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.Todo/release/Cis.Todo.dll --sample
+#   OUT=$(mktemp -d) dotnet $cis --app Cis.Todo --script samples/Cis.Todo/walk.cis-automate
+#   dotnet $cis stop --app Cis.Todo
 #
 # Cis.Todo.Tests runs it on the headless platform, so it stays true to the app.
 

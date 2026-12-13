@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Puts changed snapshots side by side for review: each baseline changed against git (or a mismatch a test wrote as
+       name.actual.png) as before, after and where they differ, on sheets small enough to read whole (how to run it:
+       Program.cs). A development tool, not shipped; it is in the solution so that it builds under the same rules as the
+       rest. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>cis-snapshots</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The sheets are a Cis window on the headless platform, drawn by the CPU renderer, in the repository's test
+         fonts (Cis.UI.Testing), so they look the same on every machine. -->
+    <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
+    <ProjectReference Include="../../src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
+    <ProjectReference Include="../../tests/Cis.UI.Testing/Cis.UI.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.SnapshotReview.Tests" />
+  </ItemGroup>
+
+</Project>

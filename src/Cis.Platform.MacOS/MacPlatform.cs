@@ -178,7 +178,10 @@ public sealed class MacPlatform : IPlatform
     /// <inheritdoc/>
     /// <remarks>
     /// <c>-[NSWorkspace openURL:]</c>: Launch Services finds the app for the URL's scheme (or, for a file URL, the
-    /// file's type) and opens it there, bringing that app forward.
+    /// file's type) and opens it there, bringing that app forward. It is asked first which app that is
+    /// (<c>URLForApplicationToOpenURL:</c>): for a URL no app claims, <c>openURL:</c> doesn't just answer no, it puts up
+    /// the system's "There is no application set to open the URL" alert, which is the app's to say or not (it is told
+    /// by the false returned).
     /// </remarks>
     public bool OpenUrl(Uri url)
     {
@@ -189,6 +192,7 @@ public sealed class MacPlatform : IPlatform
         var nsUrl = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("URLWithString:"), NSString.Create(url.AbsoluteUri));
         if (nsUrl == 0) return false;
         var workspace = Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace"));
+        if (Msg.Send(workspace, Sel.Get("URLForApplicationToOpenURL:"), nsUrl) == 0) return false;
         return Msg.SendBool(workspace, Sel.Get("openURL:"), nsUrl);
     }
 

@@ -1,8 +1,10 @@
 # A walk through the counter: counting up and down by the step chosen, resetting, the layout checked at its size and
 # at a small one, and screenshots in ${OUT}. Run it against a real window:
 #
-#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Counter/release/Cis.Counter.dll &
-#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Counter/walk.cis-automate
+#   cis=artifacts/bin/Cis.Automate/release/cis-automate.dll
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.Counter/release/Cis.Counter.dll
+#   OUT=$(mktemp -d) dotnet $cis --app Cis.Counter --script samples/Cis.Counter/walk.cis-automate
+#   dotnet $cis stop --app Cis.Counter
 #
 # Cis.Counter.Tests runs it on the headless platform, so it stays true to the app.
 

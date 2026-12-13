@@ -24,14 +24,17 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Cis.Automate/Cis.Automate.csproj" />
+    <Project Path="tools/Cis.SnapshotReview/Cis.SnapshotReview.csproj" />
     <Project Path="tools/Cis.DevTools/Cis.DevTools.csproj" />
     <Project Path="tools/Cis.Generators/Cis.Generators.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cis.Analyzers.Tests/Cis.Analyzers.Tests.csproj" />
+    <Project Path="tests/Cis.Automate.Tests/Cis.Automate.Tests.csproj" />
     <Project Path="tests/Cis.Core.Tests/Cis.Core.Tests.csproj" />
     <Project Path="tests/Cis.Counter.Tests/Cis.Counter.Tests.csproj" />
     <Project Path="tests/Cis.Form.Tests/Cis.Form.Tests.csproj" />
+    <Project Path="tests/Cis.Generators.Tests/Cis.Generators.Tests.csproj" />
     <Project Path="tests/Cis.Desktop.Tests/Cis.Desktop.Tests.csproj" />
     <Project Path="tests/Cis.Gallery.Tests/Cis.Gallery.Tests.csproj" />
     <Project Path="tests/Cis.Graphics.Tests/Cis.Graphics.Tests.csproj" />
@@ -41,6 +44,7 @@
     <Project Path="tests/Cis.Platform.MacOS.WindowTests/Cis.Platform.MacOS.WindowTests.csproj" />
     <Project Path="tests/Cis.Rendering.Metal.Tests/Cis.Rendering.Metal.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
+    <Project Path="tests/Cis.SnapshotReview.Tests/Cis.SnapshotReview.Tests.csproj" />
     <Project Path="tests/Cis.Settings.Tests/Cis.Settings.Tests.csproj" />
     <Project Path="tests/Cis.Testing/Cis.Testing.csproj" />
     <Project Path="tests/Cis.Text.Tests/Cis.Text.Tests.csproj" />

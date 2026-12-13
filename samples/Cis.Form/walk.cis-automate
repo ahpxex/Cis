@@ -3,8 +3,10 @@
 # its error, the password's strength shows as it is typed, and sent, the form shows the account made; then a fresh form,
 # the layout checked at a small size, and screenshots in ${OUT}. Run it against a real window:
 #
-#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Form/release/Cis.Form.dll &
-#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Form/walk.cis-automate
+#   cis=artifacts/bin/Cis.Automate/release/cis-automate.dll
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.Form/release/Cis.Form.dll
+#   OUT=$(mktemp -d) dotnet $cis --app Cis.Form --script samples/Cis.Form/walk.cis-automate
+#   dotnet $cis stop --app Cis.Form
 #
 # Cis.Form.Tests runs it on the headless platform, so it stays true to the app.
 

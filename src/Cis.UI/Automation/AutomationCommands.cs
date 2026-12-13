@@ -17,12 +17,18 @@ namespace Cis.UI.Automation;
 /// <c>"window"</c> names (its index in <c>windows</c>, or its title) or <c>"windowId"</c> does (the id <c>windows</c> gives it),
 /// else the window of the element <c>"element"</c> names, else the window with the keyboard, else the first.
 /// Things in a window are found by what assistive technology reads them as: <c>"label"</c> (exactly, or with
-/// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous <c>"role"</c>
+/// <c>"match"</c> "prefix" or "contains"), and when the label alone is ambiguous (or instead of it) <c>"role"</c>
 /// (<see cref="AccessibilityRole"/>), <c>"value"</c>, <c>"checked"</c>, <c>"selected"</c>, <c>"expanded"</c> (an item of a tree
 /// with items under it, showing them or not) and <c>"level"</c> (how deep an item of a tree lies, 0 at the top); or a point, <c>"x"</c> and <c>"y"</c> in
 /// logical units from the window's top left; or an element, <c>"element"</c>, by the id <c>elements</c> and <c>element</c>
 /// gave it (ids are the channel's own: an element gets one when first reported and keeps it while it lives, and ids are
-/// never used again).
+/// never used again). A node sought that isn't there is refused with those close to it (another case, a role
+/// other than the one given, its words valued rather than read as its label), then what the window has; one that is
+/// there more than once, with each of them.
+/// </para>
+/// <para>
+/// A request with an argument its command doesn't read is refused, naming those it does: nothing given is dropped
+/// unread.
 /// </para>
 /// <list type="table">
 /// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard; with ids in <c>"windows"</c>, and in <c>"reloads"</c> how many hot reloads there were.</description></item>
@@ -36,17 +42,17 @@ namespace Cis.UI.Automation;
 /// <item><term>tree</term><description>The window's accessibility tree, one node a line (<see cref="WindowDriver.DescribeTree()"/>).</description></item>
 /// <item><term>layout</term><description>The window's element tree and the layout problems found (<see cref="Window.DescribeLayout"/>).</description></item>
 /// <item><term>audit</term><description>Fails, listing them, if the window's layout has problems (<see cref="Window.AuditLayout"/>): a script's check.</description></item>
-/// <item><term>find</term><description>The node read as <c>label</c> (and <c>role</c>).</description></item>
-/// <item><term>click</term><description>Moves the mouse to a node or point and clicks: <c>button</c> ("primary", "secondary"), <c>count</c> (2 for a double click), <c>modifiers</c> ("Shift+Meta").</description></item>
+/// <item><term>find</term><description>Every node sought, one a line, and how many in <c>"count"</c>: by <c>label</c>, <c>role</c> (alone, every node with it), or both; none is refused.</description></item>
+/// <item><term>click</term><description>Moves the mouse to a node or point and clicks: <c>button</c> ("primary", "secondary"), <c>count</c> (2 for a double click), <c>modifiers</c> ("Shift+Meta"). A node scrolled away or covered is refused, unless <c>reveal</c> is true: then it is scrolled into view first, as a user would (also for <c>move</c>, <c>scroll</c>, <c>focus</c> and <c>screenshot</c>).</description></item>
 /// <item><term>move</term><description>Moves the mouse to a node or point, hovering there.</description></item>
 /// <item><term>drag</term><description>Presses at <c>from</c>, moves to <c>to</c> (each a node or point object) in <c>steps</c>, and releases.</description></item>
 /// <item><term>scroll</term><description>Scrolls by <c>dx</c>, <c>dy</c> (toward the end: positive is down) in <c>unit</c> ("points" or "lines") with the pointer over a node or point.</description></item>
-/// <item><term>focus</term><description>Gives the window the keyboard (<see cref="IViewInput.TakeFocus"/>); <c>press</c> and <c>type</c> do it themselves.</description></item>
+/// <item><term>focus</term><description>Gives the window the keyboard (<see cref="IViewInput.TakeFocus"/>); <c>press</c> and <c>type</c> do it themselves. Naming a node, an element or a point also moves focus there (to the nearest that takes it) as the keyboard does: its focus ring shows, as after Tab.</description></item>
 /// <item><term>press</term><description>Presses and releases <c>key</c>, with modifiers before it: "Enter", "Shift+Tab", "Shortcut+N" (Shortcut is Command on the Mac, Control elsewhere).</description></item>
 /// <item><term>type</term><description>Commits <c>text</c> to what has focus, as an input method does.</description></item>
 /// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
 /// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
-/// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute); covered or hidden windows too. A highlight or flashing drawn over the window is left out, unless <c>overlay</c> is true.</description></item>
+/// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute, its folder made if need be); covered or hidden windows too. A highlight or flashing drawn over the window is left out, unless <c>overlay</c> is true. Naming an element (<c>element</c>, <c>label</c>, <c>role</c>) takes only it and <c>pad</c> logical units around it (8), each pixel made <c>zoom</c> by <c>zoom</c> (1 to 8; kept under 2000 pixels a side).</description></item>
 /// <item><term>wait</term><description>Waits until a node is there as sought (<c>value</c>: its text, or a slider's number as the tree writes it; <c>checked</c>: true or false), or with <c>gone</c> true until none is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
 /// <item><term>settle</term><description>Waits until the window has shown everything it was told, for up to <c>timeout</c> seconds (5).</description></item>
 /// <item><term>close</term><description>Closes the window, as its close button does, once the reply is sent (closing the last window ends the app).</description></item>
@@ -130,8 +136,61 @@ internal sealed class AutomationCommands : IDisposable
         return (reply.ToJsonLine(), reply.AfterReply);
     }
 
+    // What names a node (and, with x and y, a point or an element): the arguments of every command that aims at one.
+    private static readonly string[] s_target = ["label", "match", "role", "value", "checked", "selected", "expanded", "level", "element", "x", "y"];
+
+    /// <summary>
+    /// The arguments each command reads, beside <c>command</c>, <c>id</c>, <c>window</c>, <c>windowId</c> and
+    /// <c>settle</c>, which all take (a command that doesn't let the window settle has nothing to wait for). A request with any other is refused rather than run without it: an argument a command doesn't read would
+    /// otherwise be dropped in silence, and the client left believing it did what it said (a focus given a label it
+    /// never looked at).
+    /// </summary>
+    private static readonly Dictionary<string, HashSet<string>> s_arguments = new(StringComparer.Ordinal)
+    {
+        ["windows"] = [],
+        ["elements"] = ["element", "depth", "settle"],
+        ["element"] = [.. s_target, "settle"],
+        ["highlight"] = [.. s_target, "clear"],
+        ["flash"] = ["on"],
+        ["pick"] = ["cancel", "timeout"],
+        ["subscribe"] = ["events"],
+        ["unsubscribe"] = [],
+        ["tree"] = ["settle"],
+        ["layout"] = ["settle"],
+        ["audit"] = ["settle"],
+        ["find"] = [.. s_target, "settle"],
+        ["click"] = [.. s_target, "reveal", "button", "count", "modifiers", "settle"],
+        ["move"] = [.. s_target, "reveal", "modifiers", "settle"],
+        ["drag"] = ["from", "to", "steps", "modifiers", "settle"],
+        ["scroll"] = [.. s_target, "reveal", "unit", "dx", "dy", "modifiers", "settle"],
+        ["focus"] = [.. s_target, "reveal", "settle"],
+        ["press"] = ["key", "settle"],
+        ["type"] = ["text", "settle"],
+        ["perform"] = [.. s_target, "action", "settle"],
+        ["resize"] = ["width", "height", "settle"],
+        ["screenshot"] = ["path", "overlay", "settle", "label", "match", "role", "value", "checked", "selected", "expanded", "level", "element", "reveal", "pad", "zoom"],
+        ["wait"] = [.. s_target, "gone", "timeout"],
+        ["settle"] = ["timeout"],
+        ["frames"] = [],
+        ["close"] = [],
+    };
+
+    /// <summary>Refuses a request with an argument its command doesn't read, naming those it does.</summary>
+    private static void CheckArguments(string command, JsonElement request)
+    {
+        if (!s_arguments.TryGetValue(command, out var known)) return;
+        foreach (var property in request.EnumerateObject())
+        {
+            var name = property.Name;
+            if (name is "command" or "id" or "window" or "windowId" or "settle" || known.Contains(name)) continue;
+            var takes = known.Count == 0 ? "only which window (\"window\" or \"windowId\")" : string.Join(", ", known.Order(StringComparer.Ordinal));
+            throw new AutomationException($"\"{command}\" doesn't take \"{name}\". It takes {takes}.");
+        }
+    }
+
     private async Task RunAsync(string command, JsonElement request, AutomationConnection connection, Reply reply, CancellationToken cancellation)
     {
+        CheckArguments(command, request);
         switch (command)
         {
             case "subscribe":
@@ -287,9 +346,19 @@ internal sealed class AutomationCommands : IDisposable
                 }
             case "find":
                 {
+                    // Every node sought, one a line (a role alone finds all with it); none is refused, with what is close.
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
                     await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
-                    reply.Text = await Ui(() => WindowDriver.DescribeNode(FindNode(Current(window), request)), cancellation).ConfigureAwait(false);
+                    var (text, count) = await Ui(() =>
+                    {
+                        var current = Current(window);
+                        var query = NodeQuery.From(request, "find");
+                        var found = FindNodes(current, query, out _, out _);
+                        if (found.Count == 0) FindNode(current, request);
+                        return (string.Join("\n", found.Select(WindowDriver.DescribeNode)), found.Count);
+                    }, cancellation).ConfigureAwait(false);
+                    reply.Text = text;
+                    reply.Number("count", count);
                     return;
                 }
             case "click":
@@ -312,8 +381,25 @@ internal sealed class AutomationCommands : IDisposable
                 {
                     var path = String(request, "path") ?? throw new AutomationException("Say where to write the image: \"path\".");
                     if (!Path.IsPathFullyQualified(path)) throw new AutomationException($"The image's path must be absolute: '{path}'.");
+                    var zoom = Int(request, "zoom") ?? 1;
+                    if (zoom is < 1 or > 8) throw new AutomationException("\"zoom\" is a whole number from 1 to 8: how many pixels of the image each of the window's pixels takes.");
+                    var pad = Double(request, "pad") ?? 8;
+                    if (pad is < 0 or > 1000) throw new AutomationException("\"pad\" is the room around the element, from 0 to 1000 logical units.");
                     var window = await Ui(() => SelectWindow(request), cancellation).ConfigureAwait(false);
                     await SettleAsync(window, Seconds(request, "settle", 5), reply, cancellation).ConfigureAwait(false);
+                    // Only an element, with room around it, when one is named: what is to be looked at, at its pixels.
+                    var shot = Int(request, "element") is null && String(request, "label") is null && String(request, "role") is null
+                        ? ((Rect Area, string What)?)null
+                        : await Ui(() =>
+                        {
+                            var current = Current(window);
+                            var element = Revealed(current, request, ElementTargeted(current, request));
+                            var size = current.Metrics.Size;
+                            var area = element.BoundsInWindow.Inflate((float)pad).Intersect(new Rect(0, 0, size.Width, size.Height));
+                            if (area.IsEmpty) throw new AutomationException($"{LayoutDescription.NameOf(element)} is outside the window.");
+                            return (area, $"{LayoutDescription.NameOf(element)} #{_ids.IdOf(element)}");
+                        }, cancellation).ConfigureAwait(false);
+                    if (shot is null && zoom != 1) throw new AutomationException("\"zoom\" enlarges an element's image: name one (\"element\", \"label\" or \"role\").");
                     // The window as the app draws it: what tools draw over it is left out of this frame, unless asked.
                     var hide = Bool(request, "overlay") != true;
                     CapturedFrame frame;
@@ -331,8 +417,28 @@ internal sealed class AutomationCommands : IDisposable
                     {
                         if (hide && !_app.Dispatcher.HasShutDown) _app.Dispatcher.Post(() => window.HideOverlay(false));
                     }
+                    var note = "";
+                    if (shot is { } part)
+                    {
+                        // No larger than an image a reader takes at its pixels: bigger ones reach it scaled down.
+                        var longest = MathF.Max(part.Area.Width, part.Area.Height) * frame.Scale;
+                        var fits = Math.Max(1, (int)(MaxImageSide / longest));
+                        if (zoom > fits)
+                        {
+                            note = string.Create(CultureInfo.InvariantCulture, $" (zoom {zoom} would pass {MaxImageSide} pixels: zoomed {fits})");
+                            zoom = fits;
+                        }
+                        frame = Crop(frame, part.Area, zoom);
+                        note = string.Create(CultureInfo.InvariantCulture,
+                            $" of {part.What}, ({part.Area.X:0.#}, {part.Area.Y:0.#}) {part.Area.Width:0.#}×{part.Area.Height:0.#} in the window{(zoom > 1 ? $", zoomed {zoom}" : "")}{note}");
+                    }
+                    else if (Math.Max(frame.PixelWidth, frame.PixelHeight) > MaxImageSide)
+                    {
+                        note = $" (over {MaxImageSide} pixels: a reader may get it scaled down; name an element to take part of it)";
+                    }
+                    if (Path.GetDirectoryName(path) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
                     await File.WriteAllBytesAsync(path, frame.EncodePng(), cancellation).ConfigureAwait(false);
-                    reply.Text = string.Create(CultureInfo.InvariantCulture, $"Wrote {path}: {frame.PixelWidth}×{frame.PixelHeight} pixels at scale {frame.Scale:0.##}.");
+                    reply.Text = string.Create(CultureInfo.InvariantCulture, $"Wrote {path}: {frame.PixelWidth}×{frame.PixelHeight} pixels at scale {frame.Scale:0.##}{note}.");
                     reply.Number("width", frame.PixelWidth);
                     reply.Number("height", frame.PixelHeight);
                     return;
@@ -372,6 +478,42 @@ internal sealed class AutomationCommands : IDisposable
                 throw new AutomationException(
                     $"There is no command \"{command}\". The commands: windows, elements, element, highlight, flash, pick, subscribe, unsubscribe, tree, layout, audit, find, click, move, drag, scroll, focus, press, type, perform, resize, screenshot, wait, settle, frames, close.");
         }
+    }
+
+    /// <summary>
+    /// The longest side of an image a screenshot of part of the window is zoomed to at most: a model reading the image
+    /// takes up to about this many pixels as they are, and scales larger ones down.
+    /// </summary>
+    private const int MaxImageSide = 2000;
+
+    /// <summary>
+    /// The part of <paramref name="frame"/> under <paramref name="area"/> (logical units in the window), its edges out
+    /// to whole pixels, each pixel made <paramref name="zoom"/> by <paramref name="zoom"/> pixels (copied, not blended,
+    /// so edges stay as drawn).
+    /// </summary>
+    private static CapturedFrame Crop(CapturedFrame frame, Rect area, int zoom)
+    {
+        var scale = frame.Scale;
+        var left = Math.Clamp((int)MathF.Floor(area.X * scale), 0, frame.PixelWidth);
+        var top = Math.Clamp((int)MathF.Floor(area.Y * scale), 0, frame.PixelHeight);
+        var right = Math.Clamp((int)MathF.Ceiling(area.Right * scale), left, frame.PixelWidth);
+        var bottom = Math.Clamp((int)MathF.Ceiling(area.Bottom * scale), top, frame.PixelHeight);
+        var width = (right - left) * zoom;
+        var height = (bottom - top) * zoom;
+        var pixels = new byte[width * height * 4];
+        var source = frame.Pixels;
+        for (var y = 0; y < height; y++)
+        {
+            var from = (((top + (y / zoom)) * frame.PixelWidth) + left) * 4;
+            var to = y * width * 4;
+            if (zoom == 1)
+            {
+                Array.Copy(source, from, pixels, to, width * 4);
+                continue;
+            }
+            for (var x = 0; x < width; x++) Array.Copy(source, from + ((x / zoom) * 4), pixels, to + (x * 4), 4);
+        }
+        return new CapturedFrame(width, height, scale * zoom, pixels);
     }
 
     // ---- Acting --------------------------------------------------------------------------------------------
@@ -433,7 +575,23 @@ internal sealed class AutomationCommands : IDisposable
                         return string.Create(CultureInfo.InvariantCulture, $"Scrolled by ({dx:0.##}, {dy:0.##}) {(unit == ScrollUnit.Line ? "lines" : "points")} over {what}.");
                     }
                 case "focus":
-                    return $"The window has the keyboard ({TakeKeyboard(window)}).";
+                    {
+                        var keyboard = TakeKeyboard(window);
+                        if (!Names(request)) return $"The window has the keyboard ({keyboard}).";
+                        // What it names, or the nearest around it that takes focus (a label in a button: the button).
+                        var named = Revealed(window, request, ElementTargeted(window, request));
+                        var element = named;
+                        while (element is not null && !window.CanFocus(element)) element = element.Parent;
+                        if (element is null)
+                        {
+                            throw new AutomationException($"Neither {LayoutDescription.NameOf(named)} nor anything around it can take focus now (focusable, enabled, shown, inside the dialog showing).");
+                        }
+                        if (!window.FocusAsKeyboard(element))
+                        {
+                            throw new AutomationException($"{LayoutDescription.NameOf(element)} took focus, but what that ran moved it on: {(window.FocusedElement is { } f ? LayoutDescription.NameOf(f) : "nothing")} has it.");
+                        }
+                        return $"Focused {LayoutDescription.NameOf(element)} #{_ids.IdOf(element)} as the keyboard does: its focus shows.";
+                    }
                 case "press":
                     {
                         var spec = String(request, "key") ?? throw new AutomationException("Say which key to press: \"key\", as \"Enter\" or \"Shortcut+S\".");
@@ -557,7 +715,7 @@ internal sealed class AutomationCommands : IDisposable
     /// </summary>
     private sealed class NodeQuery
     {
-        private readonly string _label;
+        private readonly string? _label;
         private readonly string _match;
         private readonly AccessibilityRole? _role;
         private readonly string? _value;
@@ -566,7 +724,7 @@ internal sealed class AutomationCommands : IDisposable
         private readonly bool? _expanded;
         private readonly int? _level;
 
-        private NodeQuery(string label, string match, AccessibilityRole? role, string? value, bool? isChecked, bool? selected, bool? expanded, int? level)
+        private NodeQuery(string? label, string match, AccessibilityRole? role, string? value, bool? isChecked, bool? selected, bool? expanded, int? level)
         {
             _selected = selected;
             _expanded = expanded;
@@ -580,32 +738,84 @@ internal sealed class AutomationCommands : IDisposable
 
         public static NodeQuery From(JsonElement request, string verb)
         {
-            var label = String(request, "label") ?? throw new AutomationException($"Say what to {verb}: \"label\" (and \"role\").");
+            var label = String(request, "label");
+            var role = Role(request);
+            if (label is null && role is null) throw new AutomationException($"Say what to {verb}: a \"label\", a \"role\", or both.");
             var match = String(request, "match") ?? "exact";
             if (match is not ("exact" or "prefix" or "contains"))
                 throw new AutomationException($"A label matches \"exact\", \"prefix\" or \"contains\", not \"{match}\".");
-            return new NodeQuery(label, match, Role(request), String(request, "value"), Bool(request, "checked"), Bool(request, "selected"),
+            return new NodeQuery(label, match, role, String(request, "value"), Bool(request, "checked"), Bool(request, "selected"),
                 Bool(request, "expanded"), Int(request, "level"));
         }
 
-        public bool Accepts(IAccessibilityNode node)
+        public bool Accepts(IAccessibilityNode node) => RoleMatches(node) && LabelMatches(node) && Differs(node) is null;
+
+        private bool RoleMatches(IAccessibilityNode node) => _role is not { } role || node.Role == role;
+
+        private bool LabelMatches(IAccessibilityNode node)
         {
-            if (_role is { } role && node.Role != role) return false;
+            if (_label is null) return true;
             var label = node.Label ?? "";
-            var matches = _match switch
+            return _match switch
             {
                 "prefix" => label.StartsWith(_label, StringComparison.Ordinal),
                 "contains" => label.Contains(_label, StringComparison.Ordinal),
                 _ => label == _label,
             };
-            if (!matches) return false;
-            if (_checked is { } c && ((node.States & AccessibilityStates.Checked) != 0) != c) return false;
-            if (_selected is { } chosen && ((node.States & AccessibilityStates.Selected) != 0) != chosen) return false;
+        }
+
+        /// <summary>How <paramref name="node"/> differs from the state sought (value, checked, selected, expanded, level), or null if it doesn't.</summary>
+        private string? Differs(IAccessibilityNode node)
+        {
+            if (_checked is { } c && ((node.States & AccessibilityStates.Checked) != 0) != c) return c ? "not checked" : "checked";
+            if (_selected is { } chosen && ((node.States & AccessibilityStates.Selected) != 0) != chosen) return chosen ? "not selected" : "selected";
             // Expanded or collapsed: only an item with items under it is either.
-            if (_expanded is { } open && ((node.States & AccessibilityStates.Expandable) == 0 || ((node.States & AccessibilityStates.Expanded) != 0) != open)) return false;
-            if (_level is { } level && node.Level != level) return false;
-            if (_value is null || node.Value == _value) return true;
-            return node.Range is { } range && range.Value.ToString("0.###", CultureInfo.InvariantCulture) == _value;
+            if (_expanded is { } open)
+            {
+                if ((node.States & AccessibilityStates.Expandable) == 0) return "not expandable";
+                if (((node.States & AccessibilityStates.Expanded) != 0) != open) return open ? "collapsed" : "expanded";
+            }
+            if (_level is { } level && node.Level != level) return string.Create(CultureInfo.InvariantCulture, $"at level {node.Level}, not {level}");
+            if (_value is null || node.Value == _value) return null;
+            if (node.Range is { } range && range.Value.ToString("0.###", CultureInfo.InvariantCulture) == _value) return null;
+            var shown = node.Range is { } r ? r.Value.ToString("0.###", CultureInfo.InvariantCulture) : node.Value ?? "";
+            return $"valued \"{shown}\", not \"{_value}\"";
+        }
+
+        /// <summary>
+        /// The nodes close to what is sought, when none is it, each described with how it differs: read as sought but
+        /// in another state or with another role; or, by its label, read as it but for case, valued as it (a combo box
+        /// shows its choice, but is read as its own name), with it in its label, or with its label part of it. At most
+        /// eight.
+        /// </summary>
+        public List<string> Near(IEnumerable<IAccessibilityNode> nodes)
+        {
+            var near = new List<string>();
+            foreach (var node in nodes)
+            {
+                var why = Why(node);
+                if (why is null) continue;
+                near.Add($"{WindowDriver.DescribeNode(node)}: {why}");
+                if (near.Count == 8) break;
+            }
+            return near;
+        }
+
+        private string? Why(IAccessibilityNode node)
+        {
+            if (LabelMatches(node))
+            {
+                // A role alone matches every node's label: only the role's own nodes are close.
+                if (!RoleMatches(node)) return _label is null ? null : $"role {node.Role}, not {_role}";
+                return Differs(node);
+            }
+            if (_label is not { Length: > 0 } sought || !RoleMatches(node)) return null;
+            var label = node.Label ?? "";
+            return label.Equals(sought, StringComparison.OrdinalIgnoreCase) ? "the label but for case"
+                : node.Value == sought ? $"valued \"{sought}\": find it by its label, or add value=\"{sought}\" to a role"
+                : _match != "contains" && label.Length > 0 && label.Contains(sought, StringComparison.OrdinalIgnoreCase) ? "has it in its label (match=contains)"
+                : label.Length >= 3 && sought.Contains(label, StringComparison.OrdinalIgnoreCase) ? "its label is part of it"
+                : null;
         }
 
         /// <summary>What is sought, in words: "read as "Save" with role Button".</summary>
@@ -613,10 +823,18 @@ internal sealed class AutomationCommands : IDisposable
         {
             get
             {
-                var text = new StringBuilder("read as ");
-                text.Append(_match switch { "prefix" => "starting with ", "contains" => "containing ", _ => "" });
-                text.Append('"').Append(_label).Append('"');
-                if (_role is { } r) text.Append(" with role ").Append(r);
+                var text = new StringBuilder();
+                if (_label is not null)
+                {
+                    text.Append("read as ");
+                    text.Append(_match switch { "prefix" => "starting with ", "contains" => "containing ", _ => "" });
+                    text.Append('"').Append(_label).Append('"');
+                    if (_role is { } r) text.Append(" with role ").Append(r);
+                }
+                else
+                {
+                    text.Append("with role ").Append(_role);
+                }
                 if (_value is not null) text.Append(" valued \"").Append(_value).Append('"');
                 if (_checked is { } c) text.Append(c ? ", checked" : ", not checked");
                 if (_selected is { } chosen) text.Append(chosen ? ", selected" : ", not selected");
@@ -755,13 +973,14 @@ internal sealed class AutomationCommands : IDisposable
 
     /// <summary>Whether the request names an element or a point: an id, a label, or x and y.</summary>
     private static bool Names(JsonElement request) =>
-        Int(request, "element") is not null || String(request, "label") is not null || (Double(request, "x") is not null && Double(request, "y") is not null);
+        Int(request, "element") is not null || String(request, "label") is not null || String(request, "role") is not null ||
+        (Double(request, "x") is not null && Double(request, "y") is not null);
 
     /// <summary>The element a request names: by id, by the label of its node, or the innermost drawn at a point.</summary>
     private Element ElementTargeted(Window window, JsonElement request)
     {
         if (Int(request, "element") is not null) return ElementNamed(window, request);
-        if (String(request, "label") is not null)
+        if (String(request, "label") is not null || String(request, "role") is not null)
         {
             return FindNode(window, request) is ElementAccessibilityNode { Element: { } element }
                 ? element
@@ -834,7 +1053,7 @@ internal sealed class AutomationCommands : IDisposable
     /// The point at the middle of what of <paramref name="element"/> is visible, which must take the pointer there
     /// itself or through what it holds: one scrolled away, hidden or covered is refused, as a node is.
     /// </summary>
-    private static Point PointOn(Window window, Element element)
+    private static Point PointOn(Window window, Element element, bool revealed = false)
     {
         var bounds = element.BoundsInWindow;
         var visible = element.VisibleInWindow(bounds);
@@ -844,7 +1063,7 @@ internal sealed class AutomationCommands : IDisposable
         }
         if (!element.IsVisible || visible.IsEmpty)
         {
-            throw new AutomationException($"{LayoutDescription.NameOf(element)} is not shown: it is hidden or scrolled out of sight. Bring it into view first.");
+            throw new AutomationException($"{LayoutDescription.NameOf(element)} is not shown: it is hidden or scrolled out of sight.{(revealed ? "" : " Bring it into view first (reveal=true scrolls it there).")}");
         }
         var center = visible.Center;
         var there = window.HitTest(center);
@@ -877,17 +1096,56 @@ internal sealed class AutomationCommands : IDisposable
         json.WriteEndArray();
     }
 
+    /// <summary>
+    /// The one node a request names. None, or more than one, is refused: for none, with the nodes close to it and
+    /// then what the window has; for several, with each of them and how to tell them apart.
+    /// </summary>
     private static IAccessibilityNode FindNode(Window window, JsonElement request)
     {
         var query = NodeQuery.From(request, "find");
-        try
+        var found = FindNodes(window, query, out var driver, out var nodes);
+        if (found.Count == 1) return found[0];
+        if (found.Count > 1)
         {
-            return new WindowDriver(window).Find(query.Accepts, query.Sought);
+            var count = found.Count.ToString(CultureInfo.InvariantCulture);
+            throw new AutomationException(
+                $"{count} nodes in the window are {query.Sought}:\n  {string.Join("\n  ", found.Select(WindowDriver.DescribeNode))}\n" +
+                "Tell them apart with role, value, checked, selected, expanded or level, or name one by its element id (\"elements\" lists them).");
         }
-        catch (InvalidOperationException ex)
-        {
-            throw new AutomationException(ex.Message);
-        }
+        var near = query.Near(nodes);
+        throw new AutomationException(
+            $"Nothing in the window is {query.Sought}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}\nThe window has:\n{driver.DescribeTree()}");
+    }
+
+    private static List<IAccessibilityNode> FindNodes(Window window, NodeQuery query, out WindowDriver driver, out List<IAccessibilityNode> nodes)
+    {
+        driver = new WindowDriver(window);
+        nodes = driver.Nodes();
+        return nodes.Where(query.Accepts).ToList();
+    }
+
+    /// <summary>
+    /// <paramref name="element"/>, scrolled into view first (and the window laid out for it) when the request says
+    /// <c>reveal</c> true, as a user scrolls to what they want before pressing it. Without it, what is scrolled away is
+    /// refused, so that a script checks it can be reached as it is.
+    /// </summary>
+    private static Element Revealed(Window window, JsonElement request, Element element)
+    {
+        if (Bool(request, "reveal") != true) return element;
+        Window.ShowInScrollers(element);
+        Current(window);
+        return element;
+    }
+
+    /// <summary>The node a request names, scrolled into view first when it says <c>reveal</c> true (see <see cref="Revealed"/>).</summary>
+    private static IAccessibilityNode RevealedNode(Window window, JsonElement request)
+    {
+        var node = FindNode(window, request);
+        if (Bool(request, "reveal") != true || (node.Actions & AccessibilityActions.ScrollIntoView) == 0) return node;
+        node.Perform(AccessibilityActions.ScrollIntoView);
+        Current(window);
+        // Found again: scrolling may have built the rows around it anew.
+        return FindNode(window, request);
     }
 
     /// <summary>The point a request aims at: the middle of a node it names, or its point.</summary>
@@ -895,19 +1153,23 @@ internal sealed class AutomationCommands : IDisposable
     {
         if (Int(target, "element") is not null)
         {
-            var element = ElementNamed(window, target);
-            return (PointOn(window, element), $"{LayoutDescription.NameOf(element)} #{_ids.IdOf(element)}");
+            var element = Revealed(window, target, ElementNamed(window, target));
+            return (PointOn(window, element, Bool(target, "reveal") == true), $"{LayoutDescription.NameOf(element)} #{_ids.IdOf(element)}");
         }
-        if (String(target, "label") is not null)
+        if (String(target, "label") is not null || String(target, "role") is not null)
         {
-            var node = FindNode(window, target);
+            var node = RevealedNode(window, target);
             try
             {
                 return (new WindowDriver(window).PointOn(node), WindowDriver.DescribeNode(node));
             }
             catch (InvalidOperationException ex)
             {
-                throw new AutomationException(ex.Message);
+                // Refused as scrolled away or covered: say how a script gets past that, as a user would.
+                var hint = Bool(target, "reveal") != true && (node.Actions & AccessibilityActions.ScrollIntoView) != 0
+                    ? " (Add reveal=true to scroll it into view first.)"
+                    : "";
+                throw new AutomationException(ex.Message + hint);
             }
         }
         if (Double(target, "x") is { } x && Double(target, "y") is { } y)

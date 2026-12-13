@@ -22,6 +22,30 @@ public class ContentBlockAnalyzerTests
         }
         """);
 
+    [Theory]
+    [InlineData("StackPanel(spacng: 4, content: () => { Label(\"A\"); Button(\"B\"); Header(); });", "CS1739")]
+    [InlineData("StackPanel(spacing: \"wide\", content: () => { Label(\"A\"); Button(\"B\"); Header(); });", "CS1503")]
+    [InlineData("Missing(content: () => { Label(\"A\"); Button(\"B\"); Header(); });", "CS0103")]
+    [InlineData("StackPanel(content: () => { Label(\"A\"); Button(\"B\"); Header(); }, () => 1);", "CS8323")]
+    public async Task A_call_the_compiler_rejects_gets_no_block_rules_piled_on_its_error(string call, string error)
+    {
+        // Its lambda isn't converted to a Content while the call doesn't bind, so whether it is a block isn't known;
+        // reporting every control function in it as outside a block would bury the one error that matters.
+        var (errors, analyzer) = await Analysis.DiagnoseBroken($$"""
+            static class App
+            {
+                static void Header() => Label("Header");
+
+                static void Page()
+                {
+                    {{call}}
+                }
+            }
+            """);
+        Assert.Contains(errors, e => e.Id == error);
+        Assert.Empty(analyzer);
+    }
+
     [Fact]
     public Task Lambdas_given_to_parameters_marked_as_blocks_are_blocks() => Analysis.Expect("""
         static class App

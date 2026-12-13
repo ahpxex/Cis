@@ -14,4 +14,8 @@
     <ProjectReference Include="../../src/Cis.UI/Cis.UI.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Automate.Tests" />
+  </ItemGroup>
+
 </Project>

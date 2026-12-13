@@ -73,6 +73,21 @@ internal static partial class Analysis
             string.Join("\n", diagnostics.Select(d => d.ToString())));
     }
 
+    /// <summary>
+    /// The compiler's errors on <paramref name="source"/> (which must have some) and the analyzer's diagnostics, for
+    /// checking that code the compiler already rejects doesn't get the analyzer's rules piled on its errors.
+    /// </summary>
+    public static async Task<(ImmutableArray<Diagnostic> Errors, ImmutableArray<Diagnostic> Analyzer)> DiagnoseBroken(string source)
+    {
+        var compilation = Compile(Usings + source, referenceCis: true);
+        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToImmutableArray();
+        Assert.False(errors.IsEmpty, "The source compiles: it is meant to have an error.");
+        var analyzer = await compilation
+            .WithAnalyzers([new ContentBlockAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+        return (errors, analyzer);
+    }
+
     /// <summary>The diagnostics on <paramref name="source"/>, for checking their messages.</summary>
     public static async Task<ImmutableArray<Diagnostic>> Diagnose(string source) =>
         await Compile(Usings + source, referenceCis: true)

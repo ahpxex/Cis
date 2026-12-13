@@ -3,9 +3,11 @@
 # opened, paint flashing and picking started and ended, the divider moved, the layout checked at two sizes, and
 # screenshots in ${OUT}. It needs no particular app: any Cis app that serves automation, Gallery here.
 #
-#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/app dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll &
-#   CIS_AUTOMATION=$dir/dt dotnet artifacts/bin/Cis.DevTools/release/Cis.DevTools.dll --target $dir/app &
-#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/dt --script tools/Cis.DevTools/walk.cis-automate
+#   cis=artifacts/bin/Cis.Automate/release/cis-automate.dll
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.DevTools/release/Cis.DevTools.dll --target $TMPDIR/cis-$USER/launched/Cis.Gallery/s
+#   OUT=$(mktemp -d) dotnet $cis --app Cis.DevTools --script tools/Cis.DevTools/walk.cis-automate
+#   dotnet $cis stop --app Cis.DevTools; dotnet $cis stop --app Cis.Gallery
 #
 # Cis.DevTools.Tests runs it on the headless platform against an app of its own, so it stays true to DevTools.
 

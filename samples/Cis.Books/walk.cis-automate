@@ -3,9 +3,10 @@
 # library, and a book source while offline; the layout checked and screenshots in ${OUT}. Run it on a scratch library,
 # offline, so it touches neither your books nor the book sources:
 #
-#   dir=$(mktemp -d); mkdir $dir/library
-#   CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Books/release/Cis.Books.dll --library $dir/library --offline samples/Cis.Books/walk.epub &
-#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Books/walk.cis-automate
+#   cis=artifacts/bin/Cis.Automate/release/cis-automate.dll; dir=$(mktemp -d); mkdir $dir/library
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.Books/release/Cis.Books.dll --library $dir/library --offline samples/Cis.Books/walk.epub
+#   OUT=$dir dotnet $cis --app Cis.Books --script samples/Cis.Books/walk.cis-automate
+#   dotnet $cis stop --app Cis.Books
 #
 # Cis.Books.Tests runs it on the headless platform, so it stays true to the app.
 
