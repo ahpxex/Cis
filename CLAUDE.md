@@ -24,6 +24,7 @@ dotnet test tests/Cis.Core.Tests
 dotnet format Cis.slnx --severity warn                      # 自动修复代码风格
 dotnet format Cis.slnx --verify-no-changes --severity warn  # 只检查不修改，CI 跑的就是这条
 CIS_UPDATE_SNAPSHOTS=1 dotnet test tests/Cis.Rendering.Software.Tests  # 接受新的快照基准图
+dotnet artifacts/bin/Cis.SnapshotReview/debug/cis-snapshots.dll [过滤词 ...]  # 把相对 HEAD 改过的基准图和测试留下的 *.actual.png 排成改前、改后、差异三栏的总览图（artifacts/snapshot-review/），逐张看
 dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke  # 开窗渲染 184 帧（依次显示 49 页各 3 帧，再每帧滚动一万项列表 40 帧，中途改两次窗口大小）后退出，0 为通过
 dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak   # 长时间运行：同一个 2400 帧的周期跑 20 遍（120 Hz 下约 7 分钟），检查内存有界，0 为通过；--soak 3 是 CI 的短版
 CIS_FUZZ_SEEDS=3000 dotnet test tests/Cis.UI.Tests -c Release -- --filter-method '*Random_use*'  # 控件树模糊测试跑 3000 个种子（默认 12 个），CIS_FUZZ_SEED 重放一个，CIS_FUZZ_LOG=all 让失败时列出整次运行的日志（默认最后 60 行）
@@ -47,7 +48,7 @@ dotnet run -c Release --project tools/Cis.Generators -- <生成器> <参数>  # 
 
 测试进程的主线程不跑事件循环，需要主线程的 AppKit 调用（建窗口、按键盘布局取字符）直接写进单元测试会死锁。这类检查写在 `tests/Cis.Platform.MacOS.WindowTests`：它是独立的程序，在自己的主线程上运行 `MacPlatform`，通过 `-[NSWindow sendEvent:]` 送入合成的 AppKit 事件，全部通过时以 0 退出。`Cis.Platform.MacOS.Tests` 里的 `WindowTests` 会启动它，所以 `dotnet test` 会开一个真实窗口，CI 的测试步骤也是。
 
-各渲染器共用的参考场景和基准图在 `tests/Cis.Testing`（`ReferenceScenes`、`Snapshots/`），基准图由 CPU 参考渲染器写出；Metal 测试按每个场景测得的误差（平坦区域和边缘分开）与同一批基准图比较，永远不改写它们。其余测试自己的快照放在测试源文件旁的 `Snapshots/` 目录。不匹配时会写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张打开查看，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。
+各渲染器共用的参考场景和基准图在 `tests/Cis.Testing`（`ReferenceScenes`、`Snapshots/`），基准图由 CPU 参考渲染器写出；Metal 测试按每个场景测得的误差（平坦区域和边缘分开）与同一批基准图比较，永远不改写它们。其余测试自己的快照放在测试源文件旁的 `Snapshots/` 目录。不匹配时会写出 `*.actual.png` 和 `*.diff.png`，这两种文件已加入 gitignore。更新基准图后要逐张看过，确认画面正确再提交：基准图只能防回归，不能证明画面本身是对的。`cis-snapshots`（`tools/Cis.SnapshotReview`）把相对 `--against` 的版本（默认 HEAD）改过、新加、删掉的基准图，和失败的测试写出的 `*.actual.png`（与它比较的基准图对照）排成总览图：每张写明路径、尺寸、多少像素不同、最大差多少、在哪块区域，下面是改前、改后和标红的差异，改动只占一小块时再把那块的前后按整数倍放大；小图按整数倍放大、大图缩小，每张总览图边长不超过 2000 像素（看图工具不再缩小它，每个像素都看得到），文件和每张的摘要打印出来。用 Read 打开每张总览图看过，才算看过。
 
 控件测试用 `tests/Cis.UI.Tests` 的 `UIHarness`：它在 Headless 后端上开窗，默认每帧都把只重绘 damage 的结果与整帧重绘比较，检查渲染线程可能还在读的 Scene 没被改动，并检查无障碍树的每个变化都通知了平台（第一帧后读一次树，之后只靠通知更新的镜像每帧与重新读取的树比较，`Frames()` 在窗口空闲后再比较一次，不请求帧的变化也要通知）。读树会让窗口建出无障碍节点，所以测分配的测试要关掉这些检查（`checkFrames: false`）。计时的测试放进 `Timed` 测试集合，它不和同一程序集里的其他测试并行；再标上 `[Trait("Category", "Timed")]`，CI 把它们从其余测试里排除，在单独一步里一次一个程序集地跑（各程序集默认并行，CI 机器核少，旁边的程序集会让计时量到的是等 CPU 的时间）；计时前先预热到 JIT 把要跑的方法都优化过（每帧只调一次的方法要调约 30 次才会优化），未优化的构建里跳过。
 
@@ -102,6 +103,7 @@ samples/Cis.Form    示例：注册表单（逐项校验）
 samples/Cis.Settings 示例：设置页（窗口主题随设置变）
 tools/Cis.Generators 开发工具：从 UCD 和 HarfBuzz 源码生成各库的 *.g.cs 表
 tools/Cis.Automate  开发工具：自动操作的命令行客户端 cis-automate
+tools/Cis.SnapshotReview 开发工具：把改过的快照排成前后对比的总览图 cis-snapshots
 tools/Cis.DevTools  开发工具：用 Cis 写的 DevTools，连应用的自动操作 socket
 tests/Cis.Testing   测试支持库（不含测试）：快照比较、PNG 编解码、测试字体
 tests/Cis.UI.Testing 测试支持库：Headless 上的窗口会话（出帧、等待、布局审查），各应用的测试工具共用
