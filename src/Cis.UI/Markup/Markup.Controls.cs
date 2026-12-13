@@ -390,6 +390,41 @@ public static partial class Markup
         {
             RowHeight = rowHeight ?? float.NaN,
         };
+        BindSelection(list, selected, selection, multiple, onActivate);
+        return list;
+    }
+
+    private static Table<T> NewTable<T>(ReactiveList<T> items, IReadOnlyList<TableColumn<T>> columns, Signal<T>? selected, ReactiveList<T>? selection,
+        Prop<bool>? multiple, Func<T, object?>? itemKey, Action<T>? onActivate, Binding<TableSort?>? sort, float? rowHeight, Prop<Theme>? theme)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(columns);
+        // Cells are made as the table scrolls, long after this block: in the theme they would have been built in now.
+        var rowTheme = Builder.ThemeFor(theme);
+        var rowWindow = Builder.Target.Window;
+        foreach (var column in columns)
+        {
+            if (column?.Template is { } template && column.Cell is null)
+            {
+                column.Cell = item => Builder.BuildOne(() => template(item), "A table's cell", rowTheme, rowWindow);
+            }
+        }
+        var table = new Table<T>(items, columns, itemKey)
+        {
+            RowHeight = rowHeight ?? float.NaN,
+        };
+        foreach (var column in columns)
+        {
+            if (column.WidthBinding?.Apply(table, (_, value) => column.Width = value) is { } write) column.WidthChanged += () => write(column.Width);
+        }
+        BindSelection(table, selected, selection, multiple, onActivate);
+        if (sort?.Apply(table, static (t, value) => t.Sort = value) is { } writeSort) table.SortChanged += () => writeSort(table.Sort);
+        return table;
+    }
+
+    /// <summary>Binds a list box's selection both ways: the item chosen last, every item selected, and whether many can be.</summary>
+    private static void BindSelection<T>(ListBox<T> list, Signal<T>? selected, ReactiveList<T>? selection, Prop<bool>? multiple, Action<T>? onActivate)
+    {
         multiple?.Apply(list, static (l, v) => l.AllowsMultipleSelection = v);
         if (onActivate is not null) list.ItemActivated += onActivate;
         var comparer = EqualityComparer<T>.Default;
@@ -428,7 +463,38 @@ public static partial class Markup
             var follower = selection.Follow(_ => Apply());
             Reactive.Reactive.OnCleanup(follower.Dispose);
         }
-        return list;
+    }
+
+    /// <summary>
+    /// A column of a <c>Table</c>: its heading and what its cells show of each item, as text (<paramref name="text"/>)
+    /// or as what a block builds (<paramref name="cell"/>), one of the two.
+    /// </summary>
+    /// <typeparam name="T">The type of the table's items.</typeparam>
+    /// <param name="header">The column's heading.</param>
+    /// <param name="text">What a cell shows of its row's item, on one line ending in an ellipsis where it doesn't fit; signals it reads are followed.</param>
+    /// <param name="cell">Builds what a cell shows (one element, clipped to the cell) for the item the signal holds.</param>
+    /// <param name="width">How wide the column is: a signal binds both ways (it follows the user dragging the divider after the heading).</param>
+    /// <param name="minWidth">The least width the column has.</param>
+    /// <param name="fill">Whether the column takes the room the columns leave in a wider table, shared with the others that fill.</param>
+    /// <param name="align">Where the heading and a text cell's text sit across the column: start, center or end (for numbers).</param>
+    /// <param name="sortable">Whether pressing the heading sorts the rows by the column.</param>
+    /// <param name="key">What names the column in the table's sort: its heading without one.</param>
+    public static TableColumn<T> Column<T>(
+        string header,
+        Func<T, string?>? text = null,
+        [ContentBlock] Action<IReadOnlySignal<T>>? cell = null,
+        Binding<float>? width = null,
+        float minWidth = TableColumn<T>.DefaultMinWidth,
+        bool fill = false,
+        Alignment align = Alignment.Start,
+        bool sortable = false,
+        string? key = null)
+    {
+        if ((text is null) == (cell is null)) throw new ArgumentException("A column shows its cells as text or as what a block builds: give one of the two.");
+        var column = text is not null ? new TableColumn<T>(header, text) { MinWidth = minWidth, Fills = fill, Alignment = align, Sortable = sortable, Key = key ?? header }
+            : new TableColumn<T>(header, cell!) { MinWidth = minWidth, Fills = fill, Alignment = align, Sortable = sortable, Key = key ?? header };
+        column.WidthBinding = width;
+        return column;
     }
 
     private static TreeView NewTreeView(

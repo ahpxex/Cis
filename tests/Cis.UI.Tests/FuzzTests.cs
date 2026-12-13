@@ -541,7 +541,12 @@ internal sealed class UIFuzzer : IDisposable
                 _ => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
             },
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
-            9 => _random.Next(3) == 0 ? NewListBox() : NewReader(),
+            9 => _random.Next(3) switch
+            {
+                0 => NewListBox(),
+                1 => NewTable(),
+                _ => NewReader(),
+            },
             10 => NewSplitView(depth),
             11 => NewTree(),
             _ => NewList(),
@@ -1278,6 +1283,54 @@ internal sealed class UIFuzzer : IDisposable
         return tree;
     }
 
+    /// <summary>
+    /// A table over a reactive list of its own, as <see cref="NewListBox"/>: two to four columns, some filling, some
+    /// sortable, of text or of cells the table is given; the app reorders nothing, so sorting only shows on the
+    /// headings. Its columns change widths and sort as the steps go (<see cref="ChangeElement"/>).
+    /// </summary>
+    private Table<int> NewTable()
+    {
+        var items = new ReactiveList<int>(Enumerable.Range(0, _random.Next(0, 60)));
+        var columns = new TableColumn<int>[_random.Next(2, 5)];
+        for (var i = 0; i < columns.Length; i++)
+        {
+            var index = i;
+            var header = $"Column {i}";
+            var fills = _random.Next(3) == 0;
+            var sortable = _random.Next(2) == 0;
+            var alignment = _random.Next(3) switch { 0 => Alignment.Start, 1 => Alignment.Center, _ => Alignment.End };
+            var minWidth = Next(20, 60);
+            columns[i] = _random.Next(3) == 0
+                // Cells belong to the table; they are only watched, to check they are collected once it is gone.
+                ? new TableColumn<int>(header, item => Watch(new Label().With(() => $"{item.Value} {_text.Value}", static (l, v) => l.Text = v)))
+                {
+                    Fills = fills,
+                    Sortable = sortable,
+                    Alignment = alignment,
+                    MinWidth = minWidth,
+                }
+                : new TableColumn<int>(header, item => item % 7 == 3 ? null : $"{item} {index}")
+                {
+                    Fills = fills,
+                    Sortable = sortable,
+                    Alignment = alignment,
+                    MinWidth = minWidth,
+                };
+            columns[i].Width = Next(10, 200);
+        }
+        var table = new Table<int>(items, columns, _random.Next(2) == 0 ? null : static i => i)
+        {
+            AllowsMultipleSelection = _random.Next(2) == 0,
+            RowHeight = _random.Next(3) == 0 ? float.NaN : Next(14, 30),
+            AccessibilityLabel = "Table",
+        };
+        table.Height = Next(40, 200);
+        if (_random.Next(3) == 0) table.SelectionChanged += () => React(table, "selection changed");
+        if (_random.Next(3) == 0) table.SortChanged += () => React(table, "sort changed");
+        _listItems.Add(table, items);
+        return table;
+    }
+
     private readonly ConditionalWeakTable<TreeView, FuzzOutline> _outlines = new();
     private readonly ConditionalWeakTable<ListBox<int>, ReactiveList<int>> _listItems = new();
     private int _nextItem = 1000;
@@ -1765,6 +1818,25 @@ internal sealed class UIFuzzer : IDisposable
                         var shown = _random.Next(tree.Count);
                         Note($"scroll to {shown}");
                         tree.ScrollToIndex(shown);
+                        break;
+                }
+                break;
+            case Table<int> table when _random.Next(3) == 0:
+                var columns = table.TableColumns;
+                var column = columns[_random.Next(columns.Count)];
+                switch (_random.Next(3))
+                {
+                    case 0:
+                        column.Width = Next(1, 300);
+                        Note($"{column.Key} width {column.Width}");
+                        break;
+                    case 1:
+                        table.Sort = _random.Next(4) == 0 ? null : new TableSort(column.Key, _random.Next(2) == 0 ? SortDirection.Ascending : SortDirection.Descending);
+                        Note($"sort {table.Sort}");
+                        break;
+                    default:
+                        table.Offset = new Point(Next(0, 400), table.Offset.Y);
+                        Note($"scroll across to {table.Offset.X}");
                         break;
                 }
                 break;
