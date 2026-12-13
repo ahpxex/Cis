@@ -9,8 +9,9 @@ namespace Cis.UI;
 /// casting a soft shadow. The <c>Popover</c> function shows one in a <see cref="Popup"/> while a signal says it is open.
 /// </summary>
 /// <remarks>
-/// It reads as a group, named by its <see cref="Element.AccessibilityLabel"/>. A background, border color or width,
-/// corner radius, padding or shadow of its own takes the place of each.
+/// It reads as a group, named by its <see cref="Element.AccessibilityLabel"/>. Its text is in the theme's foreground
+/// whatever color the control it hangs from gives its own. A background, border color or width, corner radius, padding,
+/// shadow or text color of its own takes the place of each.
 /// </remarks>
 public class Popover : StackPanel
 {
@@ -31,6 +32,12 @@ public class Popover : StackPanel
     protected override CornerRadius DefaultCornerRadius => new(Theme.CardCornerRadius + 2);
 
     private protected override float DefaultBorderWidth => 1;
+
+    /// <summary>
+    /// The theme's text color, not that of the button it hangs from: a popup takes its anchor's, and a toolbar button's
+    /// may be dimmed, or an accent button's white.
+    /// </summary>
+    protected internal override Brush? ContentForeground => base.ContentForeground ?? Theme.Foreground;
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Group;
 

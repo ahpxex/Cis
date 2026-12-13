@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Platform.Headless;
 using Cis.Reactive;
@@ -160,6 +161,25 @@ public class PopoverTests
         var anchor = button!.BoundsInWindow;
         Assert.Equal(anchor.Y - Popover.Gap, panel.BoundsInWindow.Bottom, 0.5f);
         Assert.Equal(anchor.X, panel.BoundsInWindow.X, 0.5f);
+    }
+
+    [Fact]
+    public void Its_text_is_in_the_themes_color_whatever_color_its_button_gives_its_own_and_one_of_its_own_wins()
+    {
+        Brush dimmed = new Color(0.5f, 0.5f, 0.5f), ink = Color.FromRgb(20, 20, 60);
+        Signal<bool> open = new(true), inked = new(true);
+        Label? inside = null, own = null;
+        using var ui = new UIHarness(Window("Popover", size: new Size(400, 300), content: () => StackPanel(padding: 20, content: () =>
+        {
+            var button = Button("Search", foreground: dimmed);
+            Popover(open, button, takesFocus: false, accessibilityLabel: "Search", content: () => inside = Label("Two matches"));
+            var other = Button("Settings", foreground: dimmed);
+            Popover(inked, other, takesFocus: false, accessibilityLabel: "Settings", content: () =>
+                StackPanel(foreground: ink, content: () => own = Label("Justify")));
+        })));
+        ui.Frames();
+        Assert.Equal((Brush)ui.Window.Theme.Foreground, inside!.InheritedForeground);
+        Assert.Equal(ink, own!.InheritedForeground);
     }
 
     [Fact]
