@@ -439,12 +439,8 @@ public sealed class TabItem : Element
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         if (IsPointerOver && IsEffectivelyEnabled && !ShowsSelected) context.FillRectangle(bounds, theme.Foreground.WithAlpha(0.05f), CornerRadius);
         if (ShowsSelected) context.FillRectangle(new Rect(4, Bounds.Height - 2, Math.Max(0, Bounds.Width - 8), 2), theme.Accent, new CornerRadius(1));
-        if (_isSelected && Bar is { IsFocusVisible: true })
-        {
-            // Inside the tab: the bar scrolls, and cuts what runs past it.
-            var width = theme.FocusRingWidth;
-            context.DrawBorder(bounds.Deflate(new Thickness(1)), width, theme.FocusRing, CornerRadius);
-        }
+        // Inside the tab: the bar scrolls, and cuts what runs past it.
+        if (_isSelected && Bar is { IsFocusVisible: true }) context.DrawFocusRingWithin(theme, bounds.Deflate(new Thickness(1)), CornerRadius);
     }
 
     protected internal override bool HitTestCore(Point point) => true;

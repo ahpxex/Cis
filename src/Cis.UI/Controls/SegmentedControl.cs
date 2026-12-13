@@ -240,11 +240,7 @@ public class SegmentedControl : Element
             context.FillRectangle(pill, enabled ? pillFill : theme.ControlFill, pillRadius);
             context.DrawBorder(pill, 0.5f, new Color(0, 0, 0, theme.ColorScheme == ColorScheme.Dark ? 0.2f : 0.06f), pillRadius);
         }
-        if (IsFocusVisible)
-        {
-            var width = theme.FocusRingWidth;
-            context.DrawBorder(bounds.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
-        }
+        if (IsFocusVisible) context.DrawFocusRing(theme, bounds, radius);
     }
 
     protected internal override bool HitTestCore(Point point) => true;

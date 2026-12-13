@@ -466,7 +466,7 @@ internal sealed class ListBoxRow<T> : Element
                 _joinsBelow ? 0 : radius.BottomRight, _joinsBelow ? 0 : radius.BottomLeft);
             context.FillRectangle(bounds, _list.IsFocused ? theme.Selection : theme.InactiveSelection, fill);
         }
-        if (_current && _list.IsFocusVisible) context.DrawBorder(bounds, theme.FocusRingWidth, theme.FocusRing, radius);
+        if (_current && _list.IsFocusVisible) context.DrawFocusRingWithin(theme, bounds, radius);
     }
 
     protected internal override bool HitTestCore(Point point) => true;

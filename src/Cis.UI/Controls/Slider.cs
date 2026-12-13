@@ -276,11 +276,7 @@ public class Slider : Element
         context.FillCircle(center, Radius, theme.ControlFill);
         if (enabled && (_dragging || IsPointerOver)) context.FillCircle(center, Radius, _dragging ? theme.ControlFillPressed : theme.ControlFillHover);
         context.DrawCircleOutline(center, Radius - 0.5f, 1, enabled ? theme.ControlBorder : theme.Border);
-        if (IsFocusVisible)
-        {
-            var width = theme.FocusRingWidth;
-            context.DrawCircleOutline(center, Radius + (width / 2), width, theme.FocusRing);
-        }
+        if (IsFocusVisible) context.DrawFocusRing(theme, center, Radius);
     }
 
     // ---- input ------------------------------------------------------------------------------------------------

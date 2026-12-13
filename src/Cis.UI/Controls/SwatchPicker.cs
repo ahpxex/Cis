@@ -172,10 +172,8 @@ public class SwatchPicker : Element
     {
         if (!IsFocusVisible || ChildCount == 0) return;
         var swatch = GetChild(Math.Max(0, _selectedIndex)).Bounds;
-        var theme = Theme;
-        var width = theme.FocusRingWidth;
         // A point clear of the disc's own ring, so the two read apart.
-        context.DrawCircleOutline(swatch.Center, (swatch.Width / 2) + 1 + (width / 2), width, theme.FocusRing);
+        context.DrawFocusRing(Theme, swatch.Center, (swatch.Width / 2) + 1);
     }
 
     protected internal override void OnKeyDown(KeyEventArgs e)

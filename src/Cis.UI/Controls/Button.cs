@@ -134,12 +134,7 @@ public class Button : ButtonBase
                 context.DrawBorder(bounds, 1, !enabled ? theme.Border : focus ? theme.Accent : theme.ControlBorder, radius);
                 break;
         }
-        if (focus)
-        {
-            // Just outside the button.
-            var width = theme.FocusRingWidth;
-            context.DrawBorder(bounds.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
-        }
+        if (focus) context.DrawFocusRing(theme, bounds, radius);
     }
 }
 

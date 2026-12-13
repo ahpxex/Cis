@@ -273,11 +273,7 @@ public sealed class NavigationItem : Element
         {
             // A tint rather than the accent, so the item reads as the place shown; the list's focus ring says where the keys go.
             context.FillRectangle(bounds, IsActive ? theme.SelectedFill.MultiplyAlpha(1.25f) : theme.SelectedFill, radius);
-            if (List is { IsFocusVisible: true })
-            {
-                var width = theme.FocusRingWidth;
-                context.DrawBorder(bounds, width, theme.FocusRing, radius);
-            }
+            if (List is { IsFocusVisible: true }) context.DrawFocusRingWithin(theme, bounds, radius);
         }
         else if (IsPointerOver && IsEffectivelyEnabled)
         {

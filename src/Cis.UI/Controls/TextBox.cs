@@ -341,13 +341,8 @@ public partial class TextBox : Element
             context.DrawBorder(bounds, 1, !enabled ? theme.Border : _isInvalid ? theme.Error : focused ? theme.Accent : theme.ControlBorder, radius);
         }
         // A plain box shows focus by its caret alone, as text edited in place.
-        if (focused && !plain)
-        {
-            // Where typing goes, whatever moved the focus: just outside the box, in the error's color while invalid.
-            var width = theme.FocusRingWidth;
-            var ring = _isInvalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;
-            context.DrawBorder(bounds.Inflate(width), width, ring, new CornerRadius(radius.TopLeft + width));
-        }
+        // Where typing goes, whatever moved the focus, in the error's color while invalid.
+        if (focused && !plain) context.DrawFocusRing(theme, bounds, radius, _isInvalid);
         if (ViewLayout() is not { } layout) return;
         KeepCaretInView(layout);
         var origin = Origin(layout);

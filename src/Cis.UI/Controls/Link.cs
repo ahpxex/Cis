@@ -80,9 +80,8 @@ public class Link : ButtonBase
     {
         if (!IsFocusVisible) return;
         var theme = Theme;
-        var width = theme.FocusRingWidth;
-        var radius = theme.ControlCornerRadius / 2;
-        context.DrawBorder(new Rect(0, 0, Bounds.Width, Bounds.Height).Inflate(width + 2), width, theme.FocusRing, new CornerRadius(radius + width + 2));
+        // Two points clear of the text, which runs to the link's edges.
+        context.DrawFocusRing(theme, new Rect(0, 0, Bounds.Width, Bounds.Height).Inflate(2), (theme.ControlCornerRadius / 2) + 2);
     }
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.Link;

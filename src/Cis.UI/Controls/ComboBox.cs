@@ -282,10 +282,7 @@ public class ComboBox : Element
     {
         if (!field.IsFocusVisible) return;
         var theme = field.Theme;
-        var bounds = new Rect(0, 0, field.Bounds.Width, field.Bounds.Height);
-        var width = theme.FocusRingWidth;
-        var ring = invalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;
-        context.DrawBorder(bounds.Inflate(width), width, ring, new CornerRadius(theme.ControlCornerRadius + width));
+        context.DrawFocusRing(theme, new Rect(0, 0, field.Bounds.Width, field.Bounds.Height), theme.ControlCornerRadius, invalid);
     }
 
     protected internal override bool HitTestCore(Point point) => true;

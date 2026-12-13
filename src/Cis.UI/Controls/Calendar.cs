@@ -509,7 +509,7 @@ public class Calendar : Element
             var round = new CornerRadius(circle.Width / 2);
             if (_isSelected) context.FillRectangle(circle, IsEffectivelyEnabled ? theme.Accent : theme.Disabled(theme.Accent), round);
             else if (IsPointerOver && IsEffectivelyEnabled) context.FillRectangle(circle, theme.ControlFillHover, round);
-            if (_isKeyDay && _calendar.IsFocusVisible) context.DrawBorder(circle.Inflate(width), width, theme.FocusRing, new CornerRadius((circle.Width / 2) + width));
+            if (_isKeyDay && _calendar.IsFocusVisible) context.DrawFocusRing(theme, circle, round);
         }
 
         protected internal override bool HitTestCore(Point point) => true;

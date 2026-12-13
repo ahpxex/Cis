@@ -376,7 +376,7 @@ public sealed class TreeViewRow : Element
         {
             var focused = _tree.IsFocused;
             context.FillRectangle(bounds, focused ? theme.Selection : theme.InactiveSelection, new CornerRadius(4));
-            if (_tree.IsFocusVisible) context.DrawBorder(bounds, theme.FocusRingWidth, theme.FocusRing, new CornerRadius(4));
+            if (_tree.IsFocusVisible) context.DrawFocusRingWithin(theme, bounds, 4);
         }
         if (_expanded is { } expanded)
         {

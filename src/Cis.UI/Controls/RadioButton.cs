@@ -194,12 +194,7 @@ public class RadioButton : ButtonBase
             if (enabled && (IsPressed || IsPointerOver)) context.FillCircle(center, Radius, IsPressed ? theme.ControlFillPressed : theme.ControlFillHover);
             context.DrawCircleOutline(center, Radius - 0.5f, 1, enabled ? theme.ControlBorder : theme.Border);
         }
-        if (IsFocusVisible)
-        {
-            // Just outside the circle.
-            var width = theme.FocusRingWidth;
-            context.DrawCircleOutline(center, Radius + width / 2, width, theme.FocusRing);
-        }
+        if (IsFocusVisible) context.DrawFocusRing(theme, center, Radius);
     }
 
     internal override void AddDetails(ElementDetails details) => details.Add("Checked", ElementDetails.Bool(IsChecked));

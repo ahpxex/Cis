@@ -607,7 +607,7 @@ public class Table<T> : ListBox<T>
             {
                 context.FillRectangle(bounds, IsPressed ? theme.ControlFillPressed : theme.ControlFillHover);
             }
-            if (IsFocusVisible) context.DrawBorder(bounds, theme.FocusRingWidth, theme.FocusRing, new CornerRadius(theme.ControlCornerRadius));
+            if (IsFocusVisible) context.DrawFocusRingWithin(theme, bounds, theme.ControlCornerRadius);
         }
 
         internal override void AddDetails(ElementDetails details)

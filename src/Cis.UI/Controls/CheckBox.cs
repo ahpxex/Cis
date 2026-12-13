@@ -187,12 +187,7 @@ public class CheckBox : ButtonBase
             if (enabled && (IsPressed || IsPointerOver)) context.FillRectangle(box, IsPressed ? theme.ControlFillPressed : theme.ControlFillHover, radius);
             context.DrawBorder(box, 1, enabled ? theme.ControlBorder : theme.Border, radius);
         }
-        if (IsFocusVisible)
-        {
-            // Just outside the box.
-            var width = theme.FocusRingWidth;
-            context.DrawBorder(box.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
-        }
+        if (IsFocusVisible) context.DrawFocusRing(theme, box, radius);
     }
 
     /// <summary>
@@ -213,11 +208,7 @@ public class CheckBox : ButtonBase
         context.DrawCircleOutline(center, Radius - 0.75f, 1.5f, ring);
         if (_isChecked) context.FillCircle(center, Radius - 4, enabled ? theme.Accent : theme.DisabledForeground);
         else if (pressed) context.FillCircle(center, Radius - 4, theme.ControlFillPressed);
-        if (IsFocusVisible)
-        {
-            var width = theme.FocusRingWidth;
-            context.DrawCircleOutline(center, Radius + width / 2, width, theme.FocusRing);
-        }
+        if (IsFocusVisible) context.DrawFocusRing(theme, center, Radius);
     }
 
     /// <summary>
@@ -250,11 +241,7 @@ public class CheckBox : ButtonBase
         // Opaque even while disabled, as it covers the track.
         context.FillCircle(knob, diameter / 2, enabled ? new Color(1, 1, 1) : theme.ControlFill);
         if (enabled && IsPressed) context.FillCircle(knob, diameter / 2, new Color(0, 0, 0, 0.08f));
-        if (IsFocusVisible)
-        {
-            var width = theme.FocusRingWidth;
-            context.DrawBorder(track.Inflate(width), width, theme.FocusRing, new CornerRadius(radius.TopLeft + width));
-        }
+        if (IsFocusVisible) context.DrawFocusRing(theme, track, radius);
     }
 
     internal override void AddDetails(ElementDetails details) => details.Add("Checked", ElementDetails.Bool(IsChecked));
