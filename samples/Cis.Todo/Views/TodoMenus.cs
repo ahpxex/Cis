@@ -9,12 +9,14 @@ namespace Cis.Todo;
 /// The app's menu bar, as Apple's Reminders has it: File makes reminders and lists, View chooses a smart list (Command
 /// and its number) or goes to the search box, Reminder acts on the chosen reminder, and the platform's Edit and Window
 /// menus sit where the convention puts them. Its commands act on the window open (<c>view</c>), and are
-/// disabled while there is none; their keys work in the window wherever the platform shows no menu bar too.
+/// disabled while there is none; their keys work in the window wherever the platform shows no menu bar too. Today's
+/// reminders make the menu of the Dock icon and of the item at the right of the menu bar (<see cref="DueToday"/>).
 /// </summary>
 public static class TodoMenus
 {
     /// <param name="window">The window open, which an export asks where to save in.</param>
-    public static void Bar(Signal<ViewState?> view, Func<Window?> window)
+    /// <param name="showsToday">Whether today's reminders are at the right of the menu bar too, which View turns on and off.</param>
+    public static void Bar(Signal<ViewState?> view, Func<Window?> window, Signal<bool> showsToday)
     {
         MenuItem("File", submenu: () =>
         {
@@ -40,6 +42,8 @@ public static class TodoMenus
             MenuSeparator();
             MenuItem("Search", shortcut: KeyGesture.Shortcut(Key.F), enabled: Bind(() => view.Value is not null),
                 onClick: () => view.Peek()?.StartSearch());
+            MenuSeparator();
+            MenuItem("Show Today in Menu Bar", isChecked: showsToday, onClick: () => showsToday.Value = !showsToday.Peek());
         });
         MenuItem("Reminder", submenu: () =>
         {
@@ -63,6 +67,18 @@ public static class TodoMenus
                 });
         });
         WindowMenu();
+    }
+
+    /// <summary>
+    /// The reminders due today, overdue included, each a command that ticks it off: the Dock icon's menu, and the menu
+    /// of the item at the right of the menu bar while it is shown. They follow the store as it changes.
+    /// </summary>
+    public static void DueToday(TodoStore store)
+    {
+        MenuItem(Bind(() => store.Count(SmartList.Today) == 0 ? "Nothing Due Today" : "Due Today"), enabled: false);
+        For(() => store.Reminders.Where(reminder => store.Belongs(SmartList.Today, reminder)), reminder =>
+            MenuItem(Bind(() => $"Complete “{(reminder.IsBlank ? "New Reminder" : reminder.Title.Value)}”"),
+                onClick: () => store.SetDone(reminder, true)));
     }
 
     /// <summary>The reminder chosen in the window open, if any.</summary>

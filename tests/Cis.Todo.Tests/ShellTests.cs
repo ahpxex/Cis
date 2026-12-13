@@ -28,6 +28,8 @@ public class ShellTests
               "Completed" Control+Digit5
               ---
               "Search" Control+F
+              ---
+              "Show Today in Menu Bar"
             "Reminder"
               "Completed" Shift, Control+C (disabled)
               "Flagged" Shift, Control+F (disabled)
@@ -146,6 +148,58 @@ public class ShellTests
             ui.Store.SetDone(reminder, true);
         }
         Assert.Null(tile.Badge);
+    }
+
+    [Fact]
+    public void The_dock_icons_menu_ticks_off_the_reminders_due_today()
+    {
+        using var ui = new TodoHarness();
+        var menu = ui.Platform.AppTile!.Menu;
+        var due = ui.Store.Reminders.Peek().Where(r => ui.Store.Belongs(SmartList.Today, r)).ToList();
+        Assert.Equal(5, due.Count);
+        Assert.Equal(["Due Today", .. due.Select(r => $"Complete “{r.Title.Peek()}”")], menu.Items.Select(i => i.Text));
+        Assert.False(menu[0].IsEnabled);
+
+        menu[1].Choose();
+        Assert.True(due[0].IsDone);
+        Assert.Equal("4", ui.Platform.AppTile.Badge);
+        Assert.Equal(["Due Today", .. due.Skip(1).Select(r => $"Complete “{r.Title.Peek()}”")], menu.Items.Select(i => i.Text));
+        // A title changed shows in the menu; a reminder due today from now on comes into it.
+        due[1].Title.Value = "Water the herbs";
+        Assert.Equal("Complete “Water the herbs”", menu[1].Text);
+        foreach (var reminder in due.Skip(1)) ui.Store.SetDone(reminder, true);
+        Assert.Equal(["Nothing Due Today"], menu.Items.Select(i => i.Text));
+        var later = ui.Store.Reminders.Peek().First(r => !r.IsDone && r.Due.Peek() is null);
+        later.Due.Value = ui.Store.Today.Peek();
+        Assert.Equal(["Due Today", $"Complete “{later.Title.Peek()}”"], menu.Items.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void Shown_from_the_View_menu_todays_reminders_are_at_the_right_of_the_menu_bar_until_hidden_again()
+    {
+        using var ui = new TodoHarness();
+        var bar = ui.Platform.MenuBar!;
+        Assert.Empty(ui.Platform.StatusItems);
+
+        bar.Find("View", "Show Today in Menu Bar")!.Choose();
+        Assert.True(bar.Find("View", "Show Today in Menu Bar")!.IsChecked);
+        var item = Assert.Single(ui.Platform.StatusItems);
+        Assert.Equal("5", item.Text);
+        Assert.NotNull(item.Icon);
+        Assert.Equal("Due Today", item.ToolTip);
+        Assert.Equal(ui.Platform.AppTile!.Menu.Items.Select(i => i.Text), item.Menu.Items.Select(i => i.Text));
+
+        item.Menu[1].Choose();
+        Assert.Equal("4", item.Text);
+        Assert.Equal(5, item.Menu.Count);
+
+        bar.Find("View", "Show Today in Menu Bar")!.Choose();
+        Assert.False(bar.Find("View", "Show Today in Menu Bar")!.IsChecked);
+        Assert.Empty(ui.Platform.StatusItems);
+        Assert.True(item.IsDisposed);
+        // Shown again, it is back as it was left.
+        bar.Find("View", "Show Today in Menu Bar")!.Choose();
+        Assert.Equal("4", Assert.Single(ui.Platform.StatusItems).Text);
     }
 
     [Fact]

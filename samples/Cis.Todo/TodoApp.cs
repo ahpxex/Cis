@@ -14,18 +14,21 @@ namespace Cis.Todo;
 /// </summary>
 /// <remarks>
 /// Outside its window: the menu bar's commands (<see cref="TodoMenus"/>) act on what the window shows, the Dock icon's
-/// badge counts the reminders for today (overdue included), and with <paramref name="alerts"/> each reminder due on a
+/// badge counts the reminders for today (overdue included) and its menu ticks them off, as the item at the right of the
+/// menu bar does while it is shown (<see cref="ShowsToday"/>), and with <paramref name="alerts"/> each reminder due on a
 /// day to come is left with the system as a notification (<see cref="TodoAlerts"/>), whose button ticks it off and
 /// which, pressed, shows it in the window.
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
-    Justification = "An app ends with the platform's run, not when disposed: its alerts stop following the store as it exits (OnExiting).")]
+    Justification = "An app ends with the platform's run, not when disposed: its alerts and menu bar item stop following the store as it exits (OnExiting).")]
 public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool followClock = false, bool alerts = false)
     : Application(app => ((TodoApp)app).CreateWindow())
 {
     // What the window open shows: what the menu bar's commands act on; null while none is open.
     private readonly Signal<ViewState?> _view = new(null);
     private TodoAlerts? _alerts;
+    private StatusItem? _todayItem;
+    private Effect? _showingToday;
 
     /// <summary>How long after a change the store is written, at most: what changes meanwhile goes with it.</summary>
     public static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(0.5);
@@ -34,6 +37,12 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     public static readonly TimeSpan DayCheckInterval = TimeSpan.FromMinutes(1);
 
     public TodoStore Store => store;
+
+    /// <summary>
+    /// Whether today's reminders are also at the right of the menu bar (their count, and a menu that ticks them off),
+    /// for this run: View &gt; Show Today in Menu Bar turns it on and off. Off at launch.
+    /// </summary>
+    public Signal<bool> ShowsToday { get; } = new(false);
 
     /// <summary>What the window open shows; null while none is open.</summary>
     public ViewState? View => _view.Peek();
@@ -44,9 +53,24 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     protected override void OnStarted()
     {
         Icon = AppIcon.Load();
-        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow);
-        Tile.Badge = new Computed<string?>(() => store.Count(SmartList.Today) is > 0 and var count
+        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday);
+        var dueToday = new Computed<string?>(() => store.Count(SmartList.Today) is > 0 and var count
             ? count.ToString(CultureInfo.CurrentCulture) : null);
+        Tile.Badge = dueToday;
+        Tile.Menu = () => TodoMenus.DueToday(store);
+        _todayItem = new StatusItem
+        {
+            Icon = Icons.Check,
+            Text = new Computed<string>(() => dueToday.Value ?? ""),
+            ToolTip = "Due Today",
+            Menu = () => TodoMenus.DueToday(store),
+        };
+        _showingToday = new Effect(() =>
+        {
+            var shows = ShowsToday.Value;
+            if (shows && !StatusItems.Contains(_todayItem)) ShowStatusItem(_todayItem);
+            else if (!shows) _todayItem.Remove();
+        });
         if (alerts && Notifications.IsAvailable) _alerts = new TodoAlerts(Notifications, store, Dispatcher);
         base.OnStarted();
     }
@@ -70,6 +94,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     public override void OnExiting()
     {
         _alerts?.Dispose();
+        _showingToday?.Dispose();
         base.OnExiting();
     }
 
