@@ -44,13 +44,11 @@ public static class PngEncoder
                     for (byte filter = 0; filter <= 4; filter++)
                     {
                         filtered[0] = filter;
-                        Filter(filter, row, previous, filtered.AsSpan(1));
-                        long score = 0;
-                        for (var i = 1; i < filtered.Length; i++) score += Math.Abs((int)(sbyte)filtered[i]);
+                        var score = Filter(filter, row, previous, filtered.AsSpan(1));
                         if (score < bestScore)
                         {
                             bestScore = score;
-                            filtered.CopyTo(best, 0);
+                            (filtered, best) = (best, filtered);
                         }
                     }
                     zlib.Write(best);
@@ -99,20 +97,51 @@ public static class PngEncoder
         }
     }
 
-    private static void Filter(byte filter, ReadOnlySpan<byte> row, ReadOnlySpan<byte> previous, Span<byte> output)
+    /// <summary>
+    /// Writes <paramref name="row"/> filtered by <paramref name="filter"/> into <paramref name="output"/> and returns
+    /// the sum of the filtered bytes' absolute values as signed bytes, the score the filter is chosen by. A loop to a
+    /// filter, with the first pixel (which has nothing on its left) apart, so the loops carry no branches.
+    /// </summary>
+    internal static long Filter(byte filter, ReadOnlySpan<byte> row, ReadOnlySpan<byte> previous, Span<byte> output)
     {
+        output = output[..row.Length];
         var hasPrevious = !previous.IsEmpty;
-        for (var i = 0; i < row.Length; i++)
+        long score = 0;
+        switch (filter)
         {
-            int left = i >= 4 ? row[i - 4] : 0, up = hasPrevious ? previous[i] : 0, upLeft = hasPrevious && i >= 4 ? previous[i - 4] : 0;
-            output[i] = (byte)(row[i] - filter switch
-            {
-                1 => left,
-                2 => up,
-                3 => (left + up) / 2,
-                4 => Paeth(left, up, upLeft),
-                _ => 0,
-            });
+            case 0:
+                row.CopyTo(output);
+                for (var i = 0; i < row.Length; i++) score += Math.Abs((int)(sbyte)row[i]);
+                return score;
+            case 1:
+                for (var i = 0; i < 4; i++) score += Math.Abs((int)(sbyte)(output[i] = row[i]));
+                for (var i = 4; i < row.Length; i++) score += Math.Abs((int)(sbyte)(output[i] = (byte)(row[i] - row[i - 4])));
+                return score;
+            case 2:
+                if (!hasPrevious) return Filter(0, row, previous, output);
+                previous = previous[..row.Length];
+                for (var i = 0; i < row.Length; i++) score += Math.Abs((int)(sbyte)(output[i] = (byte)(row[i] - previous[i])));
+                return score;
+            case 3:
+                if (!hasPrevious)
+                {
+                    for (var i = 0; i < 4; i++) score += Math.Abs((int)(sbyte)(output[i] = row[i]));
+                    for (var i = 4; i < row.Length; i++) score += Math.Abs((int)(sbyte)(output[i] = (byte)(row[i] - (row[i - 4] / 2))));
+                    return score;
+                }
+                previous = previous[..row.Length];
+                for (var i = 0; i < 4; i++) score += Math.Abs((int)(sbyte)(output[i] = (byte)(row[i] - (previous[i] / 2))));
+                for (var i = 4; i < row.Length; i++)
+                    score += Math.Abs((int)(sbyte)(output[i] = (byte)(row[i] - ((row[i - 4] + previous[i]) / 2))));
+                return score;
+            default:
+                // Paeth: with no row above it picks the left, which is the Sub filter.
+                if (!hasPrevious) return Filter(1, row, previous, output);
+                previous = previous[..row.Length];
+                for (var i = 0; i < 4; i++) score += Math.Abs((int)(sbyte)(output[i] = (byte)(row[i] - previous[i])));
+                for (var i = 4; i < row.Length; i++)
+                    score += Math.Abs((int)(sbyte)(output[i] = (byte)(row[i] - Paeth(row[i - 4], previous[i], previous[i - 4]))));
+                return score;
         }
     }
 
