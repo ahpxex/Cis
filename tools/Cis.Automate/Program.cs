@@ -121,7 +121,15 @@ if (program.Count > 0)
 var wait = waitGiven ?? TimeSpan.FromSeconds(30);
 if (socket is null && app is not null)
 {
-    socket = launcher.SocketOf(app) ?? Launcher.DevelopmentSockets().Where(d => d.Name == app).Select(d => d.Socket).FirstOrDefault();
+    try
+    {
+        socket = launcher.SocketOf(app) ?? Launcher.DevelopmentSockets().Where(d => d.Name == app).Select(d => d.Socket).FirstOrDefault();
+    }
+    catch (IOException e)
+    {
+        Console.Error.WriteLine($"cis-automate: {e.Message}");
+        return 2;
+    }
     if (socket is null)
     {
         Console.Error.WriteLine($"cis-automate: no app \"{app}\" was launched, and no development build serves as it. What there is:");

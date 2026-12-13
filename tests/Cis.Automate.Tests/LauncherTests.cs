@@ -124,6 +124,25 @@ public sealed class LauncherTests : IDisposable
         Assert.False(Alive(pid));
     }
 
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void A_socket_in_a_folder_others_can_enter_is_not_used()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("Unix file modes.");
+        var folder = Path.Combine(_root, "open");
+        Directory.CreateDirectory(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherExecute);
+        var refused = Assert.Throws<IOException>(() => _launcher.SocketOf("open"));
+        Assert.Contains("can be entered by other users (mode 701)", refused.Message, StringComparison.Ordinal);
+
+        var link = Path.Combine(_root, "link");
+        Directory.CreateSymbolicLink(link, Directory.CreateTempSubdirectory("cis-elsewhere-").FullName);
+        Assert.Contains("is a link", Assert.Throws<IOException>(() => _launcher.SocketOf("link")).Message, StringComparison.Ordinal);
+
+        Directory.CreateDirectory(Path.Combine(_root, "own"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Assert.Equal(Path.Combine(_root, "own", "s"), _launcher.SocketOf("own"));
+    }
+
     /// <summary>
     /// Runs the app's UI thread until <paramref name="condition"/> holds. What it waits for is done by the launcher on
     /// other threads and by the process it launched, which post nothing to wake the headless loop, so a timer does,

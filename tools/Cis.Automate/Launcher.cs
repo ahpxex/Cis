@@ -73,7 +73,46 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     }
 
     /// <summary>The socket a launched app serves at, or null if nothing was launched as <paramref name="name"/>.</summary>
-    public string? SocketOf(string name) => Directory.Exists(Path.Combine(root, name)) ? Path.Combine(root, name, "s") : null;
+    /// <exception cref="IOException">A folder on the way isn't the user's alone (see <see cref="CheckPrivate"/>).</exception>
+    public string? SocketOf(string name)
+    {
+        var folder = Path.Combine(root, name);
+        if (!Directory.Exists(folder)) return null;
+        foreach (var path in FoldersTo(folder)) CheckPrivate(path);
+        return Path.Combine(folder, "s");
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="folder"/> is a folder, not a link, that only its owner may enter or list (no group
+    /// or other permission bits), as the folders an app's socket is served from must be. A socket in a folder someone
+    /// else made (in a shared temporary folder such as Linux's /tmp) would be theirs, and a client connecting to it
+    /// would send them the text it types. A folder another user owns has those bits set if this one can enter it at
+    /// all, so the mode alone tells it apart from the user's own (or the system's).
+    /// </summary>
+    /// <exception cref="IOException">It isn't.</exception>
+    public static void CheckPrivate(string folder)
+    {
+        // Windows' temporary folder is the user's own, with its own access control.
+        if (OperatingSystem.IsWindows()) return;
+        var info = new DirectoryInfo(folder);
+        if (info.LinkTarget is not null) throw new IOException($"{folder} is a link, not a folder of the user's own: not using it.");
+        const UnixFileMode Others = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+        if ((info.UnixFileMode & Others) != 0)
+            throw new IOException($"{folder} can be entered by other users (mode {Convert.ToString((int)info.UnixFileMode, 8)}): not using a socket in it.");
+    }
+
+    /// <summary><paramref name="folder"/> and the folders above it up to the user's folder (or only it, outside that).</summary>
+    private List<string> FoldersTo(string folder)
+    {
+        var folders = new List<string> { folder };
+        for (var parent = Path.GetDirectoryName(folder); parent is not null && (Within(parent, UserFolder) || Within(parent, root)); parent = Path.GetDirectoryName(parent))
+            folders.Insert(0, parent);
+        return folders;
+    }
+
+    private static bool Within(string path, string folder) =>
+        path == folder || path.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
     /// <summary>
     /// Starts <paramref name="command"/> as <paramref name="name"/> (else <see cref="NameFor"/>) and waits up to
@@ -236,10 +275,17 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
                 output.WriteLine($"    socket {Path.Combine(folder, "s")}, log {Path.Combine(folder, "log")}");
             }
         }
-        foreach (var (name, socket) in DevelopmentSockets())
+        try
         {
-            any = true;
-            output.WriteLine($"{name}: a development build serving at {socket}");
+            foreach (var (name, socket) in DevelopmentSockets())
+            {
+                any = true;
+                output.WriteLine($"{name}: a development build serving at {socket}");
+            }
+        }
+        catch (IOException e)
+        {
+            error.WriteLine($"cis-automate: {e.Message}");
         }
         if (!any) output.WriteLine("Nothing launched, and no development build serving.");
         return 0;
@@ -249,9 +295,11 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     /// The sockets development builds serve at in the user's folder (DevelopmentServer), by app name: those something
     /// accepts a connection on, not the file an app that was killed left behind.
     /// </summary>
+    /// <exception cref="IOException">The user's folder isn't the user's alone (see <see cref="CheckPrivate"/>).</exception>
     public static IEnumerable<(string Name, string Socket)> DevelopmentSockets()
     {
         if (!Directory.Exists(UserFolder)) yield break;
+        CheckPrivate(UserFolder);
         foreach (var socket in Directory.GetFiles(UserFolder, "*.sock").Order(StringComparer.Ordinal))
         {
             if (Serves(socket)) yield return (Path.GetFileNameWithoutExtension(socket), socket);
@@ -281,20 +329,18 @@ internal sealed class Launcher(string root, TextWriter output, TextWriter error)
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     private string MakeFolder(string name)
     {
-        // Each folder on the way only the user's, and a real folder, not a link to somewhere else.
-        var parts = new List<string> { root };
-        for (var parent = Path.GetDirectoryName(root); parent is not null && parent.StartsWith(UserFolder, StringComparison.Ordinal); parent = Path.GetDirectoryName(parent))
-            parts.Insert(0, parent);
-        parts.Add(Path.Combine(root, name));
-        foreach (var path in parts)
+        // Each folder on the way made the user's alone, and checked to be: one that was there already and isn't (a
+        // link, or someone else's that can't be made private) is refused.
+        var folders = FoldersTo(Path.Combine(root, name));
+        foreach (var path in folders)
         {
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var info = new DirectoryInfo(path);
-            if (info.LinkTarget is not null) throw new IOException($"{path} is a link, not a folder of the user's own.");
-            if ((info.UnixFileMode & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)) != 0)
+            if (info.LinkTarget is null && (info.UnixFileMode & ~(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute)) != 0)
                 info.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            CheckPrivate(path);
         }
-        return parts[^1];
+        return folders[^1];
     }
 
     /// <summary>
