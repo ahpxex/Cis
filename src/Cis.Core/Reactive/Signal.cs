@@ -41,7 +41,7 @@ public sealed class Signal<T> : SourceNode, IReadOnlySignal<T>
         if (_comparer.Equals(_value, value)) return;
         _value = value;
         var rt = ReactiveRuntime.Current;
-        NotifyObservers(NodeState.Dirty);
+        Changed();
         rt.FlushIfIdle();
     }
 

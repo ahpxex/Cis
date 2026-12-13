@@ -8,9 +8,39 @@ public abstract class SourceNode
 
     internal int ObserverCount => _observers?.Count ?? 0;
 
-    internal void AddObserver(Computation c) => (_observers ??= []).Add(c);
+    /// <summary>
+    /// Goes up each time the value changes, so a computation that isn't subscribed (a computed nobody watches) can tell,
+    /// by comparing it with the version it read, whether it must run again.
+    /// </summary>
+    internal int Version;
 
-    internal void RemoveObserver(Computation c) => _observers?.Remove(c);
+    internal void AddObserver(Computation c)
+    {
+        if ((_observers ??= []).Add(c) && _observers.Count == 1) OnWatched();
+    }
+
+    internal void RemoveObserver(Computation c)
+    {
+        if (_observers is not null && _observers.Remove(c) && _observers.Count == 0) OnUnwatched();
+    }
+
+    /// <summary>Called when the node gains its first observer.</summary>
+    private protected virtual void OnWatched()
+    {
+    }
+
+    /// <summary>Called when the node loses its last observer.</summary>
+    private protected virtual void OnUnwatched()
+    {
+    }
+
+    /// <summary>The value changed: moves the version on and marks every direct observer to run again.</summary>
+    internal void Changed()
+    {
+        Version++;
+        ReactiveRuntime.Current.Version++;
+        NotifyObservers(NodeState.Dirty);
+    }
 
     /// <summary>Marks every direct observer stale with <paramref name="state"/>.</summary>
     internal void NotifyObservers(NodeState state)

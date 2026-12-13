@@ -19,6 +19,12 @@ internal sealed class ReactiveRuntime
     public Computation? Observer;
     public Owner? Owner;
     public int BatchDepth;
+
+    /// <summary>
+    /// Goes up whenever any value on this thread changes: a computed nobody watches that last made sure of its value at
+    /// this version needn't look at its sources again.
+    /// </summary>
+    public int Version;
     private readonly Queue<Effect> _pendingEffects = new();
     private bool _flushing;
     // Buffers observers are copied into while they are marked stale, one per level of nesting (a computed going stale

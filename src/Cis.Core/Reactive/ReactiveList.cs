@@ -342,8 +342,8 @@ public sealed class ReactiveList<T> : IReadOnlyList<T>
                 runtime.Owner = owner;
             }
         }
-        if (countChanged) _count.NotifyObservers(NodeState.Dirty);
-        _contents.NotifyObservers(NodeState.Dirty);
+        if (countChanged) _count.Changed();
+        _contents.Changed();
         runtime.FlushIfIdle();
     }
 

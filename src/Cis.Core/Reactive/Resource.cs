@@ -37,7 +37,7 @@ namespace Cis.Reactive;
 /// </remarks>
 /// <typeparam name="TKey">What a value is loaded for.</typeparam>
 /// <typeparam name="TValue">The value loaded.</typeparam>
-public sealed class Resource<TKey, TValue> : IDisposable
+public sealed class Resource<TKey, TValue> : IDisposable, IOwned
 {
     private Dispatcher? _dispatcher;
     private readonly Func<TKey> _keyOf;
@@ -147,6 +147,8 @@ public sealed class Resource<TKey, TValue> : IDisposable
         else Reactive.Detached(this, static resource => resource.Load());
         return Settled;
     }
+
+    int IOwned.SlotInOwner { get; set; }
 
     public void Dispose()
     {

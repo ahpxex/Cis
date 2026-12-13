@@ -4,9 +4,14 @@ namespace Cis.Reactive;
 /// A lifetime scope for reactive computations. Computations and cleanups created while an owner is
 /// active are disposed together with it, so a UI subtree can release all of its bindings at once.
 /// </summary>
-public class Owner : IDisposable
+/// <remarks>
+/// Letting go of a child that is disposed on its own (an item removed from a list of ten thousand) takes constant time:
+/// each child knows its place, which is emptied, and the list is closed up once half of it is empty.
+/// </remarks>
+public class Owner : IDisposable, IOwned
 {
-    private List<IDisposable>? _children;
+    private List<IOwned?>? _children;
+    private int _empty;
     private List<Action>? _cleanups;
     private bool _disposed;
     // The owner this one belongs to, until it is disposed: then it lets go of it, as a computation does.
@@ -27,6 +32,8 @@ public class Owner : IDisposable
     }
 
     public bool IsDisposed => _disposed;
+
+    int IOwned.SlotInOwner { get; set; }
 
     /// <summary>The owner active on the current thread, if any.</summary>
     public static Owner? Current => ReactiveRuntime.Current.Owner;
@@ -53,20 +60,57 @@ public class Owner : IDisposable
         return func();
     }
 
-    internal void Adopt(IDisposable child)
+    internal void Adopt(IOwned child)
     {
         if (_disposed)
         {
             child.Dispose();
             return;
         }
-        (_children ??= []).Add(child);
+        var children = _children ??= [];
+        child.SlotInOwner = children.Count;
+        children.Add(child);
     }
 
-    internal void Release(IDisposable child) => _children?.Remove(child);
+    internal void Release(IOwned child)
+    {
+        var children = _children;
+        var slot = child.SlotInOwner;
+        if (children is null || slot >= children.Count || !ReferenceEquals(children[slot], child)) return;
+        if (slot == children.Count - 1)
+        {
+            // The newest (the usual order of letting go): drop it, and the empty places before it.
+            children.RemoveAt(slot);
+            while (children.Count > 0 && children[^1] is null)
+            {
+                children.RemoveAt(children.Count - 1);
+                _empty--;
+            }
+            return;
+        }
+        children[slot] = null;
+        if (++_empty > 16 && _empty * 2 > children.Count) CloseUp(children);
+    }
 
-    /// <summary>What the owner owns now (computations and owners), for tools that show an element's bindings; empty if nothing.</summary>
-    internal ReadOnlySpan<IDisposable> Owned => _children is { } children ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(children) : default;
+    /// <summary>Moves the children still owned together, in order, telling each its new place.</summary>
+    private void CloseUp(List<IOwned?> children)
+    {
+        var kept = 0;
+        for (var i = 0; i < children.Count; i++)
+        {
+            if (children[i] is not { } child) continue;
+            child.SlotInOwner = kept;
+            children[kept++] = child;
+        }
+        children.RemoveRange(kept, children.Count - kept);
+        _empty = 0;
+    }
+
+    /// <summary>
+    /// What the owner owns now (computations, owners and resources), for tools that show an element's bindings; empty if
+    /// nothing. Places of children let go of on their own are null.
+    /// </summary>
+    internal ReadOnlySpan<IOwned?> Owned => _children is { } children ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(children) : default;
 
     internal void AddCleanup(Action cleanup)
     {
@@ -89,9 +133,10 @@ public class Owner : IDisposable
         var cleanups = _cleanups;
         _children = null;
         _cleanups = null;
+        _empty = 0;
         if (children is not null)
         {
-            for (var i = children.Count - 1; i >= 0; i--) children[i].Dispose();
+            for (var i = children.Count - 1; i >= 0; i--) children[i]?.Dispose();
             children.Clear();
             if (!_disposed) _children ??= children;
         }

@@ -1,19 +1,43 @@
 namespace Cis.Reactive;
 
 /// <summary>
-/// Base class of derived nodes (<see cref="Computed{T}"/> and <see cref="Effect"/>): it runs a function,
-/// records the sources read during the run, and re-runs when one of them changes.
+/// Base class of derived nodes (<see cref="Computed{T}"/>, <see cref="Effect"/> and <see cref="Reaction"/>): it runs a
+/// function, records the sources read during the run, and re-runs when one of them changes.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Recording what a run reads costs the same for every read, however many there are: reads are matched by position
+/// against the last run's, and while they come in the same order (the usual case: the same code over the same values)
+/// nothing is looked up or subscribed again. From the first read out of place, the rest are collected in a second list,
+/// checked for repeats in a set once there are more than a few. A computed counting ten thousand items' flags re-runs
+/// in time proportional to ten thousand, not to its square.
+/// </para>
+/// <para>
 /// Running again doesn't allocate once the node has run with as many sources and owned children as it has now: the
-/// lists of sources alternate between runs, and the scope that owns what a run creates is reset rather than replaced.
+/// lists of sources are kept between runs, and the scope that owns what a run creates is reset rather than replaced.
 /// Bindings that re-run every frame (a scroll offset, an animated value) cost nothing to the collector.
+/// </para>
 /// </remarks>
-public abstract class Computation : SourceNode, IDisposable
+public abstract class Computation : SourceNode, IDisposable, IOwned
 {
-    private List<SourceNode> _sources = [];
-    private List<SourceNode> _spareSources = [];
-    private List<SourceNode>? _nextSources;
+    // Up to this many reads in a run, repeats are found by looking through them; past it, in a set.
+    private const int LinearLookups = 16;
+
+    // What the last run read, in order, without repeats, and the version of each it saw.
+    private readonly List<SourceNode> _sources = [];
+    private readonly List<int> _versions = [];
+    // What the run in progress read out of step with the last one (from the first read that didn't match), and when
+    // there were many reads, everything it read so far.
+    private readonly List<SourceNode> _later = [];
+    private readonly List<int> _laterVersions = [];
+    private HashSet<SourceNode>? _seen;
+    private bool _seenInUse;
+    private int _matched;
+    private bool _diverged;
+    private bool _running;
+    // Whether the run in progress subscribed to what it read, and whether being watched changed while it ran.
+    private bool _subscribing;
+    private bool _watchChangedWhileRunning;
     private OwnedScope? _ownedScope;
     private Owner? _parentOwner;
     internal NodeState State = NodeState.Dirty;
@@ -25,6 +49,8 @@ public abstract class Computation : SourceNode, IDisposable
     }
 
     public bool IsDisposed { get; private set; }
+
+    int IOwned.SlotInOwner { get; set; }
 
     /// <summary>
     /// How many times the computation has run, for tools that show why something updates (often, or never); counted,
@@ -38,13 +64,61 @@ public abstract class Computation : SourceNode, IDisposable
     /// <summary>How many reactive values the computation read in its last run.</summary>
     internal int SourceCount => _sources.Count;
 
+    /// <summary>
+    /// Whether the computation is subscribed to what it reads, so changes are pushed to it. Effects and reactions always
+    /// are; a computed only while something observes it (see <see cref="Computed{T}"/>).
+    /// </summary>
+    private protected virtual bool IsWatched => true;
+
     internal void AddSource(SourceNode source)
     {
-        var next = _nextSources!;
-        if (next.Contains(source)) return;
-        next.Add(source);
+        if (!_diverged)
+        {
+            if (_matched < _sources.Count && ReferenceEquals(_sources[_matched], source))
+            {
+                // Same as last time at this place: already subscribed.
+                _versions[_matched] = source.Version;
+                if (_seenInUse) _seen!.Add(source);
+                _matched++;
+                return;
+            }
+            if (HasRead(source)) return;
+            _diverged = true;
+        }
+        else if (HasRead(source))
+        {
+            return;
+        }
+        _later.Add(source);
+        _laterVersions.Add(source.Version);
+        if (_seenInUse) _seen!.Add(source);
         // Subscribe on first read, not after the run, so a write later in this same run re-dirties us.
-        if (!_sources.Contains(source)) source.AddObserver(this);
+        if (_subscribing) source.AddObserver(this);
+    }
+
+    /// <summary>Whether the run in progress has read <paramref name="source"/> already.</summary>
+    private bool HasRead(SourceNode source)
+    {
+        if (!_seenInUse)
+        {
+            if (_matched + _later.Count <= LinearLookups)
+            {
+                for (var i = 0; i < _matched; i++)
+                {
+                    if (ReferenceEquals(_sources[i], source)) return true;
+                }
+                foreach (var read in _later)
+                {
+                    if (ReferenceEquals(read, source)) return true;
+                }
+                return false;
+            }
+            var seen = _seen ??= new HashSet<SourceNode>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < _matched; i++) seen.Add(_sources[i]);
+            foreach (var read in _later) seen.Add(read);
+            _seenInUse = true;
+        }
+        return _seen!.Contains(source);
     }
 
     internal virtual void MarkStale(NodeState state)
@@ -59,7 +133,7 @@ public abstract class Computation : SourceNode, IDisposable
     private protected abstract void OnBecameStale();
 
     /// <summary>Brings the node up to date, re-running only if a source really changed.</summary>
-    internal void UpdateIfNecessary()
+    internal virtual void UpdateIfNecessary()
     {
         if (IsDisposed) return;
         if (State == NodeState.Check)
@@ -87,6 +161,48 @@ public abstract class Computation : SourceNode, IDisposable
         }
     }
 
+    /// <summary>
+    /// For a node not subscribed to its sources: whether one of them changed since the last run read it, bringing the
+    /// computed ones up to date first (which is how they find out themselves).
+    /// </summary>
+    private protected bool AnySourceChanged()
+    {
+        var sources = _sources;
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var source = sources[i];
+            if (source is Computation c)
+            {
+                c.UpdateIfNecessary();
+                if (IsDisposed) return false;
+            }
+            if (source.Version != _versions[i]) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Subscribes to everything the last run read (the node is being watched again).</summary>
+    private protected void SubscribeToSources()
+    {
+        if (_running)
+        {
+            _watchChangedWhileRunning = true;
+            return;
+        }
+        foreach (var source in _sources) source.AddObserver(this);
+    }
+
+    /// <summary>Lets go of everything the last run read (nothing watches the node any more), keeping the list.</summary>
+    private protected void UnsubscribeFromSources()
+    {
+        if (_running)
+        {
+            _watchChangedWhileRunning = true;
+            return;
+        }
+        foreach (var source in _sources) source.RemoveObserver(this);
+    }
+
     /// <summary>Runs <see cref="Evaluate"/> with dependency tracking and rewires subscriptions.</summary>
     private protected void Execute()
     {
@@ -97,8 +213,12 @@ public abstract class Computation : SourceNode, IDisposable
         var rt = ReactiveRuntime.Current;
         var previousObserver = rt.Observer;
         var previousOwner = rt.Owner;
-        _spareSources.Clear();
-        _nextSources = _spareSources;
+        _matched = 0;
+        _diverged = false;
+        _seenInUse = false;
+        _running = true;
+        _subscribing = IsWatched;
+        _watchChangedWhileRunning = false;
         rt.Observer = this;
         if (OwnsWhatItCreates) rt.Owner = _ownedScope;
         State = NodeState.Clean; // writes during evaluation may re-dirty this node
@@ -111,22 +231,70 @@ public abstract class Computation : SourceNode, IDisposable
         {
             rt.Observer = previousObserver;
             rt.Owner = previousOwner;
-            var next = _nextSources;
-            _nextSources = null;
-            var previous = _sources;
-            foreach (var old in previous)
-            {
-                if (!next.Contains(old)) old.RemoveObserver(this);
-            }
-            previous.Clear();
-            _spareSources = previous;
-            _sources = next;
-            // Disposed during the run: what it read after that subscribed it again.
+            _running = false;
+            Settle();
+            // Disposed during the run: let go of everything it read.
             if (IsDisposed) Unsubscribe();
         }
         // Effects queued while this computation ran were deferred (see FlushIfIdle); run them now
         // unless an outer computation is still evaluating.
         if (previousObserver is null) rt.FlushIfIdle();
+    }
+
+    /// <summary>
+    /// Makes what the run read the node's sources: lets go of what the last run read and this one didn't, and puts the
+    /// reads out of step after the ones that matched.
+    /// </summary>
+    private void Settle()
+    {
+        var sources = _sources;
+        if (_subscribing)
+        {
+            // What the last run read past the matched part and this one didn't: when everything matched, that is all of
+            // it (the lists have no repeats); otherwise the ones the run didn't read later.
+            for (var i = _matched; i < sources.Count; i++)
+            {
+                var old = sources[i];
+                if (_diverged && ReadLater(old)) continue;
+                old.RemoveObserver(this);
+            }
+        }
+        sources.RemoveRange(_matched, sources.Count - _matched);
+        _versions.RemoveRange(_matched, _versions.Count - _matched);
+        if (_diverged)
+        {
+            sources.AddRange(_later);
+            _versions.AddRange(_laterVersions);
+            _later.Clear();
+            _laterVersions.Clear();
+        }
+        if (_seenInUse)
+        {
+            _seen!.Clear();
+            _seenInUse = false;
+        }
+        var watched = IsWatched;
+        if (_watchChangedWhileRunning || watched != _subscribing)
+        {
+            // Being watched started or stopped while the run was in progress: what it subscribed to doesn't say what it
+            // should be subscribed to now. Subscribing is idempotent, and so is letting go.
+            foreach (var source in sources)
+            {
+                if (watched) source.AddObserver(this);
+                else source.RemoveObserver(this);
+            }
+            _watchChangedWhileRunning = false;
+        }
+    }
+
+    private bool ReadLater(SourceNode source)
+    {
+        if (_seenInUse) return _seen!.Contains(source);
+        foreach (var read in _later)
+        {
+            if (ReferenceEquals(read, source)) return true;
+        }
+        return false;
     }
 
     private protected abstract void Evaluate();
@@ -143,7 +311,8 @@ public abstract class Computation : SourceNode, IDisposable
     {
         if (IsDisposed) return;
         IsDisposed = true;
-        Unsubscribe();
+        // Disposed by its own run (user code): the run settles its reads first, then lets go of them (see Execute).
+        if (!_running) Unsubscribe();
         _ownedScope?.Dispose();
         _ownedScope = null;
         _parentOwner?.Release(this);
@@ -155,6 +324,7 @@ public abstract class Computation : SourceNode, IDisposable
     {
         foreach (var s in _sources) s.RemoveObserver(this);
         _sources.Clear();
+        _versions.Clear();
     }
 
     private sealed class OwnedScope : Owner
