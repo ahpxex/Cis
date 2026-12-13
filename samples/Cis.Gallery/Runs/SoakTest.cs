@@ -6,15 +6,17 @@ namespace Cis.Gallery;
 
 /// <summary>
 /// The <c>--soak</c> run: the same cycle of <see cref="CycleFrames"/> frames, over and over, through everything the
-/// gallery changes, then a check that memory stayed bounded. Each cycle shows every page in turn for
-/// <see cref="PageFrames"/> frames (setting the level the sliders page's slider and progress bar are bound to while
-/// it shows, its busy bar sweeping, setting the name the input page's box is bound to a dozen names in several scripts
+/// gallery changes, then a check that memory stayed bounded. Each cycle shows every page in turn, in the sidebar's
+/// order, each made anew and disposed when the next shows: the others for <see cref="BriefFrames"/> frames, and those
+/// that change something for <see cref="PageFrames"/>: setting the level the sliders page's slider and progress bar
+/// are bound to while it shows, setting the name the input page's box is bound to a dozen names in several scripts
 /// while it shows, checking the drawing page's shapes moved, and changing the changing list's page's list item by item
 /// while it shows (inserting, removing, moving, renaming, and trimming one end as it adds at the other in one batch),
-/// checking after each change that its chips and rows show it, and putting it back as it started as the page ends),
-/// then the list of ten thousand items, which it scrolls to its end and back (handing every row other items). All along, it resizes the window through four sizes
-/// twice, switches the theme sixteen times, and four times opens a second gallery window on the animated drawing page
-/// and closes it, which starts and stops a render thread and renderer each time.
+/// checking after each change that its chips and rows show it, and putting it back as it started as the page ends.
+/// Then the list of ten thousand items, which it scrolls to its end and back (handing every row other items). All
+/// along, it resizes the window through four sizes twice, switches the theme sixteen times, and four times opens a
+/// second gallery window on the animated drawing page and closes it, which starts and stops a render thread and
+/// renderer each time.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -51,8 +53,11 @@ public sealed class SoakTest : GalleryRun
     private const int ResizeEvery = 300;
     private const int ThemeEvery = 150;
 
-    /// <summary>The frames each page but the list's is shown for, from the start of the cycle; the list's page follows.</summary>
+    /// <summary>The frames each page that changes something (<see cref="Changes"/>) is shown for.</summary>
     public const int PageFrames = 100;
+
+    /// <summary>The frames each other page but the list's is shown for: long enough to be laid out, drawn and settle.</summary>
+    public const int BriefFrames = 12;
 
     /// <summary>The frames between names set while the input page shows.</summary>
     private const int NameEvery = 8;
@@ -63,11 +68,17 @@ public sealed class SoakTest : GalleryRun
     /// <summary>The frames between changes to the changing list while its page shows.</summary>
     private const int TaskEvery = 6;
 
+    /// <summary>
+    /// The pages of a cycle in turn, from its first frame: each with the frame it first shows in and how many it shows
+    /// for; the list's page last, to the cycle's end.
+    /// </summary>
+    private static readonly (GalleryPage Page, int Start, int Frames)[] s_schedule = Schedule();
+
     /// <summary>The first frame of the list's page in the cycle; the list scrolls down from the frame after it.</summary>
-    private const int ListStarts = PageFrames * (int)GalleryPage.List + 1;
+    private static readonly int s_listStarts = s_schedule[^1].Start;
 
     /// <summary>The last frame the list scrolls down in; from the next it scrolls back up, to the top at the cycle's end.</summary>
-    private const int ListTurns = ListStarts + ((CycleFrames - ListStarts) / 2);
+    private static readonly int s_listTurns = s_listStarts + ((CycleFrames - s_listStarts) / 2);
 
     /// <summary>The second window opens at this frame of every <see cref="SecondWindowEvery"/>, and closes at the next.</summary>
     private const int SecondWindowOpens = 100;
@@ -150,10 +161,11 @@ public sealed class SoakTest : GalleryRun
         var state = State;
 
         // The pages in turn, then the list's to the cycle's end.
-        var page = phase is > 0 and < ListStarts ? (GalleryPage)((phase - 1) / PageFrames) : GalleryPage.List;
+        var slot = SlotAt(phase);
+        var page = slot.Page;
         // A page's frames counted from 0, the frame it first shows in: a value set in one of them is checked in the
         // next, so that a value set late in the page is still checked on it.
-        var pageFrame = (phase - 1) % PageFrames;
+        var pageFrame = phase - slot.Start;
         if (page == GalleryPage.Sliders && Checks(pageFrame, LevelEvery))
         {
             // The level set in the frame before went through the slider, which set the state to a level it can take,
@@ -179,7 +191,7 @@ public sealed class SoakTest : GalleryRun
             state.Name.Value = s_names[_namesSet++ % s_names.Length];
         }
         // The drawing page's last frame: its clock has counted the frames since the page showed.
-        if (phase == PageFrames * ((int)GalleryPage.Drawing + 1) && ElementSearch.TryFind<Clock>(window) is { Time.Value: > 0 })
+        if (page == GalleryPage.Drawing && pageFrame == slot.Frames - 1 && ElementSearch.TryFind<Clock>(window) is { Time.Value: > 0 })
         {
             _drawingsMoved++;
         }
@@ -194,8 +206,8 @@ public sealed class SoakTest : GalleryRun
         // Down the whole list in the first half of its page's frames and back up in the second, to the top at the end.
         if (ShownList(window) is { } list)
         {
-            var step = ListPage.ItemCount * list.RowHeight / (ListTurns - ListStarts - 20);
-            list.ScrollBy(0, phase is > ListStarts and <= ListTurns ? step : -step);
+            var step = ListPage.ItemCount * list.RowHeight / (s_listTurns - s_listStarts - 20);
+            list.ScrollBy(0, phase > s_listStarts && phase <= s_listTurns ? step : -step);
             _maxRows = Math.Max(_maxRows, list.RowCount);
         }
 
@@ -278,6 +290,38 @@ public sealed class SoakTest : GalleryRun
             if (child is Label label) labels.Add(label);
             else VisibleLabels(child, labels);
         }
+    }
+
+    /// <summary>Whether <paramref name="page"/> changes something while it shows, and so shows for <see cref="PageFrames"/> frames.</summary>
+    private static bool Changes(GalleryPage page) =>
+        page is GalleryPage.Sliders or GalleryPage.Input or GalleryPage.Drawing or GalleryPage.Changes;
+
+    private static (GalleryPage Page, int Start, int Frames)[] Schedule()
+    {
+        var slots = new List<(GalleryPage, int, int)>();
+        var start = 1;
+        foreach (var info in Catalog.Pages)
+        {
+            if (info.Page == GalleryPage.List) continue;
+            var frames = Changes(info.Page) ? PageFrames : BriefFrames;
+            slots.Add((info.Page, start, frames));
+            start += frames;
+        }
+        // The list scrolls to its end and back in what is left, which must be enough to hand every row other items.
+        if (CycleFrames - start < 1000) throw new InvalidOperationException($"The pages take {start} of a cycle's {CycleFrames} frames, leaving the list too few.");
+        slots.Add((GalleryPage.List, start, CycleFrames - start));
+        return slots.ToArray();
+    }
+
+    /// <summary>The page shown at frame <paramref name="phase"/> of a cycle: the list's at 0, the last frame of the cycle before.</summary>
+    private static (GalleryPage Page, int Start, int Frames) SlotAt(int phase)
+    {
+        if (phase == 0) return s_schedule[^1];
+        foreach (var slot in s_schedule)
+        {
+            if (phase < slot.Start + slot.Frames) return slot;
+        }
+        return s_schedule[^1];
     }
 
     /// <summary>Whether a page sets a value in its frame <paramref name="pageFrame"/>, one every <paramref name="every"/> frames but in its last.</summary>
