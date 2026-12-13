@@ -9,7 +9,7 @@
 #
 # Cis.Settings.Tests runs it on the headless platform, so it stays true to the app.
 
-wait label=General role=Button selected=true
+wait label=General role=ListItem selected=true
 wait "label=Open at login" role=Switch
 audit
 screenshot path=${OUT}/settings-general.png
@@ -29,13 +29,13 @@ click "label=Automatic updates" role=Switch
 wait "label=Automatic updates" role=Switch checked=false
 
 # Dark, purple and larger, each showing at once.
-click label=Appearance role=Button
-wait label=Appearance role=Button selected=true
+click label=Appearance role=ListItem
+wait label=Appearance role=ListItem selected=true
 click label=Dark role=RadioButton
 wait label=Dark role=RadioButton checked=true
-click label=Purple role=Button
-wait label=Purple role=Button selected=true
-wait label=Blue role=Button selected=false
+click label=Purple role=RadioButton
+wait label=Purple role=RadioButton checked=true
+wait label=Blue role=RadioButton checked=false
 perform "label=Text size" role=Slider action=Increment
 perform "label=Text size" role=Slider action=Increment
 wait "label=Text size" role=Slider "value=16 points"
@@ -43,7 +43,7 @@ audit
 screenshot path=${OUT}/settings-appearance.png
 
 # Notifications off greys out the alerts and quiet hours; on again, quiet hours from eleven.
-click label=Notifications role=Button
+click label=Notifications role=ListItem
 click "label=Allow notifications" role=Switch
 wait "label=Allow notifications" role=Switch checked=false
 audit
@@ -57,22 +57,22 @@ click "label=11 PM" role=MenuItem
 wait label=From role=PopUpButton "value=11 PM"
 audit
 
-# Reset asks once more; cancelled, nothing changes; confirmed, everything is as it started.
-click label=Privacy role=Button
+# Reset asks once more in an alert; cancelled, nothing changes; confirmed, everything is as it started.
+click label=Privacy role=ListItem
 click label=Reset… role=Button
-wait "label=Reset every setting? This can't be undone." role=Text
+wait "label=Reset all settings?" role=Dialog
 audit
 screenshot path=${OUT}/settings-reset.png
 click label=Cancel role=Button
-wait "label=Reset every setting? This can't be undone." role=Text gone=true
+wait "label=Reset all settings?" role=Dialog gone=true
 click label=Reset… role=Button
 click label=Reset role=Button
-wait "label=Reset every setting? This can't be undone." role=Text gone=true
-click label=Appearance role=Button
+wait "label=Reset all settings?" role=Dialog gone=true
+click label=Appearance role=ListItem
 wait label=Auto role=RadioButton checked=true
-wait label=Blue role=Button selected=true
+wait label=Blue role=RadioButton checked=true
 wait "label=Text size" role=Slider "value=14 points"
-click label=General role=Button
+click label=General role=ListItem
 wait label=Name role=TextField value=
 wait label=Language role=PopUpButton value=English
 wait "label=Automatic updates" role=Switch checked=true
@@ -80,7 +80,7 @@ wait "label=Automatic updates" role=Switch checked=true
 # A small window scrolls each page, and still holds everything.
 resize width=420 height=360
 audit
-click label=Appearance role=Button
+click label=Appearance role=ListItem
 audit
 screenshot path=${OUT}/settings-small.png
 close

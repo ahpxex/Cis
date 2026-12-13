@@ -44,19 +44,9 @@ public static class SettingsWindow
 
     private static void Sidebar(Signal<Section> section) =>
         Box(width: 210, background: Themed(t => t.Surface), content: () =>
-            ScrollView(content: () => StackPanel(spacing: 2, margin: new Thickness(10, 14), content: () =>
+            ScrollView(content: () => NavigationList(margin: new Thickness(10, 14), accessibilityLabel: "Sections", content: () =>
             {
-                foreach (var each in Enum.GetValues<Section>())
-                {
-                    var shown = Bind(() => section.Value == each);
-                    Button(onClick: () => section.Value = each, style: Bind(() => shown.Value ? ButtonStyle.Accent : ButtonStyle.Borderless),
-                        padding: new Thickness(8, 6), accessibilitySelected: shown, accessibilityLabel: Sections.TitleOf(each), content: () =>
-                        Flex(spacing: 10, alignItems: Alignment.Center, content: () =>
-                        {
-                            Tile(each);
-                            Label(Sections.TitleOf(each));
-                        }));
-                }
+                foreach (var each in Enum.GetValues<Section>()) NavigationItem(section, each, Sections.TitleOf(each), content: () => Tile(each));
             })));
 
     /// <summary>The section's icon in white on its colored tile, 24 points across: the icon fills the middle two thirds.</summary>
@@ -117,10 +107,8 @@ public static class SettingsWindow
                         RadioButton(p.Appearance, Appearance.Dark, text: "Dark");
                     }));
                 FormRow("Accent color", content: () =>
-                    Flex(spacing: 6, content: () =>
-                    {
-                        foreach (var accent in Enum.GetValues<AccentColor>()) Swatch(p, accent);
-                    }));
+                    SwatchPicker(p.Accent, Enum.GetValues<AccentColor>(), static (accent, theme) => Preferences.ColorOf(accent, theme.ColorScheme),
+                        swatchSize: 26, spacing: 6, accessibilityLabel: "Accent color"));
                 FormRow("Text size", content: () =>
                     Flex(spacing: 10, alignItems: Alignment.Center, content: () =>
                     {
@@ -141,17 +129,6 @@ public static class SettingsWindow
                     TextBox("", placeholder: "Type something", width: 150, accessibilityLabel: "Sample text");
                 }));
         });
-
-    /// <summary>A disc of an accent color, ringed while chosen; choosing it makes it the accent.</summary>
-    private static void Swatch(Preferences p, AccentColor accent)
-    {
-        var chosen = Bind(() => p.Accent.Value == accent);
-        Button(onClick: () => p.Accent.Value = accent, style: ButtonStyle.Plain, cornerRadius: 13, accessibilitySelected: chosen,
-            accessibilityLabel: accent.ToString(), content: () =>
-            Box(width: 26, height: 26, cornerRadius: 13, padding: 3, borderWidth: 2,
-                borderBrush: Themed(t => chosen.Value ? Preferences.ColorOf(accent, t.ColorScheme) : Colors.Transparent), content: () =>
-                Box(cornerRadius: 8, background: Themed(t => Preferences.ColorOf(accent, t.ColorScheme)))));
-    }
 
     private static void Notifications(Preferences p) =>
         Page(Section.Notifications, () =>
@@ -185,7 +162,7 @@ public static class SettingsWindow
 
     private static void Privacy(Preferences p)
     {
-        // Asked to reset, the group asks once more before doing it.
+        // Asked to reset, it asks once more before doing it, in an alert: Cancel is the default, as resetting can't be undone.
         var confirming = new Signal<bool>(false);
         Page(Section.Privacy, () =>
         {
@@ -195,24 +172,10 @@ public static class SettingsWindow
                 SwitchRow("Send crash reports", "When the app crashes, send what it was doing so it can be fixed.", p.CrashReports);
             });
             Group(header: "Start over", content: () =>
-            {
                 FormRow("Reset all settings", description: "Put every setting back as it was when the app was installed.", content: () =>
-                    Button("Reset…", enabled: Bind(() => !p.IsDefault && !confirming.Value), onClick: () => confirming.Value = true));
-                // The question, a row of its own under the one that asked it.
-                Show(() => confirming.Value, () =>
-                    Flex(spacing: 10, alignItems: Alignment.Center, padding: new Thickness(16, 10), content: () =>
-                    {
-                        Label("Reset every setting? This can't be undone.", foreground: Themed(t => t.Error), wrapping: TextWrapping.Wrap,
-                            grow: 1, shrink: 1, minWidth: 0);
-                        Button("Cancel", autoFocus: true, onClick: () => confirming.Value = false);
-                        // Destructive: in the error color rather than the accent.
-                        Button("Reset", style: ButtonStyle.Accent, theme: Themed(t => t with { Accent = t.Error }), onClick: () =>
-                        {
-                            p.Reset();
-                            confirming.Value = false;
-                        });
-                    }));
-            });
+                    Button("Reset…", enabled: Bind(() => !p.IsDefault), onClick: () => confirming.Value = true)));
+            Confirm(confirming, "Reset all settings?", message: "Every setting goes back as it was when the app was installed. This can't be undone.",
+                confirm: "Reset", destructive: true, onConfirm: p.Reset);
         });
     }
 }

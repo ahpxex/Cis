@@ -60,7 +60,7 @@ public sealed class SettingsTests
 
         public void Show(Section section)
         {
-            Click(Sections.TitleOf(section), AccessibilityRole.Button);
+            Click(Sections.TitleOf(section), AccessibilityRole.ListItem);
             Assert.Equal(section, App.Section.Peek());
         }
 
@@ -85,14 +85,14 @@ public sealed class SettingsTests
     public void The_sidebar_shows_each_section_and_says_which_is_shown()
     {
         using var ui = new Harness();
-        Assert.True(ui.IsSelected("General", AccessibilityRole.Button));
+        Assert.True(ui.IsSelected("General", AccessibilityRole.ListItem));
         Assert.True(ui.Driver.Has("Open at login", AccessibilityRole.Switch));
         foreach (var section in Enum.GetValues<Section>())
         {
             ui.Show(section);
             var title = Sections.TitleOf(section);
-            Assert.True(ui.IsSelected(title, AccessibilityRole.Button));
-            Assert.Single(Enum.GetValues<Section>(), s => ui.IsSelected(Sections.TitleOf(s), AccessibilityRole.Button));
+            Assert.True(ui.IsSelected(title, AccessibilityRole.ListItem));
+            Assert.Single(Enum.GetValues<Section>(), s => ui.IsSelected(Sections.TitleOf(s), AccessibilityRole.ListItem));
             Assert.True(ui.Driver.Has(Sections.DescriptionOf(section), AccessibilityRole.Text));
         }
         // Each page has only its own settings.
@@ -123,9 +123,9 @@ public sealed class SettingsTests
         Assert.Equal(ColorScheme.Dark, ui.Window.Theme.ColorScheme);
 
         // The accent: the swatch chosen is the one marked, and the theme's.
-        ui.Click("Green", AccessibilityRole.Button);
-        Assert.True(ui.IsSelected("Green", AccessibilityRole.Button));
-        Assert.False(ui.IsSelected("Blue", AccessibilityRole.Button));
+        ui.Click("Green", AccessibilityRole.RadioButton);
+        Assert.True(ui.IsChecked("Green", AccessibilityRole.RadioButton));
+        Assert.False(ui.IsChecked("Blue", AccessibilityRole.RadioButton));
         Assert.Equal(Preferences.ColorOf(AccentColor.Green, ColorScheme.Dark), ui.Window.Theme.Accent);
 
         // The text size, from the slider's keys: the window's text grows with it.
@@ -205,21 +205,22 @@ public sealed class SettingsTests
         ui.Session.Settle();
         Assert.True(ui.IsEnabled("Reset…", AccessibilityRole.Button));
 
-        // Asked, it asks: the keyboard goes to calling it off, the safe choice.
+        // Asked, it asks in an alert: the keyboard goes to calling it off, the safe choice, and Enter takes it.
         ui.Click("Reset…", AccessibilityRole.Button);
-        Assert.True(ui.Driver.Has("Reset every setting? This can't be undone.", AccessibilityRole.Text));
+        Assert.True(ui.Driver.Has("Reset all settings?", AccessibilityRole.Dialog));
         Assert.Equal("Cancel", ui.Focused);
-        Assert.False(ui.IsEnabled("Reset…", AccessibilityRole.Button));
-        ui.Press(Key.Space);
-        Assert.False(ui.Driver.Has("Reset every setting? This can't be undone.", AccessibilityRole.Text));
+        ui.Press(Key.Enter);
+        Assert.False(ui.Driver.Has("Reset all settings?", AccessibilityRole.Dialog));
         Assert.True(ui.Preferences.ShareUsage.Peek());
+        // Focus is back on what asked.
+        Assert.Equal("Reset…", ui.Focused);
 
         // Confirmed, every setting is as it started, and there is nothing to reset again.
         ui.Click("Reset…", AccessibilityRole.Button);
         ui.Click("Reset", AccessibilityRole.Button);
         Assert.True(ui.Preferences.IsDefault);
         Assert.False(ui.IsChecked("Share usage data", AccessibilityRole.Switch));
-        Assert.False(ui.Driver.Has("Reset every setting? This can't be undone.", AccessibilityRole.Text));
+        Assert.False(ui.Driver.Has("Reset all settings?", AccessibilityRole.Dialog));
         Assert.False(ui.IsEnabled("Reset…", AccessibilityRole.Button));
         Assert.Equal(Theme.Light.Accent, ui.Window.Theme.Accent);
     }
