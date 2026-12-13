@@ -20,7 +20,9 @@ public partial class TextBox
     private void TextEdited(TextInputChanges told)
     {
         _goalX = null;
-        if (Wraps) InvalidateMeasure();
+        // Wrapped text's height follows its words; a single line's follows its fonts (a script whose fallback font is
+        // taller) and the line breaks a program's text keeps. Measured again only when that changed, not at every key.
+        if (Wraps || (Prepare() is { } layout && layout.Height != _measuredTextHeight)) InvalidateMeasure();
         _revealCaret = true;
         RestartBlink();
         NotifyTextInputChanged(told);

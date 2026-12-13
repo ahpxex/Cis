@@ -16,6 +16,27 @@ public class TextBoxTests
         return (ui, box);
     }
 
+    [Fact]
+    public void A_single_line_box_asks_for_more_height_when_its_text_takes_more()
+    {
+        var (ui, box) = Open(new TextBox("one"));
+        var one = box.DesiredSize.Height;
+        // Measured in two spaces, it keeps what it found for each, as in a row measuring it for the least it can be.
+        box.Measure(new Size(200, float.PositiveInfinity));
+        box.Measure(new Size(150, float.PositiveInfinity));
+
+        // A program's text keeps its line break, so the line is two: asked again in a space it kept, it asks for them.
+        box.Text = "one\ntwo";
+        box.Measure(new Size(200, float.PositiveInfinity));
+        Assert.True(box.DesiredSize.Height > one, $"{box.DesiredSize.Height} after {one}");
+        ui.Frames();
+
+        // Text as tall is laid out again without measuring the box or what holds it.
+        box.Text = "three\nfour";
+        Assert.False(box.IsLayoutDirty);
+        ui.Frames();
+    }
+
     private static void Type(UIHarness ui, string text)
     {
         foreach (var c in text) ui.View.SendText(c.ToString());

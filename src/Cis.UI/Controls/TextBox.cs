@@ -318,8 +318,12 @@ public partial class TextBox : Element
         var width = float.IsFinite(available.Width) ? available.Width : MathF.Ceiling(_style!.Size * 10);
         // Wrapped text wraps at that width; the drawing lays it out again at the width it gets.
         layout.MaxWidth = Wraps ? width : float.PositiveInfinity;
+        _measuredTextHeight = layout.Height;
         return new Size(width, layout.Height);
     }
+
+    // The text's height when last measured: a single line measured again only when an edit changes it (see TextEdited).
+    private float _measuredTextHeight;
 
     protected override CornerRadius DefaultCornerRadius => _boxStyle == TextBoxStyle.Plain ? default : new(Theme.ControlCornerRadius);
 
