@@ -257,6 +257,36 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void The_window_opens_where_it_last_was_and_keeps_where_it_goes_with_the_settings()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-settings-app-").FullName;
+        try
+        {
+            var storage = new PreferencesStorage(Path.Combine(folder, "settings.json"));
+            var kept = new WindowPlacement(new Rect(100, 80, 700, 500), false);
+            var preferences = new Preferences();
+            preferences.Placement.Value = kept;
+            using var ui = new Harness(preferences: preferences, storage: storage);
+            Assert.Equal(kept, ui.View.Placement);
+
+            ui.View.Move(new Point(200, 90));
+            ui.View.Resize(new Size(100, 100));
+            var moved = new WindowPlacement(new Rect(new Point(200, 90), SettingsWindow.MinSize), false);
+            Assert.Equal(moved, ui.Preferences.Placement.Peek());
+            ui.Window.SetFullScreen(true);
+            ui.Session.Settle();
+            Assert.Equal(moved with { IsFullScreen = true }, ui.Preferences.Placement.Peek());
+            ui.Platform.AdvanceTime(SettingsApp.SaveDelay);
+            Assert.True(SpinWait.SpinUntil(() => storage.Exists, HeadlessPlatform.DefaultWait), "The placement was never written.");
+            Assert.Equal(moved with { IsFullScreen = true }, Read(storage).Placement.Peek());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Changes_are_saved_a_moment_after_and_when_the_window_closes()
     {
         var folder = Directory.CreateTempSubdirectory("cis-settings-app-").FullName;
@@ -287,20 +317,22 @@ public sealed class SettingsTests
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
 
-        static Preferences Read(PreferencesStorage storage)
-        {
-            var p = new Preferences();
-            storage.Load(p);
-            return p;
-        }
+    private static Preferences Read(PreferencesStorage storage)
+    {
+        var p = new Preferences();
+        storage.Load(p);
+        return p;
     }
 
     [Fact]
     public void A_small_window_scrolls_each_page_and_still_holds_everything()
     {
         using var ui = new Harness();
-        ui.View.Resize(new Size(420, 360));
+        // As small as it goes.
+        ui.View.Resize(new Size(100, 100));
+        Assert.Equal(SettingsWindow.MinSize, ui.View.Metrics.Size);
         ui.Session.Settle();
         // Every frame's layout is audited: nothing runs past where it is put, on any page.
         foreach (var section in Enum.GetValues<Section>()) ui.Show(section);

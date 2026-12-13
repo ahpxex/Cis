@@ -15,10 +15,20 @@ public static class SettingsWindow
 
     private static readonly int[] s_hours = [.. Enumerable.Range(0, 24)];
 
+    /// <summary>The smallest the window goes: the sidebar beside a page that scrolls each way, the rows on it still usable.</summary>
+    public static readonly Size MinSize = new(420, 360);
+
+    /// <summary>Opens the window where it last was (<see cref="Preferences.Placement"/>), which it keeps up to date.</summary>
     public static Window Create(Preferences preferences, Signal<Section> section, Action? onClosed = null) =>
-        Window("Settings", theme: preferences.ThemeFor, size: DefaultSize, onClosed: onClosed, content: () =>
+        Window("Settings", theme: preferences.ThemeFor, size: DefaultSize, minSize: MinSize, placement: preferences.Placement.Peek(), onClosed: onClosed, content: () =>
             Grid(columns: [Auto, Fill()], content: () =>
             {
+                var window = UseWindow();
+                // Saved with the settings as the user moves the window, resizes it, takes it into full screen and out.
+                _ = new Effect(() =>
+                {
+                    if (window.Placement is { } placement) preferences.Placement.Value = placement;
+                });
                 Sidebar(section);
                 Box(column: 1, content: () => Switch(() => section.Value, shown =>
                 {

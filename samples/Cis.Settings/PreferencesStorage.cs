@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cis.Platform;
 
 namespace Cis.Settings;
 
@@ -65,6 +66,7 @@ public sealed class PreferencesStorage(string path)
             p.QuietTo.Value = Hour(root, "quietTo") ?? Preferences.DefaultQuietTo;
             p.ShareUsage.Value = Bool(root, "shareUsage", false);
             p.CrashReports.Value = Bool(root, "crashReports", true);
+            p.Placement.Value = Placement(root, "window");
         });
     }
 
@@ -93,6 +95,16 @@ public sealed class PreferencesStorage(string path)
             json.WriteNumber("quietTo", p.QuietTo.Value);
             json.WriteBoolean("shareUsage", p.ShareUsage.Value);
             json.WriteBoolean("crashReports", p.CrashReports.Value);
+            if (p.Placement.Value is { } placement)
+            {
+                json.WriteStartObject("window");
+                json.WriteNumber("x", placement.Bounds.X);
+                json.WriteNumber("y", placement.Bounds.Y);
+                json.WriteNumber("width", placement.Bounds.Width);
+                json.WriteNumber("height", placement.Bounds.Height);
+                json.WriteBoolean("fullScreen", placement.IsFullScreen);
+                json.WriteEndObject();
+            }
             json.WriteEndObject();
         }
         return stream.ToArray();
@@ -124,6 +136,18 @@ public sealed class PreferencesStorage(string path)
             && hour is >= 0 and < 24
             ? hour
             : null;
+
+    /// <summary>Where the window was: none when anything about it is missing or makes no sense (a size that isn't positive).</summary>
+    private static WindowPlacement? Placement(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var window) || window.ValueKind != JsonValueKind.Object) return null;
+        if (Number(window, "x") is not { } x || Number(window, "y") is not { } y || Number(window, "width") is not { } width
+            || Number(window, "height") is not { } height || width <= 0 || height <= 0)
+        {
+            return null;
+        }
+        return new WindowPlacement(new Rect((float)x, (float)y, (float)width, (float)height), Bool(window, "fullScreen", false));
+    }
 
     private static T Enum<T>(JsonElement element, string name, T fallback)
         where T : struct, Enum =>

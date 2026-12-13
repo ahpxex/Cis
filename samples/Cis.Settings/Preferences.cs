@@ -88,6 +88,12 @@ public sealed class Preferences
     public Signal<bool> CrashReports { get; } = new(true);
 
     /// <summary>
+    /// Where the window was, and whether in full screen, when last open: not a setting (resetting leaves it, and it
+    /// doesn't count against <see cref="IsDefault"/>), but kept with them so that the window opens there again.
+    /// </summary>
+    public Signal<WindowPlacement?> Placement { get; } = new(null);
+
+    /// <summary>
     /// The theme for the system's appearance, <paramref name="system"/>, as these settings have it: light, dark, or
     /// the system's; drawn in the accent chosen (its shade for light or dark), with text of the size chosen. Reading
     /// it tracks the settings it depends on.

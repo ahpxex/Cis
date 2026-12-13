@@ -185,6 +185,26 @@ public sealed class PreferencesTests : IDisposable
         Assert.True(Load("{}").IsDefault);
     }
 
+    [Fact]
+    public void Where_the_window_was_is_kept_with_the_settings_without_being_one()
+    {
+        var p = new Preferences();
+        var placement = new WindowPlacement(new Rect(120.5f, -40, 700, 480), true);
+        p.Placement.Value = placement;
+        Assert.True(p.IsDefault);
+        Assert.Equal(placement, RoundTrip(p).Placement.Peek());
+        p.Reset();
+        Assert.Equal(placement, p.Placement.Peek());
+        Assert.Null(RoundTrip(new Preferences()).Placement.Peek());
+
+        // Anything missing or senseless about it, and there is none: the window opens centered.
+        Assert.Equal(new WindowPlacement(new Rect(1, 2, 3, 4), false), Load("""{ "window": { "x": 1, "y": 2, "width": 3, "height": 4 } }""").Placement.Peek());
+        Assert.Null(Load("""{ "window": { "x": 1, "y": 2, "width": 3 } }""").Placement.Peek());
+        Assert.Null(Load("""{ "window": { "x": 1, "y": 2, "width": 0, "height": 4 } }""").Placement.Peek());
+        Assert.Null(Load("""{ "window": { "x": "1", "y": 2, "width": 3, "height": 4 } }""").Placement.Peek());
+        Assert.Null(Load("""{ "window": [1, 2, 3, 4] }""").Placement.Peek());
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
