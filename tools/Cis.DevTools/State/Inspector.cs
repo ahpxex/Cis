@@ -494,7 +494,7 @@ public sealed class Inspector : IDisposable
             // A popup opened since shows its first levels, as the content did.
             foreach (var root in tree.Roots)
             {
-                if (root.Anchor is not null && old.Find(root.Id) is null) OpenLevelsOf(root);
+                if (root.IsPopup && old.Find(root.Id) is null) OpenLevelsOf(root);
             }
             foreach (var id in _expanded.ToList())
             {

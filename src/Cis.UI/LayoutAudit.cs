@@ -209,7 +209,9 @@ internal static class LayoutDescription
         if (root is not null) Append(text, root, window, byElement, truncated, "", true, true);
         foreach (var popup in popups)
         {
-            text.Append("Popup beside ").Append(PathOf(popup.Anchor)).Append(popup.TakesFocus ? ", taking focus" : "").Append(":\n");
+            if (popup.Anchor is { } anchor) text.Append("Popup beside ").Append(PathOf(anchor));
+            else text.Append("Popup on the window");
+            text.Append(popup.TakesFocus ? ", taking focus" : "").Append(":\n");
             Append(text, popup.Content, window, byElement, truncated, "", true, true);
         }
         if (truncated.Count > 0)

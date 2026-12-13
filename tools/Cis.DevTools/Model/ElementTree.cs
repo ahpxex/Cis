@@ -8,7 +8,7 @@ public sealed class ElementNode
     private readonly List<ElementNode> _children = new();
 
     internal ElementNode(long id, string type, string? name, Rect bounds, IReadOnlyList<string> flags, ElementNode? parent, int index,
-        long? anchor = null)
+        bool isPopup = false, long? anchor = null)
     {
         Id = id;
         Type = type;
@@ -19,6 +19,7 @@ public sealed class ElementNode
         Index = index;
         Depth = parent is null ? 0 : parent.Depth + 1;
         Key = id;
+        IsPopup = isPopup;
         Anchor = anchor;
     }
 
@@ -48,7 +49,10 @@ public sealed class ElementNode
 
     public ElementNode? Parent { get; }
 
-    /// <summary>For the root of a popup, the id of the element it is shown beside; else null.</summary>
+    /// <summary>Whether it is the root of a popup.</summary>
+    public bool IsPopup { get; }
+
+    /// <summary>For the root of a popup, the id of the element it is shown beside; else null, as for one on the window itself.</summary>
     public long? Anchor { get; }
 
     /// <summary>Its place among its parent's children; for a root, among the tree's roots (the content first).</summary>
@@ -137,16 +141,18 @@ public sealed class ElementTree
         {
             foreach (var popup in popups.EnumerateArray())
             {
-                tree._roots.Add(tree.Read(popup.GetProperty("element"), null, tree._roots.Count, popup.GetProperty("anchor").GetInt64()));
+                // One on the window itself has a null anchor.
+                long? anchor = popup.TryGetProperty("anchor", out var id) && id.ValueKind == JsonValueKind.Number ? id.GetInt64() : null;
+                tree._roots.Add(tree.Read(popup.GetProperty("element"), null, tree._roots.Count, isPopup: true, anchor));
             }
         }
         return tree;
     }
 
-    private ElementNode Read(JsonElement json, ElementNode? parent, int index, long? anchor = null)
+    private ElementNode Read(JsonElement json, ElementNode? parent, int index, bool isPopup = false, long? anchor = null)
     {
         var flags = new List<string>();
-        if (anchor is not null) flags.Add("popup");
+        if (isPopup) flags.Add("popup");
         if (json.TryGetProperty("flags", out var listed))
         {
             foreach (var flag in listed.EnumerateArray()) flags.Add(flag.GetString() ?? "");
@@ -156,7 +162,7 @@ public sealed class ElementTree
             json.GetProperty("type").GetString() ?? "",
             json.TryGetProperty("name", out var name) ? name.GetString() : null,
             ReadRect(json.GetProperty("bounds")),
-            flags, parent, index, anchor);
+            flags, parent, index, isPopup, anchor);
         _byId[node.Id] = node;
         if (json.TryGetProperty("children", out var children))
         {

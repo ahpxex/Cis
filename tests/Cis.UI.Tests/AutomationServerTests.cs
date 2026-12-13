@@ -117,6 +117,15 @@ public sealed class AutomationServerTests : IDisposable
         popup.Close();
         Assert.False(Send(client, """{"command": "elements"}""").TryGetProperty("popups", out _));
 
+        // One on the window itself is beside nothing: its anchor is null.
+        var notice = _window.ShowPopup(new Box(new Label("Saved")), null, takesFocus: false, lightDismiss: false);
+        _platform.RenderFrames();
+        var onWindow = Assert.Single(Send(client, """{"command": "elements"}""").GetProperty("popups").EnumerateArray().ToList());
+        Assert.Equal(JsonValueKind.Null, onWindow.GetProperty("anchor").ValueKind);
+        var noticeDetails = Send(client, $$"""{"command": "element", "element": {{onWindow.GetProperty("element").GetProperty("id").GetInt64()}}}""").GetProperty("element");
+        Assert.Equal(JsonValueKind.Null, noticeDetails.GetProperty("anchor").ValueKind);
+        notice.Close();
+
         static long FindId(JsonElement element, string name)
         {
             if (element.TryGetProperty("name", out var n) && n.GetString() == name) return element.GetProperty("id").GetInt64();

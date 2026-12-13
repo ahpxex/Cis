@@ -277,6 +277,11 @@ public partial class Window : IViewHandler
         if (ReferenceEquals(_theme.Peek(), theme)) return;
         _theme.Value = theme;
         _content?.InvalidateTheme();
+        // The popups on the window take its theme; the others follow their anchors.
+        foreach (var popup in _popups)
+        {
+            if (popup.Anchor is null) popup.Content.InvalidateTheme();
+        }
         Ask("its theme changed");
     }
 

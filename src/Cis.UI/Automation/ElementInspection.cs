@@ -261,9 +261,16 @@ internal static class ElementInspector
         json.WriteString("type", element.GetType().Name);
         if (NameOf(element) is { } name) json.WriteString("name", name);
         json.WriteString("path", LayoutDescription.PathOf(element));
-        if (element.Parent is { } parent) json.WriteNumber("parent", ids.IdOf(parent));
-        // The root of a popup has no parent: what it is shown beside instead.
-        else if (element.HostPopup is { } popup) json.WriteNumber("anchor", ids.IdOf(popup.Anchor));
+        if (element.Parent is { } parent)
+        {
+            json.WriteNumber("parent", ids.IdOf(parent));
+        }
+        // The root of a popup has no parent: what it is shown beside instead (null for one on the window itself).
+        else if (element.HostPopup is { } popup)
+        {
+            if (popup.Anchor is { } anchor) json.WriteNumber("anchor", ids.IdOf(anchor));
+            else json.WriteNull("anchor");
+        }
         json.WriteStartArray("children");
         foreach (var child in element.Children) json.WriteNumberValue(ids.IdOf(child));
         json.WriteEndArray();

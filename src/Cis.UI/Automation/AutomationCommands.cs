@@ -26,8 +26,8 @@ namespace Cis.UI.Automation;
 /// </para>
 /// <list type="table">
 /// <item><term>windows</term><description>The open windows: index, title, size, scale, whether it has the keyboard; with ids in <c>"windows"</c>, and in <c>"reloads"</c> how many hot reloads there were.</description></item>
-/// <item><term>elements</term><description>The window's element tree as JSON (<c>"elements"</c>): each element's id, type, name, bounds, flags and children; from <c>element</c> down (else the window's content, and in <c>"popups"</c> its open popups as they opened, each with the id of its <c>"anchor"</c>, whether it <c>"takesFocus"</c> and its tree in <c>"element"</c>), <c>depth</c> levels deep (else all).</description></item>
-/// <item><term>element</term><description>One element (<c>element</c>, or the innermost drawn at <c>x</c>, <c>y</c>, whether or not it takes the pointer) in detail, with its <c>"parent"</c> (or for a popup's root its <c>"anchor"</c>): its own properties, layout, look, state, accessibility and bindings, as text and as JSON (<c>"element"</c>). A password field's text is never read out.</description></item>
+/// <item><term>elements</term><description>The window's element tree as JSON (<c>"elements"</c>): each element's id, type, name, bounds, flags and children; from <c>element</c> down (else the window's content, and in <c>"popups"</c> its open popups as they opened, each with the id of its <c>"anchor"</c> (null for one on the window itself), whether it <c>"takesFocus"</c> and its tree in <c>"element"</c>), <c>depth</c> levels deep (else all).</description></item>
+/// <item><term>element</term><description>One element (<c>element</c>, or the innermost drawn at <c>x</c>, <c>y</c>, whether or not it takes the pointer) in detail, with its <c>"parent"</c> (or for a popup's root its <c>"anchor"</c>, null for one on the window itself): its own properties, layout, look, state, accessibility and bindings, as text and as JSON (<c>"element"</c>). A password field's text is never read out.</description></item>
 /// <item><term>highlight</term><description>Draws an element (<c>element</c>, <c>label</c>, or the innermost at <c>x</c>, <c>y</c>) over the window as browser developer tools do: its content, padding and margin, each in its color; <c>clear</c> true (or naming none) takes it away. The overlay isn't part of the window's elements or its accessibility tree, and screenshots leave it out unless asked.</description></item>
 /// <item><term>flash</term><description>With <c>on</c> true, flashes the area each frame redraws, fading (paint flashing); false stops.</description></item>
 /// <item><term>pick</term><description>Lets the user pick an element in the window: the one under the pointer is highlighted, and a click picks it (the app gets neither the moves nor the click). Replies at once; the element picked comes as a <c>"pick"</c> event on this connection (its id, type and name; null if picking ended without one: Escape, <c>cancel</c> true, another pick, the connection ending). The reply and the event carry the pick's number in <c>"pick"</c>.</description></item>
@@ -188,7 +188,8 @@ internal sealed class AutomationCommands : IDisposable
                                 foreach (var popup in popups)
                                 {
                                     json.WriteStartObject();
-                                    json.WriteNumber("anchor", _ids.IdOf(popup.Anchor));
+                                    if (popup.Anchor is { } anchor) json.WriteNumber("anchor", _ids.IdOf(anchor));
+                                    else json.WriteNull("anchor");
                                     json.WriteBoolean("takesFocus", popup.TakesFocus);
                                     json.WritePropertyName("element");
                                     ElementInspector.WriteTree(json, popup.Content, window, _ids, depth, ref count);

@@ -2,8 +2,8 @@ namespace Cis.UI;
 
 /// <summary>
 /// An element shown over a window's content beside another (its anchor), as a menu drops from the control that opened
-/// it: <see cref="Window.ShowPopup"/> shows one. It is laid out, drawn and hit first, above the content and outside
-/// whatever clips the anchor, until it closes.
+/// it, or on the window itself, as a notice at its foot: <see cref="Window.ShowPopup"/> shows one. It is laid out, drawn
+/// and hit first, above the content and outside whatever clips the anchor, until it closes.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -13,6 +13,12 @@ namespace Cis.UI;
 /// menus are moved inside the screen). It draws inside the window: a
 /// popup can't reach past the window's edges, as a native menu reaches past them, since the window draws everything in
 /// it itself. It takes the theme and the text color of its anchor, as though it were inside it.
+/// </para>
+/// <para>
+/// One on the window itself (with no <see cref="Anchor"/>) is about the window, not about anything in it: it goes
+/// inside the area the content is laid out in, against the edge its placement names, and stays there however the
+/// content changes (another content, a hot reload), until it is closed or the window closes. It takes the window's
+/// theme, and comes above the popups shown beside elements whenever they opened, but for those shown from inside it.
 /// </para>
 /// <para>
 /// One that takes focus (<see cref="TakesFocus"/>) is modal while it is open (see <see cref="Element.IsModal"/>): Tab
@@ -35,7 +41,7 @@ namespace Cis.UI;
 /// </remarks>
 public sealed class Popup
 {
-    internal Popup(Window window, Element content, Element anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
+    internal Popup(Window window, Element content, Element? anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
         bool holdsAnchorFocus, PopupAlignment alignment, Rect? anchorRect, float gap, float offset)
     {
         Gap = gap;
@@ -58,19 +64,22 @@ public sealed class Popup
     /// <summary>What it shows: the root of its own tree in the window while it is open.</summary>
     public Element Content { get; }
 
-    /// <summary>The element it is shown beside, whose theme and text color it takes.</summary>
-    public Element Anchor { get; }
+    /// <summary>
+    /// The element it is shown beside, whose theme and text color it takes; null for one on the window itself, which
+    /// takes the window's (see <see cref="Popup"/>).
+    /// </summary>
+    public Element? Anchor { get; }
 
     /// <summary>Which side of the anchor it goes on, where there is room.</summary>
     public PopupPlacement Placement { get; }
 
-    /// <summary>How it lines up with the anchor along the side it goes on.</summary>
+    /// <summary>How it lines up with the anchor along the side it goes on (on the window, along the edge it goes against).</summary>
     public PopupAlignment Alignment { get; }
 
     /// <summary>The part of the anchor it goes beside, in the anchor's coordinates; null for the whole of it.</summary>
     public Rect? AnchorRect { get; }
 
-    /// <summary>The space it leaves between itself and the anchor, on whichever side it goes.</summary>
+    /// <summary>The space it leaves between itself and the anchor, on whichever side it goes (on the window, between itself and the edge).</summary>
     public float Gap { get; }
 
     /// <summary>How far it moves along the anchor's side from where its alignment puts it: right or down for more than zero.</summary>
@@ -117,10 +126,16 @@ public sealed class Popup
 
     internal void RaiseClosed(PopupCloseReason reason) => Closed?.Invoke(reason);
 
-    public override string ToString() => $"Popup of {Content.GetType().Name} beside {Anchor.GetType().Name}";
+    public override string ToString() => Anchor is { } anchor
+        ? $"Popup of {Content.GetType().Name} beside {anchor.GetType().Name}"
+        : $"Popup of {Content.GetType().Name} on the window";
 }
 
-/// <summary>Which side of its anchor a <see cref="Popup"/> goes on.</summary>
+/// <summary>
+/// Which side of its anchor a <see cref="Popup"/> goes on; for one on the window itself, which has no outside, which
+/// edge of the window it goes against, inside it: <see cref="Below"/> at the foot, <see cref="Above"/> at the top,
+/// <see cref="End"/> at the right, <see cref="Start"/> at the left, <see cref="Over"/> over all of it.
+/// </summary>
 public enum PopupPlacement
 {
     /// <summary>Below the anchor; above it where there is more room there.</summary>

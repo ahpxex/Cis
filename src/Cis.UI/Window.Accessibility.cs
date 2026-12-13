@@ -235,30 +235,40 @@ public partial class Window
         {
             ArgumentNullException.ThrowIfNull(children);
             window._accessibilityActive = true;
-            if ((window.ActiveModal ?? window._content) is not { } root) return;
-            root.CollectAccessible(children);
-            // Then the popups that are part of what is read, as they opened: those shown from inside it.
+            var modal = window._modals.Count > 0 ? window.ActiveModal : null;
+            var root = modal ?? window._content;
+            root?.CollectAccessible(children);
+            // Then the popups that are part of what is read, as they opened.
             foreach (var popup in window._popups)
             {
-                if (popup.Content != root && !popup.PassesThrough && IsLogicallyWithin(popup.Content, root)) popup.Content.CollectAccessible(children);
+                if (popup.Content != root && IsRead(popup, modal)) popup.Content.CollectAccessible(children);
             }
         }
+
+        /// <summary>
+        /// Whether <paramref name="popup"/> is read: not one input passes through; while a modal is shown, one shown
+        /// from inside it; else any, those on the window too.
+        /// </summary>
+        private static bool IsRead(Popup popup, Element? modal) =>
+            !popup.PassesThrough && (modal is null || IsLogicallyWithin(popup.Content, modal));
 
         public IAccessibilityNode? NodeAt(Point point)
         {
             window._accessibilityActive = true;
-            if ((window.ActiveModal ?? window._content) is not { } root) return null;
+            var modal = window._modals.Count > 0 ? window.ActiveModal : null;
+            var root = modal ?? window._content;
             Element? element = null;
             var covered = false;
             // The popups are over the content, the last opened on top.
             for (var i = window._popups.Count - 1; i >= 0 && element is null && !covered; i--)
             {
-                var content = window._popups[i].Content;
-                if (!content.IsVisible || window._popups[i].PassesThrough || (content != root && !IsLogicallyWithin(content, root))) continue;
+                var popup = window._popups[i];
+                var content = popup.Content;
+                if (!content.IsVisible || (content != root && !IsRead(popup, modal))) continue;
                 element = AccessibleAt(content, point, Rect.Infinite);
                 covered = content.Bounds.Contains(point);
             }
-            if (element is null && !covered) element = AccessibleAt(root, point, Rect.Infinite);
+            if (element is null && !covered && root is not null) element = AccessibleAt(root, point, Rect.Infinite);
             // Within a leaf, a node it made itself there (a link in a reader's text).
             return element is null ? null : element.OwnAccessibilityNodeAt(point) ?? window.AccessibilityNodeOf(element);
         }
