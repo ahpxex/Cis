@@ -91,8 +91,9 @@ public sealed class DiscoverTests : IDisposable
                 var data = Epub(title, "Jane Austen");
                 if (Gate is { } gate)
                 {
-                    // Half now, the rest once let through.
-                    var content = new StreamContent(new GatedStream(data, data.Length / 2, gate, cancellation));
+                    // Half now (rounded up, so the progress shows 50% whatever the length: the compressed size
+                    // varies with the runtime's zlib, and an odd one held at its floor showed 49%), the rest once let through.
+                    var content = new StreamContent(new GatedStream(data, (data.Length + 1) / 2, gate, cancellation));
                     content.Headers.ContentType = new("application/epub+zip");
                     content.Headers.ContentLength = data.Length;
                     return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
