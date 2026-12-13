@@ -57,11 +57,16 @@ public static class DiscoverView
             Show(() => state.Patron.Value is not null, () => SignedIn(state), () => SignedOut(state)));
 
     private static void SignedIn(AppState state) =>
-        Grid(columns: [Fill(), Auto], columnSpacing: 12, content: () =>
+        StackPanel(spacing: 6, content: () =>
         {
-            Label(() => $"Signed in to the Patrons Circle as {state.Patron.Value}: everything Standard Ebooks has can be searched.",
-                wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
-            Button("Sign Out", column: 1, onClick: state.SignOut);
+            Grid(columns: [Fill(), Auto], columnSpacing: 12, content: () =>
+            {
+                Label(() => $"Signed in to the Patrons Circle as {state.Patron.Value}: everything Standard Ebooks has can be searched.",
+                    wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
+                Button("Sign Out", column: 1, onClick: state.SignOut);
+            });
+            // Signed in, but the address not kept for next time.
+            SignInProblem(state);
         });
 
     private static void SignedOut(AppState state)
@@ -95,10 +100,14 @@ public static class DiscoverView
                         wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
                     Button("Sign In…", column: 1, onClick: () => editing.Value = true);
                 }));
-            Show(() => state.SignInProblem.Value is not null, () =>
-                Label(() => state.SignInProblem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Palette.Problem));
+            SignInProblem(state);
         });
     }
+
+    /// <summary>What went wrong signing in or out, or keeping the address, if something did, in red.</summary>
+    private static void SignInProblem(AppState state) =>
+        Show(() => state.SignInProblem.Value is not null, () =>
+            Label(() => state.SignInProblem.Value ?? "", wrapping: TextWrapping.Wrap, fontSize: 12, foreground: Palette.Problem));
 
     /// <summary>What the books shown are: those featured, or how many a search found.</summary>
     private static string Count(CatalogBrowser catalog)

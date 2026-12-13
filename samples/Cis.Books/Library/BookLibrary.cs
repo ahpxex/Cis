@@ -106,6 +106,34 @@ public sealed class BookLibrary : IAsyncDisposable
             connection.Execute("INSERT INTO preferences (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", name, value)));
     }
 
+    /// <summary>
+    /// Forgets the preference <paramref name="name"/>, and every copy of its value the database file held: for a value
+    /// that must not stay on disk (a secret kept there by an older version). Deleted with SQLite's secure delete, the
+    /// database then rebuilt (VACUUM: earlier values the row was changed from may still be in its page's free space) and
+    /// the log emptied (a checkpoint that truncates it: the log held the pages as they were written). Takes as long as
+    /// copying the database, so it is for once, not for every change.
+    /// </summary>
+    public Task ErasePreference(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ThrowIfClosing();
+        return _dispatcher.Complete(_db.Run(connection =>
+        {
+            connection.Execute("PRAGMA secure_delete = ON");
+            try
+            {
+                connection.Execute("DELETE FROM preferences WHERE name = ?", name);
+                connection.Execute("VACUUM");
+            }
+            finally
+            {
+                connection.Execute("PRAGMA secure_delete = OFF");
+            }
+            var busy = connection.QueryFirst("PRAGMA wal_checkpoint(TRUNCATE)", row => row.GetInt32(0));
+            if (busy != 0) throw new IOException("The library's log couldn't be emptied: another connection is reading it.");
+        }));
+    }
+
     /// <summary>The folder the library keeps its database and book files in.</summary>
     public string Folder { get; }
 

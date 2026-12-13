@@ -62,6 +62,34 @@ public sealed class BookLibraryTests : IDisposable
     }
 
     [Fact]
+    public void A_preference_erased_is_left_nowhere_in_the_databases_files_and_the_others_are_kept()
+    {
+        var library = OpenLibrary();
+        Wait(library.SavePreference("secret", "former@example.com"));
+        Wait(library.SavePreference("secret", "member@example.com"));
+        Wait(library.SavePreference("kept", "sepia"));
+        // While the library is open, each value written is in its log.
+        Assert.True(OnDisk("former@example.com"));
+        Assert.True(OnDisk("member@example.com"));
+
+        Wait(library.ErasePreference("secret"));
+        Assert.False(OnDisk("former@example.com"));
+        Assert.False(OnDisk("member@example.com"));
+        Wait(library.Close());
+
+        var again = OpenLibrary();
+        Assert.False(again.Preferences.ContainsKey("secret"));
+        Assert.Equal("sepia", again.Preferences["kept"]);
+        Wait(again.Close());
+
+        bool OnDisk(string text)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            return Directory.EnumerateFiles(LibraryFolder, "Library.sqlite*").Any(file => File.ReadAllBytes(file).AsSpan().IndexOf(bytes) >= 0);
+        }
+    }
+
+    [Fact]
     public void Highlights_are_kept_in_reading_order_changed_replaced_and_go_with_their_book()
     {
         var library = OpenLibrary();

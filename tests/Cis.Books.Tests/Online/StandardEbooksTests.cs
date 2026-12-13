@@ -7,9 +7,10 @@ namespace Cis.Books.Tests.Online;
 
 /// <summary>
 /// Standard Ebooks as the user meets it: its newest books from its public feed, with no search, then signing in to
-/// its Patrons Circle (a refused address told, a member's taken and kept for next time) to search everything, and
-/// signing out. The server is in memory: its public feed is the one recorded from the live site, its members' feeds
-/// answer 401 without a member's address, as the live ones do.
+/// its Patrons Circle (a refused address told, a member's taken and kept for next time in the keychain, never in the
+/// library) to search everything, and signing out. The server is in memory: its public feed is the one recorded from
+/// the live site, its members' feeds answer 401 without a member's address, as the live ones do. The keychain is in
+/// memory too, shared by the runs of a test as the user's outlives the app.
 /// </summary>
 public sealed class StandardEbooksTests : IDisposable
 {
@@ -21,6 +22,21 @@ public sealed class StandardEbooksTests : IDisposable
     private const string Member = "bWVtYmVyQGV4YW1wbGUuY29tOg==";
 
     private readonly List<string> _asked = [];
+
+    private readonly HeadlessSecretStore _secrets = new();
+
+    /// <summary>The keychain item the library's address is kept as.</summary>
+    private (string Service, string Account) Kept => (AppState.PatronService, Path.GetFullPath(Library));
+
+    /// <summary>
+    /// Whether <paramref name="text"/> is anywhere in the library's database files (the database, its log and the log's
+    /// index), as SQLite writes text: in UTF-8.
+    /// </summary>
+    private bool OnDisk(string text)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        return Directory.EnumerateFiles(Library, "Library.sqlite*").Any(file => File.ReadAllBytes(file).AsSpan().IndexOf(bytes) >= 0);
+    }
 
     private FakeHttp Server() => new(request =>
     {
@@ -66,7 +82,7 @@ public sealed class StandardEbooksTests : IDisposable
 
     private BooksHarness Open(FakeHttp server)
     {
-        var ui = new BooksHarness(Library, size: new Size(900, 600), http: server);
+        var ui = new BooksHarness(Library, size: new Size(900, 600), http: server, secrets: _secrets);
         ui.WaitFor(ui.State.Opening);
         return ui;
     }
@@ -118,6 +134,9 @@ public sealed class StandardEbooksTests : IDisposable
             Assert.True(ui.Has("Signed in to the Patrons Circle as member@example.com: everything Standard Ebooks has can be searched."));
             Assert.Equal(["Emma", "Persuasion", "The Italian", "Middlemarch"], ui.Books());
             Assert.Null(ui.State.SignInProblem.Peek());
+            // Kept in the keychain, for this library.
+            ui.WaitUntil(() => _secrets.Items.ContainsKey(Kept));
+            Assert.Equal("member@example.com", _secrets.Items[Kept]);
 
             ui.Click("Search Standard Ebooks");
             ui.View.SendText("emma");
@@ -127,9 +146,13 @@ public sealed class StandardEbooksTests : IDisposable
             Assert.Contains("/feeds/opds/all?query=emma", _asked);
         }
 
+        // The address is the member's credential: nowhere in the library.
+        Assert.False(OnDisk("member@example.com"));
+
         // Kept for next time: searched from the library at once, signed in.
         using (var ui = Open(server))
         {
+            ui.WaitUntil(() => ui.State.Patron.Peek() is not null);
             Assert.Equal("member@example.com", ui.State.Patron.Peek());
             ui.Click("Search Library");
             ui.View.SendText("emma");
@@ -146,6 +169,8 @@ public sealed class StandardEbooksTests : IDisposable
             Assert.Equal("", catalog.Query.Peek());
             Assert.False(ui.Has("Search Standard Ebooks"));
             Assert.Equal("When We Were Very Young", ui.Books()[0]);
+            // Forgotten by the keychain.
+            ui.WaitUntil(() => !_secrets.Items.ContainsKey(Kept));
         }
 
         using (var ui = Open(server))
@@ -194,6 +219,141 @@ public sealed class StandardEbooksTests : IDisposable
 
         using var again = Open(server);
         Assert.Null(again.State.Patron.Peek());
+    }
+
+    [Fact]
+    public void An_address_an_older_version_kept_in_the_library_moves_to_the_keychain_and_leaves_no_trace_on_disk()
+    {
+        using var server = Server();
+        KeptInTheLibrary(server);
+        Assert.True(OnDisk("member@example.com"));
+
+        using (var ui = Open(server))
+        {
+            ui.WaitUntil(() => ui.State.Patron.Peek() is not null);
+            Assert.Equal("member@example.com", ui.State.Patron.Peek());
+            Assert.Equal("member@example.com", _secrets.Items[Kept]);
+            Assert.Null(ui.State.SignInProblem.Peek());
+        }
+        // Neither it nor the address it replaced is left in the database, its free space or its log.
+        Assert.False(OnDisk("member@example.com"));
+        Assert.False(OnDisk("former@example.com"));
+
+        using (var ui = Open(server))
+        {
+            ui.WaitUntil(() => ui.State.Patron.Peek() is not null);
+            Assert.Equal("member@example.com", ui.State.Patron.Peek());
+            Assert.False(ui.State.Library.Peek()!.Preferences.ContainsKey(AppState.PatronPreference));
+        }
+    }
+
+    [Fact]
+    public void An_address_the_keychain_wont_take_stays_where_it_was_for_next_time_and_serves_this_run()
+    {
+        using var server = Server();
+        KeptInTheLibrary(server);
+        _secrets.Refuses = true;
+        using (var ui = Open(server))
+        {
+            ui.WaitUntil(() => ui.State.SignInProblem.Peek() is not null);
+            Assert.Equal("member@example.com", ui.State.Patron.Peek());
+            Assert.StartsWith("Your Standard Ebooks address couldn't be moved to the keychain: ", ui.State.SignInProblem.Peek());
+            Assert.Empty(_secrets.Items);
+            // Told where the account is.
+            ui.Show("Standard Ebooks");
+            Assert.True(ui.Has(ui.State.SignInProblem.Peek()!));
+        }
+        Assert.True(OnDisk("member@example.com"));
+
+        _secrets.Refuses = false;
+        using (var ui = Open(server))
+        {
+            ui.WaitUntil(() => _secrets.Items.ContainsKey(Kept) && ui.State.Patron.Peek() is not null);
+            Assert.Null(ui.State.SignInProblem.Peek());
+        }
+        Assert.False(OnDisk("member@example.com"));
+    }
+
+    [Fact]
+    public void The_library_opens_while_the_keychain_asks_the_user_and_a_refusal_leaves_the_user_signed_out()
+    {
+        using var server = Server();
+        _secrets.Put(Kept.Service, Kept.Account, "member@example.com");
+        _secrets.Waits = true;
+        // Open waits for the library to open: it doesn't wait for the keychain.
+        using (var ui = Open(server))
+        {
+            Assert.Null(ui.State.Patron.Peek());
+            Assert.Equal(1, _secrets.Waiting);
+            _secrets.Answer();
+            ui.WaitUntil(() => ui.State.Patron.Peek() is not null);
+            Assert.Equal("member@example.com", ui.State.Patron.Peek());
+        }
+
+        // Refused: signed out, told why, and the address left in the keychain for when it is allowed.
+        _secrets.Refuses = true;
+        using (var ui = Open(server))
+        {
+            ui.WaitUntil(() => ui.State.SignInProblem.Peek() is not null);
+            Assert.Null(ui.State.Patron.Peek());
+            Assert.StartsWith("Your Standard Ebooks address couldn't be read from the keychain, so you're signed out: ", ui.State.SignInProblem.Peek());
+            Assert.Equal("member@example.com", _secrets.Items[Kept]);
+        }
+    }
+
+    [Fact]
+    public void A_sign_in_with_no_keychain_lasts_the_run_and_nothing_is_kept_on_disk()
+    {
+        using var server = Server();
+        using (var ui = new BooksHarness(Library, size: new Size(900, 600), http: server, hasSecrets: false))
+        {
+            ui.WaitFor(ui.State.Opening);
+            ui.Show("Standard Ebooks");
+            ui.Click("Sign In…");
+            Type(ui, "member@example.com");
+            ui.WaitUntil(() => ui.State.Patron.Peek() is not null);
+            Assert.True(ui.Has("Signed in for now: this system has nowhere safe to keep your address, so you'll sign in again next time."));
+        }
+        Assert.False(OnDisk("member@example.com"));
+
+        using var again = new BooksHarness(Library, http: server, hasSecrets: false);
+        again.WaitFor(again.State.Opening);
+        again.Frames();
+        Assert.Null(again.State.Patron.Peek());
+    }
+
+    [Fact]
+    public void Closing_waits_for_the_keychain_to_forget_an_address_signed_out_of_just_before()
+    {
+        using var server = Server();
+        _secrets.Put(Kept.Service, Kept.Account, "member@example.com");
+        using var ui = Open(server);
+        ui.WaitUntil(() => ui.State.Patron.Peek() is not null);
+        ui.Show("Standard Ebooks");
+
+        // The keychain asks the user before it forgets.
+        _secrets.Waits = true;
+        ui.Click("Sign Out");
+        ui.View.Dispose();
+        var closed = ui.State.Closed!;
+        ui.Platform.RunPending();
+        Assert.False(closed.IsCompleted);
+        _secrets.Answer();
+        ui.WaitFor(closed);
+        Assert.Empty(_secrets.Items);
+    }
+
+    /// <summary>
+    /// Keeps the member's address in the library as an older version did: signed in, out, and in again.
+    /// </summary>
+    private void KeptInTheLibrary(FakeHttp server)
+    {
+        using var ui = new BooksHarness(Library, http: server, secrets: new HeadlessSecretStore());
+        ui.WaitFor(ui.State.Opening);
+        var library = ui.State.Library.Peek()!;
+        ui.WaitFor(library.SavePreference(AppState.PatronPreference, "former@example.com"));
+        ui.WaitFor(library.SavePreference(AppState.PatronPreference, ""));
+        ui.WaitFor(library.SavePreference(AppState.PatronPreference, "member@example.com"));
     }
 
     public void Dispose() => _folder.Delete(recursive: true);

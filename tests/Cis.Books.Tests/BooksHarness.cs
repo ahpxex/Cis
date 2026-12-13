@@ -19,8 +19,11 @@ internal sealed class BooksHarness : IDisposable
     /// that measure time or allocations, as checking takes both and reading the accessibility tree makes its nodes.</param>
     /// <param name="weights">Whether the sans-serif face is the variable one, with every weight (the default has one).</param>
     /// <param name="opened">Files the app is launched to open, as the Finder launches it with them (the system tells it once it has launched).</param>
+    /// <param name="secrets">The user's keychain, in memory: one given to several runs keeps what one kept for the next; a new one by default.</param>
+    /// <param name="hasSecrets">Whether the system keeps secrets at all.</param>
     public BooksHarness(string folder, IReadOnlyList<string>? imports = null, Size? size = null, ColorScheme colorScheme = ColorScheme.Light,
-        HttpMessageHandler? http = null, bool checkFrames = true, bool weights = false, IReadOnlyList<string>? opened = null)
+        HttpMessageHandler? http = null, bool checkFrames = true, bool weights = false, IReadOnlyList<string>? opened = null,
+        HeadlessSecretStore? secrets = null, bool hasSecrets = true)
     {
         Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
         {
@@ -29,6 +32,7 @@ internal sealed class BooksHarness : IDisposable
             CheckAccessibility = checkFrames,
             StartTime = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero),
             ColorScheme = colorScheme,
+            Secrets = hasSecrets ? secrets ?? new() : null,
         }, weights ? TestSystemFonts.SansWeights : TestSystemFonts.Sans, [TestSystemFonts.Cjk]));
         App = new BooksApp(folder, imports, http ?? new FakeHttp((_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException("No network in tests."))));
         if (opened is not null) Platform.OpenFiles([.. opened]);

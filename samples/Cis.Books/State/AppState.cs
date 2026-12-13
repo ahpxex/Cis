@@ -47,6 +47,15 @@ public sealed class AppState : IDisposable
     private readonly FontLibrary _fonts;
     // Books closed whose files may still be closing, which closing the app waits for.
     private readonly List<Task> _closingBooks = [];
+    private readonly ISecretStore? _secrets;
+    private readonly string _patronAccount;
+    // The secret store's work under way (reading, keeping or forgetting the address), which closing the app waits for
+    // to be done, however it went (its caller told the user): tasks that need no UI thread, each started once the one
+    // before is done, so the last asked is what is kept.
+    private readonly List<Task> _keeping = [];
+    private Task _lastKeeping = Task.CompletedTask;
+    // Counts the user's signing in and out, so the address read at the start doesn't undo one made meanwhile.
+    private int _patronChanges;
 
     /// <param name="fonts">The fonts books are set in: the app's.</param>
     /// <param name="imports">
@@ -54,7 +63,8 @@ public sealed class AppState : IDisposable
     /// <see cref="OpenFiles"/> adds them: one book alone is opened to read as well.
     /// </param>
     /// <param name="http">What the catalogs, covers and downloads are fetched through: the network unless given (tests give a server in memory).</param>
-    public AppState(string folder, Dispatcher dispatcher, FontLibrary fonts, IReadOnlyList<string> imports, HttpMessageHandler? http = null)
+    /// <param name="secrets">Where the Patrons Circle address is kept (the system's keychain); null where there is none, so it is kept for a run alone.</param>
+    public AppState(string folder, Dispatcher dispatcher, FontLibrary fonts, IReadOnlyList<string> imports, HttpMessageHandler? http = null, ISecretStore? secrets = null)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -62,6 +72,9 @@ public sealed class AppState : IDisposable
         ArgumentNullException.ThrowIfNull(imports);
         _dispatcher = dispatcher;
         _fonts = fonts;
+        _secrets = secrets;
+        // The library's own, so a scratch library (a test's, a walk's) never meets the user's address.
+        _patronAccount = Path.GetFullPath(folder);
         Http = MakeClient(http);
         StandardEbooks = new StandardEbooksCatalog(Http);
         Catalogs = [new CatalogBrowser(new GutendexCatalog(Http), dispatcher), new CatalogBrowser(StandardEbooks, dispatcher)];
@@ -112,13 +125,25 @@ public sealed class AppState : IDisposable
     /// <summary>Standard Ebooks, among <see cref="Catalogs"/>: the one with an account to sign in to.</summary>
     public StandardEbooksCatalog StandardEbooks { get; }
 
-    /// <summary>The preference a Patrons Circle member's address is kept under; empty when signed out.</summary>
+    /// <summary>
+    /// The preference an older version kept a Patrons Circle member's address under, in the library's database: moved to
+    /// the secret store (<see cref="PatronService"/>) and erased from the database as the library opens.
+    /// </summary>
     public const string PatronPreference = "standardebooks.patron";
+
+    /// <summary>
+    /// The service the Patrons Circle address is kept for in the secret store (the system's keychain), with the
+    /// library's folder as the account: the address is the member's whole credential, so it isn't kept in the library.
+    /// </summary>
+    public const string PatronService = "Cis Books: Standard Ebooks Patrons Circle";
 
     /// <summary>Whether a Patrons Circle address is being checked with Standard Ebooks.</summary>
     public Signal<bool> SigningIn { get; } = new(false);
 
-    /// <summary>Why the last sign-in didn't take, in words for the user; null if it did or none was tried.</summary>
+    /// <summary>
+    /// Why the last sign-in didn't take, or why the address couldn't be kept or forgotten for next time, in words for the
+    /// user; null if all went as asked or nothing was.
+    /// </summary>
     public Signal<string?> SignInProblem { get; } = new(null);
 
     /// <summary>The Patrons Circle member's address Standard Ebooks is read with; null when its public feed is.</summary>
@@ -152,8 +177,15 @@ public sealed class AppState : IDisposable
             var accepted = await _dispatcher.Complete(Task.Run(() => StandardEbooks.Accepts(address, closing)));
             // The window closed while Standard Ebooks answered: there is nothing left to sign in to.
             if (Closed is not null) return;
-            if (accepted) UsePatron(address, save: true);
-            else SignInProblem.Value = $"Standard Ebooks didn't take “{address}” as a Patrons Circle member's address.";
+            if (accepted)
+            {
+                _patronChanges++;
+                UsePatron(address, keep: true);
+            }
+            else
+            {
+                SignInProblem.Value = $"Standard Ebooks didn't take “{address}” as a Patrons Circle member's address.";
+            }
         }
         catch (CatalogException ex)
         {
@@ -178,18 +210,128 @@ public sealed class AppState : IDisposable
     public void SignOut()
     {
         SignInProblem.Value = null;
-        UsePatron(null, save: true);
+        _patronChanges++;
+        UsePatron(null, keep: true);
     }
 
-    private void UsePatron(string? address, bool save)
+    /// <summary>Reads Standard Ebooks as <paramref name="address"/> (null: its public feed), and with <paramref name="keep"/> keeps it (or forgets it) for next time.</summary>
+    private void UsePatron(string? address, bool keep)
     {
         if (Closed is not null) return;
         StandardEbooks.Use(address);
         Patron.Value = address;
-        if (save && Library.Peek() is { } library) _ = _dispatcher.Observe(library.SavePreference(PatronPreference, address ?? ""));
+        if (keep) _ = _dispatcher.Observe(KeepPatron(address));
         foreach (var catalog in Catalogs)
         {
             if (catalog.Catalog == StandardEbooks) _ = catalog.Changed();
+        }
+    }
+
+    /// <summary>Keeps <paramref name="address"/> in the secret store for next time, or forgets the one kept (null); tells the user if it can't.</summary>
+    private async Task KeepPatron(string? address)
+    {
+        if (_secrets is null)
+        {
+            if (address is not null) SignInProblem.Value = "Signed in for now: this system has nowhere safe to keep your address, so you'll sign in again next time.";
+            return;
+        }
+        var secrets = _secrets;
+        try
+        {
+            await InTurn(() => address is null ? secrets.RemoveAsync(PatronService, _patronAccount) : secrets.SetAsync(PatronService, _patronAccount, address));
+        }
+        catch (SecretStoreException ex)
+        {
+            if (Closed is not null) return;
+            SignInProblem.Value = address is null
+                ? $"Signed out for now, but your address couldn't be forgotten: {ex.Message}"
+                : $"Signed in for now, but your address couldn't be kept for next time: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Starts <paramref name="work"/> with the secret store once what was asked of it before is done (however that went:
+    /// its own caller hears), and holds it for closing to wait for. Needs no UI thread.
+    /// </summary>
+    private Task<T> InTurn<T>(Func<Task<T>> work)
+    {
+        var before = _lastKeeping;
+        var task = Run();
+        _lastKeeping = Done(task);
+        _keeping.RemoveAll(static done => done.IsCompleted);
+        _keeping.Add(_lastKeeping);
+        return task;
+
+        async Task<T> Run()
+        {
+            await before.ConfigureAwait(false);
+            return await work().ConfigureAwait(false);
+        }
+
+        static async Task Done(Task task) => await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    private Task<bool> InTurn(Func<Task> work) => InTurn(async () =>
+    {
+        await work().ConfigureAwait(false);
+        return true;
+    });
+
+    /// <summary>
+    /// The Patrons Circle address kept for this library, read once it is open without holding it up (the system may ask
+    /// the user first): an address an older version kept in the library is moved to the secret store, then erased from
+    /// the library. One the store can't give leaves the user signed out, told why.
+    /// </summary>
+    private async Task ReadPatron(BookLibrary library)
+    {
+        var changes = _patronChanges;
+        library.Preferences.TryGetValue(PatronPreference, out var stored);
+        var old = StandardEbooksCatalog.IsAddress(stored) ? stored : null;
+        string? address;
+        try
+        {
+            if (_secrets is not { } secrets)
+            {
+                address = old;
+            }
+            else if (old is not null)
+            {
+                await InTurn(() => secrets.SetAsync(PatronService, _patronAccount, old));
+                address = old;
+            }
+            else
+            {
+                address = await InTurn(() => secrets.GetAsync(PatronService, _patronAccount));
+            }
+        }
+        catch (SecretStoreException ex)
+        {
+            if (Closed is not null || changes != _patronChanges) return;
+            // Not moved: the old address stays where it was for the next try, and serves this run.
+            if (old is not null) UsePatron(old, keep: false);
+            SignInProblem.Value = old is not null
+                ? $"Your Standard Ebooks address couldn't be moved to the keychain: {ex.Message}"
+                : $"Your Standard Ebooks address couldn't be read from the keychain, so you're signed out: {ex.Message}";
+            return;
+        }
+        // An address kept by anyone but a member's sign-in (not an address at all) is left unused.
+        if (Closed is not null) return;
+        if (changes == _patronChanges && StandardEbooksCatalog.IsAddress(address)) UsePatron(address, keep: false);
+        // Kept safe now, or with no store to keep it in: either way it leaves the library's database.
+        if (stored is not null)
+        {
+            if (_secrets is null && old is not null && changes == _patronChanges)
+            {
+                SignInProblem.Value = "Signed in for now: this system has nowhere safe to keep your address, so you'll sign in again next time.";
+            }
+            try
+            {
+                await library.ErasePreference(PatronPreference);
+            }
+            catch (Exception ex) when (ex is IOException or Data.SqliteException)
+            {
+                Problem.Value = $"Your Standard Ebooks address couldn't be erased from the library: {ex.Message}";
+            }
         }
     }
 
@@ -371,8 +513,6 @@ public sealed class AppState : IDisposable
         }
         Preferences.Load(library.Preferences);
         WatchPreferences(library);
-        // An address kept by an older version that wouldn't be taken now is left unused rather than failing the library.
-        if (library.Preferences.TryGetValue(PatronPreference, out var patron) && StandardEbooksCatalog.IsAddress(patron)) UsePatron(patron, save: false);
         Covers = new Covers(library, dispatcher);
         try
         {
@@ -383,6 +523,8 @@ public sealed class AppState : IDisposable
             Problem.Value = $"Books can't be downloaded: “{Path.Combine(folder, "Downloads")}” couldn't be made ({ex.Message}).";
         }
         Library.Value = library;
+        // Not waited for: the system may ask the user before giving it.
+        _ = _dispatcher.Observe(ReadPatron(library));
         if (imports.Count > 0) await Opened([.. imports.Select(path => new PickedFile(path))]);
     }
 
@@ -739,7 +881,7 @@ public sealed class AppState : IDisposable
         _ = Downloads.Peek()?.Close();
         // The place is saved before the library closes, which waits for it to be written.
         var library = Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask;
-        Closed = _dispatcher.Complete(Task.WhenAll([.. _closingBooks, library]));
+        Closed = _dispatcher.Complete(Task.WhenAll([.. _closingBooks, .. _keeping, library]));
     }
 
     /// <summary>Closes the state, as <see cref="Close"/> does.</summary>
@@ -750,5 +892,5 @@ public sealed class AppState : IDisposable
     /// (<see cref="BooksApp.OnExiting"/>), where posted work no longer runs, so the writes still queued (the last
     /// reading position) are made before the process exits.
     /// </summary>
-    public Task Finish() => Task.WhenAll([.. _closingBooks, Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask]);
+    public Task Finish() => Task.WhenAll([.. _closingBooks, .. _keeping, Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask]);
 }
