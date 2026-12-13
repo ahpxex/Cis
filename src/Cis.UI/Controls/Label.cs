@@ -50,11 +50,6 @@ public class Label : Element
     // Whether the label had no text when its exposure was last settled: it is left out of the accessibility tree then.
     private bool _exposedEmpty;
     private string? _string;
-    // What the layout holds when the text is cut short to keep to MaxLines: as much as fits, and an ellipsis.
-    private readonly TextBuilder _cut = new();
-    // Where the text may be cut to keep to MaxLines, reused from one fitting to the next.
-    private readonly List<int> _cuts = new();
-    private bool _showingCut;
     private TextStyleRun[] _styleRuns = new TextStyleRun[1];
     // The styles of the weights parts of the text have, made from the current style.
     private (float Weight, TextStyle Style)[] _weighted = [];
@@ -293,7 +288,8 @@ public class Label : Element
     /// <summary>
     /// The most lines the label shows; 0 (the default) for all of them. Text that needs more shows as much of itself
     /// as fits in them, cut at a grapheme boundary (within a word if need be), and an ellipsis ("…") where the last
-    /// line ends, which is its left end in right-to-left text. Assistive technology still reads the whole text.
+    /// line ends, which is its left end in right-to-left text. A last line allowed that has no text of its own (an empty
+    /// paragraph) holds only the ellipsis. Assistive technology still reads the whole text.
     /// </summary>
     public int MaxLines
     {
@@ -327,8 +323,9 @@ public class Label : Element
 
     /// <summary>
     /// The laid-out text, once the label has been measured in an open window: its lines, runs and glyphs, for hit
-    /// testing characters, carets and selection. Its text is <see cref="Text"/>, or what of it fits in
-    /// <see cref="MaxLines"/> with an ellipsis. Don't change it; set the label's properties.
+    /// testing characters, carets and selection. Its text is <see cref="Text"/>; when that takes more than
+    /// <see cref="MaxLines"/>, the layout shows what fits and an ellipsis (<see cref="TextLayout.IsTruncated"/>). Don't
+    /// change it; set the label's properties.
     /// </summary>
     public TextLayout? Layout => _layout;
 
@@ -415,7 +412,7 @@ public class Label : Element
         {
             if (!ReferenceEquals(style, _style)) _weightedCount = 0;
             _style = style;
-            Show(_layout, _content, cut: false);
+            Show(_layout);
             _textChanged = false;
             _fittedWidth = float.NaN;
         }
@@ -423,9 +420,9 @@ public class Label : Element
     }
 
     /// <summary>
-    /// Breaks the lines at <paramref name="width"/>, and keeps to <see cref="MaxLines"/>: when the text needs more, the
-    /// layout holds as much of it as fits with an ellipsis after it. Done again only when the width, the text or its
-    /// style changed, so drawing the same label again costs nothing.
+    /// Breaks the lines at <paramref name="width"/>, keeping to <see cref="MaxLines"/>: when the text needs more, the
+    /// layout ends the last line allowed with an ellipsis (<see cref="TextLayout.MaxLines"/>). Done again only when the
+    /// width, the text or its style changed, so drawing the same label again costs nothing.
     /// </summary>
     private void Fit(TextLayout layout, float width, bool wholeWords = false)
     {
@@ -434,56 +431,19 @@ public class Label : Element
         _fittedWholeWords = wholeWords;
         layout.MaxWidth = width;
         layout.BreakWithinWords = !wholeWords;
-        if (_showingCut) Show(layout, _content, cut: false);
-        if (_maxLines == 0 || layout.Lines.Length <= _maxLines) return;
-
-        // Where the text may be cut: at each grapheme boundary from the start of the last line allowed to the end of
-        // the line after it, as the whole text breaks. The last line may take more than it did there (the start of a
-        // word the next line began with, now cut short); it can't take all of the line after, which didn't fit.
-        var lines = layout.Lines;
-        var first = lines[_maxLines - 1].Start;
-        var end = lines[_maxLines].End;
-        var cuts = _cuts;
-        cuts.Clear();
-        cuts.Add(first);
-        for (var cut = layout.GetNextGraphemeBoundary(first); cut <= end && cut > cuts[^1]; cut = layout.GetNextGraphemeBoundary(cut))
-        {
-            cuts.Add(cut);
-        }
-        // The longest that fits, found by halving: the more of the text it holds, the more lines it takes.
-        var low = 0;
-        var high = cuts.Count - 1;
-        while (low < high)
-        {
-            var middle = (low + high + 1) / 2;
-            Show(layout, Shortened(cuts[middle]), cut: true);
-            if (layout.Lines.Length <= _maxLines) low = middle;
-            else high = middle - 1;
-        }
-        Show(layout, Shortened(cuts[low]), cut: true);
+        layout.MaxLines = _maxLines;
+        IsTruncated = layout.IsTruncated;
     }
 
-    /// <summary>
-    /// The text up to <paramref name="cut"/>, without the spaces or line breaks before it, and an ellipsis in the
-    /// weight of what it follows.
-    /// </summary>
-    private TextBuilder Shortened(int cut)
+    /// <summary>Puts the label's text in the layout, in its style and the weights parts of it have.</summary>
+    private void Show(TextLayout layout)
     {
-        _cut.CopyFrom(_content, _content.Span[..cut].TrimEnd().Length);
-        _cut.AppendInSameWeight('\u2026');
-        return _cut;
-    }
-
-    /// <summary>Puts <paramref name="text"/> in the layout: the whole text, or (<paramref name="cut"/>) a shortened one.</summary>
-    private void Show(TextLayout layout, TextBuilder text, bool cut)
-    {
-        _showingCut = cut;
-        IsTruncated = cut;
         var style = _style!;
+        var text = _content;
         if (!text.HasWeights && _decoration == TextDecoration.None)
         {
             // A string given is laid out as it is; characters are copied into the layout's buffer.
-            if (!cut && _string is not null) layout.SetText(_string, style);
+            if (_string is not null) layout.SetText(_string, style);
             else layout.SetText(text.Span, style);
             return;
         }

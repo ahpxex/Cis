@@ -107,13 +107,6 @@ public sealed class TextBuilder
         }
     }
 
-    /// <summary>Appends <paramref name="value"/> in the weight of the text before it.</summary>
-    internal void AppendInSameWeight(char value)
-    {
-        Reserve(1);
-        _chars[_length++] = value;
-    }
-
     /// <summary>Starts <paramref name="weight"/> at the end, unless the text there already has it.</summary>
     private void Weigh(float weight)
     {

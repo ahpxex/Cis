@@ -209,12 +209,23 @@ public class LabelTests
         label.Width = 105;
         ui.Frames();
         Assert.True(label.IsTruncated);
-        var shown = label.Layout!.Text;
+        var shown = Shown(label);
         Assert.EndsWith("\u2026", shown, StringComparison.Ordinal);
         Assert.InRange(shown.Length, 13, 16);
-        var last = label.Layout.Styles[^1];
-        Assert.Equal(11, last.Start);
-        Assert.Equal(700, last.Style.Font.Weight);
+        var layout = label.Layout!;
+        var line = layout.Lines[^1];
+        Assert.InRange(line.End, 12, 15);
+        TextLayoutRun? ellipsis = null;
+        foreach (var run in layout.Runs.Slice(line.RunStart, line.RunCount))
+        {
+            for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++)
+            {
+                if (layout.GlyphClusters[g] == line.End) ellipsis = run;
+            }
+        }
+        Assert.NotNull(ellipsis);
+        Assert.Same(layout.Runs.ToArray().First(r => r.Start <= 11 && 11 < r.End).Typeface, ellipsis.Value.Typeface);
+        Assert.Equal(700, layout.Styles[1].Style.Font.Weight);
         // Given plain text again, it is one style.
         label.MaxLines = 0;
         label.Width = float.NaN;
@@ -247,6 +258,16 @@ public class LabelTests
 
     private const string Long = "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.";
 
+    /// <summary>
+    /// What the label shows: its text, or, cut short to keep to its lines, the text up to where its last line ends and
+    /// an ellipsis.
+    /// </summary>
+    private static string Shown(Label label)
+    {
+        var layout = label.Layout!;
+        return layout.IsTruncated ? string.Concat(layout.Text.AsSpan(0, layout.Lines[^1].End), "\u2026") : layout.Text;
+    }
+
     [Fact]
     public void A_label_keeps_to_its_lines_with_as_much_of_its_text_as_fits_and_an_ellipsis()
     {
@@ -256,7 +277,7 @@ public class LabelTests
         var layout = label.Layout!;
         Assert.True(label.IsTruncated);
         Assert.Equal(2, layout.Lines.Length);
-        var shown = layout.Text;
+        var shown = Shown(label);
         Assert.EndsWith("\u2026", shown, StringComparison.Ordinal);
         var kept = shown[..^1];
         Assert.StartsWith(kept, Long, StringComparison.Ordinal);
@@ -281,9 +302,11 @@ public class LabelTests
         Assert.Equal(Long, Assert.Single(children).Label);
 
         // Drawn again as it is, nothing is laid out again.
+        var lines = label.Layout!.Lines[^1];
         label.Foreground = Colors.Red;
         ui.Frames();
-        Assert.Same(shown, label.Layout!.Text);
+        Assert.Same(layout, label.Layout);
+        Assert.Equal(lines, label.Layout!.Lines[^1]);
 
         // Wide enough, or allowed every line, it shows all of it.
         label.MaxWidth = float.PositiveInfinity;
@@ -307,11 +330,51 @@ public class LabelTests
         var word = new Label("Incomprehensibilities") { MaxLines = 1, Width = 60, HorizontalAlignment = Alignment.Start };
         using var ui = new UIHarness(new StackPanel { lines, word }, new Size(300, 200));
         ui.Frames();
-        Assert.Equal("First\nSecond\u2026", lines.Layout!.Text);
-        var cut = word.Layout!.Text;
-        Assert.Single(word.Layout.Lines.ToArray());
+        Assert.Equal("First\nSecond\u2026", Shown(lines));
+        var cut = Shown(word);
+        Assert.Single(word.Layout!.Lines.ToArray());
         Assert.True(cut.Length > 1 && cut.EndsWith('\u2026') && "Incomprehensibilities".StartsWith(cut[..^1], StringComparison.Ordinal), cut);
         Assert.True(word.Layout.Width <= 60);
+    }
+
+    [Fact]
+    public void A_last_line_allowed_with_no_text_of_its_own_holds_only_the_ellipsis()
+    {
+        // The paragraphs keep their lines: the empty one between them shows that more follows.
+        var label = new Label("First\n\nThird") { MaxLines = 2, HorizontalAlignment = Alignment.Start };
+        using var ui = new UIHarness(label, new Size(300, 200));
+        ui.Frames();
+        Assert.True(label.IsTruncated);
+        Assert.Equal(2, label.Layout!.Lines.Length);
+        Assert.Equal("First\n\u2026", Shown(label));
+    }
+
+    [Fact]
+    public void An_underlined_label_cut_short_underlines_its_ellipsis()
+    {
+        var label = new Label(Long) { MaxLines = 1, Width = 150, Decoration = TextDecoration.Underline, HorizontalAlignment = Alignment.Start };
+        var arabic = new Label("مرحبا بالعالم مرحبا بالعالم مرحبا بالعالم مرحبا بالعالم")
+        {
+            MaxLines = 1,
+            Width = 120,
+            Decoration = TextDecoration.Underline,
+            HorizontalAlignment = Alignment.Start,
+        };
+        using var ui = new UIHarness(new StackPanel { label, arabic }, new Size(300, 100));
+        ui.Frames();
+        foreach (var cut in new[] { label, arabic })
+        {
+            Assert.True(cut.IsTruncated);
+            var layout = cut.Layout!;
+            var line = layout.Lines[^1];
+            var found = false;
+            foreach (var run in layout.Runs.Slice(line.RunStart, line.RunCount))
+            {
+                Assert.Equal(TextDecoration.Underline, run.Decoration);
+                for (var g = run.GlyphStart; g < run.GlyphStart + run.GlyphCount; g++) found |= layout.GlyphClusters[g] == line.End;
+            }
+            Assert.True(found, "No glyph of the line is the ellipsis.");
+        }
     }
 
     [Fact]
@@ -325,7 +388,8 @@ public class LabelTests
         var line = Assert.Single(layout.Lines.ToArray());
         Assert.True(line.IsRightToLeft);
         // The ellipsis's glyph is the line's leftmost.
-        var ellipsis = layout.Text.Length - 1;
+        // The ellipsis takes the place of the text cut off: its cluster is where the line ends.
+        var ellipsis = line.End;
         var leftmost = float.PositiveInfinity;
         var ellipsisX = float.NaN;
         foreach (var run in layout.Runs[line.RunStart..(line.RunStart + line.RunCount)])
