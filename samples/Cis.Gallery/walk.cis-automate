@@ -486,6 +486,7 @@ wait "label=At character 0 of" match=prefix role=Text
 click "label=Pride and Prejudice, the first chapters" role=TextArea
 press key=ArrowRight                                 # the next page
 wait "label=At character 0 of" match=prefix role=Text gone=true
+settle                                               # the page has slid all the way in
 audit
 screenshot path=${OUT}/gallery-document-reader.png
 click label=Scrolling role=RadioButton
