@@ -43,7 +43,7 @@ public static class SettingsWindow
     // ---- The sidebar ------------------------------------------------------------------------------------------------
 
     private static void Sidebar(Signal<Section> section) =>
-        Box(width: 210, background: Themed(t => t.Surface), content: () =>
+        Box(width: 210, background: Themed(t => t.Muted), content: () =>
             ScrollView(content: () => NavigationList(margin: new Thickness(10, 14), accessibilityLabel: "Sections", content: () =>
             {
                 foreach (var each in Enum.GetValues<Section>()) NavigationItem(section, each, Sections.TitleOf(each), content: () => Tile(each));

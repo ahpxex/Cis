@@ -36,7 +36,8 @@ public sealed class PreferencesTests : IDisposable
         // The focus ring and selection are the accent, as see-through as the framework's.
         Assert.Equal(green.WithAlpha(Theme.Dark.FocusRing.A), dark.FocusRing);
         Assert.Equal(green.WithAlpha(Theme.Dark.Selection.A), dark.Selection);
-        Assert.Equal((17f, 23f), (dark.FontSize, dark.TitleFontSize));
+        // Titles move by as much as the body text does.
+        Assert.Equal((17f, Theme.Dark.TitleFontSize + (17 - Theme.Dark.FontSize)), (dark.FontSize, dark.TitleFontSize));
         p.Appearance.Value = Appearance.Light;
         Assert.Equal(ColorScheme.Light, p.ThemeFor(ColorScheme.Dark).ColorScheme);
     }
@@ -101,7 +102,7 @@ public sealed class PreferencesTests : IDisposable
         {
             p => p.DisplayName.Value = "Ada", p => p.Language.Value = "Deutsch", p => p.OpenAtLogin.Value = true,
             p => p.AutomaticUpdates.Value = false, p => p.Channel.Value = UpdateChannel.Beta, p => p.Appearance.Value = Appearance.Dark,
-            p => p.Accent.Value = AccentColor.Pink, p => p.TextSize.Value = 13, p => p.Notifications.Value = false,
+            p => p.Accent.Value = AccentColor.Pink, p => p.TextSize.Value = 15, p => p.Notifications.Value = false,
             p => p.Previews.Value = Previews.Never, p => p.Sounds.Value = false, p => p.Badges.Value = false,
             p => p.QuietHours.Value = true, p => p.QuietFrom.Value = 21, p => p.QuietTo.Value = 6,
             p => p.ShareUsage.Value = true, p => p.CrashReports.Value = false,

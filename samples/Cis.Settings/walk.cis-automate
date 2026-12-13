@@ -38,7 +38,7 @@ wait label=Purple role=RadioButton checked=true
 wait label=Blue role=RadioButton checked=false
 perform "label=Text size" role=Slider action=Increment
 perform "label=Text size" role=Slider action=Increment
-wait "label=Text size" role=Slider "value=16 points"
+wait "label=Text size" role=Slider "value=15 points"
 audit
 screenshot path=${OUT}/settings-appearance.png
 
@@ -71,7 +71,7 @@ wait "label=Reset all settings?" role=Dialog gone=true
 click label=Appearance role=ListItem
 wait label=Auto role=RadioButton checked=true
 wait label=Blue role=RadioButton checked=true
-wait "label=Text size" role=Slider "value=14 points"
+wait "label=Text size" role=Slider "value=13 points"
 click label=General role=ListItem
 wait label=Name role=TextField value=
 wait label=Language role=PopUpButton value=English

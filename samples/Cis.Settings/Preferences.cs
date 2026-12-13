@@ -48,7 +48,9 @@ public sealed class Preferences
 {
     public const double MinTextSize = 12;
     public const double MaxTextSize = 18;
-    public const double DefaultTextSize = 14;
+
+    /// <summary>The framework theme's own body size.</summary>
+    public const double DefaultTextSize = 13;
     public const int DefaultQuietFrom = 22;
     public const int DefaultQuietTo = 7;
     public const string DefaultLanguage = "English";
@@ -107,7 +109,7 @@ public sealed class Preferences
             FocusRing = accent.WithAlpha(basis.FocusRing.A),
             Selection = accent.WithAlpha(basis.Selection.A),
             FontSize = size,
-            TitleFontSize = size + 6,
+            TitleFontSize = basis.TitleFontSize + (size - basis.FontSize),
         };
     }
 
@@ -120,13 +122,13 @@ public sealed class Preferences
         var dark = scheme == ColorScheme.Dark;
         return accent switch
         {
-            AccentColor.Blue => dark ? Color.FromRgb(92, 140, 245) : Color.FromRgb(46, 104, 224),
+            AccentColor.Blue => Theme.For(scheme).Accent,
             AccentColor.Purple => dark ? Color.FromRgb(160, 120, 245) : Color.FromRgb(124, 77, 216),
             AccentColor.Pink => dark ? Color.FromRgb(236, 96, 166) : Color.FromRgb(208, 50, 130),
             AccentColor.Red => dark ? Color.FromRgb(238, 96, 96) : Color.FromRgb(204, 50, 54),
             AccentColor.Orange => dark ? Color.FromRgb(222, 120, 30) : Color.FromRgb(204, 98, 16),
             AccentColor.Green => dark ? Color.FromRgb(60, 160, 90) : Color.FromRgb(30, 138, 72),
-            AccentColor.Graphite => dark ? Color.FromRgb(140, 146, 158) : Color.FromRgb(100, 104, 114),
+            AccentColor.Graphite => dark ? Color.FromRgb(130, 130, 140) : Color.FromRgb(82, 82, 91),
             _ => throw new ArgumentOutOfRangeException(nameof(accent), accent, null),
         };
     }
