@@ -54,8 +54,8 @@ public sealed class Icon : Element
         }
     }
 
-    /// <summary>The brush it draws in: its own foreground, else the disabled color while disabled, else the text color around it.</summary>
-    internal Brush IconBrush => Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
+    /// <summary>The brush it draws in: its own foreground, else the disabled color around it while disabled, else the text color around it.</summary>
+    internal Brush IconBrush => Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : InheritedDisabledForeground);
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => AccessibilityLabel is null ? null : Platform.AccessibilityRole.Image;
 

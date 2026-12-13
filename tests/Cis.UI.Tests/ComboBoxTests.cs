@@ -344,7 +344,7 @@ public class ComboBoxTests
         var choice = new Signal<string>("");
         var invalid = new Signal<bool>(true);
         ComboBox? focused = null;
-        using var ui = new UIHarness(Window("Test", size: new Size(220, 144), content: () =>
+        using var ui = new UIHarness(Window("Test", size: new Size(220, 146), content: () =>
             StackPanel(horizontalAlignment: Alignment.Start, spacing: 10, margin: 12, content: () =>
             {
                 ComboBox(new Signal<string>("Apple"), s_fruit, accessibilityLabel: "Valid");

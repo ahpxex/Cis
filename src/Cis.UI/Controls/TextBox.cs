@@ -336,9 +336,9 @@ public partial class TextBox : Element
         var focused = IsFocused;
         if (!plain)
         {
-            // Edged in the accent while typing goes to it, as well as ringed.
+            // Edged in the accent while typing goes to it, as well as ringed; faded while disabled.
             context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
-            context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : focused ? theme.Accent : theme.ControlBorder, radius);
+            context.DrawBorder(bounds, 1, !enabled ? theme.Border : _isInvalid ? theme.Error : focused ? theme.Accent : theme.ControlBorder, radius);
         }
         // A plain box shows focus by its caret alone, as text edited in place.
         if (focused && !plain)
@@ -364,7 +364,7 @@ public partial class TextBox : Element
             var foreground = Foreground ?? (enabled ? InheritedForeground : theme.DisabledForeground);
             if (_buffer.Length == 0 && _placeholder.Length > 0 && PlaceholderLayout() is { } placeholder)
             {
-                placeholder.Draw(context, Origin(placeholder), theme.SecondaryForeground);
+                placeholder.Draw(context, Origin(placeholder), enabled ? theme.SecondaryForeground : theme.Disabled(theme.SecondaryForeground));
             }
             else
             {

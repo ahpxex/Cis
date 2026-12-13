@@ -79,6 +79,14 @@ public sealed class Badge : Element
         _ => Theme.SecondaryForeground,
     };
 
+    /// <summary>A filled badge fades with its fill while disabled, rather than its words turning gray on it.</summary>
+    protected internal override Brush? DisabledContentForeground => _style switch
+    {
+        BadgeStyle.Accent => Theme.Disabled(Theme.AccentForeground),
+        BadgeStyle.Error => Theme.Disabled(Theme.ErrorForeground),
+        _ => null,
+    };
+
     protected internal override AccessibilityRole? DefaultAccessibilityRole => _label.Text.Length == 0 ? null : Platform.AccessibilityRole.Text;
 
     protected internal override string? DefaultAccessibilityLabel => _label.Text;
@@ -89,11 +97,11 @@ public sealed class Badge : Element
         var fill = _style switch
         {
             BadgeStyle.Accent => Theme.Accent,
-            BadgeStyle.Error => Theme.Error,
+            BadgeStyle.Error => Theme.ErrorFill,
             // A tint of the secondary text color: on any background, a shade darker in light themes and lighter in dark.
             _ => Theme.SecondaryForeground.WithAlpha(0.16f),
         };
-        context.FillRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), IsEffectivelyEnabled ? fill : Theme.ControlFillDisabled, CornerRadius);
+        context.FillRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), IsEffectivelyEnabled ? fill : Theme.Disabled(fill), CornerRadius);
     }
 
     internal override void AddDetails(ElementDetails details) => details.Add("Style", _style.ToString());

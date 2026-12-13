@@ -426,10 +426,12 @@ public class TimePicker : Element
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         var radius = new CornerRadius(theme.ControlCornerRadius);
-        context.FillRectangle(bounds, IsEffectivelyEnabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
-        context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : theme.ControlBorder, radius);
-        // Where typing goes, whatever moved the focus, as a text box shows it.
-        if (IsFocusInside())
+        var enabled = IsEffectivelyEnabled;
+        var focused = IsFocusInside();
+        // Edged and ringed where typing goes, whatever moved the focus, as a text box is.
+        context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
+        context.DrawBorder(bounds, 1, !enabled ? theme.Border : _isInvalid ? theme.Error : focused ? theme.Accent : theme.ControlBorder, radius);
+        if (focused)
         {
             var width = theme.FocusRingWidth;
             var ring = _isInvalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;

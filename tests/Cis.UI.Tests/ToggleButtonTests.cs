@@ -48,7 +48,7 @@ public class ToggleButtonTests
                 ToggleButton(true, text: "Disabled", enabled: false);
             });
         });
-        using var ui = new UIHarness(Window("Toggles", size: new Size(260, 376), content: () => StackPanel(content: () =>
+        using var ui = new UIHarness(Window("Toggles", size: new Size(260, 396), content: () => StackPanel(content: () =>
         {
             Sheet(Theme.Light);
             Sheet(Theme.Dark);

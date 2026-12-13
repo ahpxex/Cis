@@ -25,7 +25,7 @@ namespace Cis.UI;
 /// </remarks>
 public class ComboBox : Element
 {
-    /// <summary>The room at the end for the chevron, beside the theme's padding.</summary>
+    /// <summary>The room at the end for the chevron, beside the theme's padding: the chevron, and the gap between it and the text.</summary>
     public const float ChevronRoom = 18;
 
     /// <summary>The tallest the list grows before it scrolls.</summary>
@@ -248,8 +248,8 @@ public class ComboBox : Element
     {
         var theme = Theme;
         var bounds = DrawField(context, this, IsDropDownOpen, _isInvalid);
-        // The chevron, centered in the room at the end.
-        var x = bounds.Width - theme.ControlPadding.Right - ((ChevronRoom + ChevronWidth) / 2);
+        // The chevron, at the end of its room: the gap is between it and the text, the padding beyond it.
+        var x = bounds.Width - theme.ControlPadding.Right - ChevronWidth;
         var y = MathF.Round((bounds.Height - ChevronHeight) / 2);
         using (context.PushTransform(Matrix3x2.CreateTranslation(x, y)))
         {
@@ -260,7 +260,8 @@ public class ComboBox : Element
 
     /// <summary>
     /// Draws a pop-up button's field, as the combo box draws its own: filled as it is disabled, open, under the
-    /// pointer or not, and edged in the border color (the error color while <paramref name="invalid"/>).
+    /// pointer or not, and edged in the control border color (the error color while <paramref name="invalid"/>, the
+    /// accent while it shows focus, and the lighter border color while disabled).
     /// </summary>
     /// <returns>The field's bounds, in its own coordinates.</returns>
     internal static Rect DrawField(DrawingContext context, Element field, bool open, bool invalid)
@@ -268,9 +269,11 @@ public class ComboBox : Element
         var theme = field.Theme;
         var bounds = new Rect(0, 0, field.Bounds.Width, field.Bounds.Height);
         var radius = new CornerRadius(theme.ControlCornerRadius);
-        var fill = !field.IsEffectivelyEnabled ? theme.ControlFillDisabled : open ? theme.ControlFillPressed : field.IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
-        context.FillRectangle(bounds, fill, radius);
-        context.DrawBorder(bounds, 1, invalid ? theme.Error : theme.ControlBorder, radius);
+        var enabled = field.IsEffectivelyEnabled;
+        context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
+        if (enabled && (open || field.IsPointerOver)) context.FillRectangle(bounds, open ? theme.ControlFillPressed : theme.ControlFillHover, radius);
+        var edge = !enabled ? theme.Border : invalid ? theme.Error : field.IsFocusVisible ? theme.Accent : theme.ControlBorder;
+        context.DrawBorder(bounds, 1, edge, radius);
         return bounds;
     }
 

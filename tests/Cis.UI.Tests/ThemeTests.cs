@@ -40,7 +40,7 @@ public class ThemeTests
         // reaches what large text and controls need rather than what body text does.
         var theme = Theme.For(scheme);
         Assert.True(Color.ContrastRatio(theme.AccentForeground, theme.Accent) >= least, $"{theme.AccentForeground} on {theme.Accent}");
-        Assert.True(Color.ContrastRatio(theme.ErrorForeground, theme.Error) >= 4.5f, $"{theme.ErrorForeground} on {theme.Error}");
+        Assert.True(Color.ContrastRatio(theme.ErrorForeground, theme.ErrorFill) >= 4.5f, $"{theme.ErrorForeground} on {theme.ErrorFill}");
     }
 
     [Fact]

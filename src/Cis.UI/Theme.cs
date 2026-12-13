@@ -78,16 +78,35 @@ public sealed record Theme
     /// </summary>
     public Color SelectedFill { get; init; }
 
-    /// <summary>A control's fill at rest, under the pointer, while pressed, and while disabled.</summary>
+    /// <summary>A control's fill at rest.</summary>
     public Color ControlFill { get; init; }
 
+    /// <summary>
+    /// What the pointer over a control adds to it: drawn over its <see cref="ControlFill"/>, or over whatever is behind
+    /// a control without a fill of its own (a borderless button, a menu's item, a calendar's day). A translucent tint of
+    /// <see cref="Foreground"/>, so it shows on any surface the control sits on.
+    /// </summary>
     public Color ControlFillHover { get; init; }
 
+    /// <summary>What pressing a control adds to it, drawn as <see cref="ControlFillHover"/> is (instead of it): a deeper tint.</summary>
     public Color ControlFillPressed { get; init; }
 
+    /// <summary>
+    /// A disabled control's fill: its <see cref="ControlFill"/> faded by <see cref="DisabledOpacity"/>, so the surface
+    /// under it shows through.
+    /// </summary>
     public Color ControlFillDisabled { get; init; }
 
-    /// <summary>The ring around the element with keyboard focus.</summary>
+    /// <summary>
+    /// How much of its enabled look a disabled control keeps: an accent button stays blue, but faded (see
+    /// <see cref="Disabled"/>), rather than turning gray.
+    /// </summary>
+    public float DisabledOpacity { get; init; } = 0.5f;
+
+    /// <summary>
+    /// The ring around the element with keyboard focus: a soft halo of the accent just outside it, while the control's
+    /// own edge turns <see cref="Accent"/>.
+    /// </summary>
     public Color FocusRing { get; init; }
 
     /// <summary>A scroll bar's thumb.</summary>
@@ -108,7 +127,14 @@ public sealed record Theme
     /// </summary>
     public Color Error { get; init; }
 
-    /// <summary>Text and icons drawn on <see cref="Error"/> (an error badge): white on the light theme's deep red, near-black on the dark theme's light one.</summary>
+    /// <summary>
+    /// What is filled with the error's color: a destructive button, an error badge. The light theme's is its
+    /// <see cref="Error"/>; the dark theme's error is light, to read as text on its near-black, so its fill is a deeper
+    /// red that white reads on.
+    /// </summary>
+    public Color ErrorFill { get; init; }
+
+    /// <summary>Text and icons drawn on <see cref="ErrorFill"/> (a destructive button, an error badge): white on either theme's deep red.</summary>
     public Color ErrorForeground { get; init; }
 
     /// <summary>
@@ -136,19 +162,28 @@ public sealed record Theme
     public float TitleFontWeight { get; init; } = 600;
 
     /// <summary>The corner radius of buttons and other controls.</summary>
-    public float ControlCornerRadius { get; init; } = 6;
+    public float ControlCornerRadius { get; init; } = 8;
 
     /// <summary>The corner radius of a card and of a group's card of rows.</summary>
     public float CardCornerRadius { get; init; } = 12;
 
     /// <summary>The space between a control's edge and its content.</summary>
-    public Thickness ControlPadding { get; init; } = new(12, 6);
+    public Thickness ControlPadding { get; init; } = new(12, 8);
 
     /// <summary>The width of the focus ring, drawn just outside the focused control.</summary>
-    public float FocusRingWidth { get; init; } = 2;
+    public float FocusRingWidth { get; init; } = 3;
+
+    /// <summary>
+    /// The weight of the words on a button with a shape of its own (CSS weights): a step above body text, so that what
+    /// can be pressed reads apart from what is only read.
+    /// </summary>
+    public float ButtonFontWeight { get; init; } = 500;
 
     /// <summary>The width of a scroll bar's thumb.</summary>
     public float ScrollBarWidth { get; init; } = 6;
+
+    /// <summary><paramref name="color"/> as a disabled control draws it: faded by <see cref="DisabledOpacity"/>.</summary>
+    public Color Disabled(Color color) => color.WithAlpha(color.A * DisabledOpacity);
 
     /// <summary>The theme for <paramref name="scheme"/>: <see cref="Light"/> or <see cref="Dark"/>.</summary>
     public static Theme For(ColorScheme scheme) => scheme == ColorScheme.Dark ? Dark : Light;
@@ -173,15 +208,16 @@ public sealed record Theme
         PopupShadow = new BoxShadow(Color.FromRgba(0, 0, 0, 36), 0, 8, 24),
         SelectedFill = Color.FromRgba(24, 24, 27, 18),
         ControlFill = Color.FromRgb(255, 255, 255),
-        ControlFillHover = Color.FromRgb(244, 244, 245),
-        ControlFillPressed = Color.FromRgb(228, 228, 231),
-        ControlFillDisabled = Color.FromRgb(244, 244, 245),
-        FocusRing = Color.FromRgba(37, 99, 235, 110),
+        ControlFillHover = Color.FromRgba(24, 24, 27, 10),
+        ControlFillPressed = Color.FromRgba(24, 24, 27, 20),
+        ControlFillDisabled = Color.FromRgba(255, 255, 255, 128),
+        FocusRing = Color.FromRgba(37, 99, 235, 64),
         ScrollThumb = Color.FromRgba(24, 24, 27, 80),
         ScrollTrack = Color.FromRgba(24, 24, 27, 10),
         Selection = Color.FromRgba(37, 99, 235, 64),
         InactiveSelection = Color.FromRgba(24, 24, 27, 26),
         Error = Color.FromRgb(205, 30, 30),
+        ErrorFill = Color.FromRgb(205, 30, 30),
         ErrorForeground = Color.FromRgb(255, 255, 255),
         Success = Color.FromRgb(21, 128, 61),
         Warning = Color.FromRgb(180, 83, 9),
@@ -209,16 +245,17 @@ public sealed record Theme
         PopupShadow = new BoxShadow(Color.FromRgba(0, 0, 0, 120), 0, 8, 28),
         SelectedFill = Color.FromRgba(255, 255, 255, 20),
         ControlFill = Color.FromRgb(34, 34, 38),
-        ControlFillHover = Color.FromRgb(44, 44, 49),
-        ControlFillPressed = Color.FromRgb(54, 54, 60),
-        ControlFillDisabled = Color.FromRgb(28, 28, 31),
-        FocusRing = Color.FromRgba(59, 130, 246, 130),
+        ControlFillHover = Color.FromRgba(255, 255, 255, 10),
+        ControlFillPressed = Color.FromRgba(255, 255, 255, 20),
+        ControlFillDisabled = Color.FromRgba(34, 34, 38, 128),
+        FocusRing = Color.FromRgba(59, 130, 246, 100),
         ScrollThumb = Color.FromRgba(244, 244, 245, 80),
         ScrollTrack = Color.FromRgba(244, 244, 245, 12),
         Selection = Color.FromRgba(59, 130, 246, 90),
         InactiveSelection = Color.FromRgba(244, 244, 245, 36),
         Error = Color.FromRgb(248, 113, 113),
-        ErrorForeground = Color.FromRgb(40, 8, 8),
+        ErrorFill = Color.FromRgb(200, 40, 40),
+        ErrorForeground = Color.FromRgb(255, 255, 255),
         Success = Color.FromRgb(74, 222, 128),
         Warning = Color.FromRgb(251, 191, 36),
     };

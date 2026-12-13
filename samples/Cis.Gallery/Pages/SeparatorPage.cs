@@ -20,7 +20,7 @@ public static class SeparatorPage
                     Label("Two points thick, for a stronger break.", style: LabelStyle.Secondary);
                 }));
             Example("Down", () =>
-                Flex(spacing: 12, alignItems: Alignment.Stretch, height: 32, content: () =>
+                Flex(spacing: 12, alignItems: Alignment.Stretch, content: () =>
                 {
                     Button("Cut", style: ButtonStyle.Borderless);
                     Button("Copy", style: ButtonStyle.Borderless);

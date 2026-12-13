@@ -264,12 +264,14 @@ public static class ReaderView
         Label(() => Status(search), fontSize: 12, wrapping: TextWrapping.Wrap, margin: new Thickness(4, 0, 8, 0),
                     foreground: Bind(() => search.Problem.Value is null ? page.Value.Chrome : Palette.Problem),
                     visible: Bind(() => Status(search).Length > 0));
-        // A row holds where the match is, in one line, and two lines around it, with the button's padding; the list as
-        // long as its rows, up to seven of them.
+        // A row holds where the match is, in one line, and two lines around it, within its padding; the list as long as
+        // its rows, up to seven of them. The row's padding is its own, not a button's, which sizes a control rather than
+        // a row of text.
         VirtualList(Bind(() => search.Hits.Value.Length), rowHeight: 64, maxHeight: 7 * 64, accessibilityLabel: "Matches", template: index =>
         {
             var hit = Bind(() => index.Value < search.Hits.Value.Length ? search.Hits.Value[index.Value] : null);
             Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, focusOnPress: false, margin: new Thickness(0, 0, 8, 0),
+                padding: new Thickness(12, 6),
                 accessibilityLabel: Bind(() => hit.Value is { } h ? $"{h.Where}: {h.Before}{h.Match}{h.After}" : ""),
                 onClick: () =>
                 {

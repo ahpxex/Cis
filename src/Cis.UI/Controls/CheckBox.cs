@@ -172,19 +172,19 @@ public class CheckBox : ButtonBase
         var enabled = IsEffectivelyEnabled;
         if (_isChecked)
         {
-            context.FillRectangle(box, enabled ? theme.Accent : theme.ControlFillDisabled, radius);
-            if (!enabled) context.DrawBorder(box, 1, theme.Border, radius);
-            else if (IsPressed) context.FillRectangle(box, new Color(0, 0, 0, 0.18f), radius);
-            else if (IsPointerOver) context.FillRectangle(box, new Color(1, 1, 1, 0.14f), radius);
+            // Faded while disabled, the mark with it.
+            context.FillRectangle(box, enabled ? theme.Accent : theme.Disabled(theme.Accent), radius);
+            if (enabled && IsPressed) context.FillRectangle(box, new Color(0, 0, 0, 0.16f), radius);
+            else if (enabled && IsPointerOver) context.FillRectangle(box, new Color(1, 1, 1, 0.12f), radius);
             using (context.PushTransform(Matrix3x2.CreateTranslation(box.X, box.Y)))
             {
-                context.StrokePath(s_mark, new StrokeStyle(2, LineCap.Round, LineJoin.Round), enabled ? theme.AccentForeground : theme.DisabledForeground);
+                context.StrokePath(s_mark, new StrokeStyle(2, LineCap.Round, LineJoin.Round), enabled ? theme.AccentForeground : theme.Disabled(theme.AccentForeground));
             }
         }
         else
         {
-            var fill = !enabled ? theme.ControlFillDisabled : IsPressed ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
-            context.FillRectangle(box, fill, radius);
+            context.FillRectangle(box, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
+            if (enabled && (IsPressed || IsPointerOver)) context.FillRectangle(box, IsPressed ? theme.ControlFillPressed : theme.ControlFillHover, radius);
             context.DrawBorder(box, 1, enabled ? theme.ControlBorder : theme.Border, radius);
         }
         if (IsFocusVisible)
@@ -240,14 +240,15 @@ public class CheckBox : ButtonBase
         if (at > 0)
         {
             // The accent fills in as the knob goes over, so a switch half way is half lit.
-            var on = enabled ? theme.Accent : theme.DisabledForeground;
+            var on = enabled ? theme.Accent : theme.Disabled(theme.Accent);
             using (context.PushOpacity(at)) context.FillRectangle(track, on, radius);
         }
         const float Inset = 2;
         var diameter = SwitchHeight - (2 * Inset);
         var knob = new Point(track.X + Inset + (diameter / 2) + (at * (SwitchWidth - SwitchHeight)), track.Y + (SwitchHeight / 2));
         context.FillCircle(new Point(knob.X, knob.Y + 0.5f), (diameter / 2) + 0.5f, new Color(0, 0, 0, 0.18f));
-        context.FillCircle(knob, diameter / 2, enabled ? new Color(1, 1, 1) : theme.ControlFillDisabled);
+        // Opaque even while disabled, as it covers the track.
+        context.FillCircle(knob, diameter / 2, enabled ? new Color(1, 1, 1) : theme.ControlFill);
         if (enabled && IsPressed) context.FillCircle(knob, diameter / 2, new Color(0, 0, 0, 0.08f));
         if (IsFocusVisible)
         {

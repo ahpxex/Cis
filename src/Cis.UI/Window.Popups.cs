@@ -109,8 +109,12 @@ public partial class Window
         return _popups.Count;
     }
 
-    /// <summary>The height of an element's first line, under which a context menu opened from the keyboard goes.</summary>
-    private const float ContextMenuLine = 32;
+    /// <summary>
+    /// The height of an element's first line, under which a context menu opened from the keyboard goes: a control's
+    /// height in <paramref name="theme"/> (its padding and a line of its text, with room to spare), so that the menu goes
+    /// under a button or a field whole, and under the first line of something taller.
+    /// </summary>
+    private static float ContextMenuLine(Theme theme) => theme.ControlPadding.Vertical + (2 * theme.FontSize);
 
     /// <summary>The nearest of <paramref name="element"/> and its ancestors that makes a context menu (<see cref="Element.ContextMenu"/>).</summary>
     internal static Element? ContextMenuOwner(Element? element)

@@ -182,16 +182,16 @@ public class RadioButton : ButtonBase
         var enabled = IsEffectivelyEnabled;
         if (_isChecked)
         {
-            context.FillCircle(center, Radius, enabled ? theme.Accent : theme.ControlFillDisabled);
-            if (!enabled) context.DrawCircleOutline(center, Radius - 0.5f, 1, theme.Border);
-            else if (IsPressed) context.FillCircle(center, Radius, new Color(0, 0, 0, 0.18f));
-            else if (IsPointerOver) context.FillCircle(center, Radius, new Color(1, 1, 1, 0.14f));
-            context.FillCircle(center, 3, enabled ? theme.AccentForeground : theme.DisabledForeground);
+            // Faded while disabled, the dot with it.
+            context.FillCircle(center, Radius, enabled ? theme.Accent : theme.Disabled(theme.Accent));
+            if (enabled && IsPressed) context.FillCircle(center, Radius, new Color(0, 0, 0, 0.16f));
+            else if (enabled && IsPointerOver) context.FillCircle(center, Radius, new Color(1, 1, 1, 0.12f));
+            context.FillCircle(center, 3, enabled ? theme.AccentForeground : theme.Disabled(theme.AccentForeground));
         }
         else
         {
-            var fill = !enabled ? theme.ControlFillDisabled : IsPressed ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
-            context.FillCircle(center, Radius, fill);
+            context.FillCircle(center, Radius, enabled ? theme.ControlFill : theme.ControlFillDisabled);
+            if (enabled && (IsPressed || IsPointerOver)) context.FillCircle(center, Radius, IsPressed ? theme.ControlFillPressed : theme.ControlFillHover);
             context.DrawCircleOutline(center, Radius - 0.5f, 1, enabled ? theme.ControlBorder : theme.Border);
         }
         if (IsFocusVisible)

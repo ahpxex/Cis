@@ -266,18 +266,16 @@ public class Slider : Element
         context.FillRectangle(track, theme.Border, trackRadius);
         var thumbX = ThumbCenterX();
         var filled = new Rect(track.X, track.Y, thumbX - track.X, TrackThickness);
-        if (filled.Width > 0) context.FillRectangle(filled, enabled ? theme.Accent : theme.DisabledForeground, trackRadius);
+        if (filled.Width > 0) context.FillRectangle(filled, enabled ? theme.Accent : theme.Disabled(theme.Accent), trackRadius);
 
         var center = new Point(thumbX, MathF.Round(centerY));
         const float Radius = ThumbSize / 2;
         var thumb = new Rect(center.X - Radius, center.Y - Radius, ThumbSize, ThumbSize);
         if (enabled) context.DrawBoxShadow(thumb, new CornerRadius(Radius), new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 1, 3), outsideOnly: true);
-        Brush fill = !enabled ? theme.ControlFillDisabled
-            : _dragging ? theme.ControlFillPressed
-            : IsPointerOver ? theme.ControlFillHover
-            : theme.ControlFill;
-        context.FillCircle(center, Radius, fill);
-        context.DrawCircleOutline(center, Radius - 0.5f, 1, theme.ControlBorder);
+        // Opaque even while disabled, as it covers the track; tinted under the pointer and while dragged.
+        context.FillCircle(center, Radius, theme.ControlFill);
+        if (enabled && (_dragging || IsPointerOver)) context.FillCircle(center, Radius, _dragging ? theme.ControlFillPressed : theme.ControlFillHover);
+        context.DrawCircleOutline(center, Radius - 0.5f, 1, enabled ? theme.ControlBorder : theme.Border);
         if (IsFocusVisible)
         {
             var width = theme.FocusRingWidth;

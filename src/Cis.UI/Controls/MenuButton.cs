@@ -133,14 +133,13 @@ public class MenuButton : Button
     {
         base.OnRender(context);
         if (!_showsChevron) return;
-        var theme = Theme;
-        // Centered in the room at the end, in the color of the button's text.
-        var x = Bounds.Width - base.DefaultPadding.Right - ((ChevronRoom + ChevronWidth) / 2);
+        // At the end of its room (the gap is between it and the words), in the color of the button's text.
+        var x = Bounds.Width - base.DefaultPadding.Right - ChevronWidth;
         var y = MathF.Round((Bounds.Height - ChevronHeight) / 2);
         using (context.PushTransform(Matrix3x2.CreateTranslation(x, y)))
         {
             context.StrokePath(s_chevron, new StrokeStyle(1.5f, LineCap.Round, LineJoin.Round),
-                IsEffectivelyEnabled ? InheritedForeground : theme.DisabledForeground);
+                IsEffectivelyEnabled ? InheritedForeground : InheritedDisabledForeground);
         }
     }
 

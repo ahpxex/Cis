@@ -497,6 +497,9 @@ public class Calendar : Element
                 : !_inMonth ? Theme.SecondaryForeground
                 : null);
 
+        /// <summary>A chosen day that can't be chosen any more fades with its circle.</summary>
+        protected internal override Brush? DisabledContentForeground => _isSelected ? Theme.Disabled(Theme.AccentForeground) : null;
+
         protected override void OnRender(DrawingContext context)
         {
             var theme = Theme;
@@ -504,7 +507,7 @@ public class Calendar : Element
             var width = theme.FocusRingWidth;
             var circle = new Rect(width + 1, width + 1, Bounds.Width - (2 * (width + 1)), Bounds.Height - (2 * (width + 1)));
             var round = new CornerRadius(circle.Width / 2);
-            if (_isSelected) context.FillRectangle(circle, IsEffectivelyEnabled ? theme.Accent : theme.ControlFillDisabled, round);
+            if (_isSelected) context.FillRectangle(circle, IsEffectivelyEnabled ? theme.Accent : theme.Disabled(theme.Accent), round);
             else if (IsPointerOver && IsEffectivelyEnabled) context.FillRectangle(circle, theme.ControlFillHover, round);
             if (_isKeyDay && _calendar.IsFocusVisible) context.DrawBorder(circle.Inflate(width), width, theme.FocusRing, new CornerRadius((circle.Width / 2) + width));
         }

@@ -213,7 +213,7 @@ public class SegmentedControl : Element
         var radius = CornerRadius;
         var enabled = IsEffectivelyEnabled;
         var (track, pillFill) = Fills(theme);
-        context.FillRectangle(bounds, enabled ? track : theme.ControlFillDisabled, radius);
+        context.FillRectangle(bounds, enabled ? track : theme.Disabled(track), radius);
         var count = ChildCount;
         var padding = Padding;
         var inner = new Rect(padding.Left, padding.Top, MathF.Max(0, bounds.Width - padding.Left - padding.Right), MathF.Max(0, bounds.Height - padding.Top - padding.Bottom));
@@ -320,6 +320,9 @@ public class SegmentedControl : Element
         }
 
         protected override Thickness DefaultPadding => new(10, 4);
+
+        /// <summary>The theme's <see cref="Theme.ButtonFontWeight"/>, as a button's words are: each segment is pressed to choose it.</summary>
+        protected internal override float ContentFontWeight => Theme.ButtonFontWeight;
 
         protected override void OnClick()
         {

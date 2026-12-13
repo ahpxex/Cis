@@ -114,9 +114,10 @@ public class Label : Element
 
     /// <summary>
     /// The brush the text is drawn in: the label's own foreground even while disabled; else, while disabled, the
-    /// theme's disabled foreground; else the foreground it inherits (a secondary label's own suggestion first).
+    /// disabled foreground it inherits (the theme's, unless a control around it fades its content its own way); else the
+    /// foreground it inherits (a secondary label's own suggestion first).
     /// </summary>
-    internal Brush TextBrush => Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : Theme.DisabledForeground);
+    internal Brush TextBrush => Foreground ?? (IsEffectivelyEnabled ? InheritedForeground : InheritedDisabledForeground);
 
     // A secondary label suggests the theme's secondary color for itself, ahead of what the controls around it suggest;
     // a foreground of its own comes first.
@@ -524,8 +525,11 @@ public class Label : Element
     /// <summary>The size the text is set in without a <see cref="FontSize"/> of its own: the theme's.</summary>
     private protected virtual float DefaultFontSize(Theme theme) => theme.FontSize;
 
-    /// <summary>The weight the text is set in without a <see cref="FontWeight"/> of its own: the font's.</summary>
-    private protected virtual float DefaultFontWeight(FontDescription font) => font.Weight;
+    /// <summary>
+    /// The weight the text is set in without a <see cref="FontWeight"/> of its own: what the elements around it suggest
+    /// (a button's words are a step heavier), else the font's.
+    /// </summary>
+    private protected virtual float DefaultFontWeight(FontDescription font) => InheritedFontWeight is var weight && !float.IsNaN(weight) ? weight : font.Weight;
 
     private TextStyle CurrentTextStyle()
     {

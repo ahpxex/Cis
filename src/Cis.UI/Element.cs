@@ -337,6 +337,50 @@ public abstract partial class Element : Owner
         }
     }
 
+    /// <summary>
+    /// The brush the element suggests for text and icons inside it while they are disabled, when they weren't given
+    /// their own: what a control picks to fade its content with itself (a label in a disabled accent button draws in its
+    /// accent foreground, faded), or null to leave it to its ancestors; at the root, the theme's
+    /// <see cref="UI.Theme.DisabledForeground"/>. An override calls <see cref="InvalidateVisualTree"/> when what it
+    /// picks changes.
+    /// </summary>
+    protected internal virtual Brush? DisabledContentForeground => null;
+
+    /// <summary>The foreground for disabled text and icons in the element: the nearest suggestion at or above it, else the theme's disabled foreground.</summary>
+    public Brush InheritedDisabledForeground
+    {
+        get
+        {
+            for (var element = this; element is not null; element = element.InheritsFrom)
+            {
+                if (element.DisabledContentForeground is { } brush) return brush;
+            }
+            return Theme.DisabledForeground;
+        }
+    }
+
+    /// <summary>
+    /// The weight the element suggests for text inside it that wasn't given its own (a button's words are set a step
+    /// heavier than body text), or NaN to leave it to its ancestors. Followed up through parents only, not from a popup
+    /// to its anchor: a menu opened from a button sets its items as menus do. An override calls
+    /// <see cref="InvalidateMeasureTree"/> when what it suggests changes, as the text then takes another width.
+    /// </summary>
+    protected internal virtual float ContentFontWeight => float.NaN;
+
+    /// <summary>The weight for text in the element without its own: the nearest suggestion at or above it, or NaN for the font's.</summary>
+    internal float InheritedFontWeight
+    {
+        get
+        {
+            for (var element = this; element is not null; element = element.Parent)
+            {
+                var weight = element.ContentFontWeight;
+                if (!float.IsNaN(weight)) return weight;
+            }
+            return float.NaN;
+        }
+    }
+
     /// <summary>A fixed width, or NaN (the default) for the width the content asks for or the slot gives.</summary>
     public float Width
     {
@@ -1043,6 +1087,14 @@ public abstract partial class Element : Owner
     {
         InvalidateVisual();
         for (var i = 0; i < _childCount; i++) _children[i].InvalidateVisualSubtree();
+    }
+
+    /// <summary>Measures and draws the whole subtree again (what it inherits that sizes its text changed).</summary>
+    protected void InvalidateMeasureTree()
+    {
+        InvalidateMeasure();
+        InvalidateVisual();
+        for (var i = 0; i < _childCount; i++) _children[i].InvalidateMeasureTree();
     }
 
     /// <summary>Arranges the whole subtree again (the pixels its edges are rounded to changed).</summary>

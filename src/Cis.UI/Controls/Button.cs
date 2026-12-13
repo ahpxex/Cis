@@ -44,11 +44,14 @@ public class Button : ButtonBase
         set
         {
             if (_style == value) return;
-            var padding = value == ButtonStyle.Plain || _style == ButtonStyle.Plain;
+            var plain = value == ButtonStyle.Plain || _style == ButtonStyle.Plain;
+            var weight = ContentFontWeight;
             _style = value;
-            // The content's foreground follows the accent; a plain button has no padding of its own.
+            // The content's foreground follows the accent; a plain button has no padding of its own; and the weight its
+            // words are set in changes their width.
+            if (!weight.Equals(ContentFontWeight)) InvalidateMeasureTree();
+            else if (plain) InvalidateMeasure();
             InvalidateVisualTree();
-            if (padding) InvalidateMeasure();
         }
     }
 
@@ -77,6 +80,25 @@ public class Button : ButtonBase
             _ => IsHeldIn && IsEffectivelyEnabled ? Theme.Accent : null,
         });
 
+    /// <summary>
+    /// A filled button keeps its colors while disabled, faded (see <see cref="Theme.Disabled"/>), so its words fade
+    /// with its fill rather than turning gray on it; the others leave their words to the theme's disabled color.
+    /// </summary>
+    protected internal override Brush? DisabledContentForeground => _style switch
+    {
+        ButtonStyle.Accent => Theme.Disabled(Theme.AccentForeground),
+        ButtonStyle.Destructive => Theme.Disabled(Theme.ErrorForeground),
+        _ => null,
+    };
+
+    /// <summary>
+    /// The theme's <see cref="Theme.ButtonFontWeight"/> for the words of a button with a shape of its own (standard,
+    /// accent, destructive). A borderless button's words keep their weight, as one is often a row of a list whose
+    /// content is text to read (a search's matches); a plain button's look is its content's.
+    /// </summary>
+    protected internal override float ContentFontWeight =>
+        _style is ButtonStyle.Standard or ButtonStyle.Accent or ButtonStyle.Destructive ? Theme.ButtonFontWeight : float.NaN;
+
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;
@@ -85,20 +107,20 @@ public class Button : ButtonBase
         var enabled = IsEffectivelyEnabled;
         var pressed = enabled && (IsPressed || IsHeldIn || ShowsPressed);
         var over = enabled && IsPointerOver;
+        var focus = IsFocusVisible;
         switch (_style)
         {
-            case ButtonStyle.Standard or ButtonStyle.Accent or ButtonStyle.Destructive when !enabled:
-                context.FillRectangle(bounds, theme.ControlFillDisabled, radius);
-                context.DrawBorder(bounds, 1, theme.Border, radius);
-                return;
             case ButtonStyle.Accent or ButtonStyle.Destructive:
-                context.FillRectangle(bounds, _style == ButtonStyle.Accent ? theme.Accent : theme.Error, radius);
-                // Lighter under the pointer, darker pressed.
-                if (pressed) context.FillRectangle(bounds, new Color(0, 0, 0, 0.18f), radius);
-                else if (over) context.FillRectangle(bounds, new Color(1, 1, 1, 0.14f), radius);
-                break;
+                {
+                    // Faded while disabled, as its words are; lighter under the pointer, darker pressed.
+                    var fill = _style == ButtonStyle.Accent ? theme.Accent : theme.ErrorFill;
+                    context.FillRectangle(bounds, enabled ? fill : theme.Disabled(fill), radius);
+                    if (pressed) context.FillRectangle(bounds, new Color(0, 0, 0, 0.16f), radius);
+                    else if (over) context.FillRectangle(bounds, new Color(1, 1, 1, 0.12f), radius);
+                    break;
+                }
             case ButtonStyle.Borderless:
-                // Nothing at rest: a fill shows it can be pressed once the pointer is on it.
+                // Nothing at rest: a tint shows it can be pressed once the pointer is on it.
                 if (pressed || over) context.FillRectangle(bounds, pressed ? theme.ControlFillPressed : theme.ControlFillHover, radius);
                 break;
             case ButtonStyle.Plain:
@@ -106,11 +128,13 @@ public class Button : ButtonBase
                 if (pressed) context.FillRectangle(bounds, new Color(0, 0, 0, 0.08f), radius);
                 break;
             default:
-                context.FillRectangle(bounds, pressed ? theme.ControlFillPressed : over ? theme.ControlFillHover : theme.ControlFill, radius);
-                context.DrawBorder(bounds, 1, theme.ControlBorder, radius);
+                // The fill, tinted under the pointer or pressed; edged in the accent while it shows focus.
+                context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
+                if (pressed || over) context.FillRectangle(bounds, pressed ? theme.ControlFillPressed : theme.ControlFillHover, radius);
+                context.DrawBorder(bounds, 1, !enabled ? theme.Border : focus ? theme.Accent : theme.ControlBorder, radius);
                 break;
         }
-        if (IsFocusVisible)
+        if (focus)
         {
             // Just outside the button.
             var width = theme.FocusRingWidth;
@@ -138,7 +162,7 @@ public enum ButtonStyle
     Plain,
 
     /// <summary>
-    /// Filled with the theme's <see cref="Theme.Error"/> color: an action that destroys something (Delete, Erase), as a
+    /// Filled with the theme's <see cref="Theme.ErrorFill"/> color: an action that destroys something (Delete, Erase), as a
     /// dialog's button that confirms it.
     /// </summary>
     Destructive,
