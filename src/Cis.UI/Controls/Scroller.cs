@@ -29,6 +29,7 @@ public abstract class Scroller : Element
     private readonly ScrollTrack _horizontalTrack;
     private readonly ScrollThumb _verticalThumb;
     private readonly ScrollThumb _horizontalThumb;
+    private HeaderElement? _header;
     private Point _offset;
     private Size _extent;
     private bool _horizontal;
@@ -135,6 +136,20 @@ public abstract class Scroller : Element
     {
     }
 
+    /// <summary>
+    /// Puts <paramref name="header"/> in a strip above the viewport, as wide as it, that scrolls across with the content
+    /// but stays where it is as the content scrolls down: a table's column headers. It is laid out as wide as the
+    /// content (scrolling across, its extent), as tall as it asks for; it comes before the content in reading and Tab
+    /// order. Once only.
+    /// </summary>
+    private protected void SetHeader(Element header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        if (_header is not null) throw new InvalidOperationException("A scroller has one header.");
+        _header = new HeaderElement(this, header);
+        InsertChild(0, _header);
+    }
+
     /// <summary>Measures and arranges the content again in the next frame (<see cref="MeasureContent"/> and <see cref="ArrangeContent"/> run).</summary>
     protected void InvalidateContentMeasure() => _viewport.InvalidateMeasure();
 
@@ -168,9 +183,25 @@ public abstract class Scroller : Element
     {
         var target = descendant.BoundsInWindow;
         if (area is { } part) target = new Rect(target.X + part.X, target.Y + part.Y, part.Width, part.Height);
+        if (_header is { } header && IsInHeader(descendant))
+        {
+            // In the header, which only scrolls across: shown across, wherever the content is scrolled down to.
+            var strip = header.BoundsInWindow;
+            ScrollIntoView(new Rect(target.X - strip.X + header.ChildOffset.X, _offset.Y, target.Width, 0));
+            return;
+        }
         var viewport = _viewport.BoundsInWindow;
         var shift = _viewport.ChildOffset;
         ScrollIntoView(new Rect(target.X - viewport.X + shift.X, target.Y - viewport.Y + shift.Y, target.Width, target.Height));
+    }
+
+    private bool IsInHeader(Element element)
+    {
+        for (var each = element.Parent; each is not null && each != this; each = each.Parent)
+        {
+            if (each == _header) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -208,13 +239,20 @@ public abstract class Scroller : Element
         _style = Window?.ScrollBarStyle ?? ScrollBarStyle.Overlay;
         if (_style != ScrollBarStyle.Always) _trackRight = _trackBottom = false;
         var tracks = Tracks();
-        _viewport.Measure(new Size(MathF.Max(0, available.Width - tracks.Width), MathF.Max(0, available.Height - tracks.Height)));
+        var width = MathF.Max(0, available.Width - tracks.Width);
+        var header = Size.Zero;
+        if (_header is not null)
+        {
+            _header.Measure(new Size(width, float.PositiveInfinity));
+            header = _header.DesiredSize;
+        }
+        _viewport.Measure(new Size(width, MathF.Max(0, available.Height - tracks.Height - header.Height)));
         _verticalTrack.Measure(available);
         _horizontalTrack.Measure(available);
         _verticalThumb.Measure(available);
         _horizontalThumb.Measure(available);
         var desired = _viewport.DesiredSize;
-        return new Size(desired.Width + tracks.Width, desired.Height + tracks.Height);
+        return new Size(MathF.Max(desired.Width, header.Width) + tracks.Width, desired.Height + header.Height + tracks.Height);
     }
 
     /// <summary>The room the tracks set aside take: across for the one on the right, down for the one at the bottom.</summary>
@@ -229,6 +267,10 @@ public abstract class Scroller : Element
     {
         // At the bottom as last laid out (before the content and the viewport change), it stays at the bottom.
         var following = _followsEnd && _vertical && _offset.Y >= MaxOffset.Y - 0.5f;
+        // The header's strip along the top, the rest for the viewport and its tracks.
+        var all = content;
+        var headerHeight = _header is null ? 0 : MathF.Min(_header.DesiredSize.Height, content.Height);
+        content = new Rect(content.X, content.Y + headerHeight, content.Width, content.Height - headerHeight);
         var viewport = ViewportIn(content);
         _viewport.Arrange(viewport);
         var changed = false;
@@ -255,6 +297,8 @@ public abstract class Scroller : Element
         _horizontalTrack.Arrange(_trackBottom ? new Rect(viewport.X, viewport.Bottom, viewport.Width, width) : new Rect(content.X, content.Y, 0, 0));
         _verticalThumb.Arrange(_verticalThumb.Place(viewport, content));
         _horizontalThumb.Arrange(_horizontalThumb.Place(viewport, content));
+        // As wide as the viewport, its content as wide as the viewport's (known now that it is arranged).
+        _header?.Arrange(new Rect(all.X, all.Y, viewport.Width, headerHeight));
     }
 
     /// <summary>Where the viewport goes in <paramref name="content"/>: all of it, less the tracks set aside.</summary>
@@ -304,6 +348,7 @@ public abstract class Scroller : Element
         var scale = Window?.LayoutScale ?? 1;
         // On device pixels, so the content stays sharp.
         _viewport.ChildOffset = new Point(MathF.Round(clamped.X * scale) / scale, MathF.Round(clamped.Y * scale) / scale);
+        _header?.ChildOffset = new Point(_viewport.ChildOffset.X, 0);
         _verticalThumb.InvalidateArrange();
         _horizontalThumb.InvalidateArrange();
         OnOffsetChanged();
@@ -348,6 +393,42 @@ public abstract class Scroller : Element
         protected override void ArrangeOverride(Rect content)
         {
             _owner._extent = _owner.ArrangeContent(content.Size);
+        }
+
+        protected internal override bool HitTestCore(Point point) => false;
+    }
+
+    /// <summary>
+    /// Holds the header (see <see cref="SetHeader"/>): clips it to the viewport's width and moves it across with the
+    /// content.
+    /// </summary>
+    private sealed class HeaderElement : Element
+    {
+        private readonly Scroller _owner;
+        private readonly Element _content;
+
+        public HeaderElement(Scroller owner, Element content)
+        {
+            _owner = owner;
+            _content = content;
+            ClipToBounds = true;
+            AddChild(content);
+        }
+
+        protected override Size MeasureOverride(Size available)
+        {
+            var across = _owner._horizontal ? _owner.WidthAcross(available.Width) : available.Width;
+            _content.Measure(new Size(across, float.PositiveInfinity));
+            var desired = _content.DesiredSize;
+            // No wider than the view; at its least, scrolling across, as narrow as anything, as what scrolls in it is.
+            var width = _owner._horizontal && IsMeasuringLeast ? 0 : MathF.Min(desired.Width, available.Width);
+            return new Size(width, desired.Height);
+        }
+
+        protected override void ArrangeOverride(Rect content)
+        {
+            var width = _owner._horizontal ? MathF.Max(content.Width, _owner._extent.Width) : content.Width;
+            _content.Arrange(new Rect(0, 0, width, content.Height));
         }
 
         protected internal override bool HitTestCore(Point point) => false;
