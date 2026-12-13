@@ -355,7 +355,7 @@ public static partial class Markup
 
     private static VirtualList NewVirtualList(
         Prop<int> count, Action<IReadOnlySignal<int>> template, float? rowHeight, float? itemWidth, float columnSpacing, Func<int, object?>? itemKey,
-        bool followEnd, Prop<Theme>? theme)
+        float? minRowWidth, bool followEnd, Prop<Theme>? theme)
     {
         ArgumentNullException.ThrowIfNull(template);
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
@@ -367,6 +367,9 @@ public static partial class Markup
             ItemWidth = itemWidth ?? float.NaN,
             ColumnSpacing = columnSpacing,
             ItemKey = itemKey,
+            // Rows kept at a least width scroll across a narrower list.
+            HorizontalScroll = minRowWidth is not null,
+            MinRowWidth = minRowWidth ?? float.NaN,
             FollowsEnd = followEnd,
         };
         count.Apply(list, static (l, v) => l.Count = v);
@@ -375,7 +378,7 @@ public static partial class Markup
 
     private static VirtualList<T> NewVirtualList<T>(
         ReactiveList<T> items, Action<IReadOnlySignal<T>> template, float? rowHeight, float? itemWidth, float columnSpacing, Func<T, object?>? itemKey,
-        bool followEnd, Prop<Theme>? theme)
+        float? minRowWidth, bool followEnd, Prop<Theme>? theme)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(template);
@@ -387,6 +390,9 @@ public static partial class Markup
             RowHeight = rowHeight ?? float.NaN,
             ItemWidth = itemWidth ?? float.NaN,
             ColumnSpacing = columnSpacing,
+            // Rows kept at a least width scroll across a narrower list.
+            HorizontalScroll = minRowWidth is not null,
+            MinRowWidth = minRowWidth ?? float.NaN,
             FollowsEnd = followEnd,
         };
     }

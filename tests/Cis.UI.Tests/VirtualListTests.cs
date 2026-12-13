@@ -447,6 +447,25 @@ public class VirtualListTests
         Assert.Throws<ArgumentOutOfRangeException>(() => list.MinRowWidth = float.PositiveInfinity);
     }
 
+    /// <summary>Given a least row width, a list narrower than it keeps its rows that wide and scrolls across; without one it doesn't.</summary>
+    [Fact]
+    public void A_list_given_a_least_row_width_scrolls_across_when_narrower()
+    {
+        VirtualList? across = null;
+        VirtualList? plain = null;
+        using var ui = new UIHarness(Markup.Window("Lists", size: new Size(200, 300), content: () => Markup.StackPanel(content: () =>
+        {
+            across = Markup.VirtualList(100, _ => Markup.Label("Row"), rowHeight: 20, minRowWidth: 320, height: 100);
+            plain = Markup.VirtualList(100, _ => Markup.Label("Row"), rowHeight: 20, height: 100);
+        })));
+        ui.Frames();
+        Assert.True(across!.HorizontalScroll);
+        Assert.Equal(320, across.Extent.Width);
+        Assert.True(across.ScrollBy(50, 0));
+        Assert.False(plain!.HorizontalScroll);
+        Assert.Equal(200, plain.Extent.Width);
+    }
+
     /// <summary>A row as text that wraps onto a second line when it gets less than <c>wraps</c> wide: 20 tall, or 40.</summary>
     private sealed class WrappingRow(float wraps) : Element
     {

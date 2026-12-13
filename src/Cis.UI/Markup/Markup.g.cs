@@ -1185,6 +1185,7 @@ public static partial class Markup
     /// <param name="itemWidth">The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row.</param>
     /// <param name="columnSpacing">The space between the items of a row, when there are several.</param>
     /// <param name="itemKey">What stands for the item at an index (the item, or an id it holds): a row that keeps its index but shows another item (one inserted above it) is then a new item to assistive technology. Without one, items stay at their indices.</param>
+    /// <param name="minRowWidth">The least width of a row: in a narrower list the rows keep it and the list scrolls across. Without one, rows are as wide as the list.</param>
     /// <param name="followEnd">Whether, scrolled to the bottom, it stays at the bottom as the content grows (a log, a console): scrolled up, it stays where it is, and follows again once back at the bottom.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -1243,6 +1244,7 @@ public static partial class Markup
         float? itemWidth = null,
         float columnSpacing = 0,
         Func<int, object?>? itemKey = null,
+        float? minRowWidth = null,
         bool followEnd = false,
         Prop<float>? width = null,
         Prop<float>? height = null,
@@ -1294,7 +1296,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, itemKey, followEnd, theme));
+        var element = Builder.Place(NewVirtualList(count, template, rowHeight, itemWidth, columnSpacing, itemKey, minRowWidth, followEnd, theme));
         ApplyCommon(
             element,
             width,
@@ -1357,6 +1359,7 @@ public static partial class Markup
     /// <param name="itemWidth">The least width of an item, to put as many in a row as fit (sharing the width left over), as a grid of tiles; without one, an item to a row.</param>
     /// <param name="columnSpacing">The space between the items of a row, when there are several.</param>
     /// <param name="itemKey">What stands for an item (an id it holds): a row whose item is replaced by one with the same key stays the same item to assistive technology. The item itself without one.</param>
+    /// <param name="minRowWidth">The least width of a row: in a narrower list the rows keep it and the list scrolls across. Without one, rows are as wide as the list.</param>
     /// <param name="followEnd">Whether, scrolled to the bottom, it stays at the bottom as the content grows (a log, a console): scrolled up, it stays where it is, and follows again once back at the bottom.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -1415,6 +1418,7 @@ public static partial class Markup
         float? itemWidth = null,
         float columnSpacing = 0,
         Func<T, object?>? itemKey = null,
+        float? minRowWidth = null,
         bool followEnd = false,
         Prop<float>? width = null,
         Prop<float>? height = null,
@@ -1466,7 +1470,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewVirtualList(items, template, rowHeight, itemWidth, columnSpacing, itemKey, followEnd, theme));
+        var element = Builder.Place(NewVirtualList(items, template, rowHeight, itemWidth, columnSpacing, itemKey, minRowWidth, followEnd, theme));
         ApplyCommon(
             element,
             width,
