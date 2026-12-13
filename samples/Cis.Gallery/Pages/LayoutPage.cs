@@ -10,10 +10,11 @@ namespace Cis.Gallery;
 /// </summary>
 public static class LayoutPage
 {
-    private static readonly Color s_blue = Color.FromRgb(88, 101, 242);
-    private static readonly Color s_green = Color.FromRgb(46, 160, 67);
-    private static readonly Color s_pink = Color.FromRgb(235, 69, 158);
-    private static readonly Color s_orange = Color.FromRgb(255, 140, 0);
+    private static readonly Color s_blue = Color.FromRgb(59, 130, 246);
+    private static readonly Color s_green = Color.FromRgb(34, 197, 94);
+    private static readonly Color s_pink = Color.FromRgb(236, 72, 153);
+    private static readonly Color s_orange = Color.FromRgb(249, 115, 22);
+    private static readonly Color s_slate = Color.FromRgb(100, 116, 139);
 
     public static void Build() =>
         Page(GalleryPage.Layout, () =>
@@ -69,10 +70,10 @@ public static class LayoutPage
                 {
                     Label("A box draws its children over one another, each placed by its own alignment:");
                     Box(width: 180, height: 76, horizontalAlignment: Alignment.Start, cornerRadius: 8,
-                        background: Color.FromRgba(128, 128, 128, 40), content: () =>
+                        background: Themed(t => t.Background), borderBrush: Themed(t => t.Border), borderWidth: 1, content: () =>
                     {
-                        Swatch("Under", Color.FromRgb(120, 130, 150), horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start);
-                        Swatch("Over", Color.FromRgba(46, 104, 224, 220), horizontalAlignment: Alignment.End, verticalAlignment: Alignment.End);
+                        Swatch("Under", s_slate, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start);
+                        Swatch("Over", s_blue, horizontalAlignment: Alignment.End, verticalAlignment: Alignment.End);
                         Swatch("Center", s_orange, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
                     });
                 }));

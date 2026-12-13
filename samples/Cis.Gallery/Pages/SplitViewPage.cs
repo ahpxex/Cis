@@ -8,8 +8,6 @@ namespace Cis.Gallery;
 /// <summary>Split views: two panes and the divider between them, across and down, nested, and keeping the second pane's size.</summary>
 public static class SplitViewPage
 {
-    private static readonly Color s_pane = Color.FromRgba(128, 128, 128, 30);
-
     public static void Build() =>
         Page(GalleryPage.SplitView, () =>
         {
@@ -20,6 +18,7 @@ public static class SplitViewPage
                 {
                     // Each pane keeps a least size; the divider stops there.
                     SplitView(position: sidebar, minFirst: 120, minSecond: 140, height: 200, accessibilityLabel: "Sidebar and content",
+                        background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cornerRadius: 8, clipToBounds: true,
                         first: () => Pane("Sidebar"),
                         second: () => SplitView(Orientation.Vertical, minFirst: 40, minSecond: 40, accessibilityLabel: "Content and details",
                             first: () => Pane("Content"),
@@ -31,6 +30,7 @@ public static class SplitViewPage
                 // The position is the second pane's length: resizing the window gives the room to the first.
                 SplitView(position: 140, fixedPane: SplitPane.Second, minFirst: 100, minSecond: 100, height: 120,
                     accessibilityLabel: "Editor and inspector",
+                    background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cornerRadius: 8, clipToBounds: true,
                     first: () => Pane("Editor: takes what the window gains"),
                     second: () => Pane("Inspector: keeps its width")));
             Keyboard(
@@ -42,6 +42,6 @@ public static class SplitViewPage
         });
 
     private static void Pane(string text) =>
-        Box(background: s_pane, content: () => Label(text, margin: 10, wrapping: TextWrapping.Wrap, horizontalAlignment: Alignment.Start,
+        Box(content: () => Label(text, margin: 10, wrapping: TextWrapping.Wrap, horizontalAlignment: Alignment.Start,
             verticalAlignment: Alignment.Start));
 }

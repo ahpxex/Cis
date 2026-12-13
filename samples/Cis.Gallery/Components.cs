@@ -10,7 +10,10 @@ namespace Cis.Gallery;
 public static class Components
 {
     /// <summary>The least width a page is laid out at: in a narrower window, it scrolls across.</summary>
-    public const float PageMinWidth = 360;
+    public const float PageMinWidth = 380;
+
+    /// <summary>The widest a page's column gets: in a wider window it keeps to this, in the middle.</summary>
+    public const float PageMaxWidth = 860;
 
     /// <summary>
     /// A page: its header (the title and what it shows, from <see cref="Catalog"/>) over the sections
@@ -20,7 +23,7 @@ public static class Components
     public static void Page(GalleryPage page, Content content) =>
         ScrollView(horizontal: true, minContentWidth: PageMinWidth, content: () =>
         {
-            StackPanel(spacing: 16, padding: 24, content: () =>
+            StackPanel(spacing: 28, padding: new Thickness(32, 12, 32, 40), maxWidth: PageMaxWidth, content: () =>
             {
                 var info = Catalog.Of(page);
                 PageHeader(info.Title, info.Summary);
@@ -29,29 +32,29 @@ public static class Components
         });
 
     /// <summary>
-    /// An example on a card: its title over what <paramref name="content"/> builds. What runs past the card's edge (text
-    /// that doesn't wrap, a row of buttons in a narrow window) is cut there.
+    /// An example: its title over a stage in the muted tone holding what <paramref name="content"/> builds. What runs
+    /// past the stage's edge (text that doesn't wrap, a row of buttons in a narrow window) is cut there.
     /// </summary>
     public static void Example(string title, Content content) =>
-        Card(clipToBounds: true, content: () =>
+        StackPanel(spacing: 10, content: () =>
         {
-            StackPanel(spacing: 12, content: () =>
-            {
-                Label(title, fontSize: 15, fontWeight: 650);
-                content();
-            });
+            SectionTitle(title);
+            StackPanel(spacing: 14, padding: 20, cornerRadius: 12, background: Themed(t => t.Muted), clipToBounds: true, content: content);
         });
+
+    /// <summary>A section's title on a page: an example's, or the keyboard's and screen readers' notes.</summary>
+    private static void SectionTitle(string title) => Label(title, fontSize: 14, fontWeight: 600);
 
     /// <summary>
     /// A row of an example's variants (styles, states, sizes), each built by <see cref="Variant"/>: on as many lines
     /// as the width needs, their captions lined up along the bottom.
     /// </summary>
     public static void Variants(Content content) =>
-        Flex(wrap: true, spacing: 20, lineSpacing: 14, alignItems: Alignment.End, content: content);
+        Flex(wrap: true, spacing: 24, lineSpacing: 16, alignItems: Alignment.End, content: content);
 
     /// <summary>One variant of a control: what <paramref name="content"/> builds, over a caption naming it.</summary>
     public static void Variant(string caption, Content content) =>
-        StackPanel(spacing: 6, content: () =>
+        StackPanel(spacing: 8, content: () =>
         {
             content();
             Label(caption, fontSize: 12, style: LabelStyle.Secondary);
@@ -65,9 +68,10 @@ public static class Components
 
     /// <summary>How the page's controls are used with the keyboard: each key or keys, and what it does.</summary>
     public static void Keyboard(params (string Keys, string Does)[] keys) =>
-        Group(header: "Keyboard", content: () =>
+        StackPanel(spacing: 10, content: () =>
         {
-            KeyValueList(padding: new Thickness(14, 10), content: () =>
+            SectionTitle("Keyboard");
+            KeyValueList(content: () =>
             {
                 foreach (var (what, does) in keys) KeyValue(what, does);
             });
@@ -75,9 +79,16 @@ public static class Components
 
     /// <summary>How assistive technology (VoiceOver) reads the page's controls, and what it can do with them.</summary>
     public static void ScreenReader(string text) =>
-        Group(header: "Screen readers", content: () => Label(text, wrapping: TextWrapping.Wrap, margin: new Thickness(14, 10)));
+        StackPanel(spacing: 10, content: () =>
+        {
+            SectionTitle("Screen readers");
+            Label(text, wrapping: TextWrapping.Wrap);
+        });
 
-    /// <summary>A colored tile with white text: what the layout page arranges.</summary>
+    /// <summary>
+    /// A tile tinted with a color, edged in a stronger tint of it, its text in the theme's: what the layout page arranges.
+    /// The tint is mixed into the theme's surface rather than laid over it, so a tile drawn over another hides it.
+    /// </summary>
     public static void Swatch(
         string text,
         Color color,
@@ -87,9 +98,10 @@ public static class Components
         Alignment? horizontalAlignment = null,
         Alignment? verticalAlignment = null,
         float? grow = null) =>
-        Box(background: color, cornerRadius: 6, padding: new Thickness(12, 8), row: row, column: column, columnSpan: columnSpan,
+        Box(background: Themed(t => Color.Lerp(t.Surface, color, 0.16f)), borderBrush: Themed(t => Color.Lerp(t.Surface, color, 0.5f)),
+            borderWidth: 1, cornerRadius: 6, padding: new Thickness(12, 8), row: row, column: column, columnSpan: columnSpan,
             horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment, grow: grow, content: () =>
             {
-                Label(text, foreground: Colors.White, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
+                Label(text, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
             });
 }

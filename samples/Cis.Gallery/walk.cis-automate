@@ -15,7 +15,7 @@ click "label=Find a control" role=TextField
 type text=switch
 wait "label=Check box" role=ListItem
 wait label=Button role=ListItem gone=true
-wait label=Text role=Text gone=true                # a group with no page found hides its heading
+wait label=Input role=Text gone=true               # a group with no page found hides its heading (the bar above the page reads "Text", the shown page's group)
 type text=zzz
 wait "label=No controls match." role=Text
 press key=Escape                                   # clears the search: every page is back
@@ -284,7 +284,8 @@ screenshot path=${OUT}/gallery-date-picker.png
 perform "label=Time picker" role=ListItem action=ScrollIntoView
 click "label=Time picker" role=ListItem
 wait "label=The alarm rings at 09:30." role=Text
-press key=Tab                                      # from the sidebar to the page's first control: the alarm, one stop
+press key=Tab                                      # from the sidebar to the theme's choice above the page
+press key=Tab                                      # then to the page's first control: the alarm, one stop
 press key=ArrowUp                                  # steps the part with the keyboard (the region says which comes first)
 wait "label=The alarm rings at 09:30." role=Text gone=true
 audit
