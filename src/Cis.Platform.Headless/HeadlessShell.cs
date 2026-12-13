@@ -431,6 +431,9 @@ public sealed class HeadlessNotifications : INotifications
     /// </summary>
     public IReadOnlyList<Notification> Posted => _posted;
 
+    /// <summary>How many times the app posted a notification while permission was granted, replacements included.</summary>
+    public int PostCount { get; private set; }
+
     public Task<NotificationAccess> GetAccessAsync()
     {
         _platform.Dispatcher.VerifyAccess();
@@ -453,6 +456,7 @@ public sealed class HeadlessNotifications : INotifications
         ArgumentNullException.ThrowIfNull(notification);
         _platform.Dispatcher.VerifyAccess();
         if (Access != NotificationAccess.Granted) return Task.CompletedTask;
+        PostCount++;
         var index = _posted.FindIndex(n => n.Id == notification.Id);
         if (index >= 0) _posted[index] = notification;
         else _posted.Add(notification);
