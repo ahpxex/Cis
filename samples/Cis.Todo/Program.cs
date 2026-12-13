@@ -3,7 +3,7 @@ using Cis.Storage;
 using Cis.Todo;
 
 // With --sample, the app opens on sample data kept in memory only; otherwise on the user's own, read from and written
-// to its file.
+// to its file, which --data <folder> keeps in that folder instead (a run that must not touch the user's, as an agent's).
 var store = TodoStore.FromClock();
 TodoStorage? storage = null;
 if (args.Contains("--sample"))
@@ -12,7 +12,13 @@ if (args.Contains("--sample"))
 }
 else
 {
-    storage = TodoStorage.Default();
+    var at = Array.IndexOf(args, "--data");
+    if (at >= 0 && at + 1 >= args.Length)
+    {
+        Console.Error.WriteLine("--data needs the folder to keep the reminders in.");
+        return 2;
+    }
+    storage = at < 0 ? TodoStorage.Default() : new TodoStorage(Path.Combine(Path.GetFullPath(args[at + 1]), "todos.json"));
     if (storage.Exists)
     {
         try
@@ -31,3 +37,4 @@ else
 }
 // Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window.
 DesktopApp.Run(new TodoApp(store, storage, followClock: true, alerts: storage is not null), new DesktopOptions { AllowAutomation = true });
+return 0;
