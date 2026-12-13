@@ -510,6 +510,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         var panels = Msg.Send(children, Sel.Get("objectAtIndex:"), 5);
         var details = Msg.Send(children, Sel.Get("objectAtIndex:"), 6);
         var hour = Msg.Send(children, Sel.Get("objectAtIndex:"), 7);
+        // Announcements once assistive technology reads the view: posted to AppKit (what VoiceOver says is only heard).
+        view.Announce("The window tests read the view", AnnouncementPriority.Polite);
+        view.Announce("The window tests cut in", AnnouncementPriority.Assertive);
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityRole"))) == "AXButton", "the button reads as one");
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityLabel"))) == "Press me", "the button reads its label");
         Check(NSString.ToManaged(Msg.Send(field, Sel.Get("accessibilityValue"))) == "abc", "the field reads its value");

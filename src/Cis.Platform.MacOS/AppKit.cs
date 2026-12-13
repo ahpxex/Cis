@@ -155,6 +155,10 @@ internal static partial class Native
     [LibraryImport(Frameworks.AppKit)]
     public static partial void NSAccessibilityPostNotification(nint element, nint notification);
 
+    /// <summary>Tells assistive technology <paramref name="notification"/> about <paramref name="element"/>, with what it says in <paramref name="userInfo"/> (an <c>NSDictionary</c>).</summary>
+    [LibraryImport(Frameworks.AppKit)]
+    public static partial void NSAccessibilityPostNotificationWithUserInfo(nint element, nint notification, nint userInfo);
+
     /// <summary>The localized description of a standard action name (an <c>NSString</c>), or 0 for one AppKit doesn't know.</summary>
     [LibraryImport(Frameworks.AppKit)]
     public static partial nint NSAccessibilityActionDescription(nint action);

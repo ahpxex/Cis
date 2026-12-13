@@ -429,3 +429,13 @@ public interface IAccessibilityText
     /// <summary>Selects <paramref name="selection"/> (a caret when empty), as assistive technology moving through the text does.</summary>
     void SetSelection(TextRange selection);
 }
+
+/// <summary>How urgently assistive technology reads an announcement out (<see cref="IPlatformView.Announce"/>).</summary>
+public enum AnnouncementPriority : byte
+{
+    /// <summary>Once it has read out what it is reading: news that can wait its turn (a document saved, a download done).</summary>
+    Polite,
+
+    /// <summary>At once, cutting off what it is reading: what the user must know now (a failure, a lost connection).</summary>
+    Assertive,
+}

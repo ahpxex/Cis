@@ -159,6 +159,14 @@ public interface IPlatformView : IDisposable
     void NotifyAccessibilityChanged(IAccessibilityNode? node, AccessibilityChanges changes);
 
     /// <summary>
+    /// Has assistive technology read <paramref name="message"/> out without moving its focus: a notice that appears and
+    /// goes again (a toast), or what came of something the user did that shows nowhere near where they are. Only while
+    /// assistive technology reads the view (it has read the handler's tree); otherwise, and for an empty message,
+    /// nothing happens.
+    /// </summary>
+    void Announce(string message, AnnouncementPriority priority);
+
+    /// <summary>
     /// Asks the user for files to open, with the system's dialog for it: on desktop, attached to the window, which takes
     /// no input until it is done (other windows still do).
     /// </summary>

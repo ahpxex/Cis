@@ -459,7 +459,31 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     private AccessibilityMirror? _accessibilityMirror;
 
     /// <summary>The handler's accessibility tree (<see cref="IViewHandler.Accessibility"/>), for reading as assistive technology does.</summary>
-    public IAccessibilityTree? Accessibility => _handler.Accessibility;
+    public IAccessibilityTree? Accessibility
+    {
+        get
+        {
+            _accessibilityRead = true;
+            return _handler.Accessibility;
+        }
+    }
+
+    // Whether the tree was read, here or by the checks: announcements are heard from then on, as on a real platform.
+    private bool _accessibilityRead;
+    private readonly List<(string Message, AnnouncementPriority Priority)> _announcements = new();
+
+    /// <summary>What the app had assistive technology read out (<see cref="Announce"/>) once the tree was read, in order.</summary>
+    public IReadOnlyList<(string Message, AnnouncementPriority Priority)> Announcements => _announcements;
+
+    /// <inheritdoc/>
+    /// <remarks>Recorded in <see cref="Announcements"/> once the tree was read (through <see cref="Accessibility"/> or the checks).</remarks>
+    public void Announce(string message, AnnouncementPriority priority)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ThrowIfClosed();
+        if ((!_accessibilityRead && _accessibilityMirror is null) || message.Length == 0) return;
+        _announcements.Add((message, priority));
+    }
 
     /// <summary>Raised for every <see cref="NotifyAccessibilityChanged"/>.</summary>
     public event Action<IAccessibilityNode?, AccessibilityChanges>? AccessibilityChanged;

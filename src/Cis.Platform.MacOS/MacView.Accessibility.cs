@@ -25,6 +25,37 @@ internal sealed partial class MacView : IAccessibilityHost
         bridge.Notify(node, changes);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>NSAccessibilityAnnouncementRequestedNotification</c> from the app, the message and its priority (medium for a
+    /// polite one, high for an assertive one) in the notice's user info; dropped until AppKit has asked the view about its
+    /// accessibility, as the tree's notices are.
+    /// </remarks>
+    public unsafe void Announce(string message, AnnouncementPriority priority)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_accessibility is null || message.Length == 0) return;
+        using var pool = AutoreleasePool.Push();
+        var keys = stackalloc nint[2];
+        var values = stackalloc nint[2];
+        keys[0] = Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAccessibilityAnnouncementKey");
+        values[0] = NSString.Create(message);
+        keys[1] = Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAccessibilityPriorityKey");
+        // NSAccessibilityPriorityMedium and NSAccessibilityPriorityHigh.
+        values[1] = Msg.Send(ObjCRuntime.GetClass("NSNumber"), Sel.Get("numberWithInteger:"), priority == AnnouncementPriority.Assertive ? 90 : 50);
+        var info = CoreFoundation.CFDictionaryCreate(0, keys, values, 2, CoreFoundation.TypeDictionaryKeyCallBacks, CoreFoundation.TypeDictionaryValueCallBacks);
+        try
+        {
+            Native.NSAccessibilityPostNotificationWithUserInfo(Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication")),
+                Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSAccessibilityAnnouncementRequestedNotification"), info);
+        }
+        finally
+        {
+            CoreFoundation.CFRelease(info);
+        }
+    }
+
     /// <summary>The view is closing: its elements answer with nothing from now on.</summary>
     private void EndAccessibility()
     {

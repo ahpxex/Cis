@@ -476,4 +476,22 @@ public class AccessibilityTests
         ui.Frames();
         Assert.Equal("Image 'Panel'", Describe(Children(tree)));
     }
+
+    [Fact]
+    public void A_window_announces_only_while_assistive_technology_reads_it()
+    {
+        using (var ui = new UIHarness(new Button("Save"), new Size(100, 50)))
+        {
+            ui.Frames();
+            ui.Window.Announce("Saved");
+            ui.Window.Announce("Connection lost", AnnouncementPriority.Assertive);
+            Assert.Equal([("Saved", AnnouncementPriority.Polite), ("Connection lost", AnnouncementPriority.Assertive)], ui.View.Announcements);
+        }
+
+        // Nobody reads this one's tree: nothing goes to the platform.
+        using var quiet = new UIHarness(new Button("Save"), new Size(100, 50), checkFrames: false);
+        quiet.Frames();
+        quiet.Window.Announce("Saved");
+        Assert.Empty(quiet.View.Announcements);
+    }
 }

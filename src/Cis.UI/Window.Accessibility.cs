@@ -61,6 +61,18 @@ public partial class Window
         return (true, leaf, nearest, self);
     }
 
+    /// <summary>
+    /// Has assistive technology read <paramref name="message"/> out without moving its focus
+    /// (<see cref="IPlatformView.Announce"/>): a notice that appears and goes again, or what came of something the user
+    /// did that shows nowhere near where they are. Nothing while no assistive technology reads the window.
+    /// </summary>
+    public void Announce(string message, AnnouncementPriority priority = AnnouncementPriority.Polite)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!_accessibilityActive || _view is null) return;
+        _view.Announce(message, priority);
+    }
+
     /// <summary>Tells what changed in how <paramref name="element"/> reads (see <see cref="Element.NotifyAccessibilityChanged"/>).</summary>
     internal void NotifyAccessibilityChanged(Element element, AccessibilityChanges changes)
     {
