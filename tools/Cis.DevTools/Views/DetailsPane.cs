@@ -73,25 +73,16 @@ public static class DetailsPane
     /// hides what it holds as <paramref name="open"/> says. Hidden, what it holds stays built, so its rows keep following
     /// the fetches and are there at once when it opens again.
     /// </summary>
-    private static void Section(string title, Signal<bool> open, Func<int>? count, Content content)
-    {
-        StackPanel(spacing: 6, content: () =>
+    private static void Section(string title, Signal<bool> open, Func<int>? count, Content content) =>
+        Expander(open, title, headerContent: () =>
         {
-            Button(style: ButtonStyle.Plain, focusOnPress: false, onClick: () => open.Value = !open.Peek(), accessibilityLabel: title,
-                content: () => Flex(alignItems: Alignment.Center, spacing: 6, padding: new Thickness(0, 2), content: () =>
-                {
-                    DevToolsIcons.Disclosure(() => open.Value);
-                    Label(title, fontWeight: 600, maxLines: 1, shrink: 0);
-                    if (count is not null)
-                    {
-                        Label(() => count().ToString(CultureInfo.InvariantCulture), font: Palette.Code, fontSize: Palette.SmallSize,
-                            style: LabelStyle.Secondary, maxLines: 1, shrink: 0);
-                    }
-                    Box(height: 1, grow: 1, margin: new Thickness(2, 0, 0, 0), background: Themed(Palette.Separator), accessibilityHidden: true);
-                }));
-            StackPanel(spacing: 8, visible: open, content: content);
-        });
-    }
+            if (count is not null)
+            {
+                Label(() => count().ToString(CultureInfo.InvariantCulture), font: Palette.Code, fontSize: Palette.SmallSize,
+                    style: LabelStyle.Secondary, maxLines: 1, shrink: 0, verticalAlignment: Alignment.Center);
+            }
+            Separator(grow: 1, margin: new Thickness(2, 0, 0, 0), verticalAlignment: Alignment.Center);
+        }, content: content);
 
     // ---- The box -------------------------------------------------------------------------------------------------
 

@@ -71,14 +71,6 @@ public static class Palette
     /// <summary>The lines between parts of the window.</summary>
     public static Color Separator(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.10f) : new Color(0, 0, 0, 0.10f);
 
-    /// <summary>The ground of a toggle that is on (picking): the accent, faint.</summary>
-    public static Color Toggled(Theme theme) => theme.Accent.WithAlpha(IsDark(theme) ? 0.24f : 0.13f);
-
-    /// <summary>The well a segmented control's segments sit in, and the chosen segment on it.</summary>
-    public static Color Well(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.07f) : new Color(0, 0, 0, 0.06f);
-
-    public static Color ChosenSegment(Theme theme) => IsDark(theme) ? Color.FromRgb(78, 78, 84) : Color.FromRgb(255, 255, 255);
-
     // The element tree's words, colored as the markup of a web inspector: the type as a tag, the name as a string.
 
     /// <summary>An element's type.</summary>
@@ -86,11 +78,6 @@ public static class Palette
 
     /// <summary>An element's name, quoted.</summary>
     public static Color NameText(Theme theme) => IsDark(theme) ? Color.FromRgb(252, 106, 93) : Color.FromRgb(196, 26, 22);
-
-    /// <summary>A small rounded badge's ground and words: an element's flags, an event's kind.</summary>
-    public static Color Badge(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.09f) : new Color(0, 0, 0, 0.055f);
-
-    public static Color BadgeText(Theme theme) => theme.SecondaryForeground;
 
     /// <summary>The connection made, and waited for.</summary>
     public static readonly Color Connected = Color.FromRgb(52, 199, 89);

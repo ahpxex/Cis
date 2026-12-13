@@ -7,107 +7,88 @@ using static Cis.UI.Markup;
 namespace Cis.DevTools;
 
 /// <summary>
-/// The drawer across the bottom of the window: the app's console, the events log, the frames the app makes, or its
-/// process over time; under tabs that stay when it is closed. Closing it keeps what it holds (the console's scroll,
-/// the filter), out of sight.
+/// The drawer across the bottom of the window, under what <c>content</c> builds: the app's console, the events log, the
+/// frames the app makes, or its process over time; under tabs that stay when it is closed, with the shown tab's actions
+/// beside them. Closing it keeps what it holds (the console's scroll, the filter), out of sight; it keeps its height as
+/// the window grows, the elements taking the room.
 /// </summary>
 public static class DrawerView
 {
-    /// <summary>How tall the drawer is closed: its tabs and the line under them.</summary>
-    public const float ClosedHeight = Palette.HeaderHeight + 1;
-
-    public static void Build(Inspector inspector, ViewState view)
-    {
-        Grid(rows: [Auto, Fill()], content: () =>
-        {
-            StackPanel(row: 0, content: () =>
+    public static void Build(Inspector inspector, ViewState view, int row, Content content) =>
+        // Closed, the drawer is as tall as its tabs; dragged down to them it closes, up from them it opens.
+        Drawer(view.DrawerOpen, length: view.DrawerHeight, minLength: ViewState.LeastOpenHeight, minContentLength: 160,
+            headerLength: Palette.HeaderHeight, headerBackground: Themed(Palette.Bar), headerPadding: new Thickness(4, 0, 4, 0),
+            row: row, accessibilityLabel: "Drawer",
+            header: () =>
             {
-                Flex(alignItems: Alignment.Center, spacing: 2, padding: new Thickness(4, 0, 4, 0), height: Palette.HeaderHeight,
-                    background: Themed(Palette.Bar), content: () =>
+                // The tabs as compact as the panes' headers: the strip without its top inset, each tab a little less tall.
+                TabBar(showsSelection: Bind(() => view.DrawerOpen.Value), shrink: 0, padding: new Thickness(2, 0, 2, 0),
+                    accessibilityLabel: "Drawer tabs", content: () =>
                 {
                     Tab(view, DrawerTab.Console, "Console", () => view.UnseenErrors.Value);
                     Tab(view, DrawerTab.Events, "Events");
                     Tab(view, DrawerTab.Frames, "Frames");
                     Tab(view, DrawerTab.Performance, "Performance");
-                    Spacer();
-                    // The tab's actions, while it shows; cut at the end in a window too narrow for all of them.
-                    Flex(alignItems: Alignment.Center, spacing: 2, shrink: 1, minWidth: 0, clipToBounds: true,
-                        visible: Bind(() => view.DrawerOpen.Value), content: () =>
-                        Switch(() => view.Tab.Value, tab =>
-                        {
-                            switch (tab)
-                            {
-                                case DrawerTab.Console:
-                                    ConsolePane.Actions(inspector, view);
-                                    break;
-                                case DrawerTab.Events:
-                                    Button("Clear Log", style: ButtonStyle.Borderless, onClick: inspector.ClearLog);
-                                    break;
-                                case DrawerTab.Frames:
-                                    FrameActions(inspector);
-                                    break;
-                                default:
-                                    PerformancePane.Actions(inspector);
-                                    break;
-                            }
-                        }));
-                    PaneHeader.VerticalRule(margin: new Thickness(4, 0), visible: Bind(() => view.DrawerOpen.Value));
-                    Button(style: ButtonStyle.Borderless, shrink: 0, padding: new Thickness(6, 4), onClick: view.ToggleDrawer,
-                        accessibilityLabel: Bind(() => view.DrawerOpen.Value ? "Close Drawer" : "Open Drawer"),
-                        content: () => DevToolsIcons.Drawer(() => view.DrawerOpen.Value));
                 });
-                PaneHeader.Rule();
-            });
-            Box(row: 1, visible: Bind(() => view.DrawerOpen.Value), content: () =>
-                Switch(() => view.Tab.Value, tab =>
-                {
-                    switch (tab)
+                Spacer();
+                // The tab's actions, while it shows; cut at the end in a window too narrow for all of them.
+                Flex(alignItems: Alignment.Center, spacing: 2, shrink: 1, minWidth: 0, clipToBounds: true,
+                    visible: Bind(() => view.DrawerOpen.Value), content: () =>
+                    Switch(() => view.Tab.Value, tab =>
                     {
-                        case DrawerTab.Console:
-                            ConsolePane.Build(inspector, view);
-                            break;
-                        case DrawerTab.Events:
-                            Events(inspector);
-                            break;
-                        case DrawerTab.Frames:
-                            Frames(inspector);
-                            break;
-                        default:
-                            PerformancePane.Build(inspector);
-                            break;
-                    }
-                }));
-        });
-    }
+                        switch (tab)
+                        {
+                            case DrawerTab.Console:
+                                ConsolePane.Actions(inspector, view);
+                                break;
+                            case DrawerTab.Events:
+                                Button("Clear Log", style: ButtonStyle.Borderless, onClick: inspector.ClearLog);
+                                break;
+                            case DrawerTab.Frames:
+                                FrameActions(inspector);
+                                break;
+                            default:
+                                PerformancePane.Actions(inspector);
+                                break;
+                        }
+                    }));
+                Separator(Orientation.Vertical, height: 16, margin: new Thickness(4, 0), shrink: 0, visible: Bind(() => view.DrawerOpen.Value));
+            },
+            drawer: () => Switch(() => view.Tab.Value, tab =>
+            {
+                switch (tab)
+                {
+                    case DrawerTab.Console:
+                        ConsolePane.Build(inspector, view);
+                        break;
+                    case DrawerTab.Events:
+                        Events(inspector);
+                        break;
+                    case DrawerTab.Frames:
+                        Frames(inspector);
+                        break;
+                    default:
+                        PerformancePane.Build(inspector);
+                        break;
+                }
+            }),
+            content: content);
 
     /// <summary>
-    /// A tab: its name, in the foreground and underlined in the accent while it shows, and how many of what it holds
-    /// came while it didn't show and need a look (the console's lines to standard error) in a badge.
+    /// A tab: choosing it shows what it holds, opening the drawer; and how many of what it holds came while it didn't
+    /// show and need a look (the console's lines to standard error) counted after its name.
     /// </summary>
     private static void Tab(ViewState view, DrawerTab tab, string text, Func<int>? count = null)
     {
-        var chosen = Bind(() => view.Tab.Value == tab && view.DrawerOpen.Value);
-        var badge = Bind(() => count?.Invoke() ?? 0);
-        // The button reads as one: its name says what the badge counts, after the tab's.
-        var name = Bind(() => badge.Value switch
-        {
-            0 => text,
-            1 => $"{text}, 1 new line to standard error",
-            var n => $"{text}, {n} new lines to standard error",
-        });
-        Button(style: ButtonStyle.Plain, shrink: 0, height: Palette.HeaderHeight, accessibilityLabel: name, accessibilitySelected: chosen,
-            onClick: () => view.Show(tab), content: () =>
-                Grid(rows: [Fill(), GridLength.Pixels(2)], padding: new Thickness(10, 0), content: () =>
-                {
-                    Flex(alignItems: Alignment.Center, spacing: 5, row: 0, content: () =>
-                    {
-                        Label(text, maxLines: 1, foreground: Themed(t => chosen.Value ? t.Foreground : t.SecondaryForeground));
-                        Label(() => badge.Value > 999 ? "999+" : badge.Value.ToString(CultureInfo.InvariantCulture), fontSize: 10, maxLines: 1,
-                            padding: new Thickness(5, 0), cornerRadius: 7, visible: Bind(() => badge.Value > 0),
-                            background: Themed(t => Palette.ErrorText(t).WithAlpha(0.14f)), foreground: Themed(Palette.ErrorText));
-                    });
-                    Box(row: 1, cornerRadius: 1, background: Themed(t => chosen.Value ? t.Accent : Colors.Transparent), accessibilityHidden: true);
-                }));
+        var unseen = Bind(() => count?.Invoke() ?? 0);
+        // Its name says what the count counts, after the tab's.
+        TabItem(view.Tab, tab, text, count: Bind<int?>(() => unseen.Value > 0 ? unseen.Value : null), onChosen: () => view.Show(tab),
+            padding: new Thickness(10, 5, 6, 8), accessibilityLabel: Bind(() => unseen.Value switch
+            {
+                0 => text,
+                1 => $"{text}, 1 new line to standard error",
+                var n => $"{text}, {n} new lines to standard error",
+            }));
     }
 
     // ---- Events ------------------------------------------------------------------------------------------------
@@ -126,10 +107,8 @@ public static class DrawerView
                         fontSize: Palette.SmallSize, style: LabelStyle.Secondary, maxLines: 1, column: 0,
                         verticalAlignment: Alignment.Center);
                     // The kind as a badge, at the start of its column.
-                    Label(() => entry.Value.Kind.ToString(), fontSize: 10, maxLines: 1, column: 1, horizontalAlignment: Alignment.Start,
-                        verticalAlignment: Alignment.Center, padding: new Thickness(5, 0), cornerRadius: 3,
-                        background: Themed(t => entry.Value.Kind == LogKind.Error ? Palette.ErrorText(t).WithAlpha(0.14f) : Palette.Badge(t)),
-                        foreground: Themed(t => entry.Value.Kind == LogKind.Error ? Palette.ErrorText(t) : Palette.BadgeText(t)));
+                    Badge(Bind(() => entry.Value.Kind.ToString()), style: Bind(() => entry.Value.Kind == LogKind.Error ? BadgeStyle.Error : BadgeStyle.Neutral),
+                        column: 1, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center);
                     Label(() => entry.Value.Text, maxLines: 2, column: 2, verticalAlignment: Alignment.Center);
                 });
             }, accessibilityLabel: "Events"),

@@ -1,5 +1,4 @@
 using Cis.Reactive;
-using Cis.Text;
 using Cis.UI;
 using static Cis.UI.Markup;
 
@@ -25,32 +24,16 @@ public static class PaneHeader
     }
 
     /// <summary>A line across, under a bar.</summary>
-    public static void Rule() => Box(height: 1, background: Themed(Palette.Separator), accessibilityHidden: true);
-
-    /// <summary>A short line up and down between groups of a bar.</summary>
-    public static void VerticalRule(Thickness margin = default, Prop<bool>? visible = null) =>
-        Box(width: 1, height: 16, margin: margin, shrink: 0, background: Themed(Palette.Separator), accessibilityHidden: true, visible: visible);
+    public static void Rule() => Separator();
 
     /// <summary>
-    /// A search field: a glass, then the words typed, in a rounded well that shows the accent's ring while it has focus.
-    /// It grows to <paramref name="width"/> where there is room and gives it up, down to a few words' width, where there isn't.
+    /// A search field that grows to <paramref name="width"/> where there is room and gives it up, down to a few words'
+    /// width, where there isn't.
     /// </summary>
     public static void SearchField(Signal<string> text, string placeholder, string accessibilityLabel, Func<bool> enabled,
-        float width, Action<string>? onTextChanged = null, Action? onSubmit = null)
-    {
-        var usable = Bind(enabled);
-        // Follows focus wherever it goes, back to false also when the field is disabled or leaves the tree.
-        var focused = new Signal<bool>(false);
-        Flex(alignItems: Alignment.Center, spacing: 5, padding: new Thickness(6, 0), height: 22, maxWidth: width, grow: 1, shrink: 1, minWidth: 72,
-            cornerRadius: 5, background: Themed(t => usable.Value ? t.ControlFill : t.ControlFillDisabled), borderWidth: 1,
-            borderBrush: Themed(t => focused.Value ? t.Accent : t.Border), content: () =>
-            {
-                DevToolsIcons.Search();
-                TextBox(text, placeholder: placeholder, style: TextBoxStyle.Plain, fontSize: Palette.SmallSize, grow: 1, shrink: 1, minWidth: 0,
-                    accessibilityLabel: accessibilityLabel, enabled: usable, onTextChanged: onTextChanged, onSubmit: onSubmit,
-                    focused: focused.Is(true));
-            });
-    }
+        float width, Action<string>? onTextChanged = null, Action? onSubmit = null) =>
+        SearchBox(text, placeholder: placeholder, fontSize: Palette.SmallSize, onTextChanged: onTextChanged, onSubmit: onSubmit,
+            maxWidth: width, grow: 1, shrink: 1, minWidth: 72, enabled: Bind(enabled), accessibilityLabel: accessibilityLabel);
 
     /// <summary>
     /// What a pane says when it has nothing to show: centered, in secondary words kept to a readable width; scrolled in
@@ -59,6 +42,5 @@ public static class PaneHeader
     public static void EmptyMessage(string text) => EmptyMessage(() => text);
 
     public static void EmptyMessage(Func<string> text) =>
-        ScrollView(content: () => Label(text, wrapping: TextWrapping.Wrap, textAlignment: TextAlignment.Center,
-            style: LabelStyle.Secondary, maxWidth: 340, margin: new Thickness(20, 28), horizontalAlignment: Alignment.Center));
+        ScrollView(content: () => EmptyState(message: Bind(text), maxWidth: 380, margin: new Thickness(20, 28), horizontalAlignment: Alignment.Center));
 }

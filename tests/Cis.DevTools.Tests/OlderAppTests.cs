@@ -91,7 +91,7 @@ public sealed class OlderAppTests : IDisposable
         }
         Assert.DoesNotContain(devTools.Inspector.Log.Peek(), entry => entry.Kind == LogKind.Error);
         Assert.Contains(devTools.Driver.Nodes(), n => n.Label?.StartsWith("This app's Cis is older than DevTools", StringComparison.Ordinal) == true);
-        devTools.Driver.Click("Performance", Cis.Platform.AccessibilityRole.Button);
+        devTools.Driver.Click("Performance", Cis.Platform.AccessibilityRole.Tab);
         devTools.Session.Frames();
         Assert.Contains(devTools.Driver.Nodes(), n => n.Label?.StartsWith("This app's Cis is older than DevTools", StringComparison.Ordinal) == true);
     }

@@ -101,9 +101,12 @@ public static class ConsolePane
         });
     }
 
+    /// <summary>The width of the column marking a line to standard error: its badge, "err" in a pill, with a little to spare.</summary>
+    private const float MarkWidth = 36;
+
     private static void Row(ViewState view, IReadOnlySignal<ConsoleEntry?> entry)
     {
-        Grid(columns: [GridLength.Pixels(86), GridLength.Pixels(28), Fill()], columnSpacing: 6, padding: new Thickness(10, 2),
+        Grid(columns: [GridLength.Pixels(86), GridLength.Pixels(MarkWidth), Fill()], columnSpacing: 6, padding: new Thickness(10, 2),
             background: Themed(t => entry.Value switch
             {
                 { } line when ReferenceEquals(line, view.ConsoleLine.Value) => Palette.Selection(t),
@@ -119,10 +122,8 @@ public static class ConsolePane
                 Label(() => entry.Value is { } line ? Time(line) : "", font: Palette.Code, fontSize: Palette.SmallSize,
                     style: LabelStyle.Secondary, maxLines: 1, column: 0);
                 // Standard error is often a log, not a failure: marked, not alarming.
-                Label(() => entry.Value?.Kind == ConsoleKind.Error ? "err" : "", font: Palette.Code, fontSize: 10, maxLines: 1,
-                    column: 1, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center, padding: new Thickness(4, 0), cornerRadius: 3,
-                    background: Themed(t => entry.Value?.Kind == ConsoleKind.Error ? Palette.ErrorText(t).WithAlpha(0.14f) : Colors.Transparent),
-                    foreground: Themed(Palette.ErrorText), accessibilityLabel: Bind(() => entry.Value?.Kind == ConsoleKind.Error ? "standard error" : ""));
+                Badge("err", style: BadgeStyle.Error, column: 1, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center,
+                    visible: Bind(() => entry.Value?.Kind == ConsoleKind.Error), accessibilityLabel: "standard error");
                 Label(() => entry.Value?.Text ?? "", font: Palette.Code, fontSize: Palette.SmallSize, maxLines: 1, column: 2,
                     foreground: Themed(t => entry.Value?.Kind == ConsoleKind.Note ? t.SecondaryForeground : t.Foreground));
             });

@@ -100,12 +100,7 @@ public static class ElementsPane
                     foreground: Themed(Palette.NameText), maxLines: 1, shrink: 1, minWidth: 0,
                     fontWeight: Bind(() => matches.Value ? 700f : 400f),
                     visible: Bind(() => node.Value?.Name is not null));
-                For(() => node.Value?.Flags ?? [], Badge, key: flag => flag);
+                For(() => node.Value?.Flags ?? [], flag => Badge(flag, shrink: 0), key: flag => flag);
             });
     }
-
-    /// <summary>A flag, as a small rounded badge.</summary>
-    internal static void Badge(string text) =>
-        Label(text, fontSize: 10, maxLines: 1, shrink: 0, padding: new Thickness(5, 0), cornerRadius: 3,
-            background: Themed(Palette.Badge), foreground: Themed(Palette.BadgeText));
 }

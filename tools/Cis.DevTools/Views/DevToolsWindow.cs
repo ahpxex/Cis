@@ -24,17 +24,11 @@ public static class DevToolsWindow
             Grid(rows: [Auto, Fill()], background: Themed(t => t.Background), content: () =>
             {
                 Toolbar.Build(inspector, row: 0);
-                // Closed, the drawer is as tall as its tabs; dragged down to them it closes, up from them it opens.
-                SplitView(Orientation.Vertical, fixedPane: SplitPane.Second, minFirst: 160, minSecond: DrawerView.ClosedHeight, row: 1,
-                    position: new Binding<float>(() => view.DrawerOpen.Value ? view.DrawerHeight.Value : DrawerView.ClosedHeight,
-                        height => view.MoveDrawer(height, DrawerView.ClosedHeight)),
-                    onDraggingChanged: view.DraggingDrawer,
-                    accessibilityLabel: "Elements and drawer",
-                    first: () => SplitView(position: view.DetailsWidth, fixedPane: SplitPane.Second, minFirst: 240, minSecond: 300,
+                DrawerView.Build(inspector, view, row: 1, content: () =>
+                    SplitView(position: view.DetailsWidth, fixedPane: SplitPane.Second, minFirst: 240, minSecond: 300,
                         accessibilityLabel: "Elements and details",
                         first: () => ElementsPane.Build(inspector, view),
-                        second: () => DetailsPane.Build(inspector, view)),
-                    second: () => DrawerView.Build(inspector, view));
+                        second: () => DetailsPane.Build(inspector, view)));
             }));
     }
 }

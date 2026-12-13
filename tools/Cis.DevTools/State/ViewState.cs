@@ -40,6 +40,9 @@ public sealed class ViewState : IDisposable
             if (Tab.Value == DrawerTab.Console && DrawerOpen.Value) _errorsSeen.Value = written;
         });
         UnseenErrors = new(() => (int)Math.Min(int.MaxValue, _inspector.Console.ErrorsWritten - _errorsSeen.Value));
+        // The app tells of every frame only while the timeline shows them (it costs the app a little for each): while
+        // the drawer is open on the frames, however it came to show them.
+        _watchFrames = new(() => _inspector.WatchFrames(DrawerOpen.Value && Tab.Value == DrawerTab.Frames));
     }
 
     private readonly Signal<long> _errorsSeen = new(0);
@@ -47,8 +50,15 @@ public sealed class ViewState : IDisposable
     // Marks the console's lines seen while they show, for the state's life.
     private readonly Effect _consoleSeen;
 
-    /// <summary>Stops following the console.</summary>
-    public void Dispose() => _consoleSeen.Dispose();
+    // Watches the frames while they show.
+    private readonly Effect _watchFrames;
+
+    /// <summary>Stops following the console and the frames.</summary>
+    public void Dispose()
+    {
+        _consoleSeen.Dispose();
+        _watchFrames.Dispose();
+    }
 
     /// <summary>
     /// How many lines the app wrote to standard error while the console didn't show (another tab, or the drawer
@@ -120,63 +130,16 @@ public sealed class ViewState : IDisposable
         return shown;
     }
 
-    /// <summary>
-    /// Shows <paramref name="tab"/> in the drawer, opening it. The app tells of every frame only while the timeline
-    /// shows them (it costs the app a little for each), so showing the frames starts that and anything else stops it.
-    /// </summary>
+    /// <summary>Shows <paramref name="tab"/> in the drawer, opening it.</summary>
     public void Show(DrawerTab tab)
     {
         Tab.Value = tab;
-        if (!DrawerOpen.Peek()) ToggleDrawer();
-        _inspector.WatchFrames(tab == DrawerTab.Frames);
+        DrawerOpen.Value = true;
     }
 
     /// <summary>
-    /// The least height the drawer opens to by its button or a tab: one dragged or stepped shorter stays so while it is
-    /// open, but opened again it has room for a few lines.
+    /// The least height the drawer opens to by its button, a tab or its divider's keys: one dragged or stepped shorter
+    /// stays so while it is open, but opened again it has room for a few lines.
     /// </summary>
     public const float LeastOpenHeight = 120;
-
-    private bool _draggingDrawer;
-    private float _heightBeforeDrag;
-
-    /// <summary>
-    /// The drawer's divider moved to make it <paramref name="height"/> tall, by a drag or a key: down to its tabs alone
-    /// (<paramref name="closed"/>) closes it, and up from there opens it. A drag follows the pointer; a key or assistive
-    /// technology opening it opens it to the height it had, as its button does.
-    /// </summary>
-    public void MoveDrawer(float height, float closed)
-    {
-        var open = height > closed + 0.5f;
-        if (open == DrawerOpen.Peek())
-        {
-            if (open) DrawerHeight.Value = height;
-            return;
-        }
-        if (open && _draggingDrawer) DrawerHeight.Value = height;
-        ToggleDrawer();
-    }
-
-    /// <summary>
-    /// The drawer's divider taken or let go. A drag that ends with the drawer closed leaves it the height it had before
-    /// the drag, to open to again, not the heights it passed through on the way down.
-    /// </summary>
-    public void DraggingDrawer(bool dragging)
-    {
-        _draggingDrawer = dragging;
-        if (dragging) _heightBeforeDrag = DrawerHeight.Peek();
-        else if (!DrawerOpen.Peek()) DrawerHeight.Value = _heightBeforeDrag;
-    }
-
-    /// <summary>
-    /// Opens the drawer, at least <see cref="LeastOpenHeight"/> tall, or closes it to its tabs; closed, it doesn't watch
-    /// the frames.
-    /// </summary>
-    public void ToggleDrawer()
-    {
-        var open = !DrawerOpen.Peek();
-        if (open && !_draggingDrawer && DrawerHeight.Peek() < LeastOpenHeight) DrawerHeight.Value = LeastOpenHeight;
-        DrawerOpen.Value = open;
-        _inspector.WatchFrames(open && Tab.Peek() == DrawerTab.Frames);
-    }
 }
