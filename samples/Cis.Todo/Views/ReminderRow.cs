@@ -159,7 +159,8 @@ public static class ReminderRow
         var today = view.Store.Today;
         Grid(rows: [Auto, Auto], rowSpacing: 6, margin: new Thickness(0, 6, 0, 2), content: () =>
         {
-            StackPanel(orientation: Orientation.Horizontal, spacing: 6, accessibilityLabel: "Due", content: () =>
+            // Each row wraps onto another line in a narrow window.
+            Flex(wrap: true, spacing: 6, lineSpacing: 6, accessibilityLabel: "Due", content: () =>
             {
                 DayButton("Today", () => today.Value);
                 DayButton("Tomorrow", () => today.Value.AddDays(1));
@@ -167,7 +168,7 @@ public static class ReminderRow
                 Button("No Date", style: ButtonStyle.Borderless, onClick: () => reminder.Due.Value = null,
                     visible: Bind(() => reminder.Due.Value is not null));
             });
-            StackPanel(row: 1, orientation: Orientation.Horizontal, spacing: 6, content: () =>
+            Flex(row: 1, wrap: true, spacing: 6, lineSpacing: 6, content: () =>
             {
                 Button(() => reminder.Flagged.Value ? "Flagged" : "Flag", onClick: () => reminder.Flagged.Value = !reminder.Flagged.Peek(),
                     style: Bind(() => reminder.Flagged.Value ? ButtonStyle.Accent : ButtonStyle.Standard),
