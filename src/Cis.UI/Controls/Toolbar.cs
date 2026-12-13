@@ -154,6 +154,9 @@ public class Toolbar : Element, IEnumerable<Element>
             // it can be, words kept whole (as Flex finds it).
             child.MeasureLeast(new Size(0, cross));
             _lengths[i] = MathF.Max(child.MinWidth + child.Margin.Horizontal, MathF.Min(child.WantedSizeWithMargin.Width, asked));
+            // Back to the size it wants, which the row arranges it by: measured for the least, it would be left asking
+            // for that wherever the row isn't measured again (an answer kept from the measuring before).
+            child.Measure(new Size(float.PositiveInfinity, cross));
         }
         if (shown > 1) natural += _items.Spacing * (shown - 1);
         // Measured for the least it can be, everything that can goes in the menu.

@@ -63,6 +63,25 @@ public class ToolbarTests
         return ui;
     }
 
+    [Fact]
+    public void Measuring_the_bar_leaves_what_shrinks_in_it_asking_for_the_size_it_wants()
+    {
+        Label? title = null;
+        using var ui = new UIHarness(Window("Bar", size: new Size(400, 100), content: () =>
+            Toolbar(accessibilityLabel: "Editing", content: () =>
+            {
+                title = Label("Notes for the week", verticalAlignment: Alignment.Center, maxLines: 1);
+                Button("Open");
+            })));
+        ui.Frames();
+        var wants = title!.DesiredSize.Width;
+
+        // Measured in another space, the bar asks the title for the least it can be to decide what fits; it leaves it
+        // asking for what it wants, which the row arranges it by wherever the row isn't measured again.
+        TheToolbar(ui).Measure(new Size(390, 60));
+        Assert.Equal(wants, title.DesiredSize.Width);
+    }
+
     private static Toolbar TheToolbar(UIHarness ui) => (Toolbar)ElementOf(ui.Driver.Find("Editing", AccessibilityRole.Toolbar));
 
     private static Element ElementOf(IAccessibilityNode node) => ((ElementAccessibilityNode)node).Element!;
