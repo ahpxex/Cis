@@ -36,6 +36,9 @@ internal sealed class EpubBuilder
     /// <summary>Changes the text of every XML file (given its path in the archive) before it is written.</summary>
     public Func<string, string, string>? EditText { get; set; }
 
+    /// <summary>The archive's comment (in its end record, after everything else; readers ignore it).</summary>
+    public string? Comment { get; set; }
+
     /// <summary>More files, by their path in the archive (written as they are).</summary>
     public Dictionary<string, byte[]> Extra { get; } = new(StringComparer.Ordinal);
 
@@ -51,6 +54,7 @@ internal sealed class EpubBuilder
         using var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
+            if (Comment is { } comment) zip.Comment = comment;
             // The mimetype comes first, stored, as readers that sniff the file expect.
             Write(zip, "mimetype", "application/epub+zip", CompressionLevel.NoCompression);
             var opf = Path("content.opf");

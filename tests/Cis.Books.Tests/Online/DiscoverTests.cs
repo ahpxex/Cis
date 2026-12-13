@@ -28,7 +28,13 @@ public sealed class DiscoverTests : IDisposable
         builder.Authors.Clear();
         builder.Authors.Add(author);
         for (var i = 0; i < 6; i++) builder.Chapter($"Chapter {i + 1}", string.Concat(Enumerable.Repeat($"<p>{title} goes on, part {i}.</p>", 40)));
-        return builder.Build();
+        var data = builder.Build();
+        if (data.Length % 2 == 0) return data;
+        // An even length, so a download held at half (the catalog's gate) is exactly half, 50%, with its ring drawn the
+        // same: the compressed size varies with the runtime's zlib, and a byte of comment evens it out.
+        builder.Comment = " ";
+        data = builder.Build();
+        return data.Length % 2 == 0 ? data : throw new InvalidOperationException($"A byte of comment left the book {data.Length} bytes long.");
     }
 
     /// <summary>A book in Gutendex's JSON: its EPUB, and a cover if it has one.</summary>
@@ -91,9 +97,8 @@ public sealed class DiscoverTests : IDisposable
                 var data = Epub(title, "Jane Austen");
                 if (Gate is { } gate)
                 {
-                    // Half now (rounded up, so the progress shows 50% whatever the length: the compressed size
-                    // varies with the runtime's zlib, and an odd one held at its floor showed 49%), the rest once let through.
-                    var content = new StreamContent(new GatedStream(data, (data.Length + 1) / 2, gate, cancellation));
+                    // Half now (the book's length is even, see Epub), the rest once let through.
+                    var content = new StreamContent(new GatedStream(data, data.Length / 2, gate, cancellation));
                     content.Headers.ContentType = new("application/epub+zip");
                     content.Headers.ContentLength = data.Length;
                     return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
