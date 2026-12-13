@@ -537,7 +537,7 @@ internal sealed class UIFuzzer : IDisposable
                 6 => NewToolbar(depth),
                 1 => NewGroup(depth),
                 2 => NewKeyValueList(depth),
-                3 => NewEmptyState(depth),
+                3 => _random.Next(2) == 0 ? NewEmptyState(depth) : NewInfoBar(depth),
                 _ => Fill(new Box { Padding = Next(0, 10), Background = Colors.Gray, CornerRadius = new CornerRadius(4, 4, 4, 4) }, depth),
             },
             8 => new ScrollView(NewScrollContent(depth)) { Height = Next(40, 160) },
@@ -661,6 +661,22 @@ internal sealed class UIFuzzer : IDisposable
             .With(() => _count.Value % 2 == 0 ? "Nothing here yet." : "", static (e, v) => e.Message = v);
         Fill(empty.Actions, depth + 1);
         return empty;
+    }
+
+    /// <summary>
+    /// A bar in the page, of a style that follows the level, opened and closed by a signal its close button doesn't
+    /// write, now and then closable, its closing reacting as any handler.
+    /// </summary>
+    private InfoBar NewInfoBar(int depth)
+    {
+        var bar = new InfoBar { IsClosable = _random.Next(2) == 0 }
+            .With(() => _flag.Value ? "" : _text.Value, static (e, v) => e.Title = v)
+            .With(() => _count.Value % 2 == 0 ? "Something to know about." : "", static (e, v) => e.Message = v)
+            .With(() => (NoticeStyle)(Math.Abs((int)_level.Value) % 4), static (e, v) => e.Style = v);
+        if (_random.Next(2) == 0) bar.With(() => !_busy.Value, static (e, v) => e.IsOpen = v);
+        bar.Closed += () => React(bar, "info bar closed");
+        if (_random.Next(2) == 0) Fill(bar.Actions, depth + 1);
+        return bar;
     }
 
     /// <summary>A group of rows, some of them form rows holding elements of any kind, its heading and note coming and going.</summary>

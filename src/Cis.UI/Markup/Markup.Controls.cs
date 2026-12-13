@@ -221,6 +221,25 @@ public static partial class Markup
         if (content is not null) Builder.FillPanel(empty.Actions, content, Builder.ThemeFor(theme));
     }
 
+    private static InfoBar NewInfoBar(Prop<string>? title, Prop<string>? message, Prop<NoticeStyle>? style, Binding<bool>? isOpen, Prop<bool>? closable,
+        Action? onClosed)
+    {
+        var bar = new InfoBar();
+        title?.Apply(bar, static (e, v) => e.Title = v);
+        message?.Apply(bar, static (e, v) => e.Message = v);
+        style?.Apply(bar, static (e, v) => e.Style = v);
+        closable?.Apply(bar, static (e, v) => e.IsClosable = v);
+        // The bar setting back what it reported changes nothing.
+        if (isOpen?.Apply(bar, static (e, v) => e.IsOpen = v) is { } write) bar.OpenChanged += write;
+        if (onClosed is not null) bar.Closed += onClosed;
+        return bar;
+    }
+
+    private static void BuildContent(InfoBar bar, Content? content, Prop<Theme>? theme)
+    {
+        if (content is not null) Builder.FillPanel(bar.Actions, content, Builder.ThemeFor(theme));
+    }
+
     private static KeyValueList NewKeyValueList(Prop<float>? rowSpacing, Prop<float>? columnSpacing)
     {
         var list = new KeyValueList();
