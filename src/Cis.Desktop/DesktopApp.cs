@@ -114,9 +114,11 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
     /// </summary>
     public void OnExiting()
     {
-        app.OnExiting();
+        ((IApplication)app).OnExiting();
         Dispose();
     }
+
+    public void OnNotificationResponse(NotificationResponse response) => ((IApplication)app).OnNotificationResponse(response);
 
     // Through the interface, so that the automation server hears of it as well as the app.
     public void OnUnhandledException(Exception exception) => ((IApplication)app).OnUnhandledException(exception);

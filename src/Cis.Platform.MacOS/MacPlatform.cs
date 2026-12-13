@@ -55,6 +55,20 @@ public sealed class MacPlatform : IPlatform
     private bool _screenLocked;
     private bool _sessionInactive;
     private bool _iconSet;
+    // What the app shows outside its windows: the menu bar's menus, the Dock icon, status items, notifications.
+    private MacMenuBar? _menuBar;
+    private MacAppTile? _appTile;
+    private MacNotifications? _notifications;
+    private readonly List<MacStatusItem> _statusItems = [];
+    private readonly Dictionary<nint, MacMenuItem> _menuItems = [];
+    // The platform's own items of the main menu the bar arranges (+1 references, so they outlive being taken out).
+    private nint _editMenuItem;
+    private nint _windowMenuItem;
+    private nint _applicationMenu;
+    private nint _applicationTrailer;
+    // Whether the application heard it launched: notification responses wait for it.
+    private bool _launched;
+    private readonly List<NotificationResponse> _pendingResponses = [];
 
     private MacPlatform(IApplication application)
     {
@@ -176,6 +190,7 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(_app, Sel.Get("setApplicationIconImage:"), image);
         if (image != 0) ObjCRuntime.objc_release(image);
         _iconSet = icon is not null;
+        _appTile?.OnIconChanged();
     }
 
     /// <inheritdoc/>
@@ -197,6 +212,80 @@ public sealed class MacPlatform : IPlatform
         var workspace = Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace"));
         if (Msg.Send(workspace, Sel.Get("URLForApplicationToOpenURL:"), nsUrl) == 0) return false;
         return Msg.SendBool(workspace, Sel.Get("openURL:"), nsUrl);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The main menu: the application menu (About, the app's commands, Services, Hide, Quit), the app's menus, Edit
+    /// and Window. The app's commands are targeted at the application delegate, which finds them by their item
+    /// (<see cref="MenuItemFor"/>).
+    /// </remarks>
+    public INativeMenuBar? MenuBar => _menuBar;
+
+    /// <inheritdoc/>
+    public IAppTile? AppTile => _appTile;
+
+    /// <inheritdoc/>
+    /// <remarks>Null outside an app bundle with a bundle identifier (see <see cref="MacNotifications.IsAvailable"/>).</remarks>
+    public INotifications? Notifications => _notifications;
+
+    public bool SupportsStatusItems => true;
+
+    public IStatusItem CreateStatusItem(Action? pressed)
+    {
+        Dispatcher.VerifyAccess();
+        if (_stopping) throw new InvalidOperationException("The application is shutting down.");
+        var item = new MacStatusItem(this, pressed);
+        _statusItems.Add(item);
+        return item;
+    }
+
+    internal void OnStatusItemDisposed(MacStatusItem item) => _statusItems.Remove(item);
+
+    /// <summary>The application delegate: the target of the app's menu commands and status items.</summary>
+    internal nint DelegateHandle => _delegate;
+
+    internal void RegisterMenuItem(MacMenuItem item) => _menuItems[item.Handle] = item;
+
+    internal void UnregisterMenuItem(MacMenuItem item) => _menuItems.Remove(item.Handle);
+
+    /// <summary>The app's command whose <c>NSMenuItem</c> <paramref name="handle"/> is, if it is one of the app's.</summary>
+    internal MacMenuItem? MenuItemFor(nint handle) => _menuItems.GetValueOrDefault(handle);
+
+    /// <summary>The app's command <paramref name="sender"/> was chosen (or its shortcut pressed).</summary>
+    internal void OnMenuItemChosen(nint sender) => MenuItemFor(sender)?.OnChosen();
+
+    /// <summary>Whether AppKit may enable <paramref name="item"/>: an app's command as the app has it; any other, as its menu has it.</summary>
+    internal bool ValidateMenuItem(nint item) => MenuItemFor(item) is not { } mine || (mine.IsEnabled && mine.IsVisible);
+
+    /// <summary>The Dock's menu for the app (<c>applicationDockMenu:</c>): its commands, or none.</summary>
+    internal nint DockMenu => _appTile?.DockMenu ?? 0;
+
+    /// <summary>A status item's button was pressed.</summary>
+    internal void OnStatusItemPressed(nint sender)
+    {
+        foreach (var item in _statusItems.ToArray())
+        {
+            if (item.Button == sender) item.OnPressed();
+        }
+    }
+
+    /// <summary>
+    /// The user responded to a notification (on a thread of the notification center's): told to the application on the
+    /// UI thread, once it heard it launched.
+    /// </summary>
+    internal void PostNotificationResponse(NotificationResponse response)
+    {
+        _dispatcher?.Post(() =>
+        {
+            if (Failed) return;
+            if (!_launched)
+            {
+                _pendingResponses.Add(response);
+                return;
+            }
+            _application.OnNotificationResponse(response);
+        });
     }
 
     /// <summary>
@@ -291,6 +380,9 @@ public sealed class MacPlatform : IPlatform
         using var source = new RunLoopSource(CoreFoundation.CFRunLoopGetMain(), RunPending, ReportFailure);
         _dispatcher = new Dispatcher(source.Signal);
         Dispatcher.InitializeUIThread(_dispatcher);
+        _appTile = new MacAppTile(this, _app);
+        // Before AppKit finishes launching, so a notification that launched the app reaches it.
+        _notifications = MacNotifications.Start(this);
         using var memory = new MemoryPressure(OnLowMemory, ReportFailure);
         // The first run launches the application from applicationDidFinishLaunching:; AppKit doesn't send it again.
         if (s_finishedLaunching) _dispatcher.Post(OnLaunched);
@@ -308,6 +400,8 @@ public sealed class MacPlatform : IPlatform
             // Quit closes them all first), and it is told before they close.
             TellFailure();
             foreach (var view in _views.ToArray()) view.Dispose();
+            // What the app showed outside its windows comes down, so the next run starts from the platform's own.
+            TakeDownShell();
             // The event loop is over, so no AppKit callback is running: what is left can go now.
             ReleaseDeferred();
             Dispatcher.ResetUIThread();
@@ -470,7 +564,32 @@ public sealed class MacPlatform : IPlatform
     {
         if (handle == 0) return;
         _deferredReleases.Add(handle);
-        if (_deferredReleases.Count == 1) Dispatcher.Post(_releaseDeferred);
+        // Once the loop is stopping, posted work no longer runs: the end of the run releases them.
+        if (_deferredReleases.Count == 1 && !_stopping) Dispatcher.Post(_releaseDeferred);
+    }
+
+    /// <summary>
+    /// Takes down what the app showed outside its windows, as the run ends: its status items, its menus and commands in
+    /// the menu bar, the Dock's badge, progress and menu, and the notification center's delegate; and the main menu.
+    /// </summary>
+    private void TakeDownShell()
+    {
+        foreach (var item in _statusItems.ToArray()) item.Dispose();
+        _menuBar?.ReleaseAll();
+        _menuBar = null;
+        _appTile?.Reset();
+        _appTile = null;
+        _notifications?.Stop();
+        _notifications = null;
+        _pendingResponses.Clear();
+        _launched = false;
+        Msg.SendVoid(_app, Sel.Get("setMainMenu:"), 0);
+        Msg.SendVoid(_app, Sel.Get("setServicesMenu:"), 0);
+        foreach (var handle in (ReadOnlySpan<nint>)[_editMenuItem, _windowMenuItem, _applicationMenu, _applicationTrailer])
+        {
+            if (handle != 0) ObjCRuntime.objc_release(handle);
+        }
+        _editMenuItem = _windowMenuItem = _applicationMenu = _applicationTrailer = 0;
     }
 
     private void ReleaseDeferred()
@@ -484,6 +603,15 @@ public sealed class MacPlatform : IPlatform
         s_finishedLaunching = true;
         Msg.SendVoid(_app, Sel.Get("activate"));
         _application.OnLaunched(this);
+        _launched = true;
+        // Responses that came before (one that launched the app), in order.
+        var pending = _pendingResponses.ToArray();
+        _pendingResponses.Clear();
+        foreach (var response in pending)
+        {
+            if (Failed) return;
+            _application.OnNotificationResponse(response);
+        }
     }
 
     /// <summary>Ends the focus the app's views other than <paramref name="except"/> hold for automation: the keyboard is one view's.</summary>
@@ -591,42 +719,66 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(defaults, Sel.Get("registerDefaults:"), registered);
     }
 
+    /// <summary>
+    /// Builds the main menu: the application menu (About, a place for the app's commands, Services, Hide, Quit), Edit
+    /// (the editing commands of the editable with focus, which the view validates and carries out; AppKit adds
+    /// dictation and the character viewer to a menu titled Edit) and Window; and the menu bar the app adds its own
+    /// menus to (<see cref="MenuBar"/>), which keeps the platform's items it arranges.
+    /// </summary>
     private void BuildMainMenu()
     {
         var name = ApplicationName();
         var mainMenu = NewMenu("");
 
         var appMenu = NewMenu(name);
+        AddItem(appMenu, $"About {name}", "orderFrontStandardAboutPanel:", "");
+        AddSeparator(appMenu);
+        // The app's commands go here (after About and its separator), followed by a separator of their own.
+        const int ApplicationOffset = 2;
+        var services = NewMenu("Services");
+        AddSubmenu(appMenu, services, "Services");
+        Msg.SendVoid(_app, Sel.Get("setServicesMenu:"), services);
+        AddSeparator(appMenu);
         AddItem(appMenu, $"Hide {name}", "hide:", "h");
         var hideOthers = AddItem(appMenu, "Hide Others", "hideOtherApplications:", "h");
         Msg.SendVoid(hideOthers, Sel.Get("setKeyEquivalentModifierMask:"), NS.ModifierOption | NS.ModifierCommand);
         AddItem(appMenu, "Show All", "unhideAllApplications:", "");
-        Msg.SendVoid(appMenu, Sel.Get("addItem:"), Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("separatorItem")));
+        AddSeparator(appMenu);
         var quit = AddItem(appMenu, $"Quit {name}", "cisQuit:", "q");
         Msg.SendVoid(quit, Sel.Get("setTarget:"), _delegate);
-        AddSubmenu(mainMenu, appMenu);
+        AddSubmenu(mainMenu, appMenu, name);
 
-        // The editing commands of the editable with focus (the view validates and carries them out); AppKit adds
-        // dictation and the character viewer to a menu titled Edit.
         var editMenu = NewMenu("Edit");
         AddItem(editMenu, "Undo", "undo:", "z");
         AddItem(editMenu, "Redo", "redo:", "Z");
-        Msg.SendVoid(editMenu, Sel.Get("addItem:"), Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("separatorItem")));
+        AddSeparator(editMenu);
         AddItem(editMenu, "Cut", "cut:", "x");
         AddItem(editMenu, "Copy", "copy:", "c");
         AddItem(editMenu, "Paste", "paste:", "v");
         AddItem(editMenu, "Select All", "selectAll:", "a");
-        AddSubmenu(mainMenu, editMenu);
+        var editItem = AddSubmenu(mainMenu, editMenu, "Edit");
 
         var windowMenu = NewMenu("Window");
         AddItem(windowMenu, "Minimize", "performMiniaturize:", "m");
         AddItem(windowMenu, "Zoom", "performZoom:", "");
-        AddSubmenu(mainMenu, windowMenu);
+        AddSeparator(windowMenu);
+        AddItem(windowMenu, "Close Window", "performClose:", "w");
+        AddSeparator(windowMenu);
+        AddItem(windowMenu, "Bring All to Front", "arrangeInFront:", "");
+        var windowItem = AddSubmenu(mainMenu, windowMenu, "Window");
         Msg.SendVoid(_app, Sel.Get("setWindowsMenu:"), windowMenu);
 
         Msg.SendVoid(_app, Sel.Get("setMainMenu:"), mainMenu);
-        foreach (var menu in (ReadOnlySpan<nint>)[mainMenu, appMenu, editMenu, windowMenu]) ObjCRuntime.objc_release(menu);
+        _editMenuItem = ObjCRuntime.objc_retain(editItem);
+        _windowMenuItem = ObjCRuntime.objc_retain(windowItem);
+        _applicationMenu = ObjCRuntime.objc_retain(appMenu);
+        _applicationTrailer = ObjCRuntime.objc_retain(Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("separatorItem")));
+        _menuBar = new MacMenuBar(this, mainMenu, _editMenuItem, _windowMenuItem, _applicationMenu, ApplicationOffset, _applicationTrailer);
+        foreach (var menu in (ReadOnlySpan<nint>)[mainMenu, appMenu, services, editMenu, windowMenu]) ObjCRuntime.objc_release(menu);
     }
+
+    private static void AddSeparator(nint menu) =>
+        Msg.SendVoid(menu, Sel.Get("addItem:"), Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("separatorItem")));
 
     private static nint NewMenu(string title) =>
         Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSMenu"), Sel.Get("alloc")), Sel.Get("initWithTitle:"), NSString.Create(title));
@@ -634,9 +786,11 @@ public sealed class MacPlatform : IPlatform
     private static nint AddItem(nint menu, string title, string action, string key) =>
         Msg.Send(menu, Sel.Get("addItemWithTitle:action:keyEquivalent:"), NSString.Create(title), Sel.Get(action), NSString.Create(key));
 
-    private static void AddSubmenu(nint menu, nint submenu)
+    /// <summary>Adds an item opening <paramref name="submenu"/>, titled as it, and returns it (the menu holds it).</summary>
+    private static nint AddSubmenu(nint menu, nint submenu, string title)
     {
-        var item = Msg.Send(menu, Sel.Get("addItemWithTitle:action:keyEquivalent:"), NSString.Create(""), 0, NSString.Create(""));
+        var item = Msg.Send(menu, Sel.Get("addItemWithTitle:action:keyEquivalent:"), NSString.Create(title), 0, NSString.Create(""));
         Msg.SendVoid(item, Sel.Get("setSubmenu:"), submenu);
+        return item;
     }
 }

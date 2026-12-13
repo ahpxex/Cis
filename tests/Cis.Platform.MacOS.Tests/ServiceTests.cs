@@ -178,6 +178,10 @@ public class ServiceTests
         {
         }
 
+        public void OnNotificationResponse(NotificationResponse response)
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }

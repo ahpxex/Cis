@@ -514,11 +514,13 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// <summary>
     /// Delivers a key event, as if the user pressed or released a key while the view has focus. Keys don't type text
     /// here (there is no keyboard layout): text arrives with <see cref="SendText"/> and <see cref="SendComposition"/>,
-    /// as from an input method. While text input is active, a key the handler leaves goes to the client as the editing
-    /// command it is bound to (<see cref="HeadlessOptions.KeyBindings"/>), as on a real backend. While the client
-    /// has a composition, the input method takes the key instead: Enter commits it, Escape removes it.
+    /// as from an input method. A key the handler leaves chooses the shown, enabled command of the menu bar whose
+    /// shortcut it is (<see cref="HeadlessPlatform.MenuBar"/>), as AppKit's key equivalents do; while text input is
+    /// active, a key neither uses goes to the client as the editing command it is bound to
+    /// (<see cref="HeadlessOptions.KeyBindings"/>), as on a real backend. While the client has a composition, the input
+    /// method takes the key instead: Enter commits it, Escape removes it.
     /// </summary>
-    /// <returns>Whether the input method, the handler, or else the client with its command used the key.</returns>
+    /// <returns>Whether the input method, the handler, a menu command, or else the client with its command used the key.</returns>
     public bool SendKey(in KeyEvent e)
     {
         using var app = _platform.EnterAppCode();
@@ -534,6 +536,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
             return true;
         }
         if (_handler.OnKey(e)) return true;
+        // A key the handler left may be a menu command's shortcut, which the menu bar takes before text input does.
+        if (_platform.PerformMenuShortcut(e)) return true;
         if (TextInput is not { } client || TextKeyBindings.Lookup(e, _platform.Options.KeyBindings) is not { } command) return false;
         return client.OnCommand(command);
     }

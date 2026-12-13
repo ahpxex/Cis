@@ -30,7 +30,11 @@ internal sealed partial class LaterRuns
 
     public void RunAll()
     {
-        Run("a later run", app => Dispatcher.UIThread.Post(() => app.View!.Dispose()), (app, thrown) =>
+        Run("a later run", app =>
+        {
+            CheckShellTakenDown();
+            Dispatcher.UIThread.Post(() => app.View!.Dispose());
+        }, (app, thrown) =>
         {
             Check(thrown is null, $"the run returned: {thrown}");
             Check(app.Calls.Count >= 2 && app.Calls[^2] == "closed" && app.Calls[^1] == "exiting",
@@ -233,6 +237,27 @@ internal sealed partial class LaterRuns
         for (var i = before; i < _failures.Count; i++) _failures[i] = $"{name}: {_failures[i]}";
     }
 
+    /// <summary>
+    /// What the script's run showed outside its windows and left there (<see cref="WindowScript.LeftStatusItem"/>)
+    /// came down as it ended: this run starts with the platform's own menus, a bare Dock icon, and no status item.
+    /// </summary>
+    private void CheckShellTakenDown()
+    {
+        var name = MacPlatform.ApplicationName();
+        var application = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
+        var main = Msg.Send(application, Sel.Get("mainMenu"));
+        Check(WindowScript.Titles(main) == $"{name}|Edit|Window", $"a later run starts with the platform's menus: {WindowScript.Titles(main)}");
+        var applicationMenu = WindowScript.Submenu(main, 0);
+        Check(WindowScript.Titles(applicationMenu) == $"About {name}|-|Services|-|Hide {name}|Hide Others|Show All|-|Quit {name}",
+            $"and the platform's application menu: {WindowScript.Titles(applicationMenu)}");
+        var dockTile = Msg.Send(application, Sel.Get("dockTile"));
+        Check(Msg.Send(dockTile, Sel.Get("badgeLabel")) == 0 && Msg.Send(dockTile, Sel.Get("contentView")) == 0,
+            "the Dock icon has no badge or progress left from the run before");
+        var appDelegate = Msg.Send(application, Sel.Get("delegate"));
+        Check(Msg.Send(appDelegate, Sel.Get("applicationDockMenu:"), application) == 0, "nor a menu");
+        Check(WindowScript.LeftStatusItem is { Handle: 0 }, "the run before took its status item down");
+    }
+
     private static void Stalled(string name)
     {
         Console.Error.WriteLine($"window tests: {name} did not return within {s_limit.TotalSeconds:F0} s");
@@ -314,6 +339,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
             Thrown = new InvalidOperationException("exiting");
             throw Thrown;
         }
+    }
+
+    public void OnNotificationResponse(NotificationResponse response)
+    {
     }
 
     public void OnUnhandledException(Exception exception)

@@ -13,6 +13,7 @@ internal static class Frameworks
     public const string Metal = "/System/Library/Frameworks/Metal.framework/Metal";
     public const string CoreText = "/System/Library/Frameworks/CoreText.framework/CoreText";
     public const string UniformTypeIdentifiers = "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
+    public const string UserNotifications = "/System/Library/Frameworks/UserNotifications.framework/UserNotifications";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -22,6 +23,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_metal = new(() => NativeLibrary.Load(Metal));
     private static readonly Lazy<nint> s_coreText = new(() => NativeLibrary.Load(CoreText));
     private static readonly Lazy<nint> s_uniformTypeIdentifiers = new(() => NativeLibrary.Load(UniformTypeIdentifiers));
+    private static readonly Lazy<nint> s_userNotifications = new(() => NativeLibrary.Load(UserNotifications));
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -32,6 +34,11 @@ internal static class Frameworks
 
     /// <summary>Loads UniformTypeIdentifiers, whose <c>UTType</c> names kinds of files (macOS 11 and later).</summary>
     public static void EnsureUniformTypeIdentifiersLoaded() => _ = s_uniformTypeIdentifiers.Value;
+
+    /// <summary>Loads UserNotifications, whose <c>UNUserNotificationCenter</c> posts the app's notifications (macOS 10.14 and later).</summary>
+    public static void EnsureUserNotificationsLoaded() => _ = s_userNotifications.Value;
+
+    public static nint UserNotificationsHandle => s_userNotifications.Value;
 
     public static nint AppKitHandle => s_appKit.Value;
     public static nint FoundationHandle => s_foundation.Value;

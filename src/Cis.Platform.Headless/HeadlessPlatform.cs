@@ -101,6 +101,24 @@ public sealed record HeadlessOptions
     /// it (whose local time zone is UTC, so a test's days don't depend on the machine's zone): 2026-01-01 unless given.
     /// </summary>
     public DateTimeOffset StartTime { get; init; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Whether the platform has a menu bar (<see cref="IPlatform.MenuBar"/>), as desktops do; phones don't.</summary>
+    public bool HasMenuBar { get; init; } = true;
+
+    /// <summary>Whether the platform shows the app's icon while it runs (<see cref="IPlatform.AppTile"/>).</summary>
+    public bool HasAppTile { get; init; } = true;
+
+    /// <summary>Whether the platform has a bar for status items (<see cref="IPlatform.SupportsStatusItems"/>).</summary>
+    public bool SupportsStatusItems { get; init; } = true;
+
+    /// <summary>Whether the app can post notifications (<see cref="IPlatform.Notifications"/>): false as for a Mac app run outside a bundle.</summary>
+    public bool NotificationsAvailable { get; init; } = true;
+
+    /// <summary>Whether the user lets the app post notifications before it asks: not asked yet, by default.</summary>
+    public NotificationAccess NotificationAccess { get; init; }
+
+    /// <summary>What the user answers when the app asks to post notifications: yes, by default.</summary>
+    public bool GrantsNotificationAccess { get; init; } = true;
 }
 
 /// <summary>
@@ -138,6 +156,7 @@ public sealed class HeadlessPlatform : IPlatform
     private readonly object _wakeLock = new();
     private bool _woken;
     private IApplication? _application;
+    private readonly List<HeadlessStatusItem> _statusItems = [];
 
     public HeadlessPlatform(HeadlessOptions? options = null)
     {
@@ -150,6 +169,9 @@ public sealed class HeadlessPlatform : IPlatform
         Dispatcher = new Dispatcher(WakeUp, _clock);
         _context = new DispatcherSynchronizationContext(Dispatcher);
         _runPending = () => Dispatcher.RunPending();
+        if (Options.HasMenuBar) MenuBar = new HeadlessMenuBar(this);
+        if (Options.HasAppTile) AppTile = new HeadlessAppTile(this);
+        if (Options.NotificationsAvailable) Notifications = new HeadlessNotifications(this);
     }
 
     /// <summary>
@@ -192,6 +214,56 @@ public sealed class HeadlessPlatform : IPlatform
         Dispatcher.VerifyAccess();
         _openedUrls.Add(url);
         return Options.OpensUrls;
+    }
+
+    /// <summary>The menu bar, kept in memory; null without <see cref="HeadlessOptions.HasMenuBar"/>.</summary>
+    public HeadlessMenuBar? MenuBar { get; }
+
+    INativeMenuBar? IPlatform.MenuBar => MenuBar;
+
+    /// <summary>The app's icon, kept in memory; null without <see cref="HeadlessOptions.HasAppTile"/>.</summary>
+    public HeadlessAppTile? AppTile { get; }
+
+    IAppTile? IPlatform.AppTile => AppTile;
+
+    /// <summary>The notification center, kept in memory; null without <see cref="HeadlessOptions.NotificationsAvailable"/>.</summary>
+    public HeadlessNotifications? Notifications { get; }
+
+    INotifications? IPlatform.Notifications => Notifications;
+
+    public bool SupportsStatusItems => Options.SupportsStatusItems;
+
+    /// <summary>The status items in the bar, in the order they were made.</summary>
+    public IReadOnlyList<HeadlessStatusItem> StatusItems => _statusItems;
+
+    public IStatusItem CreateStatusItem(Action? pressed)
+    {
+        Dispatcher.VerifyAccess();
+        if (!SupportsStatusItems) throw new NotSupportedException("This platform has no bar for status items.");
+        var item = new HeadlessStatusItem(this, pressed);
+        _statusItems.Add(item);
+        return item;
+    }
+
+    internal void RemoveStatusItem(HeadlessStatusItem item) => _statusItems.Remove(item);
+
+    /// <summary>
+    /// The command of the menu bar whose shortcut is <paramref name="e"/>, chosen as the platform does with a key the
+    /// view's handler left: whether there was one.
+    /// </summary>
+    internal bool PerformMenuShortcut(in KeyEvent e)
+    {
+        if (e.Kind != KeyEventKind.Down || MenuBar?.FindShortcut(e) is not { } item) return false;
+        item.Choose();
+        return true;
+    }
+
+    /// <summary>Tells the application of a response to a notification, as the platform does once it launched.</summary>
+    internal void TellNotificationResponse(NotificationResponse response)
+    {
+        var application = Application;
+        using var app = EnterAppCode();
+        application.OnNotificationResponse(response);
     }
 
     /// <summary>An in-memory clipboard shared by the platform's views.</summary>

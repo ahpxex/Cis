@@ -117,6 +117,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         // A scheme no app claims: answered without opening anything, and without the system's alert that no app opens it.
         Check(!_platform.OpenUrl(new Uri("cis-window-tests-nobody-opens:here")), "a URL no app opens is reported as not opened");
 
+        Shell(view);
+
         Step("resized before its first frame");
         // As a window fitted to its content does as it opens: resized before anything of it was drawn, it is centered
         // again, as it opened, rather than left where the first size's centering put its corner.
@@ -830,6 +832,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     }
 
     // Run rethrows the exception, and the host reports it (exit code 2).
+    public void OnNotificationResponse(NotificationResponse response)
+    {
+    }
+
     public void OnUnhandledException(Exception exception)
     {
     }

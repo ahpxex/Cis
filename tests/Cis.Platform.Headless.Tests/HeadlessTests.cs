@@ -51,10 +51,13 @@ public partial class HeadlessTests
 
         public void OnGesture(in GestureEvent e) => Calls.Add($"gesture {e.Kind}");
 
+        /// <summary>Whether the handler uses the keys it gets (all but <see cref="Key.Unidentified"/>), or leaves them all.</summary>
+        public bool UsesKeys { get; set; } = true;
+
         public bool OnKey(in KeyEvent e)
         {
             Calls.Add($"key {e.Kind} {e.Key}");
-            return e.Key != Key.Unidentified;
+            return UsesKeys && e.Key != Key.Unidentified;
         }
 
         public void OnFocusChanged(bool focused) => Calls.Add($"focus {focused}");
@@ -931,5 +934,7 @@ public partial class HeadlessTests
         public void OnLowMemory() => Calls.Add("low memory");
         public void OnExiting() => Calls.Add("exiting");
         public void OnUnhandledException(Exception exception) => Calls.Add("unhandled exception");
+
+        public void OnNotificationResponse(NotificationResponse response) => Calls.Add($"notification {response.NotificationId} {response.ActionId}");
     }
 }

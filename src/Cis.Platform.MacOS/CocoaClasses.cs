@@ -118,6 +118,11 @@ internal static unsafe class CocoaClasses
             .AddMethod("applicationDidFinishLaunching:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFinishLaunching, VoidObject)
             .AddMethod("applicationShouldTerminate:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&ShouldTerminate, "Q@:@")
             .AddMethod("cisQuit:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Quit, VoidObject)
+            // The app's menu commands and status items are targeted at the delegate.
+            .AddMethod("cisMenuItemChosen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MenuItemChosen, VoidObject)
+            .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateAppMenuItem, BoolObject)
+            .AddMethod("cisStatusItemPressed:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusItemPressed, VoidObject)
+            .AddMethod("applicationDockMenu:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&DockMenu, "@@:@")
             .AddMethod("cisScreensSlept:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScreensWoke:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisSessionResigned:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
@@ -871,6 +876,66 @@ internal static unsafe class CocoaClasses
         catch (Exception ex)
         {
             MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void MenuItemChosen(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnMenuItemChosen(sender);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    /// <summary>Whether a menu item targeted at the delegate is enabled: an app's command as the app has it, Quit always.</summary>
+    [UnmanagedCallersOnly]
+    private static byte ValidateAppMenuItem(nint self, nint cmd, nint item)
+    {
+        try
+        {
+            // A failed app has nothing to do: only Quit, which ends the run that rethrows the failure.
+            var platform = AppDelegate.GetPeer<MacPlatform>(self);
+            if (platform is null) return 0;
+            if (platform.Failed) return platform.MenuItemFor(item) is null ? (byte)1 : (byte)0;
+            return platform.ValidateMenuItem(item) ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void StatusItemPressed(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnStatusItemPressed(sender);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    /// <summary>The Dock asks for the app's menu: its commands, or nil for the Dock's own items alone.</summary>
+    [UnmanagedCallersOnly]
+    private static nint DockMenu(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            return PlatformPeer(self)?.DockMenu ?? 0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
         }
     }
 }

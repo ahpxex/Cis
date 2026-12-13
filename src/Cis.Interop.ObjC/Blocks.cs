@@ -189,3 +189,27 @@ internal static unsafe partial class EscapingBlock
     [LibraryImport("/usr/lib/libSystem.B.dylib")]
     private static partial void _Block_release(nint block);
 }
+
+/// <summary>
+/// Calls a block the system gave the app to call (a delegate method's completion handler), by the function its
+/// literal points at: the block ABI passes the block itself first, then the block's arguments.
+/// </summary>
+internal static unsafe class BlockInvoke
+{
+    // Isa, then Flags and Reserved (an int each), then the invoke function.
+    private static nint FunctionOf(nint block) => *(nint*)((byte*)block + sizeof(nint) + (2 * sizeof(int)));
+
+    /// <summary>Calls a <c>void (^)(void)</c> block.</summary>
+    public static void Call(nint block)
+    {
+        if (block == 0) return;
+        ((delegate* unmanaged<nint, void>)FunctionOf(block))(block);
+    }
+
+    /// <summary>Calls a <c>void (^)(NSUInteger)</c> block (an options value, a status).</summary>
+    public static void Call(nint block, nuint value)
+    {
+        if (block == 0) return;
+        ((delegate* unmanaged<nint, nuint, void>)FunctionOf(block))(block, value);
+    }
+}

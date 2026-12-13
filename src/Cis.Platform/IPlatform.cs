@@ -72,6 +72,13 @@ public interface IApplication
     /// </para>
     /// </remarks>
     void OnUnhandledException(Exception exception);
+
+    /// <summary>
+    /// The user responded to one of the app's notifications (<see cref="IPlatform.Notifications"/>): pressed it or one of
+    /// its buttons. On the UI thread, after <see cref="OnLaunched"/>: a response that launched the app (the user pressed
+    /// a notification of a run that had ended) comes once it has launched. On macOS the system brings the app forward.
+    /// </summary>
+    void OnNotificationResponse(NotificationResponse response);
 }
 
 /// <summary>Services of the running platform backend.</summary>
@@ -144,6 +151,31 @@ public interface IPlatform
     /// </param>
     /// <exception cref="ArgumentException">The URL is relative.</exception>
     bool OpenUrl(Uri url);
+
+    /// <summary>The menus along the top of the screen while the app is in front; null where the platform has no such bar (phones).</summary>
+    INativeMenuBar? MenuBar { get; }
+
+    /// <summary>The app's icon where the system shows the running app (the Dock on macOS), and what it shows on it; null where there is none.</summary>
+    IAppTile? AppTile { get; }
+
+    /// <summary>
+    /// The notifications the app posts; null where the app can't post any: on macOS, outside an app bundle with a
+    /// bundle identifier (<c>dotnet run</c>, a bare executable), which the system's notification center requires.
+    /// </summary>
+    INotifications? Notifications { get; }
+
+    /// <summary>Whether the platform has a bar the app can keep items in (<see cref="CreateStatusItem"/>).</summary>
+    bool SupportsStatusItems { get; }
+
+    /// <summary>
+    /// Puts an item in the system's bar (on macOS, at the right of the menu bar), empty until the app sets what it
+    /// shows; disposing it takes it out.
+    /// </summary>
+    /// <param name="pressed">
+    /// What pressing it calls, on the UI thread, while its menu is empty (with entries, pressing it opens the menu).
+    /// </param>
+    /// <exception cref="NotSupportedException">The platform has no such bar (<see cref="SupportsStatusItems"/>).</exception>
+    IStatusItem CreateStatusItem(Action? pressed);
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

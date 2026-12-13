@@ -187,6 +187,14 @@ public class Application : IApplication
         OnUnhandledException(exception);
     }
 
+    /// <summary>
+    /// The user responded to one of the app's notifications (<see cref="IApplication.OnNotificationResponse"/>): the
+    /// app has nothing that posts them yet, so there is nothing to tell.
+    /// </summary>
+    void IApplication.OnNotificationResponse(NotificationResponse response)
+    {
+    }
+
     /// <summary>The app failed (see <see cref="IApplication.OnUnhandledException"/>); raised on the thread the platform tells it on.</summary>
     internal event Action<Exception>? Failed;
 }

@@ -1,0 +1,158 @@
+namespace Cis.Platform.Headless.Tests;
+
+/// <summary>
+/// What the app shows outside its views, as the headless backend keeps it: the menu bar, the app's icon, status items
+/// and notifications.
+/// </summary>
+public partial class HeadlessTests
+{
+    private static KeyEvent Down(Key key, KeyModifiers modifiers) => new(KeyEventKind.Down, key, key, modifiers, false, TimeSpan.Zero);
+
+    [Fact]
+    public void The_platforms_own_menus_go_once_and_only_among_the_bars_menus()
+    {
+        var platform = new HeadlessPlatform();
+        var bar = platform.MenuBar!;
+
+        bar.Menus.Insert(0, NativeMenuItemKind.EditMenu);
+        Assert.Throws<ArgumentException>(() => bar.Menus.Insert(1, NativeMenuItemKind.EditMenu));
+        var file = bar.Menus.Insert(0, NativeMenuItemKind.Submenu);
+        Assert.Throws<ArgumentException>(() => file.Submenu!.Insert(0, NativeMenuItemKind.WindowMenu));
+        Assert.Throws<ArgumentException>(() => bar.ApplicationItems.Insert(0, NativeMenuItemKind.EditMenu));
+        bar.Menus.Insert(2, NativeMenuItemKind.WindowMenu);
+
+        file.Text = "File";
+        bar.Menus.Move(0, 2);
+        Assert.Equal("[Edit menu]\n[Window menu]\n\"File\"\n", bar.Menus.Describe());
+        bar.Menus.RemoveAt(0);
+        Assert.Equal(2, bar.Menus.Count);
+    }
+
+    [Fact]
+    public void Only_a_shown_enabled_command_can_be_chosen()
+    {
+        var platform = new HeadlessPlatform();
+        var chosen = 0;
+        var menu = platform.AppTile!.Menu;
+        var command = menu.Insert(0, NativeMenuItemKind.Command, () => chosen++);
+        var separator = menu.Insert(1, NativeMenuItemKind.Separator);
+        var submenu = menu.Insert(2, NativeMenuItemKind.Submenu);
+
+        menu[0].Choose();
+        command.IsEnabled = false;
+        Assert.Throws<InvalidOperationException>(menu[0].Choose);
+        command.IsEnabled = true;
+        command.IsVisible = false;
+        Assert.Throws<InvalidOperationException>(menu[0].Choose);
+        Assert.Throws<InvalidOperationException>(menu[1].Choose);
+        Assert.Throws<InvalidOperationException>(menu[2].Choose);
+        Assert.Equal(1, chosen);
+        Assert.Null(separator.Submenu);
+        Assert.NotNull(submenu.Submenu);
+    }
+
+    [Fact]
+    public void A_key_the_view_leaves_chooses_the_menu_command_it_is_the_shortcut_of()
+    {
+        var app = new RecordingApplication();
+        var platform = new HeadlessPlatform();
+        platform.Launch(app);
+        var view = platform.Views[0];
+        view.SetFocus(true);
+        var chosen = new List<string>();
+        var file = platform.MenuBar!.Menus.Insert(0, NativeMenuItemKind.Submenu);
+        var open = file.Submenu!.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("open"));
+        open.Shortcut = new MenuShortcut(Key.O, KeyModifiers.Control);
+        var settings = platform.MenuBar.ApplicationItems.Insert(0, NativeMenuItemKind.Command, () => chosen.Add("settings"));
+        settings.Shortcut = new MenuShortcut(Key.Comma, KeyModifiers.Control);
+
+        // The view uses it: the menu doesn't see it.
+        Assert.True(view.SendKey(Down(Key.O, KeyModifiers.Control)));
+        Assert.Empty(chosen);
+
+        app.Handlers[0].UsesKeys = false;
+        Assert.True(view.SendKey(Down(Key.O, KeyModifiers.Control)));
+        Assert.True(view.SendKey(Down(Key.Comma, KeyModifiers.Control)));
+        // Other modifiers, a release, or a disabled or hidden command: nothing.
+        Assert.False(view.SendKey(Down(Key.O, KeyModifiers.Control | KeyModifiers.Shift)));
+        Assert.False(view.SendKey(new KeyEvent(KeyEventKind.Up, Key.O, Key.O, KeyModifiers.Control, false, TimeSpan.Zero)));
+        open.IsEnabled = false;
+        Assert.False(view.SendKey(Down(Key.O, KeyModifiers.Control)));
+        open.IsEnabled = true;
+        file.IsVisible = false;
+        Assert.False(view.SendKey(Down(Key.O, KeyModifiers.Control)));
+        Assert.Equal(["open", "settings"], chosen);
+    }
+
+    [Fact]
+    public void The_icon_keeps_its_badge_and_clamped_progress_and_the_attention_asked_for()
+    {
+        var tile = new HeadlessPlatform().AppTile!;
+        tile.Badge = "3";
+        tile.Progress = 2;
+        Assert.Equal(("3", 1.0), (tile.Badge, tile.Progress));
+        tile.Progress = -1;
+        Assert.Equal(0, tile.Progress);
+        Assert.Throws<ArgumentException>(() => tile.Progress = double.NaN);
+        tile.Progress = null;
+        Assert.Null(tile.Progress);
+
+        var request = tile.RequestAttention(AttentionRequest.Critical);
+        Assert.Equal([AttentionRequest.Critical], tile.AttentionRequests);
+        request.Dispose();
+        request.Dispose();
+        Assert.Empty(tile.AttentionRequests);
+    }
+
+    [Fact]
+    public void A_status_item_is_pressed_or_opens_its_menu_until_removed()
+    {
+        var platform = new HeadlessPlatform();
+        var pressed = 0;
+        var item = (HeadlessStatusItem)platform.CreateStatusItem(() => pressed++);
+        Assert.Same(item, Assert.Single(platform.StatusItems));
+
+        Assert.True(item.Press());
+        item.Menu.Insert(0, NativeMenuItemKind.Command);
+        Assert.False(item.Press());
+        Assert.Equal(1, pressed);
+
+        item.Dispose();
+        Assert.True(item.IsDisposed);
+        Assert.Empty(platform.StatusItems);
+        Assert.Throws<ObjectDisposedException>(() => item.Press());
+
+        var none = new HeadlessPlatform(new HeadlessOptions { SupportsStatusItems = false });
+        Assert.False(none.SupportsStatusItems);
+        Assert.Throws<NotSupportedException>(() => none.CreateStatusItem(null));
+    }
+
+    [Fact]
+    public async Task A_response_to_a_notification_reaches_the_app_once_and_takes_it_down()
+    {
+        var app = new RecordingApplication();
+        var platform = new HeadlessPlatform();
+        platform.Launch(app);
+        var notifications = platform.Notifications!;
+
+        Assert.Equal(NotificationAccess.NotDetermined, await notifications.GetAccessAsync());
+        Assert.Equal(NotificationAccess.Granted, await notifications.RequestAccessAsync());
+        await notifications.PostAsync(new Notification("n", "Hello") { Actions = [new("reply", "Reply")] });
+        Assert.Throws<InvalidOperationException>(() => notifications.Respond("n", "unknown"));
+        Assert.Throws<InvalidOperationException>(() => notifications.Respond("other"));
+        notifications.Respond("n", "reply");
+
+        Assert.Contains("notification n reply", app.Calls);
+        Assert.Empty(notifications.Posted);
+        Assert.Throws<InvalidOperationException>(() => notifications.Respond("n"));
+    }
+
+    [Fact]
+    public void A_platform_can_be_without_each_of_them()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { HasMenuBar = false, HasAppTile = false, NotificationsAvailable = false });
+        Assert.Null(platform.MenuBar);
+        Assert.Null(platform.AppTile);
+        Assert.Null(platform.Notifications);
+    }
+}

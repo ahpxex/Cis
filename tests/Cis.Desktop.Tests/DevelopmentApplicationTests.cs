@@ -49,6 +49,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         {
         }
 
+        public void OnNotificationResponse(NotificationResponse response)
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }
