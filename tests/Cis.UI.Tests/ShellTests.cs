@@ -276,19 +276,45 @@ public class ShellTests
     }
 
     [Fact]
-    public void A_platform_without_a_menu_bar_builds_none()
+    public void Where_the_platform_shows_no_menu_bar_its_commands_keys_still_work_in_the_apps_windows()
     {
-        var built = 0;
-        var app = App();
+        var log = new List<string>();
+        var canDelete = new Signal<bool>(false);
+        var app = App(() => Button("Go", autoFocus: true, onKeyDown: e =>
+        {
+            if (e.IsShortcut(Key.G))
+            {
+                log.Add("window");
+                e.Handled = true;
+            }
+        }));
         app.MenuBar = () =>
         {
-            built++;
-            MenuItem("File", submenu: () => MenuItem("New"));
+            ApplicationMenu(() => MenuItem("Settings", shortcut: KeyGesture.Shortcut(Key.Comma), onClick: () => log.Add("settings")));
+            MenuItem("File", submenu: () =>
+            {
+                MenuItem("New", shortcut: KeyGesture.Shortcut(Key.N), onClick: () => log.Add("new"));
+                MenuItem("Go", shortcut: KeyGesture.Shortcut(Key.G), onClick: () => log.Add("menu go"));
+                MenuItem("Delete", shortcut: KeyGesture.Shortcut(Key.D), enabled: canDelete, onClick: () => log.Add("delete"));
+                MenuItem("More", submenu: () => MenuItem("Deep", shortcut: new KeyGesture(Key.F6), onClick: () => log.Add("deep")));
+            });
+            EditMenu();
         };
         var platform = Launch(app, new HeadlessOptions { HasMenuBar = false });
+        var view = platform.Views[0];
+        bool Press(Key key, KeyModifiers modifiers = KeyModifiers.Control) =>
+            view.SendKey(new KeyEvent(KeyEventKind.Down, key, key, modifiers, false, platform.Time));
 
         Assert.Null(platform.MenuBar);
-        Assert.Equal(0, built);
+        Assert.True(Press(Key.N));
+        Assert.True(Press(Key.Comma));
+        Assert.True(Press(Key.F6, KeyModifiers.None));
+        // The focused element has its keys first; a disabled command's do nothing.
+        Assert.True(Press(Key.G));
+        Assert.False(Press(Key.D));
+        canDelete.Value = true;
+        Assert.True(Press(Key.D));
+        Assert.Equal(["new", "settings", "deep", "window", "delete"], log);
     }
 
     [Fact]

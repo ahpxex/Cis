@@ -563,6 +563,9 @@ public partial class Window
             }
             handled = args.Handled;
         }
+        // A key the elements left may be a menu bar command's shortcut, which the window offers the app's commands
+        // where the platform shows no menu bar to take it (as it does before text input sees it).
+        if (!handled && Application is { } app) handled = app.PerformMenuShortcut(e);
         // Shift+F10 or the Menu key nothing took shows the context menu for where focus is, under its first line.
         if (!handled && e.Kind == KeyEventKind.Down && !e.IsRepeat && _focused is { } focused
             && ((e.Key == Key.ContextMenu && e.Modifiers == KeyModifiers.None) || (e.Key == Key.F10 && e.Modifiers == KeyModifiers.Shift)))

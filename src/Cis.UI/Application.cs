@@ -23,6 +23,8 @@ public class Application : IApplication
     private Content? _menuBar;
     private Menu? _builtMenuBar;
     private NativeMenuMirror? _menuBarMirror;
+    // The menu bar kept for its shortcuts alone, where the platform shows none.
+    private MenuBarKeys? _menuBarKeys;
 
     /// <param name="createMainWindow">Builds the window opened at launch; null to open windows in <see cref="OnStarted"/>.</param>
     public Application(Func<Window>? createMainWindow = null)
@@ -114,7 +116,10 @@ public class Application : IApplication
     /// focused element leaves the keys: a window that handles the same keys itself has them first. What a command does
     /// runs once the menu has closed. Built again when hot reload changes the app's code.
     /// </para>
-    /// <para>On a platform without a menu bar (phones) it is not built.</para>
+    /// <para>
+    /// On a platform that shows no menu bar it is built all the same, for its shortcuts: a window offers the app's
+    /// commands a key its elements leave, so a command's keys are declared once, here, and work wherever the app runs.
+    /// </para>
     /// </remarks>
     /// <example>
     /// <code>
@@ -186,7 +191,9 @@ public class Application : IApplication
         _builtMenuBar?.Dispose();
         _menuBarMirror = null;
         _builtMenuBar = null;
-        if (_platform?.MenuBar is not { } bar || _menuBar is not { } block) return;
+        _menuBarKeys = null;
+        if (_platform is null || _menuBar is not { } block) return;
+        var bar = _platform.MenuBar ?? (_menuBarKeys = new MenuBarKeys());
         _builtMenuBar = ShellMenus.Build(block);
         try
         {
@@ -196,9 +203,17 @@ public class Application : IApplication
         {
             _builtMenuBar.Dispose();
             _builtMenuBar = null;
+            _menuBarKeys = null;
             throw;
         }
     }
+
+    /// <summary>
+    /// Chooses the app's menu bar command whose shortcut <paramref name="e"/> is, where the platform shows no menu bar
+    /// (where it does, the system chooses it): a window offers it the keys its elements left.
+    /// </summary>
+    internal bool PerformMenuShortcut(in KeyEvent e) =>
+        e.Kind == KeyEventKind.Down && _menuBarKeys is { } keys && keys.Perform(new MenuShortcut(e.Key, e.Modifiers));
 
     /// <summary>Takes down what the app showed outside its windows: the menu bar, the icon's badge, progress and menu, the status items.</summary>
     private void DetachShell()
@@ -207,6 +222,7 @@ public class Application : IApplication
         _builtMenuBar?.Dispose();
         _menuBarMirror = null;
         _builtMenuBar = null;
+        _menuBarKeys = null;
         Tile.Detach();
         foreach (var item in _statusItems) item.Detach();
     }
