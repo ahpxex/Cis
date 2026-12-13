@@ -602,6 +602,7 @@ public partial class Window
             if (_popups.Count > 0) CloseLightPopups(PopupCloseReason.WindowDeactivated);
         }
         _viewFocused = focused;
+        UpdateToastTimers();
         // The anchor holding focus has it, to the app, as much as the element in its popup does.
         if (_focusHolder is { } holder)
         {

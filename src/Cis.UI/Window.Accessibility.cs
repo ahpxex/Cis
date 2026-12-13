@@ -61,6 +61,9 @@ public partial class Window
         return (true, leaf, nearest, self);
     }
 
+    /// <summary>Whether assistive technology has read the window's accessibility tree, so its changes are told.</summary>
+    internal bool IsAccessibilityActive => _accessibilityActive;
+
     /// <summary>
     /// Has assistive technology read <paramref name="message"/> out without moving its focus
     /// (<see cref="IPlatformView.Announce"/>): a notice that appears and goes again, or what came of something the user
@@ -266,7 +269,7 @@ public partial class Window
                 var content = popup.Content;
                 if (!content.IsVisible || (content != root && !IsRead(popup, modal))) continue;
                 element = AccessibleAt(content, point, Rect.Infinite);
-                covered = content.Bounds.Contains(point);
+                covered = popup.CoversOnlyWhatIsHit ? HitTest(content, point) is not null : content.Bounds.Contains(point);
             }
             if (element is null && !covered && root is not null) element = AccessibleAt(root, point, Rect.Infinite);
             // Within a leaf, a node it made itself there (a link in a reader's text).

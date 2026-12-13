@@ -309,13 +309,63 @@ internal sealed class UIFuzzer : IDisposable
             case < 95: Do("swap content", SwapContent); break;
             case < 96: Do("advance time", () => _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(_random.Next(1, 700)))); break;
             case < 97: Do("rest on a tooltip", RestOnToolTip); break;
-            case < 99: Do("popup", _random.Next(6) switch { 0 or 1 => OpenMenu, 2 => ShowDialog, _ => ShowOrClosePopup }); break;
+            case < 99: Do("popup", _random.Next(7) switch { 0 or 1 => OpenMenu, 2 => ShowDialog, 3 => ShowOrCloseToast, _ => ShowOrClosePopup }); break;
             default: Do("request close", RequestClose); break;
         }
         Do("check the tooltip", CheckToolTip);
         Do("check the toolbars", CheckToolbars);
         Do("check the questions", CheckQuestions);
         Do("check the drawers", CheckDrawers);
+        Do("check the toasts", CheckToasts);
+    }
+
+    /// <summary>At most three toasts show, each showing and not closed; those closed aren't listed.</summary>
+    private void CheckToasts()
+    {
+        Assert.True(Window.Toasts.Count <= Window.MaxShownToasts, $"{Window.Toasts.Count} toasts shown");
+        foreach (var toast in Window.Toasts)
+        {
+            Assert.True(toast.IsShowing && !toast.IsClosed, $"{toast} is listed but not showing");
+        }
+    }
+
+    /// <summary>
+    /// Shows a toast of any style, with or without an action, for a while or until closed, or closes one; its action and
+    /// its closing react as any handler.
+    /// </summary>
+    private void ShowOrCloseToast()
+    {
+        if (!IsOpen) return;
+        if (Window.Toasts.Count > 0 && _random.Next(3) == 0)
+        {
+            var shown = Window.Toasts[_random.Next(Window.Toasts.Count)];
+            Note($"close {shown}");
+            shown.Close();
+            return;
+        }
+        var withAction = _random.Next(2) == 0;
+        var toast = new Toast(s_texts[_random.Next(s_texts.Length)])
+        {
+            Style = (ToastStyle)_random.Next(4),
+            Duration = _random.Next(3) switch { 0 => null, 1 => Timeout.InfiniteTimeSpan, _ => TimeSpan.FromMilliseconds(Next(50, 3000)) },
+            ActionText = withAction ? "Undo" : null,
+            Action = withAction ? () =>
+            {
+                Log($"{_step}: toast action");
+                if (Window.Content is { } content && _random.Next(2) == 0) React(content, "toast action");
+            }
+            : null,
+        };
+        toast.Closed += reason =>
+        {
+            Log($"{_step}: {toast} closed: {reason}");
+            Assert.True(toast.IsClosed);
+            Assert.False(toast.IsShowing);
+            Assert.DoesNotContain(toast, Window.Toasts);
+            if (_random.Next(3) == 0 && Window.Content is { } content) React(content, "toast closed");
+        };
+        Window.ShowToast(toast);
+        Note($"{toast}, {toast.Style}, {(withAction ? "with" : "without")} an action, {(toast.IsShowing ? "showing" : "waiting")}");
     }
 
     /// <summary>A drawer shows its body exactly while open; laid out with room for its header, the header is within it.</summary>
@@ -1919,17 +1969,18 @@ internal sealed class UIFuzzer : IDisposable
         }
         var anchors = TreeElements();
         if (anchors.Count == 0) return;
-        var anchor = anchors[_random.Next(anchors.Count)];
+        // Now and then on the window itself.
+        var anchor = _random.Next(6) == 0 ? null : anchors[_random.Next(anchors.Count)];
         var detached = Detached();
         var content = detached.Count > 0 && _random.Next(3) == 0 ? detached[_random.Next(detached.Count)]
             : _random.Next(4) == 0 ? Track(new Popover { NewElement(1), NewElement(1) }) : NewElement(1);
         if (_random.Next(2) == 0) content.Background = Colors.White;
         // Beside the whole anchor, or a point or stretch of it (a menu where the pointer is, a submenu beside its item).
-        Rect? part = _random.Next(3) == 0 ? new Rect(Next(-10, 60), Next(-10, 60), _random.Next(2) == 0 ? 0 : Next(0, 40), Next(0, 20)) : null;
+        Rect? part = anchor is not null && _random.Next(3) == 0 ? new Rect(Next(-10, 60), Next(-10, 60), _random.Next(2) == 0 ? 0 : Next(0, 40), Next(0, 20)) : null;
         var popup = Window.ShowPopup(content, anchor, (PopupPlacement)_random.Next(5), takesFocus: _random.Next(2) == 0,
-            lightDismiss: _random.Next(4) != 0, matchAnchorWidth: _random.Next(2) == 0, alignment: (PopupAlignment)_random.Next(3), anchorRect: part,
+            lightDismiss: _random.Next(4) != 0, matchAnchorWidth: anchor is not null && _random.Next(2) == 0, alignment: (PopupAlignment)_random.Next(3), anchorRect: part,
             gap: _random.Next(3) == 0 ? Next(0, 12) : 0, offset: _random.Next(3) == 0 ? Next(-20, 20) : 0);
-        Note($"{Name(content)} beside {Name(anchor)}, {(popup.TakesFocus ? "taking focus" : "not taking focus")}, " +
+        Note($"{Name(content)} {(anchor is null ? "on the window" : $"beside {Name(anchor)}")}, {(popup.TakesFocus ? "taking focus" : "not taking focus")}, " +
             $"{(popup.LightDismiss ? "dismissed lightly" : "not dismissed lightly")}");
         popup.Closed += reason =>
         {

@@ -56,7 +56,7 @@ public partial class Window
 
     /// <summary>Shows a popup as <see cref="ShowPopup"/> does; with <paramref name="passesThrough"/>, one input passes through (<see cref="Popup.PassesThrough"/>).</summary>
     internal Popup ShowPopupCore(Element content, Element? anchor, PopupPlacement placement, bool takesFocus, bool lightDismiss, bool matchAnchorWidth,
-        bool holdsAnchorFocus, PopupAlignment alignment, Rect? anchorRect, float gap, float offset, bool passesThrough)
+        bool holdsAnchorFocus, PopupAlignment alignment, Rect? anchorRect, float gap, float offset, bool passesThrough, bool coversOnlyWhatIsHit = false)
     {
         if (!(gap >= 0) || !float.IsFinite(gap)) throw new ArgumentException("A gap is zero or more, and finite.", nameof(gap));
         if (!float.IsFinite(offset)) throw new ArgumentException("An offset is finite.", nameof(offset));
@@ -80,6 +80,7 @@ public partial class Window
         var popup = new Popup(this, content, anchor, placement, takesFocus, lightDismiss, matchAnchorWidth, holdsAnchorFocus, alignment, anchorRect, gap, offset)
         {
             PassesThrough = passesThrough,
+            CoversOnlyWhatIsHit = coversOnlyWhatIsHit,
         };
         _popups.Insert(PlaceFor(anchor), popup);
         // Hosted before it joins, so one that takes focus joins as the modal in charge (Element.ActsModal; focus moves in
@@ -237,7 +238,7 @@ public partial class Window
             if (i >= _popups.Count) continue;
             var popup = _popups[i];
             if (popup.PassesThrough) continue;
-            if (popup.Content.IsVisible && popup.Content.Bounds.Contains(point))
+            if (popup.Content.IsVisible && Covers(popup, point))
             {
                 if (popup.Anchor is null) continue;
                 break;
@@ -248,6 +249,10 @@ public partial class Window
         }
         return closed;
     }
+
+    /// <summary>Whether <paramref name="popup"/> covers <paramref name="point"/>: anywhere in its bounds, or where something in it is hit.</summary>
+    private static bool Covers(Popup popup, Point point) =>
+        popup.CoversOnlyWhatIsHit ? HitTest(popup.Content, point) is not null : popup.Content.Bounds.Contains(point);
 
     /// <summary><paramref name="root"/>, a root of the window's that isn't its content, was disposed: its popup closes.</summary>
     internal void OnPopupContentDisposed(Element root)
@@ -403,7 +408,7 @@ public partial class Window
             var content = _popups[i].Content;
             if (!content.IsVisible || _popups[i].PassesThrough) continue;
             if (HitTest(content, point) is { } hit) return (hit, true);
-            if (content.Bounds.Contains(point)) return (null, true);
+            if (!_popups[i].CoversOnlyWhatIsHit && content.Bounds.Contains(point)) return (null, true);
         }
         return (null, false);
     }

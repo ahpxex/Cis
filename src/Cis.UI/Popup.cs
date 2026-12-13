@@ -110,6 +110,12 @@ public sealed class Popup
     internal bool PassesThrough { get; init; }
 
     /// <summary>
+    /// Whether it covers only where something in it is hit, so input reaches what is under the rest of its bounds (the
+    /// gaps between the toasts in a stack): a press there is outside it, and assistive technology finds what is under.
+    /// </summary>
+    internal bool CoversOnlyWhatIsHit { get; init; }
+
+    /// <summary>
     /// For one that takes no focus, where focus was when it last came into it from elsewhere in the window: focus goes
     /// back there if it is in it when it closes. Null for none, or once that element has left the tree.
     /// </summary>
