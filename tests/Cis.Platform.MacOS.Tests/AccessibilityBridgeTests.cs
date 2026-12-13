@@ -1013,6 +1013,32 @@ public class AccessibilityBridgeTests
         }
     }
 
+    /// <summary>A list's rows are all its children, a sidebar's headings among its items, as AppKit's source lists have group rows.</summary>
+    [Fact]
+    public void A_lists_rows_are_all_its_children_headings_included()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var list = new Node(AccessibilityRole.List) { ItemCount = 2 };
+        list.Add(new Node(AccessibilityRole.Text) { Label = "Library" });
+        list.Add(new Node(AccessibilityRole.ListItem) { Label = "Books", ItemIndex = 0, States = AccessibilityStates.Selected });
+        tree.Top.Add(list);
+        try
+        {
+            var listElement = Assert.Single(Items(bridge.ChildrenOf(null)));
+            var children = Items(Msg.Send(listElement, Sel.Get("accessibilityChildren")));
+            Assert.Equal(children, Items(Msg.Send(listElement, Sel.Get("accessibilityRows"))));
+            Assert.Equal([children[1]], Items(Msg.Send(listElement, Sel.Get("accessibilitySelectedRows"))));
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
     private static double Number(nint element, string selector)
     {
         var number = Msg.Send(element, Sel.Get(selector));

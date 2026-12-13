@@ -154,10 +154,18 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
     }
 
     /// <summary>
-    /// The elements of a list's, tree's or table's rows (its children that are rows: a table's column headers are not),
-    /// or of those selected only, as an autoreleased array; 0 without a tree.
+    /// The elements of a list's, tree's or table's rows, or of those selected only, as an autoreleased array; 0 without
+    /// a tree. A list's and a tree's rows are all their children (a sidebar's headings among its items, as AppKit's
+    /// source lists have their group rows); a table's are its children but its column headers.
     /// </summary>
-    public nint RowsOf(IAccessibilityNode node, bool selectedOnly = false) => ElementsOf(node, selectedOnly ? IsSelectedRow : IsRow);
+    public nint RowsOf(IAccessibilityNode node, bool selectedOnly = false) =>
+        ElementsOf(node, (node.Role == AccessibilityRole.Table, selectedOnly) switch
+        {
+            (true, false) => static child => child.Role != AccessibilityRole.ColumnHeader,
+            (true, true) => static child => child.Role != AccessibilityRole.ColumnHeader && IsSelected(child),
+            (false, false) => static _ => true,
+            (false, true) => IsSelected,
+        });
 
     /// <summary>The elements of a table's column headers, in column order, as an autoreleased array; 0 without a tree.</summary>
     public nint ColumnHeadersOf(IAccessibilityNode node) => ElementsOf(node, static child => child.Role == AccessibilityRole.ColumnHeader);
@@ -206,10 +214,7 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         _ => 0,
     };
 
-    private static bool IsRow(IAccessibilityNode node) =>
-        node.Role is AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.TableRow;
-
-    private static bool IsSelectedRow(IAccessibilityNode node) => IsRow(node) && (node.States & AccessibilityStates.Selected) != 0;
+    private static bool IsSelected(IAccessibilityNode node) => (node.States & AccessibilityStates.Selected) != 0;
 
     private nint ElementsOf(IAccessibilityNode node, Func<IAccessibilityNode, bool> include)
     {
