@@ -124,6 +124,36 @@ public sealed class BooksAppTests : IDisposable
         Assert.Equal(left, again.State.Reading.Peek()!.Position);
     }
 
+    [Fact]
+    public void The_place_the_reader_turned_to_is_kept_when_the_app_ends_before_it_was_saved()
+    {
+        var paragraphs = string.Concat(Enumerable.Range(1, 80).Select(i => $"<p>Paragraph {i}, which goes on for a while.</p>"));
+        var file = new EpubBuilder { Title = "Pages", Identifier = "pages" }.Chapter("One", $"<h1>One</h1>{paragraphs}").BuildFile(_folder.FullName, "pages.epub");
+        ReadingPosition left;
+        using (var ui = new BooksHarness(Library))
+        {
+            ui.WaitFor(ui.State.Opening);
+            ui.Do(() => ui.State.Import(file));
+            var session = ui.OpenFromShelf("Pages");
+            var saved = session.LastSave;
+            ui.Press(Key.ArrowRight);
+            left = session.Position!.Value;
+            Assert.True(left.Offset > 0, $"{left}");
+            Assert.Same(saved, session.LastSave); // still waiting for the reader to stay put
+
+            // As the user quitting does, or macOS at log out, where the process exits once the app was told: by then the
+            // book and the library have closed, the place written.
+            Assert.True(ui.Platform.Exit());
+            Assert.True(ui.View.IsClosed);
+            Assert.True(session.DisposeAsync().AsTask().IsCompletedSuccessfully, "the book closed");
+            Assert.True(ui.State.Library.Peek()!.DisposeAsync().AsTask().IsCompletedSuccessfully, "the library closed");
+        }
+
+        using var again = new BooksHarness(Library);
+        again.WaitFor(again.State.Opening);
+        Assert.Equal(left, Assert.Single(again.State.Library.Peek()!.Books.Peek()).Position.Peek());
+    }
+
     /// <summary>A book of three parts: the first links into the last, which is long enough for many pages.</summary>
     private string LinkedBook()
     {

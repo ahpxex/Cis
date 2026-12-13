@@ -573,8 +573,9 @@ public sealed class AppState : IDisposable
     public void Dispose() => Close();
 
     /// <summary>
-    /// Finishes the library's work and closes it and the book, needing no UI thread: for after the app's loop has
-    /// ended, so the writes still queued (the last reading position) are made before the process exits.
+    /// Finishes the library's work and closes it and the book, needing no UI thread: for when the app exits
+    /// (<see cref="BooksApp.OnExiting"/>), where posted work no longer runs, so the writes still queued (the last
+    /// reading position) are made before the process exits.
     /// </summary>
     public Task Finish() => Task.WhenAll([.. _closingBooks, Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask]);
 }

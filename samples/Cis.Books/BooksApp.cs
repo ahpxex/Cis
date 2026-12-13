@@ -31,4 +31,10 @@ public sealed class BooksApp : Application
         Icon = AppIcon.Load();
         base.OnStarted();
     }
+
+    /// <summary>
+    /// The window has closed and the app ends: what the library still has queued (the last reading position) is written
+    /// before the process exits, which it may do as soon as this returns (when macOS ends the app at log out).
+    /// </summary>
+    public override void OnExiting() => State?.Finish().GetAwaiter().GetResult();
 }

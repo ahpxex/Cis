@@ -153,10 +153,13 @@ internal sealed class BooksHarness : IDisposable
     /// <summary>Puts the books in the order <paramref name="order"/> ("Title"), as a click on it beside the shelf's name does.</summary>
     public void SortBy(string order) => Click(order, AccessibilityRole.RadioButton);
 
-    /// <summary>Closes the window and waits for the library to close, so its files can go.</summary>
+    /// <summary>
+    /// Closes the window and ends the app as a real one ends, which waits for the library to finish its work and close,
+    /// so its files can go.
+    /// </summary>
     public void Dispose()
     {
         if (!View.IsClosed) View.Dispose();
-        if (App.State is { Closed: { } closed }) Platform.RunUntil(() => closed.IsCompleted);
+        Platform.Exit();
     }
 }
