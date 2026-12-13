@@ -208,9 +208,9 @@ internal abstract unsafe class MacFilePanel
     }
 
     /// <summary>The path of <paramref name="url"/>, a file <c>NSURL</c> (its escapes decoded); null for nil or another URL.</summary>
-    private static string? PathOf(nint url)
+    internal static string? PathOf(nint url)
     {
-        // A panel only hands out file URLs; their path is the full path.
+        // A file URL's path is the full path.
         if (url == 0 || !Msg.SendBool(url, Sel.Get("isFileURL"))) return null;
         var path = NSString.ToManaged(Msg.Send(url, Sel.Get("path")));
         return path.Length > 0 ? path : null;

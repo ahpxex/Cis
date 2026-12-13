@@ -27,6 +27,28 @@ internal static unsafe class Images
         }
     }
 
+    /// <summary>
+    /// <paramref name="bitmap"/> as uncompressed TIFF in sRGB, an autoreleased <c>NSData</c>: the type AppKit puts on
+    /// the pasteboard for an <c>NSImage</c>, written straight from the pixels.
+    /// </summary>
+    public static nint CreateTiff(Bitmap bitmap)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        var cgImage = CreateCGImage(bitmap);
+        var rep = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSBitmapImageRep"), Sel.Get("alloc")), Sel.Get("initWithCGImage:"), cgImage);
+        Native.CGImageRelease(cgImage);
+        if (rep == 0) throw new InvalidOperationException($"AppKit made no bitmap of a {bitmap.Width}×{bitmap.Height} image.");
+        try
+        {
+            var tiff = Msg.Send(rep, Sel.Get("TIFFRepresentation"));
+            return tiff != 0 ? tiff : throw new InvalidOperationException($"AppKit wrote no TIFF of a {bitmap.Width}×{bitmap.Height} image.");
+        }
+        finally
+        {
+            ObjCRuntime.objc_release(rep);
+        }
+    }
+
     /// <summary>A new <c>CGImage</c> (+1 reference) of <paramref name="bitmap"/>'s premultiplied RGBA pixels, copied, in sRGB.</summary>
     private static nint CreateCGImage(Bitmap bitmap)
     {

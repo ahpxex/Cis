@@ -639,6 +639,39 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public async Task The_clipboard_holds_one_copy_of_text_an_image_and_files_and_another_app_may_offer_any_kind()
+    {
+        var platform = new HeadlessPlatform();
+        var clipboard = platform.Clipboard;
+        var picture = Bitmap.FromStraightRgba(1, 1, [10, 20, 30, 255]);
+        var shared = ((IPlatform)platform).Clipboard;
+        Assert.Equal(ClipboardFormats.None, shared.Formats);
+        Assert.Null(await shared.GetImageAsync());
+        Assert.Empty(await shared.GetFilesAsync());
+
+        shared.Set(new ClipboardContent { Text = "A picture", Image = picture, Files = ["/tmp/a.epub", "/tmp/b.epub"] });
+        Assert.Equal(ClipboardFormats.Text | ClipboardFormats.Image | ClipboardFormats.Files, shared.Formats);
+        Assert.Equal("A picture", await shared.GetTextAsync());
+        Assert.Same(picture, await shared.GetImageAsync());
+        Assert.Equal(["/tmp/a.epub", "/tmp/b.epub"], (await shared.GetFilesAsync()).Select(file => file.Path));
+
+        // A copy replaces all of the last one; one that can't be put leaves it.
+        shared.SetText("words");
+        Assert.Equal(ClipboardFormats.Text, shared.Formats);
+        Assert.Null(clipboard.Image);
+        Assert.Empty(clipboard.Files);
+        Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent()));
+        Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Files = ["a.epub"] }));
+        Assert.Equal("words", await shared.GetTextAsync());
+
+        // Another app, as a test stands in for it, offers a kind of its own.
+        clipboard.Text = null;
+        clipboard.Files = ["/tmp/c.epub"];
+        Assert.Equal(ClipboardFormats.Files, shared.Formats);
+        Assert.Equal(["/tmp/c.epub"], (await shared.GetFilesAsync()).Select(file => file.Path));
+    }
+
+    [Fact]
     public void Fonts_are_the_ones_the_options_list_and_families_match_without_case()
     {
         Assert.Empty(new HeadlessPlatform().Fonts.GetFonts());

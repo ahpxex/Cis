@@ -60,6 +60,29 @@ public static class PngEncoder
         return output.ToArray();
     }
 
+    /// <summary>Encodes <paramref name="bitmap"/> (premultiplied RGBA) as straight-alpha RGBA.</summary>
+    public static byte[] Encode(Bitmap bitmap, CompressionLevel compression = CompressionLevel.Optimal)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        var pixels = bitmap.Pixels;
+        var rgba = new byte[pixels.Length];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            int r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
+            if (a is not (0 or 255))
+            {
+                r = Math.Min(255, ((r * 255) + (a / 2)) / a);
+                g = Math.Min(255, ((g * 255) + (a / 2)) / a);
+                b = Math.Min(255, ((b * 255) + (a / 2)) / a);
+            }
+            rgba[i] = (byte)r;
+            rgba[i + 1] = (byte)g;
+            rgba[i + 2] = (byte)b;
+            rgba[i + 3] = (byte)a;
+        }
+        return Encode(bitmap.Width, bitmap.Height, rgba, compression);
+    }
+
     /// <summary>
     /// Encodes premultiplied BGRA8 pixels (the renderers' output) in rows of <paramref name="width"/> * 4 bytes, as
     /// straight-alpha RGBA.

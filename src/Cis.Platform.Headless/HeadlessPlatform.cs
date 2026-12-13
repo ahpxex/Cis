@@ -604,20 +604,6 @@ internal readonly ref struct AppCodeScope
     }
 }
 
-/// <summary>A clipboard held in memory: reads complete synchronously with what was last set.</summary>
-public sealed class HeadlessClipboard : IClipboard
-{
-    public string? Text { get; set; }
-
-    public Task<string?> GetTextAsync() => Task.FromResult(Text);
-
-    public void SetText(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        Text = text;
-    }
-}
-
 /// <summary>A fixed list of fonts: what a test says is installed.</summary>
 internal sealed class HeadlessFonts(SystemFont[] fonts, SystemFont? interfaceFont, SystemFont[] fallbackFonts) : ISystemFonts
 {

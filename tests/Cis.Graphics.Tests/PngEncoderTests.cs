@@ -1,3 +1,5 @@
+using System.IO.Compression;
+
 namespace Cis.Graphics.Tests;
 
 public class PngEncoderTests
@@ -38,6 +40,22 @@ public class PngEncoderTests
                 }
             }
         }
+    }
+
+    [Theory]
+    [InlineData(CompressionLevel.Optimal)]
+    [InlineData(CompressionLevel.Fastest)]
+    public void A_bitmap_encoded_decodes_as_its_pixels_whatever_their_cover(CompressionLevel compression)
+    {
+        var random = new Random(11);
+        var straight = new byte[37 * 23 * 4];
+        random.NextBytes(straight);
+        for (var i = 3; i < straight.Length; i += 16) straight[i] = 0;
+        for (var i = 7; i < straight.Length; i += 16) straight[i] = 255;
+        var bitmap = Bitmap.FromStraightRgba(37, 23, straight);
+        var decoded = PngDecoder.Decode(PngEncoder.Encode(bitmap, compression));
+        Assert.Equal((37, 23), (decoded.Width, decoded.Height));
+        Assert.Equal(bitmap.Pixels.ToArray(), decoded.Pixels.ToArray());
     }
 
     /// <summary>PNG's filter types as the specification writes them, a byte at a time, and the sum of absolute differences.</summary>
