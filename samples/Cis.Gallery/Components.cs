@@ -3,67 +3,58 @@ using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>The pieces the gallery's pages are made of: the page frame, cards, titles and captions.</summary>
+/// <summary>
+/// What the gallery's pages are made of: a page with its header, examples on cards, how a control is used with the
+/// keyboard and how assistive technology reads it.
+/// </summary>
 public static class Components
 {
     /// <summary>The least width a page is laid out at: in a narrower window, it scrolls across.</summary>
     public const float PageMinWidth = 360;
 
     /// <summary>
-    /// A page: its title and what it shows, over the sections <paramref name="content"/> builds, scrolling when they
-    /// are taller than the window, and across when the window is too narrow for them (<see cref="PageMinWidth"/>).
+    /// A page: its header (the title and what it shows, from <see cref="Catalog"/>) over the sections
+    /// <paramref name="content"/> builds, scrolling when they are taller than the window, and across when the window is
+    /// too narrow for them (<see cref="PageMinWidth"/>).
     /// </summary>
-    public static void Page(string title, string description, Content content) =>
+    public static void Page(GalleryPage page, Content content) =>
         ScrollView(horizontal: true, minContentWidth: PageMinWidth, content: () =>
         {
             StackPanel(spacing: 16, padding: 24, content: () =>
             {
-                PageTitle(title, description);
+                var info = Catalog.Of(page);
+                PageHeader(info.Title, info.Summary);
                 content();
             });
         });
 
-    /// <summary>A page's title, and under it what the page shows.</summary>
-    public static void PageTitle(string title, string description) =>
-        StackPanel(spacing: 4, content: () =>
-        {
-            Label(title, fontSize: 26, fontWeight: 700);
-            Caption(() => Label(description));
-        });
-
-    /// <summary>A card with a title over what <paramref name="content"/> builds.</summary>
-    public static void Section(string title, Content content) =>
-        Card(padding: 16, content: () =>
+    /// <summary>
+    /// An example on a card: its title over what <paramref name="content"/> builds. What runs past the card's edge (text
+    /// that doesn't wrap, a row of buttons in a narrow window) is cut there.
+    /// </summary>
+    public static void Example(string title, Content content) =>
+        Card(clipToBounds: true, content: () =>
         {
             StackPanel(spacing: 12, content: () =>
             {
-                Title(title);
+                Label(title, fontSize: 15, fontWeight: 650);
                 content();
             });
         });
 
-    public static void Title(string text) => Label(text, fontSize: 17, fontWeight: 650);
+    /// <summary>How the page's controls are used with the keyboard: each key or keys, and what it does.</summary>
+    public static void Keyboard(params (string Keys, string Does)[] keys) =>
+        Group(header: "Keyboard", content: () =>
+        {
+            KeyValueList(padding: new Thickness(14, 10), content: () =>
+            {
+                foreach (var (what, does) in keys) KeyValue(what, does);
+            });
+        });
 
-    /// <summary>A raised surface in the theme's colors, holding what <paramref name="content"/> builds as a box does.</summary>
-    public static void Card(
-        Content content,
-        Thickness? padding = null,
-        Thickness? margin = null,
-        float cornerRadius = 10,
-        int? row = null,
-        int? column = null)
-    {
-        // What runs past the edge (text that doesn't wrap, a row of buttons in a narrow window) is cut there.
-        Box(background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1,
-            cornerRadius: cornerRadius, clipToBounds: true, padding: padding, margin: margin, row: row, column: column,
-            content: content);
-    }
-
-    /// <summary>Holds text of less importance: text inside it draws in the theme's secondary color.</summary>
-    public static void Caption(Content content)
-    {
-        Box(foreground: Themed(t => t.SecondaryForeground), content: content);
-    }
+    /// <summary>How assistive technology (VoiceOver) reads the page's controls, and what it can do with them.</summary>
+    public static void ScreenReader(string text) =>
+        Group(header: "Screen readers", content: () => Label(text, wrapping: TextWrapping.Wrap, margin: new Thickness(14, 10)));
 
     /// <summary>A colored tile with white text: what the layout page arranges.</summary>
     public static void Swatch(

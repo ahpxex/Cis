@@ -12,13 +12,13 @@ namespace Cis.Gallery;
 public static class ButtonsPage
 {
     public static void Build() =>
-        Page("Buttons", "Controls pressed with the pointer, or with Space and Enter once Tab gives them focus.", () =>
+        Page(GalleryPage.Buttons, () =>
         {
-            Section("Buttons", Buttons);
-            Section("Check boxes", CheckBoxes);
-            Section("Radio buttons", RadioButtons);
-            Section("Combo boxes", ComboBoxes);
-            Section("Switches", Switches);
+            Example("Buttons", Buttons);
+            Example("Check boxes", CheckBoxes);
+            Example("Radio buttons", RadioButtons);
+            Example("Combo boxes", ComboBoxes);
+            Example("Switches", Switches);
         });
 
     private static readonly string[] s_sizes = ["Small", "Medium", "Large", "Extra large"];

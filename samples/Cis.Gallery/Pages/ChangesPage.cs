@@ -22,9 +22,9 @@ public static class ChangesPage
     public static void Build(ChangingList tasks)
     {
         var items = tasks.Items;
-        Page("Changing list", "One list changed item by item, shown twice: each view builds, moves and disposes only what a change touched.", () =>
+        Page(GalleryPage.Changes, () =>
         {
-            Section("Change it", () =>
+            Example("Change it", () =>
                 Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
                 {
                     Button("Add at the top", onClick: () => tasks.Add(0));
@@ -33,11 +33,11 @@ public static class ChangesPage
                     Button("Rename the first", enabled: Bind(() => items.Count > 0), onClick: () => tasks.Rename(0));
                     Button("Start over", onClick: tasks.Restore);
                 }));
-            Section("Built by For", () =>
+            Example("Built by For", () =>
                 Flex(wrap: true, spacing: 6, lineSpacing: 6, accessibilityLabel: Chips, content: () =>
                     For(items, task => Label(task, fontSize: 12, padding: new Thickness(8, 3), cornerRadius: 9,
                         background: Themed(t => t.Accent.WithAlpha(0.14f))))));
-            Section("Rows of a virtual list", () =>
+            Example("Rows of a virtual list", () =>
                 VirtualList(items, rowHeight: RowHeight, height: RowHeight * RowsShown, accessibilityLabel: "Tasks", template: task =>
                     Label(() => task.Value, verticalAlignment: Alignment.Center, padding: new Thickness(8, 0), maxLines: 1)));
         });

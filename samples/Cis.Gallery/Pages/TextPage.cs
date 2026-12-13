@@ -16,19 +16,19 @@ public static class TextPage
         "into other lines.";
 
     public static void Build() =>
-        Page("Text", "Labels in any script, shaped, laid out and drawn by Cis itself.", () =>
+        Page(GalleryPage.Text, () =>
         {
-            Section("Sizes and weights", () =>
+            Example("Sizes and weights", () =>
                 StackPanel(spacing: 8, content: () =>
                 {
                     Label("Display text", fontSize: 28, fontWeight: 700);
                     Label("A heading", fontSize: 20, fontWeight: 650);
                     Label("Body text, in the theme's font and size.");
                     Label("Medium weight for emphasis", fontWeight: 550);
-                    Caption(() => Label("Secondary text, in the theme's secondary color, for captions and hints.", fontSize: 12));
+                    Label("Secondary text, in the theme's secondary color, for captions and hints.", fontSize: 12, style: LabelStyle.Secondary);
                 }));
-            Section("Every script", () => Label(Sample));
-            Section("Wrapping", () =>
+            Example("Every script", () => Label(Sample));
+            Example("Wrapping", () =>
                 StackPanel(spacing: 8, content: () =>
                 {
                     Label("A label wraps at the width it is given, breaking lines where the text allows: between words, " +

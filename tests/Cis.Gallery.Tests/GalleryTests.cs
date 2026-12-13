@@ -213,14 +213,15 @@ public class GalleryTests
             foreach (var node in top) Walk(node, nodes);
 
             Assert.Equal("Cis Gallery", top[0].Label);
-            // The sidebar names every page, and the page shown has its title.
-            foreach (var each in Enum.GetValues<GalleryPage>())
+            // The sidebar lists every page, the one shown chosen, and the page shown has its title.
+            foreach (var each in Catalog.Pages)
             {
-                Assert.Contains(nodes, n => n.Role == AccessibilityRole.Button && n.Label == GalleryState.TitleOf(each));
+                Assert.Contains(nodes, n => n.Role == AccessibilityRole.ListItem && n.Label == each.Title &&
+                    n.States.HasFlag(AccessibilityStates.Selected) == (each.Page == page));
             }
-            Assert.Contains(nodes, n => n.Role == AccessibilityRole.Text && n.Label == GalleryState.TitleOf(page));
+            Assert.Contains(nodes, n => n.Role == AccessibilityRole.Text && n.Label == Catalog.Of(page).Title);
             Assert.All(nodes.Where(n => n.Role is AccessibilityRole.Button or AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or
-                    AccessibilityRole.Switch or AccessibilityRole.TextField or
+                    AccessibilityRole.RadioGroup or AccessibilityRole.Switch or AccessibilityRole.TextField or
                     AccessibilityRole.TextArea or AccessibilityRole.List or AccessibilityRole.Image or AccessibilityRole.Slider or
                     AccessibilityRole.ProgressIndicator or AccessibilityRole.BusyIndicator),
                 n => Assert.False(string.IsNullOrEmpty(n.Label), $"a {n.Role} without a label on the {page} page"));
@@ -228,9 +229,9 @@ public class GalleryTests
             {
                 case GalleryPage.Buttons:
                     Assert.Equal(4, nodes.Count(n => n.Role == AccessibilityRole.CheckBox));
-                    // One of the three radio buttons chosen; the switches read as switches.
-                    Assert.Equal(1, nodes.Count(n => n.Role == AccessibilityRole.RadioButton && n.States.HasFlag(AccessibilityStates.Checked)));
-                    Assert.Equal(3, nodes.Count(n => n.Role == AccessibilityRole.RadioButton));
+                    // One of the three radio buttons chosen (besides the theme's two); the switches read as switches.
+                    Assert.Equal(2, nodes.Count(n => n.Role == AccessibilityRole.RadioButton && n.States.HasFlag(AccessibilityStates.Checked)));
+                    Assert.Equal(5, nodes.Count(n => n.Role == AccessibilityRole.RadioButton));
                     Assert.Equal(3, nodes.Count(n => n.Role == AccessibilityRole.Switch));
                     break;
                 case GalleryPage.Sliders:
@@ -246,27 +247,28 @@ public class GalleryTests
                     Assert.Contains(nodes, n => n is { Role: AccessibilityRole.Image, Label: not null });
                     break;
                 case GalleryPage.List:
-                    var list = Assert.Single(nodes, n => n.Role == AccessibilityRole.List);
+                    var list = Assert.Single(nodes, n => n.Role == AccessibilityRole.List && n.Label == $"{ListPage.ItemCount:N0} items");
                     Assert.Equal(ListPage.ItemCount, list.ItemCount);
-                    Assert.InRange(nodes.Count(n => n.Role == AccessibilityRole.ListItem), 1, 20);
+                    // Only the rows in view, besides the sidebar's pages.
+                    Assert.InRange(nodes.Count(n => n.Role == AccessibilityRole.ListItem) - Catalog.Pages.Count, 1, 20);
                     break;
             }
         }
 
-        // Pressed through assistive technology, a page's button shows its page, and the theme button switches the
-        // theme and reads its new label.
+        // Pressed through assistive technology, a page's item in the sidebar shows its page, and the theme's Dark
+        // switches the theme and reads as chosen.
         var all = new List<IAccessibilityNode>();
         var roots = new List<IAccessibilityNode>();
         tree.GetChildren(roots);
         foreach (var node in roots) Walk(node, all);
-        Assert.True(all.Single(n => n.Label == GalleryState.TitleOf(GalleryPage.Input)).Perform(AccessibilityActions.Press));
+        Assert.True(all.Single(n => n.Role == AccessibilityRole.ListItem && n.Label == Catalog.Of(GalleryPage.Input).Title).Perform(AccessibilityActions.Press));
         Assert.Equal(GalleryPage.Input, state.Page.Value);
-        var theme = Assert.Single(all, n => n.Label == "Dark theme");
-        Assert.True(theme.Perform(AccessibilityActions.Press));
+        var dark = Assert.Single(all, n => n.Role == AccessibilityRole.RadioButton && n.Label == "Dark");
+        Assert.True(dark.Perform(AccessibilityActions.Press));
         Frame(platform);
         Assert.Same(Theme.Dark, window.Theme);
-        Assert.Equal("Light theme", theme.Label);
-        Assert.Same(theme, tree.NodeAt(theme.Bounds.Center));
+        Assert.True(dark.States.HasFlag(AccessibilityStates.Checked));
+        Assert.Same(dark, tree.NodeAt(dark.Bounds.Center));
     }
 
     /// <summary>
@@ -339,7 +341,7 @@ public class GalleryTests
                 platform.AdvanceTime(platform.Options.RefreshInterval);
                 platform.RenderFrames();
                 // The page is what the switch built in the box beside the sidebar.
-                var host = window.Content!.GetChild(1).GetChild(1);
+                var host = GalleryWindow.PageOf(window)!;
                 shown.Add((page, new WeakReference<Element>(host.GetChild(0))));
             }
         }

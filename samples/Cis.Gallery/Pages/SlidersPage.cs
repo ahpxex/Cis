@@ -20,12 +20,10 @@ public static class SlidersPage
     /// <param name="level">The level the first slider sets and the first progress bar follows, from 0 to 100.</param>
     /// <param name="busy">Whether the second progress bar sweeps, for work of unknown length; the page's check box turns it on and off.</param>
     public static void Build(Signal<double> level, Signal<bool> busy) =>
-        Page("Sliders and progress",
-            "Sliders are dragged, or stepped with the arrow keys, Page Up and Page Down, Home and End once Tab gives them focus. Progress bars show how far work has gone, or that it goes on.",
-            () =>
+        Page(GalleryPage.Sliders, () =>
             {
-                Section("Sliders", () => Sliders(level));
-                Section("Progress", () => Progress(level, busy));
+                Example("Sliders", () => Sliders(level));
+                Example("Progress", () => Progress(level, busy));
             });
 
     private static void Sliders(Signal<double> level)

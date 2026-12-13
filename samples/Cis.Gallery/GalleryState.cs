@@ -2,7 +2,7 @@ using Cis.Reactive;
 
 namespace Cis.Gallery;
 
-/// <summary>The gallery's pages, in the order the sidebar lists them.</summary>
+/// <summary>The gallery's pages; <see cref="Catalog"/> says how the sidebar groups and orders them, and how each is built.</summary>
 public enum GalleryPage
 {
     Text,
@@ -16,7 +16,8 @@ public enum GalleryPage
 }
 
 /// <summary>
-/// What a gallery window shows and what its pages share: the page, the theme, the name typed on the input page, the
+/// What a gallery window shows and what its pages share: the page, what the sidebar finds, the theme, the name typed
+/// on the input page, the
 /// level set on the sliders page and whether its busy bar sweeps, whether the drawing animates, and the list the
 /// changing list's page changes. The window's controls change it, and so may whoever opened the window (a scripted
 /// run switching pages and themes).
@@ -29,6 +30,9 @@ public sealed class GalleryState(GalleryPage page = GalleryPage.Text)
 {
     /// <summary>The page shown.</summary>
     public Signal<GalleryPage> Page { get; } = new(page);
+
+    /// <summary>What the sidebar's search field finds: the pages whose title, group or controls hold its words (<see cref="Catalog.Matches"/>).</summary>
+    public Signal<string> Search { get; } = new("");
 
     /// <summary>Whether the window is in the dark theme.</summary>
     public Signal<bool> Dark { get; } = new(false);
@@ -47,18 +51,4 @@ public sealed class GalleryState(GalleryPage page = GalleryPage.Text)
 
     /// <summary>The list the changing list's page changes item by item.</summary>
     public ChangingList Tasks { get; } = new();
-
-    /// <summary>What the sidebar calls a page.</summary>
-    public static string TitleOf(GalleryPage page) => page switch
-    {
-        GalleryPage.Text => "Text",
-        GalleryPage.Buttons => "Buttons",
-        GalleryPage.Sliders => "Sliders",
-        GalleryPage.Input => "Text input",
-        GalleryPage.Layout => "Layout",
-        GalleryPage.Drawing => "Drawing",
-        GalleryPage.Changes => "Changing list",
-        GalleryPage.List => "Long list",
-        _ => throw new ArgumentOutOfRangeException(nameof(page)),
-    };
 }

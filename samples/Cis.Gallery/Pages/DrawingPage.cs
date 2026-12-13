@@ -16,9 +16,9 @@ public static class DrawingPage
 
     /// <param name="animating">Whether the shapes move; the page's button pauses and resumes them.</param>
     public static void Build(Signal<bool> animating) =>
-        Page("Drawing", "What the app draws itself, with the same drawing the controls use.", () =>
+        Page(GalleryPage.Drawing, () =>
         {
-            Section("Shapes", () =>
+            Example("Shapes", () =>
                 StackPanel(spacing: 12, content: () =>
                 {
                     // Drawn by the app, it reads as a picture of what it shows.

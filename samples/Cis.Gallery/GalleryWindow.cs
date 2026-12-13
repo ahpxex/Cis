@@ -1,16 +1,24 @@
+using System.Runtime.CompilerServices;
 using Cis.UI;
-using static Cis.Gallery.Components;
 using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
 /// <summary>
-/// The gallery's window: a header with the theme switch, a sidebar listing the pages, and the page chosen beside it.
-/// Each page is a component in its own file under Pages/; only the page shown exists, and switching disposes the one
-/// before with everything it made.
+/// The gallery's window: a bar with the theme's choice, a sidebar finding and listing the pages by group, and the page
+/// chosen beside it. Each page is a component in its own file under Pages/ (<see cref="Catalog"/>); only the page shown
+/// exists, and switching disposes the one before with everything it made.
 /// </summary>
 public static class GalleryWindow
 {
+    /// <summary>The sidebar's width.</summary>
+    public const float SidebarWidth = 208;
+
+    private static readonly bool[] s_themes = [false, true];
+
+    /// <summary>Each open gallery window's element holding the page shown, for <see cref="PageOf"/>.</summary>
+    private static readonly ConditionalWeakTable<Window, Element> s_pageHosts = new();
+
     /// <summary>A gallery window showing <paramref name="state"/> (a fresh one, on the text page, without one).</summary>
     /// <param name="topmost">Whether the window stays above other apps' windows.</param>
     public static Window Create(GalleryState? state = null, string title = "Cis Gallery", Size? size = null, bool topmost = false)
@@ -21,71 +29,62 @@ public static class GalleryWindow
             content: () => Shell(state));
     }
 
+    /// <summary>
+    /// The element holding the page <paramref name="window"/> shows, where a scripted run or a test looks for what the
+    /// page made (rather than in the sidebar, whose search field holds a text box too); null for a window that isn't a
+    /// gallery's.
+    /// </summary>
+    public static Element? PageOf(Window window) => s_pageHosts.TryGetValue(window, out var host) ? host : null;
+
     private static void Shell(GalleryState state) =>
-        Grid(rows: [Auto, Fill()], content: () =>
+        Grid(rows: [Auto, Auto, Fill()], content: () =>
         {
             Header(state);
-            Grid(row: 1, columns: [Auto, Fill()], content: () =>
+            Separator(row: 1);
+            Grid(row: 2, columns: [Auto, Auto, Fill()], content: () =>
             {
                 Sidebar(state);
+                Separator(Orientation.Vertical, column: 1);
                 // Each page fills what is left; those taller than it scroll themselves (the list page mustn't: in
                 // unlimited height a list makes every row).
-                Box(column: 1, content: () => Switch(() => state.Page.Value, page =>
-                {
-                    switch (page)
-                    {
-                        case GalleryPage.Text:
-                            TextPage.Build();
-                            break;
-                        case GalleryPage.Buttons:
-                            ButtonsPage.Build();
-                            break;
-                        case GalleryPage.Sliders:
-                            SlidersPage.Build(state.Level, state.Busy);
-                            break;
-                        case GalleryPage.Input:
-                            InputPage.Build(state.Name);
-                            break;
-                        case GalleryPage.Layout:
-                            LayoutPage.Build();
-                            break;
-                        case GalleryPage.Drawing:
-                            DrawingPage.Build(state.Animating);
-                            break;
-                        case GalleryPage.Changes:
-                            ChangesPage.Build(state.Tasks);
-                            break;
-                        case GalleryPage.List:
-                            ListPage.Build();
-                            break;
-                    }
-                }));
+                var host = Box(column: 2, content: () => Switch(() => state.Page.Value, page => Catalog.Build(page, state)));
+                s_pageHosts.AddOrUpdate(UseWindow(), host);
             });
         });
 
     private static void Header(GalleryState state) =>
-        Card(cornerRadius: 0, padding: new Thickness(20, 12), content: () =>
+        Flex(alignItems: Alignment.Center, spacing: 12, padding: new Thickness(20, 10), background: Themed(t => t.Surface), content: () =>
         {
-            Label("Cis Gallery", fontSize: 22, fontWeight: 700,
-                horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Center);
-            Button(() => state.Dark.Value ? "Light theme" : "Dark theme", onClick: () => state.Dark.Value = !state.Dark.Value,
-                horizontalAlignment: Alignment.End, verticalAlignment: Alignment.Center);
+            Label("Cis Gallery", fontSize: 20, fontWeight: 700, shrink: 1, minWidth: 0, maxLines: 1);
+            Spacer();
+            SegmentedControl(state.Dark, s_themes, itemText: dark => dark ? "Dark" : "Light", width: 140, shrink: 0, accessibilityLabel: "Theme");
         });
 
-    /// <summary>A button for each page; the one shown stands out in the accent. In a window too short for them all, they scroll.</summary>
-    private static void Sidebar(GalleryState state)
-    {
-        Box(width: 184, background: Themed(t => t.Surface), content: () =>
+    /// <summary>
+    /// The pages by group, under a field that finds them by title, group or the controls they show; a group with none
+    /// found hides its heading. In a window too short for them all, they scroll.
+    /// </summary>
+    private static void Sidebar(GalleryState state) =>
+        Grid(rows: [Auto, Fill()], width: SidebarWidth, background: Themed(t => t.Surface), content: () =>
         {
-            ScrollView(content: () => StackPanel(spacing: 4, margin: 12, content: () =>
+            SearchBox(state.Search, placeholder: "Find a control", margin: new Thickness(12, 12, 12, 8), accessibilityLabel: "Find a control");
+            Box(row: 1, content: () =>
             {
-                foreach (var page in Enum.GetValues<GalleryPage>())
-                {
-                    var shown = Bind(() => state.Page.Value == page);
-                    Button(onClick: () => state.Page.Value = page, style: Bind(() => shown.Value ? ButtonStyle.Accent : ButtonStyle.Standard),
-                        accessibilitySelected: shown, content: () => Label(GalleryState.TitleOf(page), horizontalAlignment: Alignment.Start));
-                }
-            }));
+                ScrollView(content: () =>
+                    NavigationList(margin: new Thickness(8, 0, 8, 12), accessibilityLabel: "Pages", content: () =>
+                    {
+                        foreach (var group in Catalog.Groups)
+                        {
+                            var pages = Catalog.Pages.Where(info => info.Group == group).ToArray();
+                            NavigationHeader(group, visible: Bind(() => pages.Any(info => Catalog.Matches(info, state.Search.Value))));
+                            foreach (var info in pages)
+                            {
+                                NavigationItem(state.Page, info.Page, info.Title, visible: Bind(() => Catalog.Matches(info, state.Search.Value)));
+                            }
+                        }
+                    }));
+                Label("No controls match.", style: LabelStyle.Secondary, margin: new Thickness(20, 4), horizontalAlignment: Alignment.Start,
+                    verticalAlignment: Alignment.Start, visible: Bind(() => !Catalog.Pages.Any(info => Catalog.Matches(info, state.Search.Value))));
+            });
         });
-    }
 }

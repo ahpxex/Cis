@@ -18,9 +18,9 @@ public static class LayoutPage
     private static readonly Color s_pane = Color.FromRgba(128, 128, 128, 30);
 
     public static void Build() =>
-        Page("Layout", "Panels that place their children: resize the window to see them share the room.", () =>
+        Page(GalleryPage.Layout, () =>
         {
-            Section("Grid", () =>
+            Example("Grid", () =>
                 StackPanel(spacing: 10, content: () =>
                 {
                     Label("Columns that are sized to their content, or share what is left by weight:");
@@ -32,7 +32,7 @@ public static class LayoutPage
                         Swatch("Spanning all three columns", s_orange, row: 1, columnSpan: 3);
                     });
                 }));
-            Section("Stack", () =>
+            Example("Stack", () =>
                 StackPanel(spacing: 10, content: () =>
                 {
                     Label("One after another, across or down:");
@@ -43,7 +43,7 @@ public static class LayoutPage
                         Swatch("Three", s_pink);
                     });
                 }));
-            Section("Flex", () =>
+            Example("Flex", () =>
                 StackPanel(spacing: 10, content: () =>
                 {
                     Label("A row that wraps when it is full, a child that grows into the room left, and a spacer that pushes what follows it to the end:");
@@ -66,7 +66,7 @@ public static class LayoutPage
                         Swatch("End", s_orange);
                     });
                 }));
-            Section("Layers", () =>
+            Example("Layers", () =>
                 StackPanel(spacing: 10, content: () =>
                 {
                     Label("A box draws its children over one another, each placed by its own alignment:");
@@ -78,7 +78,7 @@ public static class LayoutPage
                         Swatch("Center", s_orange, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Center);
                     });
                 }));
-            Section("Split view and tree", () =>
+            Example("Split view and tree", () =>
                 StackPanel(spacing: 10, content: () =>
                 {
                     Label("A split view's divider shares the room between its panes: drag it, or Tab to it and move it with the arrow keys; each pane keeps a least size. On the left, a tree: click a triangle, double-click a row, or use the arrow keys to open and close folders.");

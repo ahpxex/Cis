@@ -1,6 +1,5 @@
 using Cis.Reactive;
 using Cis.UI;
-using static Cis.Gallery.Components;
 using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
@@ -9,6 +8,9 @@ namespace Cis.Gallery;
 public static class ListPage
 {
     public const int ItemCount = 10_000;
+
+    /// <summary>The least width of a row: its dot, title and the start of its details; in a narrower window the list scrolls across.</summary>
+    private const float RowMinWidth = 220;
 
     // Made once: scrolling hands rows other items, and their labels take these without allocating.
     private static readonly string[] s_titles = MakeItems(i => $"Item {i + 1:N0}");
@@ -19,9 +21,10 @@ public static class ListPage
     public static void Build() =>
         Grid(rows: [Auto, Fill()], rowSpacing: 16, margin: 24, content: () =>
         {
-            PageTitle("Long list", $"{ItemCount:N0} items, of which only the rows in view exist.");
+            var info = Catalog.Of(GalleryPage.List);
+            PageHeader(info.Title, info.Summary);
             Card(row: 1, padding: new Thickness(4, 8), content: () =>
-                VirtualList(ItemCount, rowHeight: 40, template: Row, accessibilityLabel: $"{ItemCount:N0} items"));
+                VirtualList(ItemCount, rowHeight: 40, template: Row, minRowWidth: RowMinWidth, accessibilityLabel: $"{ItemCount:N0} items"));
         });
 
     /// <summary>A row of the list; rows are reused as it scrolls, so the item it shows is a signal.</summary>
