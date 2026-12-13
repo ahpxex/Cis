@@ -289,9 +289,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         output.WriteLine($"{pages} pages turned over {Reads} reads; managed heap after each: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}");
 
         // The first reads warm up (the JIT, buffers growing to their size); after them the heap holds steady.
-        var settled = heaps[2];
-        var last = heaps.Skip(3).Max();
-        Assert.True(last - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Reads - 3} reads of the book.");
+        AssertBounded(heaps, warmUp: 2, "reads of the book");
     }
 
     /// <summary>
@@ -390,9 +388,31 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
 
         Assert.All(sessions, session => Assert.False(session.IsAlive, "A closed book's session was kept."));
         // The first rounds warm up (the JIT, caches and buffers growing to their size); after them the heap holds steady.
-        var settled = heaps[3];
-        var last = heaps.Skip(4).Max();
-        Assert.True(last - settled < 128 * 1024, $"The heap grew from {settled / 1024} KB to {last / 1024} KB over {Rounds - 4} rounds.");
+        AssertBounded(heaps, warmUp: 3, "rounds");
+    }
+
+    /// <summary>
+    /// Fails if the heap grew: after <paramref name="warmUp"/> samples, the median of the later half of them may be at
+    /// most 128 KB above the earlier half's, as the gallery's soak judges. A leak grows every sample, so the medians move
+    /// apart by about half the samples times what leaks each time. A buffer that grows once to its size a little later
+    /// than the warm-up allowed for (on CI's slower runner, 350 KB at the fourth of eight reads, then flat) lifts the
+    /// early half's median as well as the late half's when it comes in the first half of the early half; one later than
+    /// that is where a leak would start, and fails. Noise in one sample moves neither median.
+    /// </summary>
+    private static void AssertBounded(List<long> heaps, int warmUp, string what)
+    {
+        var checkedHeaps = heaps.Skip(warmUp).ToArray();
+        var half = checkedHeaps.Length / 2;
+        var (early, late) = (Median(checkedHeaps[..half]), Median(checkedHeaps[half..]));
+        Assert.True(late - early < 128 * 1024,
+            $"The heap grew from a median of {early / 1024} KB to {late / 1024} KB over {checkedHeaps.Length} {what}: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}.");
+
+        static long Median(long[] values)
+        {
+            Array.Sort(values);
+            var middle = values.Length / 2;
+            return values.Length % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
+        }
     }
 
     /// <summary>Skips a test in unoptimized builds, which take several times as long.</summary>
