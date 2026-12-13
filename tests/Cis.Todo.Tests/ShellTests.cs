@@ -98,6 +98,29 @@ public class ShellTests
     }
 
     [Fact]
+    public void Command_Delete_in_a_reminders_notes_deletes_the_text_not_the_reminder()
+    {
+        using var ui = new TodoHarness();
+        var bar = ui.Platform.MenuBar!;
+        ui.Press(Key.ArrowDown);
+        var chosen = ui.App.View!.Selected.Peek()!;
+        ui.Frames();
+        // The chosen reminder's notes, empty (another reminder shows notes of its own).
+        ui.Click(ui.Driver.Find(n => n.Role == AccessibilityRole.TextArea && n.Label == "Notes" && string.IsNullOrEmpty(n.Value), "empty notes"));
+        Assert.Equal("Notes", ui.Focused().Label);
+        Assert.Equal(chosen, ui.App.View!.Selected.Peek());
+        ui.Type("Ask about Friday");
+        Assert.False(bar.Find("Reminder", "Delete")!.IsEnabled);
+
+        ui.Press(Key.Backspace, ui.Shortcut);
+        ui.Frames();
+        Assert.Contains(chosen, ui.Store.Reminders.Peek());
+        // The text's own command ran: to the start of the line (Mac) or of the word (PC), as the key bindings say.
+        var notes = chosen.Notes.Peek();
+        Assert.True(notes.Length < "Ask about Friday".Length && "Ask about Friday".StartsWith(notes, StringComparison.Ordinal), notes);
+    }
+
+    [Fact]
     public void Its_commands_are_disabled_while_no_window_is_open()
     {
         using var ui = new TodoHarness();

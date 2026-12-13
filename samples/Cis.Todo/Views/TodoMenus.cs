@@ -54,9 +54,10 @@ public static class TodoMenus
                     if (view.Peek()?.Selected.Peek() is { } chosen) chosen.Flagged.Value = !chosen.Flagged.Peek();
                 });
             MenuSeparator();
-            // Only while no text has the keyboard: there, Command+Delete deletes to the start of the line.
+            // Only while the reminder's row itself has the keyboard. Anywhere else may be text (its title, its notes, the
+            // search box), where Command+Delete deletes to the start of the line, and the menu's keys come before it.
             MenuItem("Delete", shortcut: KeyGesture.Shortcut(Key.Backspace),
-                enabled: Bind(() => Chosen(view) is not null && view.Value!.Focus.Value is null or Focus.Row), onClick: () =>
+                enabled: Bind(() => Chosen(view) is not null && view.Value!.Focus.Value is Focus.Row), onClick: () =>
                 {
                     if (view.Peek() is { } v && v.Selected.Peek() is { } chosen) v.Delete(chosen);
                 });
