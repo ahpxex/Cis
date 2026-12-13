@@ -16,6 +16,16 @@
     (PublishAot), Contents/MacOS holds just the executable; otherwise the assemblies are signed one by one beside it.
     The Dock and the menu bar show the bundle's name and icon when the app is opened as the bundle (Finder, or open on
     the .app); run any other way, they show the process's name and the icon the app sets (Application.Icon).
+
+    The documents the app opens from the Finder, its Dock icon and Open With (Application.FilesOpened), by their
+    uniform type identifiers; a type no app on the system declares is declared by the app as imported:
+
+      <CisDocumentType Include="EPUB Book" ContentTypes="org.idpf.epub-container" Role="Viewer" Rank="Alternate" />
+      <CisImportedType Include="org.idpf.epub-container" Description="EPUB Book"
+                       ConformsTo="public.data;public.composite-content" Extensions="epub" MimeTypes="application/epub+zip" />
+
+    Role is Viewer (the default), Editor or None; Rank, when given, is Owner, Default, Alternate or None (Alternate: the
+    app is offered in Open With without becoming the type's default app).
   -->
 
   <!--
@@ -79,6 +89,58 @@
            Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not a bundle identifier: letters, digits and hyphens, in parts joined by dots." />
     <Error Condition="'$(CisAppIcon)' != '' and !Exists('$(CisAppIcon)')" Text="CisAppIcon names '$(CisAppIcon)', which doesn't exist." />
 
+    <!-- Identifiers, extensions and MIME types are checked to need no escaping; names and descriptions are escaped. -->
+    <Error Condition="'%(CisDocumentType.ContentTypes)' == '' and '@(CisDocumentType)' != ''"
+           Text="CisDocumentType '%(CisDocumentType.Identity)' names no ContentTypes: the uniform type identifiers of the documents it is." />
+    <Error Condition="'@(CisDocumentType)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisDocumentType.ContentTypes)', '^\s*[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\s*(;\s*[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\s*)*;?\s*$'))"
+           Text="CisDocumentType '%(CisDocumentType.Identity)' has ContentTypes '%(CisDocumentType.ContentTypes)', which aren't uniform type identifiers separated by semicolons." />
+    <Error Condition="'@(CisDocumentType)' != '' and '%(CisDocumentType.Role)' != '' and '%(CisDocumentType.Role)' != 'Viewer' and '%(CisDocumentType.Role)' != 'Editor' and '%(CisDocumentType.Role)' != 'None'"
+           Text="CisDocumentType '%(CisDocumentType.Identity)' has Role '%(CisDocumentType.Role)': Viewer, Editor or None." />
+    <Error Condition="'@(CisDocumentType)' != '' and '%(CisDocumentType.Rank)' != '' and '%(CisDocumentType.Rank)' != 'Owner' and '%(CisDocumentType.Rank)' != 'Default' and '%(CisDocumentType.Rank)' != 'Alternate' and '%(CisDocumentType.Rank)' != 'None'"
+           Text="CisDocumentType '%(CisDocumentType.Identity)' has Rank '%(CisDocumentType.Rank)': Owner, Default, Alternate or None." />
+    <Error Condition="'@(CisImportedType)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.Identity)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'))"
+           Text="CisImportedType '%(CisImportedType.Identity)' isn't a uniform type identifier." />
+    <Error Condition="'@(CisImportedType)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.ConformsTo)', '^\s*[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\s*(;\s*[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\s*)*;?\s*$'))"
+           Text="CisImportedType '%(CisImportedType.Identity)' has ConformsTo '%(CisImportedType.ConformsTo)': the identifiers of the types it is a kind of (public.data at least), separated by semicolons." />
+    <Error Condition="'@(CisImportedType)' != '' and '%(CisImportedType.Description)' == ''"
+           Text="CisImportedType '%(CisImportedType.Identity)' has no Description: what the Finder calls files of it." />
+    <Error Condition="'@(CisImportedType)' != '' and '%(CisImportedType.Extensions)' == '' and '%(CisImportedType.MimeTypes)' == ''"
+           Text="CisImportedType '%(CisImportedType.Identity)' names no Extensions nor MimeTypes: the system couldn't tell which files are of it." />
+    <Error Condition="'@(CisImportedType)' != '' and '%(CisImportedType.Extensions)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.Extensions)', '^\s*[A-Za-z0-9_-]+\s*(;\s*[A-Za-z0-9_-]+\s*)*;?\s*$'))"
+           Text="CisImportedType '%(CisImportedType.Identity)' has Extensions '%(CisImportedType.Extensions)': extensions without their dot, separated by semicolons." />
+    <Error Condition="'@(CisImportedType)' != '' and '%(CisImportedType.MimeTypes)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.MimeTypes)', '^\s*[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+\s*(;\s*[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+\s*)*;?\s*$'))"
+           Text="CisImportedType '%(CisImportedType.Identity)' has MimeTypes '%(CisImportedType.MimeTypes)', which aren't MIME types separated by semicolons." />
+
+    <ItemGroup>
+      <!-- Each list as the plist's strings, and the texts escaped for XML (metadata qualified: some items lack some). -->
+      <_CisDocumentType Include="@(CisDocumentType)" />
+      <_CisImportedType Include="@(CisImportedType)" />
+      <_CisDocumentType>
+        <NameXml>$([System.String]::Copy('%(_CisDocumentType.Identity)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</NameXml>
+        <TypesXml>&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentType.ContentTypes)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;</TypesXml>
+        <RoleValue Condition="'%(_CisDocumentType.Role)' == ''">Viewer</RoleValue>
+        <RoleValue Condition="'%(_CisDocumentType.Role)' != ''">%(_CisDocumentType.Role)</RoleValue>
+        <RankXml Condition="'%(_CisDocumentType.Rank)' != ''">&lt;key&gt;LSHandlerRank&lt;/key&gt;&lt;string&gt;%(_CisDocumentType.Rank)&lt;/string&gt;</RankXml>
+      </_CisDocumentType>
+      <_CisImportedType>
+        <DescriptionXml>$([System.String]::Copy('%(_CisImportedType.Description)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</DescriptionXml>
+        <ConformsXml>&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedType.ConformsTo)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;</ConformsXml>
+        <ExtensionsXml Condition="'%(_CisImportedType.Extensions)' != ''">&lt;key&gt;public.filename-extension&lt;/key&gt;&lt;array&gt;&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedType.Extensions)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;&lt;/array&gt;</ExtensionsXml>
+        <MimeTypesXml Condition="'%(_CisImportedType.MimeTypes)' != ''">&lt;key&gt;public.mime-type&lt;/key&gt;&lt;array&gt;&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedType.MimeTypes)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;&lt;/array&gt;</MimeTypesXml>
+      </_CisImportedType>
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_CisDocumentTypesKey Condition="'@(_CisDocumentType)' != ''">
+  &lt;key&gt;CFBundleDocumentTypes&lt;/key&gt;&lt;array&gt;@(_CisDocumentType->'
+    &lt;dict&gt;&lt;key&gt;CFBundleTypeName&lt;/key&gt;&lt;string&gt;%(NameXml)&lt;/string&gt;&lt;key&gt;CFBundleTypeRole&lt;/key&gt;&lt;string&gt;%(RoleValue)&lt;/string&gt;%(RankXml)&lt;key&gt;LSItemContentTypes&lt;/key&gt;&lt;array&gt;%(TypesXml)&lt;/array&gt;&lt;/dict&gt;', '')
+  &lt;/array&gt;</_CisDocumentTypesKey>
+      <_CisImportedTypesKey Condition="'@(_CisImportedType)' != ''">
+  &lt;key&gt;UTImportedTypeDeclarations&lt;/key&gt;&lt;array&gt;@(_CisImportedType->'
+    &lt;dict&gt;&lt;key&gt;UTTypeIdentifier&lt;/key&gt;&lt;string&gt;%(Identity)&lt;/string&gt;&lt;key&gt;UTTypeDescription&lt;/key&gt;&lt;string&gt;%(DescriptionXml)&lt;/string&gt;&lt;key&gt;UTTypeConformsTo&lt;/key&gt;&lt;array&gt;%(ConformsXml)&lt;/array&gt;&lt;key&gt;UTTypeTagSpecification&lt;/key&gt;&lt;dict&gt;%(ExtensionsXml)%(MimeTypesXml)&lt;/dict&gt;&lt;/dict&gt;', '')
+  &lt;/array&gt;</_CisImportedTypesKey>
+    </PropertyGroup>
+
     <PropertyGroup>
       <_CisPublishDir>$([MSBuild]::NormalizeDirectory('$(PublishDir)'))</_CisPublishDir>
       <_CisBundle>$(_CisPublishDir)$(CisAppName).app</_CisBundle>
@@ -103,7 +165,7 @@
   &lt;key&gt;LSMinimumSystemVersion&lt;/key&gt;&lt;string&gt;$(CisMinimumSystemVersion)&lt;/string&gt;
   &lt;key&gt;NSPrincipalClass&lt;/key&gt;&lt;string&gt;NSApplication&lt;/string&gt;
   &lt;key&gt;NSHighResolutionCapable&lt;/key&gt;&lt;true/&gt;
-  &lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;&lt;true/&gt;
+  &lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;&lt;true/&gt;$(_CisDocumentTypesKey)$(_CisImportedTypesKey)
 &lt;/dict&gt;
 &lt;/plist&gt;</_CisPlist>
     </PropertyGroup>
