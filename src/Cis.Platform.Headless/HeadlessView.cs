@@ -638,7 +638,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     private void UpdateFocus()
     {
-        var focused = _windowFocused && OpenFileRequest is null;
+        var focused = _windowFocused && !IsDialogUp;
         if (focused == IsFocused) return;
         IsFocused = focused;
         _handler.OnFocusChanged(focused);
@@ -646,27 +646,75 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     // ---- file dialogs --------------------------------------------------------------------------------------
 
+    // Completes the task of the dialog up now with nothing, as cancelling it does; null while none is up.
+    private Action? _cancelDialog;
     private TaskCompletionSource<IReadOnlyList<PickedFile>>? _openFiles;
+    private TaskCompletionSource<SaveDestination?>? _saveFile;
+    private TaskCompletionSource<PickedFolder?>? _openFolder;
 
     /// <summary>
-    /// The file dialog up now (<see cref="IPlatformView.OpenFilesAsync"/>), or null: answer it with
-    /// <see cref="AnswerOpenFiles(string[])"/> or <see cref="CancelOpenFiles"/>. While it is up the view has no keyboard
-    /// focus and takes no pointer input, as a window with its dialog attached takes none.
+    /// Whether a file dialog of the view is up: <see cref="OpenFileRequest"/>, <see cref="SaveFileRequest"/> or
+    /// <see cref="OpenFolderRequest"/>. While one is up the view has no keyboard focus and takes no pointer input, as a
+    /// window with its dialog attached takes none. Answer it as the user would, or <see cref="CancelDialog"/>.
+    /// </summary>
+    public bool IsDialogUp => _cancelDialog is not null;
+
+    /// <summary>
+    /// The open-file dialog up now (<see cref="IPlatformView.OpenFilesAsync"/>), or null: answer it with
+    /// <see cref="AnswerOpenFiles(string[])"/> or <see cref="CancelDialog"/>.
     /// </summary>
     public OpenFileOptions? OpenFileRequest { get; private set; }
+
+    /// <summary>
+    /// The save dialog up now (<see cref="IPlatformView.SaveFileAsync"/>), or null: answer it with
+    /// <see cref="AnswerSaveFile(string)"/> or <see cref="CancelDialog"/>.
+    /// </summary>
+    public SaveFileOptions? SaveFileRequest { get; private set; }
+
+    /// <summary>
+    /// The folder dialog up now (<see cref="IPlatformView.OpenFolderAsync"/>), or null: answer it with
+    /// <see cref="AnswerFolder"/> or <see cref="CancelDialog"/>.
+    /// </summary>
+    public OpenFolderOptions? OpenFolderRequest { get; private set; }
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ThrowIfClosed();
-        if (OpenFileRequest is not null) throw new InvalidOperationException("A file dialog of this view is up already.");
-        var result = new TaskCompletionSource<IReadOnlyList<PickedFile>>();
+        var result = BeginDialog<IReadOnlyList<PickedFile>>([], () => OpenFileRequest = options);
         _openFiles = result;
-        OpenFileRequest = options;
+        return result.Task;
+    }
+
+    /// <inheritdoc/>
+    public Task<SaveDestination?> SaveFileAsync(SaveFileOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var result = BeginDialog<SaveDestination?>(null, () => SaveFileRequest = options);
+        _saveFile = result;
+        return result.Task;
+    }
+
+    /// <inheritdoc/>
+    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var result = BeginDialog<PickedFolder?>(null, () => OpenFolderRequest = options);
+        _openFolder = result;
+        return result.Task;
+    }
+
+    /// <summary>Puts a dialog up (<paramref name="ask"/> says which), whose task <paramref name="nothing"/> completes when cancelled.</summary>
+    private TaskCompletionSource<T> BeginDialog<T>(T nothing, Action ask)
+    {
+        ThrowIfClosed();
+        if (IsDialogUp) throw new InvalidOperationException("A file dialog of this view is up already.");
+        var result = new TaskCompletionSource<T>();
+        _cancelDialog = () => EndDialog(result, nothing);
+        ask();
         // The dialog takes the keyboard.
         UpdateFocus();
-        return result.Task;
+        return result;
     }
 
     /// <summary>
@@ -704,8 +752,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public void AnswerOpenFiles(params PickedFile[] files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        var request = OpenFileRequest ?? throw new InvalidOperationException("No file dialog is up.");
-        if (files.Length == 0) throw new InvalidOperationException("Choosing no file is cancelling: call CancelOpenFiles.");
+        var request = OpenFileRequest ?? throw new InvalidOperationException(DialogMismatch("an open-file dialog"));
+        if (files.Length == 0) throw new InvalidOperationException("Choosing no file is cancelling: call CancelDialog.");
         if (files.Length > 1 && !request.AllowMultiple)
             throw new InvalidOperationException($"The dialog takes one file, not {files.Length}.");
         foreach (var file in files)
@@ -714,31 +762,89 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
             if (request.FileTypes.Count > 0 && !request.FileTypes.Any(type => type.Matches(file.Name)))
                 throw new InvalidOperationException($"The dialog doesn't offer \"{file.Name}\": it offers {string.Join(", ", request.FileTypes.SelectMany(t => t.Extensions))}.");
         }
-        CloseDialog([.. files]);
+        EndDialog(_openFiles!, [.. files]);
     }
 
-    /// <summary>Cancels the dialog up now, as the user would: the task completes with no files, as posted work.</summary>
-    /// <exception cref="InvalidOperationException">No dialog is up.</exception>
-    public void CancelOpenFiles()
+    /// <summary>
+    /// Chooses <paramref name="path"/> in the save dialog up now, as the user would (confirming, if a file is there, that
+    /// it may be replaced), and closes it; the task completes in posted work, as for <see cref="AnswerOpenFiles(string[])"/>.
+    /// Nothing is written.
+    /// </summary>
+    /// <param name="path">The full path of a file in a folder that exists, as a real dialog only offers those.</param>
+    /// <exception cref="InvalidOperationException">
+    /// No save dialog is up, or the answer is not one it allows: a path in no folder that exists, or a name without the
+    /// extension of a kind it saves as (a real dialog adds one).
+    /// </exception>
+    public void AnswerSaveFile(string path)
     {
-        if (OpenFileRequest is null) throw new InvalidOperationException("No file dialog is up.");
-        CloseDialog([]);
+        ArgumentNullException.ThrowIfNull(path);
+        var inFolder = System.IO.Path.IsPathFullyQualified(path) && System.IO.Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder);
+        if (!inFolder || System.IO.Path.GetFileName(path).Length == 0 || Directory.Exists(path))
+            throw new InvalidOperationException($"\"{path}\" is not the full path of a file in a folder that exists: a save dialog only offers those.");
+        AnswerSaveFile(new SaveDestination(path));
     }
 
-    private void CloseDialog(IReadOnlyList<PickedFile> files)
+    /// <summary>
+    /// Chooses <paramref name="destination"/> in the save dialog up now and closes it, as <see cref="AnswerSaveFile(string)"/>
+    /// does; one without a path stands for a document a system hands out as content only (Android's).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// No save dialog is up, or the name lacks the extension of a kind it saves as.
+    /// </exception>
+    public void AnswerSaveFile(SaveDestination destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        var request = SaveFileRequest ?? throw new InvalidOperationException(DialogMismatch("a save dialog"));
+        if (request.FileTypes.Count > 0 && !request.FileTypes.Any(type => type.Matches(destination.Name)))
+            throw new InvalidOperationException($"The dialog saves as {string.Join(", ", request.FileTypes.SelectMany(t => t.Extensions))}, and gives the name one of those extensions: \"{destination.Name}\" has none.");
+        EndDialog(_saveFile!, destination);
+    }
+
+    /// <summary>
+    /// Chooses the folder at <paramref name="path"/> in the folder dialog up now, as the user would, and closes it; the
+    /// task completes in posted work, as for <see cref="AnswerOpenFiles(string[])"/>.
+    /// </summary>
+    /// <param name="path">The full path of a folder that exists, as a real dialog only offers those.</param>
+    /// <exception cref="InvalidOperationException">No folder dialog is up, or the path is not a folder that exists.</exception>
+    public void AnswerFolder(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (OpenFolderRequest is null) throw new InvalidOperationException(DialogMismatch("a folder dialog"));
+        if (!System.IO.Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+            throw new InvalidOperationException($"\"{path}\" is not the full path of a folder: a folder dialog only offers folders that exist.");
+        EndDialog(_openFolder!, new PickedFolder(path));
+    }
+
+    /// <summary>Cancels the dialog up now, as the user would: its task completes with nothing, as posted work.</summary>
+    /// <exception cref="InvalidOperationException">No dialog is up.</exception>
+    public void CancelDialog() => (_cancelDialog ?? throw new InvalidOperationException("No file dialog is up."))();
+
+    /// <summary>Why an answer for <paramref name="wanted"/> doesn't fit: which dialog is up, if any.</summary>
+    private string DialogMismatch(string wanted) =>
+        OpenFileRequest is not null ? $"The dialog up is an open-file dialog, not {wanted}." :
+        SaveFileRequest is not null ? $"The dialog up is a save dialog, not {wanted}." :
+        OpenFolderRequest is not null ? $"The dialog up is a folder dialog, not {wanted}." :
+        $"No file dialog is up, so there is no {wanted} to answer.";
+
+    /// <summary>Takes the dialog down; its task completes with <paramref name="value"/> in posted work.</summary>
+    private void EndDialog<T>(TaskCompletionSource<T> result, T value)
     {
         using var app = _platform.EnterAppCode();
-        var result = _openFiles!;
+        _cancelDialog = null;
         _openFiles = null;
+        _saveFile = null;
+        _openFolder = null;
         OpenFileRequest = null;
-        // Posted, as on a real backend: the code awaiting the files runs as UI work of its own.
-        _platform.Dispatcher.Post(() => result.SetResult(files));
+        SaveFileRequest = null;
+        OpenFolderRequest = null;
+        // Posted, as on a real backend: the code awaiting the answer runs as UI work of its own.
+        _platform.Dispatcher.Post(() => result.SetResult(value));
         if (!IsClosed) UpdateFocus();
     }
 
     private void ThrowIfDialogUp()
     {
-        if (OpenFileRequest is not null) throw new InvalidOperationException("A file dialog is up: the view takes no input until it is answered.");
+        if (IsDialogUp) throw new InvalidOperationException("A file dialog is up: the view takes no input until it is answered.");
     }
 
     /// <summary>
@@ -780,7 +886,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (IsClosed) return;
         IsClosed = true;
         // A dialog still up closes with the view, choosing nothing.
-        if (OpenFileRequest is not null) CloseDialog([]);
+        _cancelDialog?.Invoke();
         IsFrameRequested = false;
         FrameDueAt = null;
         TextInput = null;

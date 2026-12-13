@@ -484,6 +484,33 @@ public partial class Window : IViewHandler
     }
 
     /// <summary>
+    /// Asks the user where to save a file, with the system's dialog attached to the window: where to save, or null when
+    /// the user cancelled or the window closed meanwhile. The dialog asks before a file already there is chosen; nothing
+    /// is written until the app writes it (<see cref="SaveDestination.OpenWrite"/>).
+    /// </summary>
+    /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
+    /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
+    public Task<SaveDestination?> SaveFileAsync(SaveFileOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
+        return view.SaveFileAsync(options);
+    }
+
+    /// <summary>
+    /// Asks the user for a folder, with the system's dialog attached to the window: the folder, or null when the user
+    /// cancelled or the window closed meanwhile.
+    /// </summary>
+    /// <remarks>The window takes no input while the dialog is up, as for <see cref="OpenFilesAsync"/>.</remarks>
+    /// <exception cref="InvalidOperationException">The window isn't open, or a file dialog of it is up already.</exception>
+    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't show a dialog.");
+        return view.OpenFolderAsync(options);
+    }
+
+    /// <summary>
     /// Opens <paramref name="url"/> in the app the system has for it, a browser for a web address
     /// (<see cref="IPlatform.OpenUrl"/>), whether or not the window was opened in an <see cref="Application"/>; false when
     /// the system has nothing to open it with.

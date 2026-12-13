@@ -104,7 +104,7 @@ public sealed class LibraryViewTests : IDisposable
         var request = ui.View.OpenFileRequest!;
         Assert.True(request.AllowMultiple);
         Assert.Equal(["epub"], Assert.Single(request.FileTypes).Extensions);
-        ui.View.CancelOpenFiles();
+        ui.View.CancelDialog();
         ui.Frames();
         Assert.Empty(ui.Books());
 

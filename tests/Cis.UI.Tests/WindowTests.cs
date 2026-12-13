@@ -398,6 +398,55 @@ public class WindowTests
     }
 
     [Fact]
+    public void The_save_and_folder_dialogs_give_the_window_their_answer_and_the_keyboard_back()
+    {
+        var box = new TestBox(50, 50) { Focusable = true };
+        using var ui = new UIHarness(box);
+        ui.Frames();
+        Assert.True(box.Focus());
+        var folder = Directory.CreateTempSubdirectory("cis-ui-dialogs-").FullName;
+        try
+        {
+            SaveDestination? destination = null;
+            async Task Save() => destination = await ui.Window.SaveFileAsync(new SaveFileOptions { SuggestedName = "notes.txt", FileTypes = [new FileType("Text", ["txt"])] });
+            ui.Window.Dispatcher.Post(() => _ = Save());
+            ui.Frames();
+            Assert.Equal("notes.txt", ui.View.SaveFileRequest?.SuggestedName);
+            Assert.False(ui.Window.HasFocus);
+            // A second dialog while one is up is refused.
+            Assert.Throws<InvalidOperationException>(() => { _ = ui.Window.OpenFolderAsync(new OpenFolderOptions()); });
+            ui.View.AnswerSaveFile(System.IO.Path.Combine(folder, "notes.txt"));
+            ui.Frames();
+            Assert.Equal(System.IO.Path.Combine(folder, "notes.txt"), destination?.Path);
+            Assert.True(ui.Window.HasFocus);
+            Assert.Same(box, ui.Window.FocusedElement);
+
+            PickedFolder? picked = null;
+            var asked = false;
+            async Task Choose()
+            {
+                picked = await ui.Window.OpenFolderAsync(new OpenFolderOptions { Title = "Choose a folder" });
+                asked = true;
+            }
+            ui.Window.Dispatcher.Post(() => _ = Choose());
+            ui.Frames();
+            Assert.Equal("Choose a folder", ui.View.OpenFolderRequest?.Title);
+            ui.View.CancelDialog();
+            ui.Frames();
+            Assert.True(asked);
+            Assert.Null(picked);
+            Assert.Same(box, ui.Window.FocusedElement);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        Assert.Throws<InvalidOperationException>(() => { _ = new Window().SaveFileAsync(new SaveFileOptions()); });
+        Assert.Throws<InvalidOperationException>(() => { _ = new Window().OpenFolderAsync(new OpenFolderOptions()); });
+    }
+
+    [Fact]
     public void An_app_lists_its_open_windows_in_the_order_they_opened_and_lets_go_of_each_once_it_closes()
     {
         var platform = new Platform.Headless.HeadlessPlatform(new Platform.Headless.HeadlessOptions());

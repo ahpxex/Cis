@@ -252,22 +252,45 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(Msg.Send(ObjCRuntime.GetClass("NSCursor"), Sel.Get(name)), Sel.Get("set"));
     }
 
-    // The open panel attached to the window, while it is up.
-    private MacOpenPanel? _openPanel;
+    // The file dialog attached to the window, while it is up.
+    private MacFilePanel? _filePanel;
 
     public Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        return ShowFilePanel(MacFilePanel.ShowOpen(_platform, StartFilePanel(), options));
+    }
+
+    public Task<SaveDestination?> SaveFileAsync(SaveFileOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ShowFilePanel(MacFilePanel.ShowSave(_platform, StartFilePanel(), options));
+    }
+
+    public Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ShowFilePanel(MacFilePanel.ShowFolder(_platform, StartFilePanel(), options));
+    }
+
+    /// <summary>The window to attach a file dialog to, once checked that one may be.</summary>
+    private nint StartFilePanel()
+    {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_openPanel is { IsOpen: true }) throw new InvalidOperationException("A file dialog of this window is up already.");
-        _openPanel = MacOpenPanel.Show(_platform, _window, options);
+        if (_filePanel is { IsOpen: true }) throw new InvalidOperationException("A file dialog of this window is up already.");
+        return _window;
+    }
+
+    private Task<T> ShowFilePanel<T>(MacFilePanel<T> panel)
+    {
+        _filePanel = panel;
         // The dialog has the keyboard now, also over focus the view held for automation.
         if (_heldFocus)
         {
             _heldFocus = false;
             UpdateFocus();
         }
-        return _openPanel.Result;
+        return panel.Result;
     }
 
     /// <summary>Closes the window without asking the handler.</summary>
@@ -656,9 +679,9 @@ internal sealed partial class MacView : IPlatformView
         _sentButtons = PointerButtons.None;
         // The timer retains the view too.
         CancelFrameTimer();
-        // A sheet still up ends with the window; its task completes with no files.
-        _openPanel?.Abandon(_window);
-        _openPanel = null;
+        // A sheet still up ends with the window; its task completes with nothing.
+        _filePanel?.Abandon(_window);
+        _filePanel = null;
         EndTextInput();
         EndAccessibility();
         if (_displayLink != 0)

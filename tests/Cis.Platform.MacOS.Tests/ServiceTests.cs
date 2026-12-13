@@ -194,9 +194,9 @@ public class ServiceTests
         Msg.SendVoid(urls, Sel.Get("addObject:"), Msg.Send(nsUrl, Sel.Get("URLWithString:"), NSString.Create("https://example.com/book.epub")));
         Msg.SendVoid(urls, Sel.Get("addObject:"), Msg.Send(nsUrl, Sel.Get("URLWithString:"), NSString.Create("file:///tmp/a%20b%25.epub")));
 
-        var files = MacOpenPanel.FilesAt(urls);
+        var files = MacFilePanel.FilesAt(urls);
         Assert.Equal(["/Users/someone/My Books/西游记 (第一回).epub", "/tmp/a b%.epub"], files.Select(file => file.Path));
         Assert.Equal(["西游记 (第一回).epub", "a b%.epub"], files.Select(file => file.Name));
-        Assert.Empty(MacOpenPanel.FilesAt(0));
+        Assert.Empty(MacFilePanel.FilesAt(0));
     }
 }

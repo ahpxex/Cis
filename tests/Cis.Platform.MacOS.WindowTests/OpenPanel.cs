@@ -62,7 +62,7 @@ internal sealed partial class WindowScript
             Check(!chosen.IsCompleted, "cancelling doesn't complete the task inside AppKit's call");
             var files = await Within(chosen, "the cancelled dialog's task");
             Check(files is { Count: 0 }, $"a cancelled dialog chose nothing: {(files is null ? "it never completed" : string.Join(", ", files))}");
-            Check(Native.pthread_main_np() != 0 && !new StackTrace().ToString().Contains("MacOpenPanel.Completed", StringComparison.Ordinal),
+            Check(Native.pthread_main_np() != 0 && !new StackTrace().ToString().Contains("MacFilePanel.Completed", StringComparison.Ordinal),
                 "the code after the await runs on the main thread, outside the panel's completion handler");
             await Frames(2);
             if (key)
@@ -74,6 +74,9 @@ internal sealed partial class WindowScript
             {
                 NotChecked("the view losing focus to the sheet and getting it back: the application was not active, so its windows were never key");
             }
+
+            await SavePanel(window);
+            await FolderPanel(window);
 
             // A second dialog once the first closed is fine; the window closes with it up: the sheet goes with the
             // window and the task completes with nothing.
@@ -91,6 +94,118 @@ internal sealed partial class WindowScript
         {
             window.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The save dialog: what it offers, and the name suggested confirmed in the folder of the script's own it starts in (a save panel, unlike an open
+    /// panel, can be confirmed for the user: its sheet ended as confirmed), read back once the sheet ended;
+    /// then cancelled, which saves nowhere.
+    /// </summary>
+    private async Task SavePanel(MacView window)
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-save-panel-").FullName;
+        try
+        {
+            var options = new SaveFileOptions { Title = "Export reminders", SuggestedName = "Reminders", StartFolder = folder, FileTypes = [new FileType("JSON", ["json"])] };
+            var saved = window.SaveFileAsync(options);
+            var panel = Msg.Send(window.Window, Sel.Get("attachedSheet"));
+            Check(panel != 0 && Msg.SendBool(panel, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSSavePanel")) &&
+                !Msg.SendBool(panel, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSOpenPanel")),
+                $"the save dialog is a save panel attached to the window as a sheet: {Describe(panel)}");
+            if (panel == 0) return;
+            Check(NSString.ToManaged(Msg.Send(panel, Sel.Get("message"))) == "Export reminders", "the save panel shows what it asks for");
+            Check(NSString.ToManaged(Msg.Send(panel, Sel.Get("nameFieldStringValue"))) == "Reminders", "the save panel starts with the name suggested");
+            Check(Msg.SendBool(panel, Sel.Get("canCreateDirectories")), "the save panel lets the user make a folder");
+            var types = ContentTypeIdentifiers(panel);
+            Check(types is ["public.json"], $"the save panel saves as JSON, by its uniform type: {string.Join(", ", types)}");
+            await Frames(2);
+
+            // The panel's OK button has no API (ok: is not implemented: the panel runs in a service of the system's);
+            // ending its sheet as confirmed is what pressing it does.
+            Msg.SendVoid(window.Window, Sel.Get("endSheet:returnCode:"), panel, 1);
+            var destination = await Completes(saved, "the confirmed save dialog's task") ? saved.Result : null;
+            // The panel gives the name the type's extension; the folder may be named through /private.
+            Check(destination is { Name: "Reminders.json", Path: { } path } && File.Exists(path) == false &&
+                System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path)) == System.IO.Path.GetFileName(folder),
+                $"the confirmed save dialog gives the name with JSON's extension in the folder chosen, writing nothing: {destination?.Path ?? "nothing"}");
+            Check(Msg.Send(window.Window, Sel.Get("attachedSheet")) == 0, "confirming takes the save panel off the window");
+            await Frames(2);
+
+            saved = window.SaveFileAsync(new SaveFileOptions());
+            panel = Msg.Send(window.Window, Sel.Get("attachedSheet"));
+            Msg.SendVoid(panel, Sel.Get("cancel:"), 0);
+            Check(await Completes(saved, "the cancelled save dialog's task") && saved.Result is null, "a cancelled save dialog saves nowhere");
+            await Frames(2);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The folder dialog: an open panel for one folder, in which the user may make one; confirmed on a folder of the
+    /// script's own, which it starts in (its sheet ended as confirmed, which chooses the folder shown), then cancelled.
+    /// </summary>
+    private async Task FolderPanel(MacView window)
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-folder-panel-").FullName;
+        try
+        {
+            var picked = window.OpenFolderAsync(new OpenFolderOptions { Title = "Add a folder of books", StartFolder = folder });
+            var panel = Msg.Send(window.Window, Sel.Get("attachedSheet"));
+            Check(panel != 0 && Msg.SendBool(panel, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSOpenPanel")),
+                $"the folder dialog is an open panel attached to the window as a sheet: {Describe(panel)}");
+            if (panel == 0) return;
+            Check(!Msg.SendBool(panel, Sel.Get("canChooseFiles")) && Msg.SendBool(panel, Sel.Get("canChooseDirectories")) &&
+                !Msg.SendBool(panel, Sel.Get("allowsMultipleSelection")) && Msg.SendBool(panel, Sel.Get("canCreateDirectories")),
+                "the folder panel chooses one folder, no files, and lets the user make a folder");
+            Check(NSString.ToManaged(Msg.Send(panel, Sel.Get("message"))) == "Add a folder of books", "the folder panel shows what it asks for");
+            await Frames(2);
+
+            // The panel's service selects the folder it starts in a moment after it shows.
+            for (var wait = 0; wait < 120 && !Selects(panel, folder); wait++) await Frames(1);
+            Msg.SendVoid(window.Window, Sel.Get("endSheet:returnCode:"), panel, 1);
+            var done = await Completes(picked, "the confirmed folder dialog's task");
+            var chosen = done ? picked.Result : null;
+            if (done && chosen is null)
+            {
+                NotChecked("reading the folder chosen: the open panel, ended as confirmed, chose nothing for the folder set in code");
+            }
+            else
+            {
+                Check(chosen is { Path: { } path } && System.IO.Path.GetFileName(path) == System.IO.Path.GetFileName(folder) && Directory.Exists(path),
+                    $"the confirmed folder dialog gives the folder chosen: {chosen?.Path ?? "nothing"}");
+            }
+            if (Msg.Send(window.Window, Sel.Get("attachedSheet")) is var left and not 0) Msg.SendVoid(left, Sel.Get("cancel:"), 0);
+            await Frames(2);
+
+            picked = window.OpenFolderAsync(new OpenFolderOptions());
+            Msg.SendVoid(Msg.Send(window.Window, Sel.Get("attachedSheet")), Sel.Get("cancel:"), 0);
+            Check(await Completes(picked, "the cancelled folder dialog's task") && picked.Result is null, "a cancelled folder dialog chooses no folder");
+            await Frames(2);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>Whether <paramref name="panel"/>, an open panel, has the folder <paramref name="folder"/> selected.</summary>
+    private static bool Selects(nint panel, string folder)
+    {
+        using var pool = AutoreleasePool.Push();
+        return MacFilePanel.FilesAt(Msg.Send(panel, Sel.Get("URLs"))) is [{ Path: { } path }] &&
+            System.IO.Path.GetFileName(path) == System.IO.Path.GetFileName(folder);
+    }
+
+    /// <summary>Whether the task completed within half the stall limit; a failure when it didn't.</summary>
+    private async Task<bool> Completes<T>(Task<T> task, string what)
+    {
+        var limit = StallLimit / 2;
+        if (await Task.WhenAny(task, Task.Delay(limit)) == task) return true;
+        Fail($"{what} didn't complete within {limit.TotalSeconds:F0} s");
+        return false;
     }
 
     /// <summary>The task's result, or null (a failure) when it doesn't complete within half the stall limit.</summary>

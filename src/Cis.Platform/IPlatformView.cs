@@ -184,6 +184,31 @@ public interface IPlatformView : IDisposable
     /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
     Task<IReadOnlyList<PickedFile>> OpenFilesAsync(OpenFileOptions options);
+
+    /// <summary>
+    /// Asks the user where to save a file, with the system's dialog for it, as <see cref="OpenFilesAsync"/> asks for files
+    /// to open: attached to the window, which takes no input until it is done. The dialog asks the user before a file
+    /// already there is chosen; nothing is written until the app writes it.
+    /// </summary>
+    /// <remarks>
+    /// The task completes with where to save, or null when the user cancelled or the view closed meanwhile, in work posted
+    /// to the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
+    /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    Task<SaveDestination?> SaveFileAsync(SaveFileOptions options);
+
+    /// <summary>
+    /// Asks the user for a folder, with the system's dialog for it, as <see cref="OpenFilesAsync"/> asks for files: the
+    /// user may make a new folder in it.
+    /// </summary>
+    /// <remarks>
+    /// The task completes with the folder, or null when the user cancelled or the view closed meanwhile, in work posted to
+    /// the UI dispatcher. The view loses focus while the dialog is up, as for <see cref="OpenFilesAsync"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
+    /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options);
 }
 
 /// <summary>What a point of a view is to its window (<see cref="IViewHandler.HitTestWindow"/>).</summary>

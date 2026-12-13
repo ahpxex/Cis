@@ -2,7 +2,10 @@ using System.Text;
 
 namespace Cis.Platform.Headless.Tests;
 
-/// <summary>The file dialog of the platform contract (<see cref="IPlatformView.OpenFilesAsync"/>), as the headless backend fakes it.</summary>
+/// <summary>
+/// The file dialogs of the platform contract (<see cref="IPlatformView.OpenFilesAsync"/>, <see cref="IPlatformView.SaveFileAsync"/>,
+/// <see cref="IPlatformView.OpenFolderAsync"/>), as the headless backend fakes them.
+/// </summary>
 public partial class HeadlessTests
 {
     private static readonly OpenFileOptions s_books = new()
@@ -80,15 +83,15 @@ public partial class HeadlessTests
         var (platform, view, _) = Open();
         var first = view.OpenFilesAsync(new OpenFileOptions());
         Assert.Throws<InvalidOperationException>(() => { _ = view.OpenFilesAsync(new OpenFileOptions()); });
-        view.CancelOpenFiles();
+        view.CancelDialog();
         Assert.False(first.IsCompleted);
         platform.RunPending();
         Assert.Empty(Completed(first));
 
-        Assert.Throws<InvalidOperationException>(view.CancelOpenFiles);
+        Assert.Throws<InvalidOperationException>(view.CancelDialog);
         var second = view.OpenFilesAsync(new OpenFileOptions());
         Assert.NotNull(view.OpenFileRequest);
-        view.CancelOpenFiles();
+        view.CancelDialog();
         platform.RunPending();
         Assert.Empty(Completed(second));
     }
@@ -153,7 +156,7 @@ public partial class HeadlessTests
         view.SetFocus(true);
         Assert.Empty(handler.Calls);
         view.SetFocus(false);
-        view.CancelOpenFiles();
+        view.CancelDialog();
         Assert.Empty(handler.Calls);
         view.SetFocus(true);
         Assert.Equal(["focus True"], handler.Calls);
@@ -190,5 +193,105 @@ public partial class HeadlessTests
         Assert.Throws<ArgumentException>(() => new FileType("Book", [""]));
         Assert.Throws<ArgumentException>(() => new FileType("Book", ["a/b"]));
         Assert.Throws<ArgumentException>(() => new PickedFile("relative.epub"));
+    }
+
+    private static readonly SaveFileOptions s_export = new()
+    {
+        Title = "Export",
+        SuggestedName = "Reminders.json",
+        FileTypes = [new FileType("JSON", ["json"])],
+    };
+
+    [Fact]
+    public void A_save_dialog_takes_the_keyboard_and_gives_where_to_save_as_posted_work_writing_nothing()
+    {
+        using var temp = new TempFiles("Old.json");
+        var (platform, view, handler) = Open();
+        view.SetFocus(true);
+        handler.Calls.Clear();
+        var saved = view.SaveFileAsync(s_export);
+        Assert.Same(s_export, view.SaveFileRequest);
+        Assert.True(view.IsDialogUp);
+        Assert.Null(view.OpenFileRequest);
+        Assert.Equal(["focus False"], handler.Calls);
+        Assert.Throws<InvalidOperationException>(() => { _ = view.OpenFolderAsync(new OpenFolderOptions()); });
+
+        // A file there already: the dialog asked the user, who chose to replace it. Nothing is written yet.
+        view.AnswerSaveFile(temp.Paths[0]);
+        Assert.False(view.IsDialogUp);
+        Assert.Equal(["focus False", "focus True"], handler.Calls);
+        Assert.False(saved.IsCompleted);
+        platform.RunPending();
+        var destination = Completed(saved);
+        Assert.NotNull(destination);
+        Assert.Equal(temp.Paths[0], destination.Path);
+        Assert.Equal("Old.json", destination.Name);
+        Assert.Equal("Old.json", File.ReadAllText(temp.Paths[0]));
+
+        // Writing empties the file first.
+        using (var writer = new StreamWriter(destination.OpenWrite())) writer.Write("{}");
+        Assert.Equal("{}", File.ReadAllText(temp.Paths[0]));
+        var fresh = new SaveDestination(System.IO.Path.Combine(temp.Folder, "New.json"));
+        using (var writer = new StreamWriter(fresh.OpenWrite())) writer.Write("[]");
+        Assert.Equal("[]", File.ReadAllText(fresh.Path!));
+    }
+
+    [Fact]
+    public void A_save_dialog_refuses_answers_a_real_one_could_not_give_and_cancelling_saves_nowhere()
+    {
+        using var temp = new TempFiles("notes.txt");
+        var (platform, view, _) = Open();
+        Assert.Throws<InvalidOperationException>(() => view.AnswerSaveFile(System.IO.Path.Combine(temp.Folder, "a.json")));
+        var saved = view.SaveFileAsync(s_export);
+        Assert.Throws<InvalidOperationException>(() => view.AnswerSaveFile(System.IO.Path.Combine(temp.Folder, "a.txt")));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerSaveFile(System.IO.Path.Combine(temp.Folder, "missing", "a.json")));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerSaveFile("relative.json"));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerSaveFile(temp.Folder));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerOpenFiles(temp.Paths[0]));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerFolder(temp.Folder));
+        Assert.NotNull(view.SaveFileRequest);
+        view.CancelDialog();
+        platform.RunPending();
+        Assert.Null(Completed(saved));
+
+        // Content a system hands out without a path: written through the stream it opens.
+        saved = view.SaveFileAsync(s_export);
+        var written = new MemoryStream();
+        view.AnswerSaveFile(new SaveDestination("Shared.json", () => written));
+        platform.RunPending();
+        var destination = Completed(saved);
+        Assert.Null(destination?.Path);
+        Assert.Same(written, destination?.OpenWrite());
+    }
+
+    [Fact]
+    public void A_folder_dialog_gives_a_folder_that_exists_or_nothing()
+    {
+        using var temp = new TempFiles("inside.txt");
+        var (platform, view, handler) = Open();
+        view.SetFocus(true);
+        handler.Calls.Clear();
+        var options = new OpenFolderOptions { Title = "Add a Folder" };
+        var picked = view.OpenFolderAsync(options);
+        Assert.Same(options, view.OpenFolderRequest);
+        Assert.Equal(["focus False"], handler.Calls);
+        Assert.Throws<InvalidOperationException>(() => view.AnswerFolder(temp.Paths[0]));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerFolder(System.IO.Path.Combine(temp.Folder, "missing")));
+        Assert.Throws<InvalidOperationException>(() => view.AnswerSaveFile(System.IO.Path.Combine(temp.Folder, "a.json")));
+        view.AnswerFolder(temp.Folder + System.IO.Path.DirectorySeparatorChar);
+        Assert.Equal(["focus False", "focus True"], handler.Calls);
+        platform.RunPending();
+        var folder = Completed(picked);
+        Assert.Equal(temp.Folder, folder?.Path);
+        Assert.Equal(System.IO.Path.GetFileName(temp.Folder), folder?.Name);
+
+        picked = view.OpenFolderAsync(options);
+        view.Dispose();
+        Assert.False(view.IsDialogUp);
+        platform.RunPending();
+        Assert.Null(Completed(picked));
+        Assert.Throws<ObjectDisposedException>(() => { _ = view.SaveFileAsync(s_export); });
+        Assert.Equal("/", new PickedFolder("/").Name);
+        Assert.Throws<ArgumentException>(() => new SaveDestination("/tmp/"));
     }
 }
