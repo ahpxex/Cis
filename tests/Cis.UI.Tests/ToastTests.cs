@@ -40,7 +40,7 @@ public class ToastTests
         var (ui, _) = Open();
         using var _ = ui;
         var reasons = new List<ToastCloseReason>();
-        var toast = ui.Window.ShowToast("Saved", ToastStyle.Success);
+        var toast = ui.Window.ShowToast("Saved", NoticeStyle.Success);
         toast.Closed += reasons.Add;
         ui.Frames();
         Assert.Same(ui.Window, toast.Window);
@@ -68,7 +68,7 @@ public class ToastTests
     {
         var (ui, _) = Open();
         using var _ = ui;
-        ui.Window.ShowToast("Couldn't save", ToastStyle.Error);
+        ui.Window.ShowToast("Couldn't save", NoticeStyle.Error);
         Assert.Contains(("Couldn't save", AnnouncementPriority.Assertive), ui.View.Announcements);
     }
 
@@ -310,10 +310,10 @@ public class ToastTests
             StackPanel(padding: 16, content: () => Label("The window's content"))));
         ui.Frames();
         ui.Window.ShowToast(new Toast("Copied to the clipboard") { Duration = Timeout.InfiniteTimeSpan });
-        ui.Window.ShowToast(new Toast("Saved") { Style = ToastStyle.Success, ActionText = "Undo", Action = () => { }, Duration = Timeout.InfiniteTimeSpan });
+        ui.Window.ShowToast(new Toast("Saved") { Style = NoticeStyle.Success, ActionText = "Undo", Action = () => { }, Duration = Timeout.InfiniteTimeSpan });
         ui.Window.ShowToast(new Toast("Couldn't save the book, because the disk is full. Free some space and try again.")
         {
-            Style = ToastStyle.Error,
+            Style = NoticeStyle.Error,
             Duration = Timeout.InfiniteTimeSpan,
         });
         ui.Frames();

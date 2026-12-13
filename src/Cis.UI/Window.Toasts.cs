@@ -42,7 +42,7 @@ public partial class Window
     }
 
     /// <summary>Shows a toast saying <paramref name="message"/>, as <see cref="ShowToast(Toast)"/> does.</summary>
-    public Toast ShowToast(string message, ToastStyle style = ToastStyle.Neutral) => ShowToast(new Toast(message) { Style = style });
+    public Toast ShowToast(string message, NoticeStyle style = NoticeStyle.Neutral) => ShowToast(new Toast(message) { Style = style });
 
     /// <summary>Puts <paramref name="toast"/> on screen, under the others, and has its message read out.</summary>
     private void Present(Toast toast)
@@ -62,7 +62,7 @@ public partial class Window
             _toastPopup = popup;
         }
         view.UpdateTimer();
-        Announce(toast.Message, toast.Style == ToastStyle.Error ? AnnouncementPriority.Assertive : AnnouncementPriority.Polite);
+        Announce(toast.Message, toast.Style == NoticeStyle.Error ? AnnouncementPriority.Assertive : AnnouncementPriority.Polite);
     }
 
     /// <summary>

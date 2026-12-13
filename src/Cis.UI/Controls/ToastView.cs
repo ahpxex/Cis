@@ -75,11 +75,11 @@ internal sealed class ToastView : Flex
     /// <summary>Whether its time is running: shown, and nothing holds it.</summary>
     public bool IsTiming => _timer.IsScheduled;
 
-    private static VectorIcon? StyleIcon(ToastStyle style) => style switch
+    private static VectorIcon? StyleIcon(NoticeStyle style) => style switch
     {
-        ToastStyle.Success => Icons.Check,
-        ToastStyle.Warning => Icons.Warning,
-        ToastStyle.Error => Icons.Error,
+        NoticeStyle.Success => Icons.Check,
+        NoticeStyle.Warning => Icons.Warning,
+        NoticeStyle.Error => Icons.Error,
         _ => null,
     };
 
@@ -166,12 +166,12 @@ internal sealed class ToastView : Flex
     }
 
     /// <summary>The style's icon, in its color.</summary>
-    private sealed class Tinted(ToastStyle style) : Box
+    private sealed class Tinted(NoticeStyle style) : Box
     {
         protected internal override Brush? ContentForeground => style switch
         {
-            ToastStyle.Success => Theme.Success,
-            ToastStyle.Warning => Theme.Warning,
+            NoticeStyle.Success => Theme.Success,
+            NoticeStyle.Warning => Theme.Warning,
             _ => Theme.Error,
         };
     }

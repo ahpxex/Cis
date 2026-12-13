@@ -346,7 +346,7 @@ internal sealed class UIFuzzer : IDisposable
         var withAction = _random.Next(2) == 0;
         var toast = new Toast(s_texts[_random.Next(s_texts.Length)])
         {
-            Style = (ToastStyle)_random.Next(4),
+            Style = (NoticeStyle)_random.Next(4),
             Duration = _random.Next(3) switch { 0 => null, 1 => Timeout.InfiniteTimeSpan, _ => TimeSpan.FromMilliseconds(Next(50, 3000)) },
             ActionText = withAction ? "Undo" : null,
             Action = withAction ? () =>

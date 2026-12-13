@@ -44,8 +44,8 @@ public sealed class Toast
     /// <summary>What it says.</summary>
     public string Message { get; }
 
-    /// <summary>What kind of notice it is, which picks its icon: <see cref="ToastStyle.Neutral"/> by default, which has none.</summary>
-    public ToastStyle Style { get; init; }
+    /// <summary>What kind of notice it is, which picks its icon: <see cref="NoticeStyle.Neutral"/> by default, for which a toast has none.</summary>
+    public NoticeStyle Style { get; init; }
 
     /// <summary>The words on the button for its <see cref="Action"/> ("Undo"); null for no button.</summary>
     public string? ActionText { get; init; }
@@ -110,24 +110,6 @@ public sealed class Toast
     public override string ToString() => $"Toast \"{Message}\"";
 }
 
-/// <summary>What kind of notice a <see cref="Toast"/> is, which picks its icon and its color.</summary>
-public enum ToastStyle
-{
-    /// <summary>Something happened ("Copied"): no icon.</summary>
-    Neutral,
-
-    /// <summary>Something was done ("Saved"): a check in the theme's <see cref="Theme.Success"/> color.</summary>
-    Success,
-
-    /// <summary>Something needs a look ("Low on space"): a warning sign in the theme's <see cref="Theme.Warning"/> color.</summary>
-    Warning,
-
-    /// <summary>
-    /// Something went wrong ("Couldn't save"): an error sign in the theme's <see cref="Theme.Error"/> color, read out at
-    /// once by assistive technology.
-    /// </summary>
-    Error,
-}
 
 /// <summary>What closed a <see cref="Toast"/>.</summary>
 public enum ToastCloseReason
