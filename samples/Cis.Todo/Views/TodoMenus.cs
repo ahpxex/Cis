@@ -13,7 +13,8 @@ namespace Cis.Todo;
 /// </summary>
 public static class TodoMenus
 {
-    public static void Bar(Signal<ViewState?> view)
+    /// <param name="window">The window open, which an export asks where to save in.</param>
+    public static void Bar(Signal<ViewState?> view, Func<Window?> window)
     {
         MenuItem("File", submenu: () =>
         {
@@ -21,6 +22,11 @@ public static class TodoMenus
                 onClick: () => view.Peek()?.Add(view.Peek()!.Selected.Peek()));
             MenuItem("New List", shortcut: KeyGesture.Shortcut(Key.N, KeyModifiers.Shift), enabled: Bind(() => view.Value is not null),
                 onClick: () => view.Peek()?.AddList());
+            MenuSeparator();
+            MenuItem("Export Reminders…", shortcut: KeyGesture.Shortcut(Key.E), enabled: Bind(() => view.Value is not null), onClick: () =>
+            {
+                if (window() is { IsOpen: true } open && view.Peek() is { } v) _ = Export.Reminders(open, v.Store);
+            });
         });
         EditMenu();
         MenuItem("View", submenu: () =>

@@ -44,7 +44,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     protected override void OnStarted()
     {
         Icon = AppIcon.Load();
-        MenuBar = () => TodoMenus.Bar(_view);
+        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow);
         Tile.Badge = new Computed<string?>(() => store.Count(SmartList.Today) is > 0 and var count
             ? count.ToString(CultureInfo.CurrentCulture) : null);
         if (alerts && Notifications.IsAvailable) _alerts = new TodoAlerts(Notifications, store);

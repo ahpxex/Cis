@@ -17,6 +17,8 @@ public class ShellTests
             "File"
               "New Reminder" Control+N
               "New List" Shift, Control+N
+              ---
+              "Export Reminders…" Control+E
             [Edit menu]
             "View"
               ✓ "Today" Control+Digit1
@@ -34,6 +36,17 @@ public class ShellTests
             [Window menu]
 
             """, ui.Platform.MenuBar!.Menus.Describe());
+    }
+
+    [Fact]
+    public void Its_File_menu_exports_as_the_toolbar_button_does()
+    {
+        using var ui = new TodoHarness();
+        Assert.True(ui.Press(Key.E, ui.Shortcut));
+        Assert.Equal(Export.Options, ui.View.SaveFileRequest);
+        ui.View.CancelDialog();
+        ui.Frames();
+        Assert.Null(ui.View.SaveFileRequest);
     }
 
     [Fact]
