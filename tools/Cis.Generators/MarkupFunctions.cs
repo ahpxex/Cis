@@ -674,9 +674,10 @@ internal static class MarkupFunctions
             "BuildDrawer(element, header, drawer, content, theme);"),
         new("TabBar", "TabBar",
             "A row of tabs along the top of what they choose between: its content builds <c>TabItem</c>s, and the app shows what the chosen one stands for beside it (a drawer's pane). One stop for Tab: Left and Right, Home and End go to another tab and choose it; Delete closes the chosen one if it can be closed. Too narrow, the tabs shrink, then the bar scrolls across. It reads as a tab group: give it an accessibilityLabel.",
-            "NewTabBar(showsSelection)",
+            "NewTabBar(showsSelection, showsRule)",
             [
                 new("Prop<bool>? showsSelection = null", "Whether the chosen tab shows as chosen: false while what the tabs choose between isn't shown (a drawer closed to its tabs). True without one."),
+                new("Prop<bool>? showsRule = null", "Whether a line runs under the tabs for the chosen one's underline to sit on: false along an edge with a line of its own (a drawer's header). True without one."),
                 new("Content? content = null", "The block that builds the tabs (<c>TabItem</c>), and whatever goes among them."),
             ]),
         new("TabView", "TabView",

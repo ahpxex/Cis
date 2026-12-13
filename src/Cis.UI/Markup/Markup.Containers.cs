@@ -82,10 +82,11 @@ public static partial class Markup
         drawer.OpenChanged += BuildOnce;
     }
 
-    private static TabBar NewTabBar(Prop<bool>? showsSelection)
+    private static TabBar NewTabBar(Prop<bool>? showsSelection, Prop<bool>? showsRule)
     {
         var bar = new TabBar();
         showsSelection?.Apply(bar, static (b, v) => b.ShowsSelection = v);
+        showsRule?.Apply(bar, static (b, v) => b.ShowsRule = v);
         return bar;
     }
 

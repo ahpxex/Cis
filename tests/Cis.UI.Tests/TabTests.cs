@@ -283,6 +283,40 @@ public class TabTests
         Assert.False(Chosen(ui.Driver.Find("Events", AccessibilityRole.Tab)));
     }
 
+    /// <summary>A line runs under a bar's tabs, across all of it, unless it sits along an edge with a line of its own.</summary>
+    [Fact]
+    public void A_bar_draws_a_line_under_its_tabs_unless_told_not_to()
+    {
+        var pane = new Signal<string>("Console");
+        TabBar? ruled = null;
+        TabBar? bare = null;
+        using var ui = new UIHarness(Window("Bars", size: new Size(360, 120), content: () => StackPanel(spacing: 10, content: () =>
+        {
+            ruled = TabBar(accessibilityLabel: "Ruled", content: () => TabItem(pane, "Console", "Console"));
+            bare = TabBar(showsRule: false, accessibilityLabel: "Bare", content: () => TabItem(pane, "Console", "Console"));
+        })));
+        ui.Frames();
+        Assert.True(ruled!.ShowsRule);
+        Assert.False(bare!.ShowsRule);
+        // Against the window's background, a few points under the bar in the gap before the next.
+        Assert.NotEqual(Pixel(ruled, 0), Pixel(ruled, 4));
+        Assert.Equal(Pixel(bare, 0), Pixel(bare, 4));
+        // The chosen tab's underline draws either way.
+        Assert.Equal(ruled.SelectedItem!.Bounds.Size, bare.SelectedItem!.Bounds.Size);
+
+        // The pixel at the bar's last row (or that many points under it), past its tabs.
+        uint Pixel(TabBar bar, float under)
+        {
+            var scale = ui.Window.Scale;
+            var bounds = bar.BoundsInWindow;
+            var x = (int)((bounds.Right - 20) * scale);
+            var y = (int)((bounds.Bottom + under) * scale) - 1;
+            var at = ((y * ui.View.PixelWidth) + x) * 4;
+            var pixels = ui.View.Pixels;
+            return (uint)(pixels[at] | (pixels[at + 1] << 8) | (pixels[at + 2] << 16) | (pixels[at + 3] << 24));
+        }
+    }
+
     [Fact]
     public void A_tab_with_a_page_belongs_in_a_view()
     {

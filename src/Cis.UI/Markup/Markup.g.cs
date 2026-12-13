@@ -9924,6 +9924,7 @@ public static partial class Markup
 
     /// <summary>A row of tabs along the top of what they choose between: its content builds <c>TabItem</c>s, and the app shows what the chosen one stands for beside it (a drawer's pane). One stop for Tab: Left and Right, Home and End go to another tab and choose it; Delete closes the chosen one if it can be closed. Too narrow, the tabs shrink, then the bar scrolls across. It reads as a tab group: give it an accessibilityLabel.</summary>
     /// <param name="showsSelection">Whether the chosen tab shows as chosen: false while what the tabs choose between isn't shown (a drawer closed to its tabs). True without one.</param>
+    /// <param name="showsRule">Whether a line runs under the tabs for the chosen one's underline to sit on: false along an edge with a line of its own (a drawer's header). True without one.</param>
     /// <param name="content">The block that builds the tabs (<c>TabItem</c>), and whatever goes among them.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
     /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
@@ -9977,6 +9978,7 @@ public static partial class Markup
     [RequiresContentBlock]
     public static TabBar TabBar(
         Prop<bool>? showsSelection = null,
+        Prop<bool>? showsRule = null,
         Content? content = null,
         Prop<float>? width = null,
         Prop<float>? height = null,
@@ -10028,7 +10030,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewTabBar(showsSelection));
+        var element = Builder.Place(NewTabBar(showsSelection, showsRule));
         ApplyCommon(
             element,
             width,

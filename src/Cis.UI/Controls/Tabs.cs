@@ -32,6 +32,7 @@ public class TabBar : Element
     private readonly ScrollView _scroll;
     private readonly ItemsPanel _items;
     private bool _showsSelection = true;
+    private bool _showsRule = true;
 
     public TabBar()
     {
@@ -72,6 +73,22 @@ public class TabBar : Element
             {
                 if (child is TabItem item) item.OnShownSelectionChanged();
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether a line runs under the tabs, across the whole bar, for the chosen one's underline to sit on: false for a
+    /// bar along an edge that has a line of its own (a drawer's header), which the underline sits on instead. True by
+    /// default.
+    /// </summary>
+    public bool ShowsRule
+    {
+        get => _showsRule;
+        set
+        {
+            if (_showsRule == value) return;
+            _showsRule = value;
+            InvalidateVisual();
         }
     }
 
@@ -175,11 +192,11 @@ public class TabBar : Element
 
     protected override Thickness DefaultPadding => new(6, 4, 6, 0);
 
-    /// <summary>A line under the tabs, across the whole bar, that the chosen one's underline sits on.</summary>
+    /// <summary>A line under the tabs, across the whole bar, that the chosen one's underline sits on (while <see cref="ShowsRule"/>).</summary>
     protected override void OnRender(DrawingContext context)
     {
-        var theme = Theme;
-        context.FillRectangle(new Rect(0, Bounds.Height - 1, Bounds.Width, 1), theme.Border);
+        if (!_showsRule) return;
+        context.FillRectangle(new Rect(0, Bounds.Height - 1, Bounds.Width, 1), Theme.Border);
     }
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.TabGroup;
@@ -191,6 +208,7 @@ public class TabBar : Element
     {
         details.Add("Selected", SelectedItem is { } item ? ElementDetails.Quote(item.Text) : "none");
         details.Add("Shows selection", ElementDetails.Bool(_showsSelection));
+        details.Add("Shows rule", ElementDetails.Bool(_showsRule));
     }
 
     /// <summary>
