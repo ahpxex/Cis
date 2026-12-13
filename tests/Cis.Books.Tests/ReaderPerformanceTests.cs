@@ -176,8 +176,10 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
             for (var width = 780; width >= (int)BooksWindow.MinSize.Width; width -= 10) Frame(width);
             for (var width = (int)BooksWindow.MinSize.Width + 10; width <= 790; width += 10) Frame(width);
         }
+        var steps = 0;
         void Frame(int width)
         {
+            steps++;
             started = Stopwatch.GetTimestamp();
             ui.View.Resize(new Size(width, 700));
             ui.Platform.RenderFrames();
@@ -195,13 +197,14 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         }
         while (System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) != compiled && warmUps < 20);
         times.Clear();
+        steps = 0;
         compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
         Drag();
         compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - compiled;
         ui.Frames();
         times.Sort();
         output.WriteLine($"{times.Count} frames of the drag after {warmUps} to warm up: the UI thread's part median {times[times.Count / 2]:F2} ms, slowest {times[^1]:F2} ms; the JIT compiled {compiled} methods on it meanwhile");
-        Assert.True(times.Count >= 58, "Each step of the drag made a frame.");
+        Assert.True(times.Count >= steps, $"Each of the drag's {steps} steps made a frame: {times.Count} frames.");
         Assert.True(times[^1] < 8.3, $"The slowest frame of the drag took the UI thread {times[^1]:F2} ms, more than a 120 Hz frame (the JIT compiled {compiled} methods on it during the drag, after {warmUps} drags to warm up).");
         Assert.Equal(place, session.Offset.Peek());
     }
