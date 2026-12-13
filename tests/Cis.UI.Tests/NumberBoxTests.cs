@@ -118,6 +118,36 @@ public class NumberBoxTests
         using (usual) Assert.Equal(12, usualBox.GetChild(0).GetChild(0).Bounds.Height);
     }
 
+    /// <summary>
+    /// Given a height other than it measured (shorter or taller than its text needs), the box's stepper is measured
+    /// again for the height it gets as it is arranged: the chevrons fit it (full size once there is room), the layout
+    /// audit passes, and the window settles rather than measuring at one height and arranging at another frame after frame.
+    /// </summary>
+    [Fact]
+    public void Given_another_height_its_stepper_fits_the_height_it_gets_and_the_layout_settles()
+    {
+        var height = new Signal<float>(18);
+        NumberBox? box = null;
+        using var ui = new UIHarness(Window("Numbers", size: new Size(300, 160), content: () =>
+            StackPanel(padding: 16, content: () =>
+                box = NumberBox(new Signal<double>(5), accessibilityLabel: "Copies", width: 120, height: height, horizontalAlignment: Alignment.Start))));
+        foreach (var given in (float[])[18, 22, 26, 30, 40, 64, 20])
+        {
+            height.Value = given;
+            ui.Frames();
+            Assert.False(box!.IsLayoutDirty, $"at {given} points");
+            var stepper = box.GetChild(0);
+            Assert.Equal(given - 8, stepper.Bounds.Height);
+            var up = stepper.GetChild(0);
+            var down = stepper.GetChild(1);
+            Assert.Equal(Math.Clamp(MathF.Floor(((given - 8) / 2) + 1), 0, 12), up.Bounds.Height);
+            Assert.InRange(up.Bounds.Y, 0, stepper.Bounds.Height - up.Bounds.Height);
+            Assert.InRange(down.Bounds.Y, 0, stepper.Bounds.Height - down.Bounds.Height);
+            // Nothing left to lay out: another frame changes nothing.
+            Assert.Equal(0, ui.Frames());
+        }
+    }
+
     private static readonly float[] s_fontSizes = [9, 10, 11, 12, 13, 13.5f, 14];
 
     [Fact]
