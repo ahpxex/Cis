@@ -750,19 +750,62 @@ public partial class HeadlessTests
         Assert.Equal(["launched", "suspended", "resumed", "low memory"], app.Calls);
     }
 
+    [Fact]
+    public void Exiting_asks_every_view_then_closes_them_and_tells_the_application_once()
+    {
+        var app = new RecordingApplication { ViewCount = 2 };
+        var platform = new HeadlessPlatform();
+        Assert.Throws<InvalidOperationException>(() => platform.Exit());
+        platform.Launch(app);
+        var (first, second) = (app.Handlers[0], app.Handlers[1]);
+
+        // One view refusing leaves them all open, the app running.
+        second.AllowClose = false;
+        Assert.False(platform.Exit());
+        Assert.False(platform.HasExited);
+        Assert.Equal(2, platform.Views.Count);
+        Assert.Equal(["close requested"], first.Calls);
+        Assert.Equal(["close requested"], second.Calls);
+
+        second.AllowClose = true;
+        platform.Dispatcher.Post(() => app.Calls.Add("posted before exiting"));
+        Assert.True(platform.Exit());
+        Assert.True(platform.HasExited);
+        Assert.Empty(platform.Views);
+        Assert.Equal(["close requested", "close requested", "closed"], first.Calls);
+        Assert.Equal(["close requested", "close requested", "closed"], second.Calls);
+        Assert.Equal(["launched", "exiting"], app.Calls);
+
+        // Ended for good: posted work doesn't run, no view opens, and it isn't told again.
+        Assert.Equal(0, platform.RunPending());
+        Assert.True(platform.Exit());
+        Assert.Equal(["launched", "exiting"], app.Calls);
+        Assert.Throws<InvalidOperationException>(() => platform.CreateView(new ViewOptions { Size = new Size(4, 4) }, new RecordingHandler()));
+    }
+
     private sealed class RecordingApplication : IApplication
     {
         public List<string> Calls { get; } = [];
 
+        public int ViewCount { get; init; } = 1;
+
+        public List<RecordingHandler> Handlers { get; } = [];
+
         public void OnLaunched(IPlatform platform)
         {
             Calls.Add("launched");
-            platform.CreateView(new ViewOptions { Size = new Size(4, 4) }, new RecordingHandler());
+            for (var i = 0; i < ViewCount; i++)
+            {
+                var handler = new RecordingHandler();
+                Handlers.Add(handler);
+                platform.CreateView(new ViewOptions { Size = new Size(4, 4) }, handler);
+            }
         }
 
         public void OnSuspended() => Calls.Add("suspended");
         public void OnResumed() => Calls.Add("resumed");
         public void OnLowMemory() => Calls.Add("low memory");
+        public void OnExiting() => Calls.Add("exiting");
         public void OnUnhandledException(Exception exception) => Calls.Add("unhandled exception");
     }
 }

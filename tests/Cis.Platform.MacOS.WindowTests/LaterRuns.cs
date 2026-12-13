@@ -10,7 +10,8 @@ namespace Cis.Platform.MacOS.WindowTests;
 /// into the platform from somewhere, and the platform must tell it once, on the UI thread, call nothing else of it but
 /// <see cref="IViewHandler.OnClosed"/>, and rethrow that very exception from <see cref="MacPlatform.Run"/>. Only the
 /// failure in a frame waits for a frame, and isn't checked if none comes (the window can't be seen); the others check
-/// the same either way.
+/// the same either way. A run that ends as it should tells the app it is exiting, once, after its views closed, and work
+/// it posts then never runs.
 /// </summary>
 internal sealed class LaterRuns
 {
@@ -32,9 +33,33 @@ internal sealed class LaterRuns
         Run("a later run", app => Dispatcher.UIThread.Post(() => app.View!.Dispose()), (app, thrown) =>
         {
             Check(thrown is null, $"the run returned: {thrown}");
-            Check(app.Calls[^1] == "closed", $"the view closed: {app.Describe()}");
+            Check(app.Calls.Count >= 2 && app.Calls[^2] == "closed" && app.Calls[^1] == "exiting",
+                $"the view closed, then the application was told it is exiting, and posted work didn't run after: {app.Describe()}");
+            Check(app.Count("exiting") == 1, $"the application was told it is exiting once: {app.Describe()}");
+            Check(app.ExitingThread == app.LaunchThread, "the application was told it is exiting on the UI thread");
             Check(app.Told is null, "the application wasn't told of a failure");
         });
+
+        Run("an application that throws as it exits", app =>
+        {
+            app.ThrowOnExiting = true;
+            Dispatcher.UIThread.Post(() => app.View!.Dispose());
+        }, (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told"]));
+
+        Run("macOS asking to end the app, and an application that throws as it exits", app =>
+        {
+            app.ThrowOnExiting = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                // As at log out: the views close and the app is told it is exiting; as it throws, the app doesn't end
+                // at once, but through Run, which tells it and rethrows.
+                var application = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
+                var reply = Msg.Send(Msg.Send(application, Sel.Get("delegate")), Sel.Get("applicationShouldTerminate:"), application);
+                Check(reply == NS.TerminateCancel, $"the app doesn't end at once (reply {reply})");
+                Check(app.Calls.IndexOf("closed") is >= 0 and var closed && closed < app.Calls.IndexOf("exiting"),
+                    $"the view closed before the application was told it is exiting: {app.Describe()}");
+            });
+        }, (app, thrown) => CheckFailure(app, thrown, app.Thrown, "throw", ["told"]));
 
         // The gates themselves: a failure reported, then everything that would reach the app if it were open.
         var reported = new InvalidOperationException("reported");
@@ -243,6 +268,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public bool ThrowWhenTold { get; set; }
 
+    public bool ThrowOnExiting { get; set; }
+
+    public int ExitingThread { get; private set; }
+
     /// <summary>What the app threw where it was told to.</summary>
     public Exception? Thrown { get; set; }
 
@@ -270,6 +299,20 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     public void OnResumed() => Calls.Add("resumed");
 
     public void OnLowMemory() => Calls.Add("low memory");
+
+    /// <summary>Records the call, and posts work, which must never run.</summary>
+    public void OnExiting()
+    {
+        Calls.Add("exiting");
+        ExitingThread = Environment.CurrentManagedThreadId;
+        Dispatcher.UIThread.Post(() => Calls.Add("posted while exiting"));
+        if (ThrowOnExiting)
+        {
+            Calls.Add("throw");
+            Thrown = new InvalidOperationException("exiting");
+            throw Thrown;
+        }
+    }
 
     public void OnUnhandledException(Exception exception)
     {

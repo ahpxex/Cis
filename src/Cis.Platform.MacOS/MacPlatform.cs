@@ -48,6 +48,8 @@ public sealed class MacPlatform : IPlatform
     private Dispatcher? _dispatcher;
     private ExceptionDispatchInfo? _failure;
     private bool _stopping;
+    // The application was told it is ending (TellExiting).
+    private bool _exited;
     private bool _screensAsleep;
     private ScrollBarStyle _scrollBarStyle;
     private bool _screenLocked;
@@ -69,8 +71,9 @@ public sealed class MacPlatform : IPlatform
     /// returned, it may be called again, with the same application or another.
     /// </summary>
     /// <remarks>
-    /// When macOS itself ends the app (log out, restart), the views are asked and closed as for Quit, then the process
-    /// exits without returning, as macOS expects; a view refusing to close cancels the logout.
+    /// When macOS itself ends the app (log out, restart), the views are asked and closed as for Quit, the app is told it
+    /// is exiting (<see cref="IApplication.OnExiting"/>), then the process exits without returning, as macOS expects; a
+    /// view refusing to close cancels the logout.
     /// </remarks>
     /// <exception cref="Exception">
     /// The first exception the application threw into the platform, rethrown with its stack trace (see
@@ -299,6 +302,8 @@ public sealed class MacPlatform : IPlatform
         finally
         {
             _stopping = true;
+            // The loop ended as it should (the last view closed, or Quit): the app is told it is ending, unless it failed.
+            TellExiting();
             // Views still open here only if the application failed (Stop is called once the last view closed, and
             // Quit closes them all first), and it is told before they close.
             TellFailure();
@@ -510,9 +515,31 @@ public sealed class MacPlatform : IPlatform
         // it and rethrows: ending the process here would lose both. The logout is cancelled, and can be tried again
         // once the app is gone.
         if (Failed || !CloseAllViews() || Failed) return NS.TerminateCancel;
-        // The views are closed and their render threads stopped; AppKit now exits the process.
+        // The views are closed and their render threads stopped. The app finishes its work, failing (and so ending
+        // through Run) if it throws; then AppKit exits the process.
+        TellExiting();
+        if (Failed) return NS.TerminateCancel;
         Dispatcher.ResetUIThread();
         return NS.TerminateNow;
+    }
+
+    /// <summary>
+    /// Tells the application it is ending (<see cref="IApplication.OnExiting"/>), once, unless it failed. Posted work
+    /// stops first, as the docs promise; what the application throws is its failure.
+    /// </summary>
+    private void TellExiting()
+    {
+        if (_exited || Failed) return;
+        _exited = true;
+        _dispatcher?.Shutdown();
+        try
+        {
+            _application.OnExiting();
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+        }
     }
 
     private bool CloseAllViews()

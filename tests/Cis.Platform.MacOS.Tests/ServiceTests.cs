@@ -174,6 +174,10 @@ public class ServiceTests
         {
         }
 
+        public void OnExiting()
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }

@@ -802,6 +802,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     {
     }
 
+    public void OnExiting()
+    {
+    }
+
     // Run rethrows the exception, and the host reports it (exit code 2).
     public void OnUnhandledException(Exception exception)
     {

@@ -45,6 +45,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         {
         }
 
+        public void OnExiting()
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }

@@ -82,7 +82,8 @@ public sealed class Dispatcher
     /// Stops running posted work, for good: a <see cref="RunPending"/> in progress stops after the callback running
     /// now, and later ones run nothing, so what is queued, or posted from now on, never runs (a post still wakes the
     /// event loop). The platform calls it when the application failed, from the moment it did (see
-    /// <c>IApplication.OnUnhandledException</c>). Callable from any thread.
+    /// <c>IApplication.OnUnhandledException</c>), and as the application exits (<c>IApplication.OnExiting</c>).
+    /// Callable from any thread.
     /// </summary>
     public void Shutdown() => _shutDown = true;
 

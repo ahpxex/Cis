@@ -168,6 +168,11 @@ public class Application : IApplication
     }
 
     /// <inheritdoc/>
+    public virtual void OnExiting()
+    {
+    }
+
+    /// <inheritdoc/>
     public virtual void OnUnhandledException(Exception exception)
     {
     }

@@ -221,6 +221,7 @@ public sealed class HeadlessPlatform : IPlatform
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(handler);
+        if (HasExited) throw new InvalidOperationException("The application has exited.");
         if (!SupportsMultipleViews && _views.Count > 0)
             throw new NotSupportedException("This platform shows one view at a time.");
         var size = !SupportsMultipleViews && Options.ScreenSize is { } screen ? screen : options.Size;
@@ -438,6 +439,33 @@ public sealed class HeadlessPlatform : IPlatform
         var application = Application;
         using var app = EnterAppCode();
         application.OnLowMemory();
+    }
+
+    /// <summary>Whether the app has ended (<see cref="Exit"/>).</summary>
+    public bool HasExited { get; private set; }
+
+    /// <summary>
+    /// Ends the app as the user choosing Quit does: asks every open view whether it may close
+    /// (<see cref="IViewHandler.OnCloseRequested"/>); if all agree, closes them and tells the application it is exiting
+    /// (<see cref="IApplication.OnExiting"/>), once. Posted work no longer runs from then on, as on a desktop backend
+    /// once its loop ended. Unlike there, the last view closing doesn't end the app here: the caller runs the loop, and
+    /// ends it with this. What the application throws comes out of this call.
+    /// </summary>
+    /// <returns>Whether the app ended: false if a view refused to close, which leaves every view open.</returns>
+    public bool Exit()
+    {
+        var application = Application;
+        if (HasExited) return true;
+        using var app = EnterAppCode();
+        foreach (var view in _views.ToArray())
+        {
+            if (!view.AsksToClose()) return false;
+        }
+        foreach (var view in _views.ToArray()) view.Dispose();
+        HasExited = true;
+        Dispatcher.Shutdown();
+        application.OnExiting();
+        return true;
     }
 
     private IApplication Application =>

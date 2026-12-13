@@ -771,6 +771,9 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// <summary>Closes the view without asking the handler, as an app closing its own window does.</summary>
     public void Dispose() => Close();
 
+    /// <summary>Asks the handler whether the view may close (<see cref="IViewHandler.OnCloseRequested"/>), closing nothing: the platform's Exit asks every view before it closes any.</summary>
+    internal bool AsksToClose() => IsClosed || _handler.OnCloseRequested();
+
     private void Close()
     {
         using var app = _platform.EnterAppCode();

@@ -107,6 +107,17 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
 
     public void OnLowMemory() => app.OnLowMemory();
 
+    /// <summary>
+    /// Tells the app, then stops serving (<see cref="Dispose"/>, telling DevTools the app quit): when macOS ends the app,
+    /// the process exits without returning to <see cref="DesktopApp.Run"/>, which would otherwise. If the app throws, it
+    /// failed, and the server stays to report that until <see cref="DesktopApp.Run"/> ends.
+    /// </summary>
+    public void OnExiting()
+    {
+        app.OnExiting();
+        Dispose();
+    }
+
     // Through the interface, so that the automation server hears of it as well as the app.
     public void OnUnhandledException(Exception exception) => ((IApplication)app).OnUnhandledException(exception);
 

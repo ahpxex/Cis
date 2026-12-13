@@ -26,6 +26,26 @@ public interface IApplication
     void OnLowMemory();
 
     /// <summary>
+    /// The app is ending as it should: its last view closed, the user chose Quit, or the system ends it (logging out,
+    /// restarting, shutting down). Called once, on the UI thread, once the views have closed: the place to finish what
+    /// must outlive the windows (writes still queued, a database to close), as the process may exit as soon as this
+    /// returns, without the platform's entry point returning to the app's <c>Main</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Not called when the app failed (<see cref="OnUnhandledException"/> is, instead), nor when the process is killed.
+    /// Posted work no longer runs from here on: work still queued for the UI dispatcher, an <c>await</c> continuation
+    /// among it, or posted from here, never does. So wait here for what must be finished, on work that doesn't need the
+    /// UI thread.
+    /// </para>
+    /// <para>
+    /// What this throws is the app's failure, as from any other callback: the platform tells it through
+    /// <see cref="OnUnhandledException"/> and its entry point rethrows it; a logout the system asked for is cancelled.
+    /// </para>
+    /// </remarks>
+    void OnExiting();
+
+    /// <summary>
     /// The app threw <paramref name="exception"/> into the platform (from a view's handler, a callback or timer posted to
     /// the UI dispatcher, or a render thread), so it stops: whatever threw may have left the app's state half changed,
     /// so nothing of the app runs on as if it hadn't.
