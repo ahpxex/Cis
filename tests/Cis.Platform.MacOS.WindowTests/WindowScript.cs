@@ -496,8 +496,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         using var pool = AutoreleasePool.Push();
         var content = view.ContentView;
         var children = Msg.Send(content, Sel.Get("accessibilityChildren"));
-        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 7, "the view's accessibility children are the tree's seven top nodes");
-        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 7) return;
+        Check(children != 0 && Msg.Send(children, Sel.Get("count")) == 8, "the view's accessibility children are the tree's eight top nodes");
+        if (children == 0 || Msg.Send(children, Sel.Get("count")) != 8) return;
         var button = Msg.Send(children, Sel.Get("objectAtIndex:"), 0);
         var field = Msg.Send(children, Sel.Get("objectAtIndex:"), 1);
         var area = Msg.Send(children, Sel.Get("objectAtIndex:"), 2);
@@ -505,6 +505,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         var formatting = Msg.Send(children, Sel.Get("objectAtIndex:"), 4);
         var panels = Msg.Send(children, Sel.Get("objectAtIndex:"), 5);
         var details = Msg.Send(children, Sel.Get("objectAtIndex:"), 6);
+        var hour = Msg.Send(children, Sel.Get("objectAtIndex:"), 7);
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityRole"))) == "AXButton", "the button reads as one");
         Check(NSString.ToManaged(Msg.Send(button, Sel.Get("accessibilityLabel"))) == "Press me", "the button reads its label");
         Check(NSString.ToManaged(Msg.Send(field, Sel.Get("accessibilityValue"))) == "abc", "the field reads its value");
@@ -585,6 +586,12 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         var detailsValue = Msg.Send(details, Sel.Get("accessibilityValue"));
         Check(detailsValue != 0 && Msg.Send(detailsValue, Sel.Get("integerValue")) == 1, "the disclosure triangle showing what is under it has the value 1");
         Check(Msg.SendBool(details, Sel.Get("accessibilityPerformPress")) && tree.Details.Presses == 1, "pressing the disclosure triangle's element presses its node");
+
+        Check(NSString.ToManaged(Msg.Send(hour, Sel.Get("accessibilityRole"))) == "AXIncrementor" &&
+            NSString.ToManaged(Msg.Send(hour, Sel.Get("accessibilityLabel"))) == "Hour" &&
+            NSString.ToManaged(Msg.Send(hour, Sel.Get("accessibilityValue"))) == "9", "a spin button reads as an incrementor, by its label, its value its text");
+        Check(Msg.SendBool(hour, Sel.Get("accessibilityPerformIncrement")) && Msg.SendBool(hour, Sel.Get("accessibilityPerformIncrement")) &&
+            Msg.SendBool(hour, Sel.Get("accessibilityPerformDecrement")) && tree.Hour.Steps == 1, "stepping the spin button's element steps its node");
 
         Check(Msg.SendBool(button, Sel.Get("accessibilityPerformPress")) && tree.Button.Presses == 1, "pressing the element presses the node");
         Check(Msg.SendBool(button, Sel.Get("isAccessibilitySelectorAllowed:"), Sel.Get("accessibilityPerformPress")), "pressing is allowed for a button");

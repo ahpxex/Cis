@@ -30,6 +30,9 @@ internal sealed class ScriptTree : IAccessibilityTree
 
         public int MenusShown { get; private set; }
 
+        /// <summary>How far it was stepped: up one for each increment, down one for each decrement.</summary>
+        public int Steps { get; private set; }
+
         public void GetChildren(List<IAccessibilityNode> children) => children.AddRange(Children);
 
         public Node Add(Node child)
@@ -55,6 +58,12 @@ internal sealed class ScriptTree : IAccessibilityTree
                     return true;
                 case AccessibilityActions.Expand:
                     States |= AccessibilityStates.Expanded;
+                    return true;
+                case AccessibilityActions.Increment:
+                    Steps++;
+                    return true;
+                case AccessibilityActions.Decrement:
+                    Steps--;
                     return true;
                 default:
                     return false;
@@ -96,6 +105,12 @@ internal sealed class ScriptTree : IAccessibilityTree
         Actions = AccessibilityActions.Press | AccessibilityActions.Expand | AccessibilityActions.Collapse,
     };
 
+    public Node Hour { get; } = new(AccessibilityRole.SpinButton, "Hour", new Rect(300, 142, 30, 20))
+    {
+        Value = "9",
+        Actions = AccessibilityActions.Increment | AccessibilityActions.Decrement,
+    };
+
     public ScriptTree()
     {
         Link = Area.Add(new Node(AccessibilityRole.Link, "on to the lamps", new Rect(30, 90, 100, 20)) { Actions = AccessibilityActions.Press });
@@ -119,6 +134,7 @@ internal sealed class ScriptTree : IAccessibilityTree
         children.Add(Formatting);
         children.Add(Panels);
         children.Add(Details);
+        children.Add(Hour);
     }
 
     public IAccessibilityNode? NodeAt(Point point) =>
@@ -135,6 +151,7 @@ internal sealed class ScriptTree : IAccessibilityTree
         : Events.Bounds.Contains(point) ? Events
         : Panels.Bounds.Contains(point) ? Panels
         : Details.Bounds.Contains(point) ? Details
+        : Hour.Bounds.Contains(point) ? Hour
         : null;
 
     public IAccessibilityNode? Focused => Field.IsAlive ? Field : null;

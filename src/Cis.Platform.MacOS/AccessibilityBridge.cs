@@ -323,6 +323,8 @@ internal sealed class AccessibilityBridge(IAccessibilityHost host)
         AccessibilityRole.ProgressIndicator => "NSAccessibilityProgressIndicatorRole",
         AccessibilityRole.BusyIndicator => "NSAccessibilityBusyIndicatorRole",
         AccessibilityRole.Splitter => "NSAccessibilitySplitterRole",
+        // An NSStepper reads so; its value here is the field's text for the part (a number, or "PM").
+        AccessibilityRole.SpinButton => "NSAccessibilityIncrementorRole",
         AccessibilityRole.Link => "NSAccessibilityLinkRole",
         AccessibilityRole.RadioButton => "NSAccessibilityRadioButtonRole",
         AccessibilityRole.RadioGroup => "NSAccessibilityRadioGroupRole",

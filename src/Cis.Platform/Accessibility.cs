@@ -93,6 +93,13 @@ public enum AccessibilityRole : byte
     Splitter,
 
     /// <summary>
+    /// A value the user steps up and down within a field of several, as an hour in a time is:
+    /// <see cref="IAccessibilityNode.Value"/> reads it out (a number, or a word such as "PM"), and
+    /// <see cref="AccessibilityActions.Increment"/> and <see cref="AccessibilityActions.Decrement"/> step it. A leaf.
+    /// </summary>
+    SpinButton,
+
+    /// <summary>
     /// Words in a text that take the reader somewhere else when pressed (<see cref="AccessibilityActions.Press"/>), as a
     /// link in a book's chapter does: a child of the <see cref="TextArea"/> they are in. A leaf: its label is its words.
     /// </summary>

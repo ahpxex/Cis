@@ -154,7 +154,8 @@ public abstract partial class Element
     internal static bool IsLeaf(AccessibilityRole role) => role is Platform.AccessibilityRole.Text or Platform.AccessibilityRole.Button or
         Platform.AccessibilityRole.TextField or Platform.AccessibilityRole.TextArea or Platform.AccessibilityRole.Image or
         Platform.AccessibilityRole.CheckBox or Platform.AccessibilityRole.Slider or Platform.AccessibilityRole.ProgressIndicator or
-        Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter or Platform.AccessibilityRole.RadioButton or
+        Platform.AccessibilityRole.BusyIndicator or Platform.AccessibilityRole.Splitter or Platform.AccessibilityRole.SpinButton or
+        Platform.AccessibilityRole.RadioButton or
         Platform.AccessibilityRole.Switch or Platform.AccessibilityRole.ToggleButton or Platform.AccessibilityRole.PopUpButton or
         Platform.AccessibilityRole.MenuItem or Platform.AccessibilityRole.Disclosure;
 

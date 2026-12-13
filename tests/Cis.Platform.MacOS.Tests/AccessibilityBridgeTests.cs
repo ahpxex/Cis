@@ -620,6 +620,41 @@ public class AccessibilityBridgeTests
     }
 
     /// <summary>
+    /// A real element of a spin button (a part of a time) answers as an incrementor whose value is the part's text,
+    /// stepped by its actions, by method and by name.
+    /// </summary>
+    [Fact]
+    public void A_spin_button_element_answers_as_an_incrementor_with_its_text_and_steps()
+    {
+        using var pool = AutoreleasePool.Push();
+        using var host = new Host(realElements: true);
+        var tree = new Tree();
+        host.Tree = tree;
+        var bridge = new AccessibilityBridge(host);
+        var hour = new Node(AccessibilityRole.SpinButton)
+        {
+            Label = "Hour",
+            Value = "9",
+            Actions = AccessibilityActions.Increment | AccessibilityActions.Decrement | AccessibilityActions.Focus,
+        };
+        tree.Top.Add(hour);
+        try
+        {
+            var element = Assert.Single(Items(bridge.ChildrenOf(null)));
+            Assert.Equal("AXIncrementor", Read(Msg.Send(element, Sel.Get("accessibilityRole"))));
+            Assert.Equal("Hour", Read(Msg.Send(element, Sel.Get("accessibilityLabel"))));
+            Assert.Equal("9", Read(Msg.Send(element, Sel.Get("accessibilityValue"))));
+            Assert.True(Msg.SendBool(element, Sel.Get("accessibilityPerformIncrement")));
+            Msg.SendVoid(element, Sel.Get("accessibilityPerformAction:"), NSString.Create("AXDecrement"));
+            Assert.Equal([AccessibilityActions.Increment, AccessibilityActions.Decrement], hour.Performed);
+        }
+        finally
+        {
+            bridge.Clear();
+        }
+    }
+
+    /// <summary>
     /// Real elements of a slider, a progress indicator and a busy indicator answer as AppKit's own controls do: the
     /// number as an <c>NSNumber</c> within its bounds, read out by its description, stepped by the slider's actions
     /// (by method and by name); a busy indicator's value is a boolean, and it has no bounds. Every method the element
