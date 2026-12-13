@@ -1,5 +1,6 @@
 using System.Net;
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Testing;
 
 namespace Cis.Books.Tests.Online;
@@ -152,6 +153,47 @@ public sealed class StandardEbooksTests : IDisposable
             Assert.Null(ui.State.Patron.Peek());
             Assert.False(ui.State.StandardEbooks.CanSearch);
         }
+    }
+
+    [Fact]
+    public void Closing_the_window_while_signing_in_stops_asking_and_keeps_nothing()
+    {
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Standard Ebooks takes its time over the address, answering only once the question is withdrawn.
+        using var server = new FakeHttp(async (request, cancellation) =>
+        {
+            if (!request.RequestUri!.AbsolutePath.StartsWith("/feeds/opds/", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            asked.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellation);
+            }
+            catch (OperationCanceledException)
+            {
+                stopped.TrySetResult();
+                throw;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using (var ui = Open(server))
+        {
+            // Started as the app's own events start it, so it carries on on the UI thread.
+            ui.Do(() =>
+            {
+                _ = ui.State.SignIn("member@example.com");
+                return Task.CompletedTask;
+            });
+            Assert.True(SpinWait.SpinUntil(() => asked.Task.IsCompleted, HeadlessPlatform.DefaultWait), "Standard Ebooks was never asked.");
+            ui.View.Dispose();
+            Assert.True(SpinWait.SpinUntil(() => stopped.Task.IsCompleted, HeadlessPlatform.DefaultWait), "The question wasn't withdrawn as the window closed.");
+            ui.Platform.RunUntil(() => !ui.State.SigningIn.Peek());
+            Assert.Null(ui.State.Patron.Peek());
+            Assert.Null(ui.State.SignInProblem.Peek());
+        }
+
+        using var again = Open(server);
+        Assert.Null(again.State.Patron.Peek());
     }
 
     public void Dispose() => _folder.Delete(recursive: true);

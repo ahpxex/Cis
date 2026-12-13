@@ -41,6 +41,9 @@ public enum BookOrder
 public sealed class AppState : IDisposable
 {
     private readonly Dispatcher _dispatcher;
+    // Cancelled as the state closes: what is fetched for it (a sign-in, the catalogs' covers) stops there. Never
+    // disposed: it has no timer, and the tokens it handed out stay good to ask.
+    private readonly CancellationTokenSource _closing = new();
     private readonly FontLibrary _fonts;
     // Books closed whose files may still be closing, which closing the app waits for.
     private readonly List<Task> _closingBooks = [];
@@ -92,7 +95,7 @@ public sealed class AppState : IDisposable
     {
         try
         {
-            return await CatalogHttp.Get(Http, uri, "The cover's server", CancellationToken.None, MaxRemoteCoverBytes).ConfigureAwait(false);
+            return await CatalogHttp.Get(Http, uri, "The cover's server", _closing.Token, MaxRemoteCoverBytes).ConfigureAwait(false);
         }
         catch (CatalogException ex) when (ex.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
         {
@@ -145,7 +148,10 @@ public sealed class AppState : IDisposable
     {
         try
         {
-            var accepted = await _dispatcher.Complete(Task.Run(() => StandardEbooks.Accepts(address, CancellationToken.None)));
+            var closing = _closing.Token;
+            var accepted = await _dispatcher.Complete(Task.Run(() => StandardEbooks.Accepts(address, closing)));
+            // The window closed while Standard Ebooks answered: there is nothing left to sign in to.
+            if (Closed is not null) return;
             if (accepted) UsePatron(address, save: true);
             else SignInProblem.Value = $"Standard Ebooks didn't take “{address}” as a Patrons Circle member's address.";
         }
@@ -153,10 +159,14 @@ public sealed class AppState : IDisposable
         {
             SignInProblem.Value = ex.Message;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (Closed is null)
         {
             // The client's own time limit.
             SignInProblem.Value = "Standard Ebooks took too long to answer. Try again in a while.";
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped as the window closed.
         }
         finally
         {
@@ -173,6 +183,7 @@ public sealed class AppState : IDisposable
 
     private void UsePatron(string? address, bool save)
     {
+        if (Closed is not null) return;
         StandardEbooks.Use(address);
         Patron.Value = address;
         if (save && Library.Peek() is { } library) _ = _dispatcher.Observe(library.SavePreference(PatronPreference, address ?? ""));
@@ -548,6 +559,7 @@ public sealed class AppState : IDisposable
     public void Close()
     {
         if (Closed is not null) return;
+        _closing.Cancel();
         CloseBook();
         // A choice made a moment ago is saved before the library closes.
         _savePreferences?.Flush();
