@@ -296,7 +296,7 @@ public sealed partial class MetalRenderer : IRenderer
 
     /// <summary>
     /// Encodes everything recorded since the last flush: uploads first, then one render pass per segment. Called at
-    /// the end of a frame, and mid-frame when the glyph atlas is full and is about to be reset.
+    /// the end of a frame, and mid-frame when a page of the glyph atlas is about to be evicted.
     /// </summary>
     private unsafe void Flush()
     {

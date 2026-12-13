@@ -425,8 +425,8 @@ public sealed partial class MetalRenderer
         {
             if (!_masks.TryGetPath(key, out var entry))
             {
-                // The atlas is full: encode what uses it so far, then start over.
-                FlushAndResetAtlas();
+                // No room: encode what uses the atlas so far, then make some.
+                MakeRoomInAtlas();
                 if (!_masks.TryGetPath(key, out entry)) return;
             }
             AddAtlasMask(ref instance, entry, x, y);
@@ -492,7 +492,7 @@ public sealed partial class MetalRenderer
                 var bin = MaskCache.SnapGlyphOrigin(origin.Transform(transform), out var x, out var y);
                 if (!_masks.TryGetGlyph(face, glyph.GlyphId, pixelSize, bin, out var entry))
                 {
-                    FlushAndResetAtlas();
+                    MakeRoomInAtlas();
                     if (!_masks.TryGetGlyph(face, glyph.GlyphId, pixelSize, bin, out entry)) continue;
                 }
                 AddAtlasMask(ref instance, entry, x, y);
@@ -538,7 +538,7 @@ public sealed partial class MetalRenderer
                 ColorGlyphCache.SnapGlyphOrigin(origin.Transform(transform), out var x, out var y);
                 if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out var entry))
                 {
-                    FlushAndResetColorAtlas();
+                    MakeRoomInColorAtlas();
                     if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out entry)) continue;
                 }
                 if (entry.IsEmpty) continue;
@@ -571,18 +571,21 @@ public sealed partial class MetalRenderer
         }
     }
 
-    /// <summary>Encodes everything recorded so far, so the atlas masks it uses are uploaded, then empties the atlas.</summary>
-    private void FlushAndResetAtlas()
+    /// <summary>
+    /// Encodes everything recorded so far, uploading the atlas masks it uses and drawing from them before any page is
+    /// cleared, then has the mask cache make room (evicting a page).
+    /// </summary>
+    private void MakeRoomInAtlas()
     {
         Flush();
-        _masks.Atlas.Reset();
+        _masks.MakeRoom();
     }
 
-    /// <summary>Encodes everything recorded so far, so the color glyphs it uses are uploaded, then empties their atlas.</summary>
-    private void FlushAndResetColorAtlas()
+    /// <summary>Encodes everything recorded so far, then has the color glyph cache make room (evicting a page).</summary>
+    private void MakeRoomInColorAtlas()
     {
         Flush();
-        _colors.Atlas.Reset();
+        _colors.MakeRoom();
     }
 
     private void AddAtlasMask(ref GpuInstance instance, MaskEntry entry, int x, int y)

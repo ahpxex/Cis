@@ -133,8 +133,8 @@ public sealed partial class SoftwareRenderer
         {
             if (!_masks.TryGetPath(key, out var entry))
             {
-                // The atlas is full. Everything drawn so far is already blended, so its masks can go.
-                _masks.Atlas.Reset();
+                // No room. Everything drawn so far is already blended, so a page of its masks can go.
+                _masks.MakeRoom();
                 if (!_masks.TryGetPath(key, out entry)) return;
             }
             CompositeAtlas(entry, x, y, paint);
@@ -207,7 +207,7 @@ public sealed partial class SoftwareRenderer
                 var bin = MaskCache.SnapGlyphOrigin(origin.Transform(transform), out var x, out var y);
                 if (!_masks.TryGetGlyph(face, glyph.GlyphId, pixelSize, bin, out var entry))
                 {
-                    _masks.Atlas.Reset();
+                    _masks.MakeRoom();
                     if (!_masks.TryGetGlyph(face, glyph.GlyphId, pixelSize, bin, out entry)) continue;
                 }
                 CompositeAtlas(entry, x, y, paint);
@@ -237,7 +237,7 @@ public sealed partial class SoftwareRenderer
                 ColorGlyphCache.SnapGlyphOrigin(origin.Transform(transform), out var x, out var y);
                 if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out var entry))
                 {
-                    _colors.Atlas.Reset();
+                    _colors.MakeRoom();
                     if (!_colors.TryGetGlyph(face, glyph.GlyphId, pixelSize, foreground, out entry)) continue;
                 }
                 if (entry.IsEmpty) continue;

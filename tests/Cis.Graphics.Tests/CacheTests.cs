@@ -157,11 +157,11 @@ public class CacheTests
 
     /// <summary>
     /// Blank glyphs and empty paths take no room in the atlas, so a size changing every frame, or an empty path made
-    /// anew every frame, would add entries forever: past the most of each the cache asks to be reset as when the atlas
-    /// is full, and afterwards starts over.
+    /// anew every frame, would add entries forever: past the most of each the cache asks for room as when the atlas is
+    /// full, and making it lets go of them.
     /// </summary>
     [Fact]
-    public void Blank_masks_fill_the_cache_until_it_asks_to_be_reset()
+    public void Blank_masks_fill_the_cache_until_it_asks_for_room()
     {
         var atlas = new MaskAtlas(pageSize: 256);
         var cache = new MaskCache(atlas);
@@ -182,11 +182,14 @@ public class CacheTests
         Assert.Equal(MaskCache.MaxGlyphs + MaskCache.MaxPaths, cache.Count);
         Assert.False(cache.TryGetPath(new PathMaskKey(new PathBuilder().Build(), Matrix3x2.Identity, null), out _));
 
-        atlas.Reset();
-        Assert.Equal(0, cache.Count);
-        Assert.True(cache.TryGetGlyph(face, TestTypeface.Picture, size, 0, out _));
+        cache.MakeRoom();
+        Assert.Equal(MaskCache.MaxGlyphs, cache.Count);
         Assert.True(cache.TryGetPath(new PathMaskKey(new PathBuilder().Build(), Matrix3x2.Identity, null), out _));
+        Assert.False(cache.TryGetGlyph(face, TestTypeface.Picture, size, 0, out _));
+        cache.MakeRoom();
+        Assert.True(cache.TryGetGlyph(face, TestTypeface.Picture, size, 0, out _));
         Assert.Equal(2, cache.Count);
+        Assert.Equal(0, atlas.Evictions);
     }
 
     [Fact]

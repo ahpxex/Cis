@@ -137,8 +137,10 @@ public class RendererTests
         Assert.Throws<ObjectDisposedException>(() => r.Render(scene, new Size(4, 4), 1, null));
     }
 
-    [Fact]
-    public void A_full_atlas_is_reset_without_changing_the_image()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_full_atlas_evicts_pages_without_changing_the_image(int pages)
     {
         // Many glyph sizes overflow a single small page several times within one frame.
         static void ManySizes(DrawingContext ctx)
@@ -149,15 +151,21 @@ public class RendererTests
                 ctx.DrawGlyphRun(run, new Point((i % 4) * 60, 30 + ((i / 4) * 34)), Colors.Black);
             }
         }
-        var tiny = new MaskAtlas(pageSize: 64, maxPages: 1);
+        var tiny = new MaskAtlas(pageSize: 64, maxPages: pages);
         var reference = Render(240, 240, ManySizes).Pixels.ToArray();
-        var constrained = Render(240, 240, ManySizes, renderer: new SoftwareRenderer(tiny));
-        Assert.True(tiny.Generation > 0);
+        var renderer = new SoftwareRenderer(tiny);
+        var constrained = Render(240, 240, ManySizes, renderer: renderer);
+        Assert.True(tiny.Evictions > 2, "The atlas should have evicted pages several times during the frame.");
+        Assert.Equal(reference, constrained.Pixels.ToArray());
+        // Drawn again from what the atlas kept and what it makes again.
+        constrained = Render(240, 240, ManySizes, renderer: renderer);
         Assert.Equal(reference, constrained.Pixels.ToArray());
     }
 
-    [Fact]
-    public void A_full_color_glyph_atlas_is_reset_without_changing_the_image()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_full_color_glyph_atlas_evicts_pages_without_changing_the_image(int pages)
     {
         // Color glyphs at many sizes, among outline glyphs, overflow a small RGBA page several times in one frame.
         static void ManySizes(DrawingContext ctx)
@@ -168,10 +176,13 @@ public class RendererTests
                 ctx.DrawGlyphRun(run, new Point((i % 4) * 60, 30 + ((i / 4) * 34)), Color.FromRgba(30, 60, 200, 255));
             }
         }
-        var tiny = new MaskAtlas(64, 1, 4);
+        var tiny = new MaskAtlas(64, pages, 4);
         var reference = Render(240, 240, ManySizes).Pixels.ToArray();
-        var constrained = Render(240, 240, ManySizes, renderer: new SoftwareRenderer(new MaskAtlas(), tiny));
-        Assert.True(tiny.Generation > 2, "The color atlas should have been reset several times during the frame.");
+        var renderer = new SoftwareRenderer(new MaskAtlas(), tiny);
+        var constrained = Render(240, 240, ManySizes, renderer: renderer);
+        Assert.Equal(reference, constrained.Pixels.ToArray());
+        constrained = Render(240, 240, ManySizes, renderer: renderer);
+        Assert.True(tiny.Evictions > 2, "The color atlas should have evicted pages several times during the frame.");
         Assert.Equal(reference, constrained.Pixels.ToArray());
     }
 

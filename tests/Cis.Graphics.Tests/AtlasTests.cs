@@ -25,17 +25,6 @@ public class AtlasTests
     }
 
     [Fact]
-    public void Reset_bumps_generation_and_frees_space()
-    {
-        var atlas = new MaskAtlas(64, 1);
-        while (atlas.TryAllocate(30, 30, out _, out _)) { }
-        var gen = atlas.Generation;
-        atlas.Reset();
-        Assert.Equal(gen + 1, atlas.Generation);
-        Assert.True(atlas.TryAllocate(30, 30, out _, out _));
-    }
-
-    [Fact]
     public void Writes_report_dirty_regions_once()
     {
         var atlas = new MaskAtlas(64, 1);

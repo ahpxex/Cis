@@ -32,20 +32,21 @@ public sealed class ColorGlyphCacheTests
     }
 
     [Fact]
-    public void Entries_from_before_an_atlas_reset_are_forgotten()
+    public void Entries_on_an_evicted_page_are_forgotten()
     {
         var atlas = new MaskAtlas(64, 1, 4);
         var cache = new ColorGlyphCache(atlas);
         var face = new SizedTypeface();
         Assert.True(cache.TryGetGlyph(face, SizedTypeface.Square, 40, Colors.Red, out var before));
-        atlas.Reset();
+        cache.Evict(before.Page);
+        Assert.Equal(0, cache.Count);
         Assert.Equal(0, atlas.GetPagePixels(before.Page)[(before.Rect.Y * atlas.Stride) + (before.Rect.X * 4) + 3]);
         Assert.True(cache.TryGetGlyph(face, SizedTypeface.Square, 40, Colors.Red, out var after));
         Assert.Equal((0, 128, 0, 255), Pixel(cache, after, 20, 20));
     }
 
     [Fact]
-    public void A_full_atlas_asks_to_be_reset()
+    public void A_full_atlas_asks_for_room()
     {
         var cache = new ColorGlyphCache(new MaskAtlas(64, 1, 4));
         var face = new SizedTypeface();
@@ -72,10 +73,10 @@ public sealed class ColorGlyphCacheTests
 
     /// <summary>
     /// Blank glyphs take no room in the atlas, so a size changing every frame would add entries forever: past the most
-    /// entries the cache asks to be reset as when the atlas is full, and afterwards starts over.
+    /// entries the cache asks for room as when the atlas is full, and making it lets go of them.
     /// </summary>
     [Fact]
-    public void Blank_glyphs_at_ever_new_sizes_fill_the_cache_until_it_asks_to_be_reset()
+    public void Blank_glyphs_at_ever_new_sizes_fill_the_cache_until_it_asks_for_room()
     {
         var atlas = new MaskAtlas(64, 1, 4);
         var cache = new ColorGlyphCache(atlas);
@@ -86,8 +87,9 @@ public sealed class ColorGlyphCacheTests
         Assert.True(cache.TryGetGlyph(face, 0, 10, Colors.Red, out var known));
         Assert.True(known.IsEmpty);
         Assert.False(cache.TryGetGlyph(face, 0, size, Colors.Red, out _));
-        atlas.Reset();
+        cache.MakeRoom();
         Assert.Equal(0, cache.Count);
+        Assert.Equal(0, atlas.Evictions);
         Assert.True(cache.TryGetGlyph(face, 0, size, Colors.Red, out _));
         Assert.Equal(1, cache.Count);
     }

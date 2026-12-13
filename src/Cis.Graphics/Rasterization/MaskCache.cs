@@ -51,12 +51,14 @@ public readonly record struct PathMaskKey(Path Path, Matrix3x2 Transform, Stroke
 /// so filling allocates only when a mask is larger than any before it (stroking also builds an outline).
 /// </para>
 /// <para>
-/// Entries live until the atlas is reset, which happens when it is full. A tiny mask takes little of it (a few pixels
-/// with its padding, so a full atlas holds hundreds of thousands), and one without pixels (an outline that encloses
-/// nothing though the font gives the glyph bounds) none. So the cache also counts as full once it holds
+/// Entries live until their page is evicted: when the atlas is full, <see cref="MakeRoom"/> evicts the page used longest
+/// ago (see <see cref="MaskAtlas"/>), and the masks on the other pages stay. A tiny mask takes little of the atlas (a
+/// few pixels with its padding, so a full atlas holds hundreds of thousands), and one without pixels (an outline that
+/// encloses nothing though the font gives the glyph bounds) none. So the cache also counts as full once it holds
 /// <see cref="MaxGlyphs"/> glyphs or <see cref="MaxPaths"/> paths: otherwise tiny text at a size that changes every
-/// frame would grow it by hundreds of thousands of entries before a reset, and tiny paths made anew every frame would
-/// keep as many paths alive.
+/// frame would grow it by hundreds of thousands of entries, and tiny paths made anew every frame would keep as many
+/// paths alive. Making room then lets go of the masks without pixels, cheap to find again, and evicts pages until the
+/// cache is below its most.
 /// </para>
 /// </remarks>
 public sealed class MaskCache
@@ -68,12 +70,12 @@ public sealed class MaskCache
     public const int MaxLargeMaskSide = 4096;
 
     /// <summary>
-    /// Most glyphs remembered between atlas resets: more than a full atlas holds of masks at text sizes, so only tiny
-    /// glyphs, or ones without pixels, reach it.
+    /// Most glyphs remembered: more than a full atlas holds of masks at text sizes, so only tiny glyphs, or ones without
+    /// pixels, reach it.
     /// </summary>
     public const int MaxGlyphs = 1 << 15;
 
-    /// <summary>Most paths remembered between atlas resets; each entry keeps its <see cref="Path"/> alive.</summary>
+    /// <summary>Most paths remembered; each entry keeps its <see cref="Path"/> alive.</summary>
     public const int MaxPaths = 1 << 12;
 
     private const float Tolerance = 0.1f;
@@ -84,37 +86,43 @@ public sealed class MaskCache
     private readonly RasterizerSink _sink = new();
     private byte[] _scratch = new byte[64 * 64];
     private byte[] _largeScratch = [];
-    private int _generation;
+    // How many glyphs and paths with pixels each page holds.
+    private readonly int[] _glyphsOn;
+    private readonly int[] _pathsOn;
+    // What the last call that returned false was short of.
+    private Shortage _shortOf;
 
     public MaskCache(MaskAtlas atlas)
     {
+        ArgumentNullException.ThrowIfNull(atlas);
         Atlas = atlas;
-        _generation = atlas.Generation;
+        _glyphsOn = new int[atlas.MaxPages];
+        _pathsOn = new int[atlas.MaxPages];
     }
 
     public MaskAtlas Atlas { get; }
 
-    /// <summary>Glyphs and paths remembered since the atlas was last reset.</summary>
-    public int Count
-    {
-        get
-        {
-            SyncGeneration();
-            return _glyphs.Count + _paths.Count;
-        }
-    }
+    /// <summary>Glyphs and paths remembered.</summary>
+    public int Count => _glyphs.Count + _paths.Count;
 
     /// <summary>Gets (rasterizing if needed) the mask of a glyph at <paramref name="pixelSize"/> device pixels per em.</summary>
     /// <returns>
-    /// False if the atlas is full, or the cache holds <see cref="MaxGlyphs"/> glyphs: flush pending draws, reset the
-    /// atlas and retry.
+    /// False if the atlas is full, or the cache holds <see cref="MaxGlyphs"/> glyphs: finish drawing what uses the
+    /// atlas, <see cref="MakeRoom"/> and try again, which then succeeds.
     /// </returns>
     public bool TryGetGlyph(IGlyphTypeface face, ushort glyphId, float pixelSize, int subpixelBin, out MaskEntry entry)
     {
-        SyncGeneration();
         var key = new GlyphKey(face.CacheId, glyphId, pixelSize, subpixelBin);
-        if (_glyphs.TryGetValue(key, out entry)) return true;
-        if (_glyphs.Count >= MaxGlyphs) return false;
+        if (_glyphs.TryGetValue(key, out entry))
+        {
+            if (!entry.IsEmpty) Atlas.Touch(entry.Page);
+            return true;
+        }
+        if (_glyphs.Count >= MaxGlyphs)
+        {
+            _shortOf = Shortage.Glyphs;
+            return false;
+        }
 
         var s = pixelSize / face.UnitsPerEm;
         var transform = new Matrix3x2(s, 0, 0, -s, subpixelBin / (float)SubpixelBins, 0);
@@ -127,6 +135,7 @@ public sealed class MaskCache
         }
         if (!TryRasterizeToAtlas(flattener.Finish(), FillRule.NonZero, out entry)) return false;
         _glyphs[key] = entry;
+        if (!entry.IsEmpty) _glyphsOn[entry.Page]++;
         return true;
     }
 
@@ -181,18 +190,87 @@ public sealed class MaskCache
     /// translation reduced to the fractional part (see <see cref="SplitTranslation"/>).
     /// </summary>
     /// <returns>
-    /// False if the atlas is full, or the cache holds <see cref="MaxPaths"/> paths: flush pending draws, reset the atlas
-    /// and retry.
+    /// False if the atlas is full, or the cache holds <see cref="MaxPaths"/> paths: finish drawing what uses the atlas,
+    /// <see cref="MakeRoom"/> and try again, which then succeeds.
     /// </returns>
     public bool TryGetPath(PathMaskKey key, out MaskEntry entry)
     {
-        SyncGeneration();
-        if (_paths.TryGetValue(key, out entry)) return true;
-        if (_paths.Count >= MaxPaths) return false;
+        if (_paths.TryGetValue(key, out entry))
+        {
+            if (!entry.IsEmpty) Atlas.Touch(entry.Page);
+            return true;
+        }
+        if (_paths.Count >= MaxPaths)
+        {
+            _shortOf = Shortage.Paths;
+            return false;
+        }
         var polygons = BuildPathPolygons(key.Path, key.Transform, key.Stroke, out var rule);
         if (!TryRasterizeToAtlas(polygons, rule, out entry)) return false;
         _paths[key] = entry;
+        if (!entry.IsEmpty) _pathsOn[entry.Page]++;
         return true;
+    }
+
+    /// <summary>
+    /// Makes room for what the last <see cref="TryGetGlyph"/> or <see cref="TryGetPath"/> that returned false asked
+    /// for, so asking again succeeds: evicts the page used longest ago when the atlas is full; when the cache holds the
+    /// most glyphs or paths, lets go of those without pixels and evicts the pages used longest ago that hold the rest
+    /// until it holds fewer. A renderer that draws from the atlas later (a GPU's) first finishes what it recorded.
+    /// Does nothing when nothing asked for room.
+    /// </summary>
+    public void MakeRoom()
+    {
+        switch (_shortOf)
+        {
+            case Shortage.Room:
+                Evict(Atlas.LeastRecentlyUsedPage());
+                break;
+            case Shortage.Glyphs:
+                Forget(_glyphs, page: -1);
+                while (_glyphs.Count >= MaxGlyphs) Evict(LeastRecentlyUsedHolding(_glyphsOn));
+                break;
+            case Shortage.Paths:
+                Forget(_paths, page: -1);
+                while (_paths.Count >= MaxPaths) Evict(LeastRecentlyUsedHolding(_pathsOn));
+                break;
+            case Shortage.None:
+            default:
+                break;
+        }
+        _shortOf = Shortage.None;
+    }
+
+    /// <summary>Evicts <paramref name="page"/> of the atlas and forgets the masks that were on it.</summary>
+    internal void Evict(int page)
+    {
+        Atlas.Evict(page);
+        Forget(_glyphs, page);
+        Forget(_paths, page);
+        _glyphsOn[page] = 0;
+        _pathsOn[page] = 0;
+    }
+
+    /// <summary>The page used longest ago of those that hold masks counted in <paramref name="held"/>.</summary>
+    private int LeastRecentlyUsedHolding(int[] held)
+    {
+        var least = -1;
+        for (var i = 0; i < Atlas.PageCount; i++)
+        {
+            if (held[i] > 0 && (least < 0 || Atlas.LastUse(i) < Atlas.LastUse(least))) least = i;
+        }
+        // Only masks with pixels are left, and each is on a page.
+        return least >= 0 ? least : throw new InvalidOperationException("The cache is full, yet no page holds its masks.");
+    }
+
+    /// <summary>Removes the entries on <paramref name="page"/>, or, for -1, those without pixels.</summary>
+    private static void Forget<TKey>(Dictionary<TKey, MaskEntry> entries, int page) where TKey : notnull
+    {
+        // Removing while enumerating is allowed, and allocates nothing.
+        foreach (var (key, entry) in entries)
+        {
+            if (page < 0 ? entry.IsEmpty : !entry.IsEmpty && entry.Page == page) entries.Remove(key);
+        }
     }
 
     /// <summary>Whether a path under <paramref name="transform"/> fits in an atlas page.</summary>
@@ -322,6 +400,7 @@ public sealed class MaskCache
         }
         if (!Atlas.TryAllocate(w, h, out var page, out var rect))
         {
+            _shortOf = Shortage.Room;
             entry = default;
             return false;
         }
@@ -370,14 +449,14 @@ public sealed class MaskCache
     /// </summary>
     private static float RoundHalfUp(float v) => MathF.Floor(v + 0.5f);
 
-    private void SyncGeneration()
-    {
-        if (_generation == Atlas.Generation) return;
-        _glyphs.Clear();
-        _paths.Clear();
-        _generation = Atlas.Generation;
-    }
-
     private readonly record struct GlyphKey(int Face, ushort Glyph, float PixelSize, int Bin);
+
+    private enum Shortage
+    {
+        None,
+        Room,
+        Glyphs,
+        Paths,
+    }
 
 }

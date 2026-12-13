@@ -55,8 +55,10 @@ public class ContractTests
         }
     }
 
-    [Fact]
-    public void Resetting_a_full_atlas_mid_frame_inside_nested_layers_changes_nothing()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Evicting_pages_of_a_full_atlas_mid_frame_inside_nested_layers_changes_nothing(int pages)
     {
         var scene = Record(ManyGlyphs, Colors.White);
         var size = new Size(200, 180);
@@ -66,18 +68,24 @@ public class ContractTests
             Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
             expected = Gpu.Read(renderer);
         }
-        var tiny = new MaskAtlas(pageSize: 96, maxPages: 1);
+        var tiny = new MaskAtlas(pageSize: 96, maxPages: pages);
         using (var renderer = Gpu.CreateRenderer(tiny))
         {
             Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
             actual = Gpu.Read(renderer);
-            Assert.True(tiny.Generation > 2, "The atlas should have been reset several times during the frame.");
+            Assert.True(tiny.Evictions > 2, "The atlas should have evicted pages several times during the frame.");
+            Assert.Equal(expected.Pixels, actual.Pixels);
+            // Drawn again from what the atlas kept and what it makes again.
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
+            actual = Gpu.Read(renderer);
         }
         Assert.Equal(expected.Pixels, actual.Pixels);
     }
 
-    [Fact]
-    public void Resetting_a_full_color_glyph_atlas_mid_frame_changes_nothing()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Evicting_pages_of_a_full_color_glyph_atlas_mid_frame_changes_nothing(int pages)
     {
         // Color glyphs at many sizes, among outline glyphs and inside layers, overflow a small RGBA page repeatedly.
         static void ManyColorGlyphs(DrawingContext ctx)
@@ -99,12 +107,15 @@ public class ContractTests
             Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
             expected = Gpu.Read(renderer);
         }
-        var tiny = new MaskAtlas(64, 1, 4);
+        var tiny = new MaskAtlas(64, pages, 4);
         using (var renderer = Gpu.CreateRenderer(colorAtlas: tiny))
         {
             Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
             actual = Gpu.Read(renderer);
-            Assert.True(tiny.Generation > 2, "The color atlas should have been reset several times during the frame.");
+            Assert.True(tiny.Evictions > 2, "The color atlas should have evicted pages several times during the frame.");
+            Assert.Equal(expected.Pixels, actual.Pixels);
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, size, 1, null));
+            actual = Gpu.Read(renderer);
         }
         Assert.Equal(expected.Pixels, actual.Pixels);
     }

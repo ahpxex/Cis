@@ -43,10 +43,18 @@ public readonly record struct PixelRect(int X, int Y, int Width, int Height)
 /// fills), or premultiplied RGBA8 color glyphs. Renderers mirror each page in a GPU texture and upload the dirty
 /// regions it reports.
 /// </summary>
+/// <remarks>
+/// When every page is full, the cache that owns the atlas evicts one page, the least recently used, and forgets what it
+/// had there; the other pages keep their masks. A page is used when the cache finds a mask on it (<see cref="Touch"/>),
+/// and when it starts filling; putting more masks in it is no use of it, so a page of masks drawn once and never again
+/// goes before a page of masks drawn every frame, however recently the first was filled.
+/// </remarks>
 public sealed class MaskAtlas
 {
     private const int Padding = 1;
     private readonly List<Page> _pages = [];
+    // Counts uses: a page's last use is the count when it was last used.
+    private long _uses;
 
     /// <param name="bytesPerPixel">1 for coverage masks, 4 for RGBA.</param>
     public MaskAtlas(int pageSize = 1024, int maxPages = 4, int bytesPerPixel = 1)
@@ -63,11 +71,14 @@ public sealed class MaskAtlas
     public int MaxPages { get; }
     public int PageCount => _pages.Count;
 
-    /// <summary>Incremented on every <see cref="Reset"/>; entries from older generations are invalid.</summary>
-    public int Generation { get; private set; }
+    /// <summary>How many times a page has been evicted.</summary>
+    public int Evictions { get; private set; }
 
     /// <summary>Reserves a <paramref name="width"/> x <paramref name="height"/> region (plus a transparent gutter).</summary>
-    /// <returns>False when every page is full; the caller should flush its work and <see cref="Reset"/>.</returns>
+    /// <returns>
+    /// False when every page is full: the owner finishes drawing from the page it is about to clear, evicts it
+    /// (<see cref="Evict"/>, <see cref="LeastRecentlyUsedPage"/>) and forgets what it had there.
+    /// </returns>
     public bool TryAllocate(int width, int height, out int page, out PixelRect rect)
     {
         int w = width + Padding * 2, h = height + Padding * 2;
@@ -84,7 +95,7 @@ public sealed class MaskAtlas
         }
         if (_pages.Count < MaxPages)
         {
-            var p = new Page(PageSize, BytesPerPixel);
+            var p = new Page(PageSize, BytesPerPixel) { LastUse = ++_uses };
             _pages.Add(p);
             if (p.TryAllocate(w, h, out var r))
             {
@@ -137,11 +148,33 @@ public sealed class MaskAtlas
         }
     }
 
-    /// <summary>Forgets every allocation and clears all pages (marking them fully dirty).</summary>
-    public void Reset()
+    /// <summary>Records that a mask on <paramref name="page"/> was used: the page goes after those used longer ago.</summary>
+    public void Touch(int page) => _pages[page].LastUse = ++_uses;
+
+    /// <summary>The page whose last use is longest ago, or -1 when there is no page.</summary>
+    public int LeastRecentlyUsedPage()
     {
-        foreach (var p in _pages) p.Clear();
-        Generation++;
+        var least = -1;
+        for (var i = 0; i < _pages.Count; i++)
+        {
+            if (least < 0 || _pages[i].LastUse < _pages[least].LastUse) least = i;
+        }
+        return least;
+    }
+
+    /// <summary>When <paramref name="page"/> was last used, as a count that only grows: earlier uses have smaller ones.</summary>
+    public long LastUse(int page) => _pages[page].LastUse;
+
+    /// <summary>
+    /// Forgets every allocation on <paramref name="page"/> and clears it (marking all of it dirty); it starts filling
+    /// again, which counts as a use. The page keeps its index, so textures mirroring it stay where they are.
+    /// </summary>
+    public void Evict(int page)
+    {
+        var p = _pages[page];
+        p.Clear();
+        p.LastUse = ++_uses;
+        Evictions++;
     }
 
     private sealed class Page(int size, int bytesPerPixel)
@@ -151,6 +184,7 @@ public sealed class MaskAtlas
 
         public byte[] Pixels { get; } = new byte[size * size * bytesPerPixel];
         public PixelRect Dirty { get; set; }
+        public long LastUse { get; set; }
 
         public bool TryAllocate(int w, int h, out PixelRect rect)
         {

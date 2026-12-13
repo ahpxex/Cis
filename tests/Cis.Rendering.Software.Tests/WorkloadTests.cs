@@ -73,7 +73,7 @@ public class WorkloadTests
             most = Math.Max(most, renderer.Masks.Count);
         }
         Assert.InRange(most, 0, MaskCache.MaxGlyphs + MaskCache.MaxPaths);
-        Assert.True(renderer.Masks.Atlas.Generation >= 1, "The cache never asked to be reset: the workload does not reach its bound");
+        Assert.True(renderer.Masks.Atlas.Evictions >= 1, "The cache never asked for room: the workload does not reach its bound");
 
         using var fresh = new SoftwareRenderer();
         fresh.Render(last!, size, 1, null);
@@ -148,7 +148,7 @@ public class WorkloadTests
             most = Math.Max(most, renderer.ColorGlyphs.Count);
         }
         Assert.InRange(most, 0, ColorGlyphCache.MaxEntries + 1);
-        Assert.True(atlas.Generation > 0, "The color atlas never filled: the workload does not reach its bound");
+        Assert.True(atlas.Evictions > 0, "The color atlas never filled: the workload does not reach its bound");
 
         using var fresh = new SoftwareRenderer(new MaskAtlas(), new MaskAtlas(256, 1, 4));
         fresh.Render(last!, size, 1, null);
