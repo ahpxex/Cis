@@ -59,7 +59,7 @@ public class GalleryTests
             Assert.Equal("close", replies[^1].Step.Words[0]);
             platform.RunUntil(() => view.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
-            Assert.Equal(11, shots.Length);
+            Assert.Equal(43, shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));
             Assert.Equal((1280, 960), (width, height));
         }
@@ -140,25 +140,19 @@ public class GalleryTests
     }
 
     /// <summary>
-    /// The sliders page with its busy bar sweeping: once warm, a frame allocates nothing, and the bar asks for every
-    /// frame by itself. (Setting the level formats the labels beside it anew, which allocates their text, as an app's
-    /// own string formatting does.)
+    /// The progress bar page with its busy bar sweeping: once warm, a frame allocates nothing, and the bar asks for
+    /// every frame by itself.
     /// </summary>
     [Fact]
     public void Sweeping_the_busy_bar_allocates_nothing_once_warm()
     {
         var platform = Platform(checkFrames: false, scale: 1);
-        var state = new GalleryState(GalleryPage.Sliders);
+        var state = new GalleryState(GalleryPage.ProgressBar);
         var window = GalleryWindow.Create(state);
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         var view = platform.Views[^1];
-        for (var i = 0; i < 200; i++)
-        {
-            if (i % 4 == 0) state.Level.Value = i % 101;
-            Frame(platform);
-        }
-        Assert.Equal(state.Level.Value, ElementSearch.Find<Slider>(window).Value);
-        Assert.True(ElementSearch.Find<ProgressBar>(window).Value == state.Level.Value / 100);
+        for (var i = 0; i < 200; i++) Frame(platform);
+        Assert.True(Assert.IsType<ProgressBar>(ElementSearch.TryFindLabeled(window, ProgressBarPage.BusyName)).IsIndeterminate);
 
         Allocations.SkipUnlessOptimized();
         var frameCount = view.FrameCount;
@@ -220,27 +214,34 @@ public class GalleryTests
                     n.States.HasFlag(AccessibilityStates.Selected) == (each.Page == page));
             }
             Assert.Contains(nodes, n => n.Role == AccessibilityRole.Text && n.Label == Catalog.Of(page).Title);
-            Assert.All(nodes.Where(n => n.Role is AccessibilityRole.Button or AccessibilityRole.CheckBox or AccessibilityRole.RadioButton or
-                    AccessibilityRole.RadioGroup or AccessibilityRole.Switch or AccessibilityRole.TextField or
-                    AccessibilityRole.TextArea or AccessibilityRole.List or AccessibilityRole.Image or AccessibilityRole.Slider or
-                    AccessibilityRole.ProgressIndicator or AccessibilityRole.BusyIndicator),
+            Assert.All(nodes.Where(n => s_namedRoles.Contains(n.Role)),
                 n => Assert.False(string.IsNullOrEmpty(n.Label), $"a {n.Role} without a label on the {page} page"));
             switch (page)
             {
-                case GalleryPage.Buttons:
-                    Assert.Equal(4, nodes.Count(n => n.Role == AccessibilityRole.CheckBox));
-                    // One of the three radio buttons chosen (besides the theme's two); the switches read as switches.
-                    Assert.Equal(2, nodes.Count(n => n.Role == AccessibilityRole.RadioButton && n.States.HasFlag(AccessibilityStates.Checked)));
-                    Assert.Equal(5, nodes.Count(n => n.Role == AccessibilityRole.RadioButton));
+                case GalleryPage.CheckBox:
+                    // The list's four and the round two; the switches read as switches.
+                    Assert.Equal(6, nodes.Count(n => n.Role == AccessibilityRole.CheckBox));
                     Assert.Equal(3, nodes.Count(n => n.Role == AccessibilityRole.Switch));
                     break;
-                case GalleryPage.Sliders:
-                    // The level's slider and bar read the state's level; the busy bar reads as busy, without a value.
+                case GalleryPage.RadioButton:
+                    // One of the four chosen, besides the theme's two.
+                    Assert.Equal(2, nodes.Count(n => n.Role == AccessibilityRole.RadioButton && n.States.HasFlag(AccessibilityStates.Checked)));
+                    Assert.Equal(6, nodes.Count(n => n.Role == AccessibilityRole.RadioButton));
+                    Assert.Contains(nodes, n => n is { Role: AccessibilityRole.RadioButton, Label: "By drone (not in your area)" } &&
+                        n.States.HasFlag(AccessibilityStates.Disabled));
+                    break;
+                case GalleryPage.Slider:
+                    // The level's slider and bar read the state's level.
                     var sliders = nodes.Where(n => n.Role == AccessibilityRole.Slider).ToList();
                     Assert.Equal(3, sliders.Count);
                     Assert.Equal(new AccessibilityRange(state.Level.Value, 0, 100), sliders[0].Range);
                     var level = Assert.Single(nodes, n => n.Role == AccessibilityRole.ProgressIndicator);
                     Assert.Equal(new AccessibilityRange(state.Level.Value / 100, 0, 1), level.Range);
+                    break;
+                case GalleryPage.ProgressBar:
+                    // The files copied read as the app writes them; the busy bar reads as busy, without a value.
+                    var copying = Assert.Single(nodes, n => n.Role == AccessibilityRole.ProgressIndicator);
+                    Assert.Equal("7 of 20 files", copying.Value);
                     Assert.Null(Assert.Single(nodes, n => n.Role == AccessibilityRole.BusyIndicator).Range);
                     break;
                 case GalleryPage.Drawing:
@@ -261,8 +262,8 @@ public class GalleryTests
         var roots = new List<IAccessibilityNode>();
         tree.GetChildren(roots);
         foreach (var node in roots) Walk(node, all);
-        Assert.True(all.Single(n => n.Role == AccessibilityRole.ListItem && n.Label == Catalog.Of(GalleryPage.Input).Title).Perform(AccessibilityActions.Press));
-        Assert.Equal(GalleryPage.Input, state.Page.Value);
+        Assert.True(all.Single(n => n.Role == AccessibilityRole.ListItem && n.Label == Catalog.Of(GalleryPage.TextBox).Title).Perform(AccessibilityActions.Press));
+        Assert.Equal(GalleryPage.TextBox, state.Page.Value);
         var dark = Assert.Single(all, n => n.Role == AccessibilityRole.RadioButton && n.Label == "Dark");
         Assert.True(dark.Perform(AccessibilityActions.Press));
         Frame(platform);
@@ -301,7 +302,7 @@ public class GalleryTests
     public void Every_page_lays_out_within_its_window_at_every_size_the_runs_use()
     {
         var platform = Platform(checkFrames: true, scale: 2);
-        var state = new GalleryState(GalleryPage.Text);
+        var state = new GalleryState(GalleryPage.Label);
         var window = GalleryWindow.Create(state);
         window.Open(platform, new FontLibrary(new SystemFontSource(platform.Fonts)));
         var view = platform.Views[^1];
@@ -345,10 +346,22 @@ public class GalleryTests
                 shown.Add((page, new WeakReference<Element>(host.GetChild(0))));
             }
         }
-        state.Page.Value = GalleryPage.Text;
+        state.Page.Value = GalleryPage.Label;
         Frame(platform);
         return shown;
     }
+
+    /// <summary>The roles of what a user acts on or reads as a whole, each of which must say what it is for.</summary>
+    private static readonly HashSet<AccessibilityRole> s_namedRoles =
+    [
+        AccessibilityRole.Button, AccessibilityRole.CheckBox, AccessibilityRole.RadioButton, AccessibilityRole.RadioGroup,
+        AccessibilityRole.Switch, AccessibilityRole.ToggleButton, AccessibilityRole.PopUpButton, AccessibilityRole.Link,
+        AccessibilityRole.TextField, AccessibilityRole.TextArea, AccessibilityRole.List, AccessibilityRole.Image,
+        AccessibilityRole.Slider, AccessibilityRole.ProgressIndicator, AccessibilityRole.BusyIndicator, AccessibilityRole.Splitter,
+        AccessibilityRole.Tree, AccessibilityRole.Table, AccessibilityRole.TabGroup, AccessibilityRole.Tab,
+        AccessibilityRole.Disclosure, AccessibilityRole.Toolbar, AccessibilityRole.SpinButton,
+        AccessibilityRole.MenuItem,
+    ];
 
     private static void Walk(IAccessibilityNode node, List<IAccessibilityNode> nodes)
     {
@@ -363,6 +376,23 @@ public class GalleryTests
         platform.AdvanceTime(platform.Options.RefreshInterval);
         // Checked without an assertion, which may allocate: this runs inside the allocation measurements.
         if (platform.RenderFrames() != 1) throw new InvalidOperationException("The page didn't produce one frame.");
+    }
+
+    /// <summary>
+    /// The catalogue lists every page once, under one of its groups, and every group has pages; so the sidebar, the
+    /// runs and these tests, which all go by it, miss none.
+    /// </summary>
+    [Fact]
+    public void The_catalogue_lists_every_page_once_under_a_group_of_its_own()
+    {
+        Assert.Equal(Enum.GetValues<GalleryPage>().Order(), Catalog.Pages.Select(p => p.Page).Order());
+        Assert.All(Catalog.Pages, p => Assert.Contains(p.Group, Catalog.Groups));
+        Assert.All(Catalog.Groups, g => Assert.Contains(Catalog.Pages, p => p.Group == g));
+        // Listed by group, in the groups' order, as the sidebar shows them.
+        var groups = Catalog.Groups.ToList();
+        Assert.Equal(Catalog.Pages.OrderBy(p => groups.IndexOf(p.Group)).Select(p => p.Page), Catalog.Pages.Select(p => p.Page));
+        Assert.Equal(Catalog.Pages.Count, Catalog.Pages.Select(p => p.Title).Distinct().Count());
+        Assert.All(Catalog.Pages, p => Assert.NotEmpty(p.Controls));
     }
 
     [Fact]

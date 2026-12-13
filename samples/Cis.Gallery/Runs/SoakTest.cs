@@ -8,8 +8,8 @@ namespace Cis.Gallery;
 /// The <c>--soak</c> run: the same cycle of <see cref="CycleFrames"/> frames, over and over, through everything the
 /// gallery changes, then a check that memory stayed bounded. Each cycle shows every page in turn, in the sidebar's
 /// order, each made anew and disposed when the next shows: the others for <see cref="BriefFrames"/> frames, and those
-/// that change something for <see cref="PageFrames"/>: setting the level the sliders page's slider and progress bar
-/// are bound to while it shows, setting the name the input page's box is bound to a dozen names in several scripts
+/// that change something for <see cref="PageFrames"/>: setting the level the slider page's slider and progress bar
+/// are bound to while it shows, setting the name the text box page's box is bound to a dozen names in several scripts
 /// while it shows, checking the drawing page's shapes moved, and changing the changing list's page's list item by item
 /// while it shows (inserting, removing, moving, renaming, and trimming one end as it adds at the other in one batch),
 /// checking after each change that its chips and rows show it, and putting it back as it started as the page ends.
@@ -59,10 +59,10 @@ public sealed class SoakTest : GalleryRun
     /// <summary>The frames each other page but the list's is shown for: long enough to be laid out, drawn and settle.</summary>
     public const int BriefFrames = 12;
 
-    /// <summary>The frames between names set while the input page shows.</summary>
+    /// <summary>The frames between names set while the text box page shows.</summary>
     private const int NameEvery = 8;
 
-    /// <summary>The frames between levels set while the sliders page shows.</summary>
+    /// <summary>The frames between levels set while the slider page shows.</summary>
     private const int LevelEvery = 10;
 
     /// <summary>The frames between changes to the changing list while its page shows.</summary>
@@ -99,7 +99,7 @@ public sealed class SoakTest : GalleryRun
     ];
 
     /// <summary>
-    /// Levels for the sliders page, in and out of the slider's range and between its steps of 1: the slider takes the
+    /// Levels for the slider page, in and out of the slider's range and between its steps of 1: the slider takes the
     /// nearest level it can and sets the state to it, which the progress bar then follows.
     /// </summary>
     private static readonly double[] s_levels = [0, 100, 37, 62.4, -5, 140, 99.6, 50];
@@ -166,27 +166,28 @@ public sealed class SoakTest : GalleryRun
         // A page's frames counted from 0, the frame it first shows in: a value set in one of them is checked in the
         // next, so that a value set late in the page is still checked on it.
         var pageFrame = phase - slot.Start;
-        if (page == GalleryPage.Sliders && Checks(pageFrame, LevelEvery))
+        if (page == GalleryPage.Slider && Checks(pageFrame, LevelEvery))
         {
             // The level set in the frame before went through the slider, which set the state to a level it can take,
             // and was laid out and drawn since: the slider and the bar show it.
-            if (ElementSearch.TryFind<Slider>(window) is { } slider && ElementSearch.TryFind<ProgressBar>(window) is { } bar &&
+            if (ElementSearch.TryFindLabeled(window, SliderPage.LevelName) is Slider slider &&
+                ElementSearch.TryFindLabeled(window, SliderPage.LevelReachedName) is ProgressBar bar &&
                 slider.Value == state.Level.Value && double.IsInteger(slider.Value) && slider.Value is >= 0 and <= 100 &&
                 bar.Value == state.Level.Value / 100)
             {
                 _levelsShown++;
             }
         }
-        if (page == GalleryPage.Sliders && Sets(pageFrame, LevelEvery))
+        if (page == GalleryPage.Slider && Sets(pageFrame, LevelEvery))
         {
             state.Level.Value = s_levels[_levelsSet++ % s_levels.Length];
         }
-        if (page == GalleryPage.Input && Checks(pageFrame, NameEvery))
+        if (page == GalleryPage.TextBox && Checks(pageFrame, NameEvery))
         {
             // The name set in the frame before was laid out and drawn since: the box shows it.
-            if (ElementSearch.TryFind<TextBox>(window)?.Text == state.Name.Value) _namesShown++;
+            if (ElementSearch.TryFindLabeled(window, TextBoxPage.NameBox) is TextBox { Text: var text } && text == state.Name.Value) _namesShown++;
         }
-        if (page == GalleryPage.Input && Sets(pageFrame, NameEvery))
+        if (page == GalleryPage.TextBox && Sets(pageFrame, NameEvery))
         {
             state.Name.Value = s_names[_namesSet++ % s_names.Length];
         }
@@ -294,7 +295,7 @@ public sealed class SoakTest : GalleryRun
 
     /// <summary>Whether <paramref name="page"/> changes something while it shows, and so shows for <see cref="PageFrames"/> frames.</summary>
     private static bool Changes(GalleryPage page) =>
-        page is GalleryPage.Sliders or GalleryPage.Input or GalleryPage.Drawing or GalleryPage.Changes;
+        page is GalleryPage.Slider or GalleryPage.TextBox or GalleryPage.Drawing or GalleryPage.Changes;
 
     private static (GalleryPage Page, int Start, int Frames)[] Schedule()
     {

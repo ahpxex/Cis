@@ -1,26 +1,52 @@
 using Cis.Reactive;
+using Cis.UI;
 using static Cis.Gallery.Components;
 using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>Text boxes: one line bound to state, a password, several lines, and read-only text.</summary>
-public static class InputPage
+/// <summary>Text boxes: one line bound to state, a password, several lines, read-only and invalid text, and the plain style.</summary>
+public static class TextBoxPage
 {
+    /// <summary>The name of the box the name is typed in, which the scripted runs find it by.</summary>
+    public const string NameBox = "Your name";
+
     /// <param name="name">The name typed in the first box, which the greeting under it follows.</param>
     public static void Build(Signal<string> name) =>
-        Page(GalleryPage.Input, () =>
+        Page(GalleryPage.TextBox, () =>
         {
             Example("One line", () =>
                 StackPanel(spacing: 10, content: () =>
                 {
-                    TextBox(name, placeholder: "Your name");
+                    TextBox(name, placeholder: NameBox, accessibilityLabel: NameBox);
                     Label(() => name.Value.Length == 0 ? "Type a name; input methods (pinyin, kana) compose in place." : $"Hello, {name.Value}!");
                     TextBox("", password: true, placeholder: "Password");
                 }));
             Example("Several lines", () =>
                 TextBox("Several lines of text wrap at the box's width, and Enter starts a new line.", multiline: true, placeholder: "Notes"));
-            Example("Read only", () =>
-                TextBox("Read-only text can be selected and copied, but not changed.", readOnly: true, accessibilityLabel: "Read-only example"));
+            Example("States", () =>
+            {
+                var email = new Signal<string>("ada@");
+                StackPanel(spacing: 10, content: () =>
+                {
+                    TextBox("Read-only text can be selected and copied, but not changed.", readOnly: true, accessibilityLabel: "Read-only example");
+                    // Marked while what is typed isn't an address, as a form marks a field it can't send.
+                    TextBox(email, placeholder: "Email", invalid: Bind(() => !IsAddress(email.Value)), accessibilityLabel: "Email");
+                    Note(() => IsAddress(email.Value) ? "That looks like an address." : "Not an address yet: the box is marked in the error color.");
+                    TextBox("Disabled", enabled: false, accessibilityLabel: "Disabled example");
+                    TextBox("", placeholder: "The plain style: no border, for a box inside something drawn already", style: TextBoxStyle.Plain,
+                        accessibilityLabel: "Plain example");
+                });
+            });
+            Keyboard(
+                ("Arrow keys, Option or Alt", "Move by character, or by word."),
+                ("Shift with a move", "Selects as it goes."),
+                ("⌘ or Ctrl with A, C, X, V, Z", "Select all, copy, cut, paste, undo (with Shift, redo)."),
+                ("Enter", "Starts a new line in a box of several lines."),
+                ("Double, triple click", "Select a word, or a paragraph."));
+            ScreenReader("A one-line box reads as a text field of its name, a box of several lines as a text area; VoiceOver " +
+                "reads and moves through the text, and its selection. A password box reads its length, not its text.");
         });
+
+    private static bool IsAddress(string text) => text.IndexOf('@') is > 0 and var at && at < text.Length - 1 && text.IndexOf('.', at) > at + 1;
 }

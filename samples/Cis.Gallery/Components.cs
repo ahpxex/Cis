@@ -42,6 +42,27 @@ public static class Components
             });
         });
 
+    /// <summary>
+    /// A row of an example's variants (styles, states, sizes), each built by <see cref="Variant"/>: on as many lines
+    /// as the width needs, their captions lined up along the bottom.
+    /// </summary>
+    public static void Variants(Content content) =>
+        Flex(wrap: true, spacing: 20, lineSpacing: 14, alignItems: Alignment.End, content: content);
+
+    /// <summary>One variant of a control: what <paramref name="content"/> builds, over a caption naming it.</summary>
+    public static void Variant(string caption, Content content) =>
+        StackPanel(spacing: 6, content: () =>
+        {
+            content();
+            Label(caption, fontSize: 12, style: LabelStyle.Secondary);
+        });
+
+    /// <summary>Words under an example's controls: what using them did, or what to try.</summary>
+    public static void Note(Prop<string> text) => Label(text, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
+
+    /// <summary>Words under an example's controls that follow what using them did.</summary>
+    public static void Note(Func<string> text) => Label(text, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
+
     /// <summary>How the page's controls are used with the keyboard: each key or keys, and what it does.</summary>
     public static void Keyboard(params (string Keys, string Does)[] keys) =>
         Group(header: "Keyboard", content: () =>

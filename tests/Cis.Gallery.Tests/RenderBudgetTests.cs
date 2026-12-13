@@ -25,22 +25,68 @@ public sealed class Timed;
 public class RenderBudgetTests(ITestOutputHelper output)
 {
     /// <summary>
-    /// Each page and its budget: about four times the fastest redraw measured on an M5 Pro (Text 1.5 ms, Buttons 1.1,
-    /// Sliders 1.1, Input 1.6, Layout 1.4, Drawing 4.1, Changing list 1.6, List 3.0), the room the budget of the single page before them
-    /// had (4.9 ms against 20) for slower machines such as CI's. Each page has its own, so a page that gets slower is caught
-    /// however light it is next to the others.
+    /// Each page's budget in milliseconds: about four times the fastest redraw measured on an M5 Pro (most pages 1.1 to
+    /// 2.5 ms; the split view's and drawer's large translucent panes 3.2 and 4.2, the drawing 4.6, and the images 6.1, which
+    /// the CPU renderer samples pixel by pixel), the room the budget
+    /// of the single page before them had (4.9 ms against 20) for slower machines such as CI's. Each page has its own,
+    /// so a page that gets slower is caught however light it is next to the others; a page without one fails
+    /// <see cref="Every_page_has_a_budget"/>.
     /// </summary>
-    public static TheoryData<GalleryPage, double> Pages => new()
+    private static readonly Dictionary<GalleryPage, double> s_budgets = new()
     {
-        { GalleryPage.Text, 6 },
-        { GalleryPage.Buttons, 5 },
-        { GalleryPage.Sliders, 5 },
-        { GalleryPage.Input, 7 },
-        { GalleryPage.Layout, 6 },
-        { GalleryPage.Drawing, 17 },
-        { GalleryPage.Changes, 6 },
-        { GalleryPage.List, 12 },
+        [GalleryPage.Label] = 7,
+        [GalleryPage.Link] = 6,
+        [GalleryPage.Icon] = 7,
+        [GalleryPage.Badge] = 6,
+        [GalleryPage.Image] = 25,
+        [GalleryPage.Button] = 6,
+        [GalleryPage.ToggleButton] = 6,
+        [GalleryPage.CheckBox] = 5,
+        [GalleryPage.RadioButton] = 5,
+        [GalleryPage.SegmentedControl] = 7,
+        [GalleryPage.TextBox] = 9,
+        [GalleryPage.SearchBox] = 9,
+        [GalleryPage.NumberBox] = 6,
+        [GalleryPage.ComboBox] = 6,
+        [GalleryPage.Slider] = 6,
+        [GalleryPage.SwatchPicker] = 6,
+        [GalleryPage.Calendar] = 6,
+        [GalleryPage.DatePicker] = 6,
+        [GalleryPage.TimePicker] = 6,
+        [GalleryPage.ListBox] = 8,
+        [GalleryPage.Table] = 10,
+        [GalleryPage.TreeView] = 6,
+        [GalleryPage.NavigationList] = 6,
+        [GalleryPage.Changes] = 6,
+        [GalleryPage.List] = 7,
+        [GalleryPage.Layout] = 6,
+        [GalleryPage.SplitView] = 13,
+        [GalleryPage.Separator] = 5,
+        [GalleryPage.Expander] = 5,
+        [GalleryPage.Tabs] = 8,
+        [GalleryPage.Drawer] = 17,
+        [GalleryPage.Toolbar] = 6,
+        [GalleryPage.Card] = 7,
+        [GalleryPage.Group] = 7,
+        [GalleryPage.KeyValueList] = 6,
+        [GalleryPage.PageHeader] = 6,
+        [GalleryPage.EmptyState] = 7,
+        [GalleryPage.ProgressBar] = 5,
+        [GalleryPage.Drawing] = 19,
     };
+
+    public static TheoryData<GalleryPage, double> Pages
+    {
+        get
+        {
+            var pages = new TheoryData<GalleryPage, double>();
+            foreach (var (page, budget) in s_budgets) pages.Add(page, budget);
+            return pages;
+        }
+    }
+
+    [Fact]
+    public void Every_page_has_a_budget() => Assert.Equal(Enum.GetValues<GalleryPage>().Order(), s_budgets.Keys.Order());
 
     /// <summary>
     /// A full redraw of each of the gallery's pages at 1000 x 680 at scale 2 (2000 x 1360 device pixels), with every

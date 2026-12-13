@@ -5,116 +5,55 @@ using static Cis.UI.Markup;
 
 namespace Cis.Gallery;
 
-/// <summary>
-/// Buttons, check boxes, radio buttons, combo boxes and switches: pressed with the pointer or the keyboard, and their
-/// states.
-/// </summary>
-public static class ButtonsPage
+/// <summary>Buttons: each style, with an icon or only one, disabled, and a counter they change.</summary>
+public static class ButtonPage
 {
     public static void Build() =>
-        Page(GalleryPage.Buttons, () =>
+        Page(GalleryPage.Button, () =>
         {
-            Example("Buttons", Buttons);
-            Example("Check boxes", CheckBoxes);
-            Example("Radio buttons", RadioButtons);
-            Example("Combo boxes", ComboBoxes);
-            Example("Switches", Switches);
-        });
-
-    private static readonly string[] s_sizes = ["Small", "Medium", "Large", "Extra large"];
-    private static readonly string[] s_roasts = ["Light", "Medium", "Dark", "Espresso"];
-    private static readonly string[] s_blends = ["House blend"];
-
-    private enum Delivery
-    {
-        Standard,
-        Express,
-        Pickup,
-    }
-
-    private static void Buttons()
-    {
-        var clicks = new Signal<int>(0);
-        StackPanel(spacing: 10, content: () =>
-        {
-            // On as many lines as the width needs.
-            Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
+            Example("Pressing", () =>
             {
-                Button("Click me", onClick: () => clicks.Value++);
-                Button("Accent", style: ButtonStyle.Accent, onClick: () => clicks.Value += 10);
-                Button("Disabled", enabled: false);
-                Button("Reset", enabled: Bind(() => clicks.Value > 0), onClick: () => clicks.Value = 0);
+                var clicks = new Signal<int>(0);
+                StackPanel(spacing: 10, content: () =>
+                {
+                    Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
+                    {
+                        Button("Click me", onClick: () => clicks.Value++);
+                        Button("Accent", style: ButtonStyle.Accent, onClick: () => clicks.Value += 10);
+                        Button("Disabled", enabled: false);
+                        Button("Reset", enabled: Bind(() => clicks.Value > 0), onClick: () => clicks.Value = 0);
+                    });
+                    Label(() => clicks.Value == 0 ? "Click a button, or Tab to one and press Space." : $"{clicks.Value} clicks");
+                });
             });
-            Label(() => clicks.Value == 0 ? "Click a button, or Tab to one and press Space." : $"{clicks.Value} clicks");
+            Example("Styles", () =>
+                Variants(() =>
+                {
+                    Variant("Standard", () => Button("Save"));
+                    Variant("Accent: the one to press", () => Button("Continue", style: ButtonStyle.Accent));
+                    Variant("Destructive", () => Button("Delete", style: ButtonStyle.Destructive));
+                    Variant("Borderless", () => Button("Details", style: ButtonStyle.Borderless));
+                    Variant("Plain", () => Button("Learn more", style: ButtonStyle.Plain));
+                }));
+            Example("With icons", () =>
+                Variants(() =>
+                {
+                    Variant("Icon and words", () => Button(content: () =>
+                    {
+                        StackPanel(Orientation.Horizontal, spacing: 6, content: () =>
+                        {
+                            Icon(Icons.Download);
+                            Label("Download");
+                        });
+                    }));
+                    // Named, since it has no words: its name is read, and shown as its tool tip.
+                    Variant("Only an icon", () => Button(style: ButtonStyle.Borderless, accessibilityLabel: "Share", toolTip: "Share",
+                        content: () => Icon(Icons.Share)));
+                    Variant("Disabled", () => Button(enabled: false, accessibilityLabel: "Delete", toolTip: "Delete",
+                        content: () => Icon(Icons.Trash)));
+                }));
+            Keyboard(("Tab", "Moves to the next button."), ("Space", "Presses the button, as it is let go."), ("Enter", "Presses the button."));
+            ScreenReader("A button reads as a button, named by its words, or by its name when it shows only an icon; a " +
+                "disabled one reads as dimmed. VoiceOver's press clicks it, and a tool tip is read as its help.");
         });
-    }
-
-    private static void CheckBoxes()
-    {
-        var milk = new Signal<bool>(true);
-        var eggs = new Signal<bool>(false);
-        var bread = new Signal<bool>(false);
-        StackPanel(spacing: 10, content: () =>
-        {
-            CheckBox(milk, text: "Milk");
-            CheckBox(eggs, text: "Eggs");
-            CheckBox(bread, text: "Bread");
-            CheckBox(true, text: "Disabled, ticked", enabled: false);
-            Label(() =>
-            {
-                var ticked = (milk.Value ? 1 : 0) + (eggs.Value ? 1 : 0) + (bread.Value ? 1 : 0);
-                return ticked == 0 ? "Nothing on the list." : $"{ticked} of 3 on the list.";
-            });
-        });
-    }
-
-    private static void RadioButtons()
-    {
-        var delivery = new Signal<Delivery>(Delivery.Standard);
-        StackPanel(spacing: 10, content: () =>
-        {
-            RadioButton(delivery, Delivery.Standard, text: "Standard delivery");
-            RadioButton(delivery, Delivery.Express, text: "Express delivery");
-            RadioButton(delivery, Delivery.Pickup, text: "Pick up in store");
-            Label(() => delivery.Value switch
-            {
-                Delivery.Express => "Arrives tomorrow.",
-                Delivery.Pickup => "Ready in two hours.",
-                _ => "Arrives in three to five days.",
-            });
-        });
-    }
-
-    private static void ComboBoxes()
-    {
-        var size = new Signal<string>("Medium");
-        var roast = new Signal<string>("");
-        StackPanel(spacing: 10, content: () =>
-        {
-            Flex(wrap: true, spacing: 8, lineSpacing: 8, content: () =>
-            {
-                ComboBox(size, s_sizes, accessibilityLabel: "Cup size");
-                // Nothing chosen to begin with: the placeholder shows until a roast is.
-                ComboBox(roast, s_roasts, placeholder: "Choose a roast", accessibilityLabel: "Roast");
-                ComboBox(new Signal<string>("House blend"), s_blends, enabled: false, accessibilityLabel: "Blend");
-            });
-            Label(() => roast.Value.Length == 0
-                ? "Open a list with a click, or with Space or the arrows once Tab gives it focus."
-                : $"A {size.Value.ToLowerInvariant()} cup of {roast.Value.ToLowerInvariant()} roast.");
-        });
-    }
-
-    private static void Switches()
-    {
-        var wifi = new Signal<bool>(true);
-        var bluetooth = new Signal<bool>(false);
-        // As wide as the longest words: each switch stretches across the column, its words at the start and the switch
-        // at the end, so the switches line up.
-        StackPanel(spacing: 10, horizontalAlignment: Alignment.Start, content: () =>
-        {
-            CheckBox(wifi, text: "Wi-Fi", style: CheckBoxStyle.Switch);
-            CheckBox(bluetooth, text: "Bluetooth", style: CheckBoxStyle.Switch);
-            CheckBox(true, text: "Location services", style: CheckBoxStyle.Switch, enabled: false);
-        });
-    }
 }
