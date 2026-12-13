@@ -160,7 +160,12 @@ public class SegmentedControl : Element
 
     protected override CornerRadius DefaultCornerRadius => new(Theme.ControlCornerRadius);
 
-    /// <summary>As many equal segments as there are items, each as wide as the widest asks within its share.</summary>
+    /// <summary>
+    /// As many equal segments as there are items, each as wide as the widest asks within its share, rounded up to a
+    /// whole point: <see cref="ArrangeOverride"/> puts the segments' edges on whole points, which gives each segment a
+    /// whole number of points when that is what the segments share, and could otherwise give the widest less than it
+    /// asked for, cutting its text short.
+    /// </summary>
     protected override Size MeasureOverride(Size available)
     {
         var count = ChildCount;
@@ -174,7 +179,8 @@ public class SegmentedControl : Element
             width = MathF.Max(width, child.DesiredSize.Width);
             height = MathF.Max(height, child.DesiredSize.Height);
         }
-        return new Size(width * count, height);
+        // Never more than the room there is: given less, the segments share it, their text ending in an ellipsis.
+        return new Size(MathF.Min(MathF.Ceiling(width) * count, available.Width), height);
     }
 
     protected override void ArrangeOverride(Rect content)

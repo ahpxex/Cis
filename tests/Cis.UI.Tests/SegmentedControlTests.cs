@@ -88,6 +88,60 @@ public class SegmentedControlTests
         Assert.Contains("A much longer choice", ui.Window.DescribeLayout(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// At the width it asks for, no segment's text is cut short: the segments' edges land on whole points, so each
+    /// asks for a whole number of them, whatever the widest text measures. (Asking for the widest's width exactly gave
+    /// some segments a fraction of a point less, and “Month” among “Day”, “Week” and “Year” read “Mon…”.)
+    /// </summary>
+    [Fact]
+    public void At_the_width_it_asks_for_no_segment_s_text_is_cut_short()
+    {
+        string[][] sets =
+        [
+            ["Day", "Week", "Month", "Year"],
+            ["Light", "Dark"],
+            ["Grid", "List", "Columns"],
+            ["Small", "Medium", "Large", "Extra large"],
+            ["One", "Two", "Three", "Four", "Five", "Six", "Seven"],
+        ];
+        var controls = new List<SegmentedControl>();
+        using var ui = new UIHarness(Window("Segments", size: new Size(900, 1400), content: () => StackPanel(padding: new Thickness(10.25f, 10), spacing: 8, content: () =>
+        {
+            // At sizes that measure the text to fractions of a point.
+            foreach (var size in s_fractionalSizes)
+            {
+                var theme = Theme.Light with { FontSize = size };
+                foreach (var items in sets)
+                {
+                    controls.Add(SegmentedControl(new Signal<string>(items[^1]), items, theme: theme, horizontalAlignment: Alignment.Start));
+                    controls.Add(SegmentedControl(new Signal<string>(items[0]), items, itemIcon: _ => Icons.Star, theme: theme,
+                        horizontalAlignment: Alignment.Start, margin: new Thickness(0.5f, 0, 0, 0)));
+                }
+            }
+        })), TestSystemFonts.With(new HeadlessOptions { Scale = 2 }));
+        ui.Frames();
+        foreach (var control in controls)
+        {
+            for (var i = 0; i < control.ChildCount; i++)
+            {
+                var label = Descendants(control.GetChild(i)).OfType<Label>().Single();
+                Assert.False(label.IsTruncated, $"“{label.Text}” is cut short at {control.GetChild(i).Bounds.Width} points");
+            }
+        }
+    }
+
+    private static readonly float[] s_fractionalSizes = [12.3f, 13.7f, 14.1f];
+
+    private static IEnumerable<Element> Descendants(Element element)
+    {
+        for (var i = 0; i < element.ChildCount; i++)
+        {
+            var child = element.GetChild(i);
+            yield return child;
+            foreach (var below in Descendants(child)) yield return below;
+        }
+    }
+
     [Fact]
     public void It_is_one_stop_for_Tab_and_the_arrows_Home_and_End_choose_without_going_around()
     {
