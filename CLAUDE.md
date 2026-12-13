@@ -22,6 +22,7 @@ dotnet build Cis.slnx                                       # 警告即错误，
 dotnet test Cis.slnx                                        # xUnit v3，跑在 Microsoft.Testing.Platform 上（见 global.json）
 dotnet test tests/Cis.Core.Tests
 dotnet format Cis.slnx --severity warn                      # 自动修复代码风格
+dotnet format Cis.slnx --severity warn --include $(git diff --name-only --diff-filter=d HEAD -- '*.cs'; git ls-files --others --exclude-standard -- '*.cs')  # 只修改过和新加的 .cs 文件：约 7 秒，整个解决方案约 30 秒；提交前仍跑一遍下面的检查
 dotnet format Cis.slnx --verify-no-changes --severity warn  # 只检查不修改，CI 跑的就是这条
 CIS_UPDATE_SNAPSHOTS=1 dotnet test tests/Cis.Rendering.Software.Tests  # 接受新的快照基准图
 dotnet artifacts/bin/Cis.SnapshotReview/debug/cis-snapshots.dll [过滤词 ...]  # 把相对 HEAD 改过的基准图和测试留下的 *.actual.png 排成改前、改后、差异三栏的总览图（artifacts/snapshot-review/），逐张看
@@ -153,7 +154,7 @@ tests/*             各库对应的测试项目
 
 ## 代码规范
 
-规则以 `.editorconfig` 为准，这里只列要点。违反规则时 `dotnet build` 直接失败；少数构建器报告不了的规则（`this.`、`Int32`），由 CI 里的 `dotnet format --verify-no-changes` 检查。提交前跑一遍 `dotnet format Cis.slnx --severity warn`，能自动修的都会修好。
+规则以 `.editorconfig` 为准，这里只列要点。违反规则时 `dotnet build` 直接失败；少数构建器报告不了的规则（`this.`、`Int32`），由 CI 里的 `dotnet format --verify-no-changes` 检查。提交前跑一遍 `dotnet format Cis.slnx --severity warn`，能自动修的都会修好；改动中途只格式化改过的文件（见“常用命令”）快得多。
 
 - **能用 `var` 就用 `var`**，包括内置类型和 `for` 循环变量。字段和参数的类型写明时，`new` 用目标类型推断：`private readonly List<int> _items = new();`。
 - **命名**：
