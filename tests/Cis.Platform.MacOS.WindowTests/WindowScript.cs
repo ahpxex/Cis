@@ -114,7 +114,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         CheckBundleIcons();
 
         Step("open a URL");
-        // A scheme no app claims: Launch Services answers without opening anything.
+        // A scheme no app claims: answered without opening anything, and without the system's alert that no app opens it.
         Check(!_platform.OpenUrl(new Uri("cis-window-tests-nobody-opens:here")), "a URL no app opens is reported as not opened");
 
         Step("keys");
