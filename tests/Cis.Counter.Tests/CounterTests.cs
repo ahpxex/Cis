@@ -134,6 +134,26 @@ public sealed class CounterTests
         }
     }
 
+    [Fact]
+    public void A_walk_that_runs_out_of_time_says_which_command_it_was_waiting_on()
+    {
+        using var ui = new Harness();
+        var script = Path.GetTempFileName();
+        try
+        {
+            // The second command waits ten seconds for what never shows; the walk has a fraction of that.
+            File.WriteAllText(script, "wait label=0 role=Text\nwait label=never role=Text timeout=10\n");
+            var timeout = Assert.Throws<TimeoutException>(() =>
+                AutomationWalk.Run(ui.Platform, ui.App, script, new Dictionary<string, string>(), TimeSpan.FromMilliseconds(500)));
+            Assert.EndsWith($"{Path.GetFileName(script)}: 1 of 2 commands were answered, and it was waiting on line 2: wait label=never role=Text timeout=10",
+                timeout.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(script);
+        }
+    }
+
     [Theory]
     [InlineData(ColorScheme.Light)]
     [InlineData(ColorScheme.Dark)]

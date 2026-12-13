@@ -22,7 +22,10 @@ public static class AutomationWalk
     /// test at the first command that fails, saying which and why.
     /// </summary>
     /// <param name="variables">The script's <c>${NAME}</c> variables.</param>
-    /// <param name="timeout">How long the whole script may take in real time: two minutes unless given.</param>
+    /// <param name="timeout">
+    /// How long the whole script may take in real time: two minutes unless given, either multiplied by
+    /// <see cref="HeadlessPlatform.WaitScaleVariable"/>. Running out names the command the script was waiting on.
+    /// </param>
     public static IReadOnlyList<(AutomationStep Step, AutomationReply Reply)> Run(HeadlessPlatform platform, Application app, string scriptPath,
         IReadOnlyDictionary<string, string> variables, TimeSpan? timeout = null)
     {
@@ -36,12 +39,16 @@ public static class AutomationWalk
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             using var server = AutomationServer.Start(app, Path.Combine(folder, "s"));
             var replies = new List<(AutomationStep, AutomationReply)>();
+            // The command sent and not yet answered, for a walk that runs out of time to say where it stopped.
+            var current = -1;
             var walk = Task.Run(async () =>
             {
                 using var client = await AutomationClient.ConnectAsync(server.SocketPath, TimeSpan.FromSeconds(5)).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("The automation server didn't take the connection.");
-                foreach (var step in steps)
+                for (var i = 0; i < steps.Count; i++)
                 {
+                    var step = steps[i];
+                    Volatile.Write(ref current, i);
                     var reply = await client.SendAsync(step.Request).ConfigureAwait(false);
                     lock (replies) replies.Add((step, reply));
                     if (!reply.Ok) return;
@@ -49,7 +56,18 @@ public static class AutomationWalk
             });
             // The condition is checked when work is posted: the walk's end is posted, so it is seen at once.
             _ = walk.ContinueWith(_ => platform.Dispatcher.Post(() => { }), TaskScheduler.Default);
-            platform.RunInRealTime(() => walk.IsCompleted, timeout ?? TimeSpan.FromMinutes(2));
+            try
+            {
+                platform.RunInRealTime(() => walk.IsCompleted, timeout ?? TimeSpan.FromMinutes(2));
+            }
+            catch (TimeoutException ex)
+            {
+                var at = Volatile.Read(ref current);
+                var where = at < 0
+                    ? "it never sent its first command."
+                    : $"{at} of {steps.Count} commands were answered, and it was waiting on line {steps[at].Line}: {steps[at]}";
+                throw new TimeoutException($"{ex.Message}\n{Path.GetFileName(scriptPath)}: {where}", ex);
+            }
             walk.GetAwaiter().GetResult();
             lock (replies)
             {
