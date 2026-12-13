@@ -174,3 +174,19 @@ public sealed class DragEventArgs : RoutedEventArgs
         return new Point(Position.X - bounds.X, Position.Y - bounds.Y);
     }
 }
+
+/// <summary>
+/// A command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut while no text is being edited, on
+/// its way up from the focused element (<see cref="Element.EditCommandRequested"/>). An element that takes it sets
+/// <see cref="RoutedEventArgs.Handled"/>, which stops it there, and does it when <see cref="Performs"/>.
+/// </summary>
+public sealed class EditCommandEventArgs : RoutedEventArgs
+{
+    public EditCommand Command { get; internal set; }
+
+    /// <summary>
+    /// Whether to do the command: false while the Edit menu only asks whether anything takes it, as it shows the item
+    /// (enabled where one does). An element answers the same both times: it takes the command it would do.
+    /// </summary>
+    public bool Performs { get; internal set; }
+}

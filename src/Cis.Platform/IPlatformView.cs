@@ -317,6 +317,15 @@ public interface IViewHandler
     bool OnKey(in KeyEvent e);
 
     /// <summary>
+    /// A command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while no text is being edited:
+    /// text input, while active, takes them itself (<see cref="ITextInputClient.OnCommand"/>). Asked without
+    /// <paramref name="perform"/> as the menu shows the item, so it is enabled only where something takes it, and with it
+    /// to do it.
+    /// </summary>
+    /// <returns>Whether the content takes the command: would, when asked; did, when performing.</returns>
+    bool OnEditCommand(EditCommand command, bool perform);
+
+    /// <summary>
     /// The view gained or lost keyboard focus (on desktop: its window became or stopped being the active one). A view
     /// starts without focus and is told when it gets it (a new desktop window usually does right after opening).
     /// After losing it, no key ups arrive for keys still held: treat every key and modifier as released.

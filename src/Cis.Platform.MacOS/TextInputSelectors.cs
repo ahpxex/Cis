@@ -97,13 +97,4 @@ internal static class TextInputSelectors
         ("selectAll:", TextCommandKind.SelectAll),
     ];
 
-    /// <summary>
-    /// Whether an editable can take <paramref name="kind"/>, as the Edit menu shows it: a read-only one only selects
-    /// and copies, and a password is never copied or cut.
-    /// </summary>
-    public static bool Allows(TextCommandKind kind, TextInputOptions options)
-    {
-        if (options.Kind == TextInputKind.Password && kind is TextCommandKind.Copy or TextCommandKind.Cut) return false;
-        return !options.IsReadOnly || kind is TextCommandKind.Copy or TextCommandKind.SelectAll;
-    }
 }

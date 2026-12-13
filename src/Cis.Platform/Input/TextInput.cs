@@ -77,6 +77,16 @@ public readonly record struct TextInputOptions(TextInputKind Kind = TextInputKin
         return result.ToString();
     }
 
+    /// <summary>
+    /// Whether an editable with these options takes <paramref name="kind"/>, as the Edit menu shows it: a read-only one
+    /// only selects and copies, and a password is never copied or cut.
+    /// </summary>
+    public bool Allows(TextCommandKind kind)
+    {
+        if (Kind == TextInputKind.Password && kind is TextCommandKind.Copy or TextCommandKind.Cut) return false;
+        return !IsReadOnly || kind is TextCommandKind.Copy or TextCommandKind.SelectAll;
+    }
+
     // The mandatory breaks of UAX #14: CR, LF, VT, FF, NEL, LS, PS.
     private static readonly SearchValues<char> s_lineBreaks = SearchValues.Create("\r\n\v\f\u0085\u2028\u2029");
 }

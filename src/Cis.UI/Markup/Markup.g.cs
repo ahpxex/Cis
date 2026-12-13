@@ -55,6 +55,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -110,6 +111,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -166,6 +168,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -226,6 +229,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -283,6 +287,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -339,6 +344,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -403,6 +409,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -464,6 +471,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -520,6 +528,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -577,6 +586,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -631,6 +641,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -687,6 +698,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -748,6 +760,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -807,6 +820,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -863,6 +877,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -925,6 +940,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -984,6 +1000,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -1040,6 +1057,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -1106,6 +1124,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1169,6 +1188,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -1225,6 +1245,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -1290,6 +1311,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1352,6 +1374,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -1408,6 +1431,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -1473,6 +1497,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1535,6 +1560,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -1591,6 +1617,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -1656,6 +1683,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1718,6 +1746,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -1774,6 +1803,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -1840,6 +1870,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -1903,6 +1934,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -1959,6 +1991,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -2024,6 +2057,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -2087,6 +2121,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -2143,6 +2178,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -2200,6 +2236,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -2255,6 +2292,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -2311,6 +2349,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -2370,6 +2409,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -2427,6 +2467,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -2483,6 +2524,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -2541,6 +2583,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -2597,6 +2640,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -2653,6 +2697,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -2710,6 +2755,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -2765,6 +2811,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -2821,6 +2868,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -2881,6 +2929,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -2938,6 +2987,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -2994,6 +3044,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -3054,6 +3105,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -3111,6 +3163,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -3167,6 +3220,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -3225,6 +3279,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -3280,6 +3335,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -3336,6 +3392,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -3401,6 +3458,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -3462,6 +3520,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -3518,6 +3577,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -3583,6 +3643,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -3644,6 +3705,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -3700,6 +3762,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -3758,6 +3821,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -3813,6 +3877,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -3869,6 +3934,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -3928,6 +3994,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -3985,6 +4052,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -4041,6 +4109,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -4102,6 +4171,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -4160,6 +4230,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -4216,6 +4287,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -4280,6 +4352,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -4341,6 +4414,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -4397,6 +4471,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -4457,6 +4532,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -4514,6 +4590,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -4570,6 +4647,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -4630,6 +4708,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -4687,6 +4766,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -4743,6 +4823,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -4802,6 +4883,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -4858,6 +4940,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -4914,6 +4997,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -4972,6 +5056,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -5028,6 +5113,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -5084,6 +5170,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -5144,6 +5231,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -5202,6 +5290,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -5258,6 +5347,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -5316,6 +5406,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -5372,6 +5463,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -5428,6 +5520,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -5486,6 +5579,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -5542,6 +5636,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -5598,6 +5693,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -5664,6 +5760,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -5727,6 +5824,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -5783,6 +5881,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -5848,6 +5947,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -5911,6 +6011,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -5967,6 +6068,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -6032,6 +6134,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -6095,6 +6198,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -6151,6 +6255,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -6210,6 +6315,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -6267,6 +6373,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -6323,6 +6430,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -6382,6 +6490,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -6439,6 +6548,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -6495,6 +6605,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -6554,6 +6665,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -6611,6 +6723,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -6667,6 +6780,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -6728,6 +6842,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -6786,6 +6901,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -6842,6 +6958,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -6903,6 +7020,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -6961,6 +7079,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -7017,6 +7136,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -7080,6 +7200,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -7140,6 +7261,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -7196,6 +7318,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -7259,6 +7382,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -7319,6 +7443,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -7375,6 +7500,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -7438,6 +7564,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -7498,6 +7625,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -7554,6 +7682,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -7618,6 +7747,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -7679,6 +7809,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -7735,6 +7866,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -7794,6 +7926,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -7851,6 +7984,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -7907,6 +8041,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -7967,6 +8102,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -8025,6 +8161,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -8081,6 +8218,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -8143,6 +8281,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -8203,6 +8342,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -8259,6 +8399,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -8330,6 +8471,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -8399,6 +8541,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -8455,6 +8598,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -8525,6 +8669,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -8593,6 +8738,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -8649,6 +8795,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -8714,6 +8861,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -8777,6 +8925,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -8833,6 +8982,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -8895,6 +9045,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -8955,6 +9106,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -9011,6 +9163,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -9074,6 +9227,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -9135,6 +9289,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -9191,6 +9346,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -9252,6 +9408,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -9311,6 +9468,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -9367,6 +9525,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -9429,6 +9588,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -9489,6 +9649,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -9545,6 +9706,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -9606,6 +9768,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -9665,6 +9828,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -9721,6 +9885,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -9784,6 +9949,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -9844,6 +10010,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -9900,6 +10067,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -9959,6 +10127,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -10015,6 +10184,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -10071,6 +10241,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -10133,6 +10304,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -10192,6 +10364,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -10248,6 +10421,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -10318,6 +10492,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -10385,6 +10560,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -10441,6 +10617,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -10501,6 +10678,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -10558,6 +10736,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -10614,6 +10793,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -10672,6 +10852,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -10727,6 +10908,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -10783,6 +10965,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -10849,6 +11032,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -10911,6 +11095,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -10967,6 +11152,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -11033,6 +11219,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -11095,6 +11282,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -11151,6 +11339,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -11216,6 +11405,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -11278,6 +11468,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -11334,6 +11525,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -11397,6 +11589,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -11457,6 +11650,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -11513,6 +11707,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,
@@ -11569,6 +11764,7 @@ public static partial class Markup
     /// <param name="onDragOver">Called as files dragged from another app come and move over the element or a descendant that didn't take them: set <c>Effect</c> (<c>DropEffects.Copy</c>) to take a drop there, which the pointer shows. The files are known at the drop; makes the element hit-testable across its bounds.</param>
     /// <param name="onDragLeave">Called when the drag the element was last asked of (<paramref name="onDragOver"/>) moves where it isn't asked, leaves, is dropped or given up: for putting away what shows it as a place to drop.</param>
     /// <param name="onDrop">Called when files are dropped on the element or a descendant that didn't take them: <c>Files</c> holds them; set <c>Effect</c> to take them. Makes the element hit-testable across its bounds.</param>
+    /// <param name="onEditCommand">Called with a command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut, while the element or a descendant that didn't take it has focus and no text is being edited: set <c>Handled</c> where the element takes it, so the menu enables it, and do it when <c>Performs</c> (false while the menu only asks).</param>
     /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
     /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
     /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
@@ -11623,6 +11819,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver = null,
         Action? onDragLeave = null,
         Action<DragEventArgs>? onDrop = null,
+        Action<EditCommandEventArgs>? onEditCommand = null,
         Prop<string>? toolTip = null,
         [ContentBlock] Content? contextMenu = null,
         Prop<string>? accessibilityLabel = null,
@@ -11679,6 +11876,7 @@ public static partial class Markup
             onDragOver,
             onDragLeave,
             onDrop,
+            onEditCommand,
             toolTip,
             contextMenu,
             accessibilityLabel,

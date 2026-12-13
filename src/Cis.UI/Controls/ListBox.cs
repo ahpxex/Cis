@@ -320,6 +320,25 @@ public class ListBox<T> : VirtualList<T>
 
     // ---- input -------------------------------------------------------------------------------------------------
 
+    /// <summary>The Edit menu's Select All selects every item where several can be selected, as the shortcut does.</summary>
+    protected internal override void OnEditCommand(EditCommandEventArgs e)
+    {
+        base.OnEditCommand(e);
+        if (e.Handled || e.Command != EditCommand.SelectAll || !_multiple) return;
+        e.Handled = true;
+        if (e.Performs) SelectAllItems();
+    }
+
+    /// <summary>Selects every item, keeping the current one (the first, with none) and the anchor a range grows from.</summary>
+    private void SelectAllItems()
+    {
+        var items = Items.Peek();
+        if (items.Count == 0) return;
+        var current = _hasCurrent ? _current : items[0];
+        if (!_hasAnchor) SetAnchor(current);
+        Change([.. items], current);
+    }
+
     protected internal override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -336,10 +355,7 @@ public class ListBox<T> : VirtualList<T>
         {
             if (!multiple) return;
             e.Handled = true;
-            if (count == 0) return;
-            var current = _hasCurrent ? _current : items[0];
-            if (!_hasAnchor) SetAnchor(current);
-            Change([.. items], current);
+            SelectAllItems();
             return;
         }
 

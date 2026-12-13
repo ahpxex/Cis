@@ -285,13 +285,31 @@ internal sealed partial class MacView : ITextInputHost
 
     // ---- the Edit menu -------------------------------------------------------------------------------------------
 
-    /// <summary>An Edit menu item chosen (Copy, Paste, Undo...), which goes to the editable as its command.</summary>
+    /// <summary>
+    /// An Edit menu item chosen (Copy, Paste, Undo...): the editable's command while text input is active, else the
+    /// handler's to do on what it shows (<see cref="IViewHandler.OnEditCommand"/>).
+    /// </summary>
     internal void PerformEditAction(TextCommandKind kind)
     {
-        if (CanPerformEditAction(kind)) Router.Perform(new TextInputCommand(kind));
+        if (_closed) return;
+        if (TextInput is not null)
+        {
+            if (TextInputOptions.Allows(kind)) Router.Perform(new TextInputCommand(kind));
+        }
+        else if (EditCommands.Of(kind) is { } command)
+        {
+            _ = _handler.OnEditCommand(command, perform: true);
+        }
     }
 
-    /// <summary>Whether an Edit menu item is enabled: there is an editable, and it allows the command.</summary>
-    internal bool CanPerformEditAction(TextCommandKind kind) =>
-        !_closed && TextInput is not null && TextInputSelectors.Allows(kind, TextInputOptions);
+    /// <summary>
+    /// Whether an Edit menu item is enabled: the editable allows the command while text input is active, else the
+    /// handler takes it.
+    /// </summary>
+    internal bool CanPerformEditAction(TextCommandKind kind)
+    {
+        if (_closed) return false;
+        if (TextInput is not null) return TextInputOptions.Allows(kind);
+        return EditCommands.Of(kind) is { } command && _handler.OnEditCommand(command, perform: false);
+    }
 }

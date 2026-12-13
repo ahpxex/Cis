@@ -546,10 +546,14 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// as from an input method. A key the handler leaves chooses the shown, enabled command of the menu bar whose
     /// shortcut it is (<see cref="HeadlessPlatform.MenuBar"/>), as AppKit's key equivalents do; while text input is
     /// active, a key neither uses goes to the client as the editing command it is bound to
-    /// (<see cref="HeadlessOptions.KeyBindings"/>), as on a real backend. While the client has a composition, the input
-    /// method takes the key instead: Enter commits it, Escape removes it.
+    /// (<see cref="HeadlessOptions.KeyBindings"/>), as on a real backend, and otherwise a key bound to one of the Edit
+    /// menu's commands chooses it (<see cref="ChooseEditCommand"/>), as that menu's key equivalents do. While the client
+    /// has a composition, the input method takes the key instead: Enter commits it, Escape removes it.
     /// </summary>
-    /// <returns>Whether the input method, the handler, a menu command, or else the client with its command used the key.</returns>
+    /// <returns>
+    /// Whether the input method, the handler, a menu command, or else the client with its command (or the handler with
+    /// the Edit menu's) used the key.
+    /// </returns>
     public bool SendKey(in KeyEvent e)
     {
         using var app = _platform.EnterAppCode();
@@ -567,8 +571,43 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (_handler.OnKey(e)) return true;
         // A key the handler left may be a menu command's shortcut, which the menu bar takes before text input does.
         if (_platform.PerformMenuShortcut(e)) return true;
-        if (TextInput is not { } client || TextKeyBindings.Lookup(e, _platform.Options.KeyBindings) is not { } command) return false;
-        return client.OnCommand(command);
+        if (TextKeyBindings.Lookup(e, _platform.Options.KeyBindings) is not { } command) return false;
+        if (TextInput is { } client) return client.OnCommand(command);
+        return EditCommands.Of(command.Kind) is { } edit && _handler.OnEditCommand(edit, perform: false) && _handler.OnEditCommand(edit, perform: true);
+    }
+
+    /// <summary>
+    /// Whether the Edit menu's <paramref name="command"/> is enabled, as the platform's Edit menu asks as it shows: while
+    /// text input is active, whether the client's options allow it (a read-only editable only selects and copies, a
+    /// password is never copied or cut); otherwise whether the handler takes it (<see cref="IViewHandler.OnEditCommand"/>).
+    /// </summary>
+    public bool IsEditCommandEnabled(EditCommand command)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (!IsFocused) throw new InvalidOperationException("The Edit menu acts on the focused view; call SetFocus(true) first.");
+        return TextInput is not null ? TextInputOptions.Allows(EditCommands.ToTextCommand(command)) : _handler.OnEditCommand(command, perform: false);
+    }
+
+    /// <summary>
+    /// Chooses the Edit menu's <paramref name="command"/>, as the user would, if it is enabled
+    /// (<see cref="IsEditCommandEnabled"/>): the client's editing command while text input is active, otherwise the
+    /// handler's to do on what the view shows.
+    /// </summary>
+    /// <returns>Whether the item was enabled, and so chosen.</returns>
+    public bool ChooseEditCommand(EditCommand command)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (!IsFocused) throw new InvalidOperationException("The Edit menu acts on the focused view; call SetFocus(true) first.");
+        if (TextInput is { } client)
+        {
+            var kind = EditCommands.ToTextCommand(command);
+            if (!TextInputOptions.Allows(kind)) return false;
+            _ = client.OnCommand(new TextInputCommand(kind));
+            return true;
+        }
+        return _handler.OnEditCommand(command, perform: false) && _handler.OnEditCommand(command, perform: true);
     }
 
     /// <summary>The client text input goes to, while it is active (<see cref="IPlatformView.SetTextInput"/>).</summary>

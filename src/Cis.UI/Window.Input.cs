@@ -24,6 +24,7 @@ public partial class Window
     private PointerCursor _cursor;
     private readonly PointerEventArgs _pointerArgs = new();
     private readonly KeyEventArgs _keyArgs = new();
+    private readonly EditCommandEventArgs _editArgs = new();
     private readonly ScrollEventArgs _scrollArgs = new();
     private readonly GestureEventArgs _gestureArgs = new();
     private int _dispatchDepth;
@@ -38,6 +39,7 @@ public partial class Window
     private bool _focusVisible;
     private bool _lastInputWasKeyboard;
     private bool _keyHandled;
+    private bool _editHandled;
     // The element whose text input is active, the client and options it was started with.
     private Element? _textInputElement;
     private ITextInputClient? _textInputClient;
@@ -590,6 +592,44 @@ public partial class Window
             }
         }
         return handled;
+    }
+
+    bool IViewHandler.OnEditCommand(EditCommand command, bool perform)
+    {
+        // Choosing one is input, as a key is: the tooltip goes. Asking, as the menu shows, changes nothing.
+        if (perform) DismissToolTip();
+        Reactive.Reactive.Batch((this, command, perform), static state => state.Item1._editHandled = state.Item1.DispatchEditCommand(state.command, state.perform));
+        return _editHandled;
+    }
+
+    /// <summary>
+    /// Offers an Edit menu command to the focused element (or the content, with none) and up through its ancestors until
+    /// one takes it (<see cref="Element.OnEditCommand"/>), as keys go.
+    /// </summary>
+    private bool DispatchEditCommand(EditCommand command, bool perform)
+    {
+        var target = _focused ?? _content;
+        if (target is null || !target.IsEffectivelyEnabled) return false;
+        var args = _dispatchDepth == 0 ? _editArgs : new EditCommandEventArgs();
+        args.Command = command;
+        args.Performs = perform;
+        args.Source = target;
+        args.Handled = false;
+        _dispatchDepth++;
+        try
+        {
+            for (var element = target; element is not null && !args.Handled; element = element.Parent)
+            {
+                element.OnEditCommand(args);
+                if (element.Window != this) break;
+            }
+            return args.Handled;
+        }
+        finally
+        {
+            _dispatchDepth--;
+            args.Source = null!;
+        }
     }
 
     void IViewHandler.OnFocusChanged(bool focused) =>

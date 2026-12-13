@@ -107,6 +107,16 @@ public class TextInputTests
 
         public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
 
+        /// <summary>The Edit menu's commands the handler was asked of or given, and those it takes.</summary>
+        public List<(EditCommand Command, bool Perform)> EditCommands { get; } = [];
+        public HashSet<EditCommand> EditCommandsTaken { get; } = [];
+
+        public bool OnEditCommand(EditCommand command, bool perform)
+        {
+            EditCommands.Add((command, perform));
+            return EditCommandsTaken.Contains(command);
+        }
+
         public void OnFocusChanged(bool focused)
         {
         }
@@ -141,6 +151,42 @@ public class TextInputTests
 
     private static KeyEvent Down(Key key, KeyModifiers modifiers = KeyModifiers.None) =>
         new(KeyEventKind.Down, key, key, modifiers, false, TimeSpan.Zero);
+
+    [Fact]
+    public void The_Edit_menu_goes_to_text_being_edited_as_its_options_allow_and_else_to_the_handler()
+    {
+        var (view, handler) = Open();
+        handler.EditCommandsTaken.Add(EditCommand.Paste);
+
+        // No text being edited: the handler is asked, and given the command chosen if it takes it; a key bound to one
+        // of the menu's commands, left by the handler, chooses it.
+        Assert.True(view.IsEditCommandEnabled(EditCommand.Paste));
+        Assert.False(view.IsEditCommandEnabled(EditCommand.Copy));
+        Assert.True(view.ChooseEditCommand(EditCommand.Paste));
+        Assert.False(view.ChooseEditCommand(EditCommand.Copy));
+        Assert.Equal([(EditCommand.Paste, false), (EditCommand.Copy, false), (EditCommand.Paste, false), (EditCommand.Paste, true), (EditCommand.Copy, false)], handler.EditCommands);
+        handler.EditCommands.Clear();
+        Assert.True(view.SendKey(Down(Key.V, KeyModifiers.Control)));
+        Assert.False(view.SendKey(Down(Key.C, KeyModifiers.Control)));
+        Assert.Equal([(EditCommand.Paste, false), (EditCommand.Paste, true), (EditCommand.Copy, false)], handler.EditCommands);
+        handler.EditCommands.Clear();
+
+        // Text being edited takes them itself, as its options allow: a password is never copied, a read-only text only
+        // copied and selected.
+        var editable = new Editable();
+        view.SetTextInput(editable, new TextInputOptions(TextInputKind.Password));
+        Assert.False(view.IsEditCommandEnabled(EditCommand.Copy));
+        Assert.False(view.ChooseEditCommand(EditCommand.Copy));
+        Assert.True(view.ChooseEditCommand(EditCommand.Paste));
+        view.SetTextInput(editable, new TextInputOptions(IsReadOnly: true));
+        Assert.False(view.IsEditCommandEnabled(EditCommand.Paste));
+        Assert.True(view.ChooseEditCommand(EditCommand.SelectAll));
+        Assert.Equal([TextCommandKind.Paste, TextCommandKind.SelectAll], editable.Commands.Select(command => command.Kind));
+        Assert.Empty(handler.EditCommands);
+
+        view.SetFocus(false);
+        Assert.Throws<InvalidOperationException>(() => view.ChooseEditCommand(EditCommand.Paste));
+    }
 
     [Fact]
     public void Committed_text_replaces_the_selection_then_the_composition_then_the_range_given()

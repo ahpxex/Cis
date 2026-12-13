@@ -88,6 +88,8 @@ public class AccessibilityCheckTests
 
         public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
 
+        public bool OnEditCommand(EditCommand command, bool perform) => false;
+
         public bool OnKey(in KeyEvent e) => false;
 
         public void OnFocusChanged(bool focused)

@@ -398,6 +398,8 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
 
+    public bool OnEditCommand(EditCommand command, bool perform) => false;
+
     public bool OnKey(in KeyEvent e)
     {
         Calls.Add($"key {e.Kind}");

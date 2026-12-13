@@ -62,6 +62,15 @@ public partial class HeadlessTests
             return DropAnswer;
         }
 
+        /// <summary>The Edit menu's commands the handler takes (each asked and performed is in <see cref="Calls"/>).</summary>
+        public HashSet<EditCommand> EditCommandsTaken { get; } = [];
+
+        public bool OnEditCommand(EditCommand command, bool perform)
+        {
+            Calls.Add($"edit {command} {(perform ? "perform" : "ask")}");
+            return EditCommandsTaken.Contains(command);
+        }
+
         /// <summary>Whether the handler uses the keys it gets (all but <see cref="Key.Unidentified"/>), or leaves them all.</summary>
         public bool UsesKeys { get; set; } = true;
 

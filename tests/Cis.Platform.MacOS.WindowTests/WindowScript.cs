@@ -41,6 +41,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     // The files the system asked the app to open, a list per request.
     private readonly List<string[]> _opened = [];
     private DropEffects _dropAnswer;
+    // The Edit menu's commands the handler was asked of or given, and those it takes.
+    private readonly List<(EditCommand Command, bool Perform)> _editCommands = [];
+    private readonly HashSet<EditCommand> _editCommandsTaken = [];
     private readonly List<bool> _focusChanges = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DrawingContext _context = new();
@@ -507,6 +510,23 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
                 Msg.SendRect(content, Sel.Get("convertRect:toView:"), Msg.SendRect(content, Sel.Get("visibleRect")), 0));
             Check(document.X == visible.X && document.Y == visible.Y && document.Width == visible.Width && document.Height == visible.Height,
                 $"without an editable the document is the view's visible part: {document.X},{document.Y} {document.Width}x{document.Height}");
+
+            // Without an editable the Edit menu's items go to the handler, enabled where it takes them: Paste onto what
+            // the view shows (as files onto a shelf), Copy left to nothing.
+            var pasteItem = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("new")), Sel.Get("autorelease"));
+            Msg.SendVoid(pasteItem, Sel.Get("setAction:"), Sel.Get("paste:"));
+            var copyItem = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSMenuItem"), Sel.Get("new")), Sel.Get("autorelease"));
+            Msg.SendVoid(copyItem, Sel.Get("setAction:"), Sel.Get("copy:"));
+            _editCommands.Clear();
+            _editCommandsTaken.Add(EditCommand.Paste);
+            Check(Msg.SendBool(content, Sel.Get("validateMenuItem:"), pasteItem), "without an editable, Paste is enabled where the handler takes it");
+            Check(!Msg.SendBool(content, Sel.Get("validateMenuItem:"), copyItem), "without an editable, Copy is disabled where the handler doesn't take it");
+            Check(_editCommands is [(EditCommand.Paste, false), (EditCommand.Copy, false)], $"the handler was asked, not given them: {string.Join(", ", _editCommands)}");
+            _editCommands.Clear();
+            Msg.SendVoid(content, Sel.Get("paste:"), pasteItem);
+            Check(_editCommands is [(EditCommand.Paste, true)], $"Paste chosen went to the handler to do: {string.Join(", ", _editCommands)}");
+            _editCommandsTaken.Clear();
+            _editCommands.Clear();
         }
         await Frames(1);
     }
@@ -785,6 +805,12 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     {
         _drags.Add(e);
         return _dropAnswer;
+    }
+
+    public bool OnEditCommand(EditCommand command, bool perform)
+    {
+        _editCommands.Add((command, perform));
+        return _editCommandsTaken.Contains(command);
     }
 
     public bool OnKey(in KeyEvent e)

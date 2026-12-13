@@ -267,9 +267,9 @@ public class TextInputRouterTests
         // The Edit menu: a read-only editable selects and copies; a password is never copied or cut.
         var readOnly = new TextInputOptions(IsReadOnly: true);
         var password = new TextInputOptions(TextInputKind.Password);
-        Assert.True(TextInputSelectors.Allows(TextCommandKind.Copy, readOnly));
-        Assert.False(TextInputSelectors.Allows(TextCommandKind.Paste, readOnly));
-        Assert.False(TextInputSelectors.Allows(TextCommandKind.Copy, password));
-        Assert.True(TextInputSelectors.Allows(TextCommandKind.Paste, password));
+        Assert.True(readOnly.Allows(TextCommandKind.Copy));
+        Assert.False(readOnly.Allows(TextCommandKind.Paste));
+        Assert.False(password.Allows(TextCommandKind.Copy));
+        Assert.True(password.Allows(TextCommandKind.Paste));
     }
 }

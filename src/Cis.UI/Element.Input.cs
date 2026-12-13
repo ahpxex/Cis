@@ -390,6 +390,16 @@ public abstract partial class Element
 
     protected internal virtual void OnDrop(DragEventArgs e) => Drop?.Invoke(e);
 
+    /// <summary>
+    /// A command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut while the element or a
+    /// descendant that didn't take it has focus and no text is being edited (text being edited takes them itself). An
+    /// element that takes it sets <see cref="RoutedEventArgs.Handled"/>, so the menu enables the item, and does it when
+    /// <see cref="EditCommandEventArgs.Performs"/>; the elements further up are asked otherwise.
+    /// </summary>
+    public event Action<EditCommandEventArgs>? EditCommandRequested;
+
+    protected internal virtual void OnEditCommand(EditCommandEventArgs e) => EditCommandRequested?.Invoke(e);
+
     protected internal virtual void OnKeyUp(KeyEventArgs e) => KeyUp?.Invoke(e);
 
     protected internal virtual void OnScroll(ScrollEventArgs e) => Scroll?.Invoke(e);
