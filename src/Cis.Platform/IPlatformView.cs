@@ -296,6 +296,14 @@ public interface IViewHandler
 
     void OnGesture(in GestureEvent e);
 
+    /// <summary>
+    /// A drag of files over the view: as it comes and moves (<see cref="DragEventKind.Over"/>), leaving, or dropped.
+    /// Answers what a drop does there (for <see cref="DragEventKind.Over"/>, would do; for a drop, did): one of
+    /// <see cref="DragEvent.Allowed"/>, or <see cref="DropEffects.None"/> to refuse it; ignored for a leave. Called
+    /// over and over while the drag rests on the view, so keep it cheap.
+    /// </summary>
+    DropEffects OnDrag(in DragEvent e);
+
     /// <summary>A key went down or up while the view has keyboard focus.</summary>
     /// <remarks>
     /// While text input is active (<see cref="IPlatformView.SetTextInput"/>), the input method sees keys first: a key

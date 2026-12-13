@@ -394,6 +394,8 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public void OnGesture(in GestureEvent e) => Calls.Add("gesture");
 
+    public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+
     public bool OnKey(in KeyEvent e)
     {
         Calls.Add($"key {e.Kind}");

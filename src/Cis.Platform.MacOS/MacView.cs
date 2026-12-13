@@ -106,6 +106,7 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setDelegate:"), _view);
         // Keys go to the first responder, which is the window itself until something takes it.
         Msg.SendBool(_window, Sel.Get("makeFirstResponder:"), _view);
+        Msg.SendVoid(_view, Sel.Get("registerForDraggedTypes:"), MacDragging.DraggedTypes());
 
         _visible = platform.ScreensShown;
         _metrics = ReadMetrics();
@@ -752,6 +753,43 @@ internal sealed partial class MacView : IPlatformView
     {
         if (_closed) return;
         _handler.OnScroll(EventTranslation.Scroll(e, EventTranslation.Position(e, _view)));
+    }
+
+    // ---- files dragged in -------------------------------------------------------------------------------------
+
+    /// <summary>Where the drag over the view was last: a drag that leaves may come with no dragging info.</summary>
+    private Point _dragAt;
+
+    /// <summary><c>draggingEntered:</c> and <c>draggingUpdated:</c>: what a drop where the drag is would do.</summary>
+    internal nuint OnDragOver(nint info)
+    {
+        if (_closed || !_ready) return MacDragging.OperationNone;
+        var e = MacDragging.Event(DragEventKind.Over, info, _view);
+        _dragAt = e.Position;
+        return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info));
+    }
+
+    /// <summary><c>draggingExited:</c>: the drag left the view, or was given up over it.</summary>
+    internal void OnDragExited(nint info)
+    {
+        if (_closed || !_ready) return;
+        var e = info != 0 ? MacDragging.Event(DragEventKind.Leave, info, _view) : new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None);
+        _ = _handler.OnDrag(e);
+    }
+
+    /// <summary><c>performDragOperation:</c>: the files dropped, read now; whether the handler took them.</summary>
+    internal bool OnDrop(nint info)
+    {
+        if (_closed || !_ready) return false;
+        var files = MacDragging.Files(info);
+        if (files.Count == 0)
+        {
+            // Nothing to hand over after all (a URL that isn't a file's): the drag is gone.
+            _ = _handler.OnDrag(new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None));
+            return false;
+        }
+        var e = MacDragging.Event(DragEventKind.Drop, info, _view, files);
+        return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info)) != MacDragging.OperationNone;
     }
 
     internal void OnGesture(nint e, GestureKind kind)

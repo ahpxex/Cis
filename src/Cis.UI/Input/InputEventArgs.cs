@@ -139,3 +139,38 @@ public sealed class GestureEventArgs : RoutedEventArgs
 
     public TimeSpan Timestamp => Event.Timestamp;
 }
+
+/// <summary>
+/// A drag of files over an element or a descendant, or dropped there (<see cref="Element.DragOver"/>,
+/// <see cref="Element.Drop"/>). An element that takes it sets <see cref="Effect"/>, which stops it there.
+/// </summary>
+public sealed class DragEventArgs : RoutedEventArgs
+{
+    internal DragEvent Event { get; set; }
+
+    /// <summary>Where the drag is, in the window's coordinates.</summary>
+    public Point Position => Event.Position;
+
+    /// <summary>What the source lets a drop do (a copy, a link, a move), as the user's modifier keys narrowed it.</summary>
+    public DropEffects AllowedEffects => Event.Allowed;
+
+    public KeyModifiers Modifiers => Event.Modifiers;
+
+    /// <summary>The files dropped, in the order the source gave them; empty while the drag is only over (they are read at the drop).</summary>
+    public IReadOnlyList<PickedFile> Files => Event.Files;
+
+    /// <summary>
+    /// What a drop here does: one of <see cref="AllowedEffects"/>, set by the element that takes the drag (the system
+    /// shows it by the pointer: a copy's plus). Setting one stops the event there; <see cref="DropEffects.None"/> (as it
+    /// starts) leaves it to the elements further up, and refuses it if none takes it.
+    /// </summary>
+    public DropEffects Effect { get; set; }
+
+    /// <summary>Where the drag is in <paramref name="element"/>'s coordinates, as it was last arranged.</summary>
+    public Point GetPosition(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        var bounds = element.BoundsInWindow;
+        return new Point(Position.X - bounds.X, Position.Y - bounds.Y);
+    }
+}

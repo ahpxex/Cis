@@ -495,6 +495,35 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     void IViewInput.SendText(string text) => SendText(text);
 
+    /// <summary>
+    /// Stands in for another app (the Finder) dragging the files at <paramref name="paths"/> towards the view, which
+    /// allows <paramref name="allowed"/>: nothing reaches the handler until the drag moves over the view
+    /// (<see cref="HeadlessDrag.MoveTo"/>), and it is over once dropped or gone.
+    /// </summary>
+    /// <param name="paths">The files' full paths.</param>
+    public HeadlessDrag DragFiles(IReadOnlyList<string> paths, DropEffects allowed = DropEffects.Copy | DropEffects.Link | DropEffects.Move)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0) throw new ArgumentException("A drag carries at least one file.", nameof(paths));
+        if (allowed == DropEffects.None) throw new ArgumentException("A drag allows a drop to do something.", nameof(allowed));
+        ThrowIfClosed();
+        return new HeadlessDrag(this, [.. paths.Select(path => new PickedFile(path))], allowed);
+    }
+
+    /// <summary>Delivers a drag event, and checks the answer is one the drag allows (or none).</summary>
+    internal DropEffects SendDrag(in DragEvent e)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        ThrowIfDialogUp();
+        var answer = _handler.OnDrag(e);
+        if (e.Kind != DragEventKind.Leave && answer != DropEffects.None && ((answer & (answer - 1)) != 0 || (answer & e.Allowed) != answer))
+        {
+            throw new InvalidOperationException($"The handler answered a drag allowing {e.Allowed} with {answer}: one of those, or None.");
+        }
+        return e.Kind == DragEventKind.Leave ? DropEffects.None : answer;
+    }
+
     public void SendScroll(in ScrollEvent e)
     {
         using var app = _platform.EnterAppCode();

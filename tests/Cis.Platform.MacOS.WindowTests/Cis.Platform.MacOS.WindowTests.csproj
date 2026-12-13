@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The stand-in for AppKit's dragging info, shared with the unit tests. -->
+    <Compile Include="../Cis.Platform.MacOS.Tests/FakeDraggingInfo.cs" Link="FakeDraggingInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
   </ItemGroup>
 

@@ -51,6 +51,17 @@ public partial class HeadlessTests
 
         public void OnGesture(in GestureEvent e) => Calls.Add($"gesture {e.Kind}");
 
+        /// <summary>The drags the view delivered, apart from <see cref="Calls"/>, and what the handler answers them with.</summary>
+        public List<DragEvent> Drags { get; } = [];
+
+        public DropEffects DropAnswer { get; set; }
+
+        public DropEffects OnDrag(in DragEvent e)
+        {
+            Drags.Add(e);
+            return DropAnswer;
+        }
+
         /// <summary>Whether the handler uses the keys it gets (all but <see cref="Key.Unidentified"/>), or leaves them all.</summary>
         public bool UsesKeys { get; set; } = true;
 

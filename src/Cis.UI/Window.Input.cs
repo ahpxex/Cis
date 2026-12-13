@@ -1068,6 +1068,7 @@ public partial class Window
             if (element.HoverCount == 0) element.HoverRaised = false;
         }
         _hoverChanges.Clear();
+        ForgetDrag();
         _focused = null;
         _focusHolder = null;
         _viewFocused = false;

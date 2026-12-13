@@ -72,6 +72,8 @@ public class SceneLifetimeTests
         {
         }
 
+        public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+
         public bool OnKey(in KeyEvent e) => false;
 
         public void OnFocusChanged(bool focused)

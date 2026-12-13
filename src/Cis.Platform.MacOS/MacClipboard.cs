@@ -26,7 +26,7 @@ internal sealed class MacClipboard : IClipboard, IDisposable
     private const string JpegType = "public.jpeg";
     private const string TiffType = "public.tiff";
     private const string TextType = "public.utf8-plain-text";
-    private const string FileUrlType = "public.file-url";
+    internal const string FileUrlType = "public.file-url";
 
     /// <summary>
     /// The most image data read: eight bytes to each pixel the decoders take, sixteen-bit RGBA uncompressed, which no
@@ -113,11 +113,17 @@ internal sealed class MacClipboard : IClipboard, IDisposable
         return ImageDecoder.TryDecode(data, out var bitmap) ? bitmap : null;
     }
 
-    public Task<IReadOnlyList<PickedFile>> GetFilesAsync()
+    public Task<IReadOnlyList<PickedFile>> GetFilesAsync() => Task.FromResult(FilesOn(_pasteboard));
+
+    /// <summary>
+    /// The files on <paramref name="pasteboard"/>: each item's file URL, in order (a file reference URL, as the Finder
+    /// may write, resolved to the file's path). Read at once; a drag's pasteboard is the next drag's soon after.
+    /// </summary>
+    internal static IReadOnlyList<PickedFile> FilesOn(nint pasteboard)
     {
         using var pool = AutoreleasePool.Push();
         var files = new List<PickedFile>();
-        var items = Msg.Send(_pasteboard, Sel.Get("pasteboardItems"));
+        var items = Msg.Send(pasteboard, Sel.Get("pasteboardItems"));
         var count = items == 0 ? 0 : Msg.Send(items, Sel.Get("count"));
         var fileUrlType = NSString.Create(FileUrlType);
         for (nint i = 0; i < count; i++)
@@ -125,11 +131,10 @@ internal sealed class MacClipboard : IClipboard, IDisposable
             var text = Msg.Send(Msg.Send(items, Sel.Get("objectAtIndex:"), i), Sel.Get("stringForType:"), fileUrlType);
             if (text == 0) continue;
             var url = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("URLWithString:"), text);
-            // A file reference URL (file:///.file/id=…), as the Finder may write, resolved to the file's path.
             if (url != 0 && Msg.SendBool(url, Sel.Get("isFileURL"))) url = Msg.Send(url, Sel.Get("filePathURL"));
             if (MacFilePanel.PathOf(url) is { } path) files.Add(new PickedFile(path));
         }
-        return Task.FromResult<IReadOnlyList<PickedFile>>(files);
+        return files;
     }
 
     public void SetText(string text)

@@ -73,6 +73,9 @@ public static partial class Markup
         Action<KeyEventArgs>? onKeyUp,
         Action? onGotFocus,
         Action? onLostFocus,
+        Action<DragEventArgs>? onDragOver,
+        Action? onDragLeave,
+        Action<DragEventArgs>? onDrop,
         Prop<string>? toolTip,
         Content? contextMenu,
         Prop<string>? accessibilityLabel,
@@ -123,6 +126,9 @@ public static partial class Markup
         if (onKeyUp is not null) element.KeyUp += onKeyUp;
         if (onGotFocus is not null) element.GotFocus += onGotFocus;
         if (onLostFocus is not null) element.LostFocus += onLostFocus;
+        if (onDragOver is not null) element.DragOver += onDragOver;
+        if (onDragLeave is not null) element.DragLeave += onDragLeave;
+        if (onDrop is not null) element.Drop += onDrop;
         toolTip?.Apply(element, static (e, v) => e.ToolTip = v);
         if (contextMenu is not null) element.ContextMenu = MenuMaker(contextMenu, Builder.ThemeFor(theme), Builder.Target.Window, Builder.Target.Values);
         accessibilityLabel?.Apply(element, static (e, v) => e.AccessibilityLabel = v);

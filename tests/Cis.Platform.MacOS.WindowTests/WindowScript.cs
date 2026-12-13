@@ -37,6 +37,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private readonly List<PointerEvent> _pointers = [];
     private readonly List<KeyEvent> _keys = [];
     private readonly List<ScrollEvent> _scrolls = [];
+    private readonly List<DragEvent> _drags = [];
+    private DropEffects _dropAnswer;
     private readonly List<bool> _focusChanges = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DrawingContext _context = new();
@@ -171,6 +173,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         using (AutoreleasePool.Push()) Msg.SendVoid(view.ContentView, Sel.Get("scrollWheel:"), SyntheticEvents.ScrollWheel(lines: true, 0, -3, 0));
         Check(_scrolls.Count == 1 && _scrolls[0] is { Unit: ScrollUnit.Line, Delta.Y: > 0 }, $"a wheel click scrolls down by lines: {string.Join(", ", _scrolls)}");
 
+        Dragging(view);
         await TextInput(view);
         await Automation(view);
         await FrameAtATime(view);
@@ -773,6 +776,12 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnGesture(in GestureEvent e)
     {
+    }
+
+    public DropEffects OnDrag(in DragEvent e)
+    {
+        _drags.Add(e);
+        return _dropAnswer;
     }
 
     public bool OnKey(in KeyEvent e)

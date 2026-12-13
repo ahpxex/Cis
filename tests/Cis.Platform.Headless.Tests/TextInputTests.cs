@@ -105,6 +105,8 @@ public class TextInputTests
         {
         }
 
+        public DropEffects OnDrag(in DragEvent e) => DropEffects.None;
+
         public void OnFocusChanged(bool focused)
         {
         }

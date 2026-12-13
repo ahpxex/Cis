@@ -262,11 +262,13 @@ public abstract partial class Element
     /// <summary>
     /// Whether a pointer at <paramref name="point"/> (in the element's coordinates, within its bounds) hits the element
     /// itself rather than passing through to what is under it. Children are tested first. The default hits where the
-    /// element has a background, someone handles its pointer events, or it has a context menu or a tooltip to show there.
+    /// element has a background, someone handles its pointer events or files dropped on it, or it has a context menu or a
+    /// tooltip to show there.
     /// </summary>
     protected internal virtual bool HitTestCore(Point point) =>
         _background is not null || PointerDown is not null || PointerMove is not null || PointerUp is not null ||
-        PointerEnter is not null || PointerLeave is not null || _contextMenu is not null || _toolTip is not null;
+        PointerEnter is not null || PointerLeave is not null || DragOver is not null || Drop is not null ||
+        _contextMenu is not null || _toolTip is not null;
 
     /// <summary>
     /// Whether the element uses a press that reaches it: it takes focus, or handles pointer presses or their release.
@@ -361,6 +363,32 @@ public abstract partial class Element
     }
 
     protected internal virtual void OnKeyDown(KeyEventArgs e) => KeyDown?.Invoke(e);
+
+    /// <summary>
+    /// A drag of files came or moved over the element or a descendant, and nothing nearer took it: setting
+    /// <see cref="DragEventArgs.Effect"/> says a drop here does that (and the pointer shows it), else the elements
+    /// further up are asked. Raised as long as the drag is over, so keep it cheap; the files are known only at the drop.
+    /// </summary>
+    public event Action<DragEventArgs>? DragOver;
+
+    /// <summary>
+    /// The drag the element was last told of (<see cref="DragOver"/>) moved where it isn't asked, left the window, was
+    /// dropped, or was given up: what shows it as a place to drop goes. Not raised for an element that left the tree.
+    /// </summary>
+    public event Action? DragLeave;
+
+    /// <summary>
+    /// Files were dropped on the element or a descendant, and nothing nearer took them: setting
+    /// <see cref="DragEventArgs.Effect"/> takes them (they are in <see cref="DragEventArgs.Files"/>), else the elements
+    /// further up are asked. <see cref="DragLeave"/> follows, as the drag is over.
+    /// </summary>
+    public event Action<DragEventArgs>? Drop;
+
+    protected internal virtual void OnDragOver(DragEventArgs e) => DragOver?.Invoke(e);
+
+    protected internal virtual void OnDragLeave() => DragLeave?.Invoke();
+
+    protected internal virtual void OnDrop(DragEventArgs e) => Drop?.Invoke(e);
 
     protected internal virtual void OnKeyUp(KeyEventArgs e) => KeyUp?.Invoke(e);
 

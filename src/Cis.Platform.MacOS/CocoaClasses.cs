@@ -98,6 +98,11 @@ internal static unsafe class CocoaClasses
             .AddMethod("documentVisibleRect", (nint)(delegate* unmanaged<nint, nint, CGRect>)&DocumentVisibleRect, TypeEncodings.CGRect + "@:")
             .AddMethod("doCommandBySelector:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DoCommand, "v@::")
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateMenuItem, BoolObject)
+            // Files dragged in (NSDraggingDestination): the view is registered for file URLs alone.
+            .AddMethod("draggingEntered:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&DraggingUpdated, "Q@:@")
+            .AddMethod("draggingUpdated:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&DraggingUpdated, "Q@:@")
+            .AddMethod("draggingExited:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DraggingExited, VoidObject)
+            .AddMethod("performDragOperation:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&PerformDragOperation, BoolObject)
             // Accessibility: the handler's nodes are the view's children (the view itself is ignored, as an NSView is).
             .AddMethod("accessibilityChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&AccessibilityChildren, "@@:")
             .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&AccessibilityHitTest, "@@:" + TypeEncodings.CGPoint)
@@ -495,6 +500,49 @@ internal static unsafe class CocoaClasses
         catch (Exception ex)
         {
             MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    // ---- files dragged in ----------------------------------------------------------------------------------
+
+    [UnmanagedCallersOnly]
+    private static nuint DraggingUpdated(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            return ViewPeer(self)?.OnDragOver(info) ?? MacDragging.OperationNone;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return MacDragging.OperationNone;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void DraggingExited(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            ViewPeer(self)?.OnDragExited(info);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte PerformDragOperation(nint self, nint cmd, nint info)
+    {
+        try
+        {
+            return ViewPeer(self)?.OnDrop(info) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
         }
     }
 
