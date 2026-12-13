@@ -67,7 +67,7 @@ public class ShadowTests
         Assert.Equal(RenderResult.Presented, cut.Render(scene, size, scale, null));
 
         Assert.Equal(Gpu.Read(whole).Pixels, Gpu.Read(cut).Pixels);
-        Assert.True(cut.PixelsShaded < whole.PixelsShaded, $"Shaded {cut.PixelsShaded} pixels, {whole.PixelsShaded} without leaving any out.");
+        Assert.True(cut.LastFrameWork.PixelsShaded < whole.LastFrameWork.PixelsShaded, $"Shaded {cut.LastFrameWork.PixelsShaded} pixels, {whole.LastFrameWork.PixelsShaded} without leaving any out.");
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class ShadowTests
         using var cut = Gpu.CreateRenderer();
         cut.Render(scene, size, 1, null);
 
-        Assert.Equal((300 * 176) + (276 * 24), whole.PixelsShaded - cut.PixelsShaded);
+        Assert.Equal((300 * 176) + (276 * 24), whole.LastFrameWork.PixelsShaded - cut.LastFrameWork.PixelsShaded);
         Assert.Equal(Gpu.Read(whole).Pixels, Gpu.Read(cut).Pixels);
     }
 }

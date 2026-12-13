@@ -208,6 +208,133 @@ public class FrameTests
         Assert.True(perFrame < BudgetMilliseconds, $"A full frame took {perFrame:F2} ms, over the {BudgetMilliseconds} ms budget.");
     }
 
+    /// <summary>The damage of the partial repaints measured here: 150 x 100 points, moving a point a frame.</summary>
+    private static Rect PartialDamage(int frame) => new(100 + (frame % 50), 100, 150, 100);
+
+    /// <summary>
+    /// What a frame asks of the GPU follows its content and its damage. A full frame of <see cref="Screen"/> draws in
+    /// two passes (the opacity layers' pages, then the frame) and about ten draw calls a tile: a batch binds one texture,
+    /// and each tile switches between the glyph atlas, the color glyph atlas, a bitmap and layer pages. A partial repaint
+    /// draws only what meets its damage. Presenting adds one pass that copies the whole frame into the drawable, since a
+    /// drawable does not keep what was last shown in it; measured, the copy takes about 0.1 ms of GPU time at 2400 x 1520
+    /// (M5 Pro), so it is not worth a swap chain of the renderer's own to copy only the damage.
+    /// </summary>
+    [Fact]
+    public void A_frames_work_follows_its_content_and_its_damage()
+    {
+        var scene = Screen(withHugePath: false);
+        using var offscreen = Gpu.CreateRenderer();
+        using var presenter = new TestPresenter();
+        using var presenting = Gpu.CreateRenderer(presenter: presenter);
+        offscreen.Render(scene, s_screen, 2, null);
+        var full = offscreen.LastFrameWork;
+        Assert.Equal(2, full.Passes);
+        Assert.InRange(full.DrawCalls, 1, 1250);
+
+        presenting.Render(scene, s_screen, 2, null);
+        for (var i = 0; i < 3; i++)
+        {
+            offscreen.Render(scene, s_screen, 2, PartialDamage(i));
+            presenting.Render(scene, s_screen, 2, PartialDamage(i));
+        }
+        var partial = offscreen.LastFrameWork;
+        Assert.InRange(partial.DrawCalls, 1, 40);
+        Assert.True(partial.PixelsShaded * 40 < full.PixelsShaded, $"A partial repaint shaded {partial.PixelsShaded} pixels, a full frame {full.PixelsShaded}.");
+        // Only the color glyph drawn turned, which is rasterized for each draw, is uploaded again.
+        Assert.InRange(partial.UploadedBytes, 0, 4096);
+        Assert.Equal(partial with
+        {
+            Passes = partial.Passes + 1,
+            DrawCalls = partial.DrawCalls + 1,
+            Instances = partial.Instances + 1,
+            PixelsShaded = partial.PixelsShaded + (2400L * 1520),
+        }, presenting.LastFrameWork);
+
+        // Nothing damaged: nothing drawn.
+        offscreen.Render(scene, s_screen, 2, Rect.Empty);
+        Assert.Equal(default, offscreen.LastFrameWork);
+    }
+
+    /// <summary>
+    /// The start-up baselines: creating the shared context (device, queue, shaders compiled from source, pipelines),
+    /// measured at about 0.3 ms with the system's shader cache warm; and a new renderer's first frame of
+    /// <see cref="Screen"/>, with every cache empty (glyphs and paths rasterized, the atlas uploaded), until the GPU
+    /// finishes: about 9 to 16 ms (M5 Pro). The fastest of three is taken, each from a new renderer, and the budgets are
+    /// generous so that only a real regression fails them.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Timed")]
+    public void Starting_up_and_the_first_frame_stay_within_budget()
+    {
+#if DEBUG
+        Assert.Skip("Renderer budgets are timed in optimized builds: dotnet test -c Release.");
+#endif
+        const double ContextBudget = 100;
+        const double FirstFrameBudget = 60;
+        var scene = Screen(withHugePath: false);
+        // Optimize what a frame runs, and what creating a context runs, before timing them.
+        using (var warm = Gpu.CreateRenderer())
+        {
+            for (var i = 0; i < 60; i++) warm.Render(scene, s_screen, 2, null);
+        }
+        for (var i = 0; i < 3; i++) MetalContext.Create()!.ReleaseObjects();
+
+        double context = double.MaxValue, first = double.MaxValue;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var clock = Stopwatch.StartNew();
+            var created = MetalContext.Create();
+            context = Math.Min(context, clock.Elapsed.TotalMilliseconds);
+            Assert.NotNull(created);
+            created.ReleaseObjects();
+
+            clock.Restart();
+            using var renderer = Gpu.CreateRenderer();
+            Assert.Equal(RenderResult.Presented, renderer.Render(scene, s_screen, 2, null));
+            Assert.True(renderer.FinishFrames());
+            first = Math.Min(first, clock.Elapsed.TotalMilliseconds);
+        }
+        TestContext.Current.TestOutputHelper?.WriteLine($"Context: {context:F2} ms, first frame: {first:F2} ms");
+        Assert.True(context < ContextBudget, $"Creating the context took {context:F2} ms, over the {ContextBudget} ms budget.");
+        Assert.True(first < FirstFrameBudget, $"The first frame took {first:F2} ms, over the {FirstFrameBudget} ms budget.");
+    }
+
+    /// <summary>
+    /// The partial-repaint baseline: <see cref="PartialDamage"/> redrawn over <see cref="Screen"/> at 2400 x 1520 device
+    /// pixels and presented, measured per frame from <see cref="MetalRenderer.Render"/> until the GPU finishes them all
+    /// (about 0.16 ms) and as GPU time (about 0.22 ms, half of it the copy into the drawable) on an M5 Pro.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Timed")]
+    public void A_partial_repaint_stays_within_budget()
+    {
+#if DEBUG
+        Assert.Skip("Renderer budgets are timed in optimized builds: dotnet test -c Release.");
+#endif
+        const double BudgetMilliseconds = 1;
+        var scene = Screen(withHugePath: false);
+        using var presenter = new TestPresenter();
+        using var renderer = Gpu.CreateRenderer(presenter: presenter);
+        for (var i = 0; i < 100; i++)
+        {
+            renderer.Render(scene, s_screen, 2, null);
+            renderer.Render(scene, s_screen, 2, PartialDamage(i));
+        }
+        Assert.True(renderer.FinishFrames());
+        var before = renderer.GpuTimeSpent;
+        const int Frames = 300;
+        var clock = Stopwatch.StartNew();
+        for (var i = 0; i < Frames; i++) renderer.Render(scene, s_screen, 2, PartialDamage(i));
+        Assert.True(renderer.FinishFrames());
+        var perFrame = clock.Elapsed.TotalMilliseconds / Frames;
+        var after = renderer.GpuTimeSpent;
+        Assert.Equal(Frames, after.Frames - before.Frames);
+        var gpuPerFrame = (after.Milliseconds - before.Milliseconds) / Frames;
+        TestContext.Current.TestOutputHelper?.WriteLine($"Partial repaint: {perFrame:F3} ms, GPU {gpuPerFrame:F3} ms");
+        Assert.True(perFrame < BudgetMilliseconds, $"A partial repaint took {perFrame:F3} ms, over the {BudgetMilliseconds} ms budget.");
+        Assert.True(gpuPerFrame < BudgetMilliseconds, $"A partial repaint took {gpuPerFrame:F3} ms of GPU time, over the {BudgetMilliseconds} ms budget.");
+    }
+
     [Fact]
     public void A_lost_device_is_reported_and_a_new_renderer_recovers()
     {

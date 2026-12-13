@@ -69,7 +69,8 @@ public sealed partial class MetalRenderer
     private int _layerDepth;
     private float _alpha;
     private long _instancesThisFrame;
-    private long _pixelsThisFrame;
+    // What the frame asked of the GPU so far.
+    private FrameWork _work;
 
     private TransientMasks Transient => _transientMasks ??= new TransientMasks(_context, MTL.PixelFormatR8Unorm);
 
@@ -89,7 +90,6 @@ public sealed partial class MetalRenderer
         _layerDepth = 0;
         _alpha = 1;
         _instancesThisFrame = 0;
-        _pixelsThisFrame = 0;
         foreach (var page in _layerPages) page.Reset();
         SetSurface(new Surface(_frameTexture, bounds, default, FrameLevel, null, _width, _height));
     }
@@ -408,8 +408,14 @@ public sealed partial class MetalRenderer
     /// <summary>For tests: whether outside-only shadows leave out the pixels their box covers whole (the default).</summary>
     internal bool SkipsCoveredShadowInterior { get; set; } = true;
 
-    /// <summary>The pixels shaded so far in the current or last frame: the area of the quads drawn.</summary>
-    internal long PixelsShaded => _pixelsThisFrame;
+    /// <summary>What the last frame asked of the GPU (nothing when it had nothing to draw), for tests and budgets.</summary>
+    internal FrameWork LastFrameWork => _work;
+
+    /// <summary>
+    /// What a frame asked of the GPU: render passes, draw calls, instances, pixels shaded (the area of the quads drawn,
+    /// which the shader runs on whether or not they change) and bytes uploaded.
+    /// </summary>
+    internal readonly record struct FrameWork(int Passes, int DrawCalls, long Instances, long PixelsShaded, long UploadedBytes);
 
     /// <summary>
     /// Device pixels that <paramref name="box"/> with corners <paramref name="radius"/> covers whole under an
@@ -789,7 +795,7 @@ public sealed partial class MetalRenderer
         if (_instanceCount == _instances.Length) Array.Resize(ref _instances, _instances.Length * 2);
         _instances[_instanceCount] = instance;
         _instancesThisFrame++;
-        _pixelsThisFrame += (long)quad.Width * quad.Height;
+        _work = _work with { Instances = _work.Instances + 1, PixelsShaded = _work.PixelsShaded + ((long)quad.Width * quad.Height) };
 
         // Extend the pass's last batch when it ends here, the pipeline matches and the textures do not conflict.
         ref var pass = ref _passes[_currentPass];

@@ -98,7 +98,7 @@ internal sealed unsafe class MetalContext
         lock (s_lock) _lost = true;
     }
 
-    private void ReleaseObjects()
+    internal void ReleaseObjects()
     {
         if (_released) return;
         _released = true;
@@ -106,7 +106,7 @@ internal sealed unsafe class MetalContext
             ObjCRuntime.objc_release(handle);
     }
 
-    private static MetalContext? Create()
+    internal static MetalContext? Create()
     {
         Frameworks.EnsureMetalLoaded();
         var device = MetalMsg.MTLCreateSystemDefaultDevice();

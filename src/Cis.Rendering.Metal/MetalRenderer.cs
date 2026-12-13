@@ -141,6 +141,7 @@ public sealed partial class MetalRenderer : IRenderer
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!(scale > 0) || !float.IsFinite(scale)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "Scale must be positive.");
         if (_lost || _context.IsLost) return Lost();
+        _work = default;
 
         int width = ToPixels(size.Width, scale), height = ToPixels(size.Height, scale);
         var bounds = new PixelRect(0, 0, width, height);
@@ -160,7 +161,7 @@ public sealed partial class MetalRenderer : IRenderer
 
         using var pool = AutoreleasePool.Push();
         var slot = _slots[_frameIndex++ % FramesInFlight];
-        if (!slot.WaitUntilDone()) return Lost();
+        if (!slot.WaitUntilDone(ref _gpuTime)) return Lost();
         ReleaseRetired();
         TrimStaging();
         EnsureFrameTexture(width, height);
@@ -250,7 +251,7 @@ public sealed partial class MetalRenderer : IRenderer
         _disposed = true;
         foreach (var slot in _slots)
         {
-            slot.WaitUntilDone();
+            slot.WaitUntilDone(ref _gpuTime);
             slot.Dispose();
         }
         _largeMasks.Clear();
@@ -313,6 +314,12 @@ public sealed partial class MetalRenderer : IRenderer
         if (_uploads.Count > 0)
         {
             _stagingPeak = Math.Max(_stagingPeak, _stagingLength);
+            var uploaded = _work.UploadedBytes + _stagingLength;
+            foreach (var u in _uploads)
+            {
+                if (u.Buffer != 0) uploaded += (long)u.BytesPerRow * u.Region.Height;
+            }
+            _work = _work with { UploadedBytes = uploaded };
             var staging = _stagingLength > 0 ? slot.Staging.Append<byte>(_staging.AsSpan(0, _stagingLength)) : 0;
             var blit = Msg.Send(_commandBuffer, Sel.Get("blitCommandEncoder"));
             foreach (var u in _uploads)
@@ -363,6 +370,7 @@ public sealed partial class MetalRenderer : IRenderer
         if (pass.Clear) MetalMsg.SetClearColor(attachment, new MTLClearColor(0, 0, 0, 0));
 
         var encoder = Msg.Send(_commandBuffer, Sel.Get("renderCommandEncoderWithDescriptor:"), descriptor);
+        var drawCalls = 0;
         MetalMsg.SetViewport(encoder, new MTLViewport(0, 0, pass.Width, pass.Height));
         var size = new Vector2(pass.Width, pass.Height);
         MetalMsg.SetBytes(encoder, "setVertexBytes:length:atIndex:", &size, sizeof(Vector2), 1);
@@ -380,8 +388,10 @@ public sealed partial class MetalRenderer : IRenderer
             var nextTexture = batch.Texture != 0 ? batch.Texture : texture != 0 ? texture : _context.DummyTexture;
             if (nextTexture != texture) Msg.SendVoid(encoder, Sel.Get("setFragmentTexture:atIndex:"), texture = nextTexture, 0);
             MetalMsg.DrawInstanced(encoder, MTL.PrimitiveTypeTriangleStrip, 0, 4, batch.Count, batch.Start);
+            drawCalls++;
         }
         Msg.SendVoid(encoder, Sel.Get("endEncoding"));
+        _work = _work with { Passes = _work.Passes + 1, DrawCalls = _work.DrawCalls + drawCalls };
     }
 
     /// <summary>Releases textures dropped from caches once no unencoded instance can refer to them.</summary>
@@ -390,6 +400,27 @@ public sealed partial class MetalRenderer : IRenderer
         foreach (var texture in _retired) ObjCRuntime.objc_release(texture);
         _retired.Clear();
     }
+
+    private GpuTime _gpuTime;
+
+    /// <summary>
+    /// The frames the GPU has finished since the renderer was made and the time it spent on them, from each frame's
+    /// command buffer (<c>GPUStartTime</c> to <c>GPUEndTime</c>). A frame is counted once it is waited for: when its
+    /// slot is used again, or by <see cref="FinishFrames"/>.
+    /// </summary>
+    internal GpuTime GpuTimeSpent => _gpuTime;
+
+    /// <summary>Waits for every frame submitted, so that <see cref="GpuTimeSpent"/> counts them all.</summary>
+    /// <returns>False if the GPU reported an error for one.</returns>
+    internal bool FinishFrames()
+    {
+        var done = true;
+        foreach (var slot in _slots) done &= slot.WaitUntilDone(ref _gpuTime);
+        return done;
+    }
+
+    /// <summary>Frames finished by the GPU and the milliseconds it spent on them.</summary>
+    internal readonly record struct GpuTime(int Frames, double Milliseconds);
 
     /// <summary>Bytes the frames' upload buffers hold, for tests.</summary>
     internal long UploadBufferCapacity
@@ -425,14 +456,22 @@ public sealed partial class MetalRenderer : IRenderer
         public GpuBuffer Clips { get; } = new(device, "clip");
         public GpuBuffer Staging { get; } = new(device, "upload");
 
-        /// <summary>Waits for the slot's last frame; false if the GPU reported an error for it.</summary>
-        public bool WaitUntilDone()
+        /// <summary>
+        /// Waits for the slot's last frame, adding the time the GPU took for it to <paramref name="gpu"/>; false if the
+        /// GPU reported an error for it.
+        /// </summary>
+        public bool WaitUntilDone(ref GpuTime gpu)
         {
             var failed = false;
             if (_submitted != 0)
             {
                 Msg.SendVoid(_submitted, Sel.Get("waitUntilCompleted"));
                 failed = Msg.Send(_submitted, Sel.Get("status")) == MTL.CommandBufferStatusError;
+                if (!failed)
+                {
+                    var seconds = Msg.SendDouble(_submitted, Sel.Get("GPUEndTime")) - Msg.SendDouble(_submitted, Sel.Get("GPUStartTime"));
+                    gpu = new GpuTime(gpu.Frames + 1, gpu.Milliseconds + (Math.Max(0, seconds) * 1000));
+                }
                 ObjCRuntime.objc_release(_submitted);
                 _submitted = 0;
             }
