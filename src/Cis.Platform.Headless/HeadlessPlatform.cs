@@ -114,6 +114,13 @@ public sealed record HeadlessOptions
     /// <summary>Whether the app can post notifications (<see cref="IPlatform.Notifications"/>): false as for a Mac app run outside a bundle.</summary>
     public bool NotificationsAvailable { get; init; } = true;
 
+    /// <summary>
+    /// The user's secrets the platform keeps (<see cref="IPlatform.Secrets"/>), as macOS keeps them in the keychain: a
+    /// store of the options' own by default. One given to several platforms keeps secrets from one run of an app to the
+    /// next, as the keychain outlives the app; null for a platform with none.
+    /// </summary>
+    public HeadlessSecretStore? Secrets { get; init; } = new();
+
     /// <summary>Whether the user lets the app post notifications before it asks: not asked yet, by default.</summary>
     public NotificationAccess NotificationAccess { get; init; }
 
@@ -173,6 +180,7 @@ public sealed class HeadlessPlatform : IPlatform
         if (Options.HasMenuBar) MenuBar = new HeadlessMenuBar(this);
         if (Options.HasAppTile) AppTile = new HeadlessAppTile(this);
         if (Options.NotificationsAvailable) Notifications = new HeadlessNotifications(this);
+        Secrets = Options.Secrets;
     }
 
     /// <summary>
@@ -231,6 +239,11 @@ public sealed class HeadlessPlatform : IPlatform
     public HeadlessNotifications? Notifications { get; }
 
     INotifications? IPlatform.Notifications => Notifications;
+
+    /// <summary>The user's secrets, kept in memory (<see cref="HeadlessOptions.Secrets"/>); null where the options give none.</summary>
+    public HeadlessSecretStore? Secrets { get; }
+
+    ISecretStore? IPlatform.Secrets => Secrets;
 
     public bool SupportsStatusItems => Options.SupportsStatusItems;
 

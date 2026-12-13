@@ -230,6 +230,12 @@ public sealed class MacPlatform : IPlatform
     /// <remarks>Null outside an app bundle with a bundle identifier (see <see cref="MacNotifications.IsAvailable"/>).</remarks>
     public INotifications? Notifications => _notifications;
 
+    /// <inheritdoc/>
+    /// <remarks>The user's keychain (<see cref="MacSecretStore"/>).</remarks>
+    public ISecretStore Secrets { get; } = new MacSecretStore();
+
+    ISecretStore? IPlatform.Secrets => Secrets;
+
     public bool SupportsStatusItems => true;
 
     public IStatusItem CreateStatusItem(Action? pressed)

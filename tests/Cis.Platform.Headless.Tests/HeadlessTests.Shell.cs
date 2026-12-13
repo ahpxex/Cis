@@ -183,6 +183,48 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public async Task Secrets_are_kept_by_service_and_account_refused_as_the_user_says_and_held_while_the_user_is_asked()
+    {
+        var store = new HeadlessSecretStore();
+        var platform = new HeadlessPlatform(new HeadlessOptions { Secrets = store });
+        var secrets = ((IPlatform)platform).Secrets!;
+        Assert.Same(store, secrets);
+
+        Assert.Null(await secrets.GetAsync("Books", "/a"));
+        await secrets.SetAsync("Books", "/a", "reader@example.org");
+        await secrets.SetAsync("Books", "/b", "other@example.org");
+        await secrets.SetAsync("Books", "/a", "member@example.org");
+        Assert.Equal("member@example.org", await secrets.GetAsync("Books", "/a"));
+        Assert.Equal(2, store.Items.Count);
+        Assert.True(await secrets.RemoveAsync("Books", "/b"));
+        Assert.False(await secrets.RemoveAsync("Books", "/b"));
+        Assert.Throws<ArgumentException>(() => { _ = secrets.GetAsync("", "/a"); });
+
+        // Refused: each call fails, and what is kept stays.
+        store.Refuses = true;
+        await Assert.ThrowsAsync<SecretStoreException>(() => secrets.GetAsync("Books", "/a"));
+        await Assert.ThrowsAsync<SecretStoreException>(() => secrets.RemoveAsync("Books", "/a"));
+        Assert.Equal("member@example.org", store.Items[("Books", "/a")]);
+        store.Refuses = false;
+
+        // Asking the user: calls wait, then are carried out in order.
+        store.Waits = true;
+        var set = secrets.SetAsync("Books", "/a", "later@example.org");
+        var read = secrets.GetAsync("Books", "/a");
+        Assert.Equal(2, store.Waiting);
+        Assert.False(set.IsCompleted || read.IsCompleted);
+        store.Answer();
+        await set;
+        Assert.Equal("later@example.org", await read);
+        Assert.Equal(0, store.Waiting);
+
+        // Shared by the platforms of several runs, as the keychain outlives the app; or none at all.
+        Assert.Same(store, new HeadlessPlatform(new HeadlessOptions { Secrets = store }).Secrets);
+        Assert.NotSame(store, new HeadlessPlatform().Secrets);
+        Assert.Null(((IPlatform)new HeadlessPlatform(new HeadlessOptions { Secrets = null })).Secrets);
+    }
+
+    [Fact]
     public void A_platform_can_be_without_each_of_them()
     {
         var platform = new HeadlessPlatform(new HeadlessOptions { HasMenuBar = false, HasAppTile = false, NotificationsAvailable = false });

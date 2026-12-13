@@ -14,6 +14,7 @@ internal static class Frameworks
     public const string CoreText = "/System/Library/Frameworks/CoreText.framework/CoreText";
     public const string UniformTypeIdentifiers = "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers";
     public const string UserNotifications = "/System/Library/Frameworks/UserNotifications.framework/UserNotifications";
+    public const string Security = "/System/Library/Frameworks/Security.framework/Security";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -24,6 +25,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_coreText = new(() => NativeLibrary.Load(CoreText));
     private static readonly Lazy<nint> s_uniformTypeIdentifiers = new(() => NativeLibrary.Load(UniformTypeIdentifiers));
     private static readonly Lazy<nint> s_userNotifications = new(() => NativeLibrary.Load(UserNotifications));
+    private static readonly Lazy<nint> s_security = new(() => NativeLibrary.Load(Security));
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -47,6 +49,7 @@ internal static class Frameworks
     public static nint QuartzCoreHandle => s_quartzCore.Value;
     public static nint MetalHandle => s_metal.Value;
     public static nint CoreTextHandle => s_coreText.Value;
+    public static nint SecurityHandle => s_security.Value;
 
     /// <summary>Reads an exported Objective-C object constant such as <c>NSRunLoopCommonModes</c>.</summary>
     public static unsafe nint ReadPointerConstant(nint library, string symbol) =>

@@ -175,6 +175,9 @@ public interface IPlatform
     /// </summary>
     INotifications? Notifications { get; }
 
+    /// <summary>The system's store of the user's secrets (the keychain on macOS); null where there is none.</summary>
+    ISecretStore? Secrets { get; }
+
     /// <summary>Whether the platform has a bar the app can keep items in (<see cref="CreateStatusItem"/>).</summary>
     bool SupportsStatusItems { get; }
 

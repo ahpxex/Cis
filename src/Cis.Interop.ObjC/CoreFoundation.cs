@@ -59,6 +59,18 @@ internal static unsafe partial class CoreFoundation
     public static partial void CFStringGetCharacters(nint str, CFRange range, char* buffer);
 
     [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial nint CFDataCreate(nint allocator, byte* bytes, nint length);
+
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial nuint CFDataGetTypeID();
+
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial nint CFDataGetLength(nint data);
+
+    [LibraryImport(Frameworks.CoreFoundation)]
+    public static partial byte* CFDataGetBytePtr(nint data);
+
+    [LibraryImport(Frameworks.CoreFoundation)]
     public static partial nint CFArrayCreate(nint allocator, nint* values, nint count, nint callBacks);
 
     [LibraryImport(Frameworks.CoreFoundation)]
@@ -167,6 +179,34 @@ internal static unsafe partial class CoreFoundation
         if (CFNumberGetValue(number, NumberSInt64Type, &result) == 0) return false;
         value = result;
         return true;
+    }
+
+    /// <summary>Creates a <c>CFData</c> (owned by the caller) holding a copy of <paramref name="bytes"/>.</summary>
+    public static nint CreateData(ReadOnlySpan<byte> bytes)
+    {
+        fixed (byte* start = bytes)
+        {
+            return CFDataCreate(0, start, bytes.Length);
+        }
+    }
+
+    /// <summary>The bytes of a <c>CFData</c>, copied; null when <paramref name="data"/> is null or not data.</summary>
+    public static byte[]? ToArray(nint data)
+    {
+        if (data == 0 || CFGetTypeID(data) != CFDataGetTypeID()) return null;
+        return new ReadOnlySpan<byte>(CFDataGetBytePtr(data), checked((int)CFDataGetLength(data))).ToArray();
+    }
+
+    /// <summary>
+    /// Creates a <c>CFDictionary</c> (owned by the caller) of CoreFoundation objects, which it retains: the keys and
+    /// values in pairs.
+    /// </summary>
+    public static nint CreateDictionary(ReadOnlySpan<(nint Key, nint Value)> pairs)
+    {
+        var keys = stackalloc nint[pairs.Length];
+        var values = stackalloc nint[pairs.Length];
+        for (var i = 0; i < pairs.Length; i++) (keys[i], values[i]) = pairs[i];
+        return CFDictionaryCreate(0, keys, values, pairs.Length, TypeDictionaryKeyCallBacks, TypeDictionaryValueCallBacks);
     }
 
     /// <summary>Creates a file <c>CFURL</c> (owned by the caller) for <paramref name="path"/>; null if it can't be made.</summary>

@@ -38,6 +38,11 @@ internal sealed partial class WindowScript
         Check(_opened.Count == 1, $"URLs that aren't of files ask the app nothing: {Describe(_opened)}");
         _opened.Clear();
 
+        Step("secrets");
+        // The user's secrets are the keychain's (tried in a keychain of their own by Cis.Platform.MacOS.Tests: not the
+        // user's, here).
+        Check(_platform!.Secrets is MacSecretStore, $"the platform keeps secrets in the keychain: {_platform.Secrets}");
+
         static nint FileUrl(string path) => Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(path));
     }
 
