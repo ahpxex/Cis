@@ -33,7 +33,7 @@ public class Menu : Element, IEnumerable<Element>
     /// <summary>The space between a menu opened from a control and the control.</summary>
     public const float Gap = 4;
 
-    private readonly StackPanel _entries = new();
+    private readonly MenuEntries _entries;
     private DispatcherTimer? _hoverTimer;
     private MenuItem? _hovered;
     private Popup? _submenuPopup;
@@ -42,6 +42,7 @@ public class Menu : Element, IEnumerable<Element>
 
     public Menu()
     {
+        _entries = new MenuEntries(this);
         Focusable = true;
         // A press between the items leaves the highlight where it is.
         FocusOnPress = false;
@@ -61,6 +62,31 @@ public class Menu : Element, IEnumerable<Element>
     public IEnumerator<Element> GetEnumerator() => _entries.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>
+    /// What keeps a menu the system draws in step with this one, while one does (the menu bar's, the Dock's, a status
+    /// item's): told of each entry added, removed or changed.
+    /// </summary>
+    internal NativeMenuMirror? Mirror { get; set; }
+
+    /// <summary>One of the entries changed what a menu the system draws shows of it.</summary>
+    internal void OnEntryChanged(Element entry) => Mirror?.OnEntryChanged(entry);
+
+    /// <summary>The entries' panel, telling the menu's mirror of entries coming and going.</summary>
+    private sealed class MenuEntries(Menu menu) : StackPanel
+    {
+        protected override void OnChildAdded(int index, Element child)
+        {
+            base.OnChildAdded(index, child);
+            menu.Mirror?.OnEntryAdded(index, child);
+        }
+
+        protected override void OnChildRemoved(int index, Element child)
+        {
+            base.OnChildRemoved(index, child);
+            menu.Mirror?.OnEntryRemoved(index);
+        }
+    }
 
     /// <summary>The item whose submenu this is, while it is one.</summary>
     public MenuItem? ParentItem { get; private set; }
@@ -311,7 +337,7 @@ public class Menu : Element, IEnumerable<Element>
 
 /// <summary>
 /// A command in a <see cref="Menu"/>: its text, with an icon or a check before it and the keys that do the same after
-/// it (<see cref="Shortcut"/>, shown only: the app handles the keys), or a chevron for an item that opens a submenu
+/// it (<see cref="Shortcut"/>), or a chevron for an item that opens a submenu
 /// (<see cref="Submenu"/>). Highlighted with the theme's hover fill while the keyboard is at it, or its submenu is open.
 /// </summary>
 public class MenuItem : ButtonBase
@@ -374,6 +400,7 @@ public class MenuItem : ButtonBase
             if (_text.Text == value) return;
             _text.Text = value;
             NotifyAccessibilityChanged(AccessibilityChanges.Label);
+            Menu?.OnEntryChanged(this);
         }
     }
 
@@ -399,12 +426,15 @@ public class MenuItem : ButtonBase
             _isChecked = value;
             ShowLead();
             NotifyAccessibilityChanged(AccessibilityChanges.States);
+            Menu?.OnEntryChanged(this);
         }
     }
 
     /// <summary>
-    /// The keys that do what the item does, shown after its text as the platform writes them (⌘N, Ctrl+N). Only shown:
-    /// the app handles the keys themselves.
+    /// The keys that do what the item does, shown after its text as the platform writes them (⌘N, Ctrl+N). In a menu
+    /// opened in a window they are only shown: the app handles the keys themselves. In a menu the system draws (the
+    /// app's menu bar, <see cref="Application.MenuBar"/>) the system has them choose the item, wherever the app is in
+    /// front, once the focused element leaves them.
     /// </summary>
     public KeyGesture? Shortcut
     {
@@ -414,6 +444,7 @@ public class MenuItem : ButtonBase
             if (_gesture == value) return;
             _gesture = value;
             ShowShortcut();
+            Menu?.OnEntryChanged(this);
         }
     }
 
@@ -427,8 +458,10 @@ public class MenuItem : ButtonBase
         get => _submenu;
         set
         {
+            if (_submenu == value) return;
             _submenu = value;
             _chevron.IsVisible = value is not null;
+            Menu?.OnEntryChanged(this);
         }
     }
 
@@ -436,6 +469,20 @@ public class MenuItem : ButtonBase
     public bool HasSubmenu => _submenu is not null;
 
     internal Menu? MakeSubmenu() => _submenu?.Invoke();
+
+    /// <summary>
+    /// The user chose the item in a menu the system draws (its mirror there): raises <see cref="ButtonBase.Click"/>, if
+    /// the item can be chosen still (enabled and shown, as the system had it when the user chose it).
+    /// </summary>
+    internal void ChooseFromSystemMenu()
+    {
+        if (!IsVisible || !IsEffectivelyEnabled || HasSubmenu) return;
+        base.OnClick();
+    }
+
+    private protected override void OnEnabledChanged() => Menu?.OnEntryChanged(this);
+
+    private protected override void OnShownChanged() => Menu?.OnEntryChanged(this);
 
     /// <summary>Whether the item shows as highlighted: the keyboard is at it, or its submenu is open. Tracked, so what draws from it draws again when it changes.</summary>
     private bool IsHighlighted => IsFocused || _submenuOpen.Value;
@@ -509,6 +556,18 @@ public class MenuItem : ButtonBase
 /// <summary>A line between groups of items in a <see cref="Menu"/>, in the theme's border color.</summary>
 public class MenuSeparator : Element
 {
+    private protected override void OnShownChanged()
+    {
+        for (var e = Parent; e is not null; e = e.Parent)
+        {
+            if (e is Menu menu)
+            {
+                menu.OnEntryChanged(this);
+                return;
+            }
+        }
+    }
+
     protected override Thickness DefaultPadding => new(8, 4);
 
     protected override Size MeasureOverride(Size available) => new(0, 1);

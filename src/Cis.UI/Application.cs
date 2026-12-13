@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Text;
@@ -9,6 +10,8 @@ namespace Cis.UI;
 /// An app built from windows of elements: it receives the platform's lifecycle and opens its main window once the
 /// platform is ready. Run it with the desktop entry point (<c>DesktopApp.Run</c>).
 /// </summary>
+[SuppressMessage("Reliability", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "An app ends with the platform's run, not when disposed: what it shows outside its windows comes down then (IApplication.OnExiting).")]
 public class Application : IApplication
 {
     private readonly Func<Application, Window>? _createMainWindow;
@@ -16,11 +19,17 @@ public class Application : IApplication
     private IPlatform? _platform;
     private FontLibrary? _fonts;
     private Bitmap? _icon;
+    private readonly List<StatusItem> _statusItems = [];
+    private Content? _menuBar;
+    private Menu? _builtMenuBar;
+    private NativeMenuMirror? _menuBarMirror;
 
     /// <param name="createMainWindow">Builds the window opened at launch; null to open windows in <see cref="OnStarted"/>.</param>
     public Application(Func<Window>? createMainWindow = null)
     {
         if (createMainWindow is not null) _createMainWindow = _ => createMainWindow();
+        Tile = new AppTile(this);
+        Notifications = new NotificationCenter(this);
     }
 
     /// <param name="createMainWindow">
@@ -31,6 +40,8 @@ public class Application : IApplication
     {
         ArgumentNullException.ThrowIfNull(createMainWindow);
         _createMainWindow = createMainWindow;
+        Tile = new AppTile(this);
+        Notifications = new NotificationCenter(this);
     }
 
     /// <summary>The running platform.</summary>
@@ -85,6 +96,121 @@ public class Application : IApplication
     /// <summary>The UI thread's dispatcher once the app launched; null before.</summary>
     internal Dispatcher? LaunchedDispatcher => _platform?.Dispatcher;
 
+    /// <summary>The running platform once the app launched; null before.</summary>
+    internal IPlatform? LaunchedPlatform => _platform;
+
+    /// <summary>
+    /// The block that builds the app's menu bar (on macOS, the menus along the top of the screen while the app is in
+    /// front): its menus, each a <c>MenuItem</c> with a <c>submenu:</c> block of commands as a context menu's, the
+    /// platform's own Edit and Window menus where they go (<c>EditMenu()</c>, <c>WindowMenu()</c>), and the app's
+    /// commands in the application menu (<c>ApplicationMenu(...)</c>). Null, the default, leaves the platform's own
+    /// (on macOS, the application menu, Edit and Window).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Built once, at launch or when set, and kept up to date as the signals it read change: an item's
+    /// <c>isChecked:</c>, <c>enabled:</c> and <c>visible:</c>, its text, and what <c>Show</c> and <c>For</c> blocks build
+    /// in a menu (a list of recent files). A command's <c>shortcut:</c> chooses it wherever the app is in front, once the
+    /// focused element leaves the keys: a window that handles the same keys itself has them first. What a command does
+    /// runs once the menu has closed. Built again when hot reload changes the app's code.
+    /// </para>
+    /// <para>On a platform without a menu bar (phones) it is not built.</para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// app.MenuBar = () =&gt;
+    /// {
+    ///     ApplicationMenu(() =&gt; MenuItem("Settings…", shortcut: KeyGesture.Shortcut(Key.Comma), onClick: openSettings));
+    ///     MenuItem("File", submenu: () =&gt;
+    ///     {
+    ///         MenuItem("New Reminder", shortcut: KeyGesture.Shortcut(Key.N), onClick: add);
+    ///     });
+    ///     EditMenu();
+    ///     MenuItem("View", submenu: () =&gt; MenuItem("Show Completed", isChecked: showCompleted, onClick: toggle));
+    ///     WindowMenu();
+    /// };
+    /// </code>
+    /// </example>
+    public Content? MenuBar
+    {
+        get => _menuBar;
+        set
+        {
+            _menuBar = value;
+            BuildMenuBar();
+        }
+    }
+
+    /// <summary>
+    /// The app's icon where the system shows the running app (the Dock on macOS), and what it shows on it: a badge, a
+    /// progress bar, a menu; and a way to ask for the user's attention.
+    /// </summary>
+    public AppTile Tile { get; }
+
+    /// <summary>The notifications the app posts, which the system shows outside its windows (Notification Center on macOS).</summary>
+    public NotificationCenter Notifications { get; }
+
+    /// <summary>
+    /// The user responded to one of the app's notifications: pressed it (<see cref="NotificationResponse.ActionId"/>
+    /// null) or one of its buttons. Raised on the UI thread, by <see cref="OnNotificationResponse"/>; a response that
+    /// launched the app comes once it has launched, so subscribe before then (in the constructor or
+    /// <see cref="OnStarted"/>).
+    /// </summary>
+    public event Action<NotificationResponse>? NotificationResponded;
+
+    /// <summary>The status items shown (<see cref="ShowStatusItem"/>), in the order they were.</summary>
+    public IReadOnlyList<StatusItem> StatusItems => _statusItems;
+
+    /// <summary>
+    /// Puts <paramref name="item"/> in the system's bar (on macOS, at the right of the menu bar) until it is removed
+    /// (<see cref="StatusItem.Remove"/>) or the app ends; one shown before launch shows from launch. Where the platform
+    /// has no such bar it shows nowhere (<see cref="StatusItem.IsShown"/> false).
+    /// </summary>
+    /// <returns><paramref name="item"/>.</returns>
+    /// <exception cref="InvalidOperationException">It is shown already.</exception>
+    public StatusItem ShowStatusItem(StatusItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (_statusItems.Contains(item)) throw new InvalidOperationException("The status item is shown already.");
+        _statusItems.Add(item);
+        item.ShownBy(this);
+        if (_platform is not null) item.Attach();
+        return item;
+    }
+
+    internal void OnStatusItemRemoved(StatusItem item) => _statusItems.Remove(item);
+
+    private void BuildMenuBar()
+    {
+        _menuBarMirror?.Dispose();
+        _builtMenuBar?.Dispose();
+        _menuBarMirror = null;
+        _builtMenuBar = null;
+        if (_platform?.MenuBar is not { } bar || _menuBar is not { } block) return;
+        _builtMenuBar = ShellMenus.Build(block);
+        try
+        {
+            _menuBarMirror = new NativeMenuMirror(_builtMenuBar, bar.Menus, _platform.KeyBindings, bar.ApplicationItems);
+        }
+        catch
+        {
+            _builtMenuBar.Dispose();
+            _builtMenuBar = null;
+            throw;
+        }
+    }
+
+    /// <summary>Takes down what the app showed outside its windows: the menu bar, the icon's badge, progress and menu, the status items.</summary>
+    private void DetachShell()
+    {
+        _menuBarMirror?.Dispose();
+        _builtMenuBar?.Dispose();
+        _menuBarMirror = null;
+        _builtMenuBar = null;
+        Tile.Detach();
+        foreach (var item in _statusItems) item.Detach();
+    }
+
     /// <summary>
     /// Opens <paramref name="url"/> in the app the system has for it, a browser for a web address
     /// (<see cref="IPlatform.OpenUrl"/>); false when the system has nothing to open it with.
@@ -119,6 +245,9 @@ public class Application : IApplication
         _fonts = new FontLibrary(new SystemFontSource(platform.Fonts));
         if (_icon is not null && !platform.HasInstalledIcon) platform.SetApplicationIcon(_icon);
         HotReload.Register(this);
+        BuildMenuBar();
+        Tile.Attach(platform);
+        foreach (var item in _statusItems.ToArray()) item.Attach();
         OnStarted();
     }
 
@@ -140,6 +269,10 @@ public class Application : IApplication
                 Console.Error.WriteLine($"Cis hot reload: window \"{windows[i].Title}\" couldn't build its content again, and shows what it showed: {error}");
             }
         }
+        // What the app shows outside its windows is built from blocks too.
+        BuildMenuBar();
+        Tile.Reload();
+        foreach (var item in _statusItems) item.Reload();
         Reloads++;
         Watcher?.OnReloaded(new ReloadReport(Reloads, types, reloads));
     }
@@ -172,6 +305,31 @@ public class Application : IApplication
     {
     }
 
+    /// <summary>The app is ending: <see cref="OnExiting"/>, then what it showed outside its windows comes down.</summary>
+    void IApplication.OnExiting()
+    {
+        try
+        {
+            OnExiting();
+        }
+        finally
+        {
+            DetachShell();
+        }
+    }
+
+    /// <summary>
+    /// The user responded to one of the app's notifications (<see cref="IApplication.OnNotificationResponse"/>): the
+    /// default raises <see cref="NotificationResponded"/>.
+    /// </summary>
+    protected virtual void OnNotificationResponse(NotificationResponse response) => NotificationResponded?.Invoke(response);
+
+    void IApplication.OnNotificationResponse(NotificationResponse response)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        OnNotificationResponse(response);
+    }
+
     /// <inheritdoc/>
     public virtual void OnUnhandledException(Exception exception)
     {
@@ -185,14 +343,6 @@ public class Application : IApplication
     {
         Failed?.Invoke(exception);
         OnUnhandledException(exception);
-    }
-
-    /// <summary>
-    /// The user responded to one of the app's notifications (<see cref="IApplication.OnNotificationResponse"/>): the
-    /// app has nothing that posts them yet, so there is nothing to tell.
-    /// </summary>
-    void IApplication.OnNotificationResponse(NotificationResponse response)
-    {
     }
 
     /// <summary>The app failed (see <see cref="IApplication.OnUnhandledException"/>); raised on the thread the platform tells it on.</summary>

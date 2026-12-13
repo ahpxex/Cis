@@ -10778,7 +10778,7 @@ public static partial class Markup
     /// <param name="text">What it says.</param>
     /// <param name="onClick">What choosing it does, once the menu has closed.</param>
     /// <param name="icon">An icon before the text (<c>Icons</c> has some); a check takes its place while checked.</param>
-    /// <param name="shortcut">The keys that do the same, shown after the text as the platform writes them (<c>KeyGesture.Shortcut(Key.N)</c> shows ⌘N or Ctrl+N). Only shown: the app handles the keys.</param>
+    /// <param name="shortcut">The keys that do the same, shown after the text as the platform writes them (<c>KeyGesture.Shortcut(Key.N)</c> shows ⌘N or Ctrl+N). In a window's menu only shown: the app handles the keys; in the menu bar (<c>Application.MenuBar</c>), they choose the item when the focused element leaves them.</param>
     /// <param name="isChecked">Whether it shows a check, for a setting that is on; choosing it doesn't change it (<paramref name="onClick"/> does).</param>
     /// <param name="submenu">The block that builds the items of a submenu it opens instead of doing something, each time that opens.</param>
     /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>

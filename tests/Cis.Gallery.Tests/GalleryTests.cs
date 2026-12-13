@@ -473,6 +473,9 @@ public class GalleryTests
         "Fill", "Auto",
         // The window the gallery itself is.
         "Window",
+        // Where the platform's own menus and the app's commands go in the menu bar, outside any window: ShellTests
+        // covers them.
+        "EditMenu", "WindowMenu", "ApplicationMenu",
     ];
 
     /// <summary>

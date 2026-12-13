@@ -525,12 +525,18 @@ public abstract partial class Element : Owner
         // Shown where it was, it may be under a still pointer without moving.
         else Window?.OnElementsMoved();
         Window?.OnAccessibilityExposureChanged(this);
+        OnShownChanged();
         // Showing or hiding it, or what it is in, may change which modal is active.
         if (Window is { HasModals: true } window)
         {
             if (value && ActsModal) window.OnModalShown(this);
             else window.OnModalsChanged();
         }
+    }
+
+    /// <summary>The element was shown or hidden (<see cref="IsVisible"/> changed), by the app, its panel or itself.</summary>
+    private protected virtual void OnShownChanged()
+    {
     }
 
     // ---- Appearance ------------------------------------------------------------------------------------------
@@ -699,7 +705,13 @@ public abstract partial class Element : Owner
             if (Window is { } window) window.ListingVersion++;
             InvalidateVisualTree();
             Window?.OnEnabledChanged(this);
+            OnEnabledChanged();
         }
+    }
+
+    /// <summary>The element's own <see cref="IsEnabled"/> changed (not an ancestor's).</summary>
+    private protected virtual void OnEnabledChanged()
+    {
     }
 
     /// <summary>Whether the element and all its ancestors are enabled.</summary>

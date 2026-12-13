@@ -737,7 +737,7 @@ internal static class MarkupFunctions
                 new("Prop<string> text", "What it says."),
                 new("Action? onClick = null", "What choosing it does, once the menu has closed."),
                 new("Prop<VectorIcon?>? icon = null", "An icon before the text (<c>Icons</c> has some); a check takes its place while checked."),
-                new("KeyGesture? shortcut = null", "The keys that do the same, shown after the text as the platform writes them (<c>KeyGesture.Shortcut(Key.N)</c> shows ⌘N or Ctrl+N). Only shown: the app handles the keys."),
+                new("KeyGesture? shortcut = null", "The keys that do the same, shown after the text as the platform writes them (<c>KeyGesture.Shortcut(Key.N)</c> shows ⌘N or Ctrl+N). In a window's menu only shown: the app handles the keys; in the menu bar (<c>Application.MenuBar</c>), they choose the item when the focused element leaves them."),
                 new("Prop<bool>? isChecked = null", "Whether it shows a check, for a setting that is on; choosing it doesn't change it (<paramref name=\"onClick\"/> does)."),
                 new("[ContentBlock] Content? submenu = null", "The block that builds the items of a submenu it opens instead of doing something, each time that opens."),
             ]),
