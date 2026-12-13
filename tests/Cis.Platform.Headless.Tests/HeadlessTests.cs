@@ -980,5 +980,7 @@ public partial class HeadlessTests
         public void OnUnhandledException(Exception exception) => Calls.Add("unhandled exception");
 
         public void OnNotificationResponse(NotificationResponse response) => Calls.Add($"notification {response.NotificationId} {response.ActionId}");
+
+        public void OnOpenFiles(IReadOnlyList<PickedFile> files) => Calls.Add($"open {string.Join(", ", files)}");
     }
 }

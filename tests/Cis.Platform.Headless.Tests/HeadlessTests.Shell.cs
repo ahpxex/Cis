@@ -148,6 +148,41 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Files_the_system_asks_to_open_reach_the_app_once_it_launched_in_order()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-open-");
+        try
+        {
+            var emma = System.IO.Path.Combine(folder.FullName, "Emma.epub");
+            var persuasion = System.IO.Path.Combine(folder.FullName, "Persuasion.epub");
+            File.WriteAllText(emma, "");
+            File.WriteAllText(persuasion, "");
+            var app = new RecordingApplication();
+            var platform = new HeadlessPlatform();
+
+            // Files that launch the app come once it heard it launched.
+            platform.OpenFiles(emma, persuasion);
+            platform.OpenFiles(folder.FullName);
+            Assert.Empty(app.Calls);
+            platform.Launch(app);
+            Assert.Equal(["launched", $"open {emma}, {persuasion}", $"open {folder.FullName}"], app.Calls);
+
+            platform.OpenFiles(persuasion);
+            Assert.Equal($"open {persuasion}", app.Calls[^1]);
+
+            // The system asks for something, and only what exists, by its full path.
+            Assert.Throws<ArgumentException>(() => platform.OpenFiles());
+            Assert.Throws<ArgumentException>(() => platform.OpenFiles(System.IO.Path.Combine(folder.FullName, "gone.epub")));
+            Assert.Throws<ArgumentException>(() => platform.OpenFiles("Emma.epub"));
+            Assert.Equal(4, app.Calls.Count);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void A_platform_can_be_without_each_of_them()
     {
         var platform = new HeadlessPlatform(new HeadlessOptions { HasMenuBar = false, HasAppTile = false, NotificationsAvailable = false });

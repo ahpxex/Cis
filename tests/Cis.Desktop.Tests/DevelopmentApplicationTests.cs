@@ -53,6 +53,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         {
         }
 
+        public void OnOpenFiles(IReadOnlyList<PickedFile> files)
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }

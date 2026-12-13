@@ -478,6 +478,35 @@ public class ShellTests
     }
 
     [Fact]
+    public void Files_the_system_asks_to_open_are_raised_once_the_app_started()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-open-");
+        try
+        {
+            var book = System.IO.Path.Combine(folder.FullName, "Emma.epub");
+            File.WriteAllText(book, "");
+            var opened = new List<string?>();
+            var app = App();
+            app.FilesOpened += files => opened.AddRange(files.Select(f => f.Path));
+            var platform = Platform();
+            platform.OpenFiles(book);
+            platform.Launch(app);
+            Assert.Equal([book], opened);
+
+            platform.OpenFiles(folder.FullName, book);
+            Assert.Equal([book, folder.FullName, book], opened);
+
+            // An empty request is none.
+            ((IApplication)app).OnOpenFiles([]);
+            Assert.Equal(3, opened.Count);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Notifications_are_posted_with_the_users_permission_and_their_responses_reach_the_app()
     {
         var responses = new List<NotificationResponse>();

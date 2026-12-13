@@ -182,6 +182,10 @@ public class ServiceTests
         {
         }
 
+        public void OnOpenFiles(IReadOnlyList<PickedFile> files)
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }

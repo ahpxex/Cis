@@ -79,6 +79,17 @@ public interface IApplication
     /// a notification of a run that had ended) comes once it has launched. On macOS the system brings the app forward.
     /// </summary>
     void OnNotificationResponse(NotificationResponse response);
+
+    /// <summary>
+    /// The system asked the app to open <paramref name="files"/>: on macOS, the user opened documents of a type the app
+    /// declares (double-clicked them in the Finder, chose the app in Open With) or dropped them on its Dock icon. On the
+    /// UI thread, after <see cref="OnLaunched"/>: files that launched the app come once it has launched, in the order
+    /// the system gave them. Never empty.
+    /// </summary>
+    /// <remarks>
+    /// The arguments the process was started with are the app's own to read: none of them comes here.
+    /// </remarks>
+    void OnOpenFiles(IReadOnlyList<PickedFile> files);
 }
 
 /// <summary>Services of the running platform backend.</summary>

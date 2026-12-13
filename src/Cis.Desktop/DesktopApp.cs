@@ -120,6 +120,8 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
 
     public void OnNotificationResponse(NotificationResponse response) => ((IApplication)app).OnNotificationResponse(response);
 
+    public void OnOpenFiles(IReadOnlyList<PickedFile> files) => ((IApplication)app).OnOpenFiles(files);
+
     // Through the interface, so that the automation server hears of it as well as the app.
     public void OnUnhandledException(Exception exception) => ((IApplication)app).OnUnhandledException(exception);
 

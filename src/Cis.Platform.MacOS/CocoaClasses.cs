@@ -128,6 +128,8 @@ internal static unsafe class CocoaClasses
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateAppMenuItem, BoolObject)
             .AddMethod("cisStatusItemPressed:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusItemPressed, VoidObject)
             .AddMethod("applicationDockMenu:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&DockMenu, "@@:@")
+            // Documents the system asks the app to open (the Finder, the Dock icon, Open With).
+            .AddMethod("application:openURLs:", (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&OpenUrls, "v@:@@")
             .AddMethod("cisScreensSlept:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScreensWoke:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisSessionResigned:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
@@ -984,6 +986,19 @@ internal static unsafe class CocoaClasses
         {
             MacPlatform.ReportFailure(ex);
             return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OpenUrls(nint self, nint cmd, nint application, nint urls)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnOpenUrls(urls);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
         }
     }
 }

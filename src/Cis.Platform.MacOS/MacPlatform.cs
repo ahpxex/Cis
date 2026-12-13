@@ -66,9 +66,10 @@ public sealed class MacPlatform : IPlatform
     private nint _windowMenuItem;
     private nint _applicationMenu;
     private nint _applicationTrailer;
-    // Whether the application heard it launched: notification responses wait for it.
+    // Whether the application heard it launched: what the system tells it before then (a notification response, files
+    // to open, either of which may have launched the app) waits for it, in order.
     private bool _launched;
-    private readonly List<NotificationResponse> _pendingResponses = [];
+    private readonly List<Action> _untilLaunched = [];
 
     private MacPlatform(IApplication application)
     {
@@ -276,16 +277,34 @@ public sealed class MacPlatform : IPlatform
     /// </summary>
     internal void PostNotificationResponse(NotificationResponse response)
     {
-        _dispatcher?.Post(() =>
+        _dispatcher?.Post(() => TellOnceLaunched(() => _application.OnNotificationResponse(response)));
+    }
+
+    /// <summary>
+    /// The system asks the app to open <paramref name="urls"/> (an <c>NSArray</c> of <c>NSURL</c>; on the main thread,
+    /// before AppKit finishes launching when they launched the app): their files, told to the application once it heard
+    /// it launched. URLs that aren't of files are no business of the platform's; none at all is no request.
+    /// </summary>
+    internal void OnOpenUrls(nint urls)
+    {
+        var files = new List<PickedFile>();
+        using (AutoreleasePool.Push())
         {
-            if (Failed) return;
-            if (!_launched)
+            var count = urls == 0 ? 0 : Msg.Send(urls, Sel.Get("count"));
+            for (nint i = 0; i < count; i++)
             {
-                _pendingResponses.Add(response);
-                return;
+                if (MacFilePanel.PathOf(Msg.Send(urls, Sel.Get("objectAtIndex:"), i)) is { } path) files.Add(new PickedFile(path));
             }
-            _application.OnNotificationResponse(response);
-        });
+        }
+        if (files.Count > 0) TellOnceLaunched(() => _application.OnOpenFiles(files));
+    }
+
+    /// <summary>Calls <paramref name="tell"/> now if the application heard it launched, or once it has (in order), unless it failed.</summary>
+    private void TellOnceLaunched(Action tell)
+    {
+        if (Failed) return;
+        if (_launched) tell();
+        else _untilLaunched.Add(tell);
     }
 
     /// <summary>
@@ -369,7 +388,7 @@ public sealed class MacPlatform : IPlatform
     private void RunEventLoop()
     {
         using var pool = AutoreleasePool.Push();
-        IgnorePersistentState();
+        RegisterDefaults();
         _app = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
         Msg.SendBool(_app, Sel.Get("setActivationPolicy:"), NS.ApplicationActivationPolicyRegular);
         _delegate = CocoaClasses.AppDelegate.CreateInstance(this);
@@ -581,7 +600,7 @@ public sealed class MacPlatform : IPlatform
         _appTile = null;
         _notifications?.Stop();
         _notifications = null;
-        _pendingResponses.Clear();
+        _untilLaunched.Clear();
         _launched = false;
         Msg.SendVoid(_app, Sel.Get("setMainMenu:"), 0);
         Msg.SendVoid(_app, Sel.Get("setServicesMenu:"), 0);
@@ -604,13 +623,13 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(_app, Sel.Get("activate"));
         _application.OnLaunched(this);
         _launched = true;
-        // Responses that came before (one that launched the app), in order.
-        var pending = _pendingResponses.ToArray();
-        _pendingResponses.Clear();
-        foreach (var response in pending)
+        // What the system told before (a response or files that launched the app), in order.
+        var pending = _untilLaunched.ToArray();
+        _untilLaunched.Clear();
+        foreach (var tell in pending)
         {
             if (Failed) return;
-            _application.OnNotificationResponse(response);
+            tell();
         }
     }
 
@@ -705,17 +724,25 @@ public sealed class MacPlatform : IPlatform
     }
 
     /// <summary>
-    /// Has AppKit ignore the state it keeps to reopen an app's windows, as Xcode has it for the apps it launches
-    /// (<c>ApplePersistenceIgnoreState</c>, registered so the user's own defaults are left as they are). The app makes
-    /// its own windows, and its views aren't restorable; but after an app quit abnormally (a crash, a kill), its next
-    /// launch would otherwise stop on a modal alert offering to reopen its windows, before the app hears it launched.
+    /// Registers AppKit's defaults the platform relies on (registered, so the user's own defaults are left as they are):
+    /// <list type="bullet">
+    /// <item><c>ApplePersistenceIgnoreState</c>: AppKit ignores the state it keeps to reopen an app's windows, as Xcode
+    /// has it for the apps it launches. The app makes its own windows, and its views aren't restorable; but after an app
+    /// quit abnormally (a crash, a kill), its next launch would otherwise stop on a modal alert offering to reopen its
+    /// windows, before the app hears it launched.</item>
+    /// <item><c>NSTreatUnknownArgumentsAsOpen</c> off: the process's arguments are the app's to read, and AppKit doesn't
+    /// take one that names a file for a document to open (<see cref="IApplication.OnOpenFiles"/> is for what the system
+    /// asks). macOS 26 was seen to open none even without this; the contract doesn't rest on that.</item>
+    /// </list>
     /// </summary>
-    private static void IgnorePersistentState()
+    private static void RegisterDefaults()
     {
         var defaults = Msg.Send(ObjCRuntime.GetClass("NSUserDefaults"), Sel.Get("standardUserDefaults"));
         var yes = Frameworks.ReadPointerConstant(Frameworks.CoreFoundationHandle, "kCFBooleanTrue");
-        var registered = Msg.Send(ObjCRuntime.GetClass("NSDictionary"), Sel.Get("dictionaryWithObject:forKey:"), yes,
-            NSString.Create("ApplePersistenceIgnoreState"));
+        var no = Frameworks.ReadPointerConstant(Frameworks.CoreFoundationHandle, "kCFBooleanFalse");
+        var registered = Msg.Send(ObjCRuntime.GetClass("NSMutableDictionary"), Sel.Get("dictionary"));
+        Msg.SendVoid(registered, Sel.Get("setObject:forKey:"), yes, NSString.Create("ApplePersistenceIgnoreState"));
+        Msg.SendVoid(registered, Sel.Get("setObject:forKey:"), no, NSString.Create("NSTreatUnknownArgumentsAsOpen"));
         Msg.SendVoid(defaults, Sel.Get("registerDefaults:"), registered);
     }
 

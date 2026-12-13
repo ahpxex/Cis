@@ -156,6 +156,7 @@ public sealed class HeadlessPlatform : IPlatform
     private readonly object _wakeLock = new();
     private bool _woken;
     private IApplication? _application;
+    private readonly Queue<PickedFile[]> _openBeforeLaunch = new();
     private readonly List<HeadlessStatusItem> _statusItems = [];
 
     public HeadlessPlatform(HeadlessOptions? options = null)
@@ -294,6 +295,41 @@ public sealed class HeadlessPlatform : IPlatform
         _application = application;
         using var app = EnterAppCode();
         application.OnLaunched(this);
+        // Files the system was asked to open before (those that launched the app), in order.
+        while (_openBeforeLaunch.Count > 0)
+        {
+            application.OnOpenFiles(_openBeforeLaunch.Dequeue());
+        }
+    }
+
+    /// <summary>
+    /// Asks the app to open <paramref name="paths"/>, as the system does when the user opens documents of the app's
+    /// types (in the Finder, or on its Dock icon): the application hears of them now, or, before <see cref="Launch"/>,
+    /// once it has launched (as files that launched it do).
+    /// </summary>
+    /// <param name="paths">Full paths of files or folders that exist: the system asks for no others.</param>
+    /// <exception cref="ArgumentException">No paths, or one that isn't a full path to something that exists.</exception>
+    public void OpenFiles(params string[] paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Length == 0) throw new ArgumentException("The system asks to open at least one file.", nameof(paths));
+        var files = new PickedFile[paths.Length];
+        for (var i = 0; i < paths.Length; i++)
+        {
+            files[i] = new PickedFile(paths[i]);
+            if (!File.Exists(paths[i]) && !Directory.Exists(paths[i]))
+            {
+                throw new ArgumentException($"\"{paths[i]}\" doesn't exist: the system asks to open only what does.", nameof(paths));
+            }
+        }
+        if (_application is null)
+        {
+            _openBeforeLaunch.Enqueue(files);
+            return;
+        }
+        var application = _application;
+        using var app = EnterAppCode();
+        application.OnOpenFiles(files);
     }
 
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)

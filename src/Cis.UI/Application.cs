@@ -163,6 +163,18 @@ public class Application : IApplication
     /// </summary>
     public event Action<NotificationResponse>? NotificationResponded;
 
+    /// <summary>
+    /// The system asked the app to open files: on macOS, the user opened documents of a type the app declares (in the
+    /// Finder, or with Open With) or dropped them on its Dock icon. Raised on the UI thread, by <see cref="OnOpenFiles"/>,
+    /// with at least one file; files that launched the app come once it has launched, so subscribe before then (in the
+    /// constructor or <see cref="OnStarted"/>). The arguments the process was started with never come here.
+    /// </summary>
+    /// <remarks>
+    /// A published macOS app declares the types it opens in its bundle (<c>CisDocumentType</c> items, which
+    /// <c>Cis.targets</c> writes into its Info.plist); the system offers it no others.
+    /// </remarks>
+    public event Action<IReadOnlyList<PickedFile>>? FilesOpened;
+
     /// <summary>The status items shown (<see cref="ShowStatusItem"/>), in the order they were.</summary>
     public IReadOnlyList<StatusItem> StatusItems => _statusItems;
 
@@ -344,6 +356,18 @@ public class Application : IApplication
     {
         ArgumentNullException.ThrowIfNull(response);
         OnNotificationResponse(response);
+    }
+
+    /// <summary>
+    /// The system asked the app to open <paramref name="files"/> (<see cref="IApplication.OnOpenFiles"/>): the default
+    /// raises <see cref="FilesOpened"/>.
+    /// </summary>
+    protected virtual void OnOpenFiles(IReadOnlyList<PickedFile> files) => FilesOpened?.Invoke(files);
+
+    void IApplication.OnOpenFiles(IReadOnlyList<PickedFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        if (files.Count > 0) OnOpenFiles(files);
     }
 
     /// <inheritdoc/>

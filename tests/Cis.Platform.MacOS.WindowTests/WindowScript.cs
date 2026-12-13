@@ -38,6 +38,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private readonly List<KeyEvent> _keys = [];
     private readonly List<ScrollEvent> _scrolls = [];
     private readonly List<DragEvent> _drags = [];
+    // The files the system asked the app to open, a list per request.
+    private readonly List<string[]> _opened = [];
     private DropEffects _dropAnswer;
     private readonly List<bool> _focusChanges = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -174,6 +176,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(_scrolls.Count == 1 && _scrolls[0] is { Unit: ScrollUnit.Line, Delta.Y: > 0 }, $"a wheel click scrolls down by lines: {string.Join(", ", _scrolls)}");
 
         Dragging(view);
+        OpenedFiles();
         await TextInput(view);
         await Automation(view);
         await FrameAtATime(view);
@@ -844,6 +847,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     public void OnNotificationResponse(NotificationResponse response)
     {
     }
+
+    public void OnOpenFiles(IReadOnlyList<PickedFile> files) => _opened.Add([.. files.Select(f => f.Path!)]);
 
     public void OnUnhandledException(Exception exception)
     {
