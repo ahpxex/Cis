@@ -162,6 +162,7 @@ public sealed partial class MetalRenderer : IRenderer
         var slot = _slots[_frameIndex++ % FramesInFlight];
         if (!slot.WaitUntilDone()) return Lost();
         ReleaseRetired();
+        TrimStaging();
         EnsureFrameTexture(width, height);
         _scale = scale;
         _hasFrame = true;
@@ -255,6 +256,8 @@ public sealed partial class MetalRenderer : IRenderer
         _largeMasks.Clear();
         _bitmaps.Clear();
         ReleaseRetired();
+        ReleaseOwnUploadBuffers();
+        _uploads.Clear();
         foreach (var texture in _atlasTextures) ObjCRuntime.objc_release(texture);
         _atlasTextures.Clear();
         foreach (var texture in _colorAtlasTextures) ObjCRuntime.objc_release(texture);
@@ -310,14 +313,18 @@ public sealed partial class MetalRenderer : IRenderer
         var slot = _currentSlot!;
         if (_uploads.Count > 0)
         {
-            var staging = slot.Staging.Append<byte>(_staging.AsSpan(0, _stagingLength));
+            _stagingPeak = Math.Max(_stagingPeak, _stagingLength);
+            var staging = _stagingLength > 0 ? slot.Staging.Append<byte>(_staging.AsSpan(0, _stagingLength)) : 0;
             var blit = Msg.Send(_commandBuffer, Sel.Get("blitCommandEncoder"));
             foreach (var u in _uploads)
             {
-                MetalMsg.CopyBufferToTexture(blit, slot.Staging.Handle, (nint)(staging + u.Offset), u.BytesPerRow,
+                var (source, offset) = u.Buffer != 0 ? (u.Buffer, 0) : (slot.Staging.Handle, (nint)(staging + u.Offset));
+                MetalMsg.CopyBufferToTexture(blit, source, offset, u.BytesPerRow,
                     new MTLSize((nuint)u.Region.Width, (nuint)u.Region.Height, 1), u.Texture, new MTLOrigin((nuint)u.Region.X, (nuint)u.Region.Y, 0));
             }
             Msg.SendVoid(blit, Sel.Get("endEncoding"));
+            // The command buffer keeps the buffers its copies read until the GPU is done with them.
+            ReleaseOwnUploadBuffers();
         }
 
         if (_batchCount > 0)
@@ -385,6 +392,26 @@ public sealed partial class MetalRenderer : IRenderer
     {
         foreach (var texture in _retired) ObjCRuntime.objc_release(texture);
         _retired.Clear();
+    }
+
+    /// <summary>Bytes the frames' upload buffers hold, for tests.</summary>
+    internal long UploadBufferCapacity
+    {
+        get
+        {
+            long total = 0;
+            foreach (var slot in _slots) total += slot.Staging.Capacity;
+            return total;
+        }
+    }
+
+    /// <summary>Gives up the buffers of their own that the recorded uploads copy from.</summary>
+    private void ReleaseOwnUploadBuffers()
+    {
+        foreach (var upload in _uploads)
+        {
+            if (upload.Buffer != 0) ObjCRuntime.objc_release(upload.Buffer);
+        }
     }
 
     /// <summary>The per-frame GPU buffers of one frame in flight, and the command buffer that last used them.</summary>

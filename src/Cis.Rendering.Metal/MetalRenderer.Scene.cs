@@ -41,8 +41,11 @@ public sealed partial class MetalRenderer
 
     // Recorded since the last flush.
     private readonly List<Upload> _uploads = [];
-    private byte[] _staging = new byte[64 * 1024];
+    private byte[] _staging = new byte[MinStaging];
     private int _stagingLength;
+    // The most staged at once since the staging array was last trimmed, and the frames since.
+    private int _stagingPeak;
+    private int _stagingFrames;
     private GpuInstance[] _instances = new GpuInstance[256];
     private int _instanceCount;
     private Batch[] _batches = new Batch[64];
@@ -821,18 +824,53 @@ public sealed partial class MetalRenderer
 
     // ---- resources ---------------------------------------------------------------------------------------
 
-    /// <summary>Copies <paramref name="pixels"/> (rows <paramref name="stride"/> apart) to staging, for upload into <paramref name="region"/> of <paramref name="texture"/>.</summary>
+    /// <summary>
+    /// Copies <paramref name="pixels"/> (rows <paramref name="stride"/> apart) for upload into <paramref name="region"/>
+    /// of <paramref name="texture"/> at the next flush. Small uploads share the staging array, copied into the frame's
+    /// upload buffer; one of <see cref="OwnBufferBytes"/> or more (a large image, a whole atlas page) is copied straight
+    /// into a GPU buffer of its own, given up once the flush has encoded its copy (the command buffer keeps it until the
+    /// GPU is done), so a large upload leaves no buffer grown to its size behind.
+    /// </summary>
     private void Stage(nint texture, PixelRect region, ReadOnlySpan<byte> pixels, int stride, int bytesPerPixel = 1)
     {
         var rowBytes = region.Width * bytesPerPixel;
+        var size = (long)rowBytes * region.Height;
+        if (size >= OwnBufferBytes)
+        {
+            var buffer = Msg.Send(_context.Device, Sel.Get("newBufferWithLength:options:"), (nint)size, MTL.ResourceCpuCacheModeWriteCombined);
+            if (buffer == 0) throw new InvalidOperationException($"Metal could not allocate a buffer for a {region.Width}x{region.Height} upload.");
+            unsafe
+            {
+                var contents = (byte*)Msg.Send(buffer, Sel.Get("contents"));
+                for (var y = 0; y < region.Height; y++)
+                    pixels.Slice(y * stride, rowBytes).CopyTo(new Span<byte>(contents + ((long)y * rowBytes), rowBytes));
+            }
+            _uploads.Add(new Upload(texture, region, 0, rowBytes, buffer));
+            return;
+        }
         var offset = (_stagingLength + 15) & ~15;
         var end = offset + (rowBytes * region.Height);
         if (_staging.Length < end) Array.Resize(ref _staging, Math.Max(end, _staging.Length * 2));
         for (var y = 0; y < region.Height; y++)
             pixels.Slice(y * stride, rowBytes).CopyTo(_staging.AsSpan(offset + (y * rowBytes), rowBytes));
         _stagingLength = end;
-        _uploads.Add(new Upload(texture, region, offset, rowBytes));
+        _uploads.Add(new Upload(texture, region, offset, rowBytes, 0));
     }
+
+    /// <summary>
+    /// Gives back a staging array grown for a spike of uploads: every <see cref="TrimFrames"/> frames, one more than four
+    /// times the most staged at once since is made as small as that again.
+    /// </summary>
+    private void TrimStaging()
+    {
+        if (++_stagingFrames < TrimFrames) return;
+        if (_staging.Length > MinStaging && _staging.Length > 4L * _stagingPeak) _staging = new byte[Math.Max(MinStaging, _stagingPeak)];
+        _stagingPeak = 0;
+        _stagingFrames = 0;
+    }
+
+    /// <summary>Bytes the staging array holds, for tests.</summary>
+    internal int StagingCapacity => _staging.Length;
 
     private void UploadAtlasRegion(int page, PixelRect region)
     {
@@ -876,7 +914,16 @@ public sealed partial class MetalRenderer
         return texture;
     }
 
-    private readonly record struct Upload(nint Texture, PixelRect Region, int Offset, int BytesPerRow);
+    /// <summary>An upload at the next flush: from <see cref="Buffer"/>, a buffer of its own, or (0) the frame's upload buffer at <see cref="Offset"/>.</summary>
+    private readonly record struct Upload(nint Texture, PixelRect Region, int Offset, int BytesPerRow, nint Buffer);
+
+    /// <summary>The smallest upload given a buffer of its own.</summary>
+    internal const int OwnBufferBytes = 1 << 20;
+
+    private const int MinStaging = 64 * 1024;
+
+    /// <summary>How many frames apart buffers grown for a spike are trimmed.</summary>
+    internal const int TrimFrames = 120;
 
     private const int FrameLevel = 0;
     private const int DrawableLevel = -1;
