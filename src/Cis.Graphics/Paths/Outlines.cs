@@ -125,4 +125,100 @@ public static class Outlines
         }
         sink.Close();
     }
+
+    /// <summary>
+    /// Adds the outline of a stretch of a circle's edge <paramref name="width"/> wide, centered on the circle of
+    /// <paramref name="radius"/> around <paramref name="center"/>, from <paramref name="start"/> through
+    /// <paramref name="sweep"/> radians (clockwise from the positive x axis with y down, the other way when negative), its
+    /// ends capped as <see cref="AddLine"/> caps a line's. A whole turn or more is a ring: the outer circle one way, the
+    /// inner the other, so it fills with either rule. Overlapping caps of a nearly whole turn wind the same way, so the
+    /// outline fills with the nonzero rule. A width over the circle's diameter is narrowed to it.
+    /// </summary>
+    public static void AddArc(IPathSink sink, Point center, float radius, float width, float start, float sweep, LineCap cap)
+    {
+        ArgumentNullException.ThrowIfNull(sink);
+        var half = MathF.Min(width / 2, radius);
+        if (!(half > 0) || !float.IsFinite(start) || !float.IsFinite(sweep)) return;
+        var outer = radius + half;
+        var inner = radius - half;
+        if (MathF.Abs(sweep) >= MathF.Tau)
+        {
+            var from = Direction(start);
+            sink.MoveTo(center + (from * outer));
+            AddCircleArc(sink, center, outer, start, MathF.Tau);
+            sink.Close();
+            if (inner > 0)
+            {
+                sink.MoveTo(center + (from * inner));
+                AddCircleArc(sink, center, inner, start, -MathF.Tau);
+                sink.Close();
+            }
+            return;
+        }
+        if (sweep == 0 && cap == LineCap.Butt) return;
+        var turn = sweep < 0 ? -1f : 1f;
+        var end = start + sweep;
+        var u0 = Direction(start);
+        var u1 = Direction(end);
+        // Along the circle, out of the stretch: forward at its end, backward at its start.
+        var t1 = new Point(-u1.Y, u1.X) * turn;
+        var t0 = new Point(u0.Y, -u0.X) * turn;
+        sink.MoveTo(center + (u0 * outer));
+        AddCircleArc(sink, center, outer, start, sweep);
+        AddCap(sink, center + (u1 * radius), u1, t1, half, cap);
+        if (inner > 0) AddCircleArc(sink, center, inner, end, -sweep);
+        else sink.LineTo(center);
+        AddCap(sink, center + (u0 * radius), -u0, t0, half, cap);
+        sink.Close();
+    }
+
+    private static Point Direction(float angle) => new(MathF.Cos(angle), MathF.Sin(angle));
+
+    /// <summary>
+    /// Adds the cap at an end of a stroke whose middle ends at <paramref name="point"/>: from the side
+    /// <paramref name="side"/> points to, round the end (<paramref name="outward"/> points away from the stroke), to the
+    /// other side. The current point is <paramref name="point"/> plus <paramref name="side"/> half widths.
+    /// </summary>
+    private static void AddCap(IPathSink sink, Point point, Point side, Point outward, float half, LineCap cap)
+    {
+        var across = side * half;
+        var along = outward * half;
+        switch (cap)
+        {
+            case LineCap.Round:
+                sink.CubicTo(point + across + (along * Kappa), point + along + (across * Kappa), point + along);
+                sink.CubicTo(point + along - (across * Kappa), point - across + (along * Kappa), point - across);
+                break;
+            case LineCap.Square:
+                sink.LineTo(point + across + along);
+                sink.LineTo(point - across + along);
+                sink.LineTo(point - across);
+                break;
+            default:
+                sink.LineTo(point - across);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Adds the circle of <paramref name="radius"/> around <paramref name="center"/> from angle <paramref name="start"/>
+    /// through <paramref name="sweep"/> as cubic curves of at most a quarter turn each; the current point is its start.
+    /// </summary>
+    private static void AddCircleArc(IPathSink sink, Point center, float radius, float start, float sweep)
+    {
+        var count = Math.Max(1, (int)MathF.Ceiling((MathF.Abs(sweep) / (MathF.PI / 2)) - 1e-4f));
+        var step = sweep / count;
+        // The handle length that makes a cubic meet the circle at its ends and its middle.
+        var handle = 4f / 3f * MathF.Tan(step / 4) * radius;
+        var from = Direction(start);
+        for (var i = 1; i <= count; i++)
+        {
+            var to = Direction(start + (step * i));
+            sink.CubicTo(
+                center + (from * radius) + (new Point(-from.Y, from.X) * handle),
+                center + (to * radius) - (new Point(-to.Y, to.X) * handle),
+                center + (to * radius));
+            from = to;
+        }
+    }
 }

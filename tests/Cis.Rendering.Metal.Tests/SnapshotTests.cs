@@ -27,6 +27,7 @@ public class SnapshotTests
         ["gradients"] = 26,
         ["borders"] = 30,
         ["lines"] = 25,
+        ["arcs"] = 30,
         ["box_shadows"] = 20,
         ["box_shadows_outside"] = 18,
         ["paths"] = 2,

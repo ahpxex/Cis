@@ -60,6 +60,25 @@ public static class ReferenceScenes
             ctx.DrawLine(new Point(50, 44), new Point(90, 10), 3, Colors.Blue, LineCap.Round);
             ctx.DrawLine(new Point(20, 40), new Point(20, 40), 6, Colors.Green, LineCap.Round);
         }),
+        new("arcs", 160, 64, 1, ctx =>
+        {
+            const float Quarter = MathF.PI / 2;
+            ctx.DrawArc(new Point(16, 16), 10, -Quarter, Quarter, 4, Colors.Black);
+            ctx.DrawArc(new Point(44, 16), 10, Quarter / 2, 3 * Quarter, 3, Colors.Blue, LineCap.Round);
+            ctx.DrawArc(new Point(72, 16), 10.5f, 0, MathF.Tau, 2, Colors.Red);
+            ctx.DrawArc(new Point(100, 16), 9, Quarter, -1.25f * Quarter, 4, Colors.Green, LineCap.Square);
+            ctx.DrawArc(new Point(124, 16), 6, 1, 0, 6, Colors.Purple, LineCap.Round);
+            // Wider than the circle: narrowed to its diameter, a sector.
+            ctx.DrawArc(new Point(144, 16), 7, -Quarter, 2.2f * Quarter, 30, Colors.Orange);
+            // Caps that meet across a small gap, translucent: their overlap is covered once.
+            ctx.DrawArc(new Point(16, 46), 11, 0, MathF.Tau - 0.3f, 6, Color.FromRgba(0, 0, 255, 128), LineCap.Round);
+            ctx.DrawArc(new Point(46, 46), 10, -Quarter, 0.04f, 3, Colors.Black, LineCap.Round);
+            ctx.DrawArc(new Point(74, 46), 12, 2.5f, 2.5f, 2.5f, Brush.LinearGradient(new(62, 34), new(86, 58), Colors.Pink, Colors.Teal), LineCap.Round);
+            using (ctx.PushTransform(Matrix3x2.CreateRotation(0.4f) * Matrix3x2.CreateScale(1.6f, 0.9f) * Matrix3x2.CreateTranslation(124, 46)))
+            {
+                ctx.DrawArc(default, 9, 0, 4, 3, Colors.Indigo, LineCap.Square);
+            }
+        }),
         new("box_shadows", 120, 64, 1, ctx =>
         {
             ctx.DrawBoxShadow(new Rect(10, 10, 30, 30), 6, new BoxShadow(Color.FromRgba(0, 0, 0, 160), 0, 4, 8));

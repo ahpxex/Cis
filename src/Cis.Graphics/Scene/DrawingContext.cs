@@ -187,6 +187,37 @@ public sealed class DrawingContext
             Rect.FromPoints(from, to).Inflate(width * 0.5f * (cap == LineCap.Square ? 1.41421356f : 1f)));
     }
 
+    /// <summary>
+    /// Draws a stretch of the edge of the circle around <paramref name="center"/>: <paramref name="width"/> wide,
+    /// centered on the circle of <paramref name="radius"/>, from angle <paramref name="startAngle"/> through
+    /// <paramref name="sweepAngle"/>. Angles are in radians clockwise from the positive x axis (y points down); a
+    /// negative sweep turns the other way, and a whole turn or more draws a ring. The ends are capped as a line's are: a
+    /// butt cap ends at the angles, a square one goes on half the width along the circle's tangent, a round one adds a
+    /// half disc; a zero sweep draws a dot with those two and nothing with a butt cap. The width is at most the circle's
+    /// diameter (a wider one is narrowed to it), so the stroke never reaches past the center. Unlike a path, an arc is drawn
+    /// from its numbers each frame, so one whose angles change every frame (a spinner) costs nothing to cache.
+    /// </summary>
+    public void DrawArc(Point center, float radius, float startAngle, float sweepAngle, float width, Brush brush, LineCap cap = LineCap.Butt)
+    {
+        if (!(width > 0) || !(radius >= 0) || brush.IsTransparent || !float.IsFinite(startAngle) || !float.IsFinite(sweepAngle)) return;
+        if (sweepAngle == 0 && cap == LineCap.Butt) return;
+        width = MathF.Min(width, radius * 2);
+        if (!(width > 0)) return;
+        var circle = new Rect(center.X - radius, center.Y - radius, radius * 2, radius * 2);
+        AddPrimitive(
+            new SceneOp
+            {
+                Kind = SceneOpKind.Arc,
+                Rect = circle,
+                Offset = new Point(startAngle, sweepAngle),
+                Value = width,
+                Brush = brush,
+                Stroke = new StrokeStyle(width, cap),
+            },
+            // A square cap's far corners lie at most sqrt(2) half-widths outside the circle's bounds.
+            circle.Inflate(width * 0.5f * 1.41421356f));
+    }
+
     /// <summary>Fills an arbitrary path. Reuse <see cref="Path"/> instances across frames so their masks stay cached.</summary>
     public void FillPath(Path path, Brush brush)
     {

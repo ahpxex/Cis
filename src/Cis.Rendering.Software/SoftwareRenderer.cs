@@ -185,6 +185,7 @@ public sealed partial class SoftwareRenderer : IRenderer
                 case SceneOpKind.FillRect:
                 case SceneOpKind.StrokeRect:
                 case SceneOpKind.Line:
+                case SceneOpKind.Arc:
                     DrawShape(op);
                     break;
                 case SceneOpKind.BoxShadow: DrawBoxShadow(op); break;

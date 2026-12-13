@@ -57,7 +57,7 @@ internal static class Shaders
             float4 radii;    // top-left, top-right, bottom-right, bottom-left
         };
 
-        enum Coverage : uint { CoverFull = 0, CoverShape = 1, CoverBorder = 2, CoverLine = 3, CoverShadow = 4, CoverMask = 5, CoverShadowOutside = 6 };
+        enum Coverage : uint { CoverFull = 0, CoverShape = 1, CoverBorder = 2, CoverLine = 3, CoverShadow = 4, CoverMask = 5, CoverShadowOutside = 6, CoverArc = 7 };
         enum Paint : uint { PaintSolid = 0, PaintLinear = 1, PaintRadial = 2, PaintBitmap = 3, PaintTexture = 4 };
 
         struct VertexOut {
@@ -122,6 +122,69 @@ internal static class Shaders
             c = corner(q, gx, gy, float2(r.z - radii.z, r.w - radii.z), radii.z, float2(1, 1), c);
             c = corner(q, gx, gy, float2(r.x + radii.w, r.w - radii.w), radii.w, float2(-1, 1), c);
             return c;
+        }
+
+        // Area of the pixel where x <= limit, for a coordinate x with device-space gradient g at the pixel center.
+        static float below(float x, float limit, float2 g) {
+            float len = length(g);
+            if (!(len > 0)) return x <= limit ? 1 : 0;
+            return half_plane((limit - x) / len, g);
+        }
+
+        // Coverage of the cap past one end of an arc, whose middle ends at e: u points across the stroke (out from the
+        // circle's center), t along the circle out of the arc. Only the part past the end, which the band leaves out.
+        static float arc_cap(float2 q, float2 gx, float2 gy, float2 e, float2 u, float2 t, float h, uint cap) {
+            float2 de = q - e;
+            float along = dot(de, t);
+            float2 ga = t.x * gx + t.y * gy;
+            if (cap == 2) {
+                float2 gr = u.x * gx + u.y * gy;
+                return slab(dot(de, u), -h, h, gr) * slab(along, 0, h, ga);
+            }
+            float dist = length(de);
+            if (dist > h + 2 * max(length(gx), length(gy))) return 0;
+            float2 n = dist > 1e-6f ? de / dist : u;
+            float2 g = n.x * gx + n.y * gy;
+            float len = length(g);
+            float disc = len > 0 ? half_plane((h - dist) / len, g) : (dist <= h ? 1 : 0);
+            return disc * (1 - below(along, 0, ga));
+        }
+
+        // Coverage of a stretch of a circle's edge (see Outlines.AddArc): shape0 = center, radius to the middle of the
+        // stroke, half its width; shape1 = start and sweep angles, cap (0 butt, 1 round, 2 square).
+        static float arc(float2 q, float2 gx, float2 gy, float4 s0, float4 s1) {
+            float2 c = s0.xy;
+            float r = s0.z, h = s0.w;
+            float start = s1.x, sweep = s1.y;
+            uint cap = uint(s1.z);
+            float2 d = q - c;
+            float dist = length(d);
+            float2 n = dist > 1e-6f ? d / dist : float2(1, 0);
+            float band = slab(dist, r - h, r + h, n.x * gx + n.y * gy);
+            if (abs(sweep) >= 2 * M_PI_F) return band;
+            if (sweep < 0) { start += sweep; sweep = -sweep; }
+            // Past the nearer end by how much of a turn: the line across the stroke there cuts the band, which holds
+            // only near the end, so well past it or well before it the angle decides.
+            float phi = atan2(d.y, d.x) - (start + sweep * 0.5f);
+            phi -= 2 * M_PI_F * floor((phi + M_PI_F) / (2 * M_PI_F));
+            float past = abs(phi) - sweep * 0.5f;
+            float2 u0 = float2(cos(start), sin(start));
+            float2 u1 = float2(cos(start + sweep), sin(start + sweep));
+            float2 t0 = float2(u0.y, -u0.x), t1 = float2(-u1.y, u1.x);
+            float inside;
+            if (past > M_PI_2_F) inside = 0;
+            else if (past < -M_PI_2_F) inside = 1;
+            else {
+                float2 u = phi > 0 ? u1 : u0, t = phi > 0 ? t1 : t0;
+                float2 ga = t.x * gx + t.y * gy;
+                inside = below(dot(q - (c + r * u), t), 0, ga);
+            }
+            float coverage = sweep > 0 ? band * inside : 0;
+            if (cap != 0) {
+                coverage += arc_cap(q, gx, gy, c + r * u0, u0, t0, h, cap);
+                coverage += arc_cap(q, gx, gy, c + r * u1, u1, t1, h, cap);
+            }
+            return clamp(coverage, 0.0f, 1.0f);
         }
 
         static float2 erf2(float2 x) {
@@ -236,6 +299,9 @@ internal static class Shaders
                 }
                 case CoverShadow:
                     coverage = quantize(box_shadow(q, i.shape0, i.shape1, i.shape2.x));
+                    break;
+                case CoverArc:
+                    coverage = quantize(arc(q, gx, gy, i.shape0, i.shape1));
                     break;
                 case CoverMask:
                     coverage = tex.read(uint2(pixel - i.tex.xy + i.tex.zw)).r;

@@ -35,6 +35,12 @@ public sealed partial class SoftwareRenderer
                 Outlines.AddBorder(_sink, op.Rect, op.Radius, op.Value);
                 FinishShape(window, FillRule.EvenOdd, paint, 1);
                 break;
+            case SceneOpKind.Arc:
+                // A square cap's far corners lie at most sqrt(2) half-widths outside the circle's bounds.
+                if (!TryBeginShape(op.Rect.Inflate(op.Value * 0.5f * Sqrt2), transform, out window)) return;
+                Outlines.AddArc(_sink, op.Rect.Center, op.Rect.Width / 2, op.Value, op.ArcStart, op.ArcSweep, op.Stroke.Cap);
+                FinishShape(window, FillRule.NonZero, paint, 1);
+                break;
             default:
                 // Line. A square cap's corners lie sqrt(2) half-widths from the endpoint.
                 var from = op.Rect.TopLeft;

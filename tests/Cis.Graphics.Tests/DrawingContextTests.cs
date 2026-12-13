@@ -105,6 +105,28 @@ public class DrawingContextTests
     }
 
     [Fact]
+    public void An_arc_records_its_circle_angles_and_cap_and_is_narrowed_to_its_diameter()
+    {
+        var ctx = new DrawingContext();
+        ctx.DrawArc(new Point(20, 30), 10, 0.5f, -2, 4, Colors.Black, LineCap.Round);
+        ctx.DrawArc(new Point(20, 30), 3, 0, 1, 50, Colors.Black);
+        // Nothing to draw: no sweep with butt caps, no width, a transparent brush, an angle that isn't a number.
+        ctx.DrawArc(new Point(20, 30), 10, 0.5f, 0, 4, Colors.Black);
+        ctx.DrawArc(new Point(20, 30), 10, 0.5f, 1, 0, Colors.Black);
+        ctx.DrawArc(new Point(20, 30), 10, 0.5f, 1, 4, Colors.Transparent);
+        ctx.DrawArc(new Point(20, 30), 10, float.NaN, 1, 4, Colors.Black);
+        var list = ctx.FinishDisplayList();
+        Assert.Equal(2, list.Ops.Length);
+        var arc = list.Ops[0];
+        Assert.Equal(SceneOpKind.Arc, arc.Kind);
+        Assert.Equal(new Rect(10, 20, 20, 20), arc.Rect);
+        Assert.Equal((0.5f, -2f), (arc.ArcStart, arc.ArcSweep));
+        Assert.Equal(4, arc.Value);
+        Assert.Equal(LineCap.Round, arc.Stroke.Cap);
+        Assert.Equal(6, list.Ops[1].Value);
+    }
+
+    [Fact]
     public void Single_primitive_opacity_group_needs_no_layer()
     {
         var ctx = new DrawingContext();

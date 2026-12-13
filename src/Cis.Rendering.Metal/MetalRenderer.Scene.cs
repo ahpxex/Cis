@@ -114,6 +114,7 @@ public sealed partial class MetalRenderer
                 case SceneOpKind.FillRect:
                 case SceneOpKind.StrokeRect:
                 case SceneOpKind.Line:
+                case SceneOpKind.Arc:
                     DrawShape(op);
                     break;
                 case SceneOpKind.BoxShadow: DrawBoxShadow(op); break;
@@ -278,6 +279,21 @@ public sealed partial class MetalRenderer
                         instance.Shape2 = Edges(inner);
                         instance.Shape3 = Radii(outer.Deflate(inset).ClampTo(inner.Size));
                     }
+                    break;
+                }
+            case SceneOpKind.Arc:
+                {
+                    // The band between two circles, cut at the ends by the lines across it there and capped past them
+                    // (see Outlines.AddArc); worked out from these numbers in the shader.
+                    var half = MathF.Min(op.Value / 2, op.Rect.Width / 2);
+                    if (!(half > 0)) return;
+                    var sweep = op.ArcSweep;
+                    if (sweep == 0 && op.Stroke.Cap == LineCap.Butt) return;
+                    var center = op.Rect.Center;
+                    instance.SetKind(CoverageKind.Arc, paint);
+                    instance.Shape0 = new Vector4(center.X, center.Y, op.Rect.Width / 2, half);
+                    instance.Shape1 = new Vector4(op.ArcStart, sweep, (float)op.Stroke.Cap, 0);
+                    bounds = op.Rect.Inflate(half * Sqrt2);
                     break;
                 }
             default:

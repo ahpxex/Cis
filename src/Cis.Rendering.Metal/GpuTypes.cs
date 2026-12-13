@@ -30,6 +30,12 @@ internal enum CoverageKind : uint
     /// <c>Shape3</c> = the box's radii.
     /// </summary>
     ShadowOutside = 6,
+
+    /// <summary>
+    /// A stretch of a circle's edge: <c>Shape0</c> = center, radius to the middle of the stroke, half its width;
+    /// <c>Shape1</c> = start and sweep angles (radians, clockwise with y down), cap (<see cref="Graphics.LineCap"/>).
+    /// </summary>
+    Arc = 7,
 }
 
 /// <summary>How an instance's color is computed (the shader's <c>Paint</c> enum).</summary>

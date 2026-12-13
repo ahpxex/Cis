@@ -271,6 +271,48 @@ public class RasterizerTests
         Assert.Equal(16, TotalCoverage(Stream(s => Outlines.AddLine(s, new Point(5, 5), new Point(5, 5), 4, LineCap.Square), 10, 10, FillRule.NonZero)), 1);
     }
 
+    /// <summary>
+    /// Areas within a fifth of a pixel: curves are flattened to within a tenth of one, a little inside, and coverage is
+    /// kept in bytes.
+    /// </summary>
+    /// <remarks>A third of a turn of a band 4 wide around radius 10, and its caps: square ones a half width square each, round ones a disc between them.</remarks>
+    [Theory]
+    [InlineData(LineCap.Butt, 0f)]
+    [InlineData(LineCap.Square, 2 * 2 * 4f)]
+    [InlineData(LineCap.Round, MathF.PI * 4)]
+    public void Arc_outlines_cover_their_band_and_caps(LineCap cap, float caps)
+    {
+        var band = MathF.Tau / 3 / 2 * ((12 * 12) - (8 * 8));
+        var turning = Stream(s => Outlines.AddArc(s, new Point(16, 16), 10, 4, 0.5f, MathF.Tau / 3, cap), 32, 32, FillRule.NonZero);
+        Assert.Equal(band + caps, TotalCoverage(turning), tolerance: 0.2);
+        // The other way round covers as much, mirrored.
+        var back = Stream(s => Outlines.AddArc(s, new Point(16, 16), 10, 4, 0.5f + (MathF.Tau / 3), -MathF.Tau / 3, cap), 32, 32, FillRule.NonZero);
+        Assert.Equal(TotalCoverage(turning), TotalCoverage(back), tolerance: 0.2);
+    }
+
+    [Fact]
+    public void A_whole_turn_is_a_ring_and_caps_that_meet_cover_once()
+    {
+        var ring = Stream(s => Outlines.AddArc(s, new Point(16, 16), 10, 4, 1, MathF.Tau * 1.5f, LineCap.Round), 32, 32, FillRule.NonZero);
+        Assert.Equal(MathF.PI * ((12 * 12) - (8 * 8)), TotalCoverage(ring), tolerance: 0.2);
+        Assert.Equal(0, ring[(16 * 32) + 16]);
+        // Round caps across a gap narrower than the band overlap, wound the same way: covered once, so nothing is
+        // darker than full coverage and the total is the ring's less the gap the caps leave.
+        var closing = Stream(s => Outlines.AddArc(s, new Point(16, 16), 10, 4, 0, MathF.Tau - 0.05f, LineCap.Round), 32, 32, FillRule.NonZero);
+        Assert.True(TotalCoverage(closing) <= TotalCoverage(ring) + 0.5f);
+        Assert.True(TotalCoverage(closing) > TotalCoverage(ring) - 1);
+    }
+
+    [Fact]
+    public void A_zero_sweep_draws_a_dot_only_with_caps_and_a_band_wider_than_the_circle_is_narrowed_to_it()
+    {
+        Assert.Equal(0, TotalCoverage(Stream(s => Outlines.AddArc(s, new Point(16, 16), 10, 4, 1, 0, LineCap.Butt), 32, 32, FillRule.NonZero)));
+        Assert.Equal(MathF.PI * 4, TotalCoverage(Stream(s => Outlines.AddArc(s, new Point(16, 16), 10, 4, 1, 0, LineCap.Round), 32, 32, FillRule.NonZero)), tolerance: 0.2);
+        // A quarter as wide as the diameter: a quarter disc of twice the radius.
+        var sector = Stream(s => Outlines.AddArc(s, new Point(16, 16), 6, 40, 0, MathF.PI / 2, LineCap.Butt), 32, 32, FillRule.NonZero);
+        Assert.Equal(MathF.PI * 12 * 12 / 4, TotalCoverage(sector), tolerance: 0.2);
+    }
+
     [Fact]
     public void Border_outline_covers_the_band_inside_the_rectangle()
     {

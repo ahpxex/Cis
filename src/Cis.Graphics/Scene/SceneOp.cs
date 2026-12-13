@@ -47,6 +47,14 @@ public enum SceneOpKind : byte
     /// applied. Lists are immutable, so one list can be drawn from many places and from any number of frames.
     /// </summary>
     DrawDisplayList,
+
+    /// <summary>
+    /// A stretch of a circle's edge <see cref="SceneOp.Value"/> wide, capped by <see cref="SceneOp.Stroke"/>'s cap: the
+    /// circle is the one <see cref="SceneOp.Rect"/> bounds, measured to the middle of the stroke, and the stretch starts
+    /// at angle <see cref="SceneOp.ArcStart"/> and turns through <see cref="SceneOp.ArcSweep"/> (see
+    /// <see cref="DrawingContext.DrawArc"/>).
+    /// </summary>
+    Arc,
 }
 
 /// <summary>
@@ -69,7 +77,7 @@ public readonly struct SceneOp
     /// <summary>Shadow spread.</summary>
     public float Spread { get; init; }
 
-    /// <summary>Shadow offset, glyph-run origin.</summary>
+    /// <summary>Shadow offset, glyph-run origin, a line's end, an arc's start and sweep angles.</summary>
     public Point Offset { get; init; }
 
     /// <summary>The transform pushed by <see cref="SceneOpKind.PushTransform"/> or applied to a drawn display list.</summary>
@@ -94,4 +102,10 @@ public readonly struct SceneOp
 
     /// <summary>For <see cref="SceneOpKind.Line"/>: the end point.</summary>
     public Point LineEnd => Offset;
+
+    /// <summary>For <see cref="SceneOpKind.Arc"/>: where it starts, in radians clockwise from the positive x axis (y down).</summary>
+    public float ArcStart => Offset.X;
+
+    /// <summary>For <see cref="SceneOpKind.Arc"/>: how far it turns, in radians, clockwise when positive; a whole turn or more is a ring.</summary>
+    public float ArcSweep => Offset.Y;
 }
