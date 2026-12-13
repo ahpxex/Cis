@@ -109,6 +109,19 @@ public partial class Window
             _settledModalLeft = true;
             _focusLeftBehind = _focusBeforeModal.GetValueOrDefault(settled);
         }
+        else if (!_settledModalLeft)
+        {
+            // A modal shown and gone before focus was settled for it (a popup closed by the input after the one that
+            // opened it, before the posted settle ran): if focus was in it, it goes back where it was before it all the
+            // same, as the posted settle finds focus gone.
+            foreach (var (modal, before) in _focusBeforeModal)
+            {
+                if (modal == _settledModal || !IsWithin(modal, element)) continue;
+                _settledModalLeft = true;
+                _focusLeftBehind = before;
+                break;
+            }
+        }
         // Where focus goes back to is leaving too: it goes back where focus was before the modal it is in, as that modal
         // would give it on going, and so on out. A subtree leaves an element at a time, what is in a modal before the
         // modal: if the modal stays, it is in charge and focus goes into it all the same; if it goes too, focus goes

@@ -471,6 +471,40 @@ public class PopupTests
         Assert.Same(behind, ui.Window.FocusedElement);
     }
 
+    /// <summary>
+    /// Focus settles for a popup that takes it once the work under way is done; a popup closed before then (by the key
+    /// after the one that opened it, which on a desktop always comes after) gives focus back all the same.
+    /// </summary>
+    [Fact]
+    public void A_popup_closed_before_focus_settled_for_it_gives_focus_back_to_where_it_was()
+    {
+        var (ui, anchor, behind) = Open();
+        using var _ = ui;
+        Assert.True(behind.Focus());
+        var inside = new Button("Inside") { AccessibilityLabel = "Inside" };
+        var popup = ui.Window.ShowPopup(new Box(inside) { Background = Colors.White }, anchor);
+        Assert.True(inside.Focus());
+        Assert.True(ui.Press(Key.Escape));
+        Assert.False(popup.IsOpen);
+        ui.Frames();
+        Assert.Null(ui.Window.ActiveModal);
+        Assert.Same(behind, ui.Window.FocusedElement);
+    }
+
+    /// <summary>A popup that never got focus, shown and closed before focus settled for it, leaves focus where it is.</summary>
+    [Fact]
+    public void A_popup_closed_before_focus_settled_for_it_leaves_focus_where_it_is_if_it_never_had_it()
+    {
+        var (ui, anchor, behind) = Open();
+        using var _ = ui;
+        Assert.True(behind.Focus());
+        ui.Frames();
+        var popup = ui.Window.ShowPopup(new Box(new Button("Inside")) { Background = Colors.White }, anchor);
+        popup.Close();
+        ui.Frames();
+        Assert.Same(behind, ui.Window.FocusedElement);
+    }
+
     [Fact]
     public void A_popup_is_modal_while_open_without_writing_the_apps_own_setting_which_stands_whatever_it_is_set_to_meanwhile()
     {
