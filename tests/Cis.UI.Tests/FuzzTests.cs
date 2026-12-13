@@ -262,6 +262,9 @@ internal sealed class UIFuzzer : IDisposable
                 Frames();
             }
             if (IsOpen) Window.Close();
+            // Content given to the window after it closed (by a handler that ran as it closed) stays with it, as the
+            // window closing disposed what it had then: what an app gives it after it closes is the app's to dispose.
+            Window.Content?.Dispose();
             // What closing posted (a popup closed by a handler that ran as the window closed is told so in posted work)
             // runs, as the app's loop goes on after a window closes: until it has, it holds what it tells of.
             _ui.Platform.RunPending();
