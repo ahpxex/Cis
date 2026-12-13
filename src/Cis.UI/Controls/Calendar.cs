@@ -500,15 +500,13 @@ public class Calendar : Element
         protected override void OnRender(DrawingContext context)
         {
             var theme = Theme;
-            var circle = new Rect(2, 2, Bounds.Width - 4, Bounds.Height - 4);
+            // The circle leaves room around it for the focus ring, drawn outside it as a field's is.
+            var width = theme.FocusRingWidth;
+            var circle = new Rect(width + 1, width + 1, Bounds.Width - (2 * (width + 1)), Bounds.Height - (2 * (width + 1)));
             var round = new CornerRadius(circle.Width / 2);
             if (_isSelected) context.FillRectangle(circle, IsEffectivelyEnabled ? theme.Accent : theme.ControlFillDisabled, round);
             else if (IsPointerOver && IsEffectivelyEnabled) context.FillRectangle(circle, theme.ControlFillHover, round);
-            if (_isKeyDay && _calendar.IsFocusVisible)
-            {
-                var width = theme.FocusRingWidth;
-                context.DrawBorder(circle.Inflate(width - 1), width, theme.FocusRing, new CornerRadius((circle.Width / 2) + width - 1));
-            }
+            if (_isKeyDay && _calendar.IsFocusVisible) context.DrawBorder(circle.Inflate(width), width, theme.FocusRing, new CornerRadius((circle.Width / 2) + width));
         }
 
         protected internal override bool HitTestCore(Point point) => true;
