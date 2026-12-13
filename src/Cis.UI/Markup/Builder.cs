@@ -76,25 +76,25 @@ internal static class Builder
 
     /// <summary>Builds <paramref name="content"/> into a panel's children, in <paramref name="theme"/>.</summary>
     public static void FillPanel(Panel panel, Content content, IReadOnlySignal<Theme> theme) =>
-        Fill(new Region(new PanelHost(panel), theme, s_target?.Window), content);
+        Fill(new Region(new PanelHost(panel), theme, s_target?.Window, s_target?.Values), content);
 
     /// <summary>Builds <paramref name="content"/> into a slot that holds one element (a button's content, a window's), in <paramref name="theme"/>.</summary>
     /// <param name="what">What the slot is, for the message when the block makes more than one element: "A button's content".</param>
     /// <param name="window">The window the content is for, when the slot is a window's; else the block's.</param>
     public static void FillSlot(string what, Func<Element?> get, Action<Element> set, Content content, IReadOnlySignal<Theme> theme,
         Window? window = null) =>
-        Fill(new Region(new SlotHost(what, get, set), theme, window ?? s_target?.Window), content);
+        Fill(new Region(new SlotHost(what, get, set), theme, window ?? s_target?.Window, s_target?.Values), content);
 
     /// <summary>
-    /// Builds <paramref name="content"/> in <paramref name="theme"/>, for <paramref name="window"/>, and returns the one
-    /// element it made (a list's row).
+    /// Builds <paramref name="content"/> in <paramref name="theme"/>, for <paramref name="window"/>, with
+    /// <paramref name="values"/> provided, and returns the one element it made (a list's row).
     /// </summary>
     /// <exception cref="InvalidOperationException">It made none, or more than one.</exception>
-    public static Element BuildOne(Content content, string what, IReadOnlySignal<Theme> theme, Window? window)
+    public static Element BuildOne(Content content, string what, IReadOnlySignal<Theme> theme, Window? window, ContextValues? values)
     {
         Element? made = null;
         var host = new SlotHost(what, () => made, element => made = element);
-        Fill(new Region(host, theme, window), content);
+        Fill(new Region(host, theme, window, values), content);
         return made ?? throw new InvalidOperationException($"{what} made no element; it has to make exactly one.");
     }
 }
@@ -153,9 +153,9 @@ internal sealed class SlotHost(string what, Func<Element?> get, Action<Element> 
 /// it leaves its region without telling it, and is skipped.
 /// </para>
 /// <para>
-/// A region also carries what its blocks are built in, as context passed down to what they build: the theme and the
-/// window. Parts
-/// built later (a <c>Show</c>'s branch, a list's row) are built in the context of the block they were declared in.
+/// A region also carries what its blocks are built in, as context passed down to what they build: the theme, the
+/// window, and the values the app provided (<see cref="Markup.Provide{T}"/>). Parts built later (a <c>Show</c>'s branch,
+/// a list's row, a popover's panel, a menu) are built in the context of the block they were declared in.
 /// </para>
 /// </remarks>
 internal sealed class Region
@@ -165,20 +165,26 @@ internal sealed class Region
     // Elements and regions, in order.
     private readonly List<object> _items = [];
 
-    public Region(ChildHost host, IReadOnlySignal<Theme> theme, Window? window)
+    /// <param name="values">
+    /// The values provided to the block the region is built for: the current block's for one built now, the declaring
+    /// block's for one built later.
+    /// </param>
+    public Region(ChildHost host, IReadOnlySignal<Theme> theme, Window? window, ContextValues? values)
     {
         _host = host;
         Theme = theme;
         Window = window;
+        Values = values;
     }
 
-    /// <summary>A region at the end of <paramref name="parent"/>, in its context.</summary>
-    public Region(Region parent)
+    /// <summary>A region at the end of <paramref name="parent"/>, in its context, or with <paramref name="values"/> provided instead.</summary>
+    public Region(Region parent, ContextValues? values = null)
     {
         _host = parent._host;
         _parent = parent;
         Theme = parent.Theme;
         Window = parent.Window;
+        Values = values ?? parent.Values;
         parent._items.Add(this);
     }
 
@@ -189,6 +195,7 @@ internal sealed class Region
         _parent = parent;
         Theme = parent.Theme;
         Window = parent.Window;
+        Values = parent.Values;
         parent._items.Insert(position, this);
     }
 
@@ -199,6 +206,9 @@ internal sealed class Region
 
     /// <summary>The window the region's blocks are built for, if they are built in one's content.</summary>
     public Window? Window { get; }
+
+    /// <summary>The values provided to the region's blocks, innermost first; null if none.</summary>
+    public ContextValues? Values { get; }
 
     /// <summary>Adds <paramref name="element"/> to the host after this region's other elements.</summary>
     public void Add(Element element)
@@ -294,4 +304,32 @@ internal sealed class Region
     }
 
     private int IndexOfItem(object item) => item is Region region ? region.LastIndex() : _host.IndexOf((Element)item);
+}
+
+/// <summary>
+/// The values provided to a block (<see cref="Markup.Provide{T}"/>), as a chain from the innermost: short, since each
+/// provider adds one link, and shared by every block built in it, so providing costs one link and reading walks a few.
+/// </summary>
+internal sealed class ContextValues(object context, object? value, ContextValues? outer)
+{
+    /// <summary>The value provided for <paramref name="context"/> nearest the block, if any was.</summary>
+    public static bool TryFind(ContextValues? values, object context, out object? value)
+    {
+        for (var link = values; link is not null; link = link.Outer)
+        {
+            if (ReferenceEquals(link.Context, context))
+            {
+                value = link.Value;
+                return true;
+            }
+        }
+        value = null;
+        return false;
+    }
+
+    public object Context { get; } = context;
+
+    public object? Value { get; } = value;
+
+    public ContextValues? Outer { get; } = outer;
 }

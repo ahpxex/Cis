@@ -129,6 +129,36 @@ public static partial class Markup
     public static IReadOnlySignal<Theme> UseTheme() => Builder.Target.Theme;
 
     /// <summary>
+    /// Builds <paramref name="content"/> with <paramref name="value"/> provided for <paramref name="context"/>: what it
+    /// builds, and the parts built later that it declares, read it with <see cref="Use{T}"/>. It adds no element: what
+    /// the block builds goes where <c>Provide</c> is called, between the same neighbors.
+    /// </summary>
+    /// <remarks>See <see cref="Context{T}"/>.</remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    [RequiresContentBlock]
+    public static void Provide<T>(Context<T> context, T value, Content content)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(content);
+        var target = Builder.Target;
+        var region = new Region(target, new ContextValues(context, value, target.Values));
+        Builder.Fill(region, content);
+    }
+
+    /// <summary>
+    /// The value the nearest block around this one provided for <paramref name="context"/> (<see cref="Provide{T}"/>),
+    /// or its <see cref="Context{T}.Default"/> if none did.
+    /// </summary>
+    /// <remarks>See <see cref="Context{T}"/>.</remarks>
+    /// <exception cref="InvalidOperationException">Called outside a content block.</exception>
+    [RequiresContentBlock]
+    public static T Use<T>(Context<T> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return ContextValues.TryFind(Builder.Target.Values, context, out var value) ? (T)value! : context.Default;
+    }
+
+    /// <summary>
     /// The window the block is built for: to read its <see cref="Window.SafeArea"/> or <see cref="Window.ColorScheme"/>
     /// while tracking, or to act on it. Parts built later (a <see cref="Show"/>'s branch, a list's row) see the window
     /// of the block they were declared in.

@@ -365,7 +365,8 @@ public static partial class Markup
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
         var rowTheme = Builder.ThemeFor(theme);
         var rowWindow = Builder.Target.Window;
-        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme, rowWindow))
+        var rowValues = Builder.Target.Values;
+        var list = new VirtualList(index => Builder.BuildOne(() => template(index), "A list's row", rowTheme, rowWindow, rowValues))
         {
             RowHeight = rowHeight ?? float.NaN,
             ItemWidth = itemWidth ?? float.NaN,
@@ -389,7 +390,8 @@ public static partial class Markup
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
         var rowTheme = Builder.ThemeFor(theme);
         var rowWindow = Builder.Target.Window;
-        return new VirtualList<T>(items, item => Builder.BuildOne(() => template(item), "A list's row", rowTheme, rowWindow), itemKey)
+        var rowValues = Builder.Target.Values;
+        return new VirtualList<T>(items, item => Builder.BuildOne(() => template(item), "A list's row", rowTheme, rowWindow, rowValues), itemKey)
         {
             RowHeight = rowHeight ?? float.NaN,
             ItemWidth = itemWidth ?? float.NaN,
@@ -409,7 +411,8 @@ public static partial class Markup
         // Rows are made as the list scrolls, long after this block: in the theme they would have been built in now.
         var rowTheme = Builder.ThemeFor(theme);
         var rowWindow = Builder.Target.Window;
-        var list = new ListBox<T>(items, item => Builder.BuildOne(() => template(item), "A list box's row", rowTheme, rowWindow), itemKey)
+        var rowValues = Builder.Target.Values;
+        var list = new ListBox<T>(items, item => Builder.BuildOne(() => template(item), "A list box's row", rowTheme, rowWindow, rowValues), itemKey)
         {
             RowHeight = rowHeight ?? float.NaN,
         };
@@ -425,11 +428,12 @@ public static partial class Markup
         // Cells are made as the table scrolls, long after this block: in the theme they would have been built in now.
         var rowTheme = Builder.ThemeFor(theme);
         var rowWindow = Builder.Target.Window;
+        var rowValues = Builder.Target.Values;
         foreach (var column in columns)
         {
             if (column?.Template is { } template && column.Cell is null)
             {
-                column.Cell = item => Builder.BuildOne(() => template(item), "A table's cell", rowTheme, rowWindow);
+                column.Cell = item => Builder.BuildOne(() => template(item), "A table's cell", rowTheme, rowWindow, rowValues);
             }
         }
         var table = new Table<T>(items, columns, itemKey)
@@ -536,7 +540,8 @@ public static partial class Markup
         // Rows are made as the tree scrolls, long after this block: in the theme they would have been built in now.
         var rowTheme = Builder.ThemeFor(theme);
         var rowWindow = Builder.Target.Window;
-        var tree = new TreeView(index => Builder.BuildOne(() => template(index), "A tree's row", rowTheme, rowWindow))
+        var rowValues = Builder.Target.Values;
+        var tree = new TreeView(index => Builder.BuildOne(() => template(index), "A tree's row", rowTheme, rowWindow, rowValues))
         {
             Level = level,
             Expanded = expanded,

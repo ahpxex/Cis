@@ -29,12 +29,13 @@ public static partial class Markup
             return;
         }
         var window = Builder.Target.Window;
+        var values = Builder.Target.Values;
         void BuildOnce(bool expanded)
         {
             if (!expanded || expander.IsDisposed) return;
             expander.ExpandedChanged -= BuildOnce;
             Reactive.Reactive.Untracked(() => expander.Run(() =>
-                Builder.Fill(new Region(new PanelHost(expander.Content), inTheme, window ?? expander.Window), content)));
+                Builder.Fill(new Region(new PanelHost(expander.Content), inTheme, window ?? expander.Window, values), content)));
         }
         expander.ExpandedChanged += BuildOnce;
     }
@@ -72,12 +73,13 @@ public static partial class Markup
             return;
         }
         var window = Builder.Target.Window;
+        var values = Builder.Target.Values;
         void BuildOnce(bool open)
         {
             if (!open || drawer.IsDisposed) return;
             drawer.OpenChanged -= BuildOnce;
             Reactive.Reactive.Untracked(() => drawer.Run(() =>
-                Builder.Fill(new Region(new PanelHost(drawer.Body), inTheme, window ?? drawer.Window), body)));
+                Builder.Fill(new Region(new PanelHost(drawer.Body), inTheme, window ?? drawer.Window, values), body)));
         }
         drawer.OpenChanged += BuildOnce;
     }
@@ -138,6 +140,6 @@ public static partial class Markup
     /// <summary>Gives the tab its page, built later (the first time it is chosen in a view) in the block's theme and for its window.</summary>
     private static void BuildContent(TabItem item, Content? content, Prop<Theme>? theme)
     {
-        if (content is not null) item.SetPage(content, Builder.ThemeFor(theme), Builder.Target.Window);
+        if (content is not null) item.SetPage(content, Builder.ThemeFor(theme), Builder.Target.Window, Builder.Target.Values);
     }
 }

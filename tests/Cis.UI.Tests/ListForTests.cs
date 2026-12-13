@@ -207,7 +207,7 @@ public class ListForTests
     {
         var items = new ReactiveList<string>(["a"]);
         var owner = new Owner();
-        var region = new Region(new PanelHost(new StackPanel()), new Signal<Theme>(Theme.Light), window: null);
+        var region = new Region(new PanelHost(new StackPanel()), new Signal<Theme>(Theme.Light), window: null, values: null);
         Assert.Throws<InvalidOperationException>(() => owner.Run(() => Builder.Fill(region, () =>
             For(items, item => throw new InvalidOperationException("The new code fails")))));
         owner.Dispose();

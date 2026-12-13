@@ -48,6 +48,7 @@ public static partial class Markup
         var block = Builder.Target;
         var theme = block.Theme;
         var blockWindow = block.Window;
+        var values = block.Values;
         // The popup shown now, if any: a popup closing after another took its place (told later, closed by the tree)
         // leaves the signal to the one showing.
         Popup? shown = null;
@@ -100,7 +101,7 @@ public static partial class Markup
             };
             // Built once it is in the window, so what it builds is too: what asks for focus gets it, and the first
             // thing that takes focus has it once the work under way is done.
-            Builder.Fill(new Region(new PanelHost(panel), theme, window), content);
+            Builder.Fill(new Region(new PanelHost(panel), theme, window, values), content);
         }
     }
 
@@ -147,6 +148,7 @@ public static partial class Markup
         var block = Builder.Target;
         var theme = block.Theme;
         var blockWindow = block.Window;
+        var values = block.Values;
         UI.Dialog? shown = null;
         var again = new Signal<int>(0);
         var lookedAgain = false;
@@ -197,10 +199,10 @@ public static partial class Markup
             // Closed already by what focus moving out ran: nothing of the app's is built into it.
             if (!dialog.IsOpen) return;
             // Built once it is in the window, so what it builds is too: what asks for focus gets it.
-            if (content is not null) Builder.Fill(new Region(new PanelHost(dialog.Body), theme, window), content);
+            if (content is not null) Builder.Fill(new Region(new PanelHost(dialog.Body), theme, window, values), content);
             // What asked for focus in it got it as that block ended, running what focus moving runs, which may have closed it.
             if (!dialog.IsOpen) return;
-            if (buttons is not null) Builder.Fill(new Region(new PanelHost(dialog.ExtraButtons), theme, window), buttons);
+            if (buttons is not null) Builder.Fill(new Region(new PanelHost(dialog.ExtraButtons), theme, window, values), buttons);
             if (!dialog.IsOpen) return;
             dialog.FocusFirst();
         }

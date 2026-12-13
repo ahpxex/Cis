@@ -11,9 +11,9 @@ public static partial class Markup
     /// <remarks>
     /// The menu belongs to nothing but itself (it is made as an event handler or a timer runs, and outlives neither its
     /// opening nor whatever was being computed), and the block is built in the theme and for the window of the block
-    /// that declared it, as a list's rows are.
+    /// that declared it, with the values provided to it, as a list's rows are.
     /// </remarks>
-    private static Func<Menu> MenuMaker(Content block, IReadOnlySignal<Theme> theme, Window? window)
+    private static Func<Menu> MenuMaker(Content block, IReadOnlySignal<Theme> theme, Window? window, ContextValues? values)
     {
         ArgumentNullException.ThrowIfNull(block);
         return () =>
@@ -23,7 +23,7 @@ public static partial class Markup
             {
                 var menu = new Menu();
                 made = menu;
-                using (menu.Enter()) Builder.Fill(new Region(new PanelHost(menu.Entries), theme, window), block);
+                using (menu.Enter()) Builder.Fill(new Region(new PanelHost(menu.Entries), theme, window, values), block);
             });
             return made!;
         };
@@ -34,7 +34,7 @@ public static partial class Markup
     {
         var button = new MenuButton
         {
-            Menu = MenuMaker(menu, Builder.ThemeFor(theme), Builder.Target.Window),
+            Menu = MenuMaker(menu, Builder.ThemeFor(theme), Builder.Target.Window, Builder.Target.Values),
             Placement = placement,
         };
         style?.Apply(button, static (b, v) => b.Style = v);
@@ -68,7 +68,7 @@ public static partial class Markup
         icon?.Apply(item, static (i, v) => i.Icon = v);
         isChecked?.Apply(item, static (i, v) => i.IsChecked = v);
         if (onClick is not null) item.Click += onClick;
-        if (submenu is not null) item.Submenu = MenuMaker(submenu, Builder.ThemeFor(theme), Builder.Target.Window);
+        if (submenu is not null) item.Submenu = MenuMaker(submenu, Builder.ThemeFor(theme), Builder.Target.Window, Builder.Target.Values);
         return item;
     }
 }

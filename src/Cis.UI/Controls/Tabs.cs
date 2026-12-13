@@ -383,14 +383,16 @@ public sealed class TabItem : Element
     // The theme its page is built in, and the window it is built for: the block's that made the tab.
     private IReadOnlySignal<Theme>? _pageTheme;
     private Window? _pageWindow;
+    private ContextValues? _pageValues;
 
-    /// <summary>Gives it a page, built by <paramref name="content"/> in <paramref name="theme"/> for <paramref name="window"/> the first time it is chosen in a <see cref="TabView"/>.</summary>
-    internal void SetPage(Content content, IReadOnlySignal<Theme> theme, Window? window)
+    /// <summary>Gives it a page, built by <paramref name="content"/> in <paramref name="theme"/> for <paramref name="window"/> the first time it is chosen in a <see cref="TabView"/>, with <paramref name="values"/> provided.</summary>
+    internal void SetPage(Content content, IReadOnlySignal<Theme> theme, Window? window, ContextValues? values)
     {
         if (Bar is { } bar && bar.Parent is not TabView) throw new InvalidOperationException(PageOutsideView);
         Page = content;
         _pageTheme = theme;
         _pageWindow = window;
+        _pageValues = values;
         // Placed before it was given its page, chosen: the view shows it now.
         Bar?.OnTabsChanged();
     }
@@ -415,7 +417,7 @@ public sealed class TabItem : Element
         {
             var page = new TabPage(this);
             _page = page;
-            Builder.Fill(new Region(new PanelHost(page), theme, _pageWindow ?? Window), content);
+            Builder.Fill(new Region(new PanelHost(page), theme, _pageWindow ?? Window, _pageValues), content);
         }));
 
     /// <summary>Whether it shows as chosen: chosen, in a bar that shows which.</summary>

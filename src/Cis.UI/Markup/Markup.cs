@@ -124,7 +124,7 @@ public static partial class Markup
         if (onGotFocus is not null) element.GotFocus += onGotFocus;
         if (onLostFocus is not null) element.LostFocus += onLostFocus;
         toolTip?.Apply(element, static (e, v) => e.ToolTip = v);
-        if (contextMenu is not null) element.ContextMenu = MenuMaker(contextMenu, Builder.ThemeFor(theme), Builder.Target.Window);
+        if (contextMenu is not null) element.ContextMenu = MenuMaker(contextMenu, Builder.ThemeFor(theme), Builder.Target.Window, Builder.Target.Values);
         accessibilityLabel?.Apply(element, static (e, v) => e.AccessibilityLabel = v);
         if (accessibilityRole is { } role) element.AccessibilityRole = role;
         if (accessibilityHidden is { } hidden) element.IsAccessibilityHidden = hidden;
