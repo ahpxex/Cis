@@ -447,6 +447,38 @@ public class GalleryTests
         Assert.All(Catalog.Pages, p => Assert.NotEmpty(p.Controls));
     }
 
+    /// <summary>
+    /// The markup functions that aren't controls, and so are on no page of their own: what blocks are built with and
+    /// read (the gallery uses them throughout), the grid's track lengths, and the window itself.
+    /// </summary>
+    private static readonly HashSet<string> s_notControls =
+    [
+        // Flow and state: what to build, and values that follow signals or the theme, the window or the block's life.
+        "Show", "Switch", "Bind", "Themed", "UseTheme", "UseWindow", "Load", "OnCleanup",
+        // A grid's track lengths, shown on the panels page as Grid.
+        "Fill", "Auto",
+        // The window the gallery itself is.
+        "Window",
+    ];
+
+    /// <summary>
+    /// Every control function Cis.UI.Markup offers is shown on some page of the catalogue, by name; so a control
+    /// added to the library without a page fails here. Read by reflection, which only this test does.
+    /// </summary>
+    [Fact]
+    public void Every_control_function_has_a_page()
+    {
+        var functions = typeof(Markup).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(method => !method.IsSpecialName)
+            .Select(method => method.Name)
+            .Concat(typeof(Markup).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).Select(property => property.Name))
+            .ToHashSet();
+        Assert.Subset(functions, s_notControls);
+        var shown = Catalog.Pages.SelectMany(page => page.Controls).ToHashSet();
+        var missing = functions.Except(shown).Except(s_notControls).Order().ToList();
+        Assert.True(missing.Count == 0, $"control functions on no page: {string.Join(", ", missing)}");
+    }
+
     [Fact]
     public void It_shows_its_icon_while_it_runs_and_its_icon_files_read_as_macOS_reads_them()
     {
