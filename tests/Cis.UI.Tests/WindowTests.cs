@@ -207,6 +207,42 @@ public class WindowTests
         return new WeakReference<Element>(box);
     }
 
+    /// <summary>
+    /// A handler run by a frame that closes the window and gives it new content stops the frame there: the platform
+    /// drops it, and going on would draw the new content and keep it as what the last frame drew, which no frame lets
+    /// go of.
+    /// </summary>
+    [Fact]
+    public void A_frame_stops_where_its_handler_closed_the_window_and_keeps_nothing_given_after()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        ui.Frames();
+        var given = CloseFromRendering(ui);
+        Assert.False(ui.Window.IsOpen);
+        ui.Window.Content!.Dispose();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(given.TryGetTarget(out _), "The closed window keeps content given as a frame closed it alive");
+        GC.KeepAlive(ui.Window);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Element> CloseFromRendering(UIHarness ui)
+    {
+        var box = new TestBox(10, 10, Colors.Blue);
+        void Close(FrameTiming timing)
+        {
+            ui.Window.Rendering -= Close;
+            ui.Window.Close();
+            ui.Window.Content = new Box(box);
+        }
+        ui.Window.Rendering += Close;
+        ui.Window.RequestFrame();
+        ui.Platform.RenderFrames();
+        return new WeakReference<Element>(box);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<Element> DrawAndClose(UIHarness ui)
     {

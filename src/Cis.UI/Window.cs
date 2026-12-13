@@ -596,6 +596,13 @@ public partial class Window : IViewHandler
     /// </summary>
     internal int ListingVersion;
 
+    /// <summary>
+    /// Whether app code the frame ran (a handler, a layout's event) closed the window: the frame stops there, as the
+    /// platform drops a frame of a view that closed while producing it, and going on would lay out, hover over and
+    /// draw content the window was given after it closed, which, kept as what the frame drew, no frame would let go of.
+    /// </summary>
+    private bool IsClosedDuringFrame => _view is null;
+
     Rect? IViewHandler.OnFrame(Scene target, in FrameTiming timing)
     {
         // Timed only while a tool listens: otherwise nothing here costs a thing.
@@ -617,30 +624,36 @@ public partial class Window : IViewHandler
             {
                 _phase = FramePhase.Rendering;
                 Reactive.Reactive.Batch((this, timing), static state => state.Item1.RunAnimations(state.timing));
+                if (IsClosedDuringFrame) return null;
             }
             if (!_transitions.IsEmpty)
             {
                 _phase = FramePhase.Rendering;
                 Reactive.Reactive.Batch((this, timing),
                     static state => state.Item1._transitions.Raise(state.timing, static (handler, timing) => handler(timing)));
+                if (IsClosedDuringFrame) return null;
             }
             if (!_rendering.IsEmpty)
             {
                 _phase = FramePhase.Rendering;
                 Reactive.Reactive.Batch((this, timing),
                     static state => state.Item1._rendering.Raise(state.timing, static (handler, timing) => handler(timing)));
+                if (IsClosedDuringFrame) return null;
             }
             _phase = FramePhase.Layout;
             if (watcher is not null) layoutStart = System.Diagnostics.Stopwatch.GetTimestamp();
             UpdateLayout();
             ShowAskedFor();
+            if (IsClosedDuringFrame) return null;
             // What needs the new layout may scroll (to show a caret), which lays out again; it sees that layout too.
             for (var pass = 0; !_layoutUpdated.IsEmpty && pass < MaxLayoutPasses; pass++)
             {
                 Reactive.Reactive.Batch(this, static window => window._layoutUpdated.Raise(0, static (handler, _) => handler()));
                 ShowAskedFor();
+                if (IsClosedDuringFrame) return null;
                 if (!IsLayoutDirty) break;
                 UpdateLayout();
+                if (IsClosedDuringFrame) return null;
             }
             if (_elementsMoved)
             {
@@ -648,14 +661,18 @@ public partial class Window : IViewHandler
                 // now. What that changes may lay out again.
                 _elementsMoved = false;
                 Reactive.Reactive.Batch(this, static window => window.HoverAgain());
+                if (IsClosedDuringFrame) return null;
                 UpdateLayout();
+                if (IsClosedDuringFrame) return null;
             }
             if (_hoverChanges.Count > 0)
             {
                 // Hover that changed with the tree (what was under the pointer left it), or just now: handlers are told
                 // with the frame laid out, and what they change is laid out too.
                 Reactive.Reactive.Batch(this, static window => window.RaiseHoverChanges());
+                if (IsClosedDuringFrame) return null;
                 UpdateLayout();
+                if (IsClosedDuringFrame) return null;
             }
             FlushAccessibilityLayout();
             _phase = FramePhase.Composition;
