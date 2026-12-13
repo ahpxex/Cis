@@ -897,6 +897,16 @@ public static partial class Markup
         return picker;
     }
 
+    private static TimePicker NewTimePicker(
+        Binding<TimeOnly?> selectedTime, bool showsSeconds, int minuteIncrement, Prop<bool>? invalid, Action<TimeOnly?>? onSelectedTimeChanged)
+    {
+        var picker = new TimePicker { ShowsSeconds = showsSeconds, MinuteIncrement = minuteIncrement };
+        invalid?.Apply(picker, static (p, v) => p.IsInvalid = v);
+        if (selectedTime.Apply(picker, static (p, v) => p.SelectedTime = v) is { } write) picker.SelectedTimeChanged += write;
+        if (onSelectedTimeChanged is not null) picker.SelectedTimeChanged += onSelectedTimeChanged;
+        return picker;
+    }
+
     private static ToggleButton NewToggleButton(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged, Prop<ButtonStyle>? style)
     {
         var button = new ToggleButton();

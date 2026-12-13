@@ -75,7 +75,8 @@ internal sealed class UIFuzzer : IDisposable
     private static readonly Key[] s_keys =
     [
         Key.Tab, Key.Enter, Key.Space, Key.Escape, Key.Backspace, Key.Delete, Key.ArrowLeft, Key.ArrowRight, Key.ArrowUp,
-        Key.ArrowDown, Key.Home, Key.End, Key.PageUp, Key.PageDown, Key.A, Key.C, Key.V, Key.X, Key.Z, Key.F10, Key.ContextMenu,
+        Key.ArrowDown, Key.Home, Key.End, Key.PageUp, Key.PageDown, Key.A, Key.C, Key.V, Key.X, Key.Z, Key.F10, Key.ContextMenu, Key.P,
+        Key.Digit1, Key.Digit7,
     ];
     private static readonly string[] s_compositions = ["n", "ni", "nih", "你", ""];
     private static readonly float[] s_scales = [1, 1.5f, 2, 3];
@@ -459,11 +460,12 @@ internal sealed class UIFuzzer : IDisposable
                 3 => NewProgressBar(),
                 _ => NewButton(),
             },
-            2 => _random.Next(8) switch
+            2 => _random.Next(9) switch
             {
                 0 or 1 => NewNumberBox(),
                 2 => NewCalendar(),
                 3 => NewDatePicker(),
+                4 => NewTimePicker(),
                 _ => NewTextBox(),
             },
             3 => new Box { Width = Next(4, 60), Height = Next(4, 40) }
@@ -836,6 +838,20 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(2) == 0) picker.Minimum = start.AddDays(-_random.Next(60));
         picker.With(() => _level.Value < 0 ? null : (DateOnly?)start.AddDays((int)_level.Value), static (p, v) => p.SelectedDate = v);
         picker.SelectedDateChanged += _ => React(picker, "date changed");
+        return picker;
+    }
+
+    /// <summary>
+    /// A time picker whose time follows the level, with seconds or not, its minutes stepped by one or by a quarter,
+    /// its seconds shown or hidden as the flag changes (its parts built again), reacting as its time changes.
+    /// </summary>
+    private TimePicker NewTimePicker()
+    {
+        var picker = new TimePicker { MinuteIncrement = _random.Next(2) == 0 ? 1 : 15 };
+        var start = new TimeOnly(_random.Next(24), _random.Next(60), _random.Next(60));
+        if (_random.Next(2) == 0) picker.With(() => _flag.Value, static (p, v) => p.ShowsSeconds = v);
+        picker.With(() => _level.Value < 0 ? null : (TimeOnly?)start.AddMinutes(_level.Value * 7), static (p, v) => p.SelectedTime = v);
+        picker.SelectedTimeChanged += _ => React(picker, "time changed");
         return picker;
     }
 
