@@ -213,6 +213,51 @@ public class TimePickerTests
         });
     }
 
+    [Fact]
+    public void Shortcuts_pass_through_its_parts_to_the_app()
+    {
+        In("en-US", () =>
+        {
+            var time = new Signal<TimeOnly?>(new TimeOnly(9, 30));
+            var (ui, picker) = Make(time);
+            using var _ = ui;
+            var heard = new List<Key>();
+            picker.KeyDown += e => heard.Add(e.Key);
+            ui.Driver.Click("AM/PM", AccessibilityRole.SpinButton);
+            ui.Press(Key.P, KeyModifiers.Meta);
+            ui.Press(Key.A, KeyModifiers.Control);
+            ui.Driver.Click("Minute", AccessibilityRole.SpinButton);
+            ui.Press(Key.Digit1, KeyModifiers.Meta);
+            ui.Press(Key.ArrowUp, KeyModifiers.Alt);
+            Assert.Equal(new TimeOnly(9, 30), time.Value);
+            Assert.Equal([Key.P, Key.A, Key.Digit1, Key.ArrowUp], heard);
+        });
+    }
+
+    /// <summary>With no time, marked invalid, disabled, and with focus on an hour that keeps to its separator.</summary>
+    [Fact]
+    public void Its_states_draw()
+    {
+        In("en-US", () =>
+        {
+            using var ui = new UIHarness(Window("Times", size: new Size(300, 200), theme: Theme.Light, content: () =>
+                StackPanel(padding: 16, spacing: 8, content: () =>
+                {
+                    TimePicker(new Signal<TimeOnly?>(null), accessibilityLabel: "Empty", horizontalAlignment: Alignment.Start);
+                    TimePicker(new Signal<TimeOnly?>(new TimeOnly(9, 5)), invalid: true, accessibilityLabel: "Invalid", horizontalAlignment: Alignment.Start);
+                    TimePicker(new Signal<TimeOnly?>(new TimeOnly(9, 5)), enabled: false, accessibilityLabel: "Disabled", horizontalAlignment: Alignment.Start);
+                    TimePicker(new Signal<TimeOnly?>(new TimeOnly(9, 5, 7)), showsSeconds: true, accessibilityLabel: "Focused", horizontalAlignment: Alignment.Start);
+                })));
+            ui.Frames();
+            ui.Press(Key.Tab);
+            ui.Press(Key.Tab);
+            ui.Press(Key.Tab);
+            ui.Frames();
+            Assert.Equal("Hour", ui.Driver.Focused()?.Label);
+            Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "time-picker-states-light");
+        });
+    }
+
     [Theory]
     [InlineData("light")]
     [InlineData("dark")]

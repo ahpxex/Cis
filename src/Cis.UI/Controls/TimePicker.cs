@@ -26,7 +26,7 @@ namespace Cis.UI;
 public class TimePicker : Element
 {
     /// <summary>The room on each side of a part, inside the highlight that shows it has focus.</summary>
-    public const float PartPadding = 3;
+    public const float PartPadding = 2;
 
     private static readonly string[] s_numbers = MakeNumbers("D1");
     private static readonly string[] s_padded = MakeNumbers("D2");
@@ -386,17 +386,22 @@ public class TimePicker : Element
         }
     }
 
+    /// <summary>
+    /// As wide as the parts and separators showing the widest of each, so it doesn't change width with the time; the
+    /// parts sit at the start as text does, what they don't need after them.
+    /// </summary>
     protected override Size MeasureOverride(Size available)
     {
-        float width = 0, height = 0;
+        float width = 0, reserved = 0, height = 0;
         for (var i = 0; i < ChildCount; i++)
         {
             var child = GetChild(i);
             child.Measure(new Size(float.PositiveInfinity, float.PositiveInfinity));
             width += child.DesiredSize.Width;
+            reserved += child is Part part ? part.Reserved : child.DesiredSize.Width;
             height = MathF.Max(height, child.DesiredSize.Height);
         }
-        return new Size(width, height);
+        return new Size(MathF.Max(width, reserved), height);
     }
 
     protected override void ArrangeOverride(Rect content)
@@ -471,12 +476,12 @@ public class TimePicker : Element
 
     /// <summary>
     /// A part of the time: its number or word, highlighted in the accent color while it has focus; dashes in the
-    /// secondary color with no time. As wide as its widest text; a number not padded to two digits keeps to the end
-    /// next to its separator ("9:05", not "9 :05"), the rest are centered. It reads as a spin button.
+    /// secondary color with no time. As wide as the text it shows, so the parts sit as text does ("9:05", not "9 :05");
+    /// the picker keeps room for the widest of each (<see cref="Reserved"/>). It reads as a spin button.
     /// </summary>
     private sealed class Part : Element
     {
-        private readonly Label _text = new() { MaxLines = 1, VerticalAlignment = Alignment.Center };
+        private readonly Label _text = new() { MaxLines = 1, HorizontalAlignment = Alignment.Center, VerticalAlignment = Alignment.Center };
         // The widest text, and what it was measured for.
         private float _widest;
         private Theme? _widestTheme;
@@ -488,7 +493,6 @@ public class TimePicker : Element
             Kind = kind;
             Padded = padded;
             Focusable = true;
-            _text.HorizontalAlignment = padded || kind == PartKind.Period ? Alignment.Center : Alignment.End;
             AddChild(_text);
         }
 
@@ -530,7 +534,20 @@ public class TimePicker : Element
         protected override Size MeasureOverride(Size available)
         {
             _text.Measure(new Size(float.PositiveInfinity, float.PositiveInfinity));
-            return new Size(Widest() + (2 * PartPadding), _text.DesiredSize.Height);
+            return new Size(_text.DesiredSize.Width + (2 * PartPadding), _text.DesiredSize.Height);
+        }
+
+        /// <summary>
+        /// The room the part takes showing its widest text, which the picker keeps whatever it shows: rounded as measuring
+        /// the text and then the part rounds them, so it is just what the part measures showing it.
+        /// </summary>
+        public float Reserved
+        {
+            get
+            {
+                var scale = LayoutScale;
+                return MeasuredLength(MeasuredLength(Widest(), scale) + (2 * PartPadding), scale);
+            }
         }
 
         protected override void ArrangeOverride(Rect content) => _text.Arrange(content);

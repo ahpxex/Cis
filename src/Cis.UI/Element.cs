@@ -768,13 +768,20 @@ public abstract partial class Element : Owner
         _measureInput = available;
         _measureReaction.Run(_runMeasure!);
         var size = _measureOutput;
-        // Up to whole device pixels, so that the content gets at least what it asked for once its edges are rounded:
-        // text measured at 50.3 and given 50 would wrap.
-        var scale = Window?.LayoutScale ?? 1;
-        static float Length(float value, float scale) =>
-            float.IsFinite(value) && value > 0 ? MathF.Ceiling(value * scale - 1e-3f) / scale : 0;
-        return new Size(Length(size.Width, scale), Length(size.Height, scale));
+        var scale = LayoutScale;
+        return new Size(MeasuredLength(size.Width, scale), MeasuredLength(size.Height, scale));
     }
+
+    /// <summary>The scale measured lengths are rounded at: the window's, or 1 outside one.</summary>
+    internal float LayoutScale => Window?.LayoutScale ?? 1;
+
+    /// <summary>
+    /// A length as measuring gives it: up to whole device pixels at <paramref name="scale"/>, so that the content gets at
+    /// least what it asked for once its edges are rounded (text measured at 50.3 and given 50 would wrap); 0 for none.
+    /// A control keeping room for content it doesn't show yet rounds it the same way.
+    /// </summary>
+    internal static float MeasuredLength(float value, float scale) =>
+        float.IsFinite(value) && value > 0 ? MathF.Ceiling(value * scale - 1e-3f) / scale : 0;
 
     private void RunMeasure() => _measureOutput = MeasureOverride(_measureInput);
 
