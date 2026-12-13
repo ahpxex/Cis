@@ -119,24 +119,15 @@ public static class FormWindow
                 Label($"Welcome, {form.Name.Peek().Trim()}!", fontSize: 26, fontWeight: 700, wrapping: TextWrapping.Wrap);
                 Label("Your account is ready.", style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap);
             });
-            Box(background: Themed(t => t.Surface), borderBrush: Themed(t => t.Border), borderWidth: 1, cornerRadius: 10,
-                padding: new Thickness(16, 14), content: () =>
-                StackPanel(spacing: 10, content: () =>
+            Card(padding: new Thickness(16, 14), content: () =>
+                KeyValueList(rowSpacing: 10, content: () =>
                 {
-                    Detail("Email", form.Email.Peek().Trim());
-                    Detail("Country", form.Country.Peek());
-                    Detail("Plan", form.Plan.Peek().ToString());
-                    Detail("Newsletter", form.Newsletter.Peek() ? "Monthly" : "Off");
+                    KeyValue("Email", form.Email.Peek().Trim());
+                    KeyValue("Country", form.Country.Peek());
+                    KeyValue("Plan", form.Plan.Peek().ToString());
+                    KeyValue("Newsletter", form.Newsletter.Peek() ? "Monthly" : "Off");
                 }));
             Button("Create Another Account", onClick: form.Reset, horizontalAlignment: Alignment.Start, autoFocus: true);
-        });
-
-    /// <summary>One thing chosen, its name in a column of its own.</summary>
-    private static void Detail(string name, string value) =>
-        Flex(spacing: 12, content: () =>
-        {
-            Label(name, width: 96, style: LabelStyle.Secondary);
-            Label(value, wrapping: TextWrapping.Wrap, shrink: 1, minWidth: 0);
         });
 
     /// <summary>A white tick on an accent disc 56 points across: done.</summary>
