@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.UI;
 
 namespace Cis.Todo;
@@ -45,23 +46,23 @@ public static class Palette
     /// <summary>Text of less importance, from the theme.</summary>
     public static Color Secondary(Theme theme) => theme.SecondaryForeground;
 
-    public static bool IsDark(Theme theme) => theme.Background.R + theme.Background.G + theme.Background.B < 1.5f;
+    public static bool IsDark(Theme theme) => theme.ColorScheme == ColorScheme.Dark;
 
-    /// <summary>The sidebar's ground: a little darker than the list beside it.</summary>
-    public static Color Sidebar(Theme theme) => IsDark(theme) ? Color.FromRgb(36, 36, 40) : Color.FromRgb(236, 236, 240);
+    /// <summary>The sidebar's ground: the theme's muted tone, set off from the list beside it.</summary>
+    public static Color Sidebar(Theme theme) => theme.Muted;
 
     /// <summary>The pane the reminders are in.</summary>
-    public static Color Pane(Theme theme) => IsDark(theme) ? Color.FromRgb(28, 28, 30) : Colors.White;
+    public static Color Pane(Theme theme) => theme.Background;
 
-    /// <summary>A tile at rest, a shade off the sidebar.</summary>
-    public static Color Tile(Theme theme) => IsDark(theme) ? Color.FromRgb(58, 58, 62) : Color.FromRgb(250, 250, 252);
+    /// <summary>A tile at rest: a raised control on the sidebar.</summary>
+    public static Color Tile(Theme theme) => IsDark(theme) ? Color.Lerp(theme.ControlFill, theme.Foreground, 0.06f) : theme.ControlFill;
 
     /// <summary>The row of the list shown, in the sidebar.</summary>
-    public static Color SidebarSelection(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.12f) : new Color(0, 0, 0, 0.09f);
+    public static Color SidebarSelection(Theme theme) => theme.SelectedFill;
 
-    /// <summary>The reminder chosen, in the list.</summary>
-    public static Color RowSelection(Theme theme) => IsDark(theme) ? new Color(0.25f, 0.5f, 1f, 0.22f) : new Color(0, 0.48f, 1f, 0.09f);
+    /// <summary>The reminder chosen, in the list: a tint of the accent.</summary>
+    public static Color RowSelection(Theme theme) => theme.Accent.WithAlpha(IsDark(theme) ? 0.22f : 0.09f);
 
     /// <summary>The lines between reminders.</summary>
-    public static Color Separator(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.10f) : new Color(0, 0, 0, 0.09f);
+    public static Color Separator(Theme theme) => theme.Border;
 }
