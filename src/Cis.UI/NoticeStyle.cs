@@ -1,8 +1,8 @@
 namespace Cis.UI;
 
 /// <summary>
-/// What kind of notice something is (a <see cref="Toast"/>), which picks its icon and its
-/// color, and how urgently assistive technology reads it out.
+/// What kind of notice something is (a <see cref="Toast"/> at the window's foot or an <see cref="InfoBar"/> in the
+/// page), which picks its icon and its color, and how urgently assistive technology reads it out.
 /// </summary>
 public enum NoticeStyle
 {
