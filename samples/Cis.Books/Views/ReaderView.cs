@@ -74,8 +74,9 @@ public static class ReaderView
                 editing.Value = highlight.Id;
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
         }
-        // The book is set again when the reader chooses otherwise (it opened as they had chosen).
-        _ = Reactive.Reactive.Follow(preferences.Settings, session.Restyle, initially: false);
+        // The book is set as the reader chose (again, if they chose otherwise while it opened; setting it as it is set
+        // does nothing), and again whenever they choose otherwise.
+        _ = Reactive.Reactive.Follow(preferences.Settings, session.Restyle);
         // The keyboard stays with the page: a press on the chrome around it, or on one of its buttons, leaves focus be,
         // as the Mac's toolbars do. Tab still reaches the buttons.
         // The page's colors reach everything built inside, however deep, without being passed down.
