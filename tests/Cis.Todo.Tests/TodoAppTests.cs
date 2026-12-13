@@ -52,14 +52,15 @@ public class TodoAppTests
     {
         using var ui = new TodoHarness();
         Assert.Equal(s_today, ui.Rows());
-        Assert.Equal(["My Lists", "Today", "5"], ui.Labels(AccessibilityRole.Text).Take(3));
+        Assert.Equal(["Reminders", "Groceries", "Work", "Home"], ui.Lists());
+        Assert.Equal(["Today", "5"], ui.PaneTexts().Take(2));
 
         ui.Click("Scheduled", AccessibilityRole.Button);
         Assert.Equal(10, ui.Rows().Count);
         Assert.Contains("Overdue", ui.Labels(AccessibilityRole.Text));
         Assert.Contains("Monday, December 14", ui.Labels(AccessibilityRole.Text));
 
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         Assert.Equal(s_groceries, ui.Rows());
         Assert.Equal("Groceries", ui.Find("List Name").Value);
         Assert.Contains("2 Completed", ui.Labels(AccessibilityRole.Text));
@@ -77,7 +78,7 @@ public class TodoAppTests
         Assert.True(ui.Find("Water the plants", AccessibilityRole.CheckBox).States.HasFlag(AccessibilityStates.Checked));
         Assert.NotNull(Reminder(ui, "Water the plants").Completed.Value);
         Assert.Equal(s_today, ui.Rows());
-        Assert.Equal("4", ui.Labels(AccessibilityRole.Text)[2]);
+        Assert.Equal("4", ui.PaneTexts()[1]);
 
         ui.Click("Today", AccessibilityRole.Button);
         Assert.Equal(s_today[..^1], ui.Rows());
@@ -89,7 +90,7 @@ public class TodoAppTests
     public void The_shortcut_makes_a_reminder_and_Enter_the_next_until_one_is_left_blank(KeyBindingStyle keyBindings)
     {
         using var ui = new TodoHarness(keyBindings: keyBindings);
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         // The platform's shortcut modifier, Command with Apple's conventions and Control with the PC's; not the other.
         var other = keyBindings == KeyBindingStyle.Apple ? KeyModifiers.Control : KeyModifiers.Meta;
         Assert.False(ui.Press(Key.N, other));
@@ -121,7 +122,7 @@ public class TodoAppTests
     public void A_click_below_the_reminders_makes_one_and_another_drops_it_if_left_blank()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Click(600, 600);
         Assert.Equal([.. s_groceries, "New Reminder"], ui.Rows());
         Assert.Equal("Title", ui.Focused().Label);
@@ -135,7 +136,7 @@ public class TodoAppTests
     public void A_blank_reminder_stays_while_the_window_is_away_and_goes_once_left_here()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Press(Key.N, ui.Shortcut);
         // Another app comes forward and goes again: the reminder is still being written.
         ui.View.SetFocus(false);
@@ -152,7 +153,7 @@ public class TodoAppTests
     public void Keys_for_a_check_box_stay_with_it()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Click("Eggs", AccessibilityRole.CheckBox);
         Assert.Equal((AccessibilityRole.CheckBox, "Eggs"), (ui.Focused().Role, ui.Focused().Label));
         ui.Press(Key.Backspace);
@@ -167,7 +168,7 @@ public class TodoAppTests
     public void A_reminder_chosen_in_a_search_is_not_followed_once_it_ends()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Press(Key.F, ui.Shortcut);
         ui.Type("passport");
         ui.Click(ui.TitleField("Renew passport"));
@@ -183,7 +184,7 @@ public class TodoAppTests
     public void Rows_take_the_keyboard_to_move_tick_delete_and_edit()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Click(ui.TitleField("Eggs"));
         Assert.Equal(("Title", "Eggs"), (ui.Focused().Label, ui.Focused().Value));
         // Escape leaves the title for the row.
@@ -220,7 +221,7 @@ public class TodoAppTests
     public void A_chosen_reminder_offers_a_day_a_flag_a_priority_and_deleting_it()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Click(ui.TitleField("Eggs"));
         var eggs = Reminder(ui, "Eggs");
 
@@ -275,18 +276,18 @@ public class TodoAppTests
         ui.Type("Books");
         ui.Press(Key.Enter);
         var books = Assert.Single(ui.Store.Lists, list => list.Name.Value == "Books");
-        Assert.True(ui.Has("Books"));
+        Assert.Equal("Books, 0", ui.ListItem("Books").Label);
 
-        ui.Click("Red", AccessibilityRole.Button);
+        ui.Click("Red", AccessibilityRole.RadioButton);
         Assert.Equal(ListColor.Red, books.Color.Value);
 
         // A name cleared goes back to what it was.
         ui.Click(ui.Find("List Name"));
         ui.Retype("");
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         Assert.Equal("Books", books.Name.Value);
 
-        ui.Click("Books", AccessibilityRole.Button);
+        ui.ShowList("Books");
         ui.Click(600, 600);
         ui.Type("Dune");
         ui.Click("Delete List", AccessibilityRole.Button);
@@ -294,7 +295,9 @@ public class TodoAppTests
         ui.Click("Cancel", AccessibilityRole.Button);
         Assert.Contains(books, ui.Store.Lists);
         ui.Click("Delete List", AccessibilityRole.Button);
-        ui.Click("Confirm Delete List", AccessibilityRole.Button);
+        // Asking, the question's button (Cancel the default, as deleting destroys) takes the place of the one that asked.
+        Assert.Equal("Cancel", ui.Focused().Label);
+        ui.Click("Delete List", AccessibilityRole.Button);
         Assert.DoesNotContain(books, ui.Store.Lists);
         Assert.DoesNotContain(ui.Store.Reminders, r => r.Title.Value == "Dune");
         Assert.Equal(s_today, ui.Rows());
@@ -304,7 +307,7 @@ public class TodoAppTests
     public void Enter_in_a_list_name_ends_it_and_the_keyboard_goes_back_to_the_chosen_row_or_to_the_window()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Click(ui.Find("List Name"));
         // With nothing chosen, nothing keeps the keyboard, so the window's keys work again.
         ui.Press(Key.Enter);
@@ -327,11 +330,11 @@ public class TodoAppTests
     public void Completed_reminders_show_on_request_and_clear_after_asking()
     {
         using var ui = new TodoHarness();
-        ui.Click("Groceries", AccessibilityRole.Button);
+        ui.ShowList("Groceries");
         ui.Click("Show Completed", AccessibilityRole.Button);
         Assert.Equal([.. s_groceries, "Coffee beans", "Olive oil"], ui.Rows());
         ui.Click("Clear Completed", AccessibilityRole.Button);
-        ui.Click("Confirm Clear", AccessibilityRole.Button);
+        ui.Click("Clear", AccessibilityRole.Button);
         Assert.Equal(s_groceries, ui.Rows());
         Assert.Contains("0 Completed", ui.Labels(AccessibilityRole.Text));
         Assert.Equal(2, ui.Store.CountDone());
@@ -348,7 +351,7 @@ public class TodoAppTests
             var storage = new TodoStorage(Path.Combine(folder, "todos.json"));
             using (var ui = new TodoHarness(storage: storage))
             {
-                ui.Click("Groceries", AccessibilityRole.Button);
+                ui.ShowList("Groceries");
                 ui.Press(Key.N, ui.Shortcut);
                 ui.Type("Butter");
                 ui.Platform.AdvanceTime(TodoApp.SaveDelay - TimeSpan.FromMilliseconds(1));
@@ -401,7 +404,7 @@ public class TodoAppTests
                 ui.Click("Scheduled", AccessibilityRole.Button);
                 break;
             case "groceries":
-                ui.Click("Groceries", AccessibilityRole.Button);
+                ui.ShowList("Groceries");
                 ui.Click("Show Completed", AccessibilityRole.Button);
                 break;
         }
@@ -417,7 +420,7 @@ public class TodoAppTests
     public void Follows_the_system_into_dark()
     {
         using var ui = new TodoHarness(colorScheme: ColorScheme.Dark);
-        ui.Click("Work", AccessibilityRole.Button);
+        ui.ShowList("Work");
         ui.Click(ui.TitleField("Write the release notes"));
         ui.Press(Key.Escape);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "reminders-dark");

@@ -77,6 +77,9 @@ public sealed class ViewState
 
     public bool IsShowing(ReminderList list) => !IsSearching && ShownList == list;
 
+    /// <summary>What the sidebar shows chosen: what is shown, but nothing during a search.</summary>
+    public Showing? Chosen => IsSearching ? null : Shown.Value;
+
     /// <summary>The list the user made that is shown, if one is (not in a search).</summary>
     public ReminderList? ShownList => IsSearching ? null : (Shown.Value as Showing.Custom)?.List;
 
@@ -87,7 +90,7 @@ public sealed class ViewState
     public void Show(ReminderList list) => Show(new Showing.Custom(list));
 
     /// <summary>Shows <paramref name="showing"/>, ending a search and forgetting what was kept and chosen.</summary>
-    private void Show(Showing showing)
+    public void Show(Showing showing)
     {
         Batch(() =>
         {

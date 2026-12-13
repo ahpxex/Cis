@@ -40,8 +40,8 @@ press key=Escape
 wait label=Today role=Text
 
 # A list of the user's: its name is edited in place, with its color and the completed ones under it.
-click label=Groceries role=Button
-wait label=Groceries role=Button selected=true
+click label=Groceries match=prefix role=ListItem
+wait label=Groceries match=prefix role=ListItem selected=true
 wait "label=List Name" role=TextField value=Groceries
 wait "label=2 Completed" role=Text
 click "label=Show Completed"
@@ -54,14 +54,14 @@ wait "label=List Name" role=TextField value="New List"
 press key=Shortcut+A
 type text=Errands
 press key=Enter
-wait label=Errands role=Button
-click label=Green role=Button
-wait label=Green role=Button selected=true
+wait label=Errands match=prefix role=ListItem
+click label=Green role=RadioButton
+wait label=Green role=RadioButton checked=true
 wait "label=No Reminders" role=Text
 click "label=Delete List"
-wait "label=Delete this list?" role=Text
-click "label=Confirm Delete List"
-wait label=Errands role=Button gone=true
+wait "label=Delete this list?" role=Group
+click "label=Delete List"
+wait label=Errands match=prefix role=ListItem gone=true
 
 # The smart lists.
 click label=Flagged role=Button

@@ -15,33 +15,20 @@ public static class Sidebar
     {
         var window = UseWindow();
         // Below the window's buttons, where the title bar is overlaid.
-        Grid(column: column, rows: [Auto, Auto, Auto, Fill(), Auto], rowSpacing: 12,
+        Grid(column: column, rows: [Auto, Auto, Fill(), Auto], rowSpacing: 12,
             padding: Bind(() => new Thickness(12, MathF.Max(16, window.SafeArea.Top + 8), 12, 10)),
             background: Themed(Palette.Sidebar), content: () =>
             {
-                SearchBox(view);
+                SearchBox(view.Search, selectAllOnFocus: true, focused: view.Focus.Is(new Focus.SearchBox()), accessibilityLabel: "Search");
                 SmartTiles(view, row: 1);
-                Label("My Lists", row: 2, fontSize: 12, fontWeight: 600, margin: new Thickness(6, 6, 0, 0), foreground: Themed(Palette.Secondary));
-                ScrollView(row: 3, content: () => StackPanel(spacing: 2, content: () =>
-                    For(view.Store.Lists, list => ListRow(view, list), key: list => list.Id)));
-                Button(row: 4, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Start, accessibilityLabel: "Add List",
+                ScrollView(row: 2, content: () => Lists(view));
+                Button(row: 3, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Start, accessibilityLabel: "Add List",
                     onClick: view.AddList, content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 6, content: () =>
                     {
                         Icon(Icons.Plus, size: 14, verticalAlignment: Alignment.Center);
                         Label("Add List", verticalAlignment: Alignment.Center);
                     }));
             });
-    }
-
-    /// <summary>The search box: what is typed in it filters every list at once; Escape clears it.</summary>
-    private static void SearchBox(ViewState view)
-    {
-        Grid(columns: [Auto, Fill()], columnSpacing: 6, padding: new Thickness(8, 5), cornerRadius: 7, background: Themed(Palette.Tile), content: () =>
-        {
-            Icon(Icons.Search, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
-            TextBox(view.Search, placeholder: "Search", style: TextBoxStyle.Plain, column: 1, selectAllOnFocus: true,
-                focused: view.Focus.Is(new Focus.SearchBox()), onCancel: () => view.Search.Value = "", accessibilityLabel: "Search");
-        });
     }
 
     /// <summary>The smart lists as tiles, two to a row: the one shown is filled with its color.</summary>
@@ -71,17 +58,20 @@ public static class Sidebar
             }));
     }
 
-    /// <summary>A list the user made: its icon in its color, its name and how many are left in it.</summary>
-    private static void ListRow(ViewState view, ReminderList list)
+    /// <summary>
+    /// The lists the user made, under their heading: each its icon in its color, its name and how many are left in it.
+    /// One stop for Tab, the arrow keys showing another; none is chosen during a search, and showing one ends it.
+    /// </summary>
+    private static void Lists(ViewState view)
     {
-        var shown = Bind(() => view.IsShowing(list));
-        Button(style: ButtonStyle.Plain, cornerRadius: 7, accessibilityLabel: list.Name, accessibilitySelected: shown,
-            background: Themed(t => shown.Value ? Palette.SidebarSelection(t) : Colors.Transparent), onClick: () => view.Show(list),
-            content: () => Grid(columns: [Auto, Fill(), Auto], columnSpacing: 8, padding: new Thickness(6, 5, 8, 5), content: () =>
-            {
-                TodoIcons.Disc(TodoIcons.List, 24, disc: Bind(() => Palette.Of(list.Color.Value)));
-                Label(() => list.Name.Value, column: 1, verticalAlignment: Alignment.Center, foreground: Themed(t => t.Foreground));
-                Label(() => $"{view.Store.Count(list)}", column: 2, verticalAlignment: Alignment.Center, foreground: Themed(Palette.Secondary));
-            }));
+        var chosen = new Binding<Showing?>(() => view.Chosen, showing => view.Show(showing!));
+        NavigationList(accessibilityLabel: "My Lists", content: () =>
+        {
+            NavigationHeader("My Lists");
+            For(view.Store.Lists, list =>
+                NavigationItem(chosen, new Showing.Custom(list), Bind(() => list.Name.Value), count: Bind<int?>(() => view.Store.Count(list)),
+                    content: () => TodoIcons.Disc(TodoIcons.List, 24, disc: Bind(() => Palette.Of(list.Color.Value)))),
+                key: list => list.Id);
+        });
     }
 }

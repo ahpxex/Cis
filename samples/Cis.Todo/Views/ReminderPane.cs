@@ -2,7 +2,6 @@ using Cis.Reactive;
 using Cis.Text;
 using Cis.UI;
 using static Cis.Reactive.Reactive;
-using static Cis.Todo.Components;
 using static Cis.UI.Markup;
 
 namespace Cis.Todo;
@@ -30,9 +29,12 @@ public static class ReminderPane
 
     /// <summary>The bar over the title, with the button that makes a reminder on the right.</summary>
     private static void Toolbar(ViewState view) =>
-        Grid(columns: [Fill(), Auto], minHeight: 32, content: () =>
-            Button(column: 1, style: ButtonStyle.Borderless, accessibilityLabel: "New Reminder", padding: new Thickness(6),
-                enabled: Bind(() => view.CanAdd), onClick: () => view.Add(view.Selected.Peek()), content: () => Icon(Icons.Plus, verticalAlignment: Alignment.Center)));
+        Markup.Toolbar(minHeight: 32, accessibilityLabel: "Reminder Actions", content: () =>
+        {
+            Spacer();
+            Button(style: ButtonStyle.Borderless, accessibilityLabel: "New Reminder", padding: new Thickness(6),
+                enabled: Bind(() => view.CanAdd), onClick: () => view.Add(view.Selected.Peek()), content: () => Icon(Icons.Plus, verticalAlignment: Alignment.Center));
+        });
 
     /// <summary>The title and count in the color of what is shown; under a list's, its options; and what is done.</summary>
     private static void Header(ViewState view, int row)
@@ -73,21 +75,14 @@ public static class ReminderPane
     /// <summary>A list's colors and the button that deletes it, asking first.</summary>
     private static void ListOptions(ViewState view, ReminderList list, int row)
     {
+        var asking = new Signal<bool>(false);
         Grid(row: row, columnSpan: 2, columns: [Auto, Fill(), Auto], margin: new Thickness(0, 4, 0, 0), content: () =>
         {
-            StackPanel(orientation: Orientation.Horizontal, spacing: 4, accessibilityLabel: "Color", content: () =>
-            {
-                foreach (var color in Enum.GetValues<ListColor>()) ColorDot(list, color);
-            });
-            AskFirst(
-                open => Button("Delete List", column: 2, style: ButtonStyle.Borderless, foreground: Palette.Overdue, onClick: open),
-                close => StackPanel(column: 2, orientation: Orientation.Horizontal, spacing: 6, content: () =>
-                {
-                    Label(() => DeleteQuestion(view, list), verticalAlignment: Alignment.Center, foreground: Themed(Palette.Secondary));
-                    Button("Delete", style: ButtonStyle.Accent, theme: Themed(t => t with { Accent = Palette.Overdue }),
-                        accessibilityLabel: "Confirm Delete List", onClick: () => view.DeleteList(list));
-                    Button("Cancel", onClick: close);
-                }));
+            SwatchPicker(list.Color, Enum.GetValues<ListColor>(), static (color, _) => Palette.Of(color), swatchSize: 22, spacing: 4,
+                verticalAlignment: Alignment.Center, accessibilityLabel: "Color");
+            AskFirst(asking, Bind(() => DeleteQuestion(view, list)), confirm: "Delete List", destructive: true, onConfirm: () => view.DeleteList(list),
+                column: 2, verticalAlignment: Alignment.Center,
+                content: () => Button("Delete List", style: ButtonStyle.Borderless, foreground: Palette.Overdue, onClick: () => asking.Value = true));
         });
     }
 
@@ -99,19 +94,6 @@ public static class ReminderPane
             var count => $"Delete it and its {count} reminders?",
         };
 
-    /// <summary>A dot in one of the colors: a ring marks the list's.</summary>
-    private static void ColorDot(ReminderList list, ListColor color)
-    {
-        Button(style: ButtonStyle.Plain, cornerRadius: 11, accessibilityLabel: color.ToString(), accessibilitySelected: Bind(() => list.Color.Value == color),
-            onClick: () => list.Color.Value = color,
-            content: () => Paint((context, size) =>
-            {
-                var center = new Point(size.Width / 2, size.Height / 2);
-                if (list.Color.Value == color) context.DrawCircleOutline(center, 10, 1.5f, Palette.Of(color));
-                context.FillCircle(center, 7, Palette.Of(color));
-            }, width: 22, height: 22));
-    }
-
     /// <summary>
     /// How many are done here and a button that clears them, asking first; in a list, also one that shows or hides them
     /// under the others.
@@ -119,23 +101,15 @@ public static class ReminderPane
     private static void CompletedLine(ViewState view, ReminderList? list, int row)
     {
         var done = Bind(() => view.Store.CountDone(list));
+        var asking = new Signal<bool>(false);
         Grid(row: row, columnSpan: 2, columns: [Auto, Auto, Fill(), Auto], columnSpacing: 4, margin: new Thickness(0, 6, 0, 0),
             visible: Bind(() => done.Value > 0 || list is not null), content: () =>
             {
                 Label(() => $"{done.Value} Completed", verticalAlignment: Alignment.Center, foreground: Themed(Palette.Secondary));
-                AskFirst(
-                    open => Button("Clear", column: 1, style: ButtonStyle.Borderless, enabled: Bind(() => done.Value > 0),
-                        accessibilityLabel: "Clear Completed", onClick: open),
-                    close => StackPanel(column: 1, orientation: Orientation.Horizontal, spacing: 4, content: () =>
-                    {
-                        Button("Clear All", style: ButtonStyle.Borderless, foreground: Palette.Overdue, accessibilityLabel: "Confirm Clear",
-                            onClick: () =>
-                            {
-                                view.Store.ClearCompleted(list);
-                                close();
-                            });
-                        Button("Cancel", style: ButtonStyle.Borderless, onClick: close);
-                    }));
+                AskFirst(asking, Bind(() => done.Value == 1 ? "Clear the completed one?" : $"Clear all {done.Value} completed?"), confirm: "Clear",
+                    destructive: true, onConfirm: () => view.Store.ClearCompleted(list), column: 1, verticalAlignment: Alignment.Center,
+                    content: () => Button("Clear", style: ButtonStyle.Borderless, enabled: Bind(() => done.Value > 0),
+                        accessibilityLabel: "Clear Completed", onClick: () => asking.Value = true));
                 if (list is not null)
                 {
                     Button(() => list.ShowCompleted.Value ? "Hide" : "Show", column: 3, style: ButtonStyle.Borderless,

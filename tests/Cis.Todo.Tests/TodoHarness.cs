@@ -115,7 +115,42 @@ internal sealed class TodoHarness : IDisposable
     public bool Has(string label) => Driver.Has(label);
 
     /// <summary>The titles of the reminders shown, top to bottom (a blank one reads as New Reminder).</summary>
-    public List<string?> Rows() => Labels(AccessibilityRole.ListItem);
+    public List<string?> Rows()
+    {
+        var reminders = Find("Reminders", AccessibilityRole.ScrollArea);
+        return [.. Nodes().Where(node => node.Role == AccessibilityRole.ListItem && Within(node, reminders)).Select(node => node.Label)];
+    }
+
+    private static bool Within(IAccessibilityNode node, IAccessibilityNode ancestor)
+    {
+        for (var each = node.Parent; each is not null; each = each.Parent)
+        {
+            if (each == ancestor) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The names of the user's lists in the sidebar, in order.</summary>
+    public List<string?> Lists()
+    {
+        var lists = Find("My Lists", AccessibilityRole.List);
+        return [.. Nodes().Where(node => node.Role == AccessibilityRole.ListItem && node.Parent == lists).Select(node => node.Label?.Split(", ")[0])];
+    }
+
+    /// <summary>The texts in the window but the sidebar's lists, in order: the title of what is shown and its count first.</summary>
+    public List<string?> PaneTexts()
+    {
+        var lists = Find("My Lists", AccessibilityRole.List);
+        return [.. Nodes().Where(node => node.Role == AccessibilityRole.Text && !Within(node, lists)).Select(node => node.Label)];
+    }
+
+    /// <summary>The user's list <paramref name="name"/> in the sidebar, read with how many are left in it.</summary>
+    public IAccessibilityNode ListItem(string name) =>
+        Driver.Find(node => node.Role == AccessibilityRole.ListItem && node.Label is { } label && (label == name || label.StartsWith(name + ", ", StringComparison.Ordinal)),
+            $"the list \"{name}\" in the sidebar");
+
+    /// <summary>Shows the user's list <paramref name="name"/>, as a click on it in the sidebar does.</summary>
+    public void ShowList(string name) => Click(ListItem(name));
 
     /// <summary>The one node with the keyboard.</summary>
     public IAccessibilityNode Focused() => Driver.Find(node => node.States.HasFlag(AccessibilityStates.Focused), "focused");
