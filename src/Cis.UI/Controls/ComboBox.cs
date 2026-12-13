@@ -242,25 +242,42 @@ public class ComboBox : Element
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;
-        var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var radius = new CornerRadius(theme.ControlCornerRadius);
-        var enabled = IsEffectivelyEnabled;
-        var fill = !enabled ? theme.ControlFillDisabled : IsDropDownOpen ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
-        context.FillRectangle(bounds, fill, radius);
-        context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : theme.Border, radius);
+        var bounds = DrawField(context, this, IsDropDownOpen, _isInvalid);
         // The chevron, centered in the room at the end.
         var x = bounds.Width - theme.ControlPadding.Right - ((ChevronRoom + ChevronWidth) / 2);
         var y = MathF.Round((bounds.Height - ChevronHeight) / 2);
         using (context.PushTransform(Matrix3x2.CreateTranslation(x, y)))
         {
-            context.StrokePath(s_chevron, new StrokeStyle(1.5f, LineCap.Round, LineJoin.Round), enabled ? theme.SecondaryForeground : theme.DisabledForeground);
+            context.StrokePath(s_chevron, new StrokeStyle(1.5f, LineCap.Round, LineJoin.Round), IsEffectivelyEnabled ? theme.SecondaryForeground : theme.DisabledForeground);
         }
-        if (IsFocusVisible)
-        {
-            var width = theme.FocusRingWidth;
-            var ring = _isInvalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;
-            context.DrawBorder(bounds.Inflate(width), width, ring, new CornerRadius(radius.TopLeft + width));
-        }
+        DrawFieldFocus(context, this, _isInvalid);
+    }
+
+    /// <summary>
+    /// Draws a pop-up button's field, as the combo box draws its own: filled as it is disabled, open, under the
+    /// pointer or not, and edged in the border color (the error color while <paramref name="invalid"/>).
+    /// </summary>
+    /// <returns>The field's bounds, in its own coordinates.</returns>
+    internal static Rect DrawField(DrawingContext context, Element field, bool open, bool invalid)
+    {
+        var theme = field.Theme;
+        var bounds = new Rect(0, 0, field.Bounds.Width, field.Bounds.Height);
+        var radius = new CornerRadius(theme.ControlCornerRadius);
+        var fill = !field.IsEffectivelyEnabled ? theme.ControlFillDisabled : open ? theme.ControlFillPressed : field.IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
+        context.FillRectangle(bounds, fill, radius);
+        context.DrawBorder(bounds, 1, invalid ? theme.Error : theme.Border, radius);
+        return bounds;
+    }
+
+    /// <summary>Draws a pop-up button's focus ring while it shows focus, in the error color while <paramref name="invalid"/>.</summary>
+    internal static void DrawFieldFocus(DrawingContext context, Element field, bool invalid)
+    {
+        if (!field.IsFocusVisible) return;
+        var theme = field.Theme;
+        var bounds = new Rect(0, 0, field.Bounds.Width, field.Bounds.Height);
+        var width = theme.FocusRingWidth;
+        var ring = invalid ? theme.Error.WithAlpha(theme.FocusRing.A) : theme.FocusRing;
+        context.DrawBorder(bounds.Inflate(width), width, ring, new CornerRadius(theme.ControlCornerRadius + width));
     }
 
     protected internal override bool HitTestCore(Point point) => true;
@@ -318,7 +335,7 @@ public class ComboBox : Element
     /// The choice shown, or the placeholder in the secondary foreground. The placeholder's color is the text's, not the
     /// combo box's, so that the list it opens (which takes its foreground from the combo box) isn't drawn in it.
     /// </summary>
-    private sealed class ChoiceText : Label
+    internal sealed class ChoiceText : Label
     {
         public bool IsPlaceholder
         {

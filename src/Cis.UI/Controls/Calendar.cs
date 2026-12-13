@@ -20,7 +20,7 @@ namespace Cis.UI;
 /// Shift); Home and End the first and last day of the week. The month shown follows the date chosen. With no date
 /// chosen in the month shown, the keys move from today if it shows, else the month's first day; a ring shows that day
 /// while the calendar has focus. Enter or Space, like a press on a day, picks it and tells that the user has
-/// (<see cref="DateChosen"/>), which a date picker closes on.
+/// (<see cref="DateChosen"/>), which a <see cref="DatePicker"/> closes on.
 /// </para>
 /// <para>
 /// It reads as a group (give it an <see cref="Element.AccessibilityLabel"/>) holding the month's name and a button for

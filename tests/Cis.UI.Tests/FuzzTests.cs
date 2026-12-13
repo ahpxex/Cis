@@ -463,6 +463,7 @@ internal sealed class UIFuzzer : IDisposable
             {
                 0 or 1 => NewNumberBox(),
                 2 => NewCalendar(),
+                3 => NewDatePicker(),
                 _ => NewTextBox(),
             },
             3 => new Box { Width = Next(4, 60), Height = Next(4, 40) }
@@ -825,6 +826,17 @@ internal sealed class UIFuzzer : IDisposable
         calendar.SelectedDateChanged += _ => React(calendar, "date changed");
         calendar.DateChosen += _ => React(calendar, "date chosen");
         return calendar;
+    }
+
+    /// <summary>A date picker whose date follows the level, bounded or not, its calendar opened by presses and keys, reacting as its date changes.</summary>
+    private DatePicker NewDatePicker()
+    {
+        var picker = new DatePicker { Placeholder = _random.Next(2) == 0 ? "Date" : null };
+        var start = new DateOnly(2026, 1, 1).AddDays(_random.Next(-400, 400));
+        if (_random.Next(2) == 0) picker.Minimum = start.AddDays(-_random.Next(60));
+        picker.With(() => _level.Value < 0 ? null : (DateOnly?)start.AddDays((int)_level.Value), static (p, v) => p.SelectedDate = v);
+        picker.SelectedDateChanged += _ => React(picker, "date changed");
+        return picker;
     }
 
     private CheckBox NewCheckBox()

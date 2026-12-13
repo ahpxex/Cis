@@ -884,6 +884,19 @@ public static partial class Markup
         return calendar;
     }
 
+    private static DatePicker NewDatePicker(
+        Binding<DateOnly?> selectedDate, Prop<DateOnly?>? minimum, Prop<DateOnly?>? maximum, DayOfWeek? firstDayOfWeek, string? placeholder,
+        Prop<bool>? invalid, Action<DateOnly?>? onSelectedDateChanged)
+    {
+        var picker = new DatePicker { FirstDayOfWeek = firstDayOfWeek, Placeholder = placeholder };
+        minimum?.Apply(picker, static (p, v) => p.Minimum = v);
+        maximum?.Apply(picker, static (p, v) => p.Maximum = v);
+        invalid?.Apply(picker, static (p, v) => p.IsInvalid = v);
+        if (selectedDate.Apply(picker, static (p, v) => p.SelectedDate = v) is { } write) picker.SelectedDateChanged += write;
+        if (onSelectedDateChanged is not null) picker.SelectedDateChanged += onSelectedDateChanged;
+        return picker;
+    }
+
     private static ToggleButton NewToggleButton(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged, Prop<ButtonStyle>? style)
     {
         var button = new ToggleButton();
