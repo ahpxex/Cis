@@ -73,6 +73,7 @@ public class Label : Element
     // Lays out other texts in the label's style, to measure them (WidthOf).
     private TextLayout? _sizer;
     private bool _textChanged = true;
+    private TextDecoration _decoration;
     // The width the layout's lines were last fitted to (NaN when they have to be fitted again).
     private float _fittedWidth = float.NaN;
     // Whether the lines were last fitted keeping words whole, as measuring for the least size does.
@@ -273,6 +274,22 @@ public class Label : Element
     }
 
     /// <summary>
+    /// Lines drawn with the text, in its color, where its font puts them: an underline under a link's words while the
+    /// pointer is over it. They change nothing of the label's size.
+    /// </summary>
+    public TextDecoration Decoration
+    {
+        get => _decoration;
+        set
+        {
+            if (_decoration == value) return;
+            _decoration = value;
+            _textChanged = true;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
     /// The most lines the label shows; 0 (the default) for all of them. Text that needs more shows as much of itself
     /// as fits in them, cut at a grapheme boundary (within a word if need be), and an ellipsis ("…") where the last
     /// line ends, which is its left end in right-to-left text. Assistive technology still reads the whole text.
@@ -462,11 +479,17 @@ public class Label : Element
         _showingCut = cut;
         IsTruncated = cut;
         var style = _style!;
-        if (!text.HasWeights)
+        if (!text.HasWeights && _decoration == TextDecoration.None)
         {
             // A string given is laid out as it is; characters are copied into the layout's buffer.
             if (!cut && _string is not null) layout.SetText(_string, style);
             else layout.SetText(text.Span, style);
+            return;
+        }
+        if (!text.HasWeights)
+        {
+            _styleRuns[0] = new TextStyleRun(0, style, Decoration: _decoration);
+            layout.SetText(text.Span, _styleRuns.AsSpan(0, 1), default);
             return;
         }
         var weights = text.Weights;
@@ -477,7 +500,7 @@ public class Label : Element
             if (weight.Start >= text.Length) break;
             var runStyle = float.IsNaN(weight.Weight) ? style : Weighted(style, weight.Weight);
             if (count > 0 && ReferenceEquals(_styleRuns[count - 1].Style, runStyle)) continue;
-            _styleRuns[count++] = new TextStyleRun(weight.Start, runStyle);
+            _styleRuns[count++] = new TextStyleRun(weight.Start, runStyle, Decoration: _decoration);
         }
         layout.SetText(text.Span, _styleRuns.AsSpan(0, count), default);
     }
