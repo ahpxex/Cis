@@ -58,9 +58,11 @@ public readonly struct Binding<T>
     }
 
     /// <summary>
-    /// Shows the value on <paramref name="element"/> and, for a two-way binding, returns where its changes go: the
-    /// changes it reports while this binding sets it (the value read, given back) don't go there, so a write that does
-    /// more than store the value (one that toggles, or starts something) runs only for the user's changes.
+    /// Shows the value on <paramref name="element"/> and, for a two-way binding, returns where its changes go. What it
+    /// reports while this binding sets it doesn't go there when it is the value given (the value read, given back), so
+    /// a write that does more than store the value (one that toggles, or starts something) runs only for the user's
+    /// changes; when the element holds another value than the one given (a number box's past its bounds), that one
+    /// goes there once, so the two agree.
     /// </summary>
     internal Action<T>? Apply<TElement>(TElement element, Action<TElement, T> set)
         where TElement : Element
@@ -72,9 +74,12 @@ public readonly struct Binding<T>
         }
         var write = _write!;
         var applying = false;
+        var reported = false;
+        T held = default!;
         element.Bind(read, value =>
         {
             applying = true;
+            reported = false;
             try
             {
                 set(element, value);
@@ -83,10 +88,17 @@ public readonly struct Binding<T>
             {
                 applying = false;
             }
+            if (reported && !EqualityComparer<T>.Default.Equals(held, value)) write(held);
         });
         return value =>
         {
-            if (!applying) write(value);
+            if (!applying)
+            {
+                write(value);
+                return;
+            }
+            held = value;
+            reported = true;
         };
     }
 

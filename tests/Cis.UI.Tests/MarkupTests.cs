@@ -1292,6 +1292,39 @@ public class MarkupTests
         Assert.Equal([true, false], heard);
     }
 
+    /// <summary>
+    /// A value the control can't hold (a number past a number box's bound) becomes the one it holds, which goes back
+    /// through the binding once, so the app's value and the control's agree.
+    /// </summary>
+    [Fact]
+    public void A_value_the_control_cant_hold_comes_back_as_the_one_it_holds()
+    {
+        var amount = new Signal<double>(5);
+        var writes = new List<double>();
+        NumberBox? box = null;
+        using var ui = Open(() => box = NumberBox(new Binding<double>(() => amount.Value, v =>
+        {
+            writes.Add(v);
+            amount.Value = v;
+        }), maximum: 100));
+        ui.Frames();
+        Assert.Empty(writes);
+
+        amount.Value = 200;
+        ui.Frames();
+        Assert.Equal(100, box!.Value);
+        Assert.Equal(100, amount.Value);
+        Assert.Equal([100.0], writes);
+
+        // A signal the same.
+        var level = new Signal<double>(5);
+        using var other = Open(() => NumberBox(level, maximum: 10));
+        other.Frames();
+        level.Value = 50;
+        other.Frames();
+        Assert.Equal(10, level.Value);
+    }
+
     // Apart, so that no local of the test (kept alive to its end in a debug build) holds a label.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static bool AnyDisposed(List<Label> labels) => labels.Any(l => l.IsDisposed);
