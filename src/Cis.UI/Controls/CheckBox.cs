@@ -185,7 +185,7 @@ public class CheckBox : ButtonBase
         {
             var fill = !enabled ? theme.ControlFillDisabled : IsPressed ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
             context.FillRectangle(box, fill, radius);
-            context.DrawBorder(box, 1, theme.Border, radius);
+            context.DrawBorder(box, 1, enabled ? theme.ControlBorder : theme.Border, radius);
         }
         if (IsFocusVisible)
         {
@@ -209,7 +209,7 @@ public class CheckBox : ButtonBase
         Brush ring = !enabled ? theme.DisabledForeground
             : _isChecked ? theme.Accent
             : IsPointerOver || pressed ? theme.SecondaryForeground
-            : theme.Border;
+            : theme.ControlBorder;
         context.DrawCircleOutline(center, Radius - 0.75f, 1.5f, ring);
         if (_isChecked) context.FillCircle(center, Radius - 4, enabled ? theme.Accent : theme.DisabledForeground);
         else if (pressed) context.FillCircle(center, Radius - 4, theme.ControlFillPressed);
@@ -221,8 +221,8 @@ public class CheckBox : ButtonBase
     }
 
     /// <summary>
-    /// A track with round ends at the end of the control, filled with the accent when on (the control's fill and a
-    /// border when off), and a white knob with a soft shadow that slides from end to end.
+    /// A track with round ends at the end of the control, filled with the accent when on (with the control border's
+    /// gray when off, darker under the pointer), and a white knob with a soft shadow that slides from end to end.
     /// </summary>
     private void RenderSwitch(DrawingContext context)
     {
@@ -232,7 +232,10 @@ public class CheckBox : ButtonBase
         var enabled = IsEffectivelyEnabled;
         // Read in drawing, so the switch draws again as the knob moves.
         var at = _knob?.Value.Value ?? (_isChecked ? 1 : 0);
-        var off = !enabled ? theme.ControlFillDisabled : IsPressed ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
+        var off = !enabled ? theme.Border
+            : IsPressed ? Color.Lerp(theme.ControlBorder, theme.Foreground, 0.24f)
+            : IsPointerOver ? Color.Lerp(theme.ControlBorder, theme.Foreground, 0.12f)
+            : theme.ControlBorder;
         context.FillRectangle(track, off, radius);
         if (at > 0)
         {
@@ -240,12 +243,11 @@ public class CheckBox : ButtonBase
             var on = enabled ? theme.Accent : theme.DisabledForeground;
             using (context.PushOpacity(at)) context.FillRectangle(track, on, radius);
         }
-        if (at < 1) context.DrawBorder(track, 1, theme.Border, radius);
         const float Inset = 2;
         var diameter = SwitchHeight - (2 * Inset);
         var knob = new Point(track.X + Inset + (diameter / 2) + (at * (SwitchWidth - SwitchHeight)), track.Y + (SwitchHeight / 2));
         context.FillCircle(new Point(knob.X, knob.Y + 0.5f), (diameter / 2) + 0.5f, new Color(0, 0, 0, 0.18f));
-        context.FillCircle(knob, diameter / 2, enabled ? new Color(1, 1, 1) : theme.ControlFill);
+        context.FillCircle(knob, diameter / 2, enabled ? new Color(1, 1, 1) : theme.ControlFillDisabled);
         if (enabled && IsPressed) context.FillCircle(knob, diameter / 2, new Color(0, 0, 0, 0.08f));
         if (IsFocusVisible)
         {

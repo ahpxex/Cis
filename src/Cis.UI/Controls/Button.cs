@@ -54,6 +54,12 @@ public class Button : ButtonBase
 
     protected override Thickness DefaultPadding => _style == ButtonStyle.Plain ? default : Theme.ControlPadding;
 
+    /// <summary>The theme's control corner radius, but for a plain button, whose look is the app's (square unless given one).</summary>
+    protected override CornerRadius DefaultCornerRadius => _style == ButtonStyle.Plain ? default : new(Theme.ControlCornerRadius);
+
+    /// <summary>The theme's <see cref="Theme.ControlShadow"/> under an enabled standard button, which sits raised on its surface.</summary>
+    protected override BoxShadow? DefaultShadow => _style == ButtonStyle.Standard && IsEffectivelyEnabled ? Theme.ControlShadow : null;
+
     /// <summary>
     /// Whether the button shows as held in (a toggle button that is on): drawn as while pressed, its text and icons in
     /// the accent color unless it is filled with it.
@@ -75,7 +81,7 @@ public class Button : ButtonBase
     {
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        var radius = _style == ButtonStyle.Plain ? CornerRadius : new CornerRadius(theme.ControlCornerRadius);
+        var radius = CornerRadius;
         var enabled = IsEffectivelyEnabled;
         var pressed = enabled && (IsPressed || IsHeldIn || ShowsPressed);
         var over = enabled && IsPointerOver;
@@ -101,7 +107,7 @@ public class Button : ButtonBase
                 break;
             default:
                 context.FillRectangle(bounds, pressed ? theme.ControlFillPressed : over ? theme.ControlFillHover : theme.ControlFill, radius);
-                context.DrawBorder(bounds, 1, theme.Border, radius);
+                context.DrawBorder(bounds, 1, theme.ControlBorder, radius);
                 break;
         }
         if (IsFocusVisible)

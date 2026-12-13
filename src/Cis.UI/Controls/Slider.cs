@@ -277,7 +277,7 @@ public class Slider : Element
             : IsPointerOver ? theme.ControlFillHover
             : theme.ControlFill;
         context.FillCircle(center, Radius, fill);
-        context.DrawCircleOutline(center, Radius - 0.5f, 1, theme.Border);
+        context.DrawCircleOutline(center, Radius - 0.5f, 1, theme.ControlBorder);
         if (IsFocusVisible)
         {
             var width = theme.FocusRingWidth;

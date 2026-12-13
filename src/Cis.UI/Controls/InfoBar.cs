@@ -208,7 +208,8 @@ public sealed class InfoBar : Element
             context.FillRectangle(bounds, theme.Surface, CornerRadius);
             context.FillRectangle(bounds, tint.WithAlpha(theme.ColorScheme == ColorScheme.Dark ? 0.16f : 0.08f), CornerRadius);
         }
-        if (BorderBrush is null || BorderWidth == 0) context.DrawBorder(bounds, 1, tint.WithAlpha(0.45f), CornerRadius);
+        // A faint edge in the tint: the tone tells the bar apart, the line only firms its shape.
+        if (BorderBrush is null || BorderWidth == 0) context.DrawBorder(bounds, 1, tint.WithAlpha(theme.ColorScheme == ColorScheme.Dark ? 0.3f : 0.22f), CornerRadius);
         base.OnRender(context);
     }
 

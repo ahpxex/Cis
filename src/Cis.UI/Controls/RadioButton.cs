@@ -192,7 +192,7 @@ public class RadioButton : ButtonBase
         {
             var fill = !enabled ? theme.ControlFillDisabled : IsPressed ? theme.ControlFillPressed : IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
             context.FillCircle(center, Radius, fill);
-            context.DrawCircleOutline(center, Radius - 0.5f, 1, theme.Border);
+            context.DrawCircleOutline(center, Radius - 0.5f, 1, enabled ? theme.ControlBorder : theme.Border);
         }
         if (IsFocusVisible)
         {

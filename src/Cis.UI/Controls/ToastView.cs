@@ -30,7 +30,6 @@ internal sealed class ToastView : Flex
         Orientation = Orientation.Horizontal;
         AlignItems = Alignment.Center;
         Spacing = 10;
-        Shadow = Popover.DefaultShadow;
         AccessibilityLabel = toast.Message;
         if (StyleIcon(toast.Style) is { } icon) Add(new Tinted(toast.Style) { new Icon { Source = icon, Size = 16 } });
         // The card is named by it: read once, as the group's name.
@@ -135,6 +134,8 @@ internal sealed class ToastView : Flex
     }
 
     protected override Thickness DefaultPadding => new(14, 8, 8, 8);
+
+    protected override BoxShadow? DefaultShadow => Theme.PopupShadow;
 
     protected override CornerRadius DefaultCornerRadius => new(Theme.CardCornerRadius);
 

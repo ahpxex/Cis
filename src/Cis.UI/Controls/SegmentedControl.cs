@@ -199,7 +199,7 @@ public class SegmentedControl : Element
 
     /// <summary>The fill under a pill, and the pill's, for the theme: the pill stands out as raised in both schemes.</summary>
     private static (Color Track, Color Pill) Fills(Theme theme) => theme.ColorScheme == ColorScheme.Dark
-        ? (theme.Foreground.WithAlpha(0.08f), theme.ControlFillPressed)
+        ? (theme.Foreground.WithAlpha(0.06f), Color.Lerp(theme.ControlFill, theme.Foreground, 0.14f))
         : (theme.Foreground.WithAlpha(0.07f), theme.ControlFill);
 
     /// <summary>

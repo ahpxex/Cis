@@ -26,7 +26,6 @@ internal sealed class ToolTipView : Element
     {
         // The element it is about reads the text as its help.
         IsAccessibilityHidden = true;
-        Shadow = new BoxShadow(new Color(0, 0, 0, 0.18f), 0, 2, 8);
         AddChild(_text);
     }
 
@@ -38,6 +37,16 @@ internal sealed class ToolTipView : Element
     }
 
     protected override Thickness DefaultPadding => new(8, 4);
+
+    /// <summary>The theme's <see cref="Theme.PopupShadow"/>, a third as far: a tip sits close over what it is about.</summary>
+    protected override BoxShadow? DefaultShadow
+    {
+        get
+        {
+            var shadow = Theme.PopupShadow;
+            return shadow with { OffsetY = shadow.OffsetY / 3, Blur = shadow.Blur / 3 };
+        }
+    }
 
     protected override CornerRadius DefaultCornerRadius => new(Theme.ControlCornerRadius);
 

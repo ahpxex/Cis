@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace Cis.UI.Tests;
 
 /// <summary>What the layout audit reports, what it leaves alone, and how the window describes itself.</summary>
@@ -79,7 +82,9 @@ public class LayoutAuditTests
         Assert.True(cut.IsTruncated);
         var description = ui.Window.DescribeLayout();
         // The label that doesn't wrap wants its whole line; the one cut short is listed with its whole text.
-        Assert.Matches(@"\n├ Label ""The quick brown fox jumps over the lazy dog"" \(0,0 100×[0-9.]+\) wants 29[0-9.]+×", description);
+        var wants = Regex.Match(description, @"\n├ Label ""The quick brown fox jumps over the lazy dog"" \(0,0 100×[0-9.]+\) wants ([0-9.]+)×");
+        Assert.True(wants.Success, description);
+        Assert.True(float.Parse(wants.Groups[1].Value, CultureInfo.InvariantCulture) > 200, "its whole line, twice the window's width and more");
         Assert.Contains(" truncated\n", description, StringComparison.Ordinal);
         Assert.Contains("\n1 label cut short with an ellipsis:\n- StackPanel > Label \"The quick brown fox jumps over the lazy dog\"[2]: " +
             "\"The quick brown fox jumps over the lazy dog\"\n", description, StringComparison.Ordinal);

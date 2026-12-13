@@ -45,9 +45,10 @@ public class Menu : Element, IEnumerable<Element>
         // A press between the items leaves the highlight where it is.
         FocusOnPress = false;
         Padding = new Thickness(5);
-        Shadow = new BoxShadow(new Color(0, 0, 0, 0.22f), 0, 4, 14);
         AddChild(new ScrollView(_entries));
     }
+
+    protected override BoxShadow? DefaultShadow => Theme.PopupShadow;
 
     /// <summary>The menu's entries: its items and separators, in order.</summary>
     public Panel Entries => _entries;

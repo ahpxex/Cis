@@ -321,18 +321,24 @@ public partial class TextBox : Element
         return new Size(width, layout.Height);
     }
 
+    protected override CornerRadius DefaultCornerRadius => _boxStyle == TextBoxStyle.Plain ? default : new(Theme.ControlCornerRadius);
+
+    /// <summary>The theme's <see cref="Theme.ControlShadow"/> under an enabled box with a border; none under a plain one, drawn in something else.</summary>
+    protected override BoxShadow? DefaultShadow => _boxStyle != TextBoxStyle.Plain && IsEffectivelyEnabled ? Theme.ControlShadow : null;
+
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         var plain = _boxStyle == TextBoxStyle.Plain;
-        var radius = plain ? default : new CornerRadius(theme.ControlCornerRadius);
+        var radius = CornerRadius;
         var enabled = IsEffectivelyEnabled;
         var focused = IsFocused;
         if (!plain)
         {
+            // Edged in the accent while typing goes to it, as well as ringed.
             context.FillRectangle(bounds, enabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
-            context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : theme.Border, radius);
+            context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : focused ? theme.Accent : theme.ControlBorder, radius);
         }
         // A plain box shows focus by its caret alone, as text edited in place.
         if (focused && !plain)

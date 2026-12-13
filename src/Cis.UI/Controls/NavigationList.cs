@@ -166,14 +166,14 @@ public sealed class NavigationList : StackPanel
 }
 
 /// <summary>
-/// A place in a <see cref="NavigationList"/>: an icon in the accent color (or what <see cref="Leading"/> holds
-/// instead: a colored tile), its name, and a count at the end. Pressing it chooses it (<see cref="Chosen"/>); the app
+/// A place in a <see cref="NavigationList"/>: an icon in the secondary color, the text's own once chosen (or what
+/// <see cref="Leading"/> holds instead: a colored tile), its name, and a count at the end. Pressing it chooses it (<see cref="Chosen"/>); the app
 /// shows the place and marks it <see cref="IsSelected"/>.
 /// </summary>
 public sealed class NavigationItem : Element
 {
     private readonly Icon _icon = new() { VerticalAlignment = Alignment.Center };
-    private readonly AccentBox _iconBox = new() { IsVisible = false, VerticalAlignment = Alignment.Center };
+    private readonly IconBox _iconBox = new() { IsVisible = false, VerticalAlignment = Alignment.Center };
     private readonly LeadingSlot _leading = new() { IsVisible = false, AlignItems = Alignment.Center, VerticalAlignment = Alignment.Center };
     private readonly Label _text = new() { MaxLines = 1, VerticalAlignment = Alignment.Center };
     private readonly CountText _count = new() { IsVisible = false, VerticalAlignment = Alignment.Center, IsAccessibilityHidden = true };
@@ -245,7 +245,8 @@ public sealed class NavigationItem : Element
             if (_isSelected == value) return;
             _isSelected = value;
             IsAccessibilitySelected = value;
-            InvalidateVisual();
+            // Its icon's color follows.
+            InvalidateVisualTree();
         }
     }
 
@@ -270,7 +271,8 @@ public sealed class NavigationItem : Element
         var radius = CornerRadius;
         if (_isSelected)
         {
-            context.FillRectangle(bounds, IsActive ? theme.Selection : theme.InactiveSelection, radius);
+            // A tint rather than the accent, so the item reads as the place shown; the list's focus ring says where the keys go.
+            context.FillRectangle(bounds, IsActive ? theme.SelectedFill.MultiplyAlpha(1.25f) : theme.SelectedFill, radius);
             if (List is { IsFocusVisible: true })
             {
                 var width = theme.FocusRingWidth;
@@ -331,10 +333,14 @@ public sealed class NavigationItem : Element
         }
     }
 
-    /// <summary>Holds the icon: in the accent color, unless the item is given its own foreground.</summary>
-    private sealed class AccentBox : Box
+    /// <summary>
+    /// Holds the icon: in the secondary color, in the text's own while the item is chosen, unless the item is given its
+    /// own foreground.
+    /// </summary>
+    private sealed class IconBox : Box
     {
-        protected internal override Brush? ContentForeground => base.ContentForeground ?? Theme.Accent;
+        protected internal override Brush? ContentForeground =>
+            base.ContentForeground ?? (Parent?.Parent is NavigationItem { IsSelected: true } ? null : Theme.SecondaryForeground);
     }
 
     /// <summary>The count: in the secondary color, a little smaller.</summary>

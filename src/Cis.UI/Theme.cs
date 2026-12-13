@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Text;
 
@@ -25,8 +26,15 @@ public sealed record Theme
     /// <summary>The window's background.</summary>
     public Color Background { get; init; }
 
-    /// <summary>Raised surfaces on the background: cards, panels, list rows.</summary>
+    /// <summary>Raised surfaces on the background: cards, panels, list rows, and what floats over the window (menus, pop-overs, dialogs, toasts).</summary>
     public Color Surface { get; init; }
+
+    /// <summary>
+    /// A quieter surface than <see cref="Background"/>, set apart by its tone rather than a line: a sidebar, the
+    /// track a segmented control's choice slides in, a stage an example stands on. Text in
+    /// <see cref="SecondaryForeground"/> stays readable on it.
+    /// </summary>
+    public Color Muted { get; init; }
 
     /// <summary>Text and icons.</summary>
     public Color Foreground { get; init; }
@@ -43,8 +51,32 @@ public sealed record Theme
     /// <summary>Text and icons drawn on <see cref="Accent"/>.</summary>
     public Color AccentForeground { get; init; }
 
-    /// <summary>Lines that separate or outline: control borders, dividers.</summary>
+    /// <summary>
+    /// Lines that separate or edge a surface: dividers, a card's and a pop-over's edge, the track of a slider or a
+    /// progress bar. Light, so that surfaces are told apart by tone and spacing more than by lines.
+    /// </summary>
     public Color Border { get; init; }
+
+    /// <summary>
+    /// The outline of a control the user acts on (a button, a text box, a check box, a pop-up button): darker than
+    /// <see cref="Border"/>, as it says where the control can be pressed or typed in.
+    /// </summary>
+    public Color ControlBorder { get; init; }
+
+    /// <summary>
+    /// The shadow under a raised control at rest (a standard button, a text box), barely there, lifting it off the
+    /// surface it sits on; null for none.
+    /// </summary>
+    public BoxShadow? ControlShadow { get; init; }
+
+    /// <summary>The shadow under what floats over the window: menus, pop-overs, tool tips, toasts, dialogs.</summary>
+    public BoxShadow PopupShadow { get; init; }
+
+    /// <summary>
+    /// Behind a chosen place that isn't text: the chosen item of a sidebar's navigation. A tint of
+    /// <see cref="Foreground"/>, so the item's text and icon keep their colors over it.
+    /// </summary>
+    public Color SelectedFill { get; init; }
 
     /// <summary>A control's fill at rest, under the pointer, while pressed, and while disabled.</summary>
     public Color ControlFill { get; init; }
@@ -95,19 +127,19 @@ public sealed record Theme
     public FontDescription Font { get; init; } = FontDescription.Default;
 
     /// <summary>The size of body text in logical units.</summary>
-    public float FontSize { get; init; } = 14;
+    public float FontSize { get; init; } = 13;
 
     /// <summary>The size of titles and headings.</summary>
     public float TitleFontSize { get; init; } = 20;
 
     /// <summary>The weight of titles and headings (CSS weights: 400 regular, 700 bold).</summary>
-    public float TitleFontWeight { get; init; } = 650;
+    public float TitleFontWeight { get; init; } = 600;
 
     /// <summary>The corner radius of buttons and other controls.</summary>
     public float ControlCornerRadius { get; init; } = 6;
 
     /// <summary>The corner radius of a card and of a group's card of rows.</summary>
-    public float CardCornerRadius { get; init; } = 10;
+    public float CardCornerRadius { get; init; } = 12;
 
     /// <summary>The space between a control's edge and its content.</summary>
     public Thickness ControlPadding { get; init; } = new(12, 6);
@@ -121,56 +153,73 @@ public sealed record Theme
     /// <summary>The theme for <paramref name="scheme"/>: <see cref="Light"/> or <see cref="Dark"/>.</summary>
     public static Theme For(ColorScheme scheme) => scheme == ColorScheme.Dark ? Dark : Light;
 
-    /// <summary>A light theme.</summary>
+    /// <summary>
+    /// A light theme: neutral grays with a blue accent. Every text color is readable (WCAG 2, 4.5:1) on
+    /// <see cref="Background"/>, <see cref="Surface"/> and <see cref="Muted"/>, and so is white on <see cref="Accent"/>.
+    /// </summary>
     public static Theme Light { get; } = new()
     {
-        Background = Color.FromRgb(244, 245, 248),
+        Background = Color.FromRgb(255, 255, 255),
         Surface = Color.FromRgb(255, 255, 255),
-        Foreground = Color.FromRgb(28, 31, 38),
-        SecondaryForeground = Color.FromRgb(96, 102, 116),
-        DisabledForeground = Color.FromRgb(160, 165, 176),
-        Accent = Color.FromRgb(46, 104, 224),
+        Muted = Color.FromRgb(244, 244, 245),
+        Foreground = Color.FromRgb(24, 24, 27),
+        SecondaryForeground = Color.FromRgb(97, 97, 106),
+        DisabledForeground = Color.FromRgb(161, 161, 170),
+        Accent = Color.FromRgb(37, 99, 235),
         AccentForeground = Color.FromRgb(255, 255, 255),
-        Border = Color.FromRgb(208, 212, 222),
+        Border = Color.FromRgb(228, 228, 231),
+        ControlBorder = Color.FromRgb(212, 212, 216),
+        ControlShadow = new BoxShadow(Color.FromRgba(0, 0, 0, 13), 0, 1, 2),
+        PopupShadow = new BoxShadow(Color.FromRgba(0, 0, 0, 36), 0, 8, 24),
+        SelectedFill = Color.FromRgba(24, 24, 27, 18),
         ControlFill = Color.FromRgb(255, 255, 255),
-        ControlFillHover = Color.FromRgb(238, 241, 247),
-        ControlFillPressed = Color.FromRgb(222, 227, 238),
-        ControlFillDisabled = Color.FromRgb(240, 241, 244),
-        FocusRing = Color.FromRgba(46, 104, 224, 140),
-        ScrollThumb = Color.FromRgba(28, 31, 38, 90),
-        ScrollTrack = Color.FromRgba(28, 31, 38, 12),
-        Selection = Color.FromRgba(46, 104, 224, 70),
-        InactiveSelection = Color.FromRgba(28, 31, 38, 30),
-        Error = Color.FromRgb(200, 38, 38),
+        ControlFillHover = Color.FromRgb(244, 244, 245),
+        ControlFillPressed = Color.FromRgb(228, 228, 231),
+        ControlFillDisabled = Color.FromRgb(244, 244, 245),
+        FocusRing = Color.FromRgba(37, 99, 235, 110),
+        ScrollThumb = Color.FromRgba(24, 24, 27, 80),
+        ScrollTrack = Color.FromRgba(24, 24, 27, 10),
+        Selection = Color.FromRgba(37, 99, 235, 64),
+        InactiveSelection = Color.FromRgba(24, 24, 27, 26),
+        Error = Color.FromRgb(205, 30, 30),
         ErrorForeground = Color.FromRgb(255, 255, 255),
-        Success = Color.FromRgb(24, 128, 64),
-        Warning = Color.FromRgb(156, 94, 0),
+        Success = Color.FromRgb(21, 128, 61),
+        Warning = Color.FromRgb(180, 83, 9),
     };
 
-    /// <summary>A dark theme.</summary>
+    /// <summary>
+    /// A dark theme: near-black neutral grays, surfaces a step lighter than the background, with a lighter blue
+    /// accent. Every text color is readable on <see cref="Background"/>, <see cref="Surface"/> and
+    /// <see cref="Muted"/>; white on <see cref="Accent"/> reaches 3:1, as large text and controls need.
+    /// </summary>
     public static Theme Dark { get; } = Light with
     {
         ColorScheme = ColorScheme.Dark,
-        Background = Color.FromRgb(24, 26, 31),
-        Surface = Color.FromRgb(36, 39, 46),
-        Foreground = Color.FromRgb(232, 234, 240),
-        SecondaryForeground = Color.FromRgb(160, 166, 180),
-        DisabledForeground = Color.FromRgb(98, 104, 118),
-        Accent = Color.FromRgb(92, 140, 245),
+        Background = Color.FromRgb(17, 17, 19),
+        Surface = Color.FromRgb(26, 26, 29),
+        Muted = Color.FromRgb(30, 30, 33),
+        Foreground = Color.FromRgb(244, 244, 245),
+        SecondaryForeground = Color.FromRgb(161, 161, 170),
+        DisabledForeground = Color.FromRgb(92, 92, 102),
+        Accent = Color.FromRgb(59, 130, 246),
         AccentForeground = Color.FromRgb(255, 255, 255),
-        Border = Color.FromRgb(64, 69, 80),
-        ControlFill = Color.FromRgb(44, 48, 56),
-        ControlFillHover = Color.FromRgb(54, 59, 69),
-        ControlFillPressed = Color.FromRgb(66, 72, 84),
-        ControlFillDisabled = Color.FromRgb(38, 41, 48),
-        FocusRing = Color.FromRgba(92, 140, 245, 160),
-        ScrollThumb = Color.FromRgba(232, 234, 240, 90),
-        ScrollTrack = Color.FromRgba(232, 234, 240, 14),
-        Selection = Color.FromRgba(92, 140, 245, 95),
-        InactiveSelection = Color.FromRgba(232, 234, 240, 40),
-        Error = Color.FromRgb(255, 122, 112),
-        ErrorForeground = Color.FromRgb(38, 10, 8),
-        Success = Color.FromRgb(96, 204, 132),
-        Warning = Color.FromRgb(240, 180, 70),
+        Border = Color.FromRgb(42, 42, 46),
+        ControlBorder = Color.FromRgb(60, 60, 66),
+        ControlShadow = new BoxShadow(Color.FromRgba(0, 0, 0, 64), 0, 1, 2),
+        PopupShadow = new BoxShadow(Color.FromRgba(0, 0, 0, 120), 0, 8, 28),
+        SelectedFill = Color.FromRgba(255, 255, 255, 20),
+        ControlFill = Color.FromRgb(34, 34, 38),
+        ControlFillHover = Color.FromRgb(44, 44, 49),
+        ControlFillPressed = Color.FromRgb(54, 54, 60),
+        ControlFillDisabled = Color.FromRgb(28, 28, 31),
+        FocusRing = Color.FromRgba(59, 130, 246, 130),
+        ScrollThumb = Color.FromRgba(244, 244, 245, 80),
+        ScrollTrack = Color.FromRgba(244, 244, 245, 12),
+        Selection = Color.FromRgba(59, 130, 246, 90),
+        InactiveSelection = Color.FromRgba(244, 244, 245, 36),
+        Error = Color.FromRgb(248, 113, 113),
+        ErrorForeground = Color.FromRgb(40, 8, 8),
+        Success = Color.FromRgb(74, 222, 128),
+        Warning = Color.FromRgb(251, 191, 36),
     };
 }

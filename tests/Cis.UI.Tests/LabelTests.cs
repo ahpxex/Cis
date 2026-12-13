@@ -34,7 +34,7 @@ public class LabelTests
         // The theme's size, and its own.
         label.Wrapping = TextWrapping.Wrap;
         label.MaxWidth = float.PositiveInfinity;
-        ui.Window.Theme = Theme.Light with { FontSize = 28 };
+        ui.Window.Theme = Theme.Light with { FontSize = Theme.Light.FontSize * 2 };
         ui.Frames();
         Assert.InRange(label.DesiredSize.Width, line.Width * 1.9f, line.Width * 2.1f);
         label.FontSize = 7;

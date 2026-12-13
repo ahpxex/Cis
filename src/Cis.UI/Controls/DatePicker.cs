@@ -251,6 +251,11 @@ public class DatePicker : Element
         return widest;
     }
 
+    protected override CornerRadius DefaultCornerRadius => new(Theme.ControlCornerRadius);
+
+    /// <summary>The theme's <see cref="Theme.ControlShadow"/> while enabled: a field sits raised on its surface, as a standard button does.</summary>
+    protected override BoxShadow? DefaultShadow => IsEffectivelyEnabled ? Theme.ControlShadow : null;
+
     protected override void OnRender(DrawingContext context)
     {
         _ = ComboBox.DrawField(context, this, IsDropDownOpen, _isInvalid);

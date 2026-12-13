@@ -33,9 +33,6 @@ public class Dialog : Element
     /// <summary>The space kept between a dialog and the window's edges.</summary>
     public const float WindowMargin = 24;
 
-    /// <summary>The shadow a dialog casts.</summary>
-    public static readonly BoxShadow DefaultShadow = new(new Color(0, 0, 0, 0.3f), 0, 12, 36);
-
     private readonly StackPanel _column = new() { Spacing = 16 };
     private readonly StackPanel _text = new() { Spacing = 6 };
     private readonly TitleText _title = new() { Wrapping = TextWrapping.Wrap };
@@ -69,10 +66,19 @@ public class Dialog : Element
         AddChild(_column);
         MinWidth = 260;
         MaxWidth = 440;
-        Shadow = DefaultShadow;
         HorizontalAlignment = Alignment.Center;
         VerticalAlignment = Alignment.Center;
         Margin = new Thickness(WindowMargin);
+    }
+
+    /// <summary>The theme's <see cref="Theme.PopupShadow"/>, cast half again as far: a dialog stands further off the window than a menu.</summary>
+    protected override BoxShadow? DefaultShadow
+    {
+        get
+        {
+            var shadow = Theme.PopupShadow;
+            return shadow with { OffsetY = shadow.OffsetY * 1.5f, Blur = shadow.Blur * 1.5f };
+        }
     }
 
     /// <summary>What it asks, at its top, bold; what assistive technology calls it.</summary>

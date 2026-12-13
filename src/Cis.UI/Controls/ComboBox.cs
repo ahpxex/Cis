@@ -239,6 +239,11 @@ public class ComboBox : Element
         return widest;
     }
 
+    protected override CornerRadius DefaultCornerRadius => new(Theme.ControlCornerRadius);
+
+    /// <summary>The theme's <see cref="Theme.ControlShadow"/> while enabled: a field sits raised on its surface, as a standard button does.</summary>
+    protected override BoxShadow? DefaultShadow => IsEffectivelyEnabled ? Theme.ControlShadow : null;
+
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;
@@ -265,7 +270,7 @@ public class ComboBox : Element
         var radius = new CornerRadius(theme.ControlCornerRadius);
         var fill = !field.IsEffectivelyEnabled ? theme.ControlFillDisabled : open ? theme.ControlFillPressed : field.IsPointerOver ? theme.ControlFillHover : theme.ControlFill;
         context.FillRectangle(bounds, fill, radius);
-        context.DrawBorder(bounds, 1, invalid ? theme.Error : theme.Border, radius);
+        context.DrawBorder(bounds, 1, invalid ? theme.Error : theme.ControlBorder, radius);
         return bounds;
     }
 

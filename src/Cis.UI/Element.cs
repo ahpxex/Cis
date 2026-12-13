@@ -55,6 +55,7 @@ public abstract partial class Element : Owner
     private CornerRadius _cornerRadius;
     private bool _hasCornerRadius;
     private BoxShadow? _shadow;
+    private bool _hasShadow;
     private float _opacity = 1;
     private bool _clipToBounds;
     private bool _isAnimating;
@@ -549,22 +550,30 @@ public abstract partial class Element : Owner
     /// the element rather than the shadow. It is the element's own drawing: <see cref="ClipToBounds"/> does not clip it
     /// (that clips the children), while an ancestor's clip does, and <see cref="Opacity"/> fades it with the rest.
     /// </summary>
+    /// <remarks>Until set, it is the control's <see cref="DefaultShadow"/>; set to null, there is none.</remarks>
     public BoxShadow? Shadow
     {
-        get => _shadow;
+        get => _hasShadow ? _shadow : DefaultShadow;
         set
         {
-            if (_shadow == value) return;
+            if (_hasShadow && _shadow == value) return;
             _shadow = value;
+            _hasShadow = true;
             InvalidateVisual();
         }
     }
 
     /// <summary>
+    /// The shadow of an element whose <see cref="Shadow"/> wasn't set: none, unless a control takes one from its theme
+    /// (what floats over the window, <see cref="Theme.PopupShadow"/>). A new theme draws the element again.
+    /// </summary>
+    protected virtual BoxShadow? DefaultShadow => null;
+
+    /// <summary>
     /// Where the element's own drawing can reach when its bounds are <paramref name="area"/>: the bounds, and the
     /// shadow's extent.
     /// </summary>
-    internal Rect DrawingReach(Rect area) => _shadow is { IsVisible: true } shadow ? area.Union(shadow.Extent(area)) : area;
+    internal Rect DrawingReach(Rect area) => Shadow is { IsVisible: true } shadow ? area.Union(shadow.Extent(area)) : area;
 
     /// <summary>How opaque the element and its subtree are, as one group: 0 hides them, 1 (the default) doesn't fade.</summary>
     public float Opacity
@@ -1092,7 +1101,7 @@ public abstract partial class Element : Owner
         recorder.Reset();
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         var corners = CornerRadius;
-        if (_shadow is { } shadow) recorder.DrawBoxShadow(bounds, corners, shadow, outsideOnly: true);
+        if (Shadow is { } shadow) recorder.DrawBoxShadow(bounds, corners, shadow, outsideOnly: true);
         if (_background is { } background) recorder.FillRectangle(bounds, background, corners);
         if (_renderReaction is null)
         {

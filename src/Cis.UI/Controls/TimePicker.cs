@@ -416,13 +416,18 @@ public class TimePicker : Element
         }
     }
 
+    protected override CornerRadius DefaultCornerRadius => new(Theme.ControlCornerRadius);
+
+    /// <summary>The theme's <see cref="Theme.ControlShadow"/> while enabled: a field sits raised on its surface, as a standard button does.</summary>
+    protected override BoxShadow? DefaultShadow => IsEffectivelyEnabled ? Theme.ControlShadow : null;
+
     protected override void OnRender(DrawingContext context)
     {
         var theme = Theme;
         var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         var radius = new CornerRadius(theme.ControlCornerRadius);
         context.FillRectangle(bounds, IsEffectivelyEnabled ? theme.ControlFill : theme.ControlFillDisabled, radius);
-        context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : theme.Border, radius);
+        context.DrawBorder(bounds, 1, _isInvalid ? theme.Error : theme.ControlBorder, radius);
         // Where typing goes, whatever moved the focus, as a text box shows it.
         if (IsFocusInside())
         {

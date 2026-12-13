@@ -18,14 +18,9 @@ public class Popover : StackPanel
     /// <summary>The space between a popover and the control it hangs from.</summary>
     public const float Gap = 6;
 
-    /// <summary>The shadow a popover casts unless given one of its own.</summary>
-    public static readonly BoxShadow DefaultShadow = new(new Color(0, 0, 0, 0.22f), 0, 8, 24);
+    public Popover() => Spacing = 12;
 
-    public Popover()
-    {
-        Spacing = 12;
-        Shadow = DefaultShadow;
-    }
+    protected override BoxShadow? DefaultShadow => Theme.PopupShadow;
 
     protected override Thickness DefaultPadding => new(16);
 

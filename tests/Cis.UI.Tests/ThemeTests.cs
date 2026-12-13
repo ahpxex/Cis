@@ -8,19 +8,39 @@ namespace Cis.UI.Tests;
 /// <summary>How a theme set on an element themes its subtree, alongside the window's.</summary>
 public class ThemeTests
 {
-    private static readonly Theme s_large = Theme.Light with { FontSize = 28, ControlPadding = new Thickness(30, 10) };
+    private static readonly Theme s_large = Theme.Light with { FontSize = Theme.Light.FontSize * 2, ControlPadding = new Thickness(30, 10) };
 
     [Theory]
     [InlineData(ColorScheme.Light)]
     [InlineData(ColorScheme.Dark)]
-    public void The_colors_saying_what_is_wrong_went_well_or_needs_a_look_read_as_text_on_the_background_and_surface(ColorScheme scheme)
+    public void Its_text_colors_read_on_the_background_the_surface_and_the_muted_surface(ColorScheme scheme)
     {
         var theme = Theme.For(scheme);
-        foreach (var color in new[] { theme.Error, theme.Success, theme.Warning })
+        var texts = new[]
         {
-            Assert.True(Color.ContrastRatio(color, theme.Background) >= 4.5f, $"{color} on {theme.Background}");
-            Assert.True(Color.ContrastRatio(color, theme.Surface) >= 4.5f, $"{color} on {theme.Surface}");
+            ("Foreground", theme.Foreground), ("SecondaryForeground", theme.SecondaryForeground), ("Accent", theme.Accent),
+            ("Error", theme.Error), ("Success", theme.Success), ("Warning", theme.Warning),
+        };
+        foreach (var (name, color) in texts)
+        {
+            foreach (var (under, surface) in new[] { ("Background", theme.Background), ("Surface", theme.Surface), ("Muted", theme.Muted) })
+            {
+                var ratio = Color.ContrastRatio(color, surface);
+                Assert.True(ratio >= 4.5f, $"{name} {color} on {under} {surface}: {ratio:0.00}");
+            }
         }
+    }
+
+    [Theory]
+    [InlineData(ColorScheme.Light, 4.5f)]
+    [InlineData(ColorScheme.Dark, 3f)]
+    public void What_is_drawn_on_its_accent_and_error_colors_reads_on_them(ColorScheme scheme, float least)
+    {
+        // The dark theme's accent is light enough to read as a link on its near-black background, so white on it
+        // reaches what large text and controls need rather than what body text does.
+        var theme = Theme.For(scheme);
+        Assert.True(Color.ContrastRatio(theme.AccentForeground, theme.Accent) >= least, $"{theme.AccentForeground} on {theme.Accent}");
+        Assert.True(Color.ContrastRatio(theme.ErrorForeground, theme.Error) >= 4.5f, $"{theme.ErrorForeground} on {theme.Error}");
     }
 
     [Fact]
