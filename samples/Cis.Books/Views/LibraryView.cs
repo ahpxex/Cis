@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Cis.Books.Library;
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -29,7 +30,14 @@ public static class LibraryView
 
     public static void Create(AppState state)
     {
-        Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), content: () =>
+        var window = UseWindow();
+        // Paste (the shortcut, where no text is being typed and no card is over the shelf) adds the books copied in
+        // the Finder. With nothing focused the window gives keys to its content, which this is.
+        Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), onKeyDown: e =>
+        {
+            if (e.IsShortcut(Key.V) && !e.IsTextInputActive && state.Details.Peek() is null && state.CatalogDetails.Peek() is null)
+                e.Handled = state.PasteBooks(window);
+        }, content: () =>
         {
             Sidebar(state);
             Switch(() => state.Searching ? null : state.Browsing.Value, catalog =>
@@ -270,7 +278,8 @@ public static class LibraryView
     private static void Tile(AppState state, Computed<Book?> book)
     {
         StackPanel(width: CoverWidth, horizontalAlignment: Alignment.Center, verticalAlignment: Alignment.Start,
-            margin: new Thickness(0, 0, 0, TileGap), accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
+            margin: new Thickness(0, 0, 0, TileGap), accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
+            contextMenu: () => BookMenu(state, book), content: () =>
         {
             // Read as what it shows: the title and authors.
             Button(style: ButtonStyle.Plain, onClick: () => Open(state, book), content: () => TileText(
@@ -319,6 +328,19 @@ public static class LibraryView
             horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"),
             onClick: () => state.Details.Value = book.Peek(), content: () => Icon(Icons.More, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center));
 
+    /// <summary>A book's context menu: reading it, its details, and copying its cover.</summary>
+    private static void BookMenu(AppState state, Computed<Book?> book)
+    {
+        var window = UseWindow();
+        MenuItem(Bind(() => book.Value?.Position.Value is null ? "Read" : "Continue Reading"), onClick: () => Open(state, book));
+        MenuItem("Get Info", onClick: () => state.Details.Value = book.Peek());
+        MenuSeparator();
+        MenuItem("Copy Cover", enabled: Bind(() => book.Value?.HasCover == true), onClick: () =>
+        {
+            if (book.Peek() is { } shown) _ = state.CopyCover(window, shown);
+        });
+    }
+
     private static void Open(AppState state, Computed<Book?> book)
     {
         if (book.Peek() is { } shown) _ = state.OpenBook(shown);
@@ -344,7 +366,8 @@ public static class LibraryView
     private static void Card(AppState state, Computed<Book?> book)
     {
         Box(verticalAlignment: Alignment.Start, margin: new Thickness(0, 0, 0, CardSpacing), cornerRadius: 12,
-            background: Themed(Palette.Card), accessibilityLabel: Bind(() => book.Value?.Title ?? ""), content: () =>
+            background: Themed(Palette.Card), accessibilityLabel: Bind(() => book.Value?.Title ?? ""),
+            contextMenu: () => BookMenu(state, book), content: () =>
             {
                 Button(style: ButtonStyle.Plain, cornerRadius: 12,
                     // Read as the book, its author and how far it is read; what is in it says no more.

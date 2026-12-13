@@ -475,6 +475,75 @@ public sealed class AppState : IDisposable
         }
     }
 
+    /// <summary>
+    /// Adds the books among the files on <paramref name="window"/>'s clipboard (copied in the Finder): the EPUB files,
+    /// and the EPUB books in the folders and the folders in them. Gives whether there were files to take, so a Paste
+    /// with none (text, an image) is left to whatever else takes it; the books show on the library's shelf as they are
+    /// added, and files with no book among them say so.
+    /// </summary>
+    public bool PasteBooks(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (Library.Peek() is null || window.Clipboard is not { } clipboard || (clipboard.Formats & ClipboardFormats.Files) == 0) return false;
+        _ = _dispatcher.Observe(Paste(clipboard));
+        return true;
+
+        async Task Paste(IClipboard clipboard)
+        {
+            var files = await clipboard.GetFilesAsync();
+            // Looking through a copied folder takes a while: not on the UI thread.
+            var paths = await Task.Run(() => BooksAmong(files));
+            if (paths.Count == 0)
+            {
+                Problem.Value = files.Count == 1 ? $"“{files[0].Name}” isn't an EPUB book or a folder of them." : "None of the files copied is an EPUB book or a folder of them.";
+                return;
+            }
+            Shelf.Value = Books.Shelf.Library;
+            foreach (var path in paths) await Import(path);
+        }
+    }
+
+    /// <summary>
+    /// The EPUB books among <paramref name="files"/>, by path, in their order: each EPUB file, and for each folder the
+    /// books in it (<see cref="BooksIn"/>). Files with no path (the platform gave none) are left out.
+    /// </summary>
+    internal static List<string> BooksAmong(IReadOnlyList<PickedFile> files)
+    {
+        var paths = new List<string>();
+        foreach (var file in files)
+        {
+            if (file.Path is not { } path) continue;
+            if (Directory.Exists(path)) paths.AddRange(BooksIn(path));
+            else if (path.EndsWith(".epub", StringComparison.OrdinalIgnoreCase) && File.Exists(path)) paths.Add(path);
+        }
+        return paths;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="book"/>'s cover on <paramref name="window"/>'s clipboard as the book has it, not shrunk to
+    /// the shelf; done when it is there, or the user was told why it couldn't be.
+    /// </summary>
+    public Task CopyCover(Window window, Book book)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(book);
+        return _dispatcher.Observe(Copy(window, book));
+
+        async Task Copy(Window window, Book book)
+        {
+            if (Library.Peek() is not { } library || window.Clipboard is not { } clipboard) return;
+            var bytes = book.HasCover ? await library.Cover(book) : null;
+            // A large cover takes a while to decode: not on the UI thread.
+            var cover = bytes is null ? null : await Task.Run(() => Graphics.ImageDecoder.TryDecode(bytes, out var bitmap, Covers.MaxCoverPixels) ? bitmap : null);
+            if (cover is null)
+            {
+                Problem.Value = $"“{book.Title}” has no cover that can be copied.";
+                return;
+            }
+            clipboard.Set(new ClipboardContent { Image = cover });
+        }
+    }
+
     /// <summary>The EPUB books in <paramref name="folder"/> and the folders in it, by path; hidden ones and folders that can't be read left out.</summary>
     internal static List<string> BooksIn(string folder)
     {
