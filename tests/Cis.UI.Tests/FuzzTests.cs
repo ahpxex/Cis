@@ -459,7 +459,12 @@ internal sealed class UIFuzzer : IDisposable
                 3 => NewProgressBar(),
                 _ => NewButton(),
             },
-            2 => _random.Next(4) == 0 ? NewNumberBox() : NewTextBox(),
+            2 => _random.Next(8) switch
+            {
+                0 or 1 => NewNumberBox(),
+                2 => NewCalendar(),
+                _ => NewTextBox(),
+            },
             3 => new Box { Width = Next(4, 60), Height = Next(4, 40) }
                 .With(() => _flag.Value ? Colors.Red : Color.FromRgba(0, 0, 255, (byte)(_shade.Value * 255)), static (b, v) => b.Background = v),
             4 => new Box { Margin = Next(0, 6) }.With(() => 0.4f + (_shade.Value * 0.6f), static (b, v) => b.Opacity = v),
@@ -801,6 +806,22 @@ internal sealed class UIFuzzer : IDisposable
         box.With(() => _level.Value * 10, static (b, v) => b.Value = v);
         box.ValueChanged += _ => React(box, "value changed");
         return box;
+    }
+
+    /// <summary>A calendar whose date follows the count, bounded or not, its weeks starting on any day, reacting as it changes.</summary>
+    private Calendar NewCalendar()
+    {
+        var calendar = new Calendar { FirstDayOfWeek = (DayOfWeek)_random.Next(7) };
+        var start = new DateOnly(2026, 1, 1).AddDays(_random.Next(-400, 400));
+        if (_random.Next(2) == 0)
+        {
+            calendar.Minimum = start.AddDays(-_random.Next(60));
+            calendar.Maximum = start.AddDays(_random.Next(60));
+        }
+        calendar.With(() => _count.Value % 3 == 0 ? null : (DateOnly?)start.AddDays(_count.Value * 5), static (c, v) => c.SelectedDate = v);
+        calendar.SelectedDateChanged += _ => React(calendar, "date changed");
+        calendar.DateChosen += _ => React(calendar, "date chosen");
+        return calendar;
     }
 
     private CheckBox NewCheckBox()

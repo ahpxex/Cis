@@ -870,6 +870,20 @@ public static partial class Markup
         return box;
     }
 
+    private static Calendar NewCalendar(
+        Binding<DateOnly?> selectedDate, Prop<DateOnly?>? minimum, Prop<DateOnly?>? maximum, DayOfWeek? firstDayOfWeek,
+        Action<DateOnly?>? onSelectedDateChanged, Action<DateOnly>? onDateChosen)
+    {
+        var calendar = new Calendar();
+        if (firstDayOfWeek is { } first) calendar.FirstDayOfWeek = first;
+        minimum?.Apply(calendar, static (c, v) => c.Minimum = v);
+        maximum?.Apply(calendar, static (c, v) => c.Maximum = v);
+        if (selectedDate.Apply(calendar, static (c, v) => c.SelectedDate = v) is { } write) calendar.SelectedDateChanged += write;
+        if (onSelectedDateChanged is not null) calendar.SelectedDateChanged += onSelectedDateChanged;
+        if (onDateChosen is not null) calendar.DateChosen += onDateChosen;
+        return calendar;
+    }
+
     private static ToggleButton NewToggleButton(Binding<bool> isChecked, Prop<string>? text, Action<bool>? onCheckedChanged, Prop<ButtonStyle>? style)
     {
         var button = new ToggleButton();
