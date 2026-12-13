@@ -13,7 +13,7 @@ namespace Cis.Platform.MacOS.WindowTests;
 /// the same either way. A run that ends as it should tells the app it is exiting, once, after its views closed, and work
 /// it posts then never runs.
 /// </summary>
-internal sealed class LaterRuns
+internal sealed partial class LaterRuns
 {
     /// <summary>The longest a run may take: each ends on its own within a few event loop passes, or a few seconds.</summary>
     private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(10);
@@ -175,6 +175,8 @@ internal sealed class LaterRuns
         {
             if (app.Thrown is not null) CheckFailure(app, thrown, app.Thrown, "throw", ["told", "closed"]);
         });
+
+        FullScreen();
     }
 
     private static void Throw(RecordingApp app, string where)
@@ -338,6 +340,11 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     public void OnScrollBarStyleChanged(ScrollBarStyle style)
     {
     }
+
+    /// <summary>The placements the view told, apart from <see cref="Calls"/>.</summary>
+    public List<WindowPlacement> Placements { get; } = [];
+
+    public void OnPlacementChanged(in WindowPlacement placement) => Placements.Add(placement);
 
     /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>
     public Func<Point, bool> IsTitleBar { get; set; } = _ => false;

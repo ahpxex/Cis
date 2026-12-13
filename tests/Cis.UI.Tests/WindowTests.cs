@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Platform;
+using Cis.Reactive;
 
 namespace Cis.UI.Tests;
 
@@ -61,6 +62,48 @@ public class WindowTests
         Assert.Equal(new Size(120, 90), view.MinSize);
         Assert.Equal(new Size(120, 90), view.Metrics.Size);
         window.Close();
+    }
+
+    [Fact]
+    public void The_placement_follows_the_window_and_a_kept_one_opens_it_where_it_was()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        var seen = new List<WindowPlacement?>();
+        using var effect = new Effect(() => seen.Add(ui.Window.Placement));
+        var start = ui.View.Placement;
+        Assert.NotNull(start);
+        Assert.Equal(start, ui.Window.Placement);
+
+        Assert.True(ui.Window.Move(new Point(12, 34)));
+        ui.View.Resize(new Size(300, 200));
+        ui.Window.SetFullScreen(true);
+        Assert.False(ui.Window.IsFullScreen);
+        ui.Frames();
+        Assert.True(ui.Window.IsFullScreen);
+        var kept = new WindowPlacement(new Rect(12, 34, 300, 200), true);
+        Assert.Equal(kept, ui.Window.Placement);
+        Assert.Equal([start, new WindowPlacement(new Rect(new Point(12, 34), start.Value.Bounds.Size), false), new WindowPlacement(new Rect(12, 34, 300, 200), false), kept], seen);
+
+        // Kept, it opens there at its size (not fitted to its content) and goes into full screen; closed, it keeps the last.
+        var window = new Window { InitialPlacement = kept, SizeToContent = SizeToContent.WidthAndHeight, Content = new TestBox(10, 10, Colors.Red) };
+        Assert.Throws<InvalidOperationException>(() => window.Move(Point.Zero));
+        window.Open(ui.Platform, ui.Fonts);
+        Assert.Equal(kept with { IsFullScreen = false }, window.Placement);
+        ui.Platform.RunPending();
+        Assert.Equal(kept, window.Placement);
+        window.SetFullScreen(false);
+        ui.Platform.RunPending();
+        window.Close();
+        Assert.Equal(kept with { IsFullScreen = false }, window.Placement);
+
+        // Asked for before it opens without a placement, full screen comes once it opened.
+        var full = new Window();
+        full.SetFullScreen(true);
+        full.Open(ui.Platform, ui.Fonts);
+        Assert.False(full.IsFullScreen);
+        ui.Platform.RunPending();
+        Assert.True(full.IsFullScreen);
+        full.Close();
     }
 
     [Fact]

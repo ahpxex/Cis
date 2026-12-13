@@ -73,7 +73,7 @@ internal sealed partial class MacView : IPlatformView
         if (options.TitleBar == TitleBarStyle.Overlay) style |= NS.WindowStyleFullSizeContentView;
         CheckMinSize(options.MinSize, nameof(options));
         _minSize = options.MinSize;
-        var size = Size.Max(options.Size, _minSize);
+        var size = Size.Max(options.Placement?.Bounds.Size ?? options.Size, _minSize);
         _window = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSWindow"), Sel.Get("alloc")),
             Sel.Get("initWithContentRect:styleMask:backing:defer:"),
             new CGRect(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height)), style, NS.BackingStoreBuffered, false);
@@ -113,7 +113,11 @@ internal sealed partial class MacView : IPlatformView
         SetContentsScale(_metrics.Scale);
         _loop = new RenderLoop(CreateSurface, OnSkipped, MacPlatform.ReportFailure, $"Cis render: {options.Title}");
 
-        Msg.SendVoid(_window, Sel.Get("center"));
+        // Where the app kept it, if that is on a screen still; otherwise centered, as AppKit places a new window.
+        _placed = options.Placement is { } placement && TryPlace(new Rect(placement.Bounds.Position, size));
+        if (!_placed) Msg.SendVoid(_window, Sel.Get("center"));
+        // Full screen in a space of its own on the window's button, which a resizable window gets anyway: said outright.
+        Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), Msg.Send(_window, Sel.Get("collectionBehavior")) | NS.WindowCollectionFullScreenPrimary);
         Msg.SendVoid(_window, Sel.Get("makeKeyAndOrderFront:"), 0);
         _displayLink = ObjCRuntime.objc_retain(Msg.Send(_view, Sel.Get("displayLinkWithTarget:selector:"), _view, Sel.Get("cisDisplayLinkFired:")));
         Msg.SendVoid(_displayLink, Sel.Get("addToRunLoop:forMode:"),
@@ -123,7 +127,16 @@ internal sealed partial class MacView : IPlatformView
         // A new view requests its first frame itself; the handler hears nothing until CreateView returned.
         _frameRequested = true;
         _ready = true;
+        _toldPlacement = Placement;
         platform.Dispatcher.Post(SyncState);
+        // Once it is on screen: AppKit takes only a window that is into full screen.
+        if (options.Placement is { IsFullScreen: true })
+        {
+            platform.Dispatcher.Post(() =>
+            {
+                if (!_closed) TrySetFullScreen(true);
+            });
+        }
     }
 
     public ViewMetrics Metrics => _metrics;
@@ -199,6 +212,7 @@ internal sealed partial class MacView : IPlatformView
     public bool TryResize(Size size)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        if (_fullScreen || _inTransition) return false;
         using var pool = AutoreleasePool.Push();
         // Read before resizing: a visible view draws its new size inside the resize (OnGeometryChanged), so afterwards
         // there is always a frame.
@@ -209,8 +223,143 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
         // Resized before its first frame (fitted to its content as it opens), it is centered again as it opened: the
         // place isn't the user's yet, and nothing of the first size has reached the screen in this turn of the loop.
-        if (!drawn) Msg.SendVoid(_window, Sel.Get("center"));
+        if (!drawn && !_placed) Msg.SendVoid(_window, Sel.Get("center"));
         return true;
+    }
+
+    // Whether the window opened where the app kept it (so resizing before the first frame doesn't center it); whether
+    // it is in full screen, going in or out, and whether the app (or the user, with the window's button) last asked for
+    // it to be; whether this view is asking AppKit for a transition now; where the window goes back to from full
+    // screen; and the placement the handler was last told.
+    private readonly bool _placed;
+    private bool _fullScreen;
+    private bool _inTransition;
+    private bool _wantsFullScreen;
+    private bool _toggling;
+    private Rect _normalBounds;
+    private WindowPlacement? _toldPlacement;
+
+    public WindowPlacement? Placement => new WindowPlacement(_fullScreen || _inTransition ? _normalBounds : ContentBounds(), _fullScreen);
+
+    public bool TryMove(Point position)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_fullScreen || _inTransition) return false;
+        using var pool = AutoreleasePool.Push();
+        var frame = Msg.SendRect(_window, Sel.Get("frameRectForContentRect:"), FromDesktop(new Rect(position, _metrics.Size)));
+        Msg.SendVoid(_window, Sel.Get("setFrameOrigin:"), frame.Origin);
+        TellPlacement();
+        return true;
+    }
+
+    public bool TrySetFullScreen(bool fullScreen)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _wantsFullScreen = fullScreen;
+        // During a transition AppKit drops another; the one asked for now follows when it ends.
+        if (!_inTransition && fullScreen != _fullScreen) ToggleFullScreen();
+        return true;
+    }
+
+    private void ToggleFullScreen()
+    {
+        using var pool = AutoreleasePool.Push();
+        _toggling = true;
+        try
+        {
+            Msg.SendVoid(_window, Sel.Get("toggleFullScreen:"), 0);
+        }
+        finally
+        {
+            _toggling = false;
+        }
+    }
+
+    internal void OnMoved()
+    {
+        if (!_ready || _closed) return;
+        TellPlacement();
+    }
+
+    internal void OnFullScreenTransition(FullScreenStage stage)
+    {
+        if (_closed) return;
+        switch (stage)
+        {
+            case FullScreenStage.WillEnter or FullScreenStage.WillExit:
+                var entering = stage == FullScreenStage.WillEnter;
+                // Not asked for by this view: the user's, with the window's button or the system's menu item.
+                if (!_toggling) _wantsFullScreen = entering;
+                if (entering && !_fullScreen) _normalBounds = ContentBounds();
+                _inTransition = true;
+                break;
+            case FullScreenStage.DidEnter or FullScreenStage.DidExit:
+                _inTransition = false;
+                _fullScreen = stage == FullScreenStage.DidEnter;
+                if (_ready) TellPlacement();
+                // Asked to go back meanwhile: now AppKit takes it.
+                if (!_closed && _wantsFullScreen != _fullScreen) ToggleFullScreen();
+                break;
+            default:
+                _inTransition = false;
+                _wantsFullScreen = _fullScreen;
+                break;
+        }
+    }
+
+    /// <summary>Tells the handler where the window is now, unless that is what it was last told or a transition is under way.</summary>
+    private void TellPlacement()
+    {
+        if (_closed || _inTransition) return;
+        var placement = Placement!.Value;
+        if (_toldPlacement == placement) return;
+        _toldPlacement = placement;
+        _handler.OnPlacementChanged(placement);
+    }
+
+    /// <summary>The window's content on the desktop (see <see cref="WindowPlacement.Bounds"/>).</summary>
+    private Rect ContentBounds()
+    {
+        var content = Msg.SendRect(_window, Sel.Get("contentRectForFrameRect:"), Msg.SendRect(_window, Sel.Get("frame")));
+        var top = MainScreenTop();
+        return new Rect((float)content.X, (float)(top - (content.Y + content.Height)), (float)content.Width, (float)content.Height);
+    }
+
+    /// <summary>A rectangle on the desktop (y down from the main screen's top) in AppKit's screen coordinates (y up from its bottom).</summary>
+    private static CGRect FromDesktop(Rect bounds) => new(bounds.X, MainScreenTop() - bounds.Y - bounds.Height, bounds.Width, bounds.Height);
+
+    /// <summary>The top of the main screen, the one with the menu bar (first of <c>NSScreen.screens</c>, not the one with the key window).</summary>
+    private static double MainScreenTop()
+    {
+        var screens = Msg.Send(ObjCRuntime.GetClass("NSScreen"), Sel.Get("screens"));
+        if (Msg.Send(screens, Sel.Get("count")) == 0) return 0;
+        var frame = Msg.SendRect(Msg.Send(screens, Sel.Get("objectAtIndex:"), 0), Sel.Get("frame"));
+        return frame.Y + frame.Height;
+    }
+
+    /// <summary>
+    /// Puts the window's content at <paramref name="bounds"/> on the desktop if the user can get hold of it there: at
+    /// least 64 points (or its width, if less) of the strip 24 points high along its frame's top (its title bar) on a
+    /// screen's usable part. False, leaving it be, otherwise: on a display since unplugged, or under the menu bar.
+    /// </summary>
+    private bool TryPlace(Rect bounds)
+    {
+        var frame = Msg.SendRect(_window, Sel.Get("frameRectForContentRect:"), FromDesktop(bounds));
+        var strip = Math.Min(24, frame.Height);
+        var screens = Msg.Send(ObjCRuntime.GetClass("NSScreen"), Sel.Get("screens"));
+        var count = Msg.Send(screens, Sel.Get("count"));
+        for (nint i = 0; i < count; i++)
+        {
+            var usable = Msg.SendRect(Msg.Send(screens, Sel.Get("objectAtIndex:"), i), Sel.Get("visibleFrame"));
+            var width = Math.Min(frame.X + frame.Width, usable.X + usable.Width) - Math.Max(frame.X, usable.X);
+            var height = Math.Min(frame.Y + frame.Height, usable.Y + usable.Height) - Math.Max(frame.Y + frame.Height - strip, usable.Y);
+            if (width >= Math.Min(64, frame.Width) && height > 0)
+            {
+                Msg.SendVoid(_window, Sel.Get("setFrame:display:"), frame, false);
+                return true;
+            }
+        }
+        return false;
     }
 
     // The smallest content size (TrySetMinSize), which AppKit holds the user's resizing to.
@@ -467,6 +616,8 @@ internal sealed partial class MacView : IPlatformView
         _metrics = metrics;
         _handler.OnMetricsChanged(metrics);
         if (_closed) return;
+        TellPlacement();
+        if (_closed) return;
         _frameRequested = true;
         // Draw the new size now, inside the transaction that resizes the window, so both appear together.
         if (_visible) ProduceFrame(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()) + _refreshInterval, synchronous: true);
@@ -685,6 +836,7 @@ internal sealed partial class MacView : IPlatformView
             _keyWindow = Msg.SendBool(_window, Sel.Get("isKeyWindow"));
             UpdateFocus();
         }
+        TellPlacement();
         ReportVisibility();
     }
 
@@ -740,4 +892,14 @@ internal sealed partial class MacView : IPlatformView
             _platform.OnViewClosed(this);
         }
     }
+}
+
+/// <summary>Where a window is in going into or out of full screen, as its delegate hears.</summary>
+internal enum FullScreenStage : byte
+{
+    WillEnter,
+    DidEnter,
+    WillExit,
+    DidExit,
+    Failed,
 }

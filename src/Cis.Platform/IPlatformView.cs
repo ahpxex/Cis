@@ -117,8 +117,31 @@ public interface IPlatformView : IDisposable
     /// <see cref="IViewHandler.OnMetricsChanged"/>, possibly adjusted (to the screen, the minimum size of
     /// <see cref="TrySetMinSize"/>).
     /// </summary>
-    /// <returns>False where the platform alone decides the size (a phone's app screen).</returns>
+    /// <returns>False where the platform alone decides the size (a phone's app screen), and while in full screen or going in or out.</returns>
     bool TryResize(Size size);
+
+    /// <summary>
+    /// Where a desktop window is and whether it fills a screen; null where views have no place (a phone's app screen).
+    /// Changes arrive through <see cref="IViewHandler.OnPlacementChanged"/>.
+    /// </summary>
+    WindowPlacement? Placement { get; }
+
+    /// <summary>
+    /// Moves a desktop window so that its content's top-left corner is at <paramref name="position"/> on the desktop
+    /// (see <see cref="WindowPlacement.Bounds"/>). The change arrives through <see cref="IViewHandler.OnPlacementChanged"/>,
+    /// possibly adjusted (the system keeps a title bar reachable).
+    /// </summary>
+    /// <returns>False where views have no place (a phone's app screen), and while in full screen or going in or out.</returns>
+    bool TryMove(Point position);
+
+    /// <summary>
+    /// Asks for a desktop window to fill a screen of its own, or to leave it, as the user does with the window's
+    /// button. The change comes once the system's transition is done, through <see cref="IViewHandler.OnPlacementChanged"/>
+    /// (and the new size through <see cref="IViewHandler.OnMetricsChanged"/>), never before this returns; asked
+    /// again during a transition, the last request is the one kept.
+    /// </summary>
+    /// <returns>False where there is no such thing (a phone's app screen).</returns>
+    bool TrySetFullScreen(bool fullScreen);
 
     /// <summary>
     /// Sets the smallest content size of a desktop window, in logical units: the user can't resize it smaller, nor
@@ -250,6 +273,13 @@ public interface IViewHandler
     /// is requested: request one if what is shown follows it.
     /// </summary>
     void OnScrollBarStyleChanged(ScrollBarStyle style);
+
+    /// <summary>
+    /// A desktop window moved, was resized outside full screen, or went into or out of full screen: its
+    /// <see cref="IPlatformView.Placement"/> is now <paramref name="placement"/>. Told often while the user drags the
+    /// window, so keep it cheap. No frame is requested (a resize requests its own through <see cref="OnMetricsChanged"/>).
+    /// </summary>
+    void OnPlacementChanged(in WindowPlacement placement);
 
     void OnPointer(in PointerEvent e);
 

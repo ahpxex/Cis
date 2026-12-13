@@ -216,6 +216,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await Frames(2);
         Check(view.Metrics.Size == new Size(400, 300), $"without a minimum the window resizes freely again: {view.Metrics.Size}");
 
+        await Placement(view);
+
         Step("cursor");
         // The pointer's shape is shown as AppKit asks for it over the view (cursorUpdate:, as the pointer comes in), and
         // at once when it changes while the pointer is over the view.
@@ -797,6 +799,11 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     public void OnScrollBarStyleChanged(ScrollBarStyle style)
     {
     }
+
+    // The placements the view told, in order.
+    private readonly List<WindowPlacement> _placements = [];
+
+    public void OnPlacementChanged(in WindowPlacement placement) => _placements.Add(placement);
 
     public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
 

@@ -64,6 +64,13 @@ internal static unsafe class CocoaClasses
             .AddMethod("windowDidChangeOcclusionState:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&OcclusionChanged, VoidObject)
             .AddMethod("windowDidBecomeKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&BecameKey, VoidObject)
             .AddMethod("windowDidResignKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ResignedKey, VoidObject)
+            .AddMethod("windowDidMove:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&WindowMoved, VoidObject)
+            .AddMethod("windowWillEnterFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&WillEnterFullScreen, VoidObject)
+            .AddMethod("windowDidEnterFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidEnterFullScreen, VoidObject)
+            .AddMethod("windowDidFailToEnterFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFailToEnterFullScreen, VoidObject)
+            .AddMethod("windowWillExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&WillExitFullScreen, VoidObject)
+            .AddMethod("windowDidExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidExitFullScreen, VoidObject)
+            .AddMethod("windowDidFailToExitFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFailToExitFullScreen, VoidObject)
             .AddMethod("cisDisplayLinkFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayLinkFired, VoidObject)
             .AddMethod("cisFrameTimerFired:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FrameTimerFired, VoidObject)
             .AddMethod("performKeyEquivalent:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&PerformKeyEquivalent, BoolObject)
@@ -686,6 +693,46 @@ internal static unsafe class CocoaClasses
         try
         {
             ViewPeer(self)?.OnOcclusionChanged();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void WindowMoved(nint self, nint cmd, nint notification) => TellView(self, static view => view.OnMoved());
+
+    [UnmanagedCallersOnly]
+    private static void WillEnterFullScreen(nint self, nint cmd, nint notification) =>
+        TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.WillEnter));
+
+    [UnmanagedCallersOnly]
+    private static void DidEnterFullScreen(nint self, nint cmd, nint notification) =>
+        TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.DidEnter));
+
+    [UnmanagedCallersOnly]
+    private static void DidFailToEnterFullScreen(nint self, nint cmd, nint notification) =>
+        TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.Failed));
+
+    [UnmanagedCallersOnly]
+    private static void WillExitFullScreen(nint self, nint cmd, nint notification) =>
+        TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.WillExit));
+
+    [UnmanagedCallersOnly]
+    private static void DidExitFullScreen(nint self, nint cmd, nint notification) =>
+        TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.DidExit));
+
+    [UnmanagedCallersOnly]
+    private static void DidFailToExitFullScreen(nint self, nint cmd, nint notification) =>
+        TellView(self, static view => view.OnFullScreenTransition(FullScreenStage.Failed));
+
+    /// <summary>Passes a window's move or full-screen notification to its view, keeping exceptions on this side of AppKit.</summary>
+    private static void TellView(nint self, Action<MacView> told)
+    {
+        try
+        {
+            if (ViewPeer(self) is { } view) told(view);
         }
         catch (Exception ex)
         {

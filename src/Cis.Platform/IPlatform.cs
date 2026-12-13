@@ -160,6 +160,15 @@ public sealed record ViewOptions
     /// </summary>
     public Size MinSize { get; init; }
 
+    /// <summary>
+    /// Where a desktop window opens and whether in full screen, as the app kept it from
+    /// <see cref="IPlatformView.Placement"/>: its bounds' size takes the place of <see cref="Size"/> (kept to
+    /// <see cref="MinSize"/>). Bounds on no screen now (a display since unplugged, or moved) open the window centered on
+    /// the main screen instead, at that size. Null, as at first, to open it centered there. Ignored where views have no
+    /// place (a phone's app screen).
+    /// </summary>
+    public WindowPlacement? Placement { get; init; }
+
     /// <summary>How a desktop window's title bar looks; ignored where views have none (a phone's app screen).</summary>
     public TitleBarStyle TitleBar { get; init; }
 
@@ -169,6 +178,18 @@ public sealed record ViewOptions
     /// </summary>
     public ColorScheme? Appearance { get; init; }
 }
+
+/// <summary>
+/// Where a desktop window is and whether it fills a screen: what an app keeps (<see cref="IPlatformView.Placement"/>)
+/// to open the window as the user left it (<see cref="ViewOptions.Placement"/>).
+/// </summary>
+/// <param name="Bounds">
+/// The window's content on the desktop, in logical units: from the top-left corner of the main screen (on macOS, the
+/// one with the menu bar), y down, the other screens placed around it as the system arranges them. In full screen,
+/// where the window goes back to when it leaves.
+/// </param>
+/// <param name="IsFullScreen">Whether the window fills a screen of its own.</param>
+public readonly record struct WindowPlacement(Rect Bounds, bool IsFullScreen);
 
 /// <summary>How a desktop window's title bar looks.</summary>
 public enum TitleBarStyle : byte

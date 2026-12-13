@@ -238,6 +238,10 @@ public unsafe partial class InputTests
         {
         }
 
+        public void OnPlacementChanged(in WindowPlacement placement)
+        {
+        }
+
         public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
 
         public void OnScroll(in ScrollEvent e)

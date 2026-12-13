@@ -27,6 +27,7 @@ internal static class NS
     // NSWindowCollectionBehavior
     public const nint WindowCollectionManaged = 1 << 2;
     public const nint WindowCollectionParticipatesInCycle = 1 << 5;
+    public const nint WindowCollectionFullScreenPrimary = 1 << 7;
 
     // NSApplicationTerminateReply
     public const nint TerminateCancel = 0;

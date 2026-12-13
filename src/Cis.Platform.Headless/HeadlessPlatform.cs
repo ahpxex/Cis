@@ -26,6 +26,13 @@ public sealed record HeadlessOptions
     /// </summary>
     public Size? ScreenSize { get; init; }
 
+    /// <summary>
+    /// The main screen's place on the desktop (<see cref="WindowPlacement.Bounds"/>) on a multi-view platform: views
+    /// open centered on it unless given a placement that is on it (at least 64 points, or the view's width if less, of
+    /// the strip 24 points high along its top), and fill it in full screen.
+    /// </summary>
+    public Rect MainScreen { get; init; } = new(0, 0, 1440, 900);
+
     /// <summary>Safe-area insets of every new view (a simulated notch or system bars).</summary>
     public Thickness SafeArea { get; init; }
 
@@ -225,15 +232,43 @@ public sealed class HeadlessPlatform : IPlatform
         if (!SupportsMultipleViews && _views.Count > 0)
             throw new NotSupportedException("This platform shows one view at a time.");
         HeadlessView.CheckMinSize(options.MinSize, nameof(options));
-        var size = !SupportsMultipleViews && Options.ScreenSize is { } screen ? screen : Size.Max(options.Size, options.MinSize);
+        if (!SupportsMultipleViews)
+        {
+            var screen = Options.ScreenSize ?? options.Size;
+            var only = new HeadlessView(this, options, handler, new ViewMetrics(screen, Options.Scale, SafeAreaOf(options.TitleBar, fullScreen: false), default), null);
+            _views.Add(only);
+            return only;
+        }
+        var size = Size.Max(options.Placement?.Bounds.Size ?? options.Size, options.MinSize);
+        var main = Options.MainScreen;
+        var position = options.Placement is { } placement && IsOnMainScreen(new Rect(placement.Bounds.Position, size))
+            ? placement.Bounds.Position
+            : new Point(main.X + (main.Width - size.Width) / 2, main.Y + (main.Height - size.Height) / 2);
+        var view = new HeadlessView(this, options, handler, new ViewMetrics(size, Options.Scale, SafeAreaOf(options.TitleBar, fullScreen: false), default),
+            new Rect(position, size));
+        _views.Add(view);
+        if (options.Placement is { IsFullScreen: true }) view.TrySetFullScreen(true);
+        return view;
+    }
+
+    /// <summary>A view's safe area: the options', with the strip an overlaid title bar's buttons sit in outside full screen.</summary>
+    internal Thickness SafeAreaOf(TitleBarStyle titleBar, bool fullScreen)
+    {
         var safeArea = Options.SafeArea;
-        if (options.TitleBar == TitleBarStyle.Overlay && SupportsMultipleViews)
+        if (titleBar == TitleBarStyle.Overlay && SupportsMultipleViews && !fullScreen)
         {
             safeArea = safeArea with { Top = MathF.Max(safeArea.Top, Options.OverlayTitleBarHeight) };
         }
-        var view = new HeadlessView(this, options, handler, new ViewMetrics(size, Options.Scale, safeArea, default));
-        _views.Add(view);
-        return view;
+        return safeArea;
+    }
+
+    /// <summary>Whether a window with <paramref name="bounds"/> can be got hold of on the main screen: see <see cref="HeadlessOptions.MainScreen"/>.</summary>
+    private bool IsOnMainScreen(Rect bounds)
+    {
+        var top = new Rect(bounds.X, bounds.Y, bounds.Width, MathF.Min(24, bounds.Height));
+        if (!top.Intersects(Options.MainScreen)) return false;
+        var shown = top.Intersect(Options.MainScreen);
+        return shown.Width >= MathF.Min(64, bounds.Width) && shown.Height > 0;
     }
 
     /// <summary>

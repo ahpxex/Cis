@@ -27,6 +27,11 @@ public partial class HeadlessTests
 
         public void OnScrollBarStyleChanged(ScrollBarStyle style) => Calls.Add($"scroll bars {style}");
 
+        /// <summary>The placements the view told, apart from <see cref="Calls"/>: a resize tells one after its metrics.</summary>
+        public List<WindowPlacement> Placements { get; } = [];
+
+        public void OnPlacementChanged(in WindowPlacement placement) => Placements.Add(placement);
+
         /// <summary>Where the window's title bar is, when it is overlaid: none by default.</summary>
         public Func<Point, bool> IsTitleBar { get; set; } = _ => false;
 
@@ -737,6 +742,87 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void A_window_opens_centered_or_where_it_was_kept_and_tells_where_it_goes()
+    {
+        var platform = new HeadlessPlatform();
+        WindowPlacement? Opened(WindowPlacement? placement) =>
+            platform.CreateView(new ViewOptions { Size = new Size(800, 600), MinSize = new Size(300, 0), Placement = placement }, new RecordingHandler()).Placement;
+
+        // On the main screen, 1440×900 unless set: centered, or where it was kept, at the size kept (to the minimum).
+        Assert.Equal(new WindowPlacement(new Rect(320, 150, 800, 600), false), Opened(null));
+        Assert.Equal(new WindowPlacement(new Rect(100, 50, 500, 400), false), Opened(new WindowPlacement(new Rect(100, 50, 500, 400), false)));
+        Assert.Equal(new WindowPlacement(new Rect(-200, 870, 300, 100), false), Opened(new WindowPlacement(new Rect(-200, 870, 200, 100), false)));
+        // Kept on a display since unplugged, or with too little of its top on this one to get hold of: centered instead.
+        Assert.Equal(new WindowPlacement(new Rect(470, 250, 500, 400), false), Opened(new WindowPlacement(new Rect(2000, 100, 500, 400), false)));
+        Assert.Equal(new WindowPlacement(new Rect(470, 250, 500, 400), false), Opened(new WindowPlacement(new Rect(-450, 100, 500, 400), false)));
+        Assert.Equal(new WindowPlacement(new Rect(470, 250, 500, 400), false), Opened(new WindowPlacement(new Rect(100, -30, 500, 400), false)));
+
+        // Moved by the user or the app, and resized, it tells its handler where it is now.
+        var handler = new RecordingHandler();
+        var view = (HeadlessView)platform.CreateView(new ViewOptions { Size = new Size(800, 600) }, handler);
+        view.Move(new Point(10, 20));
+        Assert.True(view.TryMove(new Point(30, 40)));
+        view.Move(new Point(30, 40));
+        view.Resize(new Size(640, 480));
+        Assert.Equal([new(new Rect(10, 20, 800, 600), false), new(new Rect(30, 40, 800, 600), false), new(new Rect(30, 40, 640, 480), false)], handler.Placements);
+        Assert.Equal(new WindowPlacement(new Rect(30, 40, 640, 480), false), view.Placement);
+        view.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => view.TryMove(Point.Zero));
+    }
+
+    [Fact]
+    public void Full_screen_comes_after_the_request_fills_the_screen_and_goes_back_where_the_window_was()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { MainScreen = new Rect(0, 0, 1000, 700) });
+        var handler = new RecordingHandler();
+        var view = (HeadlessView)platform.CreateView(new ViewOptions { Size = new Size(400, 300), TitleBar = TitleBarStyle.Overlay }, handler);
+        var bounds = view.Placement!.Value.Bounds;
+        Assert.Equal(28, view.Metrics.SafeArea.Top);
+
+        Assert.True(view.TrySetFullScreen(true));
+        // Never before the request returns: the transition is posted, as a real one comes after an animation.
+        Assert.False(view.Placement!.Value.IsFullScreen);
+        Assert.False(view.TryMove(Point.Zero));
+        Assert.False(view.TryResize(new Size(100, 100)));
+        handler.Calls.Clear();
+        platform.RunPending();
+        Assert.Equal(new WindowPlacement(bounds, true), view.Placement);
+        Assert.Equal(new Size(1000, 700), view.Metrics.Size);
+        // The overlaid title bar's strip goes with the title bar.
+        Assert.Equal(0, view.Metrics.SafeArea.Top);
+        Assert.Equal(["metrics 1000x700@1"], handler.Calls);
+        Assert.Equal(new WindowPlacement(bounds, true), handler.Placements[^1]);
+        Assert.False(view.TryMove(Point.Zero));
+        Assert.Throws<InvalidOperationException>(() => view.Move(Point.Zero));
+
+        // Back where it was; asked twice meanwhile, the last request is the one kept.
+        Assert.True(view.TrySetFullScreen(false));
+        Assert.True(view.TrySetFullScreen(true));
+        Assert.True(view.TrySetFullScreen(false));
+        platform.RunPending();
+        Assert.Equal(new WindowPlacement(bounds, false), view.Placement);
+        Assert.Equal(new Size(400, 300), view.Metrics.Size);
+        Assert.Equal(28, view.Metrics.SafeArea.Top);
+        Assert.True(view.TryMove(Point.Zero));
+
+        // Asked for and taken back before the transition: nothing happens.
+        var told = handler.Placements.Count;
+        view.TrySetFullScreen(true);
+        view.TrySetFullScreen(false);
+        platform.RunPending();
+        Assert.False(view.Placement!.Value.IsFullScreen);
+        Assert.Equal(told, handler.Placements.Count);
+
+        // Kept in full screen, a window opens where it goes back to and goes into full screen after.
+        var kept = new WindowPlacement(new Rect(50, 60, 300, 200), true);
+        var again = (HeadlessView)platform.CreateView(new ViewOptions { Placement = kept }, new RecordingHandler());
+        Assert.Equal(kept with { IsFullScreen = false }, again.Placement);
+        platform.RunPending();
+        Assert.Equal(kept, again.Placement);
+        Assert.Equal(new Size(1000, 700), again.Metrics.Size);
+    }
+
+    [Fact]
     public void A_single_view_platform_fills_the_screen_with_one_view()
     {
         var options = new HeadlessOptions { SupportsMultipleViews = false, ScreenSize = new Size(40, 80), Scale = 3, SafeArea = new Thickness(0, 10, 0, 5) };
@@ -747,6 +833,10 @@ public partial class HeadlessTests
         Assert.False(view.IsTopmost);
         Assert.False(view.TrySetMinSize(new Size(100, 100)));
         Assert.Equal(new Size(40, 80), view.Metrics.Size);
+        Assert.Null(view.Placement);
+        Assert.False(view.TryMove(Point.Zero));
+        Assert.False(view.TrySetFullScreen(true));
+        Assert.Throws<NotSupportedException>(() => view.Move(Point.Zero));
         Assert.Throws<NotSupportedException>(() => platform.CreateView(new ViewOptions(), new RecordingHandler()));
         view.Dispose();
         Assert.NotNull(platform.CreateView(new ViewOptions(), new RecordingHandler()));

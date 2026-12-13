@@ -42,6 +42,7 @@ public partial class Window : IViewHandler
     private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
+    private readonly Signal<WindowPlacement?> _placement = new(null);
     private bool _extendsIntoSafeArea;
     private Dispatcher? _dispatcher;
     // What waits for the window to open to know its dispatcher (data a block loads), in the order it came.
@@ -151,6 +152,52 @@ public partial class Window : IViewHandler
     }
 
     private Size _minSize;
+
+    /// <summary>
+    /// Where the window opens and whether in full screen, as the app kept it from <see cref="Placement"/> (when the
+    /// window closed, say) to open it as the user left it: its size takes the place of <see cref="InitialSize"/> and of
+    /// fitting it to its content (<see cref="SizeToContent"/>), being the user's. Bounds on no screen now (a display
+    /// since unplugged) open the window centered at that size. Null, as at first, to open it centered. See
+    /// <see cref="ViewOptions.Placement"/>.
+    /// </summary>
+    public WindowPlacement? InitialPlacement { get; set; }
+
+    /// <summary>
+    /// Where the window is on the desktop and whether it fills a screen, as the platform says (null before it opens and
+    /// where windows have no place, as on a phone). Reading it while tracking follows it, as the user moves and resizes
+    /// the window, and as it goes into and out of full screen: save it to open the window there again
+    /// (<see cref="InitialPlacement"/>). In full screen, its bounds are where the window goes back to. Once the window
+    /// closed, where it last was.
+    /// </summary>
+    public WindowPlacement? Placement => _placement.Value;
+
+    /// <summary>Whether the window fills a screen of its own (<see cref="Placement"/>); reading it while tracking follows it.</summary>
+    public bool IsFullScreen => _placement.Value?.IsFullScreen ?? false;
+
+    // Whether the window is to open in full screen (SetFullScreen before it opened, without an initial placement).
+    private bool _opensFullScreen;
+
+    /// <summary>
+    /// Asks for the window to fill a screen of its own, or to leave it, as the user does with the window's button
+    /// (<see cref="IPlatformView.TrySetFullScreen"/>): <see cref="IsFullScreen"/> changes once the system's transition
+    /// is done, never before this returns. Before the window opens, it opens so. Platforms without such a thing (a
+    /// phone's app screen) ignore it.
+    /// </summary>
+    public void SetFullScreen(bool fullScreen)
+    {
+        if (_view is null) _opensFullScreen = fullScreen;
+        else _ = _view.TrySetFullScreen(fullScreen);
+    }
+
+    /// <summary>
+    /// Moves the open window so that its content's top-left corner is at <paramref name="position"/> on the desktop
+    /// (see <see cref="WindowPlacement.Bounds"/>); <see cref="Placement"/> follows. To open it somewhere, give
+    /// <see cref="InitialPlacement"/>.
+    /// </summary>
+    /// <returns>False where windows have no place (a phone's app screen), and while in full screen or going in or out.</returns>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public bool Move(Point position) =>
+        _view?.TryMove(position) ?? throw new InvalidOperationException("The window isn't open: give it an InitialPlacement to open it somewhere.");
 
     /// <summary>
     /// Which of the window's sides are fitted to its content when it opens: the content is measured with unbounded room
@@ -340,6 +387,8 @@ public partial class Window : IViewHandler
         Ask("the system's scroll bar style changed");
     }
 
+    void IViewHandler.OnPlacementChanged(in WindowPlacement placement) => _placement.Value = placement;
+
     /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
     internal IReadOnlySignal<Theme> ThemeSource => _theme;
 
@@ -431,8 +480,18 @@ public partial class Window : IViewHandler
         _fullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;
-        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize, MinSize = _minSize, TitleBar = TitleBar, Appearance = SystemPartsAppearance }, this);
+        _view = platform.CreateView(new ViewOptions
+        {
+            Title = Title,
+            Size = InitialSize,
+            MinSize = _minSize,
+            Placement = _opensFullScreen && InitialPlacement is { } kept ? kept with { IsFullScreen = true } : InitialPlacement,
+            TitleBar = TitleBar,
+            Appearance = SystemPartsAppearance,
+        }, this);
         _metrics = _view.Metrics;
+        _placement.Value = _view.Placement;
+        if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;
         SetColorScheme(_view.ColorScheme);
@@ -443,7 +502,8 @@ public partial class Window : IViewHandler
             _whenOpened = null;
             foreach (var start in waiting) start(_dispatcher);
         }
-        if (SizeToContent != SizeToContent.None && _content is { } content) FitToContent(content);
+        // A placement kept is the user's size, not to be fitted again.
+        if (SizeToContent != SizeToContent.None && InitialPlacement is null && _content is { } content) FitToContent(content);
         _content?.InvalidateMeasure();
     }
 

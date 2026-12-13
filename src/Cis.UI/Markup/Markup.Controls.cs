@@ -28,6 +28,7 @@ public static partial class Markup
     /// <param name="size">The size it opens at, in logical units; across what <paramref name="sizeToContent"/> fits, the room its content is measured in.</param>
     /// <param name="sizeToContent">Which of its sides fit its content as it opens; see <see cref="Cis.UI.Window.SizeToContent"/>.</param>
     /// <param name="minSize">The smallest size the user can resize it to, in logical units; see <see cref="Cis.UI.Window.MinSize"/>.</param>
+    /// <param name="placement">Where it opens and whether in full screen, as kept from its <see cref="Cis.UI.Window.Placement"/>; see <see cref="Cis.UI.Window.InitialPlacement"/>.</param>
     /// <param name="topmost">Whether it stays above other apps' windows.</param>
     /// <param name="theme">The theme of what it shows, fixed or reactive.</param>
     /// <param name="titleBar">How its title bar is drawn; see <see cref="Cis.UI.Window.TitleBar"/>.</param>
@@ -42,13 +43,14 @@ public static partial class Markup
         Size? size = null,
         SizeToContent sizeToContent = SizeToContent.None,
         Size? minSize = null,
+        WindowPlacement? placement = null,
         bool topmost = false,
         Prop<Theme>? theme = null,
         TitleBarStyle titleBar = TitleBarStyle.Standard,
         bool extendsIntoSafeArea = false,
         Action? onClosed = null,
         Content? content = null) =>
-        NewWindow(title, size, sizeToContent, minSize, topmost, theme is null ? null : _ => theme.Value, titleBar, extendsIntoSafeArea, onClosed, content);
+        NewWindow(title, size, sizeToContent, minSize, placement, topmost, theme is null ? null : _ => theme.Value, titleBar, extendsIntoSafeArea, onClosed, content);
 
     /// <summary>
     /// A window showing what <paramref name="content"/> builds, its theme worked out from the system's appearance:
@@ -61,6 +63,7 @@ public static partial class Markup
     /// <param name="size">The size it opens at, in logical units; across what <paramref name="sizeToContent"/> fits, the room its content is measured in.</param>
     /// <param name="sizeToContent">Which of its sides fit its content as it opens; see <see cref="Cis.UI.Window.SizeToContent"/>.</param>
     /// <param name="minSize">The smallest size the user can resize it to, in logical units; see <see cref="Cis.UI.Window.MinSize"/>.</param>
+    /// <param name="placement">Where it opens and whether in full screen, as kept from its <see cref="Cis.UI.Window.Placement"/>; see <see cref="Cis.UI.Window.InitialPlacement"/>.</param>
     /// <param name="topmost">Whether it stays above other apps' windows.</param>
     /// <param name="titleBar">How its title bar is drawn; see <see cref="Cis.UI.Window.TitleBar"/>.</param>
     /// <param name="extendsIntoSafeArea">
@@ -75,6 +78,7 @@ public static partial class Markup
         Size? size = null,
         SizeToContent sizeToContent = SizeToContent.None,
         Size? minSize = null,
+        WindowPlacement? placement = null,
         bool topmost = false,
         TitleBarStyle titleBar = TitleBarStyle.Standard,
         bool extendsIntoSafeArea = false,
@@ -82,15 +86,16 @@ public static partial class Markup
         Content? content = null)
     {
         ArgumentNullException.ThrowIfNull(theme);
-        return NewWindow(title, size, sizeToContent, minSize, topmost, window => Bind(() => theme(window.ColorScheme)), titleBar, extendsIntoSafeArea, onClosed, content);
+        return NewWindow(title, size, sizeToContent, minSize, placement, topmost, window => Bind(() => theme(window.ColorScheme)), titleBar, extendsIntoSafeArea, onClosed, content);
     }
 
-    private static Window NewWindow(string title, Size? size, SizeToContent sizeToContent, Size? minSize, bool topmost, Func<Window, Prop<Theme>>? theme, TitleBarStyle titleBar,
+    private static Window NewWindow(string title, Size? size, SizeToContent sizeToContent, Size? minSize, WindowPlacement? placement, bool topmost, Func<Window, Prop<Theme>>? theme, TitleBarStyle titleBar,
         bool extendsIntoSafeArea, Action? onClosed, Content? content)
     {
         var window = new Window { Title = title, SizeToContent = sizeToContent, IsTopmost = topmost, TitleBar = titleBar, ExtendsIntoSafeArea = extendsIntoSafeArea };
         if (size is { } s) window.InitialSize = s;
         if (minSize is { } least) window.MinSize = least;
+        window.InitialPlacement = placement;
         var owner = new Owner();
         window.Closed += owner.Dispose;
         if (onClosed is not null) window.Closed += onClosed;

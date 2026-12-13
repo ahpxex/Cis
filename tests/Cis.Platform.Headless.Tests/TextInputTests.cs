@@ -87,6 +87,10 @@ public class TextInputTests
         {
         }
 
+        public void OnPlacementChanged(in WindowPlacement placement)
+        {
+        }
+
         public WindowRegion HitTestWindow(Point position) => WindowRegion.Content;
 
         public void OnPointer(in PointerEvent e)

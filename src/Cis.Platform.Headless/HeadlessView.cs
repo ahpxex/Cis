@@ -31,8 +31,16 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     private readonly bool _overlaidTitleBar;
     private bool _pressOnTitleBar;
 
-    internal HeadlessView(HeadlessPlatform platform, ViewOptions options, IViewHandler handler, ViewMetrics metrics)
+    // Where the view is on the desktop (outside full screen, or where it goes back to), on a multi-view platform; whether
+    // it is in full screen, whether the app last asked for it to be, and whether the transition to that is posted.
+    private Rect? _bounds;
+    private bool _fullScreen;
+    private bool _wantsFullScreen;
+    private bool _transitionPosted;
+
+    internal HeadlessView(HeadlessPlatform platform, ViewOptions options, IViewHandler handler, ViewMetrics metrics, Rect? bounds)
     {
+        _bounds = bounds;
         _platform = platform;
         Title = options.Title;
         TitleBar = options.TitleBar;
@@ -227,16 +235,90 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
             $"first at device pixel ({pixel % _renderer.PixelWidth}, {pixel / _renderer.PixelWidth}).");
     }
 
-    /// <summary>Changes the view's metrics, as a window resize or a rotation would; the handler is told and a frame requested.</summary>
+    /// <summary>
+    /// Changes the view's metrics, as a window resize or a rotation would; the handler is told and a frame requested.
+    /// A new size outside full screen is the window's new size on the desktop too, which the handler is told after.
+    /// </summary>
     public void SetMetrics(ViewMetrics metrics)
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         if (!(metrics.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(metrics), "Scale must be positive.");
         if (metrics == _metrics) return;
+        var resized = metrics.Size != _metrics.Size;
+        ApplyMetrics(metrics);
+        if (!resized || IsClosed || _fullScreen || _bounds is not { } bounds) return;
+        _bounds = new Rect(bounds.Position, metrics.Size);
+        _handler.OnPlacementChanged(Placement!.Value);
+    }
+
+    private void ApplyMetrics(ViewMetrics metrics)
+    {
         _metrics = metrics;
         IsFrameRequested = true;
         _handler.OnMetricsChanged(metrics);
+    }
+
+    public WindowPlacement? Placement => _bounds is { } bounds ? new WindowPlacement(bounds, _fullScreen) : null;
+
+    /// <summary>
+    /// Moves the window so that its content's top-left corner is at <paramref name="position"/> on the desktop, as the
+    /// user does by dragging its title bar; the handler is told.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The platform's views have no place (a single-view platform).</exception>
+    /// <exception cref="InvalidOperationException">The window is in full screen, where it can't be dragged.</exception>
+    public void Move(Point position)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (_bounds is not { } bounds) throw new NotSupportedException("A view of a single-view platform has no place to move from.");
+        if (_fullScreen) throw new InvalidOperationException("A window in full screen can't be moved.");
+        if (bounds.Position == position) return;
+        _bounds = new Rect(position, bounds.Size);
+        _handler.OnPlacementChanged(Placement!.Value);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Moves right away on a multi-view platform, as <see cref="Move"/>.</remarks>
+    public bool TryMove(Point position)
+    {
+        ThrowIfClosed();
+        if (_bounds is null || _fullScreen || _transitionPosted) return false;
+        Move(position);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// On a multi-view platform the transition is posted to the dispatcher, as a real one comes after an animation: it
+    /// runs with the work posted by then (<see cref="HeadlessPlatform.RunPending"/>), the view taking the size of
+    /// <see cref="HeadlessOptions.MainScreen"/> (and, with an overlaid title bar, losing its strip from the safe area),
+    /// or going back to its bounds.
+    /// </remarks>
+    public bool TrySetFullScreen(bool fullScreen)
+    {
+        ThrowIfClosed();
+        if (_bounds is null) return false;
+        _wantsFullScreen = fullScreen;
+        if (!_transitionPosted && fullScreen != _fullScreen)
+        {
+            _transitionPosted = true;
+            _platform.Dispatcher.Post(Transition);
+        }
+        return true;
+    }
+
+    private void Transition()
+    {
+        _transitionPosted = false;
+        if (IsClosed || _wantsFullScreen == _fullScreen) return;
+        using var app = _platform.EnterAppCode();
+        _fullScreen = _wantsFullScreen;
+        var size = _fullScreen ? _platform.Options.MainScreen.Size : _bounds!.Value.Size;
+        ApplyMetrics(_metrics with { Size = size, SafeArea = _platform.SafeAreaOf(TitleBar, _fullScreen) });
+        if (!IsClosed) _handler.OnPlacementChanged(Placement!.Value);
+        // Asked to go back meanwhile, as AppKit does after its transition.
+        if (!IsClosed && _wantsFullScreen != _fullScreen) TrySetFullScreen(_wantsFullScreen);
     }
 
     /// <summary>
@@ -286,7 +368,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public bool TryResize(Size size)
     {
         ThrowIfClosed();
-        if (!_platform.SupportsMultipleViews) return false;
+        if (!_platform.SupportsMultipleViews || _fullScreen || _transitionPosted) return false;
         Resize(size);
         return true;
     }
