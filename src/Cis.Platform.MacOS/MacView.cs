@@ -71,7 +71,9 @@ internal sealed partial class MacView : IPlatformView
         var style = NS.WindowStyleTitled | NS.WindowStyleClosable | NS.WindowStyleMiniaturizable | NS.WindowStyleResizable;
         // An overlaid title bar: the content view takes the whole window, the title bar draws nothing but its buttons.
         if (options.TitleBar == TitleBarStyle.Overlay) style |= NS.WindowStyleFullSizeContentView;
-        var size = options.Size;
+        CheckMinSize(options.MinSize, nameof(options));
+        _minSize = options.MinSize;
+        var size = Size.Max(options.Size, _minSize);
         _window = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSWindow"), Sel.Get("alloc")),
             Sel.Get("initWithContentRect:styleMask:backing:defer:"),
             new CGRect(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height)), style, NS.BackingStoreBuffered, false);
@@ -82,6 +84,7 @@ internal sealed partial class MacView : IPlatformView
         // whether to reopen windows it can't reopen, before the app is told it launched.
         Msg.SendVoid(_window, Sel.Get("setRestorable:"), false);
         Msg.SendVoid(_window, Sel.Get("setTitle:"), NSString.Create(options.Title));
+        Msg.SendVoid(_window, Sel.Get("setContentMinSize:"), new CGSize(_minSize.Width, _minSize.Height));
         if (options.TitleBar == TitleBarStyle.Overlay)
         {
             _overlaidTitleBar = true;
@@ -200,12 +203,40 @@ internal sealed partial class MacView : IPlatformView
         // Read before resizing: a visible view draws its new size inside the resize (OnGeometryChanged), so afterwards
         // there is always a frame.
         var drawn = Interlocked.Read(ref _produced) != 0;
-        // The view follows the window's content, and setFrameSize: delivers the change synchronously.
+        // The view follows the window's content, and setFrameSize: delivers the change synchronously. AppKit keeps
+        // only the user's resizing to the minimum, so a size asked for here is kept to it too.
+        size = Size.Max(size, _minSize);
         Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
         // Resized before its first frame (fitted to its content as it opens), it is centered again as it opened: the
         // place isn't the user's yet, and nothing of the first size has reached the screen in this turn of the loop.
         if (!drawn) Msg.SendVoid(_window, Sel.Get("center"));
         return true;
+    }
+
+    // The smallest content size (TrySetMinSize), which AppKit holds the user's resizing to.
+    private Size _minSize;
+
+    public bool TrySetMinSize(Size size)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        CheckMinSize(size, nameof(size));
+        using var pool = AutoreleasePool.Push();
+        _minSize = size;
+        Msg.SendVoid(_window, Sel.Get("setContentMinSize:"), new CGSize(size.Width, size.Height));
+        // Setting the minimum doesn't resize the window: one smaller now grows to it, keeping its top-left corner.
+        var now = _metrics.Size;
+        if (now.Width < size.Width || now.Height < size.Height)
+        {
+            var grown = Size.Max(now, size);
+            Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(grown.Width, grown.Height));
+        }
+        return true;
+    }
+
+    private static void CheckMinSize(Size size, string name)
+    {
+        if (!(float.IsFinite(size.Width) && float.IsFinite(size.Height) && size.Width >= 0 && size.Height >= 0))
+            throw new ArgumentOutOfRangeException(name, size, "A minimum size has finite sides, none negative.");
     }
 
     public bool TrySetTopmost(bool topmost)

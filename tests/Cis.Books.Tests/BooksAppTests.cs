@@ -51,6 +51,21 @@ public sealed class BooksAppTests : IDisposable
     }
 
     [Fact]
+    public void The_window_goes_no_smaller_than_its_minimum_and_everything_fits_there()
+    {
+        // Every frame is audited: nothing spills out of where it was put, in the library or in a book.
+        using var ui = new BooksHarness(Library, [MakeBook("Emma", "Jane Austen")], size: new Size(200, 150));
+        Assert.Equal(BooksWindow.MinSize, ui.View.Metrics.Size);
+        ui.WaitFor(ui.State.Opening);
+        Assert.Equal("It was a dark and stormy night.\n", ui.Find("Emma", AccessibilityRole.TextArea).Value);
+        ui.Click("‹ Library");
+        Assert.Equal(["Emma"], ui.Books());
+        ui.View.Resize(new Size(100, 100));
+        ui.Frames();
+        Assert.Equal(BooksWindow.MinSize, ui.View.Metrics.Size);
+    }
+
+    [Fact]
     public void An_empty_library_says_so_and_a_file_that_is_not_a_book_is_told_of()
     {
         var fake = Path.Combine(_folder.FullName, "fake.epub");

@@ -169,11 +169,12 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         var started = 0L;
         var times = new List<double>();
         ui.View.FrameProduced += (_, _) => times.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        // Below the column's widest (the app's 680 points), so every step lays the text out at a new width.
+        // Below the column's widest (the app's 680 points) and down to the window's minimum, so every step lays the
+        // text out at a new width.
         void Drag()
         {
-            for (var width = 780; width >= 480; width -= 10) Frame(width);
-            for (var width = 490; width <= 790; width += 10) Frame(width);
+            for (var width = 780; width >= (int)BooksWindow.MinSize.Width; width -= 10) Frame(width);
+            for (var width = (int)BooksWindow.MinSize.Width + 10; width <= 790; width += 10) Frame(width);
         }
         void Frame(int width)
         {

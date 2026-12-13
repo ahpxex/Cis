@@ -40,6 +40,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && platform.SupportsMultipleViews;
         _handler = handler;
         _metrics = metrics;
+        if (platform.SupportsMultipleViews) MinSize = options.MinSize;
         ColorScheme = platform.Options.ColorScheme;
         ScrollBarStyle = platform.Options.ScrollBarStyle;
         // A new view asks for its first frame itself (see IPlatform.CreateView).
@@ -238,7 +239,11 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         _handler.OnMetricsChanged(metrics);
     }
 
-    public void Resize(Size size) => SetMetrics(_metrics with { Size = size });
+    /// <summary>
+    /// Resizes the view as the user does, by dragging a window's edge: to no less than <see cref="MinSize"/>. The
+    /// handler is told and a frame requested.
+    /// </summary>
+    public void Resize(Size size) => SetMetrics(_metrics with { Size = Size.Max(size, MinSize) });
 
     public ColorScheme ColorScheme { get; private set; }
 
@@ -284,6 +289,27 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (!_platform.SupportsMultipleViews) return false;
         Resize(size);
         return true;
+    }
+
+    /// <summary>The smallest size the view takes (<see cref="TrySetMinSize"/>, <see cref="ViewOptions.MinSize"/>): zero across a side for none.</summary>
+    public Size MinSize { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Recorded on a multi-view platform, growing the view right away if it is smaller; a single view fills the screen.</remarks>
+    public bool TrySetMinSize(Size size)
+    {
+        ThrowIfClosed();
+        CheckMinSize(size, nameof(size));
+        if (!_platform.SupportsMultipleViews) return false;
+        MinSize = size;
+        Resize(_metrics.Size);
+        return true;
+    }
+
+    internal static void CheckMinSize(Size size, string name)
+    {
+        if (!(float.IsFinite(size.Width) && float.IsFinite(size.Height) && size.Width >= 0 && size.Height >= 0))
+            throw new ArgumentOutOfRangeException(name, size, "A minimum size has finite sides, none negative.");
     }
 
     /// <summary>Whether the view was last asked to stay above other windows (<see cref="TrySetTopmost"/>).</summary>

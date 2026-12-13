@@ -131,6 +131,28 @@ public partial class Window : IViewHandler
     public Size InitialSize { get; set; } = new(800, 600);
 
     /// <summary>
+    /// The smallest size of the window's content in logical units (<see cref="IPlatformView.TrySetMinSize"/>): the user
+    /// can't resize it smaller, nor can <see cref="SizeToContent"/>, and an open window smaller grows to it. Given to the
+    /// platform when the window opens, and whenever it changes while open. Zero across a side, as at first, for no
+    /// minimum there. Platforms where the system alone sizes the window (a phone's app screen) ignore it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A side is negative or not finite.</exception>
+    public Size MinSize
+    {
+        get => _minSize;
+        set
+        {
+            if (!(float.IsFinite(value.Width) && float.IsFinite(value.Height) && value.Width >= 0 && value.Height >= 0))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A minimum size has finite sides, none negative.");
+            if (_minSize == value) return;
+            _minSize = value;
+            _ = _view?.TrySetMinSize(value);
+        }
+    }
+
+    private Size _minSize;
+
+    /// <summary>
     /// Which of the window's sides are fitted to its content when it opens: the content is measured with unbounded room
     /// across them (and <see cref="InitialSize"/> across the others), and the window takes the size it asks for, its
     /// safe area added, before its first frame. Only when it opens: afterwards the window keeps its size as the content
@@ -409,7 +431,7 @@ public partial class Window : IViewHandler
         _fullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;
-        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize, TitleBar = TitleBar, Appearance = SystemPartsAppearance }, this);
+        _view = platform.CreateView(new ViewOptions { Title = Title, Size = InitialSize, MinSize = _minSize, TitleBar = TitleBar, Appearance = SystemPartsAppearance }, this);
         _metrics = _view.Metrics;
         _safeArea.Value = _metrics.SafeArea;
         _scale.Value = LayoutScale;

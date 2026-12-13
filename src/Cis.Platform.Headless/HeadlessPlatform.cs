@@ -224,7 +224,8 @@ public sealed class HeadlessPlatform : IPlatform
         if (HasExited) throw new InvalidOperationException("The application has exited.");
         if (!SupportsMultipleViews && _views.Count > 0)
             throw new NotSupportedException("This platform shows one view at a time.");
-        var size = !SupportsMultipleViews && Options.ScreenSize is { } screen ? screen : options.Size;
+        HeadlessView.CheckMinSize(options.MinSize, nameof(options));
+        var size = !SupportsMultipleViews && Options.ScreenSize is { } screen ? screen : Size.Max(options.Size, options.MinSize);
         var safeArea = Options.SafeArea;
         if (options.TitleBar == TitleBarStyle.Overlay && SupportsMultipleViews)
         {

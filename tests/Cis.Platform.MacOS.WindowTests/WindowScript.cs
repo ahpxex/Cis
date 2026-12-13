@@ -200,6 +200,22 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             $"a topmost window stays on its desktop and in the window cycle: behavior {behavior:X}");
         Check(view.TrySetTopmost(false) && Msg.Send(view.Window, Sel.Get("level")) == 0, $"a window no longer topmost is normal again: level {Msg.Send(view.Window, Sel.Get("level"))}");
 
+        Step("min size");
+        // AppKit holds only the user's resizing to the window's minimum; the view holds the app's to it too, and a
+        // window smaller than a new minimum grows to it.
+        Check(view.TrySetMinSize(new Size(500, 400)), "the minimum size is set");
+        var least = Msg.SendSize(view.Window, Sel.Get("contentMinSize"));
+        Check(least.Width == 500 && least.Height == 400, $"AppKit holds the user's resizing to the minimum: contentMinSize {least.Width}x{least.Height}");
+        await Frames(2);
+        Check(view.Metrics.Size == new Size(500, 400), $"a window smaller than its new minimum grows to it: {view.Metrics.Size}");
+        view.TryResize(new Size(300, 200));
+        await Frames(2);
+        Check(view.Metrics.Size == new Size(500, 400), $"a resize asked for stops at the minimum: {view.Metrics.Size}");
+        view.TrySetMinSize(Size.Zero);
+        view.TryResize(new Size(400, 300));
+        await Frames(2);
+        Check(view.Metrics.Size == new Size(400, 300), $"without a minimum the window resizes freely again: {view.Metrics.Size}");
+
         Step("cursor");
         // The pointer's shape is shown as AppKit asks for it over the view (cursorUpdate:, as the pointer comes in), and
         // at once when it changes while the pointer is over the view.

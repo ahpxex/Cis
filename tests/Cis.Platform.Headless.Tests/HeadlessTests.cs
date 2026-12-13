@@ -705,6 +705,38 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void A_window_keeps_to_its_minimum_size_whoever_resizes_it()
+    {
+        var platform = new HeadlessPlatform();
+        var handler = new RecordingHandler();
+        var view = (HeadlessView)platform.CreateView(new ViewOptions { Size = new Size(300, 500), MinSize = new Size(400, 0) }, handler);
+        Assert.Equal(new Size(400, 500), view.Metrics.Size);
+        Assert.Equal(new Size(400, 0), view.MinSize);
+
+        // The user's resizing and the app's both stop at it.
+        view.Resize(new Size(100, 100));
+        Assert.Equal(new Size(400, 100), view.Metrics.Size);
+        Assert.True(view.TryResize(new Size(350, 80)));
+        Assert.Equal(new Size(400, 80), view.Metrics.Size);
+
+        // A larger minimum grows the window at once and tells the handler; a smaller one leaves it be.
+        handler.Calls.Clear();
+        Assert.True(view.TrySetMinSize(new Size(450, 200)));
+        Assert.Equal(new Size(450, 200), view.Metrics.Size);
+        Assert.Equal(["metrics 450x200@1"], handler.Calls);
+        Assert.True(view.TrySetMinSize(Size.Zero));
+        Assert.Equal(new Size(450, 200), view.Metrics.Size);
+        view.Resize(new Size(10, 10));
+        Assert.Equal(new Size(10, 10), view.Metrics.Size);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => view.TrySetMinSize(new Size(-1, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => view.TrySetMinSize(new Size(float.NaN, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => view.TrySetMinSize(new Size(0, float.PositiveInfinity)));
+        view.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => view.TrySetMinSize(Size.Zero));
+    }
+
+    [Fact]
     public void A_single_view_platform_fills_the_screen_with_one_view()
     {
         var options = new HeadlessOptions { SupportsMultipleViews = false, ScreenSize = new Size(40, 80), Scale = 3, SafeArea = new Thickness(0, 10, 0, 5) };
@@ -713,6 +745,8 @@ public partial class HeadlessTests
         Assert.False(view.TryResize(new Size(10, 10)));
         Assert.False(view.TrySetTopmost(true));
         Assert.False(view.IsTopmost);
+        Assert.False(view.TrySetMinSize(new Size(100, 100)));
+        Assert.Equal(new Size(40, 80), view.Metrics.Size);
         Assert.Throws<NotSupportedException>(() => platform.CreateView(new ViewOptions(), new RecordingHandler()));
         view.Dispose();
         Assert.NotNull(platform.CreateView(new ViewOptions(), new RecordingHandler()));

@@ -10,9 +10,15 @@ public static class BooksWindow
 {
     public static readonly Size DefaultSize = new(1000, 700);
 
+    /// <summary>
+    /// The smallest the window goes: the sidebar beside the shelf's title and its sort control, and (with no books)
+    /// the empty library's message and both its buttons.
+    /// </summary>
+    public static readonly Size MinSize = new(600, 460);
+
     public static Window Create(AppState state, Size? size = null) =>
         // The app's own theme, following the system's appearance as the window's default would.
-        Window("Books", theme: Palette.App, size: size ?? DefaultSize, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
+        Window("Books", theme: Palette.App, size: size ?? DefaultSize, minSize: MinSize, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
             onClosed: state.Close, content: () => Content(state));
 
     private static void Content(AppState state)

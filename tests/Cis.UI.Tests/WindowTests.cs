@@ -44,6 +44,26 @@ public class WindowTests
     }
 
     [Fact]
+    public void The_minimum_size_is_given_to_the_platform_on_opening_and_whenever_it_changes()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        ui.Window.MinSize = new Size(900, 700);
+        Assert.Equal(new Size(900, 700), ui.View.MinSize);
+        Assert.Equal(new Size(900, 700), ui.View.Metrics.Size);
+        ui.View.Resize(new Size(200, 200));
+        Assert.Equal(new Size(900, 700), ui.View.Metrics.Size);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.Window.MinSize = new Size(-5, 0));
+
+        // Set before the window opens, the window opens at least that large; fitted to its content, it stops there too.
+        var window = new Window { MinSize = new Size(120, 90), SizeToContent = SizeToContent.WidthAndHeight, Content = new TestBox(10, 10, Colors.Red) };
+        window.Open(ui.Platform, ui.Fonts);
+        var view = ui.Platform.Views[^1];
+        Assert.Equal(new Size(120, 90), view.MinSize);
+        Assert.Equal(new Size(120, 90), view.Metrics.Size);
+        window.Close();
+    }
+
+    [Fact]
     public void A_close_request_can_be_refused_and_closing_disposes_the_content_and_is_told()
     {
         var box = new TestBox(10, 10, Colors.Red);

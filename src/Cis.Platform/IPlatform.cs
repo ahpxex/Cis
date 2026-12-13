@@ -154,6 +154,12 @@ public sealed record ViewOptions
     /// <summary>Initial content size in logical units.</summary>
     public Size Size { get; init; } = new(800, 600);
 
+    /// <summary>
+    /// The smallest content size a desktop window takes, in logical units, as <see cref="IPlatformView.TrySetMinSize"/>
+    /// sets it later: it opens at least this large. Zero across a side for no minimum there.
+    /// </summary>
+    public Size MinSize { get; init; }
+
     /// <summary>How a desktop window's title bar looks; ignored where views have none (a phone's app screen).</summary>
     public TitleBarStyle TitleBar { get; init; }
 

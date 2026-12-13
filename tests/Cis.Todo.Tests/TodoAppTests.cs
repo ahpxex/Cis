@@ -17,6 +17,20 @@ public class TodoAppTests
     private static readonly string[] s_groceries = ["Oat milk", "Eggs", "Sourdough loaf", "Lemons"];
 
     [Fact]
+    public void The_window_goes_no_smaller_than_its_minimum_and_everything_fits_there()
+    {
+        // Every frame is audited: nothing spills out of where it was put.
+        using var ui = new TodoHarness(size: new Size(200, 150));
+        Assert.Equal(TodoWindow.MinSize, ui.View.Metrics.Size);
+        Assert.Equal(s_today, ui.Rows());
+        // A reminder chosen shows its options under it.
+        ui.Click(ui.TitleField("Renew passport"));
+        ui.View.Resize(new Size(100, 100));
+        ui.Frames();
+        Assert.Equal(TodoWindow.MinSize, ui.View.Metrics.Size);
+    }
+
+    [Fact]
     public void The_top_of_the_window_moves_it_and_everything_below_stays_clickable()
     {
         using var ui = new TodoHarness();

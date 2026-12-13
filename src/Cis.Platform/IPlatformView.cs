@@ -114,10 +114,20 @@ public interface IPlatformView : IDisposable
 
     /// <summary>
     /// Asks for a new size, in logical units: a desktop window's content size. The change arrives through
-    /// <see cref="IViewHandler.OnMetricsChanged"/>, possibly adjusted (to the screen, a minimum size).
+    /// <see cref="IViewHandler.OnMetricsChanged"/>, possibly adjusted (to the screen, the minimum size of
+    /// <see cref="TrySetMinSize"/>).
     /// </summary>
     /// <returns>False where the platform alone decides the size (a phone's app screen).</returns>
     bool TryResize(Size size);
+
+    /// <summary>
+    /// Sets the smallest content size of a desktop window, in logical units: the user can't resize it smaller, nor
+    /// can <see cref="TryResize"/>, and a window smaller now grows to it (its change arriving through
+    /// <see cref="IViewHandler.OnMetricsChanged"/>). Zero across a side for no minimum there, as at first.
+    /// </summary>
+    /// <returns>False where the platform alone decides the size (a phone's app screen).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A side is negative or not finite.</exception>
+    bool TrySetMinSize(Size size);
 
     /// <summary>
     /// Keeps a desktop window above the ordinary windows of every app, also while another app is active, or lets it
