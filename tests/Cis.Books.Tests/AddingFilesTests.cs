@@ -3,8 +3,8 @@ using Cis.Testing;
 
 namespace Cis.Books.Tests;
 
-/// <summary>The clipboard in the library: pasting books copied in the Finder, and copying a book's cover.</summary>
-public sealed class LibraryClipboardTests : IDisposable
+/// <summary>Books as files in the library: pasted or dropped from the Finder, and a book's cover copied.</summary>
+public sealed class AddingFilesTests : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("cis-books-clipboard-");
 
@@ -63,6 +63,53 @@ public sealed class LibraryClipboardTests : IDisposable
         Assert.False(ui.Driver.PressShortcut(Key.V));
         ui.Frames();
         Assert.Equal(3, Count(ui));
+    }
+
+    [Fact]
+    public void Books_dragged_from_the_Finder_are_added_where_dropped_and_a_drop_isnt_taken_under_a_card()
+    {
+        var shelf = Directory.CreateDirectory(Path.Combine(_folder.FullName, "Shelf"));
+        MakeBook("Walden", "Henry David Thoreau", folder: shelf.FullName);
+        var emma = MakeBook("Emma", "Jane Austen");
+        var notes = Path.Combine(_folder.FullName, "notes.txt");
+        File.WriteAllText(notes, "not a book");
+
+        using var ui = new BooksHarness(Library);
+        ui.WaitFor(ui.State.Opening);
+        ui.Show("Finished");
+        var middle = new Point(BooksWindow.DefaultSize.Width / 2, BooksWindow.DefaultSize.Height / 2);
+
+        // Over the window it would be copied in; dropped, the books in it are added and shown.
+        var drag = ui.View.DragFiles([emma, notes, shelf.FullName]);
+        Assert.Equal(DropEffects.Copy, drag.MoveTo(middle));
+        // An outline round the window says where they go.
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "dropping-light");
+        Assert.Equal(DropEffects.Copy, drag.Drop());
+        ui.WaitUntil(() => Count(ui) == 2);
+        Assert.Equal(Shelf.Library, ui.State.Shelf.Peek());
+        Assert.Equal(["Walden", "Emma"], ui.Books());
+
+        // Files with no book among them say so.
+        drag = ui.View.DragFiles([notes]);
+        drag.MoveTo(middle);
+        Assert.Equal(DropEffects.Copy, drag.Drop());
+        ui.WaitUntil(() => ui.State.Problem.Peek() is not null);
+        Assert.Equal("“notes.txt” isn't an EPUB book or a folder of them.", ui.State.Problem.Peek());
+        ui.State.Problem.Value = null;
+
+        // A source that only lets them be moved away isn't taken from.
+        drag = ui.View.DragFiles([emma], DropEffects.Move);
+        Assert.Equal(DropEffects.None, drag.MoveTo(middle));
+        drag.Leave();
+
+        // Nor is a drop while a book's details are over the shelf.
+        ui.Click("About Emma");
+        drag = ui.View.DragFiles([emma]);
+        Assert.Equal(DropEffects.None, drag.MoveTo(middle));
+        Assert.Equal(DropEffects.None, drag.Drop());
+        ui.Frames();
+        Assert.Equal(2, Count(ui));
     }
 
     [Fact]

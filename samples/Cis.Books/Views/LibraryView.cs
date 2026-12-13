@@ -31,12 +31,24 @@ public static class LibraryView
     public static void Create(AppState state)
     {
         var window = UseWindow();
-        // Paste (the shortcut, where no text is being typed and no card is over the shelf) adds the books copied in
-        // the Finder. With nothing focused the window gives keys to its content, which this is.
+        // Whether files dragged from the Finder are over the window, to be added if dropped: it shows by an outline.
+        var dropping = new Signal<bool>(false);
+        // Paste (the shortcut, where no text is being typed) and a drop add the books among the files copied or
+        // dragged in the Finder, while no card is over the shelf. With nothing focused the window gives keys to its
+        // content, which this is.
         Grid(columns: [SidebarWidth, Fill()], background: Themed(Palette.Shelf), onKeyDown: e =>
         {
-            if (e.IsShortcut(Key.V) && !e.IsTextInputActive && state.Details.Peek() is null && state.CatalogDetails.Peek() is null)
-                e.Handled = state.PasteBooks(window);
+            if (e.IsShortcut(Key.V) && !e.IsTextInputActive) e.Handled = state.PasteBooks(window);
+        }, onDragOver: e =>
+        {
+            if ((e.AllowedEffects & DropEffects.Copy) == 0 || !state.CanAddFiles) return;
+            e.Effect = DropEffects.Copy;
+            dropping.Value = true;
+        }, onDragLeave: () => dropping.Value = false, onDrop: e =>
+        {
+            if ((e.AllowedEffects & DropEffects.Copy) == 0 || !state.CanAddFiles) return;
+            e.Effect = DropEffects.Copy;
+            _ = state.AddFiles(e.Files);
         }, content: () =>
         {
             Sidebar(state);
@@ -70,6 +82,9 @@ public static class LibraryView
             {
                 if (book is not null) DiscoverView.Details(state, book, columnSpan: 2);
             });
+            // Over everything, taking no input: where the files go.
+            Show(() => dropping.Value, () => Box(columnSpan: 2, margin: 4, borderWidth: 3, cornerRadius: 10,
+                borderBrush: Themed(t => t.Accent), accessibilityHidden: true));
         });
     }
 

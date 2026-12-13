@@ -476,26 +476,41 @@ public sealed class AppState : IDisposable
     }
 
     /// <summary>
-    /// Adds the books among the files on <paramref name="window"/>'s clipboard (copied in the Finder): the EPUB files,
-    /// and the EPUB books in the folders and the folders in them. Gives whether there were files to take, so a Paste
-    /// with none (text, an image) is left to whatever else takes it; the books show on the library's shelf as they are
-    /// added, and files with no book among them say so.
+    /// Adds the books among the files on <paramref name="window"/>'s clipboard (copied in the Finder), as
+    /// <see cref="AddFiles"/> does. Gives whether there were files to take, so a Paste with none (text, an image) is
+    /// left to whatever else takes it.
     /// </summary>
     public bool PasteBooks(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        if (Library.Peek() is null || window.Clipboard is not { } clipboard || (clipboard.Formats & ClipboardFormats.Files) == 0) return false;
+        if (!CanAddFiles || window.Clipboard is not { } clipboard || (clipboard.Formats & ClipboardFormats.Files) == 0) return false;
         _ = _dispatcher.Observe(Paste(clipboard));
         return true;
 
-        async Task Paste(IClipboard clipboard)
+        async Task Paste(IClipboard clipboard) => await AddFiles(await clipboard.GetFilesAsync());
+    }
+
+    /// <summary>Whether files given to the library (pasted, dropped) are taken now: it is open, and no card is over the shelf.</summary>
+    public bool CanAddFiles => Library.Peek() is not null && Details.Peek() is null && CatalogDetails.Peek() is null;
+
+    /// <summary>
+    /// Adds the books among <paramref name="files"/> (pasted or dropped from the Finder): the EPUB files, and the EPUB
+    /// books in the folders and the folders in them. The books show on the library's shelf as they are added; files
+    /// with no book among them say so. Done when they are added.
+    /// </summary>
+    public Task AddFiles(IReadOnlyList<PickedFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        return _dispatcher.Observe(Add(files));
+
+        async Task Add(IReadOnlyList<PickedFile> files)
         {
-            var files = await clipboard.GetFilesAsync();
-            // Looking through a copied folder takes a while: not on the UI thread.
+            if (files.Count == 0) return;
+            // Looking through a folder takes a while: not on the UI thread.
             var paths = await Task.Run(() => BooksAmong(files));
             if (paths.Count == 0)
             {
-                Problem.Value = files.Count == 1 ? $"“{files[0].Name}” isn't an EPUB book or a folder of them." : "None of the files copied is an EPUB book or a folder of them.";
+                Problem.Value = files.Count == 1 ? $"“{files[0].Name}” isn't an EPUB book or a folder of them." : "None of these files is an EPUB book or a folder of them.";
                 return;
             }
             Shelf.Value = Books.Shelf.Library;
