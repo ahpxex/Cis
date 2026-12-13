@@ -216,12 +216,13 @@ internal sealed partial class LaterRuns
     /// Runs a <see cref="RecordingApp"/> that calls <paramref name="launched"/> once its view is created, then checks
     /// it with what <see cref="MacPlatform.Run"/> threw, if anything.
     /// </summary>
-    private void Run(string name, Action<RecordingApp> launched, Action<RecordingApp, Exception?> check)
+    private void Run(string name, Action<RecordingApp> launched, Action<RecordingApp, Exception?> check, TimeSpan? limit = null, WindowPlacement? opensAt = null)
     {
-        var app = new RecordingApp(launched);
+        var app = new RecordingApp(launched) { OpensAt = opensAt };
         Exception? thrown = null;
         var before = _failures.Count;
-        using (new Timer(_ => Stalled(name), null, s_limit, Timeout.InfiniteTimeSpan))
+        var longest = limit ?? s_limit;
+        using (new Timer(_ => Stalled(name, longest), null, longest, Timeout.InfiniteTimeSpan))
         {
             try
             {
@@ -258,9 +259,9 @@ internal sealed partial class LaterRuns
         Check(WindowScript.LeftStatusItem is { Handle: 0 }, "the run before took its status item down");
     }
 
-    private static void Stalled(string name)
+    private static void Stalled(string name, TimeSpan limit)
     {
-        Console.Error.WriteLine($"window tests: {name} did not return within {s_limit.TotalSeconds:F0} s");
+        Console.Error.WriteLine($"window tests: {name} did not return within {limit.TotalSeconds:F0} s");
         Environment.Exit(3);
     }
 
@@ -286,6 +287,9 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     public List<string> Calls { get; } = [];
 
     public IPlatformView? View { get; private set; }
+
+    /// <summary>Where the view opens (<see cref="ViewOptions.Placement"/>): centered unless given.</summary>
+    public WindowPlacement? OpensAt { get; init; }
 
     public bool ThrowOnPointerDown { get; set; }
 
@@ -317,7 +321,7 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
         Calls.Add("launched");
         LaunchThread = Environment.CurrentManagedThreadId;
-        View = platform.CreateView(new ViewOptions { Title = "Cis window tests (later run)", Size = new Size(240, 160) }, this);
+        View = platform.CreateView(new ViewOptions { Title = "Cis window tests (later run)", Size = new Size(240, 160), Placement = OpensAt }, this);
         launched(this);
     }
 

@@ -72,11 +72,14 @@ internal sealed partial class LaterRuns
 
     /// <summary>
     /// A window into full screen and back, as the app asks: told only once each transition is done, filling its screen
-    /// in between, and back where it was after; a request made during a transition is the one kept. A run of its own,
-    /// as the window moves to a space of its own meanwhile.
+    /// in between, and back where it was after; a request made during a transition is the one kept. Then windows that
+    /// open in full screen, as one kept so does and as an app asks right after making it (as <c>Window.Open</c> does).
+    /// Runs of their own, as the window moves to a space of its own meanwhile.
     /// </summary>
     private void FullScreen()
     {
+        // Four transitions of about a second each, each given s_transition.
+        var limit = 5 * s_transition;
         Run("full screen and back", app => Dispatcher.UIThread.Post(async () =>
         {
             var view = (MacView)app.View!;
@@ -106,16 +109,9 @@ internal sealed partial class LaterRuns
                 view.TrySetFullScreen(false);
                 view.TrySetFullScreen(true);
                 await Within(2 * s_transition, () => app.Placements.Count >= told + 2);
-                Check(view.Placement!.Value.IsFullScreen, $"asked out and back in, it is in full screen: {view.Placement}");
+                Check(view.Placement!.Value.IsFullScreen, $"asked out and back in, it is in full screen: {view.Placement}, told {string.Join(", ", app.Placements)}");
 
-                view.TrySetFullScreen(false);
-                if (!await Within(s_transition, () => !view.Placement!.Value.IsFullScreen))
-                {
-                    Check(false, $"the window left full screen within {s_transition.TotalSeconds:F0} s");
-                    return;
-                }
-                Check(view.Placement == before, $"back where it was: {view.Placement}, was {before}");
-                Check(view.Metrics.Size == before.Bounds.Size, $"at its size: {view.Metrics.Size}");
+                await Leave(view, before);
             }
             catch (Exception ex)
             {
@@ -125,7 +121,56 @@ internal sealed partial class LaterRuns
             {
                 view.Dispose();
             }
-        }), (app, thrown) => Check(thrown is null, $"the run returned: {thrown}"));
+        }), (app, thrown) => Check(thrown is null, $"the run returned: {thrown}"), limit);
+
+        var kept = new WindowPlacement(new Rect(120, 140, 300, 200), true);
+        Run("opening in full screen as kept", app => Dispatcher.UIThread.Post(async () => await OpensInFullScreen(app, kept)),
+            (app, thrown) => Check(thrown is null, $"the run returned: {thrown}"), limit, kept);
+        Run("asking for full screen as the window opens", app =>
+        {
+            // Right after the view is made, in the same turn of the event loop, as Window.Open does for a window asked
+            // to open in full screen without a placement kept.
+            app.View!.TrySetFullScreen(true);
+            var opened = app.View.Placement!.Value;
+            Dispatcher.UIThread.Post(async () => await OpensInFullScreen(app, opened with { IsFullScreen = true }));
+        }, (app, thrown) => Check(thrown is null, $"the run returned: {thrown}"), limit);
+    }
+
+    /// <summary>Checks that the app's window, opening, goes into full screen and back to <paramref name="kept"/>'s bounds; closes it.</summary>
+    private async Task OpensInFullScreen(RecordingApp app, WindowPlacement kept)
+    {
+        var view = (MacView)app.View!;
+        try
+        {
+            if (!await Within(s_transition, () => view.Placement!.Value.IsFullScreen))
+            {
+                Check(false, $"the window went into full screen within {s_transition.TotalSeconds:F0} s: {view.Placement}");
+                return;
+            }
+            Check(view.Placement == kept, $"it goes back to where it opened: {view.Placement}");
+            await Leave(view, kept with { IsFullScreen = false });
+        }
+        catch (Exception ex)
+        {
+            Check(false, ex.ToString());
+        }
+        finally
+        {
+            view.Dispose();
+        }
+    }
+
+    /// <summary>Takes the view out of full screen and checks it is back at <paramref name="before"/>.</summary>
+    private async Task Leave(MacView view, WindowPlacement before)
+    {
+        view.TrySetFullScreen(false);
+        if (!await Within(s_transition, () => !view.Placement!.Value.IsFullScreen))
+        {
+            Check(false, $"the window left full screen within {s_transition.TotalSeconds:F0} s");
+            return;
+        }
+        Check(view.Placement == before, $"back where it was: {view.Placement}, was {before}");
+        Check(view.Metrics.Size == before.Bounds.Size, $"at its size: {view.Metrics.Size}");
     }
 
     /// <summary>Whether <paramref name="done"/> came true within <paramref name="limit"/>, asked every 50 ms on the UI thread.</summary>
