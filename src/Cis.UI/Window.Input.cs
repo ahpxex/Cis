@@ -639,6 +639,21 @@ public partial class Window
         return true;
     }
 
+    /// <summary>
+    /// Gives <paramref name="element"/> focus as the keyboard does (as Tab reaching it would): shown, as its focus ring,
+    /// and brought into view. What automation's focus does, so that what it shows is what a keyboard user sees.
+    /// </summary>
+    /// <returns>Whether the element has focus after it (what focus moving ran may move it on).</returns>
+    internal bool FocusAsKeyboard(Element element)
+    {
+        if (!CanFocus(element)) return false;
+        _lastInputWasKeyboard = true;
+        var moves = _focused != element;
+        SetFocus(element, visible: true);
+        if (moves && _focused == element) BringIntoView(element);
+        return _focused == element;
+    }
+
     /// <summary>Whether <paramref name="element"/> can take focus now: in this window, focusable, enabled, shown, and inside the modal shown if there is one.</summary>
     internal bool CanFocus(Element element)
     {

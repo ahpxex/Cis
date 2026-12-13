@@ -19,7 +19,7 @@ namespace Cis.UI.Automation;
 /// <para>
 /// An argument whose name has dots sets a field of an object: <c>from.label=Books to.x=40</c>. Arguments the
 /// commands read as numbers (<c>x</c>, <c>y</c>, <c>dx</c>, <c>dy</c>, <c>width</c>, <c>height</c>, <c>count</c>,
-/// <c>steps</c>, <c>timeout</c>, <c>settle</c>, <c>element</c>, <c>windowId</c>, <c>depth</c>) or as true and false (<c>gone</c>, <c>checked</c>, <c>selected</c>, <c>clear</c>, <c>on</c>, <c>overlay</c>, <c>cancel</c>) are sent as such;
+/// <c>steps</c>, <c>timeout</c>, <c>settle</c>, <c>element</c>, <c>windowId</c>, <c>depth</c>, <c>level</c>, <c>pad</c>, <c>zoom</c>) or as true and false (<c>gone</c>, <c>checked</c>, <c>selected</c>, <c>expanded</c>, <c>clear</c>, <c>on</c>, <c>overlay</c>, <c>cancel</c>, <c>reveal</c>) are sent as such;
 /// <c>window</c> is a number if it is one (an index) and a title otherwise; everything else is text.
 /// </para>
 /// </remarks>
@@ -172,14 +172,14 @@ public static class AutomationScript
     {
         switch (name)
         {
-            case "x" or "y" or "dx" or "dy" or "width" or "height" or "count" or "steps" or "timeout" or "settle" or "element" or "windowId" or "depth" or "level":
+            case "x" or "y" or "dx" or "dy" or "width" or "height" or "count" or "steps" or "timeout" or "settle" or "element" or "windowId" or "depth" or "level" or "pad" or "zoom":
                 return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
                     ? number
                     : throw new FormatException($"{name} is a number, not '{value}'.");
             case "window":
                 // A window is an index, or else a title.
                 return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? (double)index : value;
-            case "gone" or "checked" or "selected" or "expanded" or "clear" or "on" or "overlay" or "cancel":
+            case "gone" or "checked" or "selected" or "expanded" or "clear" or "on" or "overlay" or "cancel" or "reveal":
                 return value switch
                 {
                     "true" => true,
