@@ -345,6 +345,64 @@ public class TodoAppTests
     }
 
     [Fact]
+    public void Reminders_are_exported_to_the_file_the_user_names_and_the_window_says_so()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"cis-todo-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var ui = new TodoHarness();
+            var window = ui.App.MainWindow!;
+            ui.Click("Export Reminders", AccessibilityRole.Button);
+            var request = ui.View.SaveFileRequest;
+            Assert.NotNull(request);
+            Assert.Equal("Reminders.json", request.SuggestedName);
+            Assert.Equal(["json"], Assert.Single(request.FileTypes).Extensions);
+
+            var path = Path.Combine(folder, "Mine.json");
+            ui.View.AnswerSaveFile(path);
+            ui.Session.WaitUntil(() => window.Toasts.Count > 0);
+            var toast = Assert.Single(window.Toasts);
+            Assert.Equal(NoticeStyle.Success, toast.Style);
+            Assert.Equal($"Exported {ui.Store.Reminders.Peek().Count} reminders to “Mine.json”.", toast.Message);
+
+            // The copy is the app's own file: read back, it is the store as it was.
+            var copy = TodoHarness.NewStore();
+            new TodoStorage(path).Load(copy);
+            Assert.Equal(TodoStorage.Serialize(ui.Store), TodoStorage.Serialize(copy));
+            Assert.Equal([path], Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Cancelling_an_export_writes_nothing_and_says_nothing()
+    {
+        using var ui = new TodoHarness();
+        ui.Click("Export Reminders", AccessibilityRole.Button);
+        ui.View.CancelDialog();
+        ui.Frames();
+        Assert.False(ui.View.IsDialogUp);
+        Assert.Empty(ui.App.MainWindow!.Toasts);
+    }
+
+    [Fact]
+    public void An_export_that_fails_is_told_in_the_window()
+    {
+        using var ui = new TodoHarness();
+        var window = ui.App.MainWindow!;
+        ui.Click("Export Reminders", AccessibilityRole.Button);
+        ui.View.AnswerSaveFile(new SaveDestination("Reminders.json", () => throw new IOException("The disk is full.")));
+        ui.Session.WaitUntil(() => window.Toasts.Count > 0);
+        var toast = Assert.Single(window.Toasts);
+        Assert.Equal(NoticeStyle.Error, toast.Style);
+        Assert.Equal("Couldn't export your reminders. The disk is full.", toast.Message);
+    }
+
+    [Fact]
     public void A_save_that_fails_is_told_in_the_window_and_can_be_tried_again()
     {
         var folder = Path.Combine(Path.GetTempPath(), $"cis-todo-{Guid.NewGuid():N}");

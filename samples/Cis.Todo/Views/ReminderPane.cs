@@ -20,18 +20,20 @@ public static class ReminderPane
         Grid(column: column, rows: [Auto, Auto, Fill()], padding: Bind(() => new Thickness(28, MathF.Max(10, window.SafeArea.Top), 20, 0)),
             background: Themed(Palette.Pane), content: () =>
             {
-                Toolbar(view);
+                Toolbar(view, window);
                 // Each view has its own header: switching builds the new one (a list's title box with the list).
                 Switch(() => view.IsSearching ? (object)"search" : view.Shown.Value, _ => Header(view, row: 1));
                 Reminders(view, row: 2);
             });
     }
 
-    /// <summary>The bar over the title, with the button that makes a reminder on the right.</summary>
-    private static void Toolbar(ViewState view) =>
+    /// <summary>The bar over the title: on the right, the buttons that export the reminders and make one.</summary>
+    private static void Toolbar(ViewState view, Window window) =>
         Markup.Toolbar(minHeight: 32, accessibilityLabel: "Reminder Actions", content: () =>
         {
             Spacer();
+            Button(style: ButtonStyle.Borderless, accessibilityLabel: "Export Reminders", toolTip: "Export Reminders…", padding: new Thickness(6),
+                onClick: () => Export.Reminders(window, view.Store), content: () => Icon(Icons.Share, verticalAlignment: Alignment.Center));
             Button(style: ButtonStyle.Borderless, accessibilityLabel: "New Reminder", padding: new Thickness(6),
                 enabled: Bind(() => view.CanAdd), onClick: () => view.Add(view.Selected.Peek()), content: () => Icon(Icons.Plus, verticalAlignment: Alignment.Center));
         });
