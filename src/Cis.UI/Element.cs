@@ -46,6 +46,7 @@ public abstract partial class Element : Owner
     private bool _isVisible = true;
     private bool _wantsVisible = true;
     private bool _isPutAway;
+    private bool _hidesItself;
     private bool _isEnabled = true;
     private Brush? _foreground;
     private Brush? _background;
@@ -400,7 +401,8 @@ public abstract partial class Element : Owner
     /// <summary>
     /// Whether the element is shown. A hidden element takes no space, draws nothing and gets no input. It reads false
     /// too while the panel holding it has put it away (a toolbar's command that didn't fit, offered in its "More" menu
-    /// instead), whatever it was set to; set to true, it shows again once the panel has room for it.
+    /// instead), or while the control has hidden itself (a closed <see cref="InfoBar"/>), whatever it was set to; set
+    /// to true, it shows again once the panel has room for it, or the control shows itself again.
     /// </summary>
     public bool IsVisible
     {
@@ -409,7 +411,23 @@ public abstract partial class Element : Owner
         {
             if (_wantsVisible == value) return;
             _wantsVisible = value;
-            Show(value && !_isPutAway, byPanel: false);
+            Show(value && !_isPutAway && !_hidesItself, byPanel: false);
+        }
+    }
+
+    /// <summary>
+    /// Whether the control has hidden itself (a closed <see cref="InfoBar"/>), apart from what the app set
+    /// <see cref="IsVisible"/> to: hidden then, taking no room, as if the app had hidden it; shown again as the app has
+    /// it once the control shows itself.
+    /// </summary>
+    private protected bool HidesItself
+    {
+        get => _hidesItself;
+        set
+        {
+            if (_hidesItself == value) return;
+            _hidesItself = value;
+            Show(_wantsVisible && !_isPutAway && !value, byPanel: false);
         }
     }
 
@@ -429,12 +447,12 @@ public abstract partial class Element : Owner
         {
             if (_isPutAway == value) return;
             _isPutAway = value;
-            Show(_wantsVisible && !value, byPanel: true);
+            Show(_wantsVisible && !_hidesItself && !value, byPanel: true);
         }
     }
 
-    /// <summary>Whether the element wants to be shown, as the app set <see cref="IsVisible"/>, though put away.</summary>
-    internal bool WantsVisible => _wantsVisible;
+    /// <summary>Whether the element wants to be shown, as the app set <see cref="IsVisible"/> and it hasn't hidden itself, though put away.</summary>
+    internal bool WantsVisible => _wantsVisible && !_hidesItself;
 
     /// <summary>
     /// Shows or hides the element, telling the window. Put away or back by the panel holding it (<paramref name="byPanel"/>),
@@ -704,7 +722,7 @@ public abstract partial class Element : Owner
         _hasMeasured = true;
         _dirty &= ~Dirty.Measure;
         // Put away, it is measured still (see IsPutAway).
-        DesiredSize = _wantsVisible ? MeasureCore(available) : Size.Zero;
+        DesiredSize = WantsVisible ? MeasureCore(available) : Size.Zero;
         // Where it goes in its slot depends on what it asked for, and where its children go on what they did: arrange
         // again, even in the same slot.
         _dirty |= Dirty.Arrange;

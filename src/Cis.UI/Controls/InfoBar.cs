@@ -105,8 +105,8 @@ public sealed class InfoBar : Element
     }
 
     /// <summary>
-    /// Whether it shows: closed, it is hidden (<see cref="Element.IsVisible"/> reads false) and takes no room. Opened in
-    /// a window, assistive technology reads it out.
+    /// Whether it shows: closed, it is hidden (<see cref="Element.IsVisible"/> reads false, whatever the app set it to)
+    /// and takes no room. Opened where it shows in a window, assistive technology reads it out.
     /// </summary>
     public bool IsOpen
     {
@@ -115,8 +115,9 @@ public sealed class InfoBar : Element
         {
             if (_isOpen == value) return;
             _isOpen = value;
-            IsVisible = value;
-            if (value && Window is { IsOpen: true } window && Announcement is { Length: > 0 } words)
+            HidesItself = !value;
+            // Read out only where it shows: not on a page kept hidden, nor in a part collapsed.
+            if (value && Window is { IsOpen: true } window && Window.IsShownInTree(this) && Announcement is { Length: > 0 } words)
             {
                 window.Announce(words, _style == NoticeStyle.Error ? AnnouncementPriority.Assertive : AnnouncementPriority.Polite);
             }

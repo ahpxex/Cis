@@ -86,6 +86,46 @@ public class InfoBarTests
     }
 
     [Fact]
+    public void Opened_where_it_doesnt_show_it_isnt_read_out()
+    {
+        var open = new Signal<bool>(false);
+        var shown = new Signal<bool>(false);
+        using var ui = new UIHarness(Window("Bars", size: new Size(420, 200), content: () => StackPanel(padding: 16, visible: shown, content: () =>
+            InfoBar(title: "Couldn't sync", isOpen: open))));
+        ui.Frames();
+        open.Value = true;
+        ui.Frames();
+        Assert.Empty(ui.View.Announcements);
+    }
+
+    [Fact]
+    public void Being_open_and_being_visible_are_apart_closed_it_is_hidden_whatever_the_app_set()
+    {
+        var open = new Signal<bool>(true);
+        var visible = new Signal<bool>(true);
+        using var ui = new UIHarness(Window("Bars", size: new Size(420, 200), content: () => StackPanel(padding: 16, content: () =>
+            InfoBar(title: "You're offline", isOpen: open, closable: true, visible: visible))));
+        ui.Frames();
+        ui.Driver.Click("Close");
+        ui.Frames();
+        Assert.False(open.Peek());
+        Assert.True(visible.Peek());
+        var bar = (InfoBar)((StackPanel)ui.Window.Content!).GetChild(0);
+        Assert.False(bar.IsVisible);
+        Assert.Equal(0, bar.DesiredSize.Height);
+
+        // Hidden by the app, opening it doesn't show it; shown by the app again, it is.
+        visible.Value = false;
+        open.Value = true;
+        ui.Frames();
+        Assert.False(bar.IsVisible);
+        visible.Value = true;
+        ui.Frames();
+        Assert.True(bar.IsVisible);
+        Assert.True(ui.Driver.Has("You're offline"));
+    }
+
+    [Fact]
     public void A_narrow_bar_folds_its_message_and_keeps_its_buttons_inside()
     {
         using var ui = new UIHarness(Window("Bars", size: new Size(240, 260), content: () => StackPanel(padding: 8, content: () =>
