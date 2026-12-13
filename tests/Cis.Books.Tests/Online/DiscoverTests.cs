@@ -178,7 +178,7 @@ public sealed class DiscoverTests : IDisposable
 
         // The library's shelves are a click away, and the catalog keeps its place.
         ui.Show("All Books");
-        Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books, or open one with Books."));
+        Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books or a folder of them, or open one with Books."));
         ui.Show("Project Gutenberg");
         Assert.Equal(["Persuasion"], ui.Books());
     }

@@ -75,13 +75,19 @@ public static class LibraryView
                 SearchBox(state.Search, placeholder: "Search Library", selectAllOnFocus: true, enabled: Bind(() => state.Library.Value is not null),
                     accessibilityLabel: "Search Library");
                 ScrollView(row: 1, content: () => Places(state));
-                Button(row: 2, style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
-                    focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddBooks(window),
-                    content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
-                    {
-                        Icon(Icons.Plus, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
-                        Label("Add Books…", verticalAlignment: Alignment.Center);
-                    }));
+                Grid(row: 2, columns: [Fill(), Auto], columnSpacing: 2, content: () =>
+                {
+                    Button(style: ButtonStyle.Borderless, horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Add Books",
+                        focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddBooks(window),
+                        content: () => StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                        {
+                            Icon(Icons.Plus, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center);
+                            Label("Add Books…", verticalAlignment: Alignment.Center);
+                        }));
+                    Button(column: 1, style: ButtonStyle.Borderless, accessibilityLabel: "Add a Folder of Books", toolTip: "Add a Folder of Books…",
+                        focusOnPress: false, enabled: Bind(() => state.Library.Value is not null), onClick: () => _ = state.AddFolder(window),
+                        content: () => Icon(Icons.Folder, size: 14, foreground: Themed(Palette.Secondary)));
+                });
             });
     }
 
@@ -207,7 +213,7 @@ public static class LibraryView
         var window = UseWindow();
         var none = library.Books.Peek().IsEmpty;
         EmptyState(none ? "No Books Yet" : shelf switch { Shelf.ReadingNow => "Nothing Being Read", Shelf.Finished => "Nothing Finished", _ => "No Books Yet" },
-            message: none ? "Add EPUB books, or open one with Books." : shelf switch
+            message: none ? "Add EPUB books or a folder of them, or open one with Books." : shelf switch
             {
                 Shelf.ReadingNow => "Books you start reading show here.",
                 Shelf.Finished => "Books you read to the end show here.",
@@ -216,7 +222,14 @@ public static class LibraryView
             icon: shelf switch { Shelf.ReadingNow => BooksIcons.ReadingNow, Shelf.Finished => BooksIcons.Finished, _ => BooksIcons.Library },
             row: row, margin: new Thickness(0, 0, 32, 48), content: () =>
             {
-                if (none) Button("Add Books…", onClick: () => _ = state.AddBooks(window));
+                if (none)
+                {
+                    StackPanel(orientation: Orientation.Horizontal, spacing: 8, horizontalAlignment: Alignment.Center, content: () =>
+                    {
+                        Button("Add Books…", onClick: () => _ = state.AddBooks(window));
+                        Button("Add a Folder…", onClick: () => _ = state.AddFolder(window));
+                    });
+                }
             });
     }
 

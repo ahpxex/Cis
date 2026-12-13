@@ -98,7 +98,7 @@ public sealed class LibraryViewTests : IDisposable
     {
         using var ui = new BooksHarness(Library);
         ui.WaitFor(ui.State.Opening);
-        Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books, or open one with Books."));
+        Assert.True(ui.Has("No Books Yet") && ui.Has("Add EPUB books or a folder of them, or open one with Books."));
 
         ui.Click("Add Books");
         var request = ui.View.OpenFileRequest!;
@@ -124,6 +124,41 @@ public sealed class LibraryViewTests : IDisposable
         Assert.Equal("Persuasion", ui.Books()[0]);
         // The copy went once it was added.
         Assert.DoesNotContain(Directory.GetFiles(Path.GetTempPath(), "cis-books-*.epub"), f => File.GetCreationTimeUtc(f) > DateTime.UtcNow.AddMinutes(-1));
+    }
+
+    [Fact]
+    public void Books_are_added_from_a_folder_the_user_picks_and_the_folders_in_it()
+    {
+        var picked = Directory.CreateDirectory(Path.Combine(_folder.FullName, "Shelf"));
+        var inner = Directory.CreateDirectory(Path.Combine(picked.FullName, "Austen"));
+        File.Move(MakeBook("Emma", "Jane Austen"), Path.Combine(inner.FullName, "Emma.EPUB"));
+        File.Move(MakeBook("Walden", "Henry David Thoreau"), Path.Combine(picked.FullName, "Walden.epub"));
+        // Neither a hidden file nor one of another kind is a book to add.
+        File.Move(MakeBook("Hidden", "Nobody"), Path.Combine(picked.FullName, ".Hidden.epub"));
+        File.WriteAllText(Path.Combine(picked.FullName, "notes.txt"), "not a book");
+        var empty = Directory.CreateDirectory(Path.Combine(_folder.FullName, "Empty"));
+
+        using var ui = new BooksHarness(Library);
+        ui.WaitFor(ui.State.Opening);
+        Assert.True(ui.Has("Add a Folder…"));
+        ui.Click("Add a Folder of Books");
+        Assert.Equal("Add a Folder of Books", ui.View.OpenFolderRequest?.Title);
+        ui.View.CancelDialog();
+        ui.Frames();
+        Assert.Empty(ui.Books());
+
+        ui.Click("Add a Folder of Books");
+        ui.View.AnswerFolder(empty.FullName);
+        ui.WaitUntil(() => ui.State.Problem.Peek() is not null);
+        Assert.Equal("“Empty” has no EPUB books in it.", ui.State.Problem.Peek());
+        Assert.Empty(ui.Books());
+
+        ui.Show("Finished");
+        ui.Click("Add a Folder of Books");
+        ui.View.AnswerFolder(picked.FullName);
+        ui.WaitUntil(() => ui.State.Library.Peek()!.Books.Peek().Length == 2);
+        Assert.Equal(Shelf.Library, ui.State.Shelf.Peek());
+        Assert.Equal(["Walden", "Emma"], ui.Books());
     }
 
     [Fact]

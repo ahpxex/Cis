@@ -449,6 +449,47 @@ public sealed class AppState : IDisposable
         }
     }
 
+    /// <summary>
+    /// Asks the user for a folder of books in <paramref name="window"/>, and adds every EPUB book in it and the folders in
+    /// it; done when they are, or the user cancelled. The books added show on the library's shelf; a folder with none
+    /// says so.
+    /// </summary>
+    public Task AddFolder(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return _dispatcher.Observe(Pick(window));
+
+        async Task Pick(Window window)
+        {
+            var folder = await window.OpenFolderAsync(new OpenFolderOptions { Title = "Add a Folder of Books" });
+            if (folder is null) return;
+            // Looking through a large folder takes a while: not on the UI thread.
+            var paths = await Task.Run(() => BooksIn(folder.Path));
+            if (paths.Count == 0)
+            {
+                Problem.Value = $"“{folder.Name}” has no EPUB books in it.";
+                return;
+            }
+            Shelf.Value = Books.Shelf.Library;
+            foreach (var path in paths) await Import(path);
+        }
+    }
+
+    /// <summary>The EPUB books in <paramref name="folder"/> and the folders in it, by path; hidden ones and folders that can't be read left out.</summary>
+    internal static List<string> BooksIn(string folder)
+    {
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            MatchCasing = MatchCasing.CaseInsensitive,
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+        };
+        var paths = Directory.EnumerateFiles(folder, "*.epub", options).ToList();
+        paths.Sort(StringComparer.Ordinal);
+        return paths;
+    }
+
     /// <summary>Adds a file the user picked: from where it is, or (where the platform gives no path) from a copy of it.</summary>
     private async Task Import(PickedFile file)
     {
