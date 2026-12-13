@@ -122,6 +122,38 @@ public static class Reactive
         }
     }
 
+    /// <summary>
+    /// Runs <paramref name="act"/> with the value <paramref name="read"/> gives, and again each time it changes: an effect
+    /// whose work is told the new value rather than reading it, as an event handler is (what it reads subscribes nothing,
+    /// what it creates belongs to nothing, see <see cref="Detached{TState}"/>).
+    /// </summary>
+    /// <param name="read">The value to follow; what it reads is tracked.</param>
+    /// <param name="act">What to do with each value.</param>
+    /// <param name="initially">
+    /// Whether the value it starts with is acted on too; false when it is where things stand rather than a change (the
+    /// place a book opens at isn't a move).
+    /// </param>
+    /// <param name="comparer">When two values are the same (no change); by default their own equality.</param>
+    /// <returns>What stops it; it also stops with the owner current when it is made.</returns>
+    public static IDisposable Follow<T>(Func<T> read, Action<T> act, bool initially = true, IEqualityComparer<T>? comparer = null)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(act);
+        var equal = comparer ?? EqualityComparer<T>.Default;
+        var started = false;
+        T last = default!;
+        return new Effect(() =>
+        {
+            var value = read();
+            if (started && equal.Equals(value, last)) return;
+            var first = !started;
+            started = true;
+            last = value;
+            if (first && !initially) return;
+            Detached((act, value), static state => state.act(state.value));
+        }, "Follow");
+    }
+
     /// <summary>True while a computation is tracking reads on this thread.</summary>
     public static bool IsTracking => ReactiveRuntime.Current.Observer is not null;
 }

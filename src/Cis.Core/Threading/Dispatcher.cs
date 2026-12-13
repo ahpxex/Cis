@@ -133,6 +133,66 @@ public sealed class Dispatcher
     /// </summary>
     public DispatcherTimer CreateTimer(Action action) => new(this, action);
 
+    /// <summary>
+    /// Once <paramref name="work"/> (already started, off this thread) is done, runs <paramref name="apply"/> with its
+    /// result here, in a posted callback. The task returned completes inside that callback (with what
+    /// <paramref name="apply"/> gives, or with the failure of either), so it is always this thread that sees it
+    /// complete: code awaiting it here carries on at once, and a test pumping the dispatcher sees it done as soon as the
+    /// callback has run. A service whose work runs elsewhere (a database connection's thread, the network) returns tasks
+    /// like this, so whatever the app does with the result, state included, happens on the UI thread. Once the
+    /// dispatcher has shut down (the app ended), the task never completes, though the work itself does.
+    /// </summary>
+    public Task<T> Complete<TResult, T>(Task<TResult> work, Func<TResult, T> apply)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(apply);
+        var done = new TaskCompletionSource<T>();
+        _ = work.ContinueWith(finished => Post(() =>
+        {
+            try
+            {
+                done.SetResult(apply(finished.GetAwaiter().GetResult()));
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return done.Task;
+    }
+
+    /// <summary>As the other overload, with the work's result as it is.</summary>
+    public Task<TResult> Complete<TResult>(Task<TResult> work) => Complete(work, static result => result);
+
+    /// <summary>As the other overloads, for work without a result.</summary>
+    public Task Complete(Task work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return Complete(Done(work));
+
+        static async Task<bool> Done(Task work)
+        {
+            await work.ConfigureAwait(false);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Lets a task nobody waits on fail loudly: a failure it doesn't handle itself is a bug, so it is thrown here, where
+    /// the app's failures go (through <see cref="UnhandledException"/>), not dropped with the task. A task cancelled
+    /// counts as handled: it was stopped on purpose. Returns the task.
+    /// </summary>
+    public T Observe<T>(T task)
+        where T : Task
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (task.IsCompletedSuccessfully) return task;
+        _ = task.ContinueWith(static (failed, state) => ((Dispatcher)state!).Post(() => failed.GetAwaiter().GetResult()), this, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return task;
+    }
+
+
     /// <summary>Runs <paramref name="action"/> every <paramref name="interval"/> on the dispatcher thread until disposed.</summary>
     public IDisposable StartTimer(TimeSpan interval, Action action) => new RepeatingTimer(this, interval, action);
 
