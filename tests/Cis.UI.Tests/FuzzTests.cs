@@ -444,7 +444,12 @@ internal sealed class UIFuzzer : IDisposable
             7 => _random.Next(8) switch
             {
                 0 => Fill(new Card(), depth),
-                7 => _random.Next(2) == 0 ? NewExpander(depth) : NewTabs(depth),
+                7 => _random.Next(3) switch
+                {
+                    0 => NewExpander(depth),
+                    1 => NewTabs(depth),
+                    _ => NewDrawer(depth),
+                },
                 5 => NewNavigationList(),
                 6 => NewToolbar(depth),
                 1 => NewGroup(depth),
@@ -613,6 +618,32 @@ internal sealed class UIFuzzer : IDisposable
         if (_random.Next(3) == 0) expander.With(() => _count.Value % 2 == 0, static (e, v) => e.IsExpanded = v);
         expander.ExpandedChanged += _ => React(expander, "expanded changed");
         return expander;
+    }
+
+    /// <summary>
+    /// A drawer on any edge with elements of any kind in its content, header and body, opened and closed and given its
+    /// length by the signals now and then (as by its button and divider otherwise), sometimes in a bounded height.
+    /// </summary>
+    private Drawer NewDrawer(int depth)
+    {
+        var drawer = new Drawer
+        {
+            Edge = (DrawerEdge)_random.Next(4),
+            MinContentLength = Next(0, 80),
+            Length = Next(0, 220),
+            IsOpen = _random.Next(2) == 0,
+            ShowsOpenButton = _random.Next(4) != 0,
+        };
+        if (_random.Next(2) == 0) drawer.With(() => _flag.Value, static (d, v) => d.IsOpen = v);
+        if (_random.Next(2) == 0) drawer.With(() => 40 + (_shade.Value * 200), static (d, v) => d.Length = v);
+        if (_random.Next(2) == 0) drawer.Height = Next(60, 300);
+        foreach (var panel in new[] { drawer.Content, drawer.Header, drawer.Body })
+        {
+            _hosts.Add(panel);
+            for (var i = _random.Next(3); i > 0; i--) AddTo(panel, NewElement(depth + 1));
+        }
+        drawer.OpenChanged += _ => React(drawer, "open changed");
+        return drawer;
     }
 
     /// <summary>

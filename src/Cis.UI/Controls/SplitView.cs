@@ -178,6 +178,20 @@ public class SplitView : Element
         NotifyDividerChanged();
     }
 
+    /// <summary>
+    /// Sets both least lengths from the measure of the element the split view is in, just before it measures the split
+    /// view: measured again, without telling what is above (which is being measured), as a <see cref="Drawer"/> keeps
+    /// its header in view.
+    /// </summary>
+    internal void SetLeastLengthsWhileMeasuring(float first, float second)
+    {
+        if (_minFirst == first && _minSecond == second) return;
+        _minFirst = first;
+        _minSecond = second;
+        RemeasureNextTime();
+        NotifyDividerChanged();
+    }
+
     private void OnPositionChanged()
     {
         InvalidateMeasure();

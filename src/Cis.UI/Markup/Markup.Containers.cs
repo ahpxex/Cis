@@ -39,6 +39,45 @@ public static partial class Markup
         expander.ExpandedChanged += BuildOnce;
     }
 
+    private static Drawer NewDrawer(Binding<bool> isOpen, Binding<float>? length, DrawerEdge edge, Prop<float>? minLength, Prop<float>? minContentLength,
+        bool showsOpenButton, Action<bool>? onOpenChanged)
+    {
+        var drawer = new Drawer { Edge = edge, ShowsOpenButton = showsOpenButton };
+        // The least lengths and the length before whether it is open: opening reads them.
+        minLength?.Apply(drawer, static (d, v) => d.MinLength = v);
+        minContentLength?.Apply(drawer, static (d, v) => d.MinContentLength = v);
+        if (length is { } given && given.Apply(drawer, static (d, v) => d.Length = v) is { } writeLength) drawer.LengthChanged += writeLength;
+        if (isOpen.Apply(drawer, static (d, v) => d.IsOpen = v) is { } writeOpen) drawer.OpenChanged += writeOpen;
+        if (onOpenChanged is not null) drawer.OpenChanged += onOpenChanged;
+        return drawer;
+    }
+
+    /// <summary>
+    /// Builds the header and the content now, and the drawer's body now if it is open, else the first time it opens: in
+    /// the theme and for the window of the block it is made in, owned by the drawer, as if built then.
+    /// </summary>
+    private static void BuildDrawer(Drawer drawer, Content? header, Content? body, Content? content, Prop<Theme>? theme)
+    {
+        var inTheme = Builder.ThemeFor(theme);
+        if (header is not null) Builder.FillPanel(drawer.Header, header, inTheme);
+        if (content is not null) Builder.FillPanel(drawer.Content, content, inTheme);
+        if (body is null) return;
+        if (drawer.IsOpen)
+        {
+            Builder.FillPanel(drawer.Body, body, inTheme);
+            return;
+        }
+        var window = Builder.Target.Window;
+        void BuildOnce(bool open)
+        {
+            if (!open || drawer.IsDisposed) return;
+            drawer.OpenChanged -= BuildOnce;
+            Reactive.Reactive.Untracked(() => drawer.Run(() =>
+                Builder.Fill(new Region(new PanelHost(drawer.Body), inTheme, window ?? drawer.Window), body)));
+        }
+        drawer.OpenChanged += BuildOnce;
+    }
+
     private static TabBar NewTabBar(Prop<bool>? showsSelection)
     {
         var bar = new TabBar();

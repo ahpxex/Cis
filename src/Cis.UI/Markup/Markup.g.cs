@@ -8035,6 +8035,184 @@ public static partial class Markup
         return element;
     }
 
+    /// <summary>What its content builds, with a drawer along one of its edges: a header (what <paramref name="header"/> builds, and a button at its end that opens and closes the drawer) that always shows, and while <paramref name="isOpen"/> holds, what <paramref name="drawer"/> builds beyond it, built the first time it opens and kept while closed. The user drags the divider between the content and the drawer: down to the header closes it, up from there opens it; a drag that ends closed leaves the length as it was before. Opened otherwise (its button, the divider's keys, the signal), it opens to its length, at least <paramref name="minLength"/>. The drawer keeps its length as the window grows and shrinks, and its header stays in view. Give it an accessibilityLabel ("Console"): the divider and the button read it out.</summary>
+    /// <param name="isOpen">Whether the drawer is open: a signal binds both ways (it follows the user's drags and button); a plain value is where it starts.</param>
+    /// <param name="length">How long the drawer is open, along the split: a signal binds both ways (it follows the user's drags); 250 without one.</param>
+    /// <param name="edge">The edge it comes out of: the header runs along the divider, a row on the top and bottom edges, a column on the sides.</param>
+    /// <param name="minLength">The least length it opens to otherwise than by a drag: 120 without one.</param>
+    /// <param name="minContentLength">The least length of the content, where there is room for it and the header.</param>
+    /// <param name="showsOpenButton">Whether the header ends in the button that opens and closes the drawer.</param>
+    /// <param name="onOpenChanged">Called with whether it is open whenever that changes.</param>
+    /// <param name="header">The block that builds what the header holds before its button: tabs, a title, actions.</param>
+    /// <param name="drawer">The block that builds what the drawer shows beyond its header while open, over all of the room there.</param>
+    /// <param name="content">The block that builds what shows beside the drawer, taking the room it leaves.</param>
+    /// <param name="width">A width of its own; without one, the width the content asks for or the slot gives.</param>
+    /// <param name="height">A height of its own; without one, the height the content asks for or the slot gives.</param>
+    /// <param name="minWidth">The least width.</param>
+    /// <param name="maxWidth">The most width.</param>
+    /// <param name="minHeight">The least height.</param>
+    /// <param name="maxHeight">The most height.</param>
+    /// <param name="margin">Space around the element, outside its bounds: <c>16</c>, <c>new Thickness(20, 12)</c> or each side.</param>
+    /// <param name="padding">Space between the element's border and its content.</param>
+    /// <param name="horizontalAlignment">Where the element sits across the width its parent gives it.</param>
+    /// <param name="verticalAlignment">Where the element sits across the height its parent gives it.</param>
+    /// <param name="foreground">The brush of text and icons in the element and its subtree; without one, the ancestors', else the theme's.</param>
+    /// <param name="background">What fills the element's bounds under its content.</param>
+    /// <param name="borderBrush">The border's brush, drawn if <paramref name="borderWidth"/> isn't zero.</param>
+    /// <param name="borderWidth">The border's width, inside the bounds.</param>
+    /// <param name="cornerRadius">The radii of the background's, the border's, the shadow's and the clip's corners.</param>
+    /// <param name="shadow">The shadow the element's bounds cast, under its background and, as in CSS, left out inside the bounds: <c>new BoxShadow(color, 0, 4, 12)</c> (offset, blur, spread). <c>default</c>, or a transparent color, casts none.</param>
+    /// <param name="opacity">How opaque the element and its subtree are, as one group: 0 to 1.</param>
+    /// <param name="clipToBounds">Whether what runs past the element's bounds is cut there.</param>
+    /// <param name="mayOverflow">Says the element is meant to reach outside the room its parent gives it (a badge over a corner, text shown cut off by a clip), so the layout audit doesn't report it; say why beside it.</param>
+    /// <param name="theme">The theme of the element and its subtree.</param>
+    /// <param name="visible">Whether the element is shown: hidden, it takes no space, draws nothing and gets no input.</param>
+    /// <param name="enabled">Whether the element and its subtree take input; controls draw themselves dimmed when not.</param>
+    /// <param name="focusable">Whether the element takes focus, from Tab or a click.</param>
+    /// <param name="focusOnPress">Whether a press on the element (where nothing nearer takes focus) moves focus; false leaves it where it is, as a toolbar's buttons do on the Mac. Tab still reaches the element.</param>
+    /// <param name="cursor">The shape of the mouse pointer over the element and what is in it with none of its own: <c>PointingHand</c> over what a press follows, <c>ResizeLeftRight</c> over what is dragged to resize; without one, its parent's (a text box's is the I-beam).</param>
+    /// <param name="autoFocus">Focuses the element once the outermost block making it is built, if it can take focus then (it is in a window, shown and enabled).</param>
+    /// <param name="modal">Makes the element modal while it is shown: Tab and focus stay inside it, and assistive technology reads only it, as a dialog. Focus goes back where it was when it goes.</param>
+    /// <param name="focused">Ties focus to a value of a signal (<c>focus.Is(Field.Name)</c>): the element takes focus when the signal holds the value, and the signal holds it while the element has focus.</param>
+    /// <param name="onPointerDown">Called when a pointer goes down on the element or a descendant; <c>ClickCount</c> tells a double click. Setting <c>Handled</c> stops it there.</param>
+    /// <param name="onPointerMove">Called when a pointer moves over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerUp">Called when a pointer goes up over the element or a descendant, or anywhere while it holds the pointer's capture.</param>
+    /// <param name="onPointerEnter">Called when a pointer comes over the element or a descendant, where none was; makes the element hit-testable across its bounds.</param>
+    /// <param name="onPointerLeave">Called when the last pointer over the element and its descendants leaves them; not when the element leaves the tree.</param>
+    /// <param name="onKeyDown">Called when a key goes down while the element or a descendant has focus, before a text box turns it into an edit; setting <c>Handled</c> stops it there.</param>
+    /// <param name="onKeyUp">Called when a key goes up while the element or a descendant has focus.</param>
+    /// <param name="onGotFocus">Called when the element gets keyboard focus.</param>
+    /// <param name="onLostFocus">Called when focus moves away from the element, or its window stops being the one the user works in; not when it loses focus by leaving the tree.</param>
+    /// <param name="toolTip">A few words on what the element does, shown beside the mouse pointer once it has rested on the element (or on what is in it with none of its own), and read by assistive technology as the element's help. The keyboard doesn't show it, as on macOS and Windows.</param>
+    /// <param name="contextMenu">The block that builds the element's context menu (its <c>MenuItem</c>s and <c>MenuSeparator</c>s), each time the user asks for it on the element or what is in it with none of its own: a secondary press (a right click; a Control-click on Apple platforms) where the pointer pressed, Shift+F10 or the Menu key under where focus is, or assistive technology's Show Menu.</param>
+    /// <param name="accessibilityLabel">What assistive technology reads the element as.</param>
+    /// <param name="accessibilityRole">What the element is to assistive technology (a drawing that shows something is an <c>Image</c>).</param>
+    /// <param name="accessibilityHidden">Hides the element and its subtree from assistive technology: for what only decorates.</param>
+    /// <param name="accessibilitySelected">Whether assistive technology reads the element as the chosen one among its siblings: the page shown, the list or color picked, the row selected. Give it wherever the choice shows by look alone.</param>
+    /// <param name="row">In a <c>Grid</c>, the row of the element's cell, from 0.</param>
+    /// <param name="column">In a <c>Grid</c>, the column of the element's cell, from 0.</param>
+    /// <param name="rowSpan">In a <c>Grid</c>, how many rows the element spans.</param>
+    /// <param name="columnSpan">In a <c>Grid</c>, how many columns the element spans.</param>
+    /// <param name="grow">In a <c>Flex</c> (a <c>StackPanel</c> is one), how much of the room left over on its line the element takes, as a share among those that grow: 0 for none (the default, but 1 for a <c>Spacer</c>).</param>
+    /// <param name="shrink">In a <c>Flex</c>, how much the element gives up when its line is too long, as a share among those that shrink weighted by their lengths: 1 (the default, but 0 in a <c>StackPanel</c>) as the others do, 0 to keep its length.</param>
+    [RequiresContentBlock]
+    public static Drawer Drawer(
+        Binding<bool> isOpen,
+        Binding<float>? length = null,
+        DrawerEdge edge = DrawerEdge.Bottom,
+        Prop<float>? minLength = null,
+        Prop<float>? minContentLength = null,
+        bool showsOpenButton = true,
+        Action<bool>? onOpenChanged = null,
+        [ContentBlock] Content? header = null,
+        [ContentBlock] Content? drawer = null,
+        Content? content = null,
+        Prop<float>? width = null,
+        Prop<float>? height = null,
+        Prop<float>? minWidth = null,
+        Prop<float>? maxWidth = null,
+        Prop<float>? minHeight = null,
+        Prop<float>? maxHeight = null,
+        ThicknessValue? margin = null,
+        ThicknessValue? padding = null,
+        Prop<Alignment>? horizontalAlignment = null,
+        Prop<Alignment>? verticalAlignment = null,
+        BrushValue? foreground = null,
+        BrushValue? background = null,
+        BrushValue? borderBrush = null,
+        Prop<float>? borderWidth = null,
+        CornerRadiusValue? cornerRadius = null,
+        Prop<BoxShadow>? shadow = null,
+        Prop<float>? opacity = null,
+        Prop<bool>? clipToBounds = null,
+        bool mayOverflow = false,
+        Prop<Theme>? theme = null,
+        Prop<bool>? visible = null,
+        Prop<bool>? enabled = null,
+        bool? focusable = null,
+        bool? focusOnPress = null,
+        PointerCursor? cursor = null,
+        bool autoFocus = false,
+        bool modal = false,
+        FocusBinding? focused = null,
+        Action<PointerEventArgs>? onPointerDown = null,
+        Action<PointerEventArgs>? onPointerMove = null,
+        Action<PointerEventArgs>? onPointerUp = null,
+        Action? onPointerEnter = null,
+        Action? onPointerLeave = null,
+        Action<KeyEventArgs>? onKeyDown = null,
+        Action<KeyEventArgs>? onKeyUp = null,
+        Action? onGotFocus = null,
+        Action? onLostFocus = null,
+        Prop<string>? toolTip = null,
+        [ContentBlock] Content? contextMenu = null,
+        Prop<string>? accessibilityLabel = null,
+        AccessibilityRole? accessibilityRole = null,
+        bool? accessibilityHidden = null,
+        Prop<bool>? accessibilitySelected = null,
+        int? row = null,
+        int? column = null,
+        int? rowSpan = null,
+        int? columnSpan = null,
+        float? grow = null,
+        float? shrink = null)
+    {
+        var element = Builder.Place(NewDrawer(isOpen, length, edge, minLength, minContentLength, showsOpenButton, onOpenChanged));
+        ApplyCommon(
+            element,
+            width,
+            height,
+            minWidth,
+            maxWidth,
+            minHeight,
+            maxHeight,
+            margin,
+            padding,
+            horizontalAlignment,
+            verticalAlignment,
+            foreground,
+            background,
+            borderBrush,
+            borderWidth,
+            cornerRadius,
+            shadow,
+            opacity,
+            clipToBounds,
+            mayOverflow,
+            theme,
+            visible,
+            enabled,
+            focusable,
+            focusOnPress,
+            cursor,
+            autoFocus,
+            modal,
+            focused,
+            onPointerDown,
+            onPointerMove,
+            onPointerUp,
+            onPointerEnter,
+            onPointerLeave,
+            onKeyDown,
+            onKeyUp,
+            onGotFocus,
+            onLostFocus,
+            toolTip,
+            contextMenu,
+            accessibilityLabel,
+            accessibilityRole,
+            accessibilityHidden,
+            accessibilitySelected,
+            row,
+            column,
+            rowSpan,
+            columnSpan,
+            grow,
+            shrink);
+        BuildDrawer(element, header, drawer, content, theme);
+        return element;
+    }
+
     /// <summary>A row of tabs along the top of what they choose between: its content builds <c>TabItem</c>s, and the app shows what the chosen one stands for beside it (a drawer's pane). One stop for Tab: Left and Right, Home and End go to another tab and choose it; Delete closes the chosen one if it can be closed. Too narrow, the tabs shrink, then the bar scrolls across. It reads as a tab group: give it an accessibilityLabel.</summary>
     /// <param name="showsSelection">Whether the chosen tab shows as chosen: false while what the tabs choose between isn't shown (a drawer closed to its tabs). True without one.</param>
     /// <param name="content">The block that builds the tabs (<c>TabItem</c>), and whatever goes among them.</param>
