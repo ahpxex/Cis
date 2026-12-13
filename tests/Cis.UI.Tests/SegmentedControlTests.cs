@@ -206,6 +206,56 @@ public class SegmentedControlTests
     }
 
     [Fact]
+    public void Given_a_read_and_a_write_choosing_goes_through_the_app_which_may_keep_its_own_and_a_plain_value_is_held_by_the_control()
+    {
+        // The app takes any view but Columns, and is told only of what the user chose, not of what it set itself.
+        var view = new Signal<View>(View.Grid);
+        var written = new List<View>();
+        var chosen = new Binding<View>(() => view.Value, wanted =>
+        {
+            written.Add(wanted);
+            if (wanted != View.Columns) view.Value = wanted;
+        });
+        var changed = new List<View>();
+        SegmentedControl? control = null, held = null;
+        using var ui = new UIHarness(Window("Segments", size: new Size(400, 160), content: () => StackPanel(padding: 10, spacing: 10, content: () =>
+        {
+            control = SegmentedControl(chosen, [View.Grid, View.List, View.Columns], onChanged: changed.Add, accessibilityLabel: "View");
+            held = SegmentedControl<View>(View.List, [View.Grid, View.List, View.Columns], accessibilityLabel: "Kept");
+        })));
+        ui.Frames();
+        Assert.Equal(0, control!.SelectedIndex);
+
+        var list = control.GetChild(1).BoundsInWindow.Center;
+        ui.Click(list.X, list.Y);
+        ui.Settle();
+        Assert.Equal([View.List], written);
+        Assert.Equal(View.List, view.Value);
+        Assert.Equal(1, control.SelectedIndex);
+
+        // Refused, the pill goes back to what the app holds, and nothing is said to have changed.
+        var columns = control.GetChild(2).BoundsInWindow.Center;
+        ui.Click(columns.X, columns.Y);
+        ui.Settle();
+        Assert.Equal([View.List, View.Columns], written);
+        Assert.Equal(1, control.SelectedIndex);
+        Assert.Equal([View.List], changed);
+
+        // The app's own change shows, and isn't written back.
+        view.Value = View.Grid;
+        ui.Settle();
+        Assert.Equal(0, control.SelectedIndex);
+        Assert.Equal([View.List, View.Columns], written);
+
+        // A plain value is where the choice starts; the control keeps what the user chooses.
+        Assert.Equal(1, held!.SelectedIndex);
+        var grid = held.GetChild(0).BoundsInWindow.Center;
+        ui.Click(grid.X, grid.Y);
+        ui.Settle();
+        Assert.Equal(0, held.SelectedIndex);
+    }
+
+    [Fact]
     public void Choosing_with_the_arrow_keys_allocates_nothing()
     {
         var range = new Signal<string>("Day");

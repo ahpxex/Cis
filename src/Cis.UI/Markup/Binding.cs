@@ -46,6 +46,17 @@ public readonly struct Binding<T>
     internal (Func<T> Read, Action<T> Write) Shared(string what) =>
         _read is { } read ? (read, _write!) : throw new ArgumentException($"{what} share their selection: give a signal, or a read and a write.");
 
+    /// <summary>
+    /// The read and the write of the value, for a control that reads and writes it in several places (its items' texts
+    /// and its choice): a two-way binding's own, or for a plain value a signal of the control's that starts there.
+    /// </summary>
+    internal (Func<T> Read, Action<T> Write) ReadAndWrite()
+    {
+        if (_read is { } read) return (read, _write!);
+        var held = new Signal<T>(_initial);
+        return (() => held.Value, value => held.Value = value);
+    }
+
     /// <summary>Shows the value on <paramref name="element"/> and, for a two-way binding, returns where its changes go.</summary>
     internal Action<T>? Apply<TElement>(TElement element, Action<TElement, T> set)
         where TElement : Element

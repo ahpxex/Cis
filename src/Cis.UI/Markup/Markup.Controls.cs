@@ -736,6 +736,19 @@ public static partial class Markup
         Func<T, VectorIcon?>? itemIcon, Prop<bool>? iconsOnly, Action<T>? onChanged)
     {
         ArgumentNullException.ThrowIfNull(selection);
+        return NewSegmentedControl(() => selection.Value, chosen => selection.Value = chosen, items, itemText, itemIcon, iconsOnly, onChanged);
+    }
+
+    private static SegmentedControl NewSegmentedControl<T>(Binding<T> selection, IReadOnlyList<T> items, Func<T, string>? itemText,
+        Func<T, VectorIcon?>? itemIcon, Prop<bool>? iconsOnly, Action<T>? onChanged)
+    {
+        var (read, write) = selection.ReadAndWrite();
+        return NewSegmentedControl(read, write, items, itemText, itemIcon, iconsOnly, onChanged);
+    }
+
+    private static SegmentedControl NewSegmentedControl<T>(Func<T> read, Action<T> write, IReadOnlyList<T> items, Func<T, string>? itemText,
+        Func<T, VectorIcon?>? itemIcon, Prop<bool>? iconsOnly, Action<T>? onChanged)
+    {
         ArgumentNullException.ThrowIfNull(items);
         var control = new SegmentedControl();
         iconsOnly?.Apply(control, static (c, v) => c.IconsOnly = v);
@@ -758,17 +771,36 @@ public static partial class Markup
         {
             control.Items = shown.texts;
             if (shown.icons is not null) control.Icons = shown.icons;
-            control.SelectedIndex = IndexOf(items, selection.Peek(), shown.texts.Length);
+            control.SelectedIndex = IndexOf(items, Reactive.Reactive.Untracked(read), shown.texts.Length);
         });
         // The choice follows the selection on its own, making nothing: the arrow keys move it without allocating. Read
         // before the items' binding has caught up with them, an item past the texts shown chooses none until it has.
-        control.Bind(() => selection.Value, selected => control.SelectedIndex = IndexOf(items, selected, control.Items.Count));
-        // Choosing puts the item in the selection; the selection setting it back changes nothing.
+        control.Bind(read, selected => control.SelectedIndex = IndexOf(items, selected, control.Items.Count));
+        // Choosing puts the item in the selection; the selection setting it is not written back. An app that doesn't
+        // take the choice (through its own steps) keeps its own, and the pill goes back to it, which changed nothing.
+        var restoring = false;
         control.SelectedIndexChanged += index =>
         {
-            if (index < 0) return;
+            if (index < 0 || restoring) return;
             var item = items[index];
-            selection.Value = item;
+            if (!EqualityComparer<T>.Default.Equals(item, Reactive.Reactive.Untracked(read)))
+            {
+                write(item);
+                var held = Reactive.Reactive.Untracked(read);
+                if (!EqualityComparer<T>.Default.Equals(item, held))
+                {
+                    restoring = true;
+                    try
+                    {
+                        control.SelectedIndex = IndexOf(items, held, control.Items.Count);
+                    }
+                    finally
+                    {
+                        restoring = false;
+                    }
+                    return;
+                }
+            }
             onChanged?.Invoke(item);
         };
         return control;
