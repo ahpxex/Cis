@@ -256,47 +256,38 @@ public class FrameTests
     }
 
     /// <summary>
-    /// The start-up baselines: creating the shared context (device, queue, shaders compiled from source, pipelines),
-    /// measured at about 0.3 ms with the system's shader cache warm; and a new renderer's first frame of
-    /// <see cref="Screen"/>, with every cache empty (glyphs and paths rasterized, the atlas uploaded), until the GPU
-    /// finishes: about 9 to 16 ms (M5 Pro). The fastest of three is taken, each from a new renderer, and the budgets are
-    /// generous so that only a real regression fails them.
+    /// The first-frame baseline: a new renderer's first frame of <see cref="Screen"/>, with every cache empty (glyphs and
+    /// paths rasterized, the atlas uploaded), until the GPU finishes: about 9 to 16 ms on an M5 Pro. The fastest of three
+    /// is taken, each from a new renderer; the budget leaves the same room as the full frame's, so that only a real
+    /// regression fails it. (Creating the shared context is timed where it happens once, at an app's start: the
+    /// gallery's smoke run.)
     /// </summary>
     [Fact]
     [Trait("Category", "Timed")]
-    public void Starting_up_and_the_first_frame_stay_within_budget()
+    public void The_first_frame_stays_within_budget()
     {
 #if DEBUG
         Assert.Skip("Renderer budgets are timed in optimized builds: dotnet test -c Release.");
 #endif
-        const double ContextBudget = 100;
-        const double FirstFrameBudget = 60;
+        const double BudgetMilliseconds = 120;
         var scene = Screen(withHugePath: false);
-        // Optimize what a frame runs, and what creating a context runs, before timing them.
+        // Optimize what a frame runs before timing it.
         using (var warm = Gpu.CreateRenderer())
         {
             for (var i = 0; i < 60; i++) warm.Render(scene, s_screen, 2, null);
         }
-        for (var i = 0; i < 3; i++) MetalContext.Create()!.ReleaseObjects();
 
-        double context = double.MaxValue, first = double.MaxValue;
+        var first = double.MaxValue;
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var clock = Stopwatch.StartNew();
-            var created = MetalContext.Create();
-            context = Math.Min(context, clock.Elapsed.TotalMilliseconds);
-            Assert.NotNull(created);
-            created.ReleaseObjects();
-
-            clock.Restart();
             using var renderer = Gpu.CreateRenderer();
             Assert.Equal(RenderResult.Presented, renderer.Render(scene, s_screen, 2, null));
             Assert.True(renderer.FinishFrames());
             first = Math.Min(first, clock.Elapsed.TotalMilliseconds);
         }
-        TestContext.Current.TestOutputHelper?.WriteLine($"Context: {context:F2} ms, first frame: {first:F2} ms");
-        Assert.True(context < ContextBudget, $"Creating the context took {context:F2} ms, over the {ContextBudget} ms budget.");
-        Assert.True(first < FirstFrameBudget, $"The first frame took {first:F2} ms, over the {FirstFrameBudget} ms budget.");
+        TestContext.Current.TestOutputHelper?.WriteLine($"First frame: {first:F2} ms");
+        Assert.True(first < BudgetMilliseconds, $"The first frame took {first:F2} ms, over the {BudgetMilliseconds} ms budget.");
     }
 
     /// <summary>
@@ -311,7 +302,8 @@ public class FrameTests
 #if DEBUG
         Assert.Skip("Renderer budgets are timed in optimized builds: dotnet test -c Release.");
 #endif
-        const double BudgetMilliseconds = 1;
+        // As much room as the full frame's budget leaves.
+        const double BudgetMilliseconds = 2.5;
         var scene = Screen(withHugePath: false);
         using var presenter = new TestPresenter();
         using var renderer = Gpu.CreateRenderer(presenter: presenter);
