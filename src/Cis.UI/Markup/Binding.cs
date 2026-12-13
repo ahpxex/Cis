@@ -57,7 +57,11 @@ public readonly struct Binding<T>
         return (() => held.Value, value => held.Value = value);
     }
 
-    /// <summary>Shows the value on <paramref name="element"/> and, for a two-way binding, returns where its changes go.</summary>
+    /// <summary>
+    /// Shows the value on <paramref name="element"/> and, for a two-way binding, returns where its changes go: the
+    /// changes it reports while this binding sets it (the value read, given back) don't go there, so a write that does
+    /// more than store the value (one that toggles, or starts something) runs only for the user's changes.
+    /// </summary>
     internal Action<T>? Apply<TElement>(TElement element, Action<TElement, T> set)
         where TElement : Element
     {
@@ -66,8 +70,24 @@ public readonly struct Binding<T>
             set(element, _initial);
             return null;
         }
-        element.Bind(read, value => set(element, value));
-        return _write;
+        var write = _write!;
+        var applying = false;
+        element.Bind(read, value =>
+        {
+            applying = true;
+            try
+            {
+                set(element, value);
+            }
+            finally
+            {
+                applying = false;
+            }
+        });
+        return value =>
+        {
+            if (!applying) write(value);
+        };
     }
 
     /// <summary>

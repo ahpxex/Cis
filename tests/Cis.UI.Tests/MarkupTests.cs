@@ -1256,6 +1256,42 @@ public class MarkupTests
         Assert.False(AnyDisposed(made));
     }
 
+    /// <summary>
+    /// A read and a write: the write runs for the user's changes only, not when the value read is shown, so one that
+    /// does more than store it (toggles something, starts a request) isn't run again by its own effect; the app's
+    /// handler still hears every change.
+    /// </summary>
+    [Fact]
+    public void A_bindings_write_runs_for_the_users_changes_and_not_for_the_value_it_read()
+    {
+        var picking = new Signal<bool>(false);
+        var toggles = 0;
+        var heard = new List<bool>();
+        ToggleButton? button = null;
+        using var ui = Open(() => button = ToggleButton(new Binding<bool>(() => picking.Value, _ =>
+        {
+            toggles++;
+            picking.Value = !picking.Peek();
+        }), text: "Pick", onCheckedChanged: heard.Add));
+        ui.Frames();
+
+        // The app turns it on: shown, and heard, but not toggled back off.
+        picking.Value = true;
+        ui.Frames();
+        Assert.True(button!.IsChecked);
+        Assert.Equal(0, toggles);
+        Assert.Equal([true], heard);
+
+        // The user presses it: the write runs once, and the value it sets shows.
+        var at = button.BoundsInWindow.Center;
+        ui.Click(at.X, at.Y);
+        ui.Frames();
+        Assert.Equal(1, toggles);
+        Assert.False(picking.Value);
+        Assert.False(button.IsChecked);
+        Assert.Equal([true, false], heard);
+    }
+
     // Apart, so that no local of the test (kept alive to its end in a debug build) holds a label.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static bool AnyDisposed(List<Label> labels) => labels.Any(l => l.IsDisposed);
