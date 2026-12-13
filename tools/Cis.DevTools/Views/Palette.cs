@@ -23,22 +23,17 @@ public static class Palette
     public const float RowHeight = 20;
 
     /// <summary>
-    /// DevTools' theme for the system's appearance: the framework's, made dense as developer tools are (smaller type,
-    /// tighter controls) and with panes on the plainest ground, so the bars over them and the lines between them read
-    /// as structure.
+    /// DevTools' theme for the system's appearance: the framework's colors, made dense as developer tools are
+    /// (smaller type, tighter controls).
     /// </summary>
     public static Theme ThemeFor(ColorScheme scheme) => scheme == ColorScheme.Dark ? s_dark : s_light;
 
-    private static readonly Theme s_light = Theme.Light with
+    private static readonly Theme s_light = Dense(Theme.Light);
+
+    private static readonly Theme s_dark = Dense(Theme.Dark);
+
+    private static Theme Dense(Theme theme) => theme with
     {
-        Background = Color.FromRgb(255, 255, 255),
-        Surface = Color.FromRgb(255, 255, 255),
-        Foreground = Color.FromRgb(29, 29, 31),
-        SecondaryForeground = Color.FromRgb(110, 110, 118),
-        Border = Color.FromRgb(214, 214, 219),
-        ControlFill = Color.FromRgb(255, 255, 255),
-        ControlFillHover = Color.FromRgb(0, 0, 0).WithAlpha(0.06f),
-        ControlFillPressed = Color.FromRgb(0, 0, 0).WithAlpha(0.11f),
         FontSize = 12,
         TitleFontSize = 13,
         ControlPadding = new Thickness(8, 3),
@@ -46,30 +41,13 @@ public static class Palette
         ScrollBarWidth = 5,
     };
 
-    private static readonly Theme s_dark = Theme.Dark with
-    {
-        Background = Color.FromRgb(30, 30, 33),
-        Surface = Color.FromRgb(40, 40, 44),
-        Foreground = Color.FromRgb(228, 228, 232),
-        SecondaryForeground = Color.FromRgb(150, 150, 158),
-        Border = Color.FromRgb(66, 66, 72),
-        ControlFill = Color.FromRgb(48, 48, 53),
-        ControlFillHover = Color.FromRgb(255, 255, 255).WithAlpha(0.08f),
-        ControlFillPressed = Color.FromRgb(255, 255, 255).WithAlpha(0.14f),
-        FontSize = 12,
-        TitleFontSize = 13,
-        ControlPadding = new Thickness(8, 3),
-        ControlCornerRadius = 5,
-        ScrollBarWidth = 5,
-    };
+    public static bool IsDark(Theme theme) => theme.ColorScheme == ColorScheme.Dark;
 
-    public static bool IsDark(Theme theme) => theme.Background.R + theme.Background.G + theme.Background.B < 1.5f;
-
-    /// <summary>The toolbar's and the panes' headers' ground, a shade off the panes.</summary>
-    public static Color Bar(Theme theme) => IsDark(theme) ? Color.FromRgb(40, 40, 44) : Color.FromRgb(246, 246, 248);
+    /// <summary>The toolbar's and the panes' headers' ground: the theme's muted tone, a shade off the panes.</summary>
+    public static Color Bar(Theme theme) => theme.Muted;
 
     /// <summary>The lines between parts of the window.</summary>
-    public static Color Separator(Theme theme) => IsDark(theme) ? new Color(1, 1, 1, 0.10f) : new Color(0, 0, 0, 0.10f);
+    public static Color Separator(Theme theme) => theme.Border;
 
     // The element tree's words, colored as the markup of a web inspector: the type as a tag, the name as a string.
 
