@@ -21,8 +21,9 @@ public static class DrawerView
             row: row, accessibilityLabel: "Drawer",
             header: () =>
             {
-                // The tabs as compact as the panes' headers: the strip without its top inset, each tab a little less tall.
-                TabBar(showsSelection: Bind(() => view.DrawerOpen.Value), shrink: 0, padding: new Thickness(2, 0, 2, 0),
+                // The tabs as compact as the panes' headers: the strip without its top inset, each tab a little less tall,
+                // the chosen one's underline on the header's own line rather than on one of the bar's.
+                TabBar(showsSelection: Bind(() => view.DrawerOpen.Value), showsRule: false, shrink: 0, padding: new Thickness(2, 0, 2, 0),
                     accessibilityLabel: "Drawer tabs", content: () =>
                 {
                     Tab(view, DrawerTab.Console, "Console", () => view.UnseenErrors.Value);
