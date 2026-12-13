@@ -24,6 +24,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Cis.Automate/Cis.Automate.csproj" />
+    <Project Path="tools/Cis.SnapshotReview/Cis.SnapshotReview.csproj" />
     <Project Path="tools/Cis.DevTools/Cis.DevTools.csproj" />
     <Project Path="tools/Cis.Generators/Cis.Generators.csproj" />
   </Folder>
@@ -42,6 +43,7 @@
     <Project Path="tests/Cis.Platform.MacOS.WindowTests/Cis.Platform.MacOS.WindowTests.csproj" />
     <Project Path="tests/Cis.Rendering.Metal.Tests/Cis.Rendering.Metal.Tests.csproj" />
     <Project Path="tests/Cis.Rendering.Software.Tests/Cis.Rendering.Software.Tests.csproj" />
+    <Project Path="tests/Cis.SnapshotReview.Tests/Cis.SnapshotReview.Tests.csproj" />
     <Project Path="tests/Cis.Settings.Tests/Cis.Settings.Tests.csproj" />
     <Project Path="tests/Cis.Testing/Cis.Testing.csproj" />
     <Project Path="tests/Cis.Text.Tests/Cis.Text.Tests.csproj" />
