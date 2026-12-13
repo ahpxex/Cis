@@ -1,8 +1,10 @@
 # A walk through the gallery: every page, what each control does when used, the layout checked at the sizes the
 # gallery is meant for, and a screenshot of each page in ${OUT}. Run it against a real window:
 #
-#   dir=$(mktemp -d); CIS_AUTOMATION=$dir/s dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll &
-#   OUT=$dir dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --socket $dir/s --script samples/Cis.Gallery/walk.cis-automate
+#   cis=artifacts/bin/Cis.Automate/release/cis-automate.dll
+#   dotnet $cis launch -- dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll
+#   OUT=$(mktemp -d) dotnet $cis --app Cis.Gallery --script samples/Cis.Gallery/walk.cis-automate
+#   dotnet $cis stop --app Cis.Gallery
 #
 # Cis.Gallery.Tests runs it on the headless platform, so it stays true to the gallery.
 
