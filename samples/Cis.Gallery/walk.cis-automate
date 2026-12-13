@@ -48,15 +48,13 @@ wait label=Eggs checked=true
 wait "label=2 of 3 on the list." role=Text
 press key=Space
 wait label=Eggs checked=false
-perform label=Bluetooth role=Switch action=ScrollIntoView   # below the fold at the walk's size
-click label=Bluetooth role=Switch
+click label=Bluetooth role=Switch reveal=true   # below the fold at the walk's size
 wait label=Bluetooth role=Switch checked=true
 settle                                             # the knob has slid to the end
 audit
 screenshot path=${OUT}/gallery-check-box.png
 
-perform "label=Radio button" role=ListItem action=ScrollIntoView
-click "label=Radio button" role=ListItem
+click "label=Radio button" role=ListItem reveal=true
 click "label=Express delivery" role=RadioButton
 wait "label=Arrives tomorrow." role=Text
 wait "label=Standard delivery" role=RadioButton checked=false
@@ -66,8 +64,7 @@ wait "label=Ready in two hours." role=Text
 audit
 screenshot path=${OUT}/gallery-radio-button.png
 
-perform "label=Segmented control" role=ListItem action=ScrollIntoView
-click "label=Segmented control" role=ListItem
+click "label=Segmented control" role=ListItem reveal=true
 click label=Month role=RadioButton
 wait "label=Showing a month at a time." role=Text
 press key=ArrowRight                               # the control is one stop; the arrows choose
@@ -78,8 +75,7 @@ audit
 screenshot path=${OUT}/gallery-segmented-control.png
 
 # Text: links, icons, badges and images.
-perform label=Link role=ListItem action=ScrollIntoView
-click label=Link role=ListItem
+click label=Link role=ListItem reveal=true
 click "label=Show the release notes" role=Link
 wait "label=Release notes shown 1 time." role=Text
 audit
@@ -101,8 +97,7 @@ audit
 screenshot path=${OUT}/gallery-image.png
 
 # Text input: typing, editing keys, a password that reads as bullets, and a box marked until it holds an address.
-perform "label=Text box" role=ListItem action=ScrollIntoView
-click "label=Text box" role=ListItem
+click "label=Text box" role=ListItem reveal=true
 click "label=Your name"
 type "text=Ada Lovelace"
 wait "label=Your name" value="Ada Lovelace"
@@ -114,16 +109,14 @@ wait "label=Your name" value=Grac
 click label=Password
 type text=secret
 wait label=Password value=••••••
-perform label=Email role=TextField action=ScrollIntoView
-click label=Email role=TextField
+click label=Email role=TextField reveal=true
 press key=End
 type text=example.com
 wait "label=That looks like an address." role=Text
 audit
 screenshot path=${OUT}/gallery-text-box.png
 
-perform "label=Combo box" role=ListItem action=ScrollIntoView
-click "label=Combo box" role=ListItem
+click "label=Combo box" role=ListItem reveal=true
 wait "label=Open a list with a click, or with Space or the arrows once Tab gives it focus." role=Text   # no roast yet
 click label=Roast role=PopUpButton
 wait label=Light role=MenuItem                     # the list opens below, with the keyboard on its first choice
@@ -143,8 +136,7 @@ audit
 screenshot path=${OUT}/gallery-combo-box.png
 
 # Sliders, and the progress bar that follows the level.
-perform label=Slider role=ListItem action=ScrollIntoView
-click label=Slider role=ListItem
+click label=Slider role=ListItem reveal=true
 click label=Level role=Slider
 press key=End
 wait label=Level role=Slider value=100
@@ -159,8 +151,7 @@ wait label=Level role=Slider value=50
 audit
 screenshot path=${OUT}/gallery-slider.png
 
-perform "label=Progress bar" role=ListItem action=ScrollIntoView
-click "label=Progress bar" role=ListItem
+click "label=Progress bar" role=ListItem reveal=true
 click "label=Copy another"
 wait "label=8 of 20 files copied" role=Text
 wait "label=Copying files" role=ProgressIndicator "value=8 of 20 files"
@@ -168,8 +159,7 @@ audit
 screenshot path=${OUT}/gallery-progress-bar.png
 
 # Feedback: rings, banners, toasts and tips.
-perform "label=Progress ring" role=ListItem action=ScrollIntoView
-click "label=Progress ring" role=ListItem
+click "label=Progress ring" role=ListItem reveal=true
 click "label=Upload more"
 wait "label=70% uploaded" role=Text
 wait label=Uploading role=ProgressIndicator "value=70 percent"
@@ -179,8 +169,7 @@ audit
 screenshot path=${OUT}/gallery-progress-ring.png
 click label=Syncing role=CheckBox
 wait label=Syncing role=BusyIndicator gone=true
-perform "label=Info bar" role=ListItem action=ScrollIntoView
-click "label=Info bar" role=ListItem
+click "label=Info bar" role=ListItem reveal=true
 audit
 screenshot path=${OUT}/gallery-info-bar.png
 click label=Close role=Button                        # the only bar that closes
@@ -188,11 +177,9 @@ wait label=Tip role=Group gone=true
 wait "label=The tip is closed." role=Text
 click "label=Show it again"
 wait label=Tip role=Group
-perform "label=Update now" action=ScrollIntoView
-click "label=Update now"
+click "label=Update now" reveal=true
 wait "label=Update available" role=Group gone=true
-perform label=Toast role=ListItem action=ScrollIntoView
-click label=Toast role=ListItem
+click label=Toast role=ListItem reveal=true
 click label=Success role=Button
 wait "label=Exported 12 photos." role=Group
 click "label=Delete Notes.txt"
@@ -207,8 +194,7 @@ wait "label=Deleted “Notes.txt”." role=Group gone=true
 move "label=Exported 12 photos." role=Group          # still held, now the only one
 click label=Dismiss role=Button
 wait "label=Exported 12 photos." role=Group gone=true
-perform "label=Tool tip" role=ListItem action=ScrollIntoView
-click "label=Tool tip" role=ListItem
+click "label=Tool tip" role=ListItem reveal=true
 find "label=New folder" role=Button                  # its tip is its help
 click "label=New folder" role=Button
 wait "label=New folder: done." role=Text
@@ -216,8 +202,7 @@ audit
 screenshot path=${OUT}/gallery-tool-tip.png
 
 # More input: finding, numbers, colors.
-perform "label=Search box" role=ListItem action=ScrollIntoView
-click "label=Search box" role=ListItem
+click "label=Search box" role=ListItem reveal=true
 click "label=Find fruit" role=TextField
 type text=berry
 wait "label=4 found: Blackberry, Blueberry, Raspberry, Strawberry." role=Text
@@ -230,8 +215,7 @@ wait "label=Searched the library for “dune”." role=Text
 audit
 screenshot path=${OUT}/gallery-search-box.png
 
-perform "label=Number box" role=ListItem action=ScrollIntoView
-click "label=Number box" role=ListItem
+click "label=Number box" role=ListItem reveal=true
 click label=Copies role=TextField
 press key=ArrowUp
 press key=ArrowUp
@@ -245,8 +229,7 @@ wait "label=4.75, within the budget of 20.00." role=Text
 audit
 screenshot path=${OUT}/gallery-number-box.png
 
-perform "label=Swatch picker" role=ListItem action=ScrollIntoView
-click "label=Swatch picker" role=ListItem
+click "label=Swatch picker" role=ListItem reveal=true
 perform "label=Tag color" role=RadioGroup action=Focus   # one stop, on the color chosen
 press key=ArrowLeft                                # the arrows choose
 wait "label=Tagged green." role=Text
@@ -257,8 +240,7 @@ audit
 screenshot path=${OUT}/gallery-swatch-picker.png
 
 # Dates and times, from a fixed day so the page looks the same whatever the date.
-perform label=Calendar role=ListItem action=ScrollIntoView
-click label=Calendar role=ListItem
+click label=Calendar role=ListItem reveal=true
 wait "label=Delivery on 2026-03-14." role=Text
 perform "label=Delivery day" role=Group action=Focus
 press key=ArrowRight
@@ -270,8 +252,7 @@ wait "label=Delivery on 2026-04-15." role=Text
 audit
 screenshot path=${OUT}/gallery-calendar.png
 
-perform "label=Date picker" role=ListItem action=ScrollIntoView
-click "label=Date picker" role=ListItem
+click "label=Date picker" role=ListItem reveal=true
 click "label=Due date" role=PopUpButton
 press key=ArrowDown                                # a week on, in the calendar that opened
 audit
@@ -281,8 +262,7 @@ wait "label=Due 2026-03-21." role=Text
 audit
 screenshot path=${OUT}/gallery-date-picker.png
 
-perform "label=Time picker" role=ListItem action=ScrollIntoView
-click "label=Time picker" role=ListItem
+click "label=Time picker" role=ListItem reveal=true
 wait "label=The alarm rings at 09:30." role=Text
 press key=Tab                                      # from the sidebar to the theme's choice above the page
 press key=Tab                                      # then to the page's first control: the alarm, one stop
@@ -292,8 +272,7 @@ audit
 screenshot path=${OUT}/gallery-time-picker.png
 
 # Collections.
-perform "label=List box" role=ListItem action=ScrollIntoView
-click "label=List box" role=ListItem
+click "label=List box" role=ListItem reveal=true
 click label=Cairo role=Text
 wait "label=Cairo chosen: double-click it, or press Enter, to open it." role=Text
 press key=ArrowDown
@@ -303,15 +282,13 @@ perform "label=Countries to visit" role=List action=ScrollIntoView
 click label=Denmark role=Text
 press key=Shift+ArrowDown                          # a run of two, from the one clicked
 wait "label=2 countries chosen." role=Text
-perform "label=Remove the chosen" action=ScrollIntoView
-click "label=Remove the chosen"
+click "label=Remove the chosen" reveal=true
 wait "label=No country chosen." role=Text
 wait label=Denmark role=Text gone=true
 audit
 screenshot path=${OUT}/gallery-list-box.png
 
-perform label=Table role=ListItem action=ScrollIntoView
-click label=Table role=ListItem
+click label=Table role=ListItem reveal=true
 click label=Size role=ColumnHeader                 # sorts by size, smallest first
 wait "label=Budget 2026.numbers: spreadsheet, 284 KB. Sorted by size, ascending." role=Text
 click label=Size role=ColumnHeader                 # and then the other way
@@ -319,8 +296,7 @@ wait "label=Budget 2026.numbers: spreadsheet, 284 KB. Sorted by size, descending
 audit
 screenshot path=${OUT}/gallery-table.png
 
-perform "label=Tree view" role=ListItem action=ScrollIntoView
-click "label=Tree view" role=ListItem
+click "label=Tree view" role=ListItem reveal=true
 perform label=Folders role=Tree action=Focus
 press key=ArrowDown
 wait "label=Selected: src" role=Text
@@ -336,8 +312,7 @@ wait label=Cis.Core role=Text gone=true
 audit
 screenshot path=${OUT}/gallery-tree-view.png
 
-perform "label=Navigation list" role=ListItem action=ScrollIntoView
-click "label=Navigation list" role=ListItem
+click "label=Navigation list" role=ListItem reveal=true
 click "label=Drafts, 2" role=ListItem            # its count read after its name
 wait "label=Showing Drafts." role=Text
 press key=ArrowDown
@@ -348,16 +323,13 @@ audit
 screenshot path=${OUT}/gallery-navigation-list.png
 
 # Layout.
-perform label=Panels role=ListItem action=ScrollIntoView
-click label=Panels role=ListItem
-perform "label=Row 1 of 12" action=ScrollIntoView
-scroll "label=Row 1 of 12" dy=200                  # the scroll view inside the page
+click label=Panels role=ListItem reveal=true
+scroll "label=Row 1 of 12" dy=200 reveal=true                  # the scroll view inside the page
 audit
 screenshot path=${OUT}/gallery-panels.png
 
 # A split view's divider moved by the keys and by assistive technology, kept to its panes' least sizes.
-perform "label=Split view" role=ListItem action=ScrollIntoView
-click "label=Split view" role=ListItem
+click "label=Split view" role=ListItem reveal=true
 perform "label=Sidebar and content" role=Splitter action=Focus
 press key=Home
 wait "label=Sidebar and content" role=Splitter value=120
@@ -369,13 +341,11 @@ wait "label=Sidebar and content" role=Splitter value=120
 audit
 screenshot path=${OUT}/gallery-split-view.png
 
-perform label=Separator role=ListItem action=ScrollIntoView
-click label=Separator role=ListItem
+click label=Separator role=ListItem reveal=true
 audit
 screenshot path=${OUT}/gallery-separator.png
 
-perform label=Expander role=ListItem action=ScrollIntoView
-click label=Expander role=ListItem
+click label=Expander role=ListItem reveal=true
 click "label=Shipping details" role=Disclosure
 wait "label=Free returns within 30 days." role=Text
 press key=Space                                    # the heading clicked has the keyboard
@@ -384,8 +354,7 @@ wait "label=Shipping details hidden; advanced shown." role=Text
 audit
 screenshot path=${OUT}/gallery-expander.png
 
-perform label=Tabs role=ListItem action=ScrollIntoView
-click label=Tabs role=ListItem
+click label=Tabs role=ListItem reveal=true
 click "label=Device name" role=TextField
 type text=Studio
 click label=Appearance role=Tab
@@ -401,14 +370,12 @@ wait "label=Showing Budget.numbers." role=Text
 audit
 screenshot path=${OUT}/gallery-tabs.png
 
-perform label=Drawer role=ListItem action=ScrollIntoView
-click label=Drawer role=ListItem
+click label=Drawer role=ListItem reveal=true
 wait "label=Open, 90 points tall: it keeps that as the window grows." role=Text
 audit
 screenshot path=${OUT}/gallery-drawer.png
 
-perform label=Toolbar role=ListItem action=ScrollIntoView
-click label=Toolbar role=ListItem
+click label=Toolbar role=ListItem reveal=true
 click "label=Text to format" role=TextField
 click label=Copy role=Button                       # the toolbar's buttons leave the keyboard where it was
 wait "label=Copy pressed." role=Text
@@ -418,26 +385,21 @@ audit
 screenshot path=${OUT}/gallery-toolbar.png
 
 # Content.
-perform label=Card role=ListItem action=ScrollIntoView
-click label=Card role=ListItem
+click label=Card role=ListItem reveal=true
 audit
 screenshot path=${OUT}/gallery-card.png
-perform label=Group role=ListItem action=ScrollIntoView
-click label=Group role=ListItem
+click label=Group role=ListItem reveal=true
 click "label=Sync this device" role=Switch
 wait "label=Sync over cellular" role=Switch gone=true   # its row hides while not syncing
 audit
 screenshot path=${OUT}/gallery-group.png
-perform "label=Key-value list" role=ListItem action=ScrollIntoView
-click "label=Key-value list" role=ListItem
+click "label=Key-value list" role=ListItem reveal=true
 audit
 screenshot path=${OUT}/gallery-key-value-list.png
-perform "label=Page header" role=ListItem action=ScrollIntoView
-click "label=Page header" role=ListItem
+click "label=Page header" role=ListItem reveal=true
 audit
 screenshot path=${OUT}/gallery-page-header.png
-perform "label=Empty state" role=ListItem action=ScrollIntoView
-click "label=Empty state" role=ListItem
+click "label=Empty state" role=ListItem reveal=true
 click "label=New note"
 wait "label=1 note" role=Text
 click "label=Delete all"
@@ -446,8 +408,7 @@ audit
 screenshot path=${OUT}/gallery-empty-state.png
 
 # Overlays: pop-overs, menus, dialogs and questions asked in place.
-perform label=Pop-over role=ListItem action=ScrollIntoView
-click label=Pop-over role=ListItem
+click label=Pop-over role=ListItem reveal=true
 click label=Filters… role=Button
 wait label=Filters role=Group
 click "label=Only favorites" role=CheckBox
@@ -462,8 +423,7 @@ wait "label=About this file" role=Group
 audit
 press key=Escape
 wait "label=About this file" role=Group gone=true
-perform label=Menu role=ListItem action=ScrollIntoView
-click label=Menu role=ListItem
+click label=Menu role=ListItem reveal=true
 click label=Edit role=PopUpButton
 click label=Copy role=MenuItem
 wait "label=Copied. Lines wrap; zoomed to 100%." role=Text
@@ -478,8 +438,7 @@ click "label=Right-click or Control-click here" role=Text button=secondary
 click label=Rate role=MenuItem
 click label=★★★★ role=MenuItem
 wait "label=Rated 4 of 5." role=Text
-perform label=Dialog role=ListItem action=ScrollIntoView
-click label=Dialog role=ListItem
+click label=Dialog role=ListItem reveal=true
 click label=Rename… role=Button
 wait "label=Rename the document" role=Dialog
 type "text=Budget 2027"                              # the name box has the keyboard, its text chosen
@@ -495,8 +454,7 @@ wait "label=Nothing deleted." role=Text
 click label=Delete… role=Button
 click label=Delete role=Button
 wait label=Deleted. role=Text
-perform "label=Ask first" role=ListItem action=ScrollIntoView
-click "label=Ask first" role=ListItem
+click "label=Ask first" role=ListItem reveal=true
 click "label=Empty Trash…" role=Button
 wait "label=Empty the trash? Its 14 items go for good." role=Group
 audit
@@ -507,24 +465,21 @@ click "label=Empty Trash…" role=Button
 click "label=Empty Trash" role=Button
 wait "label=The trash is empty." role=Text
 
-perform label=Drawing role=ListItem action=ScrollIntoView
-click label=Drawing role=ListItem
+click label=Drawing role=ListItem reveal=true
 click "label=Pause animation"
 wait "label=Resume animation" role=Button
 screenshot path=${OUT}/gallery-drawing.png
 click "label=Resume animation"
 wait "label=Pause animation" role=Button
 
-perform label=Animation role=ListItem action=ScrollIntoView
-click label=Animation role=ListItem
+click label=Animation role=ListItem reveal=true
 click "label=Move across"
 click "label=Switched on" role=Switch
 settle                                               # the dots have crossed and the color has eased
 wait "label=Move back" role=Button
 audit
 screenshot path=${OUT}/gallery-animation.png
-perform "label=Document reader" role=ListItem action=ScrollIntoView
-click "label=Document reader" role=ListItem
+click "label=Document reader" role=ListItem reveal=true
 wait "label=At character 0 of" match=prefix role=Text
 click "label=Pride and Prejudice, the first chapters" role=TextArea
 press key=ArrowRight                                 # the next page
@@ -535,8 +490,7 @@ click label=Scrolling role=RadioButton
 audit
 
 # One list changed item by item, shown by For's chips and a virtual list's rows alike.
-perform "label=Changing list" role=ListItem action=ScrollIntoView
-click "label=Changing list" role=ListItem
+click "label=Changing list" role=ListItem reveal=true
 wait "label=Task 1" role=Text
 click "label=Add at the top"
 wait "label=Task 9" role=Text
@@ -550,8 +504,7 @@ click "label=Start over"
 wait "label=Task 10" role=Text gone=true
 
 # The long list makes only the rows in view.
-perform "label=Long list" role=ListItem action=ScrollIntoView
-click "label=Long list" role=ListItem
+click "label=Long list" role=ListItem reveal=true
 wait "label=Item 1" role=Text
 scroll "label=10,000 items" dy=4000
 wait "label=Item 101" role=Text
@@ -562,8 +515,7 @@ screenshot path=${OUT}/gallery-list.png
 # The dark theme, and a smaller window.
 click label=Dark role=RadioButton
 wait label=Dark role=RadioButton checked=true
-perform label=Label role=ListItem action=ScrollIntoView
-click label=Label role=ListItem
+click label=Label role=ListItem reveal=true
 screenshot path=${OUT}/gallery-dark.png
 resize width=640 height=480
 audit

@@ -52,8 +52,7 @@ click "label=Allow notifications" role=Switch
 click "label=Quiet hours" role=Switch
 wait "label=Quiet hours" role=Switch checked=true
 click label=From role=PopUpButton
-perform "label=11 PM" role=MenuItem action=ScrollIntoView   # the list shows the hour chosen, at its edge
-click "label=11 PM" role=MenuItem
+click "label=11 PM" role=MenuItem reveal=true   # the list shows the hour chosen, at its edge
 wait label=From role=PopUpButton "value=11 PM"
 audit
 
