@@ -473,8 +473,8 @@ public class GalleryTests
         "Fill", "Auto",
         // The window the gallery itself is.
         "Window",
-        // Where the platform's own menus and the app's commands go in the menu bar, outside any window: ShellTests
-        // covers them.
+        // Where the platform's own menus and the app's commands go in the menu bar, outside any window: the gallery's
+        // own menu bar places Edit and Window (GalleryApp), and ShellTests covers them all.
         "EditMenu", "WindowMenu", "ApplicationMenu",
     ];
 
@@ -494,6 +494,42 @@ public class GalleryTests
         var shown = Catalog.Pages.SelectMany(page => page.Controls).ToHashSet();
         var missing = functions.Except(shown).Except(s_notControls).Order().ToList();
         Assert.True(missing.Count == 0, $"control functions on no page: {string.Join(", ", missing)}");
+    }
+
+    [Fact]
+    public void Its_menu_bar_switches_the_theme_and_steps_through_the_pages_in_the_catalogues_order()
+    {
+        var platform = Platform(checkFrames: false, scale: 1);
+        var app = new GalleryApp(null);
+        platform.Launch(app);
+        var bar = platform.MenuBar!;
+        Assert.Equal(
+            """
+            [Edit menu]
+            "View"
+              "Dark Theme" Shift, Control+D
+              ---
+              "Previous Page" Control+BracketLeft (disabled)
+              "Next Page" Control+BracketRight
+            [Window menu]
+
+            """, bar.Menus.Describe());
+
+        bar.Find("View", "Next Page")!.Choose();
+        Assert.Equal(Catalog.Pages[1].Page, app.State.Page.Value);
+        Assert.True(bar.Find("View", "Previous Page")!.IsEnabled);
+        bar.Find("View", "Previous Page")!.Choose();
+        Assert.Equal(Catalog.Pages[0].Page, app.State.Page.Value);
+        app.State.Page.Value = Catalog.Pages[^1].Page;
+        Assert.False(bar.Find("View", "Next Page")!.IsEnabled);
+
+        bar.Find("View", "Dark Theme")!.Choose();
+        Assert.True(app.State.Dark.Value);
+        Assert.True(bar.Find("View", "Dark Theme")!.IsChecked);
+        // The window's own theme control moves the check too.
+        app.State.Dark.Value = false;
+        Assert.False(bar.Find("View", "Dark Theme")!.IsChecked);
+        app.Windows[0].Close();
     }
 
     [Fact]
