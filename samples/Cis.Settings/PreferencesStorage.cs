@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace Cis.Settings;
 
 /// <summary>
-/// Keeps the settings in a JSON file: read once at start, written whole after changes. The file is written beside its
-/// place and moved over it, so a crash mid-write leaves the last complete one.
+/// Keeps the settings in a JSON file: read once at start, written whole after changes (<see cref="Cis.Storage.AutoSave"/>,
+/// all or nothing, so a crash mid-write leaves the last complete one).
 /// </summary>
 /// <remarks>
 /// Written and read by hand with the JSON writer and document (no reflection, so trimming and NativeAOT keep it). A
@@ -96,21 +96,6 @@ public sealed class PreferencesStorage(string path)
             json.WriteEndObject();
         }
         return stream.ToArray();
-    }
-
-    /// <summary>Writes <paramref name="content"/> (from <see cref="Serialize"/>) over the file, all or nothing.</summary>
-    public void Write(byte[] content)
-    {
-        var folder = System.IO.Path.GetDirectoryName(Path)!;
-        Directory.CreateDirectory(folder);
-        var temporary = System.IO.Path.Combine(folder, $".{System.IO.Path.GetFileName(Path)}.{Environment.ProcessId}.tmp");
-        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-        {
-            file.Write(content);
-            // On disk before it replaces the old file.
-            file.Flush(flushToDisk: true);
-        }
-        File.Move(temporary, Path, overwrite: true);
     }
 
     // ---- Reading fields ---------------------------------------------------------------------------------------------

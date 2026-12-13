@@ -226,6 +226,37 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void A_save_that_fails_is_told_in_the_window_and_can_be_tried_again()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-settings-app-").FullName;
+        try
+        {
+            // A file where the settings' folder should be: no write can make it.
+            var blocker = Path.Combine(folder, "blocked");
+            File.WriteAllText(blocker, "");
+            var storage = new PreferencesStorage(Path.Combine(blocker, "settings.json"));
+            using var ui = new Harness(storage: storage);
+            ui.Click("Open at login", AccessibilityRole.Switch);
+            ui.Platform.AdvanceTime(SettingsApp.SaveDelay);
+            ui.Session.WaitUntil(() => ui.Window.Toasts.Count > 0);
+            var toast = Assert.Single(ui.Window.Toasts);
+            Assert.StartsWith("Couldn't save your settings.", toast.Message, StringComparison.Ordinal);
+            Assert.Equal(NoticeStyle.Error, toast.Style);
+
+            File.Delete(blocker);
+            ui.Click("Try Again", AccessibilityRole.Button);
+            Assert.Empty(ui.Window.Toasts);
+            var saved = new Preferences();
+            storage.Load(saved);
+            Assert.True(saved.OpenAtLogin.Peek());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Changes_are_saved_a_moment_after_and_when_the_window_closes()
     {
         var folder = Directory.CreateTempSubdirectory("cis-settings-app-").FullName;
@@ -236,6 +267,8 @@ public sealed class SettingsTests
             ui.Click("Open at login", AccessibilityRole.Switch);
             Assert.False(storage.Exists);
             ui.Platform.AdvanceTime(SettingsApp.SaveDelay);
+            // Written off the UI thread, which hears nothing of a write that went well.
+            Assert.True(SpinWait.SpinUntil(() => storage.Exists, HeadlessPlatform.DefaultWait), "The change was never written.");
             Assert.True(Read(storage).OpenAtLogin.Peek());
 
             ui.Show(Section.Privacy);

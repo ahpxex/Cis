@@ -1,18 +1,19 @@
 using Cis.Graphics;
 using Cis.Reactive;
+using Cis.Storage;
 using Cis.UI;
 
 namespace Cis.Settings;
 
 /// <summary>
-/// The settings app: one window over the preferences, which are written to <paramref name="storage"/> (if any) half a
-/// second after they last changed and when the window closes, timed on the platform's dispatcher (so on a test
-/// platform, on the clock the test moves).
+/// The settings app: one window over the preferences, which are written to <paramref name="storage"/> (if any) at most
+/// half a second after a change, off the UI thread, and when the window closes, timed on the platform's dispatcher (so
+/// on a test platform, on the clock the test moves); a save that fails is told in the window, with a way to try again.
 /// </summary>
 public sealed class SettingsApp(Preferences preferences, PreferencesStorage? storage = null)
     : Application(app => CreateWindow(app, preferences, storage))
 {
-    /// <summary>How long after the last change the settings are written.</summary>
+    /// <summary>How long after a change the settings are written, at most: what changes meanwhile goes with them.</summary>
     public static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(0.5);
 
     public SettingsApp()
@@ -33,8 +34,26 @@ public sealed class SettingsApp(Preferences preferences, PreferencesStorage? sto
 
     private static Window CreateWindow(Application app, Preferences preferences, PreferencesStorage? storage)
     {
-        var saver = storage is null ? null : new Saver(preferences, storage, SaveDelay, app.Dispatcher);
-        return SettingsWindow.Create(preferences, ((SettingsApp)app).Section, onClosed: () => saver?.Dispose());
+        Window? window = null;
+        AutoSave? save = null;
+        Toast? told = null;
+        if (storage is not null)
+        {
+            save = new AutoSave(app.Dispatcher, storage.Path, () => PreferencesStorage.Serialize(preferences), SaveDelay, failure =>
+            {
+                Console.Error.WriteLine($"Couldn't save to {storage.Path}: {failure.Message}");
+                // One notice at a time, while the window is there to show it: another failure meanwhile is the same trouble.
+                if (window is not { IsOpen: true } || told is { IsClosed: false }) return;
+                told = window.ShowToast(new Toast($"Couldn't save your settings. {failure.Message}")
+                {
+                    Style = NoticeStyle.Error,
+                    ActionText = "Try Again",
+                    Action = () => save!.Flush(),
+                });
+            });
+        }
+        window = SettingsWindow.Create(preferences, ((SettingsApp)app).Section, onClosed: () => save?.Dispose());
+        return window;
     }
 
     /// <summary>

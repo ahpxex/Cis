@@ -1,5 +1,7 @@
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Testing;
+using Cis.UI;
 
 namespace Cis.Todo.Tests;
 
@@ -343,6 +345,41 @@ public class TodoAppTests
     }
 
     [Fact]
+    public void A_save_that_fails_is_told_in_the_window_and_can_be_tried_again()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"cis-todo-{Guid.NewGuid():N}");
+        try
+        {
+            // A file where the app's folder should be: no write can make it.
+            Directory.CreateDirectory(folder);
+            var blocker = Path.Combine(folder, "blocked");
+            File.WriteAllText(blocker, "");
+            var storage = new TodoStorage(Path.Combine(blocker, "todos.json"));
+            using var ui = new TodoHarness(storage: storage);
+            ui.ShowList("Groceries");
+            ui.Press(Key.N, ui.Shortcut);
+            ui.Type("Butter");
+            ui.Platform.AdvanceTime(TodoApp.SaveDelay);
+            var window = ui.App.MainWindow!;
+            ui.Session.WaitUntil(() => window.Toasts.Count > 0);
+            var toast = Assert.Single(window.Toasts);
+            Assert.StartsWith("Couldn't save your reminders.", toast.Message, StringComparison.Ordinal);
+            Assert.Equal(NoticeStyle.Error, toast.Style);
+
+            File.Delete(blocker);
+            ui.Click("Try Again", AccessibilityRole.Button);
+            Assert.Empty(window.Toasts);
+            var loaded = TodoHarness.NewStore();
+            storage.Load(loaded);
+            Assert.Contains(loaded.Reminders, r => r.Title.Value == "Butter");
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Changes_are_saved_a_moment_later_and_when_the_window_closes()
     {
         var folder = Path.Combine(Path.GetTempPath(), $"cis-todo-{Guid.NewGuid():N}");
@@ -357,6 +394,8 @@ public class TodoAppTests
                 ui.Platform.AdvanceTime(TodoApp.SaveDelay - TimeSpan.FromMilliseconds(1));
                 Assert.False(storage.Exists);
                 ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(1));
+                // Written off the UI thread, which hears nothing of a write that went well.
+                Assert.True(SpinWait.SpinUntil(() => storage.Exists, HeadlessPlatform.DefaultWait), "The change was never written.");
                 Assert.Contains("Butter", File.ReadAllText(storage.Path), StringComparison.Ordinal);
                 ui.Type(" and jam");
                 ui.View.Dispose();

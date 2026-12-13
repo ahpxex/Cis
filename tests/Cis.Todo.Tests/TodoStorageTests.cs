@@ -1,5 +1,5 @@
 using System.Text;
-using Cis.Platform.Headless;
+using Cis.Storage;
 
 namespace Cis.Todo.Tests;
 
@@ -19,7 +19,7 @@ public sealed class TodoStorageTests : IDisposable
         groceries.Color.Value = ListColor.Yellow;
         var storage = Storage;
         Assert.False(storage.Exists);
-        storage.Write(TodoStorage.Serialize(store));
+        AtomicFile.Write(storage.Path, TodoStorage.Serialize(store));
         Assert.True(storage.Exists);
         // Nothing is left beside the file.
         Assert.Equal([storage.Path], Directory.GetFiles(_folder));
@@ -101,56 +101,6 @@ public sealed class TodoStorageTests : IDisposable
     [InlineData("""{ "lists": [ { "id": 1 } ], "reminders": [ "milk" ] }""")]
     public void A_file_it_cannot_make_sense_of_is_refused(string json) =>
         Assert.Throws<InvalidDataException>(() => Load(json));
-
-    [Fact]
-    public void The_saver_writes_a_moment_after_the_last_change_and_at_once_when_done()
-    {
-        var store = TodoHarness.Sample();
-        var storage = Storage;
-        var platform = new HeadlessPlatform();
-        var saver = new Saver(store, storage, TimeSpan.FromSeconds(0.5), platform.Dispatcher);
-        // What was there to start with isn't written back.
-        Assert.False(saver.HasPending);
-
-        var milk = store.Reminders.Single(r => r.Title.Value == "Oat milk");
-        milk.Title.Value = "Oat milk (2)";
-        platform.AdvanceTime(TimeSpan.FromSeconds(0.3));
-        milk.Title.Value = "Oat milk (3)";
-        // Each change puts the write off again: half a second after the last one, not the first.
-        platform.AdvanceTime(TimeSpan.FromSeconds(0.4));
-        Assert.True(saver.HasPending);
-        Assert.False(storage.Exists);
-        platform.AdvanceTime(TimeSpan.FromSeconds(0.1));
-        Assert.False(saver.HasPending);
-        Assert.True(storage.Exists);
-        Assert.Contains("Oat milk (3)", File.ReadAllText(storage.Path), StringComparison.Ordinal);
-
-        store.AddList("Later");
-        Assert.True(saver.HasPending);
-        saver.Dispose();
-        Assert.False(saver.HasPending);
-        Assert.Contains("Later", File.ReadAllText(storage.Path), StringComparison.Ordinal);
-        // Gone, it no longer watches: a later change is never written.
-        File.Delete(storage.Path);
-        store.AddList("Unsaved");
-        platform.AdvanceTime(TimeSpan.FromSeconds(1));
-        Assert.False(storage.Exists);
-    }
-
-    [Fact]
-    public void A_write_that_fails_waits_for_the_next_one()
-    {
-        var store = TodoHarness.Sample();
-        // A file where the folder should be: the write can't make it.
-        Directory.CreateDirectory(_folder);
-        File.WriteAllText(Path.Combine(_folder, "blocked"), "");
-        var storage = new TodoStorage(Path.Combine(_folder, "blocked", "todos.json"));
-        var platform = new HeadlessPlatform();
-        using var saver = new Saver(store, storage, TimeSpan.Zero, platform.Dispatcher);
-        store.AddList("New");
-        platform.AdvanceTime(TimeSpan.Zero);
-        Assert.True(saver.HasPending);
-    }
 
     public void Dispose()
     {

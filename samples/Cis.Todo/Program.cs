@@ -1,4 +1,5 @@
 using Cis.Desktop;
+using Cis.Storage;
 using Cis.Todo;
 
 // With --sample, the app opens on sample data kept in memory only; otherwise on the user's own, read from and written
@@ -21,8 +22,7 @@ else
         catch (InvalidDataException e)
         {
             // Never written over: the file is set aside for the user to look at, and the app starts afresh.
-            var aside = storage.Path + ".unreadable";
-            File.Move(storage.Path, aside, overwrite: true);
+            var aside = AtomicFile.SetAside(storage.Path);
             Console.Error.WriteLine($"{e.Message} It was moved to {aside}.");
             store = TodoStore.FromClock();
         }

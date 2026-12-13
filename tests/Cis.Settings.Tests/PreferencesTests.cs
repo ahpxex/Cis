@@ -1,7 +1,7 @@
 using System.Text;
 using Cis.Platform;
-using Cis.Platform.Headless;
 using Cis.Reactive;
+using Cis.Storage;
 using Cis.UI;
 
 namespace Cis.Settings.Tests;
@@ -134,14 +134,14 @@ public sealed class PreferencesTests : IDisposable
         var p = Changed();
         var storage = Storage;
         Assert.False(storage.Exists);
-        storage.Write(PreferencesStorage.Serialize(p));
+        AtomicFile.Write(storage.Path, PreferencesStorage.Serialize(p));
         Assert.Equal([storage.Path], Directory.GetFiles(_folder));
         var loaded = new Preferences();
         storage.Load(loaded);
         Assert.Equal(PreferencesStorage.Serialize(p), PreferencesStorage.Serialize(loaded));
         // Written again, it is replaced whole.
         p.Reset();
-        storage.Write(PreferencesStorage.Serialize(p));
+        AtomicFile.Write(storage.Path, PreferencesStorage.Serialize(p));
         storage.Load(loaded);
         Assert.True(loaded.IsDefault);
     }
@@ -194,54 +194,6 @@ public sealed class PreferencesTests : IDisposable
     public void A_file_that_isnt_settings_is_refused(string json) =>
         Assert.Throws<InvalidDataException>(() => Load(json));
 
-    [Fact]
-    public void The_saver_writes_a_moment_after_the_last_change_and_at_once_when_done()
-    {
-        var p = new Preferences();
-        var storage = Storage;
-        var platform = new HeadlessPlatform();
-        var saver = new Saver(p, storage, TimeSpan.FromSeconds(0.5), platform.Dispatcher);
-        // What was there to start with isn't written back.
-        Assert.False(saver.HasPending);
-
-        // Dragging a slider: a change, then another before the delay is up, written once after the last.
-        p.TextSize.Value = 15;
-        platform.AdvanceTime(TimeSpan.FromSeconds(0.3));
-        p.TextSize.Value = 16;
-        platform.AdvanceTime(TimeSpan.FromSeconds(0.4));
-        Assert.True(saver.HasPending);
-        Assert.False(storage.Exists);
-        platform.AdvanceTime(TimeSpan.FromSeconds(0.1));
-        Assert.False(saver.HasPending);
-        Assert.Equal(16, RoundTrip(storage).TextSize.Value);
-
-        p.Accent.Value = AccentColor.Red;
-        Assert.True(saver.HasPending);
-        saver.Dispose();
-        Assert.False(saver.HasPending);
-        Assert.Equal(AccentColor.Red, RoundTrip(storage).Accent.Value);
-        // Done, it no longer watches: a later change is never written.
-        File.Delete(storage.Path);
-        p.Sounds.Value = false;
-        platform.AdvanceTime(TimeSpan.FromSeconds(1));
-        Assert.False(storage.Exists);
-    }
-
-    [Fact]
-    public void A_write_that_fails_waits_for_the_next_one()
-    {
-        var p = new Preferences();
-        // A file where the folder should be: the write can't make it.
-        Directory.CreateDirectory(_folder);
-        File.WriteAllText(Path.Combine(_folder, "blocked"), "");
-        var storage = new PreferencesStorage(Path.Combine(_folder, "blocked", "settings.json"));
-        var platform = new HeadlessPlatform();
-        using var saver = new Saver(p, storage, TimeSpan.Zero, platform.Dispatcher);
-        p.Badges.Value = false;
-        platform.AdvanceTime(TimeSpan.Zero);
-        Assert.True(saver.HasPending);
-    }
-
     public void Dispose()
     {
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
@@ -274,7 +226,7 @@ public sealed class PreferencesTests : IDisposable
     private Preferences RoundTrip(Preferences p)
     {
         var storage = Storage;
-        storage.Write(PreferencesStorage.Serialize(p));
+        AtomicFile.Write(storage.Path, PreferencesStorage.Serialize(p));
         return RoundTrip(storage);
     }
 
