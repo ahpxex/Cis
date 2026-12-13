@@ -173,6 +173,32 @@ public class TabTests
         Assert.True(ui.Driver.Has("Close Later", AccessibilityRole.Button));
     }
 
+    /// <summary>Given a read and a write, choosing a tab goes through the write, and the page shown follows the read.</summary>
+    [Fact]
+    public void Given_a_read_and_a_write_choosing_a_tab_goes_through_the_app()
+    {
+        var chosen = new Signal<int>(0);
+        var written = new List<int>();
+        var shown = new Binding<int>(() => chosen.Value, tab =>
+        {
+            written.Add(tab);
+            chosen.Value = tab;
+        });
+        using var ui = new UIHarness(Window("Tabs", size: new Size(300, 160), content: () => TabView(accessibilityLabel: "Pages", content: () =>
+        {
+            TabItem(shown, 0, "First", content: () => Label("The first page"));
+            TabItem(shown, 1, "Second", content: () => Label("The second page"));
+        })));
+        ui.Frames();
+        ui.Driver.Click("Second", AccessibilityRole.Tab);
+        ui.Frames();
+        Assert.Equal([1], written);
+        Assert.True(ui.Driver.Has("The second page", AccessibilityRole.Text));
+        chosen.Value = 0;
+        ui.Frames();
+        Assert.True(ui.Driver.Has("The first page", AccessibilityRole.Text));
+    }
+
     [Fact]
     public void A_tab_built_chosen_shows_its_page_alone_last_or_added_later()
     {

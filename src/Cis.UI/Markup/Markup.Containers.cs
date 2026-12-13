@@ -103,14 +103,27 @@ public static partial class Markup
         Action? onClose)
     {
         ArgumentNullException.ThrowIfNull(selection);
+        return NewTabItem(() => selection.Value, chosen => selection.Value = chosen, value, text, icon, count, onChosen, onClose);
+    }
+
+    private static TabItem NewTabItem<T>(Binding<T> selection, T value, Prop<string> text, Prop<VectorIcon?>? icon, Prop<int?>? count, Action? onChosen,
+        Action? onClose)
+    {
+        var (read, write) = selection.Shared("The tabs of a bar");
+        return NewTabItem(read, write, value, text, icon, count, onChosen, onClose);
+    }
+
+    private static TabItem NewTabItem<T>(Func<T> read, Action<T> write, T value, Prop<string> text, Prop<VectorIcon?>? icon, Prop<int?>? count,
+        Action? onChosen, Action? onClose)
+    {
         var item = new TabItem();
         text.Apply(item, static (i, v) => i.Text = v);
         icon?.Apply(item, static (i, v) => i.Icon = v);
         count?.Apply(item, static (i, v) => i.Count = v);
-        item.Bind(() => EqualityComparer<T>.Default.Equals(selection.Value, value), selected => item.IsSelected = selected);
+        item.Bind(() => EqualityComparer<T>.Default.Equals(read(), value), selected => item.IsSelected = selected);
         item.Chosen += () =>
         {
-            selection.Value = value;
+            write(value);
             onChosen?.Invoke();
         };
         if (onClose is not null)

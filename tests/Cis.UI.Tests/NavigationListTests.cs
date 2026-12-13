@@ -122,6 +122,45 @@ public class NavigationListTests
         Assert.IsType<Button>(ui.Window.FocusedElement);
     }
 
+    /// <summary>
+    /// Given a read and a write, the items show the place the read gives (none while it gives none of theirs, as an app
+    /// searching shows no place) and choosing one goes through the write, the app's own step; a plain value, which the
+    /// items couldn't share, is refused.
+    /// </summary>
+    [Fact]
+    public void Given_a_read_and_a_write_choosing_goes_through_the_app_and_a_plain_value_is_refused()
+    {
+        var place = new Signal<Place>(Place.Inbox);
+        var searching = new Signal<bool>(false);
+        var written = new List<Place>();
+        var shown = new Binding<Place?>(() => searching.Value ? null : place.Value, chosen =>
+        {
+            written.Add(chosen!.Value);
+            searching.Value = false;
+            place.Value = chosen.Value;
+        });
+        using var ui = new UIHarness(Window("Places", size: new Size(300, 300), content: () => StackPanel(padding: 10, content: () =>
+            NavigationList(accessibilityLabel: "Mailboxes", content: () =>
+            {
+                NavigationItem(shown, Place.Inbox, "Inbox");
+                NavigationItem(shown, Place.Sent, "Sent");
+            }))));
+        ui.Frames();
+        Assert.True(ui.Driver.Find("Inbox", AccessibilityRole.ListItem).States.HasFlag(AccessibilityStates.Selected));
+        searching.Value = true;
+        ui.Frames();
+        Assert.False(ui.Driver.Find("Inbox", AccessibilityRole.ListItem).States.HasFlag(AccessibilityStates.Selected));
+        ui.Driver.Click("Sent", AccessibilityRole.ListItem);
+        ui.Frames();
+        Assert.Equal([Place.Sent], written);
+        Assert.False(searching.Value);
+        Assert.True(ui.Driver.Find("Sent", AccessibilityRole.ListItem).States.HasFlag(AccessibilityStates.Selected));
+
+        var error = Assert.Throws<ArgumentException>(() => new UIHarness(Window("Places", content: () =>
+            NavigationList(content: () => NavigationItem<Place>(Place.Inbox, Place.Inbox, "Inbox")))));
+        Assert.Contains("share their selection", error.Message);
+    }
+
     [Fact]
     public void A_press_chooses_at_once_and_focuses_the_list_without_a_ring()
     {

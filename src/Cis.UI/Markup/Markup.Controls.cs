@@ -170,14 +170,27 @@ public static partial class Markup
         Action? onChosen)
     {
         ArgumentNullException.ThrowIfNull(selection);
+        return NewNavigationItem(() => selection.Value, chosen => selection.Value = chosen, value, text, icon, count, onChosen);
+    }
+
+    private static NavigationItem NewNavigationItem<T>(Binding<T> selection, T value, Prop<string> text, Prop<VectorIcon?>? icon, Prop<int?>? count,
+        Action? onChosen)
+    {
+        var (read, write) = selection.Shared("The items of a navigation list");
+        return NewNavigationItem(read, write, value, text, icon, count, onChosen);
+    }
+
+    private static NavigationItem NewNavigationItem<T>(Func<T> read, Action<T> write, T value, Prop<string> text, Prop<VectorIcon?>? icon,
+        Prop<int?>? count, Action? onChosen)
+    {
         var item = new NavigationItem();
         text.Apply(item, static (i, v) => i.Text = v);
         icon?.Apply(item, static (i, v) => i.Icon = v);
         count?.Apply(item, static (i, v) => i.Count = v);
-        item.Bind(() => EqualityComparer<T>.Default.Equals(selection.Value, value), selected => item.IsSelected = selected);
+        item.Bind(() => EqualityComparer<T>.Default.Equals(read(), value), selected => item.IsSelected = selected);
         item.Chosen += () =>
         {
-            selection.Value = value;
+            write(value);
             onChosen?.Invoke();
         };
         return item;

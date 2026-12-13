@@ -39,6 +39,13 @@ public readonly struct Binding<T>
 
     public static implicit operator Binding<T>(T initial) => new(initial);
 
+    /// <summary>
+    /// The read and the write of a two-way binding, for a control that shares the value among several elements (the
+    /// items of a list choosing one place); throws for a plain value, which only one element could hold.
+    /// </summary>
+    internal (Func<T> Read, Action<T> Write) Shared(string what) =>
+        _read is { } read ? (read, _write!) : throw new ArgumentException($"{what} share their selection: give a signal, or a read and a write.");
+
     /// <summary>Shows the value on <paramref name="element"/> and, for a two-way binding, returns where its changes go.</summary>
     internal Action<T>? Apply<TElement>(TElement element, Action<TElement, T> set)
         where TElement : Element
