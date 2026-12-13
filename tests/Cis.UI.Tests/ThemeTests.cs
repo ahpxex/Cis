@@ -10,6 +10,19 @@ public class ThemeTests
 {
     private static readonly Theme s_large = Theme.Light with { FontSize = 28, ControlPadding = new Thickness(30, 10) };
 
+    [Theory]
+    [InlineData(ColorScheme.Light)]
+    [InlineData(ColorScheme.Dark)]
+    public void The_colors_saying_what_is_wrong_went_well_or_needs_a_look_read_as_text_on_the_background_and_surface(ColorScheme scheme)
+    {
+        var theme = Theme.For(scheme);
+        foreach (var color in new[] { theme.Error, theme.Success, theme.Warning })
+        {
+            Assert.True(Color.ContrastRatio(color, theme.Background) >= 4.5f, $"{color} on {theme.Background}");
+            Assert.True(Color.ContrastRatio(color, theme.Surface) >= 4.5f, $"{color} on {theme.Surface}");
+        }
+    }
+
     [Fact]
     public void An_elements_theme_reaches_its_subtree_and_nothing_else_and_clearing_it_inherits_again()
     {

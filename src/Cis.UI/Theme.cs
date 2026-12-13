@@ -79,6 +79,18 @@ public sealed record Theme
     /// <summary>Text and icons drawn on <see cref="Error"/> (an error badge): white on the light theme's deep red, near-black on the dark theme's light one.</summary>
     public Color ErrorForeground { get; init; }
 
+    /// <summary>
+    /// What went well: the icon of a notice that something was done (a toast saying it was saved). Readable as text on
+    /// <see cref="Background"/> and <see cref="Surface"/>.
+    /// </summary>
+    public Color Success { get; init; }
+
+    /// <summary>
+    /// What may go wrong, or needs a look: the icon of a notice that warns. Readable as text on <see cref="Background"/>
+    /// and <see cref="Surface"/>.
+    /// </summary>
+    public Color Warning { get; init; }
+
     /// <summary>The families and style of text, unless a control is given its own.</summary>
     public FontDescription Font { get; init; } = FontDescription.Default;
 
@@ -131,6 +143,8 @@ public sealed record Theme
         InactiveSelection = Color.FromRgba(28, 31, 38, 30),
         Error = Color.FromRgb(200, 38, 38),
         ErrorForeground = Color.FromRgb(255, 255, 255),
+        Success = Color.FromRgb(24, 128, 64),
+        Warning = Color.FromRgb(156, 94, 0),
     };
 
     /// <summary>A dark theme.</summary>
@@ -156,5 +170,7 @@ public sealed record Theme
         InactiveSelection = Color.FromRgba(232, 234, 240, 40),
         Error = Color.FromRgb(255, 122, 112),
         ErrorForeground = Color.FromRgb(38, 10, 8),
+        Success = Color.FromRgb(96, 204, 132),
+        Warning = Color.FromRgb(240, 180, 70),
     };
 }
