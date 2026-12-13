@@ -49,7 +49,7 @@ public class IconTests
                 Button(content: () => Icon(Icons.Plus), enabled: false, accessibilityLabel: "Add");
             });
         });
-        using var ui = new UIHarness(Window("Icons", size: new Size(424, 592), content: () => StackPanel(content: () =>
+        using var ui = new UIHarness(Window("Icons", sizeToContent: SizeToContent.WidthAndHeight, content: () => StackPanel(width: 424, content: () =>
         {
             Sheet(Theme.Light);
             Sheet(Theme.Dark);

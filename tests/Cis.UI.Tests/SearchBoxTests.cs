@@ -44,7 +44,7 @@ public class SearchBoxTests
             SearchBox("a search for something much longer than the box is wide", width: 220, horizontalAlignment: Alignment.Start);
             SearchBox("small", fontSize: 11, width: 160, horizontalAlignment: Alignment.Start);
         });
-        using var ui = new UIHarness(Window("Search", size: new Size(300, 586), content: () => StackPanel(content: () =>
+        using var ui = new UIHarness(Window("Search", sizeToContent: SizeToContent.WidthAndHeight, content: () => StackPanel(width: 300, content: () =>
         {
             Sheet(Theme.Light, focus: true);
             Sheet(Theme.Dark, focus: false);

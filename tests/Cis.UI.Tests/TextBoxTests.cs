@@ -301,7 +301,8 @@ public class TextBoxTests
         };
         stack.Spacing = 10;
         stack.Padding = 12;
-        using var ui = new UIHarness(stack, new Size(200, 146));
+        stack.Width = 200;
+        using var ui = new UIHarness(new Window { Content = stack, SizeToContent = SizeToContent.WidthAndHeight });
         ui.Window.Theme = Theme.For(scheme);
         ui.Frames();
         Assert.True(focused.Focus());
