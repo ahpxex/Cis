@@ -13,7 +13,8 @@ namespace Cis.UI;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The item the keyboard is at is highlighted in the accent color; the pointer moving onto an item moves the
+/// The item the keyboard is at is highlighted with a quiet fill (the theme's hover fill, its text keeping its color);
+/// the pointer moving onto an item moves the
 /// highlight to it. Up and Down move it (skipping separators and disabled items), Home and End go to the first and
 /// last, a letter to the next item starting with it; Enter or Space chooses the item highlighted, Escape or a press
 /// outside closes the menu. Right (or Enter) on an item with a submenu opens the submenu, which the pointer resting on
@@ -281,8 +282,8 @@ public class Menu : Element, IEnumerable<Element>
     private protected override float DefaultBorderWidth => 1;
 
     /// <summary>
-    /// The theme's text color, not the one of what it hangs from: a popup takes its anchor's, and a submenu's anchor is
-    /// an item highlighted in the accent.
+    /// The theme's text color, not the one of what it hangs from: a popup takes its anchor's, and a menu button's can be
+    /// an accent button, white on blue.
     /// </summary>
     protected internal override Brush? ContentForeground => base.ContentForeground ?? Theme.Foreground;
 
@@ -311,7 +312,7 @@ public class Menu : Element, IEnumerable<Element>
 /// <summary>
 /// A command in a <see cref="Menu"/>: its text, with an icon or a check before it and the keys that do the same after
 /// it (<see cref="Shortcut"/>, shown only: the app handles the keys), or a chevron for an item that opens a submenu
-/// (<see cref="Submenu"/>). Highlighted in the accent color while the keyboard is at it, or its submenu is open.
+/// (<see cref="Submenu"/>). Highlighted with the theme's hover fill while the keyboard is at it, or its submenu is open.
 /// </summary>
 public class MenuItem : ButtonBase
 {
@@ -319,7 +320,7 @@ public class MenuItem : ButtonBase
     private readonly Icon _lead = new() { Size = 14 };
     private readonly Box _leadSlot = new() { Width = 16, Height = 16 };
     private readonly Label _text = new() { MaxLines = 1 };
-    private readonly ShortcutLabel _shortcut;
+    private readonly Label _shortcut;
     private readonly Icon _chevron = new() { Source = Icons.ChevronRight, Size = 12, IsVisible = false };
     private VectorIcon? _icon;
     private bool _isChecked;
@@ -329,7 +330,8 @@ public class MenuItem : ButtonBase
 
     public MenuItem()
     {
-        _shortcut = new ShortcutLabel(this) { MaxLines = 1, IsVisible = false };
+        // The keys after the text are quieter than it, highlighted or not.
+        _shortcut = new Label { MaxLines = 1, IsVisible = false, Style = LabelStyle.Secondary };
         _leadSlot.Add(_lead);
         _lead.HorizontalAlignment = Alignment.Center;
         _lead.VerticalAlignment = Alignment.Center;
@@ -468,9 +470,6 @@ public class MenuItem : ButtonBase
 
     protected override CornerRadius DefaultCornerRadius => new(MathF.Max(2, Theme.ControlCornerRadius - 2));
 
-    /// <summary>Highlighted, its text, check, icon and keys are in the accent's text color.</summary>
-    protected internal override Brush? ContentForeground => base.ContentForeground ?? (IsHighlighted && IsEffectivelyEnabled ? Theme.AccentForeground : null);
-
     protected override void OnClick()
     {
         if (Menu is not { } menu) return;
@@ -486,16 +485,9 @@ public class MenuItem : ButtonBase
         base.OnClick();
     }
 
-    /// <summary>The keys after the text: in the secondary color, but in the accent's text color like the rest while the item is highlighted.</summary>
-    private sealed class ShortcutLabel(MenuItem item) : Label
-    {
-        protected internal override Brush? ContentForeground =>
-            base.ContentForeground ?? (item.IsHighlighted && item.IsEffectivelyEnabled ? null : Theme.SecondaryForeground);
-    }
-
     protected override void OnRender(DrawingContext context)
     {
-        if (IsHighlighted && IsEffectivelyEnabled) context.FillRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), Theme.Accent, CornerRadius);
+        if (IsHighlighted && IsEffectivelyEnabled) context.FillRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), Theme.ControlFillHover, CornerRadius);
     }
 
     protected internal override AccessibilityRole? DefaultAccessibilityRole => Platform.AccessibilityRole.MenuItem;
