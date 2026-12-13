@@ -82,6 +82,20 @@ public sealed class ReadingSettingsTests : IDisposable
     }
 
     [Fact]
+    public void A_choice_made_just_before_the_window_closes_is_kept()
+    {
+        using (var ui = Open())
+        {
+            ui.Click("Reading Settings", AccessibilityRole.Button);
+            ui.Click("Sepia");
+            // Closed at once, before the moment the choice waits for.
+        }
+
+        using var again = Open();
+        Assert.Equal(PageLook.Sepia, again.State.Preferences.Look.Peek());
+    }
+
+    [Fact]
     public void Saved_choices_that_cant_be_read_are_left_as_they_are()
     {
         var preferences = new ReadingPreferences();
