@@ -281,7 +281,7 @@ public partial class Window
     }
 
     /// <summary>Whether any root of the window (the content, a popup's element) is still to be laid out.</summary>
-    private bool IsLayoutDirty
+    internal bool IsLayoutDirty
     {
         get
         {

@@ -70,6 +70,16 @@ public abstract partial class Element : Owner
     // Whether the measuring under way on this thread is for the least size: set around MeasureLeast, so it reaches the
     // whole subtree measured.
     [ThreadStatic] private static bool s_measuringLeast;
+    // What the element found for the last few spaces it was measured in since it last changed, beyond the last one:
+    // made the first time it is measured in another space without having changed (see Measure).
+    private MeasureCache? _measures;
+    // The space the content was last measured in, when the answer to the space last asked for (_lastAvailable,
+    // _lastLeast) came from _measures instead: what the content laid out for (text broken into lines, a panel's
+    // lengths) is for this one, and arranging measures it again in the space asked for (see Arrange).
+    private Size _ranAvailable;
+    private bool _ranLeast;
+    // Whether the measuring under way adds what it reads to what the measurings kept in _measures read.
+    private bool _measuringAlongside;
     private Rect _lastSlot;
     private Reaction? _measureReaction;
     private Action? _runMeasure;
@@ -762,6 +772,14 @@ public abstract partial class Element : Owner
     /// axis, as a scrolling parent offers): margin, fixed and limiting sizes, border and padding, around what
     /// <see cref="MeasureOverride"/> asks for. Does nothing if neither the element nor the space changed.
     /// </summary>
+    /// <remarks>
+    /// An element that hasn't changed keeps what it found for the last few spaces it was measured in, and answers from
+    /// that when measured in one of them again: a panel that measures its children more than once (a flex panel asks
+    /// each for the length it wants, the least it can be and the length it gets) measures again only the children that
+    /// changed, not the whole tree under each of the others. Everything the kept measurings read counts: a change to any
+    /// of it measures the element again, and forgets what was kept. Arranging measures the content again if what was
+    /// kept answered for another space than the content was last measured in, so what it laid out matches.
+    /// </remarks>
     public void Measure(Size available)
     {
         if (float.IsNaN(available.Width) || float.IsNaN(available.Height))
@@ -769,13 +787,55 @@ public abstract partial class Element : Owner
             throw new ArgumentException("The available size can't be NaN.", nameof(available));
         }
         var least = s_measuringLeast;
-        if ((_dirty & Dirty.Measure) == 0 && _hasMeasured && available == _lastAvailable && _lastLeast == least) return;
+        var unchanged = (_dirty & Dirty.Measure) == 0 && _hasMeasured;
+        if (unchanged && available == _lastAvailable && _lastLeast == least) return;
+        if (unchanged && _measures is { } kept && kept.TryGet(available, least, LayoutScale, out var desired, out var wanted))
+        {
+            _lastAvailable = available;
+            _lastLeast = least;
+            DesiredSize = desired;
+            _wanted = wanted;
+            _dirty |= Dirty.Arrange;
+            return;
+        }
+        MeasureNow(available, least, alongside: unchanged);
+    }
+
+    /// <summary>
+    /// Measures the content in <paramref name="available"/>, for the least size if <paramref name="least"/>: alongside
+    /// the measurings kept in <see cref="_measures"/> (keeping them, and starting to keep them if it doesn't yet), or
+    /// forgetting them, the element having changed since.
+    /// </summary>
+    private void MeasureNow(Size available, bool least, bool alongside)
+    {
+        var scale = LayoutScale;
+        if (!alongside)
+        {
+            _measures?.Clear(scale);
+        }
+        else if (_measures is null && (Window?.KeepsMeasures ?? true))
+        {
+            // Measured in another space for the first time since it changed: keep what it found for the last one.
+            _measures = new MeasureCache();
+            _measures.Clear(scale);
+            _measures.Add(_lastAvailable, _lastLeast, DesiredSize, _wanted);
+        }
+        else
+        {
+            // Kept measurings rounded at another scale are no answer at this one.
+            _measures?.ClearIfOtherScale(scale);
+        }
         _lastAvailable = available;
         _lastLeast = least;
         _hasMeasured = true;
         _dirty &= ~Dirty.Measure;
+        _measuringAlongside = alongside;
         // Put away, it is measured still (see IsPutAway).
         DesiredSize = WantsVisible ? MeasureCore(available) : Size.Zero;
+        _measuringAlongside = false;
+        _ranAvailable = available;
+        _ranLeast = least;
+        _measures?.Add(available, least, DesiredSize, _wanted);
         // Where it goes in its slot depends on what it asked for, and where its children go on what they did: arrange
         // again, even in the same slot.
         _dirty |= Dirty.Arrange;
@@ -837,7 +897,8 @@ public abstract partial class Element : Owner
             _runMeasure = RunMeasure;
         }
         _measureInput = available;
-        _measureReaction.Run(_runMeasure!);
+        if (_measuringAlongside) _measureReaction.RunAlongside(_runMeasure!);
+        else _measureReaction.Run(_runMeasure!);
         var size = _measureOutput;
         var scale = LayoutScale;
         return new Size(MeasuredLength(size.Width, scale), MeasuredLength(size.Height, scale));
@@ -889,7 +950,26 @@ public abstract partial class Element : Owner
         {
             throw new ArgumentException("The slot must have a finite position and a size that isn't NaN.", nameof(slot));
         }
-        if ((_dirty & Dirty.Measure) != 0) Measure(_hasMeasured ? _lastAvailable : slot.Size);
+        if ((_dirty & Dirty.Measure) != 0)
+        {
+            Measure(_hasMeasured ? _lastAvailable : slot.Size);
+        }
+        else if (_hasMeasured && (_ranAvailable != _lastAvailable || _ranLeast != _lastLeast))
+        {
+            // What it asked for was kept from measuring in this space before, but the content was last measured in
+            // another: measure it here again, so what it laid out (and its children's) is for this space. The children
+            // answer from what they kept.
+            var outer = s_measuringLeast;
+            s_measuringLeast = _lastLeast;
+            try
+            {
+                MeasureNow(_lastAvailable, _lastLeast, alongside: true);
+            }
+            finally
+            {
+                s_measuringLeast = outer;
+            }
+        }
         if ((_dirty & Dirty.Arrange) == 0 && slot == _lastSlot) return;
         _lastSlot = slot;
         _dirty &= ~Dirty.Arrange;

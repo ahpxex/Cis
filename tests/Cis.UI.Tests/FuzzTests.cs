@@ -57,6 +57,38 @@ public class FuzzTests
         fuzzer.CheckSignalsUnobserved();
     }
 
+    /// <summary>
+    /// Two windows taking the same random steps, one whose elements keep their measurings for other spaces and one whose
+    /// elements measure again each time: every step leaves them laid out alike, so what was kept answered as measuring
+    /// again would have.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void Random_use_lays_out_as_measuring_again_each_time_would(int seed)
+    {
+        var steps = int.TryParse(Environment.GetEnvironmentVariable("CIS_FUZZ_STEPS"), out var s) ? s : DefaultSteps;
+        using var keeping = new UIFuzzer(seed);
+        using var measuring = new UIFuzzer(seed, keepsMeasures: false);
+        keeping.Start();
+        measuring.Start();
+        Assert.Equal(measuring.DescribeLayout(), keeping.DescribeLayout());
+        while (keeping.StepsTaken < steps)
+        {
+            var open = keeping.TakeStep();
+            Assert.Equal(open, measuring.TakeStep());
+            var expected = measuring.DescribeLayout();
+            var actual = keeping.DescribeLayout();
+            if (expected != actual)
+            {
+                Assert.Fail($"Seed {seed}, step {keeping.StepsTaken}: laid out unlike measuring again (replay with CIS_FUZZ_SEED={seed}).\n" +
+                    $"Measuring again:\n{expected}\nKeeping:\n{actual}\n{keeping.Recent}");
+            }
+            if (!open) break;
+        }
+        keeping.End(steps);
+        measuring.End(steps);
+    }
+
     private static void CheckCollected(List<(WeakReference<Element> Element, string Name)> elements, UIFuzzer fuzzer, string which)
     {
         GC.Collect();
@@ -120,7 +152,8 @@ internal sealed class UIFuzzer : IDisposable
     private bool _down;
     private bool _cancelClose;
 
-    public UIFuzzer(int seed)
+    /// <param name="keepsMeasures">Whether the window's elements keep their measurings for other spaces (<see cref="Window.KeepsMeasures"/>).</param>
+    public UIFuzzer(int seed, bool keepsMeasures = true)
     {
         Seed = seed;
         _random = new Random(seed);
@@ -128,6 +161,7 @@ internal sealed class UIFuzzer : IDisposable
         // The random tree is given random sizes in a small window, so it overflows as it likes: its layout isn't audited.
         _ui = new UIHarness(null, new Size(320, 240), new HeadlessOptions { KeyBindings = seed % 2 == 0 ? KeyBindingStyle.Pc : KeyBindingStyle.Apple },
             auditLayout: false);
+        _ui.Window.KeepsMeasures = keepsMeasures;
         _ui.Window.Closing += request => request.Cancel = _cancelClose;
         // A bound label beside the random tree, so that every run binds the signals and the check that none are
         // observed at the end checks something.
@@ -173,14 +207,44 @@ internal sealed class UIFuzzer : IDisposable
     /// <summary>Takes <paramref name="steps"/> random steps, or fewer if the window closes; returns the elements disposed.</summary>
     public List<(WeakReference<Element> Element, string Name)> Run(int steps)
     {
+        Start();
+        while (_step < steps && TakeStep())
+        {
+        }
+        return End(steps);
+    }
+
+    /// <summary>Lays the window out the first time, before the first step (see <see cref="TakeStep"/>).</summary>
+    public void Start()
+    {
         Do("first frames", () => _ui.Frames());
         _peakObservers = Observers();
-        for (_step = 0; _step < steps && IsOpen; _step++)
-        {
-            Step();
-            if (IsOpen && _random.Next(10) < 6) Do("frames", Frames);
-            _peakObservers = Math.Max(_peakObservers, Observers());
-        }
+        _step = 0;
+    }
+
+    /// <summary>Takes one random step, with frames after it or not; returns whether the window is still open.</summary>
+    public bool TakeStep()
+    {
+        if (!IsOpen) return false;
+        Step();
+        if (IsOpen && _random.Next(10) < 6) Do("frames", Frames);
+        _peakObservers = Math.Max(_peakObservers, Observers());
+        _step++;
+        return IsOpen;
+    }
+
+    /// <summary>The step the run is at: how many it took.</summary>
+    public int StepsTaken => _step;
+
+    /// <summary>
+    /// The window's layout as text (<see cref="Window.DescribeLayout"/>): null once it closed, and only whether it is to
+    /// be laid out when it is (the step took no frames).
+    /// </summary>
+    public string? DescribeLayout() => !IsOpen ? null : Window.IsLayoutDirty ? "to be laid out" : Window.DescribeLayout();
+
+    /// <summary>Ends a run of <paramref name="steps"/> steps taken one at a time; returns the elements disposed.</summary>
+    public List<(WeakReference<Element> Element, string Name)> End(int steps)
+    {
         _step = steps;
         // What was posted (a popup the tree closed being told) runs, as the platform's dispatcher goes on to run it
         // whether the window is open or not.

@@ -330,6 +330,13 @@ public partial class Window : IViewHandler
     /// <summary>The view's size, scale and insets, as last reported.</summary>
     public ViewMetrics Metrics => _metrics;
 
+    /// <summary>
+    /// Whether the window's elements keep what they found for the spaces they were measured in, to answer from when
+    /// measured in one again without having changed (see <see cref="Element.Measure"/>). Always, but for tests that lay
+    /// a window out both ways to check that what was kept answers as measuring again would.
+    /// </summary>
+    internal bool KeepsMeasures { get; set; } = true;
+
     /// <summary>Device pixels per logical unit, which elements are placed on: the view's, or 1 before it opens.</summary>
     internal float LayoutScale => _metrics.Scale > 0 ? _metrics.Scale : 1;
 
