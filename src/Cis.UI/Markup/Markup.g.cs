@@ -8041,6 +8041,9 @@ public static partial class Markup
     /// <param name="edge">The edge it comes out of: the header runs along the divider, a row on the top and bottom edges, a column on the sides.</param>
     /// <param name="minLength">The least length it opens to otherwise than by a drag: 120 without one.</param>
     /// <param name="minContentLength">The least length of the content, where there is room for it and the header.</param>
+    /// <param name="headerLength">The header's length along the split (its height on the top and bottom edges, its width on a side), and so the drawer's closed: as long as what it holds asks without one.</param>
+    /// <param name="headerBackground">What fills the header, all along the divider, behind what it holds and its button.</param>
+    /// <param name="headerPadding">Room inside the header around what it holds and its button.</param>
     /// <param name="showsOpenButton">Whether the header ends in the button that opens and closes the drawer.</param>
     /// <param name="onOpenChanged">Called with whether it is open whenever that changes.</param>
     /// <param name="header">The block that builds what the header holds before its button: tabs, a title, actions.</param>
@@ -8102,6 +8105,9 @@ public static partial class Markup
         DrawerEdge edge = DrawerEdge.Bottom,
         Prop<float>? minLength = null,
         Prop<float>? minContentLength = null,
+        Prop<float>? headerLength = null,
+        BrushValue? headerBackground = null,
+        Prop<Thickness>? headerPadding = null,
         bool showsOpenButton = true,
         Action<bool>? onOpenChanged = null,
         [ContentBlock] Content? header = null,
@@ -8157,7 +8163,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewDrawer(isOpen, length, edge, minLength, minContentLength, showsOpenButton, onOpenChanged));
+        var element = Builder.Place(NewDrawer(isOpen, length, edge, minLength, minContentLength, headerLength, headerBackground, headerPadding, showsOpenButton, onOpenChanged));
         ApplyCommon(
             element,
             width,

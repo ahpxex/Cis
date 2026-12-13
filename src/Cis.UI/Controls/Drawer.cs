@@ -42,6 +42,9 @@ public enum DrawerEdge
 /// room to show something.
 /// </para>
 /// <para>
+/// Closed with focus in its body, the keyboard stays in the drawer, on its button (on the divider without one).
+/// </para>
+/// <para>
 /// The divider is a stop for Tab and reads as a splitter, and the button as "Open" or "Close" and the drawer's name:
 /// give the drawer an <see cref="Element.AccessibilityLabel"/> ("Console"), or they say "Drawer".
 /// </para>
@@ -63,6 +66,7 @@ public class Drawer : Element
     private float _length = 250;
     private float _minLength = DefaultMinLength;
     private float _minContentLength;
+    private float _headerLength = float.NaN;
     // The header's length along the split, as last measured: the drawer's length closed.
     private float _closedLength;
     // Whether the user drags the divider, and the length the drawer had as the drag started.
@@ -170,6 +174,39 @@ public class Drawer : Element
     /// <summary>How long the drawer is closed: its header's length along the split, as last laid out.</summary>
     public float ClosedLength => _closedLength;
 
+    /// <summary>
+    /// The header's length along the split (its height at the top or bottom, its width at a side), and so the drawer's
+    /// closed: NaN (the default) for as long as what it holds asks.
+    /// </summary>
+    public float HeaderLength
+    {
+        get => _headerLength;
+        set
+        {
+            if (!float.IsNaN(value) && !(value >= 0 && float.IsFinite(value)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A header's length is zero or more and finite, or NaN for its own.");
+            }
+            if (_headerLength.Equals(value)) return;
+            _headerLength = value;
+            SizeHeader();
+        }
+    }
+
+    /// <summary>What fills the header behind what it holds and its button, all along the divider; null (the default) for nothing.</summary>
+    public Brush? HeaderBackground
+    {
+        get => _header.Background;
+        set => _header.Background = value;
+    }
+
+    /// <summary>Room inside the header around what it holds and its button; none by default.</summary>
+    public Thickness HeaderPadding
+    {
+        get => _header.Padding;
+        set => _header.Padding = value;
+    }
+
     /// <summary>Raised with <see cref="IsOpen"/> whenever it changes, by the user or by the app.</summary>
     public event Action<bool>? OpenChanged;
 
@@ -208,11 +245,29 @@ public class Drawer : Element
     {
         if (_isOpen == value) return;
         _isOpen = value;
+        // Hiding the body takes focus from what has it there, telling nothing.
+        var window = Window;
+        var focusInBody = !value && window?.FocusedElement is { } focused && IsWithin(focused, _body);
         _body.IsVisible = value;
         _button.OnOpenChanged();
         _pane.InvalidateVisual();
         PlaceDivider();
         OpenChanged?.Invoke(value);
+        // The keyboard stays in the drawer: on its button, or its divider without one; unless what was told opened it
+        // again or put focus elsewhere.
+        if (focusInBody && !_isOpen && Window == window && window!.FocusedElement is null && !IsDisposed)
+        {
+            _ = _button.IsVisible ? _button.Focus() : _split.Divider.Focus();
+        }
+    }
+
+    private static bool IsWithin(Element element, Element ancestor)
+    {
+        for (var e = element; e is not null; e = e.Parent)
+        {
+            if (ReferenceEquals(e, ancestor)) return true;
+        }
+        return false;
     }
 
     private void SetLength(float value)
@@ -249,8 +304,16 @@ public class Drawer : Element
         _split.Second = DrawerFirst ? _content : _pane;
         _header.Orientation = AlongWidth ? Orientation.Vertical : Orientation.Horizontal;
         _headerContent.Orientation = _header.Orientation;
+        SizeHeader();
         _button.OnOpenChanged();
         _pane.InvalidateMeasure();
+    }
+
+    /// <summary>The header's length along the split, if one is given, and its own across it.</summary>
+    private void SizeHeader()
+    {
+        _header.Width = AlongWidth ? _headerLength : float.NaN;
+        _header.Height = AlongWidth ? float.NaN : _headerLength;
     }
 
     /// <summary>
@@ -297,21 +360,34 @@ public class Drawer : Element
     {
         // Closed, the drawer is its header: measured as its pane will measure it, across the split with unlimited room
         // along it.
-        var along = AlongWidth ? available.Width : available.Height;
         var across = AlongWidth ? available.Height : available.Width;
         _header.Measure(AlongWidth ? new Size(float.PositiveInfinity, across) : new Size(across, float.PositiveInfinity));
         _closedLength = AlongWidth ? _header.DesiredSize.Width : _header.DesiredSize.Height;
-        // The header wins over the content's least length where there isn't room for both.
-        var content = float.IsFinite(along)
-            ? MathF.Min(_minContentLength, MathF.Max(0, along - SplitView.DividerThickness - _closedLength))
-            : _minContentLength;
-        if (DrawerFirst) _split.SetLeastLengthsWhileMeasuring(_closedLength, content);
-        else _split.SetLeastLengthsWhileMeasuring(content, _closedLength);
+        SetLeastLengths(AlongWidth ? available.Width : available.Height);
         _split.Measure(available);
         return _split.DesiredSize;
     }
 
-    protected override void ArrangeOverride(Rect content) => _split.Arrange(content);
+    // Arranged in other room than it was measured in (measured with unlimited room, in a stack), the least lengths
+    // follow the room it has: the split view, told so, is measured again as it is arranged.
+    protected override void ArrangeOverride(Rect content)
+    {
+        SetLeastLengths(AlongWidth ? content.Width : content.Height);
+        _split.Arrange(content);
+    }
+
+    /// <summary>
+    /// The split view's least lengths in <paramref name="along"/>: the header's for the drawer, and the content's,
+    /// but the header wins where there isn't room for both.
+    /// </summary>
+    private void SetLeastLengths(float along)
+    {
+        var content = float.IsFinite(along)
+            ? MathF.Min(_minContentLength, MathF.Max(0, along - SplitView.DividerThickness - _closedLength))
+            : _minContentLength;
+        if (DrawerFirst) _split.SetLeastLengthsInLayout(_closedLength, content);
+        else _split.SetLeastLengthsInLayout(content, _closedLength);
+    }
 
     internal override void AddDetails(ElementDetails details)
     {
@@ -319,6 +395,7 @@ public class Drawer : Element
         details.Add("Open", ElementDetails.Bool(_isOpen));
         details.Add("Length", ElementDetails.Number(_length));
         details.Add("ClosedLength", ElementDetails.Number(_closedLength));
+        if (!float.IsNaN(_headerLength)) details.Add("HeaderLength", ElementDetails.Number(_headerLength));
     }
 
     /// <summary>A pane whose children each take all of its room.</summary>

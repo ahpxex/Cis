@@ -40,14 +40,18 @@ public static partial class Markup
     }
 
     private static Drawer NewDrawer(Binding<bool> isOpen, Binding<float>? length, DrawerEdge edge, Prop<float>? minLength, Prop<float>? minContentLength,
-        bool showsOpenButton, Action<bool>? onOpenChanged)
+        Prop<float>? headerLength, BrushValue? headerBackground, Prop<Thickness>? headerPadding, bool showsOpenButton, Action<bool>? onOpenChanged)
     {
         var drawer = new Drawer { Edge = edge, ShowsOpenButton = showsOpenButton };
-        // The least lengths and the length before whether it is open: opening reads them.
         minLength?.Apply(drawer, static (d, v) => d.MinLength = v);
         minContentLength?.Apply(drawer, static (d, v) => d.MinContentLength = v);
-        if (length is { } given && given.Apply(drawer, static (d, v) => d.Length = v) is { } writeLength) drawer.LengthChanged += writeLength;
+        headerLength?.Apply(drawer, static (d, v) => d.HeaderLength = v);
+        headerBackground?.Apply(drawer, static (d, v) => d.HeaderBackground = v);
+        headerPadding?.Apply(drawer, static (d, v) => d.HeaderPadding = v);
+        // Whether it is open before its length: built open (state put back), it is as long as it was, not opened to
+        // its least length.
         if (isOpen.Apply(drawer, static (d, v) => d.IsOpen = v) is { } writeOpen) drawer.OpenChanged += writeOpen;
+        if (length is { } given && given.Apply(drawer, static (d, v) => d.Length = v) is { } writeLength) drawer.LengthChanged += writeLength;
         if (onOpenChanged is not null) drawer.OpenChanged += onOpenChanged;
         return drawer;
     }

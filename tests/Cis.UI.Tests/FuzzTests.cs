@@ -223,6 +223,7 @@ internal sealed class UIFuzzer : IDisposable
             if (_ui.Platform.RenderFrames() == 0)
             {
                 _ui.Frames();
+                CheckDrawers(laidOut: true);
                 return;
             }
             _ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(16));
@@ -310,7 +311,27 @@ internal sealed class UIFuzzer : IDisposable
         Do("check the tooltip", CheckToolTip);
         Do("check the toolbars", CheckToolbars);
         Do("check the questions", CheckQuestions);
+        Do("check the drawers", CheckDrawers);
     }
+
+    /// <summary>A drawer shows its body exactly while open; laid out with room for its header, the header is within it.</summary>
+    private void CheckDrawers(bool laidOut)
+    {
+        if (!IsOpen) return;
+        foreach (var drawer in TreeElements().OfType<Drawer>())
+        {
+            Assert.True(drawer.Body.IsVisible == drawer.IsOpen, $"{Name(drawer)} shows its body {(drawer.IsOpen ? "not " : "")}while open");
+            if (!laidOut || !drawer.IsVisible) continue;
+            var bounds = drawer.BoundsInWindow;
+            var along = drawer.Edge is DrawerEdge.Start or DrawerEdge.End ? bounds.Width : bounds.Height;
+            if (along < drawer.ClosedLength + SplitView.DividerThickness + 0.5f) continue;
+            var header = drawer.Header.Parent!.BoundsInWindow;
+            Assert.True(header.X >= bounds.X - 0.5f && header.Y >= bounds.Y - 0.5f && header.Right <= bounds.Right + 0.5f && header.Bottom <= bounds.Bottom + 0.5f,
+                $"{Name(drawer)}'s header, at {header}, is within it, at {bounds}");
+        }
+    }
+
+    private void CheckDrawers() => CheckDrawers(laidOut: false);
 
     /// <summary>A step asking first shows its question exactly while it asks, and what it holds otherwise.</summary>
     private void CheckQuestions()

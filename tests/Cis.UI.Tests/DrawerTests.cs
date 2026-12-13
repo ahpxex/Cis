@@ -214,6 +214,21 @@ public class DrawerTests
         Assert.Equal(200 - 1 - drawer.ClosedLength, ContentBounds(drawer).Height, 1);
     }
 
+    [Fact]
+    public void In_a_stack_measured_with_room_it_won_t_have_its_header_stays_in_view()
+    {
+        // A stack measures it with unlimited height, then gives it what it asked for: less than the content's least
+        // length and the header.
+        var open = new Signal<bool>(false);
+        using var ui = new UIHarness(Window("Drawer", size: new Size(Width, Height), content: () =>
+            StackPanel(content: () =>
+                Drawer(open, minContentLength: 80, header: () => Label("Console", margin: new Thickness(8, 6)), content: () => Label("Page")))));
+        ui.Frames();
+        var drawer = (Drawer)((Panel)ui.Window.Content!).GetChild(0);
+        var header = drawer.Header.Parent!.BoundsInWindow;
+        Assert.True(header.Bottom <= drawer.BoundsInWindow.Bottom + 0.5f, $"the header, at {header}, is within the drawer, at {drawer.BoundsInWindow}");
+    }
+
     [Theory]
     [InlineData(DrawerEdge.Bottom)]
     [InlineData(DrawerEdge.Top)]
@@ -278,6 +293,73 @@ public class DrawerTests
         Assert.True(ui.Driver.Has("Close Output", AccessibilityRole.Button));
     }
 
+    [Fact]
+    public void Built_open_it_is_as_long_as_the_app_says_however_short()
+    {
+        var app = new App();
+        app.Length.Value = 80;
+        var (ui, drawer) = Make(app);
+        using var _ = ui;
+        Assert.Equal(80, app.Length.Value);
+        Assert.Equal(Height - 1 - 80, ContentBounds(drawer).Height);
+    }
+
+    [Theory]
+    [InlineData("button")]
+    [InlineData("drag")]
+    [InlineData("signal")]
+    public void Closed_with_focus_in_its_body_it_keeps_the_keyboard_on_its_button(string how)
+    {
+        var app = new App();
+        using var ui = new UIHarness(Window("Drawer", size: new Size(Width, Height), content: () =>
+            Drawer(app.Open, length: app.Length, accessibilityLabel: "Console",
+                header: () => Label("Console", margin: new Thickness(8, 6)),
+                drawer: () => TextBox(new Signal<string>(""), accessibilityLabel: "Filter", margin: 8, verticalAlignment: Alignment.Start),
+                content: () => Button("In the page"))));
+        ui.Frames();
+        ui.Driver.Click(ui.Driver.Find("Filter", AccessibilityRole.TextField));
+        Assert.Equal("Filter", ui.Window.FocusedElement?.ResolveAccessibilityLabel());
+        switch (how)
+        {
+            case "button":
+                ui.Driver.Click(ui.Driver.Find("Close Console", AccessibilityRole.Button));
+                break;
+            case "drag":
+                var from = ui.Driver.PointOn(ui.Driver.Find("Console", AccessibilityRole.Splitter));
+                ui.Driver.Drag(from, new Point(from.X, Height - 2), steps: 20);
+                break;
+            default:
+                app.Open.Value = false;
+                break;
+        }
+        ui.Frames();
+        Assert.False(app.Open.Value);
+        Assert.Equal("Open Console", ui.Window.FocusedElement?.ResolveAccessibilityLabel());
+        // Tab goes on from there: the divider (a split view's comes after its panes), then round to the page.
+        ui.Press(Key.Tab);
+        Assert.Equal("Console", ui.Window.FocusedElement?.ResolveAccessibilityLabel());
+        ui.Press(Key.Tab);
+        Assert.Equal("In the page", ui.Window.FocusedElement?.ResolveAccessibilityLabel());
+    }
+
+    [Fact]
+    public void Its_header_can_be_given_a_length_a_background_and_room_all_along_the_divider()
+    {
+        var app = new App();
+        app.Open.Value = false;
+        using var ui = new UIHarness(Window("Drawer", size: new Size(Width, Height), content: () =>
+            Drawer(app.Open, length: app.Length, headerLength: 30, headerBackground: Colors.Red, headerPadding: new Thickness(4, 0, 4, 0),
+                header: () => Label("Console", verticalAlignment: Alignment.Center), content: () => Label("Page"))));
+        ui.Frames();
+        var drawer = (Drawer)ui.Window.Content!;
+        Assert.Equal(30, drawer.ClosedLength);
+        Assert.Equal(Height - 1 - 30, ContentBounds(drawer).Height);
+        var strip = drawer.Header.Parent!;
+        Assert.Equal(new Rect(0, Height - 30, Width, 30), strip.BoundsInWindow);
+        Assert.Equal(4, drawer.Header.BoundsInWindow.X);
+        Assert.Equal(Width - 4, drawer.OpenButton.BoundsInWindow.Right);
+    }
+
     [Theory]
     [InlineData("light")]
     [InlineData("dark")]
@@ -287,6 +369,34 @@ public class DrawerTests
         var (ui, _) = Make(app, theme: scheme == "dark" ? Theme.Dark : Theme.Light, size: new Size(360, 240));
         using var __ = ui;
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"drawer-{scheme}");
+    }
+
+    [Theory]
+    [InlineData(DrawerEdge.Bottom, false)]
+    [InlineData(DrawerEdge.End, true)]
+    [InlineData(DrawerEdge.End, false)]
+    public void A_drawer_draws_on_its_edge_open_and_closed(DrawerEdge edge, bool open)
+    {
+        var app = new App();
+        app.Open.Value = open;
+        using var ui = new UIHarness(Window("Drawer", size: new Size(360, 240), content: () =>
+            Drawer(app.Open, length: app.Length, edge: edge, accessibilityLabel: "Inspector",
+                header: () =>
+                {
+                    if (edge == DrawerEdge.End)
+                    {
+                        Icon(Icons.Info, size: 16, margin: 6, accessibilityLabel: "Info");
+                        Icon(Icons.Settings, size: 16, margin: 6, accessibilityLabel: "Settings");
+                    }
+                    else
+                    {
+                        Label("Inspector", margin: new Thickness(8, 6));
+                    }
+                },
+                drawer: () => Label("Details of what is chosen", margin: 8, wrapping: TextWrapping.Wrap),
+                content: () => Label("The page", margin: 8))));
+        ui.Frames();
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"drawer-{edge.ToString().ToLowerInvariant()}-{(open ? "open" : "closed")}");
     }
 
     [Fact]

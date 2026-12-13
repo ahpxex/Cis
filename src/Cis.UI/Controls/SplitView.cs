@@ -179,11 +179,11 @@ public class SplitView : Element
     }
 
     /// <summary>
-    /// Sets both least lengths from the measure of the element the split view is in, just before it measures the split
-    /// view: measured again, without telling what is above (which is being measured), as a <see cref="Drawer"/> keeps
-    /// its header in view.
+    /// Sets both least lengths from the layout of the element the split view is in, just before it measures or arranges
+    /// the split view: laid out again, without telling what is above (which is being laid out), as a
+    /// <see cref="Drawer"/> keeps its header in view.
     /// </summary>
-    internal void SetLeastLengthsWhileMeasuring(float first, float second)
+    internal void SetLeastLengthsInLayout(float first, float second)
     {
         if (_minFirst == first && _minSecond == second) return;
         _minFirst = first;
@@ -232,6 +232,8 @@ public class SplitView : Element
     }
 
     internal float Length => _length;
+
+    internal SplitViewDivider Divider => _divider;
 
     internal float Minimum => MinimumWithin(_length);
 
