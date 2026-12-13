@@ -129,6 +129,11 @@ public abstract partial class Element : Owner
     protected void AddChild(Element child) => InsertChild(_childCount, child);
 
     /// <summary>Inserts <paramref name="child"/> at <paramref name="index"/> among the children.</summary>
+    /// <remarks>
+    /// The child is among the children, and <see cref="OnChildAdded"/> told, before it joins the window: joining runs
+    /// code that isn't this element's (the child's <see cref="OnAttached"/>), and should that throw, what this element
+    /// keeps for each child still agrees with its children, so they can be removed and disposed as ever.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The child already has a parent, is a window's content, or is this element or an ancestor of it.</exception>
     protected void InsertChild(int index, Element child)
     {
@@ -149,13 +154,13 @@ public abstract partial class Element : Owner
         _children[index] = child;
         _childCount++;
         child.Parent = this;
-        if (Window is { } window)
+        OnChildAdded(index, child);
+        if (Window is { } window && child.Parent == this && child.Window is null)
         {
             child.Attach(window);
             // It may have come under a still pointer.
             window.OnElementsMoved();
         }
-        OnChildAdded(index, child);
         InvalidateMeasure();
         Window?.OnAccessibilityStructureChanged(this);
     }

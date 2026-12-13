@@ -67,4 +67,37 @@ public class PanelTests
         Assert.Null(c.Parent);
         Assert.False(c.IsDisposed);
     }
+
+    /// <summary>
+    /// A child whose code throws as it joins the window leaves what its panel keeps for each child agreeing with its
+    /// children: the panel lays out and disposes as ever, and the exception is the child's.
+    /// </summary>
+    [Theory]
+    [InlineData("stack")]
+    [InlineData("grid")]
+    public void A_child_throwing_as_it_joins_the_window_leaves_its_panel_whole(string kind)
+    {
+        // As many children as the panel keeps room for, so that one it isn't told of overruns what it keeps.
+        Panel panel = kind == "stack" ? new StackPanel() : new Grid();
+        for (var i = 0; i < 4; i++) panel.Add(Box(10, 10));
+        using var ui = new UIHarness(panel);
+        ui.Frames();
+        var thrower = new Thrower();
+        var thrown = Assert.Throws<InvalidOperationException>(() => panel.Insert(0, thrower));
+        Assert.Equal(Thrower.Message, thrown.Message);
+        ui.Frames();
+        panel.Dispose();
+        Assert.True(thrower.IsDisposed);
+    }
+
+    private sealed class Thrower : Element
+    {
+        public const string Message = "Thrown as it joined the window";
+
+        protected override void OnAttached()
+        {
+            base.OnAttached();
+            throw new InvalidOperationException(Message);
+        }
+    }
 }
