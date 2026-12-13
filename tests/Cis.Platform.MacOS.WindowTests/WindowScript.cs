@@ -117,6 +117,24 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         // A scheme no app claims: answered without opening anything, and without the system's alert that no app opens it.
         Check(!_platform.OpenUrl(new Uri("cis-window-tests-nobody-opens:here")), "a URL no app opens is reported as not opened");
 
+        Step("resized before its first frame");
+        // As a window fitted to its content does as it opens: resized before anything of it was drawn, it is centered
+        // again, as it opened, rather than left where the first size's centering put its corner.
+        var fitted = (MacView)_platform.CreateView(new ViewOptions { Title = "Cis window tests (fitted)", Size = new Size(200, 120) }, new RecordingApp(_ => { }));
+        try
+        {
+            fitted.TryResize(new Size(520, 360));
+            var placed = Msg.SendRect(fitted.Window, Sel.Get("frame"));
+            Msg.SendVoid(fitted.Window, Sel.Get("center"));
+            var centered = Msg.SendRect(fitted.Window, Sel.Get("frame"));
+            Check(fitted.Metrics.Size == new Size(520, 360), $"the view takes the size it was resized to: {fitted.Metrics.Size}");
+            Check(placed.X == centered.X && placed.Y == centered.Y, $"it is centered for its new size: at {placed.X}, {placed.Y}, centered at {centered.X}, {centered.Y}");
+        }
+        finally
+        {
+            fitted.Dispose();
+        }
+
         Step("keys");
         Send(KeyEvent(KeyDown, 0x00, 0, "a"));
         Send(KeyEvent(KeyUp, 0x00, 0, "a"));

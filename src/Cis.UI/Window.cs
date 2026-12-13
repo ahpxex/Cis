@@ -124,8 +124,20 @@ public partial class Window : IViewHandler
     /// </summary>
     public KeyBindingStyle KeyBindings { get; private set; }
 
-    /// <summary>The size of the window's content in logical units, asked of the platform when it opens.</summary>
+    /// <summary>
+    /// The size of the window's content in logical units, asked of the platform when it opens; across what
+    /// <see cref="SizeToContent"/> fits, only the room the content is measured in.
+    /// </summary>
     public Size InitialSize { get; set; } = new(800, 600);
+
+    /// <summary>
+    /// Which of the window's sides are fitted to its content when it opens: the content is measured with unbounded room
+    /// across them (and <see cref="InitialSize"/> across the others), and the window takes the size it asks for, its
+    /// safe area added, before its first frame. Only when it opens: afterwards the window keeps its size as the content
+    /// changes, and the user may resize it. A fixed size for a window whose content has one, such as a test's: the
+    /// numbers then follow the content instead of being worked out and kept up by hand.
+    /// </summary>
+    public SizeToContent SizeToContent { get; set; }
 
     /// <summary>
     /// How the window's title bar looks, given to the platform when it opens. With <see cref="TitleBarStyle.Overlay"/>
@@ -402,7 +414,25 @@ public partial class Window : IViewHandler
             _whenOpened = null;
             foreach (var start in waiting) start(_dispatcher);
         }
+        if (SizeToContent != SizeToContent.None && _content is { } content) FitToContent(content);
         _content?.InvalidateMeasure();
+    }
+
+    /// <summary>Resizes the view, as it opens, to the size <paramref name="content"/> asks for across <see cref="SizeToContent"/>.</summary>
+    private void FitToContent(Element content)
+    {
+        var width = SizeToContent is SizeToContent.Width or SizeToContent.WidthAndHeight;
+        var height = SizeToContent is SizeToContent.Height or SizeToContent.WidthAndHeight;
+        var area = ContentArea.Size;
+        content.Measure(new Size(width ? float.PositiveInfinity : area.Width, height ? float.PositiveInfinity : area.Height));
+        var insets = new Size(_metrics.Size.Width - area.Width, _metrics.Size.Height - area.Height);
+        var scale = LayoutScale;
+        // Whole device pixels, rounded up, so the content gets at least what it asked for.
+        float Fit(float wanted) => MathF.Ceiling(wanted * scale) / scale;
+        var size = new Size(
+            width ? Fit(content.DesiredSize.Width + insets.Width) : _metrics.Size.Width,
+            height ? Fit(content.DesiredSize.Height + insets.Height) : _metrics.Size.Height);
+        if (size != _metrics.Size) _ = _view!.TryResize(size);
     }
 
     /// <summary>Arranges each root (the content, the popups' elements) again: the area they are laid out in changed.</summary>
