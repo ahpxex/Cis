@@ -69,6 +69,7 @@ public sealed partial class MetalRenderer
     private int _layerDepth;
     private float _alpha;
     private long _instancesThisFrame;
+    private long _pixelsThisFrame;
 
     private TransientMasks Transient => _transientMasks ??= new TransientMasks(_context, MTL.PixelFormatR8Unorm);
 
@@ -88,6 +89,7 @@ public sealed partial class MetalRenderer
         _layerDepth = 0;
         _alpha = 1;
         _instancesThisFrame = 0;
+        _pixelsThisFrame = 0;
         foreach (var page in _layerPages) page.Reset();
         SetSurface(new Surface(_frameTexture, bounds, default, FrameLevel, null, _width, _height));
     }
@@ -338,7 +340,9 @@ public sealed partial class MetalRenderer
     /// A Gaussian blur (standard deviation half the blur radius) of the shape grown by the spread, drawn within three
     /// standard deviations, as the reference does. The blur is evaluated in the shape's own space, which matches the
     /// reference's per-axis device blur for any rotation with uniform scale and any axis-aligned scale. A shadow
-    /// <see cref="SceneOp.OutsideOnly"/> is multiplied by one minus the box's coverage, each rounded to a byte as there.
+    /// <see cref="SceneOp.OutsideOnly"/> is multiplied by one minus the box's coverage, each rounded to a byte as there;
+    /// pixels the box covers whole get nothing, so under an axis-aligned transform they are left out of the quads
+    /// drawn (<see cref="CoveredInterior"/>) and the shader is not run on them.
     /// </summary>
     private void DrawBoxShadow(in SceneOp op)
     {
@@ -378,12 +382,81 @@ public sealed partial class MetalRenderer
         }
         instance.Opacity = _alpha;
         var device = PixelRect.Enclosing(shape.TransformBounds(transform));
-        AddClipped(ref instance, new PixelRect(device.X - reachX, device.Y - reachY, device.Width + (2 * reachX), device.Height + (2 * reachY)), 0);
+        var quad = new PixelRect(device.X - reachX, device.Y - reachY, device.Width + (2 * reachX), device.Height + (2 * reachY));
+        if (!op.OutsideOnly || !SkipsCoveredShadowInterior || !CoveredInterior(op.Rect, op.Radius, transform, out var across, out var down))
+        {
+            AddClipped(ref instance, quad, 0);
+            return;
+        }
+        // The quad less the two bands, in at most eight pieces: the parts of it outside the band across, then the parts
+        // of those outside the band down.
+        Span<PixelRect> pieces = stackalloc PixelRect[4];
+        Span<PixelRect> parts = stackalloc PixelRect[4];
+        var count = Subtract(quad, across, pieces);
+        for (var i = 0; i < count; i++)
+        {
+            var partCount = Subtract(pieces[i], down, parts);
+            for (var j = 0; j < partCount; j++) AddClipped(ref instance, parts[j], 0);
+        }
 
         static float Spread(float corner, float spread) => corner > 0 ? MathF.Max(0, corner + spread) : 0;
 
         // Three standard deviations, in whole pixels; a negligible blur is none.
         static int Reach(float sigma) => sigma > 0.01f ? (int)MathF.Ceiling(3 * sigma) : 0;
+    }
+
+    /// <summary>For tests: whether outside-only shadows leave out the pixels their box covers whole (the default).</summary>
+    internal bool SkipsCoveredShadowInterior { get; set; } = true;
+
+    /// <summary>The pixels shaded so far in the current or last frame: the area of the quads drawn.</summary>
+    internal long PixelsShaded => _pixelsThisFrame;
+
+    /// <summary>
+    /// Device pixels that <paramref name="box"/> with corners <paramref name="radius"/> covers whole under an
+    /// axis-aligned <paramref name="transform"/>, as two bands: across, the box's whole width between its corners' rows,
+    /// and down, its whole height between their columns. Every radius is taken as the largest, so the bands hold for a
+    /// transform that flips or turns the box a quarter. A pixel wholly inside a band has a box coverage of exactly one in
+    /// the shader (<c>rounded_rect</c>): inside both slabs, and on the near side of every corner's center.
+    /// </summary>
+    /// <returns>False when the transform is not axis-aligned or the bands are empty.</returns>
+    private static bool CoveredInterior(Rect box, CornerRadius radius, in Matrix3x2 transform, out PixelRect across, out PixelRect down)
+    {
+        across = down = default;
+        var straight = transform.M12 == 0 && transform.M21 == 0;
+        var turned = transform.M11 == 0 && transform.M22 == 0;
+        if (!straight && !turned) return false;
+        var bounds = box.TransformBounds(transform);
+        var r = MathF.Max(MathF.Max(radius.TopLeft, radius.TopRight), MathF.Max(radius.BottomRight, radius.BottomLeft));
+        var rx = r * MathF.Sqrt((transform.M11 * transform.M11) + (transform.M21 * transform.M21));
+        var ry = r * MathF.Sqrt((transform.M12 * transform.M12) + (transform.M22 * transform.M22));
+        across = Inside(bounds.Left, bounds.Top + ry, bounds.Right, bounds.Bottom - ry);
+        down = Inside(bounds.Left + rx, bounds.Top, bounds.Right - rx, bounds.Bottom);
+        return !across.IsEmpty || !down.IsEmpty;
+
+        static PixelRect Inside(float left, float top, float right, float bottom)
+        {
+            if (!(right - left >= 1 && bottom - top >= 1)) return default;
+            int x0 = (int)MathF.Ceiling(left), y0 = (int)MathF.Ceiling(top), x1 = (int)MathF.Floor(right), y1 = (int)MathF.Floor(bottom);
+            return x1 > x0 && y1 > y0 ? new PixelRect(x0, y0, x1 - x0, y1 - y0) : default;
+        }
+    }
+
+    /// <summary>Writes the parts of <paramref name="r"/> outside <paramref name="hole"/>, at most four, and returns how many.</summary>
+    private static int Subtract(PixelRect r, PixelRect hole, Span<PixelRect> parts)
+    {
+        if (r.IsEmpty) return 0;
+        var inside = r.Intersect(hole);
+        if (inside.IsEmpty)
+        {
+            parts[0] = r;
+            return 1;
+        }
+        var count = 0;
+        if (inside.Y > r.Y) parts[count++] = new PixelRect(r.X, r.Y, r.Width, inside.Y - r.Y);
+        if (inside.Bottom < r.Bottom) parts[count++] = new PixelRect(r.X, inside.Bottom, r.Width, r.Bottom - inside.Bottom);
+        if (inside.X > r.X) parts[count++] = new PixelRect(r.X, inside.Y, inside.X - r.X, inside.Height);
+        if (inside.Right < r.Right) parts[count++] = new PixelRect(inside.Right, inside.Y, r.Right - inside.Right, inside.Height);
+        return count;
     }
 
     private void DrawBitmap(in SceneOp op)
@@ -716,6 +789,7 @@ public sealed partial class MetalRenderer
         if (_instanceCount == _instances.Length) Array.Resize(ref _instances, _instances.Length * 2);
         _instances[_instanceCount] = instance;
         _instancesThisFrame++;
+        _pixelsThisFrame += (long)quad.Width * quad.Height;
 
         // Extend the pass's last batch when it ends here, the pipeline matches and the textures do not conflict.
         ref var pass = ref _passes[_currentPass];
