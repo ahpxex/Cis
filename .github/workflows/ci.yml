@@ -26,8 +26,12 @@ jobs:
       - name: Check code style
         run: dotnet format Cis.slnx --verify-no-changes --severity warn --no-restore
 
-      # Everything but the timing budgets, test assemblies side by side.
+      # Everything but the timing budgets, test assemblies side by side. The runner's few cores, shared by the assemblies,
+      # make it the busy machine CIS_WAIT_SCALE is for: the tests' waits only bound a hang, so a longer one changes no
+      # result (the gallery's walk, 31 s alone on a fast Mac, ran out of its two minutes here).
       - name: Test
+        env:
+          CIS_WAIT_SCALE: "3"
         run: dotnet test Cis.slnx -c Release --no-build -- --filter-not-trait "Category=Timed"
 
       # The timing budgets (frame and render times), one assembly at a time with nothing else running: on the runner's

@@ -29,7 +29,7 @@ dotnet artifacts/bin/Cis.SnapshotReview/debug/cis-snapshots.dll [过滤词 ...] 
 dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --smoke  # 开窗渲染 184 帧（依次显示 49 页各 3 帧，再每帧滚动一万项列表 40 帧，中途改两次窗口大小）后退出，0 为通过
 dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll --soak   # 长时间运行：同一个 2400 帧的周期跑 20 遍（120 Hz 下约 7 分钟），检查内存有界，0 为通过；--soak 3 是 CI 的短版
 CIS_FUZZ_SEEDS=3000 dotnet test tests/Cis.UI.Tests -c Release -- --filter-method '*Random_use*'  # 控件树模糊测试跑 3000 个种子（默认 12 个），CIS_FUZZ_SEED 重放一个，CIS_FUZZ_LOG=all 让失败时列出整次运行的日志（默认最后 60 行）
-CIS_WAIT_SCALE=3 dotnet test Cis.slnx                       # 机器忙时把测试等待的真实时间上限（默认 10 秒）放宽到 3 倍
+CIS_WAIT_SCALE=3 dotnet test Cis.slnx                       # 机器忙时把测试等待的真实时间上限（默认 10 秒，测试自己给的上限如 walk 的两分钟也一样）放宽到 3 倍，CI 的测试步骤就这样设
 dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll launch -- dotnet artifacts/bin/Cis.Gallery/release/Cis.Gallery.dll  # 在后台启动应用并打开自动操作，等它开出窗口（先退出了就打出日志末尾）；再 launch 同名的是重启
 dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll --app Cis.Gallery tree  # 操作开着自动操作的应用的真实窗口（stop --app Cis.Gallery 结束它，apps 列出），见“Agent 怎么验证界面”
 dotnet artifacts/bin/Cis.Automate/release/cis-automate.dll launch --wait 300 -- dotnet watch run --project samples/Cis.Gallery --non-interactive  # 热更新：改了代码，窗口内容重建，状态、焦点、滚动位置保留，改不了的自动重启；Todo 加 `-- --sample`，Books 加 `-- --library <临时目录> --offline <绝对路径>/samples/Cis.Books/walk.epub`
