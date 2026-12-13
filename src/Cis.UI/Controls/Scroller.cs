@@ -493,7 +493,10 @@ public abstract class Scroller : Element
             if (!IsVisible) return new Rect(content.X, content.Y, 0, 0);
             var width = Theme.ScrollBarWidth;
             var (track, max) = Track(viewport);
-            var length = MathF.Max(MinLength, track * view / extent);
+            // Never longer than its track: a scroller too short for the least length is all thumb, and one with no
+            // track has none.
+            var length = MathF.Min(track, MathF.Max(MinLength, track * view / extent));
+            if (length <= 0) return new Rect(content.X, content.Y, 0, 0);
             var offset = IsVertical ? _owner._offset.Y : _owner._offset.X;
             var position = Inset + (track - length) * (max > 0 ? offset / max : 0);
             return IsVertical

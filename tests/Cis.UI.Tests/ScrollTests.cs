@@ -492,4 +492,22 @@ public class ScrollTests
         Assert.Equal(row.DesiredSize.Width, view.Extent.Width);
         Assert.Equal(wide, labels[0].Bounds.Width);
     }
+
+    [Fact]
+    public void A_scroll_view_too_short_for_its_thumb_s_least_length_keeps_the_thumb_within_it()
+    {
+        var view = new ScrollView(new TestBox(100, 400)) { Height = 17, VerticalAlignment = Alignment.Start };
+        using var ui = new UIHarness(view, new Size(200, 100));
+        ui.Frames();
+        var thumb = view.Children.ToArray().Single(c => c.IsVisible && c.Bounds.Width < 20 && c.Bounds.Height > 0 && c.Bounds.X > 150);
+        Assert.True(thumb.Bounds.Bottom <= view.Bounds.Bottom, $"the thumb, at {thumb.Bounds}, is within {view.Bounds}");
+        Assert.True(view.ScrollBy(0, 50));
+        ui.Frames();
+        Assert.True(thumb.Bounds.Bottom <= view.Bounds.Bottom && thumb.Bounds.Y >= view.Bounds.Y, $"scrolled, the thumb, at {thumb.Bounds}, is within {view.Bounds}");
+
+        // No room for a track at all: no thumb, and nothing outside it (the layout audit checks).
+        view.Height = 0;
+        ui.Frames();
+        Assert.Equal(0, thumb.Bounds.Height);
+    }
 }
