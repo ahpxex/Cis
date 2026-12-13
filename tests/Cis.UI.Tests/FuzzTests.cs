@@ -458,7 +458,7 @@ internal sealed class UIFuzzer : IDisposable
                     _ => NewSegmentedControl(),
                 },
                 2 => NewSlider(),
-                3 => NewProgressBar(),
+                3 => NewProgress(),
                 _ => NewButton(),
             },
             2 => _random.Next(9) switch
@@ -1102,6 +1102,17 @@ internal sealed class UIFuzzer : IDisposable
         }
         if (_random.Next(4) == 0) view.PositionChanged += _ => React(view, "position changed");
         return view;
+    }
+
+    /// <summary>A progress bar or, as often, a ring of any size, following the level or the shade and going round with the busy signal.</summary>
+    private ProgressBase NewProgress()
+    {
+        if (_random.Next(2) == 0) return NewProgressBar();
+        var ring = new ProgressRing { Diameter = Next(6, 48), AccessibilityLabel = "Work" };
+        if (_random.Next(2) == 0) ring.With(() => _level.Value / 10, static (r, v) => r.Value = v);
+        else ring.With(() => _shade.Value, static (r, v) => r.Value = v);
+        ring.With(() => _busy.Value, static (r, v) => r.IsIndeterminate = v);
+        return ring;
     }
 
     private ProgressBar NewProgressBar()

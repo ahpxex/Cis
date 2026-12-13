@@ -742,6 +742,16 @@ public static partial class Markup
         return bar;
     }
 
+    private static ProgressRing NewProgressRing(Prop<double>? value, Prop<bool>? indeterminate, Prop<float>? diameter, Func<double, string>? valueText)
+    {
+        var ring = new ProgressRing();
+        if (valueText is not null) ring.ValueText = valueText;
+        value?.Apply(ring, static (r, v) => r.Value = v);
+        indeterminate?.Apply(ring, static (r, v) => r.IsIndeterminate = v);
+        diameter?.Apply(ring, static (r, v) => r.Diameter = v);
+        return ring;
+    }
+
     private static Slider NewSlider(
         Binding<double> value,
         Prop<double>? minimum,
