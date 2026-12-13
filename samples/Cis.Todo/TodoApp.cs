@@ -1,5 +1,7 @@
+using System.Globalization;
+using Cis.Platform;
+using Cis.Reactive;
 using Cis.Storage;
-using Cis.Threading;
 using Cis.UI;
 
 namespace Cis.Todo;
@@ -10,9 +12,21 @@ namespace Cis.Todo;
 /// a way to try again. With <paramref name="followClock"/>, the day moves on at midnight. Both are timed on the
 /// platform's dispatcher, so on a test platform they follow the clock the test moves.
 /// </summary>
-public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool followClock = false)
-    : Application(app => CreateWindow(app.Dispatcher, store, storage, followClock))
+/// <remarks>
+/// Outside its window: the menu bar's commands (<see cref="TodoMenus"/>) act on what the window shows, the Dock icon's
+/// badge counts the reminders for today (overdue included), and with <paramref name="alerts"/> each reminder due on a
+/// day to come is left with the system as a notification (<see cref="TodoAlerts"/>), whose button ticks it off and
+/// which, pressed, shows it in the window.
+/// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "An app ends with the platform's run, not when disposed: its alerts stop following the store as it exits (OnExiting).")]
+public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool followClock = false, bool alerts = false)
+    : Application(app => ((TodoApp)app).CreateWindow())
 {
+    // What the window open shows: what the menu bar's commands act on; null while none is open.
+    private readonly Signal<ViewState?> _view = new(null);
+    private TodoAlerts? _alerts;
+
     /// <summary>How long after a change the store is written, at most: what changes meanwhile goes with it.</summary>
     public static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(0.5);
 
@@ -21,14 +35,47 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
 
     public TodoStore Store => store;
 
+    /// <summary>What the window open shows; null while none is open.</summary>
+    public ViewState? View => _view.Peek();
+
+    /// <summary>The notifications the app leaves with the system, with <c>alerts</c> where it can post them.</summary>
+    public TodoAlerts? Alerts => _alerts;
+
     protected override void OnStarted()
     {
         Icon = AppIcon.Load();
+        MenuBar = () => TodoMenus.Bar(_view);
+        Tile.Badge = new Computed<string?>(() => store.Count(SmartList.Today) is > 0 and var count
+            ? count.ToString(CultureInfo.CurrentCulture) : null);
+        if (alerts && Notifications.IsAvailable) _alerts = new TodoAlerts(Notifications, store);
         base.OnStarted();
     }
 
-    private static Window CreateWindow(Dispatcher dispatcher, TodoStore store, TodoStorage? storage, bool followClock)
+    protected override void OnNotificationResponse(NotificationResponse response)
     {
+        base.OnNotificationResponse(response);
+        if (_alerts?.ReminderOf(response.NotificationId) is not { } reminder) return;
+        if (response.ActionId == TodoAlerts.DoneAction)
+        {
+            store.SetDone(reminder, true);
+        }
+        else if (_view.Peek() is { } view)
+        {
+            // Pressed (which brings the app to the front): its list, with it chosen.
+            view.Show(reminder.List);
+            view.Choose(reminder);
+        }
+    }
+
+    public override void OnExiting()
+    {
+        _alerts?.Dispose();
+        base.OnExiting();
+    }
+
+    private Window CreateWindow()
+    {
+        var dispatcher = Dispatcher;
         var view = new ViewState(store);
         Window? window = null;
         AutoSave? save = null;
@@ -62,7 +109,9 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         {
             clock?.Dispose();
             save?.Dispose();
+            if (_view.Peek() == view) _view.Value = null;
         });
+        _view.Value = view;
         return window;
     }
 }

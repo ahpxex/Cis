@@ -38,10 +38,12 @@ internal sealed class TodoHarness : IDisposable
     /// <param name="checkFrames">Whether to check every frame (damage, scene lifetime, accessibility); off for tests
     /// that measure allocations, as checking allocates and reading the accessibility tree makes its nodes.</param>
     /// <param name="followClock">Whether the app moves the day on with the platform's clock.</param>
+    /// <param name="alerts">Whether the app leaves reminders with the platform as notifications (<see cref="TodoAlerts"/>).</param>
+    /// <param name="grantsNotifications">What the user answers when the app asks to post notifications.</param>
     /// <param name="startTime">When the platform's clock starts: <see cref="StartTime"/> unless given.</param>
     public TodoHarness(TodoStore? store = null, Size? size = null, TodoStorage? storage = null, bool checkFrames = true,
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
-        bool followClock = false, DateTimeOffset? startTime = null)
+        bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true)
     {
         Platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions
         {
@@ -51,8 +53,9 @@ internal sealed class TodoHarness : IDisposable
             CheckSceneLifetime = checkFrames,
             CheckAccessibility = checkFrames,
             StartTime = startTime ?? StartTime,
+            GrantsNotificationAccess = grantsNotifications,
         }));
-        App = new TodoApp(store ?? Sample(), storage, followClock);
+        App = new TodoApp(store ?? Sample(), storage, followClock, alerts);
         Platform.Launch(App);
         View = Platform.Views[^1];
         if (size is { } resized) View.Resize(resized);

@@ -1,0 +1,63 @@
+using Cis.Platform;
+using Cis.Reactive;
+using Cis.UI;
+using static Cis.UI.Markup;
+
+namespace Cis.Todo;
+
+/// <summary>
+/// The app's menu bar, as Apple's Reminders has it: File makes reminders and lists, View chooses a smart list (Command
+/// and its number) or goes to the search box, Reminder acts on the chosen reminder, and the platform's Edit and Window
+/// menus sit where the convention puts them. Its commands act on the window open (<c>view</c>), and are
+/// disabled while there is none; their keys work in the window wherever the platform shows no menu bar too.
+/// </summary>
+public static class TodoMenus
+{
+    public static void Bar(Signal<ViewState?> view)
+    {
+        MenuItem("File", submenu: () =>
+        {
+            MenuItem("New Reminder", shortcut: KeyGesture.Shortcut(Key.N), enabled: Bind(() => view.Value?.CanAdd == true),
+                onClick: () => view.Peek()?.Add(view.Peek()!.Selected.Peek()));
+            MenuItem("New List", shortcut: KeyGesture.Shortcut(Key.N, KeyModifiers.Shift), enabled: Bind(() => view.Value is not null),
+                onClick: () => view.Peek()?.AddList());
+        });
+        EditMenu();
+        MenuItem("View", submenu: () =>
+        {
+            var key = Key.Digit1;
+            foreach (var list in Enum.GetValues<SmartList>())
+            {
+                MenuItem(list.ToString(), shortcut: KeyGesture.Shortcut(key++), isChecked: Bind(() => view.Value?.IsShowing(list) == true),
+                    enabled: Bind(() => view.Value is not null), onClick: () => view.Peek()?.Show(list));
+            }
+            MenuSeparator();
+            MenuItem("Search", shortcut: KeyGesture.Shortcut(Key.F), enabled: Bind(() => view.Value is not null),
+                onClick: () => view.Peek()?.StartSearch());
+        });
+        MenuItem("Reminder", submenu: () =>
+        {
+            MenuItem("Completed", shortcut: KeyGesture.Shortcut(Key.C, KeyModifiers.Shift), enabled: Bind(() => Chosen(view) is not null),
+                isChecked: Bind(() => Chosen(view)?.IsDone == true), onClick: () =>
+                {
+                    if (view.Peek() is { } v && v.Selected.Peek() is { } chosen) v.SetDone(chosen, !chosen.IsDone);
+                });
+            MenuItem("Flagged", shortcut: KeyGesture.Shortcut(Key.F, KeyModifiers.Shift), enabled: Bind(() => Chosen(view) is not null),
+                isChecked: Bind(() => Chosen(view)?.Flagged.Value == true), onClick: () =>
+                {
+                    if (view.Peek()?.Selected.Peek() is { } chosen) chosen.Flagged.Value = !chosen.Flagged.Peek();
+                });
+            MenuSeparator();
+            // Only while no text has the keyboard: there, Command+Delete deletes to the start of the line.
+            MenuItem("Delete", shortcut: KeyGesture.Shortcut(Key.Backspace),
+                enabled: Bind(() => Chosen(view) is not null && view.Value!.Focus.Value is null or Focus.Row), onClick: () =>
+                {
+                    if (view.Peek() is { } v && v.Selected.Peek() is { } chosen) v.Delete(chosen);
+                });
+        });
+        WindowMenu();
+    }
+
+    /// <summary>The reminder chosen in the window open, if any.</summary>
+    private static Reminder? Chosen(Signal<ViewState?> view) => view.Value?.Selected.Value;
+}

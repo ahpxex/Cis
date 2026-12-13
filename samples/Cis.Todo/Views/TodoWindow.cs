@@ -6,8 +6,8 @@ namespace Cis.Todo;
 
 /// <summary>The app's window: the sidebar beside the reminders of what it shows.</summary>
 /// <remarks>
-/// Shortcuts anywhere in the window (Command on a Mac, Control elsewhere): N makes a reminder after the chosen one,
-/// F goes to the search box. Up and Down choose a reminder when nothing has the keyboard.
+/// Up and Down choose a reminder when nothing has the keyboard. The app's shortcuts (a new reminder, the search box)
+/// are its menu bar's commands' (<see cref="TodoMenus"/>).
 /// </remarks>
 public static class TodoWindow
 {
@@ -35,23 +35,8 @@ public static class TodoWindow
 
     private static void OnKey(ViewState view, KeyEventArgs e)
     {
-        if (e.Kind != KeyEventKind.Down) return;
-        if (e.IsShortcut(Key.N))
-        {
-            view.Add(view.Selected.Peek());
-        }
-        else if (e.IsShortcut(Key.F))
-        {
-            view.StartSearch();
-        }
-        else if (e.Modifiers == KeyModifiers.None && !e.IsTextInputActive && e.Key is Key.ArrowUp or Key.ArrowDown)
-        {
-            view.MoveSelection(e.Key == Key.ArrowUp ? -1 : 1);
-        }
-        else
-        {
-            return;
-        }
+        if (e.Kind != KeyEventKind.Down || e.Modifiers != KeyModifiers.None || e.IsTextInputActive || e.Key is not (Key.ArrowUp or Key.ArrowDown)) return;
+        view.MoveSelection(e.Key == Key.ArrowUp ? -1 : 1);
         e.Handled = true;
     }
 }
