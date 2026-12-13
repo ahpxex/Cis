@@ -13,17 +13,21 @@ public sealed class Timed;
 /// <summary>The app over many reminders: what the user does with one takes no longer than a frame.</summary>
 [Collection(nameof(Timed))]
 [Trait("Category", "Timed")]
-public class BudgetTests(ITestOutputHelper output)
+public sealed class BudgetTests(ITestOutputHelper output) : IDisposable
 {
+    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("cis-todo-budget-");
+
     private const int Reminders = 5000;
 
     /// <summary>
     /// Ticking one reminder off among five thousand, and the frame that shows it (the row going, the counts in the
-    /// sidebar and the list's heading changing), on the list the user is looking at: once the reactive graph matched a
-    /// computation's reads by position, rather than looking each one up, the model alone went from 1.8 s to 2.3 ms.
+    /// sidebar and the list's heading changing), on the list the user is looking at; and, half a second on, saving them
+    /// (serializing all of them on the UI thread; the write is off it). Once the reactive graph matched a computation's
+    /// reads by position, rather than looking each one up, the model alone went from 1.8 s to 2.3 ms; the old saver
+    /// serialized everything at every change.
     /// </summary>
     [Fact]
-    public void Ticking_one_of_five_thousand_reminders_takes_less_than_a_frame()
+    public void Ticking_one_of_five_thousand_reminders_and_saving_them_each_take_less_than_a_frame()
     {
         var store = TodoHarness.NewStore();
         var lists = Enumerable.Range(0, 5).Select(i => store.AddList($"List {i}")).ToArray();
@@ -33,7 +37,8 @@ public class BudgetTests(ITestOutputHelper output)
             reminder.Due.Value = TodoHarness.Today.AddDays(i % 30);
             reminder.Flagged.Value = i % 7 == 0;
         }
-        using var ui = new TodoHarness(store, checkFrames: false);
+        var storage = new TodoStorage(Path.Combine(_folder.FullName, "todos.json"));
+        using var ui = new TodoHarness(store, storage: storage, checkFrames: false);
         ui.ShowList("List 0");
         var shown = store.Reminders.Peek().Where(r => r.List == lists[0]).ToArray();
 
@@ -52,7 +57,25 @@ public class BudgetTests(ITestOutputHelper output)
         var median = times[times.Length / 2];
         output.WriteLine($"Ticking one of {Reminders} reminders and showing it: median {median:F2} ms, fastest {times[0]:F2} ms, slowest {times[^1]:F2} ms");
 
+        // The clock moved on to when the save is due: what runs then on the UI thread, with the frames it asks for.
+        double Save()
+        {
+            Tick();
+            var stopwatch = Stopwatch.StartNew();
+            ui.Platform.AdvanceTime(TodoApp.SaveDelay);
+            ui.Frames();
+            return stopwatch.Elapsed.TotalMilliseconds;
+        }
+        for (var i = 0; i < 10; i++) Save();
+        var saves = Enumerable.Range(0, 20).Select(_ => Save()).Order().ToArray();
+        var saveMedian = saves[saves.Length / 2];
+        output.WriteLine($"Saving {Reminders} reminders on the UI thread: median {saveMedian:F2} ms, fastest {saves[0]:F2} ms, slowest {saves[^1]:F2} ms");
+        Assert.True(SpinWait.SpinUntil(() => storage.Exists, Platform.Headless.HeadlessPlatform.DefaultWait), "The reminders were never written.");
+
         Allocations.SkipUnlessOptimized();
         Assert.True(median < 16, $"Ticking one of {Reminders} reminders and showing it took {median:F2} ms (median), more than a frame at 60 Hz.");
+        Assert.True(saveMedian < 16, $"Saving {Reminders} reminders took {saveMedian:F2} ms (median) on the UI thread, more than a frame at 60 Hz.");
     }
+
+    public void Dispose() => _folder.Delete(recursive: true);
 }
