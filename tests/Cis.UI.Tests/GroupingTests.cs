@@ -257,6 +257,24 @@ public class GroupingTests
         Assert.Throws<ArgumentOutOfRangeException>(() => neutral.Style = (BadgeStyle)7);
     }
 
+    /// <summary>Given less room than its text needs, a badge stays a line high and cuts its text with an ellipsis.</summary>
+    [Fact]
+    public void A_badge_given_too_little_room_stays_one_line_and_ends_its_text_in_an_ellipsis()
+    {
+        Badge? roomy = null;
+        Badge? narrow = null;
+        using var ui = new UIHarness(Window("Badges", size: new Size(200, 100), content: () => StackPanel(horizontalAlignment: Alignment.Start, content: () =>
+        {
+            roomy = Badge("Failed", style: BadgeStyle.Error, horizontalAlignment: Alignment.Start);
+            narrow = Badge("Failed", style: BadgeStyle.Error, width: 30, horizontalAlignment: Alignment.Start);
+        })));
+        ui.Frames();
+        Assert.Equal(roomy!.Bounds.Height, narrow!.Bounds.Height);
+        var text = Assert.IsAssignableFrom<Label>(narrow.GetChild(0));
+        Assert.True(text.IsTruncated);
+        Assert.False(Assert.IsAssignableFrom<Label>(roomy.GetChild(0)).IsTruncated);
+    }
+
     /// <summary>A page header with an action, facts in two columns, and an empty state with an icon and a button: in both themes at 2×.</summary>
     [Fact]
     public void Page_headers_key_value_lists_and_empty_states_draw_in_both_themes()

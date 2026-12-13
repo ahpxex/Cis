@@ -20,7 +20,8 @@ public enum BadgeStyle
 /// <summary>
 /// A short piece of text in a pill: a count beside a tab, a "New" on a tile, a tag. Smaller and bolder than the text
 /// around it, colored by its <see cref="Style"/>; a background or foreground of its own takes the place of the
-/// style's. It reads as its text.
+/// style's. It is one line: given less room than its text needs, the text ends in an ellipsis rather than the pill
+/// growing a second line. It reads as its text.
 /// </summary>
 public sealed class Badge : Element
 {
@@ -97,9 +98,14 @@ public sealed class Badge : Element
 
     internal override void AddDetails(ElementDetails details) => details.Add("Style", _style.ToString());
 
-    /// <summary>The badge's text: smaller and bolder than the theme's.</summary>
+    /// <summary>The badge's text: smaller and bolder than the theme's, on one line.</summary>
     private sealed class BadgeText : Label
     {
+        public BadgeText()
+        {
+            MaxLines = 1;
+        }
+
         private protected override float DefaultFontSize(Theme theme) => theme.FontSize - 2;
 
         private protected override float DefaultFontWeight(FontDescription font) => 600;
