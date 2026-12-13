@@ -197,11 +197,14 @@ internal sealed partial class MacView : IPlatformView
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         using var pool = AutoreleasePool.Push();
+        // Read before resizing: a visible view draws its new size inside the resize (OnGeometryChanged), so afterwards
+        // there is always a frame.
+        var drawn = Interlocked.Read(ref _produced) != 0;
         // The view follows the window's content, and setFrameSize: delivers the change synchronously.
         Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
         // Resized before its first frame (fitted to its content as it opens), it is centered again as it opened: the
         // place isn't the user's yet, and nothing of the first size has reached the screen in this turn of the loop.
-        if (Interlocked.Read(ref _produced) == 0) Msg.SendVoid(_window, Sel.Get("center"));
+        if (!drawn) Msg.SendVoid(_window, Sel.Get("center"));
         return true;
     }
 
