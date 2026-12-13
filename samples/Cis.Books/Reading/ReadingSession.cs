@@ -146,7 +146,7 @@ public sealed class ReadingSession : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(dispatcher);
         var path = library.PathOf(book);
-        return OffThread.Complete(dispatcher, Task.Run(() =>
+        return dispatcher.Complete(Task.Run(() =>
         {
             var epub = EpubBook.Open(path);
             try
@@ -305,7 +305,7 @@ public sealed class ReadingSession : IAsyncDisposable
         if (settings == _settings || _closed is not null) return;
         _settings = settings;
         _ready.Clear();
-        if (Shown.Peek() is { } shown) Moving = Observe(Move(shown.Part, 1, _ => Offset.Peek()));
+        if (Shown.Peek() is { } shown) Moving = _dispatcher.Observe(Move(shown.Part, 1, _ => Offset.Peek()));
     }
 
     /// <summary>
@@ -320,7 +320,7 @@ public sealed class ReadingSession : IAsyncDisposable
         var next = Step(shown.Part, direction);
         if (next < 0 || next >= Spine.Length) return;
         _turning = true;
-        Moving = Observe(Move(next, direction, direction > 0 ? static _ => 0 : static chapter => chapter.Document.Text.Length));
+        Moving = _dispatcher.Observe(Move(next, direction, direction > 0 ? static _ => 0 : static chapter => chapter.Document.Text.Length));
     }
 
     /// <summary>Goes to where an entry of the contents is.</summary>
@@ -365,7 +365,7 @@ public sealed class ReadingSession : IAsyncDisposable
             Offset.Value = Math.Clamp(position.Offset, 0, shown.Chapter.Document.Text.Length);
             return;
         }
-        Moving = Observe(Move(position.Part, 1, _ => position.Offset));
+        Moving = _dispatcher.Observe(Move(position.Part, 1, _ => position.Offset));
     }
 
     /// <summary>The bookmarks in the part shown from <paramref name="start"/> up to <paramref name="end"/>: those on the page shown. Reactive.</summary>
@@ -397,10 +397,10 @@ public sealed class ReadingSession : IAsyncDisposable
         if (marks.Count > 0)
         {
             Bookmarks.Value = Bookmarks.Peek().RemoveRange(marks);
-            return Observe(Task.WhenAll(marks.Select(_library.RemoveBookmark)));
+            return _dispatcher.Observe(Task.WhenAll(marks.Select(_library.RemoveBookmark)));
         }
         var at = new ReadingPosition(shown.Part, Math.Clamp(Offset.Peek(), start, Math.Max(start, end - 1)));
-        return Observe(AddBookmark(at, Excerpt(shown.Chapter.Document.Text, at.Offset)));
+        return _dispatcher.Observe(AddBookmark(at, Excerpt(shown.Chapter.Document.Text, at.Offset)));
     }
 
     /// <summary>Takes <paramref name="mark"/> away.</summary>
@@ -409,7 +409,7 @@ public sealed class ReadingSession : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(mark);
         if (_closed is not null) return Task.CompletedTask;
         Bookmarks.Value = Bookmarks.Peek().Remove(mark);
-        return Observe(_library.RemoveBookmark(mark));
+        return _dispatcher.Observe(_library.RemoveBookmark(mark));
     }
 
     private async Task AddBookmark(ReadingPosition at, string excerpt)
@@ -445,7 +445,7 @@ public sealed class ReadingSession : IAsyncDisposable
         }
         var note = string.Join("\n\n", taken.Select(highlight => highlight.Note).Where(note => note.Length > 0));
         var excerpt = Excerpt(text.Substring(start, Math.Min(end - start, ExcerptLength * 2)), 0);
-        return Observe(AddHighlight(shown.Part, start, end, color, note, excerpt, taken));
+        return _dispatcher.Observe(AddHighlight(shown.Part, start, end, color, note, excerpt, taken));
 
         // Space, and pictures, which a selection takes in at its ends but a highlight is not for.
         static bool Blank(char c) => char.IsWhiteSpace(c) || c == (char)0xFFFC;
@@ -499,7 +499,7 @@ public sealed class ReadingSession : IAsyncDisposable
     {
         if (_closed is not null || FindHighlight(id) is not { } highlight) return Task.CompletedTask;
         Highlights.Value = Highlights.Peek().Remove(highlight);
-        return Observe(_library.RemoveHighlight(highlight));
+        return _dispatcher.Observe(_library.RemoveHighlight(highlight));
     }
 
     private Task ChangeHighlight(long id, Func<Highlight, Highlight> change)
@@ -512,7 +512,7 @@ public sealed class ReadingSession : IAsyncDisposable
             var changed = change(highlights[index]);
             if (changed == highlights[index]) return Task.CompletedTask;
             Highlights.Value = highlights.SetItem(index, changed);
-            return Observe(_library.UpdateHighlight(changed));
+            return _dispatcher.Observe(_library.UpdateHighlight(changed));
         }
         return Task.CompletedTask;
     }
@@ -580,7 +580,7 @@ public sealed class ReadingSession : IAsyncDisposable
             Offset.Value = Math.Clamp(shown.Chapter.OffsetOf(fragment) ?? 0, 0, shown.Chapter.Document.Text.Length);
             return true;
         }
-        Moving = Observe(Move(part, 1, chapter => chapter.OffsetOf(fragment) ?? 0));
+        Moving = _dispatcher.Observe(Move(part, 1, chapter => chapter.OffsetOf(fragment) ?? 0));
         return true;
     }
 
@@ -588,7 +588,7 @@ public sealed class ReadingSession : IAsyncDisposable
     /// Stops reading: saves the reader's place now, skips the work still queued, and closes the book's file; the task
     /// completes on the UI thread once the file is closed. Call it on the UI thread, before the library closes.
     /// </summary>
-    public Task Close() => OffThread.Complete(_dispatcher, Closing());
+    public Task Close() => _dispatcher.Complete(Closing());
 
     /// <summary>
     /// Closes the session as <see cref="Close"/> does, but completes wherever the closing ends, needing no UI thread
@@ -642,16 +642,16 @@ public sealed class ReadingSession : IAsyncDisposable
     private void Start(ReadingPosition? position)
     {
         _ = _library.MarkOpened(Book);
-        _ = Observe(LoadBookmarks());
-        _ = Observe(LoadHighlights());
+        _ = _dispatcher.Observe(LoadBookmarks());
+        _ = _dispatcher.Observe(LoadHighlights());
         if (position is { } at && at.Part >= 0 && at.Part < Spine.Length)
         {
-            Opening = Moving = Observe(Move(at.Part, 1, _ => at.Offset));
+            Opening = Moving = _dispatcher.Observe(Move(at.Part, 1, _ => at.Offset));
             return;
         }
         // The first part in the reading order; the first of all if none is in it.
         var first = Step(-1, 1);
-        Opening = Moving = Observe(Move(first < Spine.Length ? first : 0, 1, static _ => 0));
+        Opening = Moving = _dispatcher.Observe(Move(first < Spine.Length ? first : 0, 1, static _ => 0));
     }
 
     /// <summary>
@@ -706,7 +706,7 @@ public sealed class ReadingSession : IAsyncDisposable
         {
             if (ready is not null && part != shown.Part && part != after && part != before) _ready.Remove(part);
         }
-        MakingNeighbors = Task.WhenAll(Observe(MakeReady(shown.Part, 1)), Observe(MakeReady(shown.Part, -1)));
+        MakingNeighbors = Task.WhenAll(_dispatcher.Observe(MakeReady(shown.Part, 1)), _dispatcher.Observe(MakeReady(shown.Part, -1)));
     }
 
     /// <summary>The first part from <paramref name="part"/> in <paramref name="direction"/> not known to be one that can't be shown.</summary>
@@ -741,7 +741,7 @@ public sealed class ReadingSession : IAsyncDisposable
         if (_making.TryGetValue(part, out var making) && making.Generation == generation) return making.Task;
         var path = Spine[part].Item.Path;
         var settings = _settings;
-        var task = OffThread.Complete(_dispatcher, _worker.Run(open =>
+        var task = _dispatcher.Complete(_worker.Run(open =>
         {
             if (generation != Volatile.Read(ref _generation)) return Outcome.Superseded;
             try
@@ -774,9 +774,6 @@ public sealed class ReadingSession : IAsyncDisposable
         while (part >= 0 && part < Spine.Length && !Spine[part].Linear);
         return part;
     }
-
-    private T Observe<T>(T task)
-        where T : Task => OffThread.Observe(_dispatcher, task);
 
     private void Flatten(ImmutableArray<TocEntry> entries, ImmutableArray<(TocEntry, int)>.Builder into)
     {

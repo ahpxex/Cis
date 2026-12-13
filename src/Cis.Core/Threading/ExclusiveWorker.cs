@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace Cis.Books;
+namespace Cis.Threading;
 
 /// <summary>
 /// Owns something only one thread may use at a time (a database connection, an open book) and runs work on it one
@@ -10,7 +10,7 @@ namespace Cis.Books;
 /// <para>
 /// Work runs on the worker's own thread, a background thread that lives from the worker's making to its disposing: one
 /// thread uses the resource, as the system's SQLite allows a connection (<c>SQLITE_THREADSAFE=2</c>: it may move
-/// between threads, but only one may use it at a time) and as a <see cref="Epub.EpubBook"/> needs. Its own thread, not
+/// between threads, but only one may use it at a time) and as an open book being read needs. Its own thread, not
 /// pool threads taking turns, because what work keeps per thread stays with the thread that ran it: text layout keeps
 /// its scratch buffers per thread (some 170 KB once grown), so a book laid out on whichever pool thread was free left a
 /// set on each, freed only as the pool let those threads go, and how much memory reading took went up and down with

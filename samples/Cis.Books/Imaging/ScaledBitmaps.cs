@@ -1,4 +1,3 @@
-using Cis.Books.Library;
 using Cis.Graphics;
 using Cis.Reactive;
 using Cis.Threading;
@@ -203,7 +202,7 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
             var entry = _waiting[^1];
             _waiting.RemoveAt(_waiting.Count - 1);
             _running++;
-            _ = OffThread.Observe(_dispatcher, Load(entry));
+            _ = _dispatcher.Observe(Load(entry));
         }
     }
 
@@ -214,7 +213,7 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
             byte[]? data;
             try
             {
-                data = await OffThread.Complete(_dispatcher, _read(entry.Source));
+                data = await _dispatcher.Complete(_read(entry.Source));
             }
             catch (ObjectDisposedException)
             {
@@ -233,7 +232,7 @@ public sealed class ScaledBitmaps<TKey, TSource> where TKey : notnull
                 return;
             }
             var (width, height, maxPixels) = (entry.Width, entry.Height, _maxPixels);
-            var bitmap = data is null ? null : await OffThread.Complete(_dispatcher, Task.Run(() => Decode(data, width, height, maxPixels)));
+            var bitmap = data is null ? null : await _dispatcher.Complete(Task.Run(() => Decode(data, width, height, maxPixels)));
             if (_closed || !_entries.TryGetValue((entry.Key, entry.Width, entry.Height), out var current) || current != entry) return;
             if (bitmap is null)
             {

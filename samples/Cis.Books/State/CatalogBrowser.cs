@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Cis.Books.Library;
 using Cis.Books.Online;
 using Cis.Reactive;
 using Cis.Threading;
@@ -73,7 +72,7 @@ public sealed class CatalogBrowser : IDisposable
         Total.Value = null;
         HasMore.Value = false;
         _next = null;
-        return OffThread.Observe(_dispatcher, Load(() => Catalog.Search(query, cancellation.Token), cancellation, append: false));
+        return _dispatcher.Observe(Load(() => Catalog.Search(query, cancellation.Token), cancellation, append: false));
     }
 
     /// <summary>Asks for the catalog's next page of books for the search, unless one is coming or there is none.</summary>
@@ -81,7 +80,7 @@ public sealed class CatalogBrowser : IDisposable
     {
         if (_next is not { } next || Loading.Peek()) return Task.CompletedTask;
         var cancellation = Begin();
-        return OffThread.Observe(_dispatcher, Load(() => Catalog.Page(next, cancellation.Token), cancellation, append: true));
+        return _dispatcher.Observe(Load(() => Catalog.Page(next, cancellation.Token), cancellation, append: true));
     }
 
     /// <summary>
@@ -115,7 +114,7 @@ public sealed class CatalogBrowser : IDisposable
     {
         try
         {
-            var page = await OffThread.Complete(_dispatcher, Task.Run(ask));
+            var page = await _dispatcher.Complete(Task.Run(ask));
             if (_loading != cancellation) return;
             var books = append ? Books.Peek() : [];
             var known = books.Select(b => b.SourceId).ToHashSet(StringComparer.Ordinal);

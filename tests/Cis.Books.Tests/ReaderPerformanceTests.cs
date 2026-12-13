@@ -304,7 +304,7 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     /// once came on top, more often the busier the machine: a book's parts were laid out on whichever pool thread was
     /// free, and text layout keeps its scratch buffers per thread, so each of those threads kept a set until the pool let
     /// it go (counted in heap dumps taken at each step). Books' workers have threads of their own now
-    /// (<see cref="ExclusiveWorker{T}"/>). The bound allows the small steps and no more; a closed book that was kept
+    /// (<see cref="Threading.ExclusiveWorker{T}"/>). The bound allows the small steps and no more; a closed book that was kept
     /// would hold its parts' layouts, megabytes.
     /// </remarks>
     [Fact]

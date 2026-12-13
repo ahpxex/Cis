@@ -1,4 +1,6 @@
-namespace Cis.Books.Tests;
+using Cis.Threading;
+
+namespace Cis.Core.Tests;
 
 public sealed class ExclusiveWorkerTests
 {

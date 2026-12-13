@@ -138,14 +138,14 @@ public sealed class AppState : IDisposable
         }
         if (SigningIn.Peek()) return Task.CompletedTask;
         SigningIn.Value = true;
-        return OffThread.Observe(_dispatcher, Check(address));
+        return _dispatcher.Observe(Check(address));
     }
 
     private async Task Check(string address)
     {
         try
         {
-            var accepted = await OffThread.Complete(_dispatcher, Task.Run(() => StandardEbooks.Accepts(address, CancellationToken.None)));
+            var accepted = await _dispatcher.Complete(Task.Run(() => StandardEbooks.Accepts(address, CancellationToken.None)));
             if (accepted) UsePatron(address, save: true);
             else SignInProblem.Value = $"Standard Ebooks didn't take “{address}” as a Patrons Circle member's address.";
         }
@@ -175,7 +175,7 @@ public sealed class AppState : IDisposable
     {
         StandardEbooks.Use(address);
         Patron.Value = address;
-        if (save && Library.Peek() is { } library) _ = OffThread.Observe(_dispatcher, library.SavePreference(PatronPreference, address ?? ""));
+        if (save && Library.Peek() is { } library) _ = _dispatcher.Observe(library.SavePreference(PatronPreference, address ?? ""));
         foreach (var catalog in Catalogs)
         {
             if (catalog.Catalog == StandardEbooks) _ = catalog.Changed();
@@ -390,7 +390,7 @@ public sealed class AppState : IDisposable
             {
                 _preferenceSave = null;
                 if (Closed is not null) return;
-                foreach (var (name, value) in now.Except(saved)) _ = OffThread.Observe(_dispatcher, Save(name, value));
+                foreach (var (name, value) in now.Except(saved)) _ = _dispatcher.Observe(Save(name, value));
                 saved = now;
             });
         });
@@ -430,7 +430,7 @@ public sealed class AppState : IDisposable
     public Task AddBooks(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        return OffThread.Observe(_dispatcher, Pick(window));
+        return _dispatcher.Observe(Pick(window));
 
         async Task Pick(Window window)
         {
@@ -482,7 +482,7 @@ public sealed class AppState : IDisposable
     public Task Delete(Book book)
     {
         ArgumentNullException.ThrowIfNull(book);
-        return OffThread.Observe(_dispatcher, Remove(book));
+        return _dispatcher.Observe(Remove(book));
 
         async Task Remove(Book book)
         {
@@ -508,7 +508,7 @@ public sealed class AppState : IDisposable
     {
         ArgumentNullException.ThrowIfNull(book);
         // Called from a click, which doesn't wait: a failure it doesn't expect is a bug, thrown where the app's go.
-        return OffThread.Observe(_dispatcher, Read(book));
+        return _dispatcher.Observe(Read(book));
     }
 
     private async Task Read(Book book)
@@ -566,7 +566,7 @@ public sealed class AppState : IDisposable
         _ = Downloads.Peek()?.Close();
         // The place is saved before the library closes, which waits for it to be written.
         var library = Library.Peek()?.DisposeAsync().AsTask() ?? Task.CompletedTask;
-        Closed = OffThread.Complete(_dispatcher, Task.WhenAll([.. _closingBooks, library]));
+        Closed = _dispatcher.Complete(Task.WhenAll([.. _closingBooks, library]));
     }
 
     /// <summary>Closes the state, as <see cref="Close"/> does.</summary>

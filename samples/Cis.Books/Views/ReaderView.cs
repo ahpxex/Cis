@@ -67,13 +67,15 @@ public static class ReaderView
             if (start == end) return;
             // Unselected, so the highlight shows as it is, not under the selection.
             shown.Select(new TextRange(end, end));
-            _ = session.AddHighlight(start, end, lastColor.Peek()).ContinueWith(made =>
+            // The task completes on the UI thread (a failure to make it is the session's to report); a failure in showing
+            // it is a bug, thrown there too.
+            _ = window.Dispatcher.Observe(session.AddHighlight(start, end, lastColor.Peek()).ContinueWith(made =>
             {
                 if (!made.IsCompletedSuccessfully || made.Result is not { } highlight) return;
                 searchOpen.Value = false;
                 settingsOpen.Value = false;
                 editing.Value = highlight.Id;
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
         }
         // The book is set as the reader chose, and set again when they choose otherwise (after the change, not inside it).
         _ = new Effect(() =>

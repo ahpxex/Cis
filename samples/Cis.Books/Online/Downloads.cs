@@ -223,7 +223,7 @@ public sealed class Downloads
                 _running.Remove(done);
                 Pump();
             }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            _ = OffThread.Observe(_dispatcher, task);
+            _ = _dispatcher.Observe(task);
         }
     }
 
@@ -240,7 +240,7 @@ public sealed class Downloads
         string? problem;
         try
         {
-            problem = await OffThread.Complete(_dispatcher, Task.Run(() => Fetch(download, cancellation.Token)));
+            problem = await _dispatcher.Complete(Task.Run(() => Fetch(download, cancellation.Token)));
         }
         finally
         {

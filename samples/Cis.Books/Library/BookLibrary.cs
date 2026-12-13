@@ -18,7 +18,7 @@ namespace Cis.Books.Library;
 /// Every operation is asynchronous: reading and copying files runs on pool threads, the database on the thread of its
 /// <see cref="ExclusiveWorker{T}"/>, and the results are applied on the UI thread, by posting to the dispatcher the
 /// library was opened with (not through whatever context the caller awaited in). Its signals are only ever set there,
-/// and every task it returns completes there, failures included (see <see cref="OffThread"/>). Call it from the UI
+/// and every task it returns completes there, failures included (see <see cref="Dispatcher.Complete{TResult}(Task{TResult})"/>). Call it from the UI
 /// thread.
 /// </para>
 /// <para>
@@ -68,7 +68,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         ArgumentNullException.ThrowIfNull(dispatcher);
-        return OffThread.Complete(dispatcher, Task.Run(async () =>
+        return dispatcher.Complete(Task.Run(async () =>
         {
             var books = Directory.CreateDirectory(Path.Combine(folder, BooksFolder));
             // Copies an import never finished: the app quit or failed during it.
@@ -102,7 +102,7 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(value);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection =>
+        return _dispatcher.Complete(_db.Run(connection =>
             connection.Execute("INSERT INTO preferences (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", name, value)));
     }
 
@@ -129,7 +129,7 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentException.ThrowIfNullOrEmpty(path);
         ThrowIfClosing();
         var added = _time.GetUtcNow();
-        return Apply(OffThread.Complete(_dispatcher, Track(Task.Run(async () =>
+        return Apply(_dispatcher.Complete(Track(Task.Run(async () =>
         {
             var prepared = Prepare(path, origin, added);
             if (await _db.Run(connection => FindByHash(connection, prepared.Record.FileHash)).ConfigureAwait(false) is { } existing)
@@ -147,7 +147,7 @@ public sealed class BookLibrary : IAsyncDisposable
     /// book there, or, when another import of the same file stored it and its book isn't there yet (each import's
     /// result comes back to this thread when its work is done, whichever finished first), the book that import brings.
     /// </summary>
-    /// <param name="stored">What the import stored, completing on the UI thread (see <see cref="OffThread"/>); the task
+    /// <param name="stored">What the import stored, completing on the UI thread (see <see cref="Dispatcher.Complete{TResult}(Task{TResult})"/>); the task
     /// returned completes there too, at once.</param>
     internal Task<Book> Apply(Task<(long Id, Prepared? New)> stored)
     {
@@ -197,7 +197,7 @@ public sealed class BookLibrary : IAsyncDisposable
             connection.Execute("DELETE FROM books WHERE id = ?", book.Id);
             connection.Execute("DELETE FROM book_text WHERE rowid BETWEEN ? AND ?", book.Id * MaxParts, (book.Id * MaxParts) + MaxParts - 1);
         }));
-        return OffThread.Complete(_dispatcher, Track(Task.Run(async () =>
+        return _dispatcher.Complete(Track(Task.Run(async () =>
         {
             await deleted.ConfigureAwait(false);
             File.Delete(file);
@@ -219,7 +219,7 @@ public sealed class BookLibrary : IAsyncDisposable
             book.Position.Value = position;
             book.Progress.Value = progress;
         });
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute(
+        return _dispatcher.Complete(_db.Run(connection => connection.Execute(
             "UPDATE books SET position_part = ?, position_offset = ?, progress = ? WHERE id = ?",
             position.Part, position.Offset, progress, book.Id)));
     }
@@ -231,7 +231,7 @@ public sealed class BookLibrary : IAsyncDisposable
         ThrowIfClosing();
         var now = _time.GetUtcNow();
         book.Opened.Value = now;
-        return OffThread.Complete(_dispatcher, _db.Run(connection =>
+        return _dispatcher.Complete(_db.Run(connection =>
             connection.Execute("UPDATE books SET opened_at = ? WHERE id = ?", now.ToUnixTimeMilliseconds(), book.Id)));
     }
 
@@ -240,7 +240,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(book);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection =>
+        return _dispatcher.Complete(_db.Run(connection =>
             connection.QueryFirst("SELECT data FROM covers WHERE book_id = ?", row => row.GetBlob(0), book.Id)));
     }
 
@@ -251,7 +251,7 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(excerpt);
         ThrowIfClosing();
         var created = _time.GetUtcNow();
-        return OffThread.Complete(_dispatcher, _db.Run(connection =>
+        return _dispatcher.Complete(_db.Run(connection =>
         {
             connection.Execute("INSERT INTO bookmarks (book_id, part, part_offset, excerpt, created_at) VALUES (?, ?, ?, ?, ?)",
                 book.Id, position.Part, position.Offset, excerpt, created.ToUnixTimeMilliseconds());
@@ -264,7 +264,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(book);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Query(
+        return _dispatcher.Complete(_db.Run(connection => connection.Query(
             "SELECT id, part, part_offset, excerpt, created_at FROM bookmarks WHERE book_id = ? ORDER BY part, part_offset",
             row => new Bookmark(row.GetInt64(0), new ReadingPosition(row.GetInt32(1), row.GetInt32(2)), row.GetString(3),
                 DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(4))),
@@ -275,7 +275,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(bookmark);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("DELETE FROM bookmarks WHERE id = ?", bookmark.Id)));
+        return _dispatcher.Complete(_db.Run(connection => connection.Execute("DELETE FROM bookmarks WHERE id = ?", bookmark.Id)));
     }
 
     /// <summary>
@@ -294,7 +294,7 @@ public sealed class BookLibrary : IAsyncDisposable
         ThrowIfClosing();
         var created = _time.GetUtcNow();
         var replaced = replacing.Select(highlight => highlight.Id).ToArray();
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.InTransaction(() =>
+        return _dispatcher.Complete(_db.Run(connection => connection.InTransaction(() =>
         {
             foreach (var id in replaced) connection.Execute("DELETE FROM highlights WHERE id = ?", id);
             connection.Execute(
@@ -309,7 +309,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(book);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Query(
+        return _dispatcher.Complete(_db.Run(connection => connection.Query(
             "SELECT id, start_part, start_offset, end_part, end_offset, color, note, excerpt, created_at FROM highlights WHERE book_id = ? ORDER BY start_part, start_offset",
             row =>
             {
@@ -327,7 +327,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(highlight);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("UPDATE highlights SET color = ?, note = ? WHERE id = ?",
+        return _dispatcher.Complete(_db.Run(connection => connection.Execute("UPDATE highlights SET color = ?, note = ? WHERE id = ?",
             ColorName(highlight.Color), highlight.Note, highlight.Id)));
     }
 
@@ -335,7 +335,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(highlight);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.Execute("DELETE FROM highlights WHERE id = ?", highlight.Id)));
+        return _dispatcher.Complete(_db.Run(connection => connection.Execute("DELETE FROM highlights WHERE id = ?", highlight.Id)));
     }
 
     /// <summary>A color as the library keeps it: its name, so a later version can add colors and still read these.</summary>
@@ -366,7 +366,7 @@ public sealed class BookLibrary : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(book);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection =>
+        return _dispatcher.Complete(_db.Run(connection =>
             connection.QueryFirst("SELECT 1 FROM indexed_books WHERE book_id = ?", row => true, book.Id)));
     }
 
@@ -376,7 +376,7 @@ public sealed class BookLibrary : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(book);
         ArgumentNullException.ThrowIfNull(parts);
         ThrowIfClosing();
-        return OffThread.Complete(_dispatcher, _db.Run(connection => connection.InTransaction(() =>
+        return _dispatcher.Complete(_db.Run(connection => connection.InTransaction(() =>
         {
             var first = book.Id * MaxParts;
             connection.Execute("DELETE FROM book_text WHERE rowid BETWEEN ? AND ?", first, first + MaxParts - 1);
@@ -403,7 +403,7 @@ public sealed class BookLibrary : IAsyncDisposable
         var folded = TextFolding.Fold(query);
         // A phrase: the folded query's characters in a row, its quotes doubled.
         var phrase = $"\"{folded.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-        return OffThread.Complete(_dispatcher, _db.Run(connection => TextFolding.CodePoints(folded) >= 3
+        return _dispatcher.Complete(_db.Run(connection => TextFolding.CodePoints(folded) >= 3
             ? connection.Query("SELECT rowid, text FROM book_text WHERE book_text MATCH ? AND rowid BETWEEN ? AND ? ORDER BY rowid",
                 row => ((int)(row.GetInt64(0) - first), row.GetString(1)), $"folded : {phrase}", first, first + MaxParts - 1)
             : connection.Query("SELECT rowid, text FROM book_text WHERE rowid BETWEEN ? AND ? ORDER BY rowid",
@@ -415,7 +415,7 @@ public sealed class BookLibrary : IAsyncDisposable
     /// Waits for the work started so far, then closes the database; completes on the UI thread, as the other tasks.
     /// Work asked for after this throws <see cref="ObjectDisposedException"/>.
     /// </summary>
-    public Task Close() => OffThread.Complete(_dispatcher, Closing());
+    public Task Close() => _dispatcher.Complete(Closing());
 
     /// <summary>
     /// Closes the library as <see cref="Close"/> does, but completes wherever the closing ends, needing no UI thread:

@@ -174,7 +174,7 @@ public sealed class Inspector : IDisposable
     public void Start()
     {
         _dispatcher.VerifyAccess();
-        Watch(RunAsync());
+        _ = _dispatcher.Observe(RunAsync());
     }
 
     /// <summary>Inspects another of the app's windows.</summary>
@@ -183,7 +183,7 @@ public sealed class Inspector : IDisposable
         if (WindowId.Peek() == id) return;
         WindowId.Value = id;
         ForgetTree();
-        if (Flashing.Peek()) Watch(SendFlash(true));
+        if (Flashing.Peek()) _ = _dispatcher.Observe(SendFlash(true));
         RequestTree();
     }
 
@@ -243,17 +243,17 @@ public sealed class Inspector : IDisposable
     public void Hover(long? id)
     {
         Hovered.Value = id;
-        if (!_highlighting) Watch(HighlightAsync());
+        if (!_highlighting) _ = _dispatcher.Observe(HighlightAsync());
     }
 
     /// <summary>Starts picking an element in the app's window, or ends it if under way.</summary>
-    public void Pick() => Watch(PickAsync());
+    public void Pick() => _ = _dispatcher.Observe(PickAsync());
 
     /// <summary>Turns paint flashing in the app's window on or off.</summary>
     public void Flash(bool on)
     {
         Flashing.Value = on;
-        Watch(SendFlash(on));
+        _ = _dispatcher.Observe(SendFlash(on));
     }
 
     /// <summary>Has the app tell of every frame, or stop telling.</summary>
@@ -261,14 +261,14 @@ public sealed class Inspector : IDisposable
     {
         if (WatchingFrames.Peek() == on) return;
         WatchingFrames.Value = on;
-        Watch(SubscribeAsync(_connection));
+        _ = _dispatcher.Observe(SubscribeAsync(_connection));
     }
 
     /// <summary>Empties the events log.</summary>
     public void ClearLog() => Log.Clear();
 
     /// <summary>Asks why the window inspected asks for frames (<see cref="FrameReasons"/>).</summary>
-    public void AskFrameReasons() => Watch(FrameReasonsAsync());
+    public void AskFrameReasons() => _ = _dispatcher.Observe(FrameReasonsAsync());
 
     public void Dispose()
     {
@@ -334,7 +334,7 @@ public sealed class Inspector : IDisposable
         if (connection != _connection) return;
         if (Flashing.Peek()) await SendFlash(true);
         RequestTree();
-        if (Hovered.Peek() is not null) Watch(HighlightAsync());
+        if (Hovered.Peek() is not null) _ = _dispatcher.Observe(HighlightAsync());
     }
 
     private async Task SubscribeAsync(int connection)
@@ -385,7 +385,7 @@ public sealed class Inspector : IDisposable
                 break;
             case "windows":
                 Add(LogKind.Windows, "A window opened or closed.");
-                Watch(WindowsChangedAsync());
+                _ = _dispatcher.Observe(WindowsChangedAsync());
                 break;
             case "reload":
                 Reloads.Value = json.GetProperty("reloads").GetInt32();
@@ -437,7 +437,7 @@ public sealed class Inspector : IDisposable
             _treeAgain = true;
             return;
         }
-        Watch(FetchTreeAsync());
+        _ = _dispatcher.Observe(FetchTreeAsync());
     }
 
     private async Task FetchTreeAsync()
@@ -681,17 +681,6 @@ public sealed class Inspector : IDisposable
             // The connection ended: the loop reading events sees it end and connects again.
             return null;
         }
-    }
-
-    /// <summary>
-    /// Lets a task run on, failing as code run on the UI thread fails if it throws (DevTools has a bug then, which
-    /// must not pass unseen).
-    /// </summary>
-    private void Watch(Task task)
-    {
-        if (task.IsCompletedSuccessfully) return;
-        _ = task.ContinueWith(t => _dispatcher.Post(() => t.GetAwaiter().GetResult()), CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
     }
 
     // ---- The log -----------------------------------------------------------------------------------------------
