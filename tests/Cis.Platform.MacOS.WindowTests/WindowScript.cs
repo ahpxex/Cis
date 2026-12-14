@@ -858,8 +858,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     {
         if (!visible) Volatile.Write(ref _hiddenSince, Stopwatch.GetTimestamp());
         _hidden = !visible;
-        // A step that covers the window waits by time while it is hidden: a frame it waits for won't come.
-        if (!visible && _coveredOnPurpose) _frame?.TrySetResult();
+        // A step that covers the window waits by time while it is hidden: a frame it waits for won't come. Taken away
+        // as it is answered, as a frame does, so the frame that comes next doesn't answer it again.
+        if (!visible && _coveredOnPurpose && _frame is { } frame)
+        {
+            _frame = null;
+            frame.TrySetResult();
+        }
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
         // No frames come while hidden: the gap across it says nothing about resizing.
         _lastFrame = default;
