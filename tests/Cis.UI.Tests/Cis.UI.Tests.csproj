@@ -24,6 +24,7 @@
     <ProjectReference Include="../../src/Cis.Rendering.Metal/Cis.Rendering.Metal.csproj" />
     <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
     <ProjectReference Include="../../src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
+    <ProjectReference Include="../../src/Cis.UI.Testing.Xunit/Cis.UI.Testing.Xunit.csproj" />
   </ItemGroup>
 
 </Project>

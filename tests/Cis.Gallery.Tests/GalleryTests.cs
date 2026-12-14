@@ -4,6 +4,9 @@ using Cis.Testing;
 using Cis.Text;
 using Cis.UI;
 using Cis.UI.Testing;
+using Cis.UI.Testing.Xunit;
+
+[assembly: CisSessions]
 
 namespace Cis.Gallery.Tests;
 
