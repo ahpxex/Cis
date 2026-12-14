@@ -4,17 +4,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace Cis.Updates.Tests;
+namespace Cis.Testing;
 
 /// <summary>A request the server got: its path and its <c>Range</c> header's start, if it asked for one.</summary>
-internal sealed record LoopbackRequest(string Path, long? RangeFrom);
+public sealed record LoopbackRequest(string Path, long? RangeFrom);
 
 /// <summary>
 /// What the server answers: a status, headers and a body, of which it may send only the first <see cref="CutAfter"/>
 /// bytes before closing the connection (a connection that breaks), or the first <see cref="HoldAfter"/> before waiting
 /// for <see cref="Release"/>.
 /// </summary>
-internal sealed class LoopbackResponse
+public sealed class LoopbackResponse
 {
     public int Status { get; init; } = 200;
 
@@ -37,11 +37,11 @@ internal sealed class LoopbackResponse
 }
 
 /// <summary>
-/// A minimal HTTP/1.1 server on the loopback interface, for the client's tests: one request per connection, the answer
-/// chosen by the test, never the network. Hand-rolled rather than <c>HttpListener</c>, so a test can break a connection
+/// A minimal HTTP/1.1 server on the loopback interface, for tests of what downloads (the update client, an app checking
+/// for updates): one request per connection, the answer chosen by the test, never the network. Hand-rolled rather than <c>HttpListener</c>, so a test can break a connection
 /// partway through a body.
 /// </summary>
-internal sealed class LoopbackServer : IAsyncDisposable
+public sealed class LoopbackServer : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();

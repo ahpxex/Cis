@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- LoopbackServer. -->
+    <Using Include="Cis.Testing" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Updates/Cis.Updates.csproj" />
     <ProjectReference Include="../../tools/Cis.UpdateTool/Cis.UpdateTool.csproj" />
+    <ProjectReference Include="../Cis.Testing/Cis.Testing.csproj" />
   </ItemGroup>
 
 </Project>
