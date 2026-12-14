@@ -94,6 +94,45 @@ internal sealed class Sfnt
     }
 
     /// <summary>
+    /// The font's glyph names, by id, as fontTools names them: from a post table of format 2 its own
+    /// (<see cref="GlyphNames"/>); with one of format 3, which names nothing, made up from the cmap
+    /// (<c>_getGlyphNamesFromCmap</c> of <c>ttFont.py</c>). There glyph 0 is .notdef and every glyph a Unicode subtable
+    /// maps a character to is named after the least such character: its AGLFN name (<see cref="AdobeGlyphNames"/>), else
+    /// <c>uniXXXX</c>, else <c>uXXXXX</c>, with <c>.alt1</c>, <c>.alt2</c>, … on the names taken by glyphs before it; the
+    /// rest are <c>glyph00042</c>.
+    /// </summary>
+    public string[] GlyphOrder()
+    {
+        var post = Table("post") ?? throw new GeneratorException("a font without a post table");
+        var format = BinaryPrimitives.ReadUInt32BigEndian(post);
+        if (format == 0x00020000) return GlyphNames();
+        if (format != 0x00030000) throw new GeneratorException($"a post table of format {format >> 16}.{(format & 0xFFFF) >> 12}; glyph names are read from 2.0 and made up for 3.0");
+        var maxp = Table("maxp") ?? throw new GeneratorException("a font without a maxp table");
+        int count = BinaryPrimitives.ReadUInt16BigEndian(maxp.AsSpan(4));
+        var least = new Dictionary<int, int>();
+        foreach (var (platform, encoding, offset) in CmapSubtables())
+        {
+            if (platform != 0 && !(platform == 3 && encoding is 0 or 1 or 10)) continue;
+            foreach (var (character, glyph) in CmapSubtable(offset))
+                least[glyph] = least.TryGetValue(glyph, out var other) ? Math.Min(other, character) : character;
+        }
+        var names = new string[count];
+        var uses = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var glyph = 0; glyph < count; glyph++)
+        {
+            if (!least.TryGetValue(glyph, out var character))
+            {
+                names[glyph] = glyph == 0 ? ".notdef" : $"glyph{glyph:D5}";
+                continue;
+            }
+            var name = AdobeGlyphNames.Of(character) ?? (character <= 0xFFFF ? $"uni{character:X4}" : $"u{character:X}");
+            var used = uses[name] = uses.GetValueOrDefault(name) + 1;
+            names[glyph] = used > 1 ? $"{name}.alt{used - 1}" : name;
+        }
+        return names;
+    }
+
+    /// <summary>
     /// The characters the font maps to a glyph other than .notdef, in order, by the first of the Unicode subtables in
     /// fontTools' order of preference (its <c>getBestCmap</c>): (3, 10), (0, 6), (0, 4), (3, 1), (0, 3), (0, 2), (0, 1),
     /// (0, 0).
@@ -102,6 +141,18 @@ internal sealed class Sfnt
 
     /// <summary>The characters of <see cref="BestCmap"/> and their glyphs, in order of the characters.</summary>
     public SortedDictionary<int, int> BestCmapGlyphs()
+    {
+        var subtables = CmapSubtables();
+        foreach (var (platform, encoding) in new[] { (3, 10), (0, 6), (0, 4), (3, 1), (0, 3), (0, 2), (0, 1), (0, 0) })
+        {
+            var subtable = subtables.FindIndex(s => s.Platform == platform && s.Encoding == encoding);
+            if (subtable >= 0) return Mapped(Table("cmap").AsSpan(subtables[subtable].Offset));
+        }
+        throw new GeneratorException("a font without a Unicode cmap subtable");
+    }
+
+    /// <summary>The cmap's subtables: platform, encoding and offset, in the order of its records.</summary>
+    public List<(int Platform, int Encoding, int Offset)> CmapSubtables()
     {
         var cmap = Table("cmap") ?? throw new GeneratorException("a font without a cmap table");
         int count = BinaryPrimitives.ReadUInt16BigEndian(cmap.AsSpan(2));
@@ -112,13 +163,11 @@ internal sealed class Sfnt
             subtables.Add((BinaryPrimitives.ReadUInt16BigEndian(record), BinaryPrimitives.ReadUInt16BigEndian(record[2..]),
                 (int)BinaryPrimitives.ReadUInt32BigEndian(record[4..])));
         }
-        foreach (var (platform, encoding) in new[] { (3, 10), (0, 6), (0, 4), (3, 1), (0, 3), (0, 2), (0, 1), (0, 0) })
-        {
-            var subtable = subtables.FindIndex(s => s.Platform == platform && s.Encoding == encoding);
-            if (subtable >= 0) return Mapped(cmap.AsSpan(subtables[subtable].Offset));
-        }
-        throw new GeneratorException("a font without a Unicode cmap subtable");
+        return subtables;
     }
+
+    /// <summary>The characters a cmap subtable of format 4 or 12 maps to a glyph other than .notdef, and their glyphs.</summary>
+    public SortedDictionary<int, int> CmapSubtable(int offset) => Mapped(Table("cmap").AsSpan(offset));
 
     private static SortedDictionary<int, int> Mapped(ReadOnlySpan<byte> subtable)
     {

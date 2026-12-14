@@ -1,5 +1,6 @@
 # GSUB for NotoSansArabic-Synthetic.ttf: Noto Sans Arabic's glyphs (NotoSansArabic-Subset.ttf, keeping its GPOS and
-# GDEF) with these lookups in place of its own, compiled by make_shaping_reference.py with fontTools' feaLib.
+# GDEF) with these lookups in place of its own, compiled by Cis.Generators shaping-fonts as fontTools' feaLib
+# compiles them.
 #
 # The Arabic shaper applies its features in stages, in the specification's order. Here each feature that runs later
 # comes earlier in the lookup list, and each depends on what an earlier stage made, so a stage boundary in the wrong

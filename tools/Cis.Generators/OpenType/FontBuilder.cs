@@ -263,6 +263,15 @@ internal sealed class FontBuilder
             (3, 1, CmapFormat4(bmp)),
         };
         if (map.Count > 0 && map.Keys.Max() > 0xFFFF) subtables.Add((3, 10, CmapFormat12(map)));
+        return CmapTable(subtables);
+    }
+
+    /// <summary>
+    /// The cmap of <paramref name="subtables"/>, in their order, as fontTools lays it out: the subtables after the
+    /// records, in order, a subtable with the same bytes as one before it written once and shared.
+    /// </summary>
+    public static byte[] CmapTable(IReadOnlyList<(int Platform, int Encoding, byte[] Data)> subtables)
+    {
         var head = new ByteWriter().U16(0).U16(subtables.Count);
         var body = new ByteWriter();
         var placed = new List<(byte[] Data, int Offset)>();

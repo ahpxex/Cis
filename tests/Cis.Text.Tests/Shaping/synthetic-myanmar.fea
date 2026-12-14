@@ -1,5 +1,6 @@
 # GSUB for NotoSansMyanmar-Synthetic.ttf: Noto Sans Myanmar's glyphs (NotoSansMyanmar-Subset.ttf, keeping its GPOS
-# and GDEF) with these lookups in place of its own, compiled by make_shaping_reference.py with fontTools' feaLib.
+# and GDEF) with these lookups in place of its own, compiled by Cis.Generators shaping-fonts as fontTools' feaLib
+# compiles them.
 #
 # The Myanmar shaper applies locl and ccmp to the text in logical order, then reorders each syllable, then applies
 # rphf, pref, blwf and pstf one at a time, each in a stage of its own, then the other features all at once. Here each

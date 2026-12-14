@@ -46,9 +46,10 @@ namespace Cis.Testing;
 /// script records sorted again), then <c>pyftsubset</c> to the characters of their texts in the shaping reference's
 /// cases, U+0020 and U+25CC (keeping every layout feature and script, without hinting).</item>
 /// <item><c>NotoSansThai-Pua.ttf</c>: <c>NotoSansThai-Subset.ttf</c> without GSUB, mapping the private-use characters of
-/// old Thai fonts to Latin letters (by <c>make_shaping_reference.py</c>).</item>
+/// old Thai fonts to Latin letters (<c>Cis.Generators shaping-fonts</c>, from <c>SyntheticTestFonts</c>).</item>
 /// <item><c>NotoSans-Synthetic.ttf</c>: <c>NotoSans-Subset.ttf</c> with its layout tables replaced by ones compiled from
-/// <c>tests/Cis.Text.Tests/Shaping/synthetic.fea</c> (by <c>make_shaping_reference.py</c>).</item>
+/// <c>tests/Cis.Text.Tests/Shaping/synthetic.fea</c> (<c>Cis.Generators shaping-fonts</c>, from
+/// <c>SyntheticTestFonts</c>, as are the two below).</item>
 /// <item><c>NotoSansArabic-Synthetic.ttf</c>: <c>NotoSansArabic-Subset.ttf</c> with its GSUB replaced by one compiled from
 /// <c>synthetic-arabic.fea</c>, which checks the order of the Arabic shaper's stages.</item>
 /// <item><c>NotoSansMyanmar-Synthetic.ttf</c>: <c>NotoSansMyanmar-Subset.ttf</c> with its GSUB replaced by one compiled

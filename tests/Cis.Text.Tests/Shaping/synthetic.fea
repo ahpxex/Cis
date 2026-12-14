@@ -1,6 +1,7 @@
 # Layout for NotoSans-Synthetic.ttf: Noto Sans's glyphs (NotoSans-Subset.ttf) with these lookups in place of its own,
-# compiled by make_shaping_reference.py with fontTools' feaLib. Each stylistic set exercises one lookup type or
-# format, so a case enables exactly what it checks; the default features (rand, kern, mark, mkmk, curs) apply to all.
+# compiled by Cis.Generators shaping-fonts as fontTools' feaLib compiles them. Each stylistic set exercises one lookup
+# type or format, so a case enables exactly what it checks; the default features (rand, kern, mark, mkmk, curs) apply
+# to all.
 
 languagesystem DFLT dflt;
 languagesystem latn dflt;
@@ -97,7 +98,7 @@ lookup MARKED {
 feature ss08 { lookup MARKED; } ss08;
 
 # Plain contexts, without backtrack or lookahead, which feaLib writes as context lookups (GSUB 5, and GPOS 7 with
-# fontTools' WRITE_GPOS7 option, which make_shaping_reference.py sets).
+# fontTools' WRITE_GPOS7 option, which shaping-fonts follows).
 feature ss18 {
     sub a' lookup UPPER b' lookup UPPER c';
     sub d' lookup UPPER e';
