@@ -199,6 +199,12 @@ public sealed class PreferencesTests : IDisposable
 
         // Anything missing or senseless about it, and there is none: the window opens centered.
         Assert.Equal(new WindowPlacement(new Rect(1, 2, 3, 4), false), Load("""{ "window": { "x": 1, "y": 2, "width": 3, "height": 4 } }""").Placement.Peek());
+        // Maximized it is kept so; minimized it opens as it was before.
+        var maximized = new WindowPlacement(new Rect(10, 20, 600, 400), false, true);
+        p.Placement.Value = maximized;
+        Assert.Equal(maximized, RoundTrip(p).Placement.Peek());
+        p.Placement.Value = maximized with { IsMinimized = true };
+        Assert.Equal(maximized, RoundTrip(p).Placement.Peek());
         Assert.Null(Load("""{ "window": { "x": 1, "y": 2, "width": 3 } }""").Placement.Peek());
         Assert.Null(Load("""{ "window": { "x": 1, "y": 2, "width": 0, "height": 4 } }""").Placement.Peek());
         Assert.Null(Load("""{ "window": { "x": "1", "y": 2, "width": 3, "height": 4 } }""").Placement.Peek());

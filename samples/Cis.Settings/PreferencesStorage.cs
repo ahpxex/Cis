@@ -103,6 +103,8 @@ public sealed class PreferencesStorage(string path)
                 json.WriteNumber("width", placement.Bounds.Width);
                 json.WriteNumber("height", placement.Bounds.Height);
                 json.WriteBoolean("fullScreen", placement.IsFullScreen);
+                // Maximized, it opens so again; minimized, it opens as it was before, not back in the Dock.
+                json.WriteBoolean("maximized", placement.IsMaximized);
                 json.WriteEndObject();
             }
             json.WriteEndObject();
@@ -146,7 +148,7 @@ public sealed class PreferencesStorage(string path)
         {
             return null;
         }
-        return new WindowPlacement(new Rect((float)x, (float)y, (float)width, (float)height), Bool(window, "fullScreen", false));
+        return new WindowPlacement(new Rect((float)x, (float)y, (float)width, (float)height), Bool(window, "fullScreen", false), Bool(window, "maximized", false));
     }
 
     private static T Enum<T>(JsonElement element, string name, T fallback)
