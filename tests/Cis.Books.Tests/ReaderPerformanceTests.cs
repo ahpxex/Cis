@@ -390,7 +390,17 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         }
         output.WriteLine($"Managed heap after each of {Rounds} rounds: {string.Join(", ", heaps.Select(h => $"{h / 1024} KB"))}");
 
-        Assert.All(sessions, session => Assert.False(session.IsAlive, "A closed book's session was kept."));
+        // A session just closed may still have work on its way back to the UI thread, started on another thread before it
+        // closed, whose callback holds it until it runs: under load the last round's session was once found held by one
+        // posted callback, and collected once it ran. So what comes back runs until every closed session is collected;
+        // one that is kept for good fails when the wait runs out.
+        ui.Platform.RunUntil(() =>
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            return sessions.TrueForAll(session => !session.IsAlive);
+        }, expression: "every closed book's session to be collected (one kept would hold its parts' layouts)");
         // The first rounds warm up (the JIT, caches and buffers growing to their size); after them the heap holds steady.
         AssertBounded(heaps, warmUp: 3, "rounds");
     }
