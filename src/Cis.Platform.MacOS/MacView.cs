@@ -765,14 +765,15 @@ internal sealed partial class MacView : IPlatformView
     // The alert attached to the window, while it is up.
     private MacAlert? _alert;
 
-    /// <summary>Whether a sheet of the view's is up: a file dialog or an alert.</summary>
-    internal bool IsSheetUp => _filePanel is { IsOpen: true } || _alert is { IsOpen: true };
+    /// <inheritdoc/>
+    /// <remarks>A sheet on the window: an open, save or folder panel, or an alert.</remarks>
+    public bool IsDialogUp => _filePanel is { IsOpen: true } || _alert is { IsOpen: true };
 
     /// <summary>The window to attach a file dialog to, once checked that one may be.</summary>
     private nint StartFilePanel()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (IsSheetUp) throw new InvalidOperationException("A dialog of this window (a file dialog or an alert) is up already.");
+        if (IsDialogUp) throw new InvalidOperationException("A dialog of this window (a file dialog or an alert) is up already.");
         return _window;
     }
 

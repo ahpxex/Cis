@@ -5,6 +5,7 @@ namespace Cis.Platform.MacOS;
 public sealed partial class MacPlatform
 {
     private MacColorPanel? _colorPanel;
+    private bool _alertUp;
     private MacFontPanel? _fontPanel;
 
     /// <inheritdoc/>
@@ -14,7 +15,9 @@ public sealed partial class MacPlatform
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
         Dispatcher.VerifyAccess();
-        return MacAlert.RunModal(this, options);
+        if (_alertUp) throw new InvalidOperationException("The app's alert is up already.");
+        _alertUp = true;
+        return MacAlert.RunModal(this, options, () => _alertUp = false);
     }
 
     /// <inheritdoc/>

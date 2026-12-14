@@ -82,7 +82,7 @@ internal sealed partial class MacView : IViewInput, IViewCapture
 
     private void ThrowIfPanelUp()
     {
-        if (IsSheetUp) throw new InvalidOperationException("A dialog of this window (a file dialog or an alert) is up: it has the keyboard and the mouse.");
+        if (IsDialogUp) throw new InvalidOperationException("A dialog of this window (a file dialog or an alert) is up: it has the keyboard and the mouse.");
     }
 
     // ---- the mouse -------------------------------------------------------------------------------------------

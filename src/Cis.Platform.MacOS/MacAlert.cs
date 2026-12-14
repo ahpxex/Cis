@@ -60,7 +60,8 @@ internal sealed unsafe class MacAlert
     /// The app's alert: run modally from work posted to the dispatcher, so that the caller returns first; the task
     /// completes in work posted after AppKit's modal loop returned.
     /// </summary>
-    public static Task<AlertResult> RunModal(MacPlatform platform, AlertOptions options)
+    /// <param name="ended">Runs once the alert is gone, before the task completes.</param>
+    public static Task<AlertResult> RunModal(MacPlatform platform, AlertOptions options, Action ended)
     {
         var result = new TaskCompletionSource<AlertResult>();
         platform.Dispatcher.Post(() =>
@@ -75,6 +76,7 @@ internal sealed unsafe class MacAlert
             finally
             {
                 ObjCRuntime.objc_release(alert);
+                ended();
             }
         });
         return result.Task;

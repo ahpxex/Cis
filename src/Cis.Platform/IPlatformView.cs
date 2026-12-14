@@ -368,6 +368,12 @@ public interface IPlatformView : IDisposable
     /// <exception cref="InvalidOperationException">A dialog of this view (a file dialog or an alert) is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
     Task<AlertResult> ShowAlertAsync(AlertOptions options);
+
+    /// <summary>
+    /// Whether a dialog of the view (a file dialog, an alert) is up: the view takes no input meanwhile, and can't show
+    /// another until it is answered.
+    /// </summary>
+    bool IsDialogUp { get; }
 }
 
 /// <summary>

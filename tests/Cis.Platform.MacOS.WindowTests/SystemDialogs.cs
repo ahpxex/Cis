@@ -78,6 +78,7 @@ internal sealed partial class WindowScript
         Step("app alert");
         // Run modally: AppKit's modal loop runs the dispatcher's work, so the press is posted after the alert's own work.
         var pressed = "";
+        var secondRefused = false;
         var appAnswer = _platform.ShowAlertAsync(new AlertOptions
         {
             Title = "Quit while 2 books download?",
@@ -86,6 +87,14 @@ internal sealed partial class WindowScript
         _platform.Dispatcher.Post(() =>
         {
             var modal = Msg.Send(App, Sel.Get("modalWindow"));
+            try
+            {
+                _ = _platform.ShowAlertAsync(new AlertOptions { Title = "A second one" });
+            }
+            catch (InvalidOperationException)
+            {
+                secondRefused = true;
+            }
             var cancel = modal == 0 ? default : ButtonsIn(modal).FirstOrDefault(b => b.Title == "Cancel");
             pressed = modal == 0 ? "no modal window" : cancel.Handle == 0 ? $"no Cancel in {Describe(modal)}" : "Cancel";
             if (cancel.Handle != 0)
@@ -103,6 +112,7 @@ internal sealed partial class WindowScript
         var appResult = await Completes(appAnswer, "the app's alert's task") ? appAnswer.Result : default;
         Check(pressed == "Cancel" && appResult == new AlertResult(1, false), $"the app's alert runs modally and answers the button pressed: {pressed}, {appResult}");
         Check(Msg.Send(App, Sel.Get("modalWindow")) == 0, "the app's alert is gone once answered");
+        Check(secondRefused, "a second app alert while one is up is refused");
         await Frames(2);
 
         await ColorPanel();

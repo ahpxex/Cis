@@ -822,6 +822,12 @@ public partial class Window : IViewHandler
     }
 
     /// <summary>
+    /// Whether a dialog of the window (a file dialog, an alert) is up: it takes no input meanwhile, and can't show
+    /// another until it is answered. False while it isn't open.
+    /// </summary>
+    public bool IsDialogUp => _view?.IsDialogUp ?? false;
+
+    /// <summary>
     /// Opens <paramref name="url"/> in the app the system has for it, a browser for a web address
     /// (<see cref="IPlatform.OpenUrl"/>), whether or not the window was opened in an <see cref="Application"/>; false when
     /// the system has nothing to open it with.
