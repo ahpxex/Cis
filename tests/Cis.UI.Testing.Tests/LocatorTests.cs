@@ -119,6 +119,21 @@ public sealed class LocatorTests
     }
 
     [Fact]
+    public void Nothing_found_by_index_or_inside_what_isnt_there_says_which()
+    {
+        using var ui = AppSession.Open(Apps.Counter(), Apps.Options());
+        var buttons = ui.GetByRole(AccessibilityRole.Button).Count;
+
+        // Some are there, fewer than the index needs.
+        var past = Assert.Throws<ExpectationException>(() => ui.GetByRole(AccessibilityRole.Button).Nth(buttons).Click(timeout: s_short));
+        Assert.Contains($"Only {buttons} nodes are with role Button, so none is number {buttons} (from 0).", past.Message, StringComparison.Ordinal);
+
+        // What it is looked for inside is what is missing, and what is close to that is said.
+        var outside = Assert.Throws<ExpectationException>(() => ui.GetByRole(AccessibilityRole.Group, "Steps").GetByRole(AccessibilityRole.Button).Click(timeout: s_short));
+        Assert.Contains("What it is inside isn't there. Nothing in the window is read as \"Steps\" with role Group.", outside.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_click_scrolls_what_is_scrolled_away_into_view_first_as_its_user_would()
     {
         var clicked = -1;

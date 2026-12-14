@@ -80,6 +80,30 @@ public sealed class ExpectationTests
     }
 
     [Fact]
+    public void A_long_value_is_expected_by_part_and_a_difference_in_it_is_shown_where_it_is()
+    {
+        var words = string.Concat(Enumerable.Repeat("All work and no play. ", 10)) + "The end.";
+        var text = new Signal<string>(words);
+        var window = Window("Long", size: new Size(300, 100), content: () =>
+            StackPanel(padding: 12, content: () => TextBox(text, accessibilityLabel: "Page")));
+        using var ui = AppSession.Open(window, Apps.Options());
+        var page = ui.GetByRole(AccessibilityRole.TextField, "Page");
+
+        Expect(page).ToHaveValue("All work and no play. All", LabelMatch.Prefix);
+        Expect(page).ToHaveValue("The end.", LabelMatch.Contains);
+        Expect(page).Not.ToHaveValue("The start.", LabelMatch.Contains);
+        Expect(page).ToHaveLabel("Pa", LabelMatch.Prefix);
+
+        // A value too long to show whole is shown from a little before where it first differs, and what was expected there.
+        var failure = Assert.Throws<ExpectationException>(() => Expect(page).ToHaveValue(words.Replace("The end.", "The End.", StringComparison.Ordinal), s_short));
+        Assert.Contains($"its value is …\"play. All work", failure.Message, StringComparison.Ordinal);
+        Assert.Contains($"no play. The end.\" ({words.Length} characters), which differs from what is expected at character {words.Length - 4}: …\"play.",
+            failure.Message, StringComparison.Ordinal);
+        Assert.Contains($"no play. The End.\" ({words.Length} characters)", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(words, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_layout_expectation_names_each_problem_and_describes_the_layout()
     {
         var window = Window("Tight", size: new Size(240, 120), content: () =>

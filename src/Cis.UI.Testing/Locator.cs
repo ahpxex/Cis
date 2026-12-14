@@ -156,8 +156,18 @@ public sealed class Locator
                 $"{found.Count} nodes are {this}:\n  {string.Join("\n  ", found.Select(WindowDriver.DescribeNode))}\nNarrow it: a role, a state, a locator it is inside (outer.GetByRole(...)), what it holds (Has), or Nth."));
         }
         if (_scope is null && _index is null && _has.Length == 0) return (null, driver.DescribeSearch(Query, found, nodes));
+        // What it is inside missing is the thing to say: what is near it, not near what is looked for inside it.
+        if (_scope is not null && _scope.Resolve(nodes).Count == 0)
+            return (null, $"What it is inside isn't there. {_scope.FindOne().Missing}");
+        // Picked by index, there may be some, just fewer than the index needs.
+        var all = _index is null ? this : new Locator(Session, Query, _scope, null, _has);
+        var count = _index is null ? 0 : all.Resolve(nodes).Count;
+        var what = count == 0
+            ? $"Nothing is {all}."
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Only {count} {(count == 1 ? "node is" : "nodes are")} {all}, so none is {(_index < 0 ? $"number {-_index} from the end" : $"number {_index} (from 0)")}.");
         var near = Query.Near(nodes);
-        return (null, $"Nothing is {this}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}\nThe window has:\n{driver.DescribeTree()}");
+        return (null, $"{what}{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}{driver.DescribeModal()}\nThe window has:\n{driver.DescribeTree()}");
     }
 
     /// <summary>The one node it finds now, without waiting.</summary>
@@ -376,6 +386,69 @@ public sealed class Locator
             Session.Driver.Scroll(point, 0, dy);
             Session.Frames();
         });
+
+    /// <summary>
+    /// Drags <paramref name="paths"/> in from outside the window, as files from the Finder, over the one node's middle,
+    /// and drops them there; returns what the window did with them (<see cref="DropEffects.None"/> when it refused them).
+    /// </summary>
+    public DropEffects DropFiles(params string[] paths) => DropFiles(paths, DropEffects.Copy | DropEffects.Link | DropEffects.Move);
+
+    /// <inheritdoc cref="DropFiles(string[])"/>
+    /// <param name="allowed">What the source of the drag allows the drop to do with the files.</param>
+    public DropEffects DropFiles(IReadOnlyList<string> paths, DropEffects allowed, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return Session.Step($"Drop {string.Join(", ", paths.Select(Path.GetFileName))} on {this}", () =>
+        {
+            var (_, point) = Actionable("Dropping files on", pointer: true, disabledToo: true, timeout);
+            var drag = Session.View.DragFiles(paths, allowed);
+            drag.MoveTo(point);
+            Session.Frames();
+            var effect = drag.Drop();
+            Session.Frames();
+            return effect;
+        });
+    }
+
+    /// <summary>
+    /// Selects <paramref name="words"/> in the one node's text (the <paramref name="occurrence"/>th time they come,
+    /// from 0), as assistive technology moving through the text selects; null selects all of it. Waits until the text
+    /// holds them.
+    /// </summary>
+    /// <exception cref="ExpectationException">The node has no text to select in, or the words don't come that often.</exception>
+    public void SelectText(string? words = null, int occurrence = 0, TimeSpan? timeout = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(occurrence);
+        Session.Step(words is null ? $"Select all the text of {this}" : $"Select \"{words}\" in {this}", () =>
+        {
+            var range = default(TextRange);
+            Session.Await(() =>
+            {
+                var (node, missing) = FindOne();
+                if (node is null) return missing;
+                if (node.Text is not { } text) return $"{WindowDriver.DescribeNode(node)} has no text to select in.";
+                var all = text.GetText(new TextRange(0, text.Length));
+                if (words is null)
+                {
+                    range = new TextRange(0, text.Length);
+                    return null;
+                }
+                var at = -1;
+                for (var i = 0; i <= occurrence; i++)
+                {
+                    at = all.IndexOf(words, at + 1, StringComparison.Ordinal);
+                    if (at < 0) return string.Create(CultureInfo.InvariantCulture, $"its text holds \"{words}\" {i} time{(i == 1 ? "" : "s")}, not {occurrence + 1}: {WindowDriver.DescribeNode(node)}");
+                }
+                range = new TextRange(at, at + words.Length);
+                return null;
+            }, timeout, words is null ? $"Selecting all the text of {this}" : $"Selecting \"{words}\" in {this}");
+            Node.Text!.SetSelection(range);
+            Session.Frames();
+        });
+    }
+
+    /// <summary>The text selected in the one node now, or null when it has no text; empty with only a caret.</summary>
+    public string? SelectedText => Node.Text is { } text ? text.GetText(text.Selection) : null;
 
     /// <summary>Scrolls whatever holds the one node until it is in view (its scroll-into-view action), as its user scrolls to it.</summary>
     public void ScrollIntoView(TimeSpan? timeout = null) =>

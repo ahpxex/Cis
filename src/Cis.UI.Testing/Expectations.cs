@@ -78,12 +78,43 @@ public sealed class LocatorExpectations
         }, timeout);
 
     /// <summary>
+    /// Expects the nodes found, in reading order, to be read as <paramref name="labels"/>, one each: a list's rows, a
+    /// shelf's books, the matches of a search. Negated, read as anything else (other labels, more, fewer, another order).
+    /// </summary>
+    public void ToHaveLabels(params string?[] labels)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        Wait($"to be read as {DescribeLabels(labels)}", () =>
+        {
+            var nodes = _locator.All();
+            return nodes.Select(node => node.Label).SequenceEqual(labels) != _negated
+                ? null
+                : nodes.Count == 0 ? "there are none" : $"they are read as {DescribeLabels([.. nodes.Select(node => node.Label)])}";
+        }, null);
+    }
+
+    private static string DescribeLabels(string?[] labels) =>
+        labels.Length == 0 ? "nothing" : string.Join(", ", labels.Select(label => label is null ? "(no name)" : $"\"{label}\""));
+
+    /// <summary>
     /// Expects the node's value to be <paramref name="value"/>: a field's text, a pop-up button's choice, a progress
     /// bar's words for where it is, or a range's number as <see cref="NodeQuery.FormatRangeValue"/> writes it (as a
     /// query's <see cref="NodeQuery.Value"/> is compared).
     /// </summary>
     public void ToHaveValue(string? value, TimeSpan? timeout = null) =>
-        Node($"to have the value \"{value}\"", node => HasValue(node, value), node => $"its value is {DescribeValue(node)}", timeout);
+        Node($"to have the value {(value is null ? "none" : WindowDriver.DescribeValue(value))}", node => HasValue(node, value),
+            node => $"its value is {DescribeValue(node, value)}", timeout);
+
+    /// <summary>
+    /// Expects the node's value (a field's text, a text area's whole text) to start with or contain
+    /// <paramref name="value"/>, as <paramref name="match"/> says: for a long text, the part that matters.
+    /// </summary>
+    public void ToHaveValue(string value, LabelMatch match, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Node($"to have a value {NodeQuery.Describe(match)}{WindowDriver.DescribeValue(value)}", node => NodeQuery.Matches(node.Value, value, match),
+            node => $"its value is {DescribeValue(node, match == LabelMatch.Contains ? null : value)}", timeout);
+    }
 
     /// <summary>Expects the node's range (a slider's, a progress bar's) to be at <paramref name="value"/>, to three decimals.</summary>
     public void ToHaveValue(double value, TimeSpan? timeout = null)
@@ -96,6 +127,14 @@ public sealed class LocatorExpectations
     /// <summary>Expects the node to be read as <paramref name="label"/> (its accessible name).</summary>
     public void ToHaveLabel(string? label, TimeSpan? timeout = null) =>
         Node($"to be read as \"{label}\"", node => node.Label == label, node => $"it is read as \"{node.Label}\"", timeout);
+
+    /// <summary>Expects the node to be read as starting with or containing <paramref name="label"/>, as <paramref name="match"/> says.</summary>
+    public void ToHaveLabel(string label, LabelMatch match, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        Node($"to be read as {NodeQuery.Describe(match)}\"{label}\"", node => NodeQuery.Matches(node.Label, label, match),
+            node => $"it is read as \"{node.Label}\"", timeout);
+    }
 
     /// <summary>Expects the node to be checked (a check box, a switch, a toggle button, a menu item's tick).</summary>
     public void ToBeChecked(TimeSpan? timeout = null) => State("to be checked", AccessibilityStates.Checked, timeout);
@@ -145,10 +184,24 @@ public sealed class LocatorExpectations
     private static bool HasValue(IAccessibilityNode node, string? value) =>
         node.Value == value || (value is not null && node.Range is { } range && NodeQuery.FormatRangeValue(range.Value) == value);
 
-    private static string DescribeValue(IAccessibilityNode node) =>
-        node.Range is { } range
-            ? node.Value is null ? NodeQuery.FormatRangeValue(range.Value) : $"\"{node.Value}\" ({NodeQuery.FormatRangeValue(range.Value)})"
-            : node.Value is null ? "none" : $"\"{node.Value}\"";
+    /// <summary>
+    /// The node's value in a failure: quoted on one line, and if long, the part around where it first differs from
+    /// <paramref name="expected"/> (when given), with what was expected there, rather than its start.
+    /// </summary>
+    private static string DescribeValue(IAccessibilityNode node, string? expected = null)
+    {
+        if (node.Range is { } range)
+            return node.Value is null ? NodeQuery.FormatRangeValue(range.Value) : $"{WindowDriver.DescribeValue(node.Value)} ({NodeQuery.FormatRangeValue(range.Value)})";
+        if (node.Value is not { } value) return "none";
+        if (expected is null || (value.Length <= WindowDriver.ValueShown && expected.Length <= WindowDriver.ValueShown))
+            return WindowDriver.DescribeValue(value);
+        var at = 0;
+        while (at < value.Length && at < expected.Length && value[at] == expected[at]) at++;
+        // A little of what is the same before it, so the difference is seen in its place.
+        var from = Math.Max(0, at - 20);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{WindowDriver.DescribeValue(value, from)}, which differs from what is expected at character {at}: {WindowDriver.DescribeValue(expected, from)}");
+    }
 
     private void State(string expectation, AccessibilityStates state, TimeSpan? timeout) =>
         Node(expectation, node => (node.States & state) != 0, node => $"it is{((node.States & state) != 0 ? "" : " not")}", timeout);
