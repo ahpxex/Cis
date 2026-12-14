@@ -359,7 +359,7 @@ public class TodoAppTests
     }
 
     [Fact]
-    public void Reminders_are_exported_to_the_file_the_user_names_and_the_window_says_so()
+    public void Reminders_are_exported_to_the_file_the_user_names_and_the_window_says_so_and_can_show_it()
     {
         var folder = Path.Combine(Path.GetTempPath(), $"cis-todo-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
@@ -385,6 +385,10 @@ public class TodoAppTests
             new TodoStorage(path).Load(copy);
             Assert.Equal(TodoStorage.Serialize(ui.Store), TodoStorage.Serialize(copy));
             Assert.Equal([path], Directory.GetFiles(folder));
+
+            // The toast can show the file where it went.
+            ui.Click("Show in Finder", AccessibilityRole.Button);
+            Assert.Equal([path], ui.Platform.RevealedFiles);
         }
         finally
         {

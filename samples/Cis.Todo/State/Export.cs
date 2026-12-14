@@ -18,7 +18,8 @@ public static class Export
     /// <summary>
     /// Asks <paramref name="window"/>'s user where to save, then writes every list and reminder of
     /// <paramref name="store"/> there as they are now (read on the UI thread, written off it: all or nothing where the
-    /// platform gives a path). How it went is told in a toast; cancelling the dialog does nothing.
+    /// platform gives a path). How it went is told in a toast, which can show the file in the Finder; cancelling the
+    /// dialog does nothing.
     /// </summary>
     public static Task Reminders(Window window, TodoStore store)
     {
@@ -42,7 +43,10 @@ public static class Export
                 Tell(new Toast($"Couldn't export your reminders. {e.Message}") { Style = NoticeStyle.Error });
                 return;
             }
-            Tell(new Toast($"Exported {count} {(count == 1 ? "reminder" : "reminders")} to “{destination.Name}”.") { Style = NoticeStyle.Success });
+            var exported = $"Exported {count} {(count == 1 ? "reminder" : "reminders")} to “{destination.Name}”.";
+            Tell(destination.Path is { } path
+                ? new Toast(exported) { Style = NoticeStyle.Success, ActionText = "Show in Finder", Action = () => window.RevealFile(path) }
+                : new Toast(exported) { Style = NoticeStyle.Success });
         }
 
         void Tell(Toast toast)
