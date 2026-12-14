@@ -155,7 +155,7 @@ public static class ReminderRow
                 foreground: Bind(() => Palette.Of(reminder.List.Color.Value)),
                 visible: Bind(() => reminder.Priority.Value != Priority.None), accessibilityLabel: Bind(() => Words.PriorityName(reminder.Priority.Value)));
             TextBox(reminder.Title, column: 1, style: TextBoxStyle.Plain, wrapping: TextWrapping.Wrap, selectAllOnFocus: true,
-                focused: view.Focus.Is(new Focus.Title(reminder)), accessibilityLabel: "Title",
+                checksSpelling: true, focused: view.Focus.Is(new Focus.Title(reminder)), accessibilityLabel: "Title",
                 foreground: Themed(t => reminder.IsDone ? t.SecondaryForeground : t.Foreground),
                 onGotFocus: () => view.Selected.Value = reminder,
                 onSubmit: () =>

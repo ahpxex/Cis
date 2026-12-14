@@ -234,6 +234,26 @@ public class TodoAppTests
     }
 
     [Fact]
+    public void A_misspelled_title_is_marked_and_its_menu_corrects_it()
+    {
+        using var ui = new TodoHarness(spellingWords: ["buy", "fresh", "lemons", "eggs", "oat", "milk", "sourdough", "loaf"]);
+        ui.ShowList("Groceries");
+        ui.Click(ui.TitleField("Eggs"));
+        ui.Retype("Fresh lemnos");
+        // Checked once typing rests.
+        ui.Platform.AdvanceTime(TextBox.SpellingDelay);
+        ui.Frames();
+        Assert.Contains(("Fresh lemnos", null), ui.Platform.SpellChecker!.Checks);
+
+        // The text box's own menu, at the keyboard: the word under the caret, corrected in place.
+        ui.Press(Key.F10, KeyModifiers.Shift);
+        Assert.Equal("lemons", ui.Driver.Labels(AccessibilityRole.MenuItem)[0]);
+        ui.Click("lemons", AccessibilityRole.MenuItem);
+        Assert.Equal(("Title", "Fresh lemons"), (ui.Focused().Label, ui.Focused().Value));
+        Assert.Equal("Fresh lemons", Reminder(ui, "Fresh lemons").Title.Value);
+    }
+
+    [Fact]
     public void A_chosen_reminder_offers_a_day_a_flag_a_priority_and_deleting_it()
     {
         using var ui = new TodoHarness();
