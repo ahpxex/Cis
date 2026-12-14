@@ -13,6 +13,7 @@
     <Project Path="src/Cis.Desktop/Cis.Desktop.csproj" />
     <Project Path="src/Cis.Graphics/Cis.Graphics.csproj" />
     <Project Path="src/Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" />
+    <Project Path="src/Cis.Pdf/Cis.Pdf.csproj" />
     <Project Path="src/Cis.Platform.Headless/Cis.Platform.Headless.csproj" />
     <Project Path="src/Cis.Platform.MacOS/Cis.Platform.MacOS.csproj" />
     <Project Path="src/Cis.Platform/Cis.Platform.csproj" />

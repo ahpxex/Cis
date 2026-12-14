@@ -24,6 +24,7 @@
     <ProjectReference Include="../Cis.Core/Cis.Core.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Graphics/Cis.Graphics.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Text/Cis.Text.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Pdf/Cis.Pdf.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.UI/Cis.UI.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Interop.ObjC/Cis.Interop.ObjC.csproj" PrivateAssets="all" />
