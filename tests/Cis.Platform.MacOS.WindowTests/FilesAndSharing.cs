@@ -67,16 +67,14 @@ internal sealed partial class WindowScript
             return set;
         }
         var before = Windows();
-        var active = platform.IsActive;
         var appeared = new List<string>();
         // AppKit may track the picker's menu before ShareAsync returns: the window closes from the dispatcher's work,
         // which runs meanwhile, as in any menu.
         _ = CloseLater();
         var shared = window.ShareAsync(new ShareContent { Text = "Shared by the Cis window tests", Url = new Uri("https://example.com/") }, new Rect(20, 20, 80, 24));
         await WithinTime(TimeSpan.FromSeconds(5), () => shared.IsCompleted);
-        if (appeared.Count > 0) Console.WriteLine($"window tests: the share menu showed {string.Join(", ", appeared)}");
-        else if (active) Check(false, "the share menu shows a window of its own: none appeared");
-        else NotChecked("the share menu showing: the application was not active, and AppKit may not show it for an app behind another");
+        // A popover (_NSPopoverWindow) on macOS 26, also while another app is active.
+        Check(appeared.Count > 0, $"the share menu shows a window of its own: {string.Join(", ", appeared)}");
         Check(shared.IsCompletedSuccessfully && shared.Result is null, $"closing the window took the menu down, nothing chosen: {shared.Status} {(shared.IsCompletedSuccessfully ? shared.Result : null)}");
 
         async Task CloseLater()

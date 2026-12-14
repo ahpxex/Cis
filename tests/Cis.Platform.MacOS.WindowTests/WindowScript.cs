@@ -291,8 +291,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         await OverlaidTitleBar();
         await OpenPanel();
-        // After the file panels: the share picker's remote services, once started, may keep a save panel from taking the
-        // folder it is given in time.
+        // After the file panels: with the share menu shown before them, the save panel confirmed two frames after it
+        // opened gave ~/Documents rather than the folder it was given in 3 runs of 6 (none of 4 without it); why is open
+        // (roadmap 1.17).
         await FilesAndSharing();
 
         Step("screens asleep");
@@ -1079,6 +1080,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
             if (hidden < HiddenLimit) return;
             Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}' (covered by other windows, or the screen locked or asleep?)");
+            Console.Error.WriteLine($"window tests: on screen, front to back, down to this process's windows:{Environment.NewLine}{OnScreenWindows.DescribeDownToOurs()}");
             Environment.Exit(4);
         }
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
