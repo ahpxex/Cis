@@ -7,7 +7,7 @@ namespace Cis.Text.Tests;
 
 /// <summary>
 /// Draws every color glyph of <c>colr.ttf</c> with <see cref="ColorGlyphRasterizer"/> and compares it with the same
-/// glyph drawn by a browser (<c>Reference/render_colr.py</c>), an independent implementation of COLR.
+/// glyph drawn by a browser (Cis.Generators <c>colr-reference</c>), an independent implementation of COLR.
 /// </summary>
 /// <remarks>
 /// <para>

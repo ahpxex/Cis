@@ -788,7 +788,7 @@ def write_colr():
 
     # Gradients with hard stops between opaque colors (two stops at each offset): what they draw depends on
     # geometry alone, not on the space colors interpolate in, so a renderer that interpolates differently still
-    # draws the same picture (Reference/render_colr.py compares them with a browser's).
+    # draws the same picture (Cis.Generators colr-reference draws them with a browser).
     hard = lambda extend: color_line(extend, (0, 0, 1.0), (0.25, 0, 1.0), (0.25, 1, 1.0), (0.6, 1, 1.0), (0.6, 2, 1.0), (1, 2, 1.0))
     for extend, extend_name in ((0, "pad"), (1, "repeat"), (2, "reflect")):
         color_glyphs[f"hard_linear_{extend_name}"] = glyph("square", {

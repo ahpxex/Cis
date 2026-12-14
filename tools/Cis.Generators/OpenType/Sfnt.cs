@@ -77,11 +77,31 @@ internal sealed class Sfnt
     }
 
     /// <summary>
+    /// The glyph names of a post table of format 2: the standard Macintosh names by index, the font's own after them.
+    /// </summary>
+    public string[] GlyphNames()
+    {
+        var post = Table("post") ?? throw new GeneratorException("a font without a post table");
+        var format = BinaryPrimitives.ReadUInt32BigEndian(post);
+        if (format != 0x00020000) throw new GeneratorException($"a post table of format {format >> 16}.{(format & 0xFFFF) >> 12}; only 2.0 names glyphs");
+        int count = BinaryPrimitives.ReadUInt16BigEndian(post.AsSpan(32));
+        var indices = new int[count];
+        for (var i = 0; i < count; i++) indices[i] = BinaryPrimitives.ReadUInt16BigEndian(post.AsSpan(34 + 2 * i));
+        var own = new List<string>();
+        for (var at = 34 + 2 * count; at < post.Length; at += 1 + post[at])
+            own.Add(System.Text.Encoding.Latin1.GetString(post, at + 1, post[at]));
+        return [.. indices.Select(i => i < 258 ? MacGlyphNames.Standard[i] : own[i - 258])];
+    }
+
+    /// <summary>
     /// The characters the font maps to a glyph other than .notdef, in order, by the first of the Unicode subtables in
     /// fontTools' order of preference (its <c>getBestCmap</c>): (3, 10), (0, 6), (0, 4), (3, 1), (0, 3), (0, 2), (0, 1),
     /// (0, 0).
     /// </summary>
-    public int[] BestCmap()
+    public int[] BestCmap() => [.. BestCmapGlyphs().Keys];
+
+    /// <summary>The characters of <see cref="BestCmap"/> and their glyphs, in order of the characters.</summary>
+    public SortedDictionary<int, int> BestCmapGlyphs()
     {
         var cmap = Table("cmap") ?? throw new GeneratorException("a font without a cmap table");
         int count = BinaryPrimitives.ReadUInt16BigEndian(cmap.AsSpan(2));
@@ -100,9 +120,9 @@ internal sealed class Sfnt
         throw new GeneratorException("a font without a Unicode cmap subtable");
     }
 
-    private static int[] Mapped(ReadOnlySpan<byte> subtable)
+    private static SortedDictionary<int, int> Mapped(ReadOnlySpan<byte> subtable)
     {
-        var mapped = new SortedSet<int>();
+        var mapped = new SortedDictionary<int, int>();
         int format = BinaryPrimitives.ReadUInt16BigEndian(subtable);
         switch (format)
         {
@@ -132,7 +152,7 @@ internal sealed class Sfnt
                                 glyph = BinaryPrimitives.ReadUInt16BigEndian(rangeOffsets[(2 * i + rangeOffset + 2 * (c - start))..]);
                                 if (glyph != 0) glyph = (glyph + delta) & 0xFFFF;
                             }
-                            if (glyph != 0) mapped.Add(c);
+                            if (glyph != 0) mapped[c] = glyph;
                         }
                     }
                     break;
@@ -148,7 +168,7 @@ internal sealed class Sfnt
                         var glyph = (int)BinaryPrimitives.ReadUInt32BigEndian(group[8..]);
                         for (var c = start; c <= end; c++)
                         {
-                            if (glyph + (c - start) != 0) mapped.Add(c);
+                            if (glyph + (c - start) != 0) mapped[c] = glyph + (c - start);
                         }
                     }
                     break;
@@ -156,7 +176,7 @@ internal sealed class Sfnt
             default:
                 throw new GeneratorException($"a best cmap subtable of format {format}; only formats 4 and 12 are read");
         }
-        return [.. mapped];
+        return mapped;
     }
 
     private static void Append(List<byte> output, uint value)
