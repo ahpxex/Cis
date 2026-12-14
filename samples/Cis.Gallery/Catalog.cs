@@ -86,8 +86,8 @@ public static class Catalog
         new(GalleryPage.AskFirst, "Overlays", "Ask first", "A question in place of the button that asked it, for a step that needs a second thought.",
             ["AskFirst", "Confirm"]),
         new(GalleryPage.Drawing, "Drawing", "Drawing", "What the app draws itself, with the same drawing the controls use.", ["Paint", "Clock"]),
-        new(GalleryPage.Animation, "Drawing", "Animation", "Values that move to where their target goes, eased as the app asks.",
-            ["Animate", "Easing"]),
+        new(GalleryPage.Animation, "Drawing", "Animation", "Values that move to where their target goes, eased or on a spring, and views that fade into each other.",
+            ["Animate", "Easing", "Spring", "Transition"]),
         new(GalleryPage.DocumentReader, "Drawing", "Document reader", "A document laid out by Cis, read a page at a time or as one scrolling column.",
             ["FlowDocumentReader", "FlowDocument"]),
     ];
