@@ -58,6 +58,21 @@ public sealed class VideoSurface
         }
     }
 
+    /// <summary>The size in pixels of the newest picture, or null when there is none. Any thread.</summary>
+    public (int Width, int Height)? PictureSize
+    {
+        get
+        {
+            lock (_lock) return _latest is { } latest ? (latest.Width, latest.Height) : null;
+        }
+    }
+
+    /// <summary>
+    /// Raised after a picture was written or the surface cleared, on the thread that did it (a decoder's, a camera's),
+    /// outside the surface's lock: a handler only notes it, as a view does by posting itself a redraw.
+    /// </summary>
+    public event Action<VideoSurface>? Changed;
+
     /// <summary>
     /// Writes a picture of <paramref name="width"/> x <paramref name="height"/> pixels, copied from
     /// <paramref name="premultipliedBgra"/> with rows <paramref name="stride"/> bytes apart, and makes it the newest.
@@ -116,6 +131,7 @@ public sealed class VideoSurface
             if (latest.Holds == 0) Free(latest);
             Volatile.Write(ref _version, _version + 1);
         }
+        Changed?.Invoke(this);
     }
 
     /// <summary>
@@ -177,6 +193,7 @@ public sealed class VideoSurface
             if (previous is not null && previous.Holds == 0) Free(previous);
             Volatile.Write(ref _version, _version + 1);
         }
+        Changed?.Invoke(this);
     }
 
     // Under the lock.

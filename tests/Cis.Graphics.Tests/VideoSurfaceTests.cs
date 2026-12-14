@@ -121,6 +121,22 @@ public class VideoSurfaceTests
     }
 
     [Fact]
+    public void Writing_and_clearing_are_told_after_the_fact_with_the_pictures_size()
+    {
+        var surface = new VideoSurface();
+        Assert.Null(surface.PictureSize);
+        var told = new List<((int, int)? Size, bool HasFrame)>();
+        surface.Changed += s => told.Add((s.PictureSize, s.HasFrame));
+        WriteSolid(surface, 1);
+        surface.Clear();
+        // Clearing an empty surface changes nothing, and tells nothing.
+        surface.Clear();
+        Assert.Throws<InvalidOperationException>(() =>
+            surface.Write(4, 3, 0, static (_, _) => throw new InvalidOperationException("decoder failed")));
+        Assert.Equal([((4, 3), true), (null, false)], told);
+    }
+
+    [Fact]
     public void A_fill_that_throws_changes_nothing()
     {
         var surface = new VideoSurface();
