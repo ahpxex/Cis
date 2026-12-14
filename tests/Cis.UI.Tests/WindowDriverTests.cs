@@ -43,9 +43,13 @@ public class WindowDriverTests
         ui.Frames();
         Assert.False(ui.Window.HasFocus);
 
+        // A secondary press shows the box's menu, without giving the window the keyboard.
         ui.Driver.Click(ui.Driver.Find("Name"), button: PointerButtons.Secondary);
         ui.Frames();
         Assert.False(ui.Window.HasFocus);
+        Assert.IsType<Menu>(Assert.Single(ui.Window.Popups).Content);
+        ui.Window.Popups[0].Close();
+        ui.Frames();
 
         ui.Driver.Click(ui.Driver.Find("Name"));
         ui.Frames();

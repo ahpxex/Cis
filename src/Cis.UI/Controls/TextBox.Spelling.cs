@@ -26,6 +26,8 @@ public partial class TextBox
     // Where the caret was after the user's last edit, while it stays there: the word being typed there isn't marked
     // until the caret leaves it. -1 when the caret moved since.
     private int _typingAt = -1;
+    // The window that knows the box holds marks (Window.ForgetMisspelled), while it does.
+    private Window? _spellingWindow;
 
     /// <summary>
     /// Whether the box marks words the system's spell checker doesn't know, underlining them with red dots: by default
@@ -86,6 +88,17 @@ public partial class TextBox
         if (_misspelled.Count == 0) return;
         _misspelled.Clear();
         InvalidateVisual();
+        UpdateSpellingRegistration();
+    }
+
+    /// <summary>Tells the window whether the box holds marks, so that a word learned anywhere in the app is unmarked here too.</summary>
+    private void UpdateSpellingRegistration()
+    {
+        var window = _misspelled.Count > 0 ? Window : null;
+        if (window == _spellingWindow) return;
+        _spellingWindow?.MarkedTextBoxes.Remove(this);
+        _spellingWindow = window;
+        _ = window?.MarkedTextBoxes.Add(this);
     }
 
     private void CloseSpellingDocument()
@@ -123,6 +136,7 @@ public partial class TextBox
             _misspelled.AddRange(misspelled);
             _markedText = text;
             InvalidateVisual();
+            UpdateSpellingRegistration();
             return true;
         });
     }
@@ -177,6 +191,7 @@ public partial class TextBox
         if (kept == _misspelled.Count) return;
         _misspelled.RemoveRange(kept, _misspelled.Count - kept);
         InvalidateVisual();
+        UpdateSpellingRegistration();
     }
 
     /// <summary>The caret moved without an edit: the word typed last is marked if it is misspelled.</summary>
@@ -202,6 +217,9 @@ public partial class TextBox
         _spellingTimer?.Dispose();
         _spellingTimer = null;
         CloseSpellingDocument();
+        // Out of the window: no longer one of its boxes with marks (the marks stay with the box, as its text does).
+        _ = _spellingWindow?.MarkedTextBoxes.Remove(this);
+        _spellingWindow = null;
     }
 
     /// <summary>Underlines the marked words with dots in the theme's error color.</summary>

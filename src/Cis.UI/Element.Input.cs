@@ -73,6 +73,19 @@ public abstract partial class Element
     }
 
     /// <summary>
+    /// The menu the element makes of its own, for itself alone (a text box's: spelling, Look Up, Cut, Copy, Paste),
+    /// shown where neither it nor anything around it makes one (<see cref="ContextMenu"/>), or where it comes first
+    /// (<see cref="BuiltInContextMenuFirst"/>). Null (the default) for none.
+    /// </summary>
+    internal virtual Func<Menu>? BuiltInContextMenu => null;
+
+    /// <summary>
+    /// Whether the element's own menu (<see cref="BuiltInContextMenu"/>) shows rather than the menu of an element
+    /// around it: a text box being typed in.
+    /// </summary>
+    internal virtual bool BuiltInContextMenuFirst => false;
+
+    /// <summary>
     /// A context menu is about to show for this element or one in it, the element whose menu it is being this one or
     /// one of its ancestors, by whichever means it was asked for: what the menu acts on gets ready, as a list's row
     /// pressed selects itself. Called from the element asked about outward, before the menu is made. Nothing by default.

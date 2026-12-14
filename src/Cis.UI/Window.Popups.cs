@@ -116,15 +116,29 @@ public partial class Window
     /// </summary>
     private static float ContextMenuLine(Theme theme) => theme.ControlPadding.Vertical + (2 * theme.FontSize);
 
-    /// <summary>The nearest of <paramref name="element"/> and its ancestors that makes a context menu (<see cref="Element.ContextMenu"/>).</summary>
+    /// <summary>
+    /// The element whose context menu shows for <paramref name="element"/>: the nearest of it and its ancestors that
+    /// makes one (<see cref="Element.ContextMenu"/>), unless an element on the way has a menu of its own
+    /// (<see cref="Element.BuiltInContextMenu"/>, a text box's) that comes first (it has focus), or nothing further up
+    /// makes one; null when there is none.
+    /// </summary>
     internal static Element? ContextMenuOwner(Element? element)
     {
+        Element? builtIn = null;
         for (var each = element; each is not null; each = each.Parent)
         {
             if (each.ContextMenu is not null) return each;
+            if (each.BuiltInContextMenu is not null)
+            {
+                if (each.BuiltInContextMenuFirst) return each;
+                builtIn ??= each;
+            }
         }
-        return null;
+        return builtIn;
     }
+
+    /// <summary>What makes the menu that shows for <paramref name="owner"/> (see <see cref="ContextMenuOwner"/>).</summary>
+    private static Func<Menu>? ContextMenuOf(Element owner) => owner.ContextMenu ?? owner.BuiltInContextMenu;
 
     /// <summary>
     /// Shows the context menu for <paramref name="target"/> (its own, or its nearest ancestor's), at a point in it or
@@ -141,7 +155,7 @@ public partial class Window
             if (each == owner) break;
         }
         // That ran the app's code, which may have changed the tree, the menu, or closed the window.
-        if (!IsOpen || target.Window != this || !target.IsEffectivelyEnabled || ContextMenuOwner(target)?.ContextMenu is not { } make) return false;
+        if (!IsOpen || target.Window != this || !target.IsEffectivelyEnabled || ContextMenuOwner(target) is not { } shown || ContextMenuOf(shown) is not { } make) return false;
         var menu = make();
         var dispatcher = Dispatcher;
         // Told before it opens: opening it moves focus, whose handlers may close it at once.

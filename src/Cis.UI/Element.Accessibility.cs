@@ -270,7 +270,7 @@ public abstract partial class Element
         var actions = DefaultAccessibilityActions & ~(AccessibilityActions.Focus | AccessibilityActions.ScrollIntoView);
         if (_focusable) actions |= AccessibilityActions.Focus;
         // The menu a secondary press on it would show: its own, or its nearest ancestor's.
-        if (ContextMenu is not null) actions |= AccessibilityActions.ShowMenu;
+        if (ContextMenu is not null || BuiltInContextMenu is not null) actions |= AccessibilityActions.ShowMenu;
         for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
             if (ancestor is Scroller) actions |= AccessibilityActions.ScrollIntoView;

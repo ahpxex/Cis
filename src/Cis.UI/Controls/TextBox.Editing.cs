@@ -353,6 +353,8 @@ public partial class TextBox
     protected internal override void OnPointerDown(PointerEventArgs e)
     {
         base.OnPointerDown(e);
+        // A secondary press shows a menu (the box's own, or one around it), which it leaves unhandled for.
+        if (!e.Handled && e.ChangedButton == PointerButtons.Secondary && !_selecting) PreparePressedMenu(e);
         if (e.Handled || e.ChangedButton != PointerButtons.Primary || _selecting || ViewLayout() is not { } layout) return;
         e.Capture(this);
         _selecting = true;

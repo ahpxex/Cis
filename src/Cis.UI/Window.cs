@@ -758,6 +758,16 @@ public partial class Window : IViewHandler
     /// <summary>The platform's spell checker, while the window is open; null where it has none.</summary>
     internal ISpellChecker? SpellChecker => _view is null ? null : _platform?.SpellChecker;
 
+    /// <summary>The window's text boxes that mark misspelled words now.</summary>
+    internal HashSet<TextBox> MarkedTextBoxes { get; } = new();
+
+    /// <summary>The user taught the spell checker <paramref name="word"/>: no text box of the window marks it any longer.</summary>
+    internal void ForgetMisspelled(string word)
+    {
+        if (MarkedTextBoxes.Count == 0) return;
+        foreach (var box in MarkedTextBoxes.ToArray()) box.DropMarks(word);
+    }
+
     /// <summary>Whether the platform shows what it knows of words looked up in the window (<see cref="LookUp"/>).</summary>
     internal bool SupportsLookUp => _view?.SupportsLookUp == true;
 
