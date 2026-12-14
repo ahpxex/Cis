@@ -68,6 +68,48 @@ public sealed class UpdateInstallerTests : IDisposable
         Assert.False(unsigned.IsSigned);
     }
 
+    [Fact]
+    public void The_running_process_reads_as_its_code_on_disk_says_and_isnt_an_app_to_update()
+    {
+        // The test host: an executable (signed ad hoc, as the SDK signs an app host on Apple silicon), not an app bundle.
+        var running = MacCodeIdentity.OfRunningApp();
+        Assert.NotNull(running);
+        var (identity, path) = running.Value;
+        Assert.True(File.Exists(path) || Directory.Exists(path), path);
+        var onDisk = MacCodeIdentity.OfBundle(path);
+        Assert.Equal(onDisk.Identifier, identity.Identifier);
+        Assert.Equal(onDisk.IsAdHoc, identity.IsAdHoc);
+        Assert.Equal(onDisk.Team, identity.Team);
+        Assert.Equal(onDisk.DesignatedRequirement, identity.DesignatedRequirement);
+
+        Assert.Null(MacUpdateInstaller.Create());
+    }
+
+    [Fact]
+    public void An_app_signed_by_an_identity_takes_what_satisfies_its_designated_requirement_and_nothing_else()
+    {
+        // No identity to sign with here: the code hash an ad hoc bundle's requirement names stands for an identity's
+        // requirement, as the same path through the Security framework checks it.
+        var update = TestBundles.Make(_builds, "2.0");
+        var signed = MacCodeIdentity.OfBundle(update);
+        var app = new MacCodeIdentity(signed.Identifier, null, isAdHoc: false, signed.DesignatedRequirement);
+
+        app.CheckUpdate(update, allowAdHoc: false);
+
+        var rebuilt = TestBundles.Make(Directory.CreateTempSubdirectory("rebuilt-").FullName, "2.0", resource: "other");
+        try
+        {
+            Assert.Equal(UpdateInstallProblem.SignatureMismatch, Assert.Throws<UpdateInstallException>(() => app.CheckUpdate(rebuilt, allowAdHoc: true)).Problem);
+            // A team the update doesn't have.
+            var teamed = new MacCodeIdentity(signed.Identifier, "ABCDE12345", isAdHoc: false, signed.DesignatedRequirement);
+            Assert.Contains("team", Assert.Throws<UpdateInstallException>(() => teamed.CheckUpdate(update, allowAdHoc: false)).Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            MacUpdateInstaller.DeleteQuietly(System.IO.Path.GetDirectoryName(rebuilt)!);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
