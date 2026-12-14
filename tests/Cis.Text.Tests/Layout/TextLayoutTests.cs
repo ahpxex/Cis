@@ -799,6 +799,88 @@ public class TextLayoutTests
         }
     }
 
+    /// <summary>The glyph runs <paramref name="layout"/> draws, in the order it draws them.</summary>
+    private static GlyphRun[] DrawnRuns(TextLayout layout)
+    {
+        var context = new DrawingContext();
+        layout.Draw(context, default, Colors.Black);
+        var scene = new Scene();
+        context.FinishScene(scene, Colors.White);
+        var runs = new List<GlyphRun>();
+        foreach (var op in scene.Ops)
+        {
+            if (op.Payload is GlyphRun run) runs.Add(run);
+        }
+        return [.. runs];
+    }
+
+    /// <summary>Each cluster's text, in the order of the run's glyphs: what a reader of the run (a PDF's text) gets.</summary>
+    private static string[] ClusterTexts(GlyphRun run)
+    {
+        var clusters = run.Clusters;
+        var texts = new List<string>();
+        for (var g = 0; g < clusters.Length; g++)
+        {
+            if (g > 0 && clusters[g] == clusters[g - 1]) continue;
+            var end = run.Text.Length;
+            foreach (var c in clusters)
+            {
+                if (c > clusters[g]) end = Math.Min(end, c);
+            }
+            texts.Add(new string(run.Text[clusters[g]..end]));
+        }
+        return [.. texts];
+    }
+
+    [Fact]
+    public void Drawn_glyph_runs_say_which_text_they_show()
+    {
+        // Left to right: the run's own characters, a cluster per glyph here.
+        var latin = Assert.Single(DrawnRuns(Layout("Hello world")));
+        Assert.Equal("Hello world", latin.Text.ToString());
+        Assert.Equal(["H", "e", "l", "l", "o", " ", "w", "o", "r", "l", "d"], ClusterTexts(latin));
+
+        // Right to left: the text in logical order, the glyphs in visual order, so their clusters fall.
+        const string Arabic = "\u0627\u0644\u0644\u063A\u0629";
+        var arabic = Assert.Single(DrawnRuns(Layout(Arabic)));
+        Assert.Equal(Arabic, arabic.Text.ToString());
+        var clusters = arabic.Clusters.ToArray();
+        Assert.Equal(clusters.OrderDescending(), clusters);
+        Assert.Equal(Arabic, string.Concat(ClusterTexts(arabic).Reverse()));
+
+        // Cut short: the run ending in the ellipsis shows it, its glyph the last cluster.
+        var cut = new TextLayout(LayoutFonts.Library) { MaxWidth = 60, MaxLines = 1 };
+        cut.SetText("Hello wonderful world", LayoutFonts.Style());
+        var shown = string.Concat(DrawnRuns(cut).Select(r => r.Text.ToString()));
+        Assert.EndsWith("\u2026", shown);
+        Assert.StartsWith(shown[..^1], "Hello wonderful world");
+
+        // Hyphenated: the hyphen joins the cluster of the last character before the break, which shows no hyphen.
+        var hyphenated = Hyphenated("Typesetters hyphenate extraordinarily long words.", 130);
+        var runs = DrawnRuns(hyphenated);
+        Assert.Equal(hyphenated.Lines.Length, runs.Length);
+        for (var l = 0; l < runs.Length; l++)
+        {
+            var line = hyphenated.Lines[l];
+            Assert.Equal(hyphenated.Text[line.Start..line.End], runs[l].Text.ToString());
+            Assert.Equal(runs[l].Glyphs.Length, runs[l].Clusters.Length);
+        }
+    }
+
+    [Fact]
+    public void A_glyph_run_takes_one_cluster_per_glyph_inside_its_text()
+    {
+        var face = LayoutFonts.Library.GetTypeface(FontDescription.Default, 16)!;
+        GlyphPlacement[] glyphs = [new(1, 0, 0), new(2, 5, 0)];
+        var run = new GlyphRun(face, 16, glyphs, "ab", [0, 1]);
+        Assert.Equal("ab", run.Text.ToString());
+        Assert.Equal([0, 1], run.Clusters.ToArray());
+        Assert.True(new GlyphRun(face, 16, glyphs).Text.IsEmpty);
+        Assert.Throws<ArgumentException>(() => new GlyphRun(face, 16, glyphs, "ab", [0]));
+        Assert.Throws<ArgumentException>(() => new GlyphRun(face, 16, glyphs, "ab", [0, 2]));
+        Assert.Throws<ArgumentException>(() => new GlyphRun(face, 16, glyphs, "", [0, 0]));
+    }
+
     [Fact]
     public void Drawn_with_a_recycler_lines_broken_differently_draw_with_recycled_runs_and_allocate_nothing()
     {

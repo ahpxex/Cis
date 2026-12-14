@@ -108,6 +108,9 @@ public sealed partial class TextLayout
     private int[] _glyphClusters = [];
     private int _glyphCount;
     private GlyphRun?[] _glyphRuns = [];
+    // The text a glyph run being made shows, and its glyphs' clusters in it (see RunText).
+    private char[] _runText = [];
+    private int[] _runClusters = [];
     private InlineObjectPlacement[] _placements = [];
     private int _placementCount;
     // The glyph runs drawn before the lines were last broken, by their runs' starts, for runs that come out the same;
@@ -572,10 +575,40 @@ public sealed partial class TextLayout
                 else throw new ArgumentException($"A run is in paint {run.Paint}, past the palette's {palette.Length} brushes.", nameof(palette));
                 if (run.Decoration != TextDecoration.None && run.Typeface is not null) DrawDecoration(context, origin, line, run, brush);
                 if (run.Typeface is null || run.GlyphCount == 0) continue;
-                var glyphRun = _glyphRuns[r] ??= TakeDrawnRun(run) ?? context.CreateGlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount));
+                if (_glyphRuns[r] is not { } glyphRun)
+                {
+                    var length = RunText(run);
+                    var text = _runText.AsSpan(0, length);
+                    var clusters = _runClusters.AsSpan(0, run.GlyphCount);
+                    glyphRun = _glyphRuns[r] = TakeDrawnRun(run, text, clusters)
+                        ?? context.CreateGlyphRun(run.Typeface, run.FontSize, _glyphs.AsSpan(run.GlyphStart, run.GlyphCount), text, clusters);
+                }
                 context.DrawGlyphRun(glyphRun, new Point(origin.X + run.X, origin.Y + line.Baseline - run.BaselineShift), brush);
             }
         }
+    }
+
+    /// <summary>
+    /// Writes the text <paramref name="run"/>'s glyphs show into <see cref="_runText"/>, and each glyph's cluster in it into
+    /// <see cref="_runClusters"/>; returns the text's length. It is the run's characters, and the ellipsis's after them
+    /// where the run ends in one: ellipsis glyphs belong to the cluster at the cut, the run's end, whose characters
+    /// aren't shown.
+    /// </summary>
+    private int RunText(in TextLayoutRun run)
+    {
+        var length = run.End - run.Start;
+        TextBuffers.Fit(ref _runClusters, run.GlyphCount);
+        var ellipsis = false;
+        for (var g = 0; g < run.GlyphCount; g++)
+        {
+            var cluster = _glyphClusters[run.GlyphStart + g] - run.Start;
+            ellipsis |= cluster >= length;
+            _runClusters[g] = Math.Clamp(cluster, 0, length);
+        }
+        TextBuffers.Fit(ref _runText, length + 1);
+        _text.Span[run.Start..run.End].CopyTo(_runText);
+        if (ellipsis) _runText[length++] = EllipsisCharacter;
+        return length;
     }
 
     /// <summary>Releases the runs drawn before the lines were broken again that the lines no longer have.</summary>

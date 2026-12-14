@@ -41,20 +41,24 @@ public static class TextSamples
 
     /// <summary>
     /// Lays out <paramref name="text"/> on one line from each glyph's advance: one glyph per code point, the missing
-    /// glyph where the face has none.
+    /// glyph where the face has none. The run says which text it shows, each glyph its code point's.
     /// </summary>
     public static GlyphRun Run(Typeface typeface, float fontSize, string text)
     {
         var scale = fontSize / typeface.UnitsPerEm;
         var glyphs = new List<GlyphPlacement>();
+        var clusters = new List<int>();
         var x = 0f;
+        var offset = 0;
         foreach (var rune in text.EnumerateRunes())
         {
             typeface.Face.TryGetGlyph(rune.Value, out var glyph);
             glyphs.Add(new GlyphPlacement(glyph, x, 0));
+            clusters.Add(offset);
             x += typeface.GetAdvanceWidth(glyph) * scale;
+            offset += rune.Utf16SequenceLength;
         }
-        return new GlyphRun(typeface, fontSize, [.. glyphs]);
+        return new GlyphRun(typeface, fontSize, [.. glyphs], text, [.. clusters]);
     }
 
     private static FontFace Load(string path) => FontFile.Load(path).Faces[0];

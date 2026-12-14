@@ -58,7 +58,7 @@ public readonly record struct GlyphPlacement(ushort GlyphId, float X, float Y);
 /// can be rendered on another thread.
 /// </summary>
 /// <remarks>
-/// A run made by <see cref="DrawingContext.CreateGlyphRun"/> may be a recycled one; it stays unchanged until it is
+/// A run made by <see cref="DrawingContext.CreateGlyphRun(IGlyphTypeface, float, ReadOnlySpan{GlyphPlacement})"/> may be a recycled one; it stays unchanged until it is
 /// released (<see cref="DrawingContext.Release(GlyphRun)"/>), and is filled again only once no renderer can still be
 /// reading it.
 /// </remarks>
@@ -66,14 +66,27 @@ public sealed class GlyphRun
 {
     private GlyphPlacement[] _glyphs;
     private int _count;
+    private char[] _text = [];
+    private int _textLength;
+    private int[] _clusters = [];
 
     /// <param name="glyphs">The glyphs; copied, so the caller may reuse its buffer.</param>
     public GlyphRun(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs)
+        : this(typeface, fontSize, glyphs, default, default)
+    {
+    }
+
+    /// <summary>A run that also says which text its glyphs show (see <see cref="Text"/> and <see cref="Clusters"/>).</summary>
+    /// <param name="glyphs">The glyphs; copied, so the caller may reuse its buffer.</param>
+    /// <param name="text">The text the glyphs show; copied. Empty for a run that doesn't say.</param>
+    /// <param name="clusters">For each glyph, where in <paramref name="text"/> its cluster starts; copied. Empty when <paramref name="text"/> is.</param>
+    /// <exception cref="ArgumentException">There isn't one cluster per glyph, or one is outside the text.</exception>
+    public GlyphRun(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs, ReadOnlySpan<char> text, ReadOnlySpan<int> clusters)
     {
         ArgumentNullException.ThrowIfNull(typeface);
         _glyphs = [];
         Typeface = typeface;
-        Fill(typeface, fontSize, glyphs);
+        Fill(typeface, fontSize, glyphs, text, clusters);
     }
 
     public IGlyphTypeface Typeface { get; private set; }
@@ -82,6 +95,22 @@ public sealed class GlyphRun
     public float FontSize { get; private set; }
 
     public ReadOnlySpan<GlyphPlacement> Glyphs => _glyphs.AsSpan(0, _count);
+
+    /// <summary>
+    /// The text the glyphs show, in logical order, so that what the run draws can also be read (as a PDF's text is
+    /// selected and searched): the characters of the glyphs' clusters, and what a glyph drawn in place of text shows
+    /// (an ellipsis's <c>…</c>). Empty when whoever made the run didn't say; renderers never need it.
+    /// </summary>
+    public ReadOnlySpan<char> Text => _text.AsSpan(0, _textLength);
+
+    /// <summary>
+    /// For each glyph (in <see cref="Glyphs"/>' order), the offset in <see cref="Text"/> where the cluster it belongs to
+    /// starts: the glyphs of one cluster share it, and a cluster's text runs from there up to the next larger offset any
+    /// glyph of the run has, or the text's end. Shaping keeps offsets monotone, rising left to right and falling right to
+    /// left; a ligature is one glyph whose cluster spans several characters, a decomposed character several glyphs of
+    /// one cluster. Empty when <see cref="Text"/> is.
+    /// </summary>
+    public ReadOnlySpan<int> Clusters => _textLength == 0 ? default : _clusters.AsSpan(0, _count);
 
     /// <summary>
     /// Conservative bounds of the inked glyphs in logical units relative to the run's origin (y down, baseline at 0);
@@ -103,13 +132,24 @@ public sealed class GlyphRun
     /// <summary>Whether the run is waiting in a <see cref="Recycler"/> (released, and not yet taken again).</summary>
     internal bool IsReleased { get; set; }
 
-    /// <summary>Makes the run (a new or a recycled one) hold <paramref name="glyphs"/>.</summary>
-    internal void Fill(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs)
+    /// <summary>Makes the run (a new or a recycled one) hold <paramref name="glyphs"/> showing <paramref name="text"/>.</summary>
+    internal void Fill(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs, ReadOnlySpan<char> text, ReadOnlySpan<int> clusters)
     {
         ArgumentNullException.ThrowIfNull(typeface);
+        if (text.IsEmpty ? !clusters.IsEmpty : clusters.Length != glyphs.Length)
+            throw new ArgumentException("A run with text has one cluster per glyph, and one without has none.", nameof(clusters));
+        foreach (var cluster in clusters)
+        {
+            if ((uint)cluster >= (uint)text.Length) throw new ArgumentException($"Cluster {cluster} is outside the run's {text.Length} characters.", nameof(clusters));
+        }
         if (_glyphs.Length < glyphs.Length) _glyphs = new GlyphPlacement[Math.Max(glyphs.Length, _glyphs.Length * 2)];
         glyphs.CopyTo(_glyphs);
         _count = glyphs.Length;
+        if (_text.Length < text.Length) _text = new char[Math.Max(text.Length, _text.Length * 2)];
+        text.CopyTo(_text);
+        _textLength = text.Length;
+        if (_clusters.Length < clusters.Length) _clusters = new int[Math.Max(clusters.Length, _clusters.Length * 2)];
+        clusters.CopyTo(_clusters);
         Typeface = typeface;
         FontSize = fontSize;
         Bounds = Measure(typeface, fontSize, glyphs, out var overlapping);
@@ -120,6 +160,7 @@ public sealed class GlyphRun
     internal void Clear()
     {
         _count = 0;
+        _textLength = 0;
         Bounds = Rect.Empty;
         HasOverlappingGlyphs = false;
     }

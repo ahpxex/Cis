@@ -340,11 +340,21 @@ public sealed class DrawingContext
     /// Makes a glyph run: a recycled one when the <see cref="Recycler"/> has one free.
     /// </summary>
     /// <param name="glyphs">The glyphs; copied, so the caller may reuse its buffer.</param>
-    public GlyphRun CreateGlyphRun(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs)
+    public GlyphRun CreateGlyphRun(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs) =>
+        CreateGlyphRun(typeface, fontSize, glyphs, default, default);
+
+    /// <summary>
+    /// Makes a glyph run that also says which text it shows (see <see cref="GlyphRun.Text"/>): a recycled one when the
+    /// <see cref="Recycler"/> has one free.
+    /// </summary>
+    /// <param name="glyphs">The glyphs; copied, so the caller may reuse its buffer.</param>
+    /// <param name="text">The text the glyphs show; copied.</param>
+    /// <param name="clusters">For each glyph, where in <paramref name="text"/> its cluster starts; copied.</param>
+    public GlyphRun CreateGlyphRun(IGlyphTypeface typeface, float fontSize, ReadOnlySpan<GlyphPlacement> glyphs, ReadOnlySpan<char> text, ReadOnlySpan<int> clusters)
     {
         ArgumentNullException.ThrowIfNull(typeface);
-        if (Recycler?.TakeGlyphRun(glyphs.Length) is not { } run) return new GlyphRun(typeface, fontSize, glyphs);
-        run.Fill(typeface, fontSize, glyphs);
+        if (Recycler?.TakeGlyphRun(glyphs.Length) is not { } run) return new GlyphRun(typeface, fontSize, glyphs, text, clusters);
+        run.Fill(typeface, fontSize, glyphs, text, clusters);
         return run;
     }
 

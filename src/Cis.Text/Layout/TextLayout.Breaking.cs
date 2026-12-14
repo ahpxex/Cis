@@ -297,13 +297,17 @@ public sealed partial class TextLayout
         _drawnStarts.AsSpan(0, _drawnCount).Sort(_drawnRuns.AsSpan(0, _drawnCount));
     }
 
-    /// <summary>Takes the glyph run drawn before for the text <paramref name="run"/> holds, if its glyphs are the same.</summary>
-    private GlyphRun? TakeDrawnRun(in TextLayoutRun run)
+    /// <summary>
+    /// Takes the glyph run drawn before for the text <paramref name="run"/> holds, if its glyphs, and the
+    /// <paramref name="text"/> they show through <paramref name="clusters"/>, are the same.
+    /// </summary>
+    private GlyphRun? TakeDrawnRun(in TextLayoutRun run, ReadOnlySpan<char> text, ReadOnlySpan<int> clusters)
     {
         var i = _drawnStarts.AsSpan(0, _drawnCount).BinarySearch(run.Start);
         if (i < 0 || _drawnRuns[i] is not { } drawn) return null;
         if (!ReferenceEquals(drawn.Typeface, run.Typeface) || drawn.FontSize != run.FontSize ||
-            !drawn.Glyphs.SequenceEqual(_glyphs.AsSpan(run.GlyphStart, run.GlyphCount)))
+            !drawn.Glyphs.SequenceEqual(_glyphs.AsSpan(run.GlyphStart, run.GlyphCount)) ||
+            !drawn.Text.SequenceEqual(text) || !drawn.Clusters.SequenceEqual(clusters))
         {
             return null;
         }
