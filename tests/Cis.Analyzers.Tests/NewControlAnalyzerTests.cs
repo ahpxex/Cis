@@ -19,6 +19,8 @@ public class NewControlAnalyzerTests
                 var icon = new Icon(Icons.Close); // CIS0004
                 var list = new VirtualList<string>(names, item => new Label()); // CIS0004 CIS0004
                 var combo = new ComboBox(); // CIS0004
+                var dialog = new Dialog { Title = "Delete?" }; // CIS0004
+                var popover = new Popover(); // CIS0004
                 Button(onClick: () => new Label("Later").Text = "Never shown", content: () => Label("Go")); // CIS0004
             }
 
@@ -59,10 +61,11 @@ public class NewControlAnalyzerTests
             static void Uses(Window window)
             {
                 var column = new TableColumn<string>("Name", item => item);
-                var menu = new StandardMenuEntry(StandardMenu.Edit);
+                var entry = new StandardMenuEntry(StandardMenu.Edit);
                 var count = new Computed<int>(() => 1);
                 var signal = new Signal<int>(0);
                 window.ShowToast(new Toast("Saved"));
+                var menu = new Menu();
             }
         }
         """);

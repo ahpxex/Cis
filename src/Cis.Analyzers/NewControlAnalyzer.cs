@@ -19,13 +19,15 @@ namespace Cis.Analyzers;
 /// and its bindings are wired by hand.
 /// </para>
 /// <para>
-/// A type is a control here when <c>Cis.UI.Markup</c> has a public static function of its name that returns it:
-/// <c>Markup.Button</c> returns a <c>Button</c>, <c>Markup.VirtualList&lt;T&gt;</c> a <c>VirtualList&lt;T&gt;</c>,
-/// <c>Markup.Window</c> a <c>Window</c>. That is read from the compilation's reference to Cis.UI, so it follows the
-/// functions there are. A type made by a function of another name (<c>Column</c> makes a <c>TableColumn&lt;T&gt;</c>,
-/// <c>Bind</c> a <c>Computed&lt;T&gt;</c>) has no function of its own to call instead, and isn't reported; neither is a
-/// type of the app's own, though it derives from a control, nor anything but a <c>new</c> (a cast, <c>is</c>,
-/// <c>typeof</c>, a variable of the type).
+/// A type is a control here when it is a class of <c>Cis.UI</c> (the namespace of <c>Markup</c>) and
+/// <c>Cis.UI.Markup</c> has a public static function of its name: <c>Markup.Button</c> makes a <c>Button</c>,
+/// <c>Markup.VirtualList</c> a <c>VirtualList</c> or a <c>VirtualList&lt;T&gt;</c>, <c>Markup.Window</c> a
+/// <c>Window</c>, and <c>Markup.Dialog</c>, which returns nothing, shows a <c>Dialog</c> while a signal says to. That
+/// is read from the compilation's reference to Cis.UI, so it follows the functions there are. A type made by a
+/// function of another name (<c>Column</c> makes a <c>TableColumn&lt;T&gt;</c>, <c>EditMenu</c> a
+/// <c>StandardMenuEntry</c>, <c>Bind</c> a <c>Computed&lt;T&gt;</c>) has no function of its own to call instead, and
+/// isn't reported; neither is a type of the app's own, though it derives from a control, nor anything but a
+/// <c>new</c> (a cast, <c>is</c>, <c>typeof</c>, a variable of the type).
 /// </para>
 /// <para>
 /// Code in a type deriving from <c>Cis.UI.Element</c> isn't reported: an element of the app's own (or a library's)
@@ -73,16 +75,19 @@ public sealed class NewControlAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    /// <summary>The types a public static function of <paramref name="markup"/> of the same name returns.</summary>
+    /// <summary>
+    /// The classes of <paramref name="markup"/>'s namespace named as a public static function of it is, of any arity
+    /// (the function <c>VirtualList</c> makes both <c>VirtualList</c> and <c>VirtualList&lt;T&gt;</c>).
+    /// </summary>
     private static ImmutableHashSet<INamedTypeSymbol> Controls(INamedTypeSymbol markup)
     {
         var controls = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         foreach (var member in markup.GetMembers())
         {
-            if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: true, DeclaredAccessibility: Accessibility.Public } method &&
-                method.ReturnType is INamedTypeSymbol returned && returned.Name == method.Name)
+            if (member is not IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: true, DeclaredAccessibility: Accessibility.Public } method) continue;
+            foreach (var type in markup.ContainingNamespace.GetTypeMembers(method.Name))
             {
-                controls.Add(returned.OriginalDefinition);
+                if (type.TypeKind == TypeKind.Class && type.DeclaredAccessibility == Accessibility.Public) controls.Add(type);
             }
         }
         return controls.ToImmutable();
