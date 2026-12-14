@@ -118,7 +118,7 @@ internal sealed partial class MacView : IViewInput, IViewCapture
         var windowNumber = Msg.Send(_window, Sel.Get("windowNumber"));
         var e = SyntheticEvents.Mouse(type, location, Flags(modifiers), windowNumber, move ? 0 : clickCount,
             buttons != PointerButtons.None ? 1 : 0);
-        if (kind == PointerEventKind.Down && button == PointerButtons.Primary && _overlaidTitleBar && clickCount != 2 &&
+        if (kind == PointerEventKind.Down && button == PointerButtons.Primary && (_overlaidTitleBar || _movesFromAnywhere) && clickCount != 2 &&
             _handler.HitTestWindow(position) == WindowRegion.TitleBar)
         {
             // The press moves the window: AppKit follows the drag until the button goes up, in a loop of its own that

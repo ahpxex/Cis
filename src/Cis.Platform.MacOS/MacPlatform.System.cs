@@ -368,7 +368,7 @@ public sealed partial class MacPlatform
         {
             Dispatcher.VerifyAccess();
             _quitsWithLastView = value;
-            if (value && _views.Count == 0) Stop();
+            if (value && !HasStandardView) Stop();
         }
     }
 

@@ -77,7 +77,8 @@ public sealed partial class HeadlessPlatform
     public void SetActive(bool active)
     {
         if (active == IsActive) return;
-        IsActive = active;
+        // Utility panels hide while the app is in the background.
+        ChangeShown(() => IsActive = active);
         TellSystem(active ? SystemEvent.Activated : SystemEvent.Deactivated);
     }
 
@@ -198,7 +199,7 @@ public sealed partial class HeadlessPlatform
     internal bool ShowsViews => !IsHidden && !ScreensAsleep && !IsSessionLocked;
 
     /// <summary>Makes a change to what <see cref="ShowsViews"/> depends on, telling each view whose visibility it changes.</summary>
-    private void ChangeShown(Action change)
+    internal void ChangeShown(Action change)
     {
         var views = _views.ToArray();
         var were = new bool[views.Length];

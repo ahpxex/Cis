@@ -735,10 +735,24 @@ public sealed partial class MacPlatform : IPlatform
         }
     }
 
+    /// <summary>Whether a standard window is open: the app ends as the last one closes (<see cref="WindowKind"/>).</summary>
+    private bool HasStandardView
+    {
+        get
+        {
+            foreach (var view in _views)
+            {
+                if (view.Kind == WindowKind.Standard) return true;
+            }
+            return false;
+        }
+    }
+
     internal void OnViewClosed(MacView view)
     {
         _views.Remove(view);
-        if (_views.Count == 0 && _quitsWithLastView) Stop();
+        // Panels don't keep the app running: they close with it.
+        if (_quitsWithLastView && !HasStandardView) Stop();
     }
 
     /// <inheritdoc/>

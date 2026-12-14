@@ -496,6 +496,92 @@ public sealed record ViewOptions
     /// when opening documents).
     /// </summary>
     public bool OpensAsTab { get; init; }
+
+    /// <summary>
+    /// What kind of desktop window it is: a standard window of the app (as at first), or a panel, which floats and never
+    /// becomes the app's main window (<see cref="WindowKind"/>). Ignored where views are screens (a phone).
+    /// </summary>
+    public WindowKind Kind { get; init; }
+
+    /// <summary>
+    /// The view this desktop window belongs to (a palette of a document's window, a floating tool of the main window), as
+    /// the system's child windows do: it stays above its owner, moves with it, hides and minimizes with it, and closes
+    /// before it does (its handler told <see cref="IViewHandler.OnClosed"/> as for any close, without being asked).
+    /// Null, as at first, for a window of its own. Ignored where views are screens.
+    /// </summary>
+    /// <remarks>The owner is a view of the same platform, open; a window of another kind may own or be owned.</remarks>
+    public IPlatformView? Owner { get; init; }
+
+    /// <summary>
+    /// Whether a desktop window has no frame of the system's at all: no title bar or buttons, no edge, no rounded corners
+    /// and no shadow: the window is the view's rectangle, and what it shows is what the view draws (with
+    /// <see cref="Transparent"/>, any shape, its shadow the app's to draw inside it). It moves where the handler says
+    /// (<see cref="IViewHandler.HitTestWindow"/>, asked of every press), and is resized by its edges only if
+    /// <see cref="Abilities"/> allows it; it can't be minimized, maximized or put in full screen (by the user, and the
+    /// view's <c>TrySet...</c> methods for them return false), nor shown as a tab. Ignored where views are screens.
+    /// </summary>
+    public bool Borderless { get; init; }
+
+    /// <summary>
+    /// Whether what is behind a desktop window shows through where the view draws nothing (transparent pixels) or draws
+    /// translucently, the view's pixels composited over the desktop by their alpha. The platform may not be able to
+    /// (<see cref="IPlatformView.IsTransparent"/> says whether it is). Ignored where views are screens.
+    /// </summary>
+    public bool Transparent { get; init; }
+
+    /// <summary>
+    /// A material of the system's under the view (frosted glass: what is behind the window, blurred and tinted), seen
+    /// where the view draws nothing or draws translucently; <see cref="WindowBackdrop.None"/>, as at first, for none.
+    /// The platform may not have it (<see cref="IPlatformView.Backdrop"/> says what it shows), and shows it only while
+    /// the user hasn't asked for less transparency, a solid color then. Ignored where views are screens.
+    /// </summary>
+    public WindowBackdrop Backdrop { get; init; }
+}
+
+/// <summary>What kind of desktop window a view is (<see cref="ViewOptions.Kind"/>).</summary>
+public enum WindowKind : byte
+{
+    /// <summary>
+    /// A window of the app: in its Window menu and the system's window switching, it can become the main window, and
+    /// the app ends once the last of these closes (<see cref="IPlatform.QuitsWithLastView"/>).
+    /// </summary>
+    Standard,
+
+    /// <summary>
+    /// A tool panel of the app (an inspector, a palette): it floats above the app's standard windows, hides while the
+    /// app is in the background and comes back with it, and is never the main window. It doesn't keep the app running:
+    /// the app ends as its last standard window closes, closing the panel. On macOS an <c>NSPanel</c> with the utility
+    /// style; on Windows an owned tool window.
+    /// </summary>
+    Utility,
+
+    /// <summary>
+    /// A panel over whatever app the user works in (a quick entry, a launcher, a palette): a press on it doesn't bring
+    /// the app forward or the app's other windows with it, it floats above other apps' windows (in front of one in full
+    /// screen too) and stays while the app is in the background, and it takes the keyboard while it is in front without
+    /// making the app active. Never the main window, and it doesn't keep the app running. On macOS a non-activating
+    /// <c>NSPanel</c>; on Windows a topmost window that doesn't activate.
+    /// </summary>
+    NonActivating,
+}
+
+/// <summary>A material of the system's shown under a desktop window's view (<see cref="ViewOptions.Backdrop"/>).</summary>
+public enum WindowBackdrop : byte
+{
+    /// <summary>None: the window's own background, which the view draws.</summary>
+    None,
+
+    /// <summary>The material of a window's background (on macOS the under-window material, on Windows 11 Mica).</summary>
+    Window,
+
+    /// <summary>The material of a sidebar beside a window's content.</summary>
+    Sidebar,
+
+    /// <summary>The material of menus and popovers, lighter and more see-through (on Windows, Acrylic).</summary>
+    Menu,
+
+    /// <summary>A dark material for a panel over other content (a heads-up display), dark in either appearance.</summary>
+    Hud,
 }
 
 /// <summary>What the user may do with a desktop window (<see cref="ViewOptions.Abilities"/>): what the app does is never restricted.</summary>
@@ -553,4 +639,12 @@ public enum TitleBarStyle : byte
     /// (<see cref="IViewHandler.HitTestWindow"/>).
     /// </summary>
     Overlay,
+
+    /// <summary>
+    /// No title bar and no window buttons: the view fills the window, which keeps the system's frame (edge, rounded
+    /// corners, shadow, resizing by its edges). It moves where the handler says
+    /// (<see cref="IViewHandler.HitTestWindow"/>, asked of every press); the user closes, minimizes and maximizes it by
+    /// the system's commands and keys only.
+    /// </summary>
+    None,
 }

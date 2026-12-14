@@ -14,6 +14,17 @@ internal static unsafe class CocoaClasses
 {
     private static readonly Lazy<ObjCClass> s_view = new(RegisterView);
     private static readonly Lazy<ObjCClass> s_appDelegate = new(RegisterAppDelegate);
+    private static readonly Lazy<ObjCClass> s_window = new(() => RegisterWindow("CisWindow", "NSWindow"));
+    private static readonly Lazy<ObjCClass> s_panel = new(() => RegisterWindow("CisPanel", "NSPanel"));
+
+    /// <summary>
+    /// <c>CisWindow</c>: the <c>NSWindow</c> of a standard window, whose peer is its <see cref="MacView"/>: it takes the
+    /// keyboard and becomes main as its view says, borderless as well (a plain one without a title bar takes neither).
+    /// </summary>
+    public static ObjCClass Window => s_window.Value;
+
+    /// <summary><c>CisPanel</c>: the <c>NSPanel</c> of a panel (<see cref="WindowKind"/>), as <see cref="Window"/> is.</summary>
+    public static ObjCClass Panel => s_panel.Value;
 
     /// <summary><c>CisView</c>: an <c>NSView</c> subclass whose peer is a <see cref="MacView"/>.</summary>
     public static ObjCClass View => s_view.Value;
@@ -32,7 +43,7 @@ internal static unsafe class CocoaClasses
         var builder = new ObjCClassBuilder("CisView", "NSView")
             .AddProtocol("NSWindowDelegate")
             .AddMethod("isFlipped", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
-            .AddMethod("isOpaque", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
+            .AddMethod("isOpaque", (nint)(delegate* unmanaged<nint, nint, byte>)&IsOpaque, Bool)
             .AddMethod("acceptsFirstResponder", (nint)(delegate* unmanaged<nint, nint, byte>)&Yes, Bool)
             .AddMethod("acceptsFirstMouse:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&YesForObject, BoolObject)
             .AddMethod("mouseDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&MouseDown, VoidObject)
@@ -128,6 +139,65 @@ internal static unsafe class CocoaClasses
             builder.AddMethod(action, (nint)(delegate* unmanaged<nint, nint, nint, void>)&EditAction, VoidObject);
         }
         return builder.Register();
+    }
+
+    private static ObjCClass RegisterWindow(string name, string superclass)
+    {
+        Frameworks.EnsureAppKitLoaded();
+        return new ObjCClassBuilder(name, superclass)
+            .AddMethod("canBecomeKeyWindow", (nint)(delegate* unmanaged<nint, nint, byte>)&CanBecomeKey, Bool)
+            .AddMethod("canBecomeMainWindow", (nint)(delegate* unmanaged<nint, nint, byte>)&CanBecomeMain, Bool)
+            .Register();
+    }
+
+    /// <summary>The window's view, unless the application failed or the view closed.</summary>
+    private static MacView? WindowPeer(nint self)
+    {
+        var cls = ObjCRuntime.object_getClass(self) == Panel.Handle ? Panel : Window;
+        return cls.GetPeer<MacView>(self) is { Platform.Failed: false } peer ? peer : null;
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte CanBecomeKey(nint self, nint cmd)
+    {
+        try
+        {
+            return WindowPeer(self) is { CanBecomeKey: true } ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte CanBecomeMain(nint self, nint cmd)
+    {
+        try
+        {
+            return WindowPeer(self) is { CanBecomeMain: true } ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte IsOpaque(nint self, nint cmd)
+    {
+        try
+        {
+            // A see-through view: AppKit draws what is behind it.
+            return ViewPeer(self) is { IsSeeThrough: true } ? (byte)0 : (byte)1;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 1;
+        }
     }
 
     private static ObjCClass RegisterAppDelegate()

@@ -11,11 +11,28 @@ internal static class NS
     public const nint WindowStyleClosable = 1 << 1;
     public const nint WindowStyleMiniaturizable = 1 << 2;
     public const nint WindowStyleResizable = 1 << 3;
+    public const nint WindowStyleBorderless = 0;
+    public const nint WindowStyleUtility = 1 << 4;
+    public const nint WindowStyleNonactivatingPanel = 1 << 7;
     public const nint WindowStyleFullScreen = 1 << 14;
     public const nint WindowStyleFullSizeContentView = 1 << 15;
 
     // NSWindowButton
+    public const nint WindowCloseButton = 0;
+    public const nint WindowMiniaturizeButton = 1;
     public const nint WindowZoomButton = 2;
+
+    // NSVisualEffectMaterial, NSVisualEffectBlendingMode, NSVisualEffectState
+    public const nint VisualEffectMaterialMenu = 5;
+    public const nint VisualEffectMaterialSidebar = 7;
+    public const nint VisualEffectMaterialHudWindow = 13;
+    public const nint VisualEffectMaterialUnderWindowBackground = 21;
+    public const nint VisualEffectBlendingBehindWindow = 0;
+    public const nint VisualEffectStateFollowsWindowActiveState = 0;
+    public const nint VisualEffectStateActive = 1;
+
+    // NSAutoresizingMaskOptions: NSViewWidthSizable | NSViewHeightSizable
+    public const nint ViewSizesWithSuperview = 2 | 16;
 
     // NSWindowTabbingMode
     public const nint WindowTabbingModeAutomatic = 0;
@@ -39,9 +56,11 @@ internal static class NS
     public const nint FloatingWindowLevel = 3;
 
     // NSWindowCollectionBehavior
+    public const nint WindowCollectionCanJoinAllSpaces = 1 << 0;
     public const nint WindowCollectionManaged = 1 << 2;
     public const nint WindowCollectionParticipatesInCycle = 1 << 5;
     public const nint WindowCollectionFullScreenPrimary = 1 << 7;
+    public const nint WindowCollectionFullScreenAuxiliary = 1 << 8;
     public const nint WindowCollectionFullScreenNone = 1 << 9;
 
     // NSApplicationTerminateReply

@@ -360,6 +360,20 @@ public interface IPlatformView : IDisposable
     bool SupportsLookUp { get; }
 
     /// <summary>
+    /// Whether what is behind the window shows through the view's transparent and translucent pixels, as
+    /// <see cref="ViewOptions.Transparent"/> asked: false where it wasn't asked or the platform can't. The handler then
+    /// draws on nothing (<c>Color.Transparent</c>) rather than an opaque background.
+    /// </summary>
+    bool IsTransparent { get; }
+
+    /// <summary>
+    /// The material under the view, as <see cref="ViewOptions.Backdrop"/> asked: <see cref="WindowBackdrop.None"/>
+    /// where it wasn't asked or the platform has no such material. With one, the view is see-through as with
+    /// <see cref="IsTransparent"/>, the material where it draws nothing.
+    /// </summary>
+    WindowBackdrop Backdrop { get; }
+
+    /// <summary>
     /// Shows what the system knows of <paramref name="text"/> (on macOS the dictionary's definition, beside the word,
     /// which it draws again highlighted where the view shows it); false where the platform has no such thing.
     /// </summary>
@@ -443,7 +457,7 @@ public enum WindowRegion : byte
     /// <summary>The view's content: presses there are delivered.</summary>
     Content,
 
-    /// <summary>The window's title bar: a press there moves the window.</summary>
+    /// <summary>The window's title bar, or where the app moves a window without one from: a press there moves the window.</summary>
     TitleBar,
 }
 
@@ -485,9 +499,12 @@ public interface IViewHandler
     /// <summary>
     /// What a press at <paramref name="position"/> lands on: the handler's content, or the window's title bar, which
     /// moves the window when dragged and, double clicked, does what the system does then (on macOS, zoom or minimize
-    /// as the user chose). Asked only of a view with an overlaid title bar (<see cref="TitleBarStyle.Overlay"/>),
-    /// before a press of the primary button is delivered; a press on the title bar isn't delivered, nor is its
-    /// release. Return <see cref="WindowRegion.TitleBar"/> only where nothing of the content uses the press.
+    /// as the user chose). Asked only of a view whose title bar is overlaid (<see cref="TitleBarStyle.Overlay"/>), for
+    /// a press in the strip of its buttons (the top safe-area inset), or not drawn at all (<see cref="TitleBarStyle.None"/>,
+    /// <see cref="ViewOptions.Borderless"/>), for every press, before a press of the primary button is delivered; a
+    /// press on the title bar isn't delivered, nor is its release. Return <see cref="WindowRegion.TitleBar"/> only where
+    /// nothing of the content uses the press (and, where there is no title bar, where the app means the window to be
+    /// moved from).
     /// </summary>
     WindowRegion HitTestWindow(Point position);
 

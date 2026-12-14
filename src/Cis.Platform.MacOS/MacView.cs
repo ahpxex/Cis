@@ -37,8 +37,21 @@ internal sealed partial class MacView : IPlatformView
     private nint _trackingArea;
 
     private ViewMetrics _metrics;
-    // Whether the window's title bar is overlaid, and whether the primary button last went down on it.
+    // Whether the window's title bar is overlaid, whether presses anywhere may move the window (no title bar), and
+    // whether the primary button last went down where it moves the window.
     private readonly bool _overlaidTitleBar;
+    private readonly bool _movesFromAnywhere;
+    // What kind of window it is, whether it has the system's frame, and what shows through it (ViewOptions).
+    private readonly WindowKind _kind;
+    private readonly bool _borderless;
+    private readonly bool _transparent;
+    private readonly WindowBackdrop _backdrop;
+    // The NSVisualEffectView under the view, with a backdrop.
+    private readonly nint _effectView;
+    // The view that owns this one, and those this one owns (ViewOptions.Owner); the owned ones the owner hid with it.
+    private readonly MacView? _owner;
+    private readonly List<MacView> _owned = new();
+    private bool _hiddenWithOwner;
     private bool _pressMovesWindow;
     private ColorScheme _colorScheme;
     private ColorScheme? _appearance;
@@ -69,17 +82,33 @@ internal sealed partial class MacView : IPlatformView
 
         using var pool = AutoreleasePool.Push();
         _abilities = options.Abilities;
-        var style = NS.WindowStyleTitled | StyleFor(_abilities);
-        // An overlaid title bar: the content view takes the whole window, the title bar draws nothing but its buttons.
-        if (options.TitleBar == TitleBarStyle.Overlay) style |= NS.WindowStyleFullSizeContentView;
+        _kind = options.Kind;
+        _borderless = options.Borderless;
+        _transparent = options.Transparent;
+        _backdrop = options.Backdrop;
+        if (options.Owner is { } owner)
+        {
+            if (owner is not MacView ownerView || ownerView._platform != platform) throw new ArgumentException("A view's owner is a view of the same platform.", nameof(options));
+            ObjectDisposedException.ThrowIf(ownerView._closed, ownerView);
+            _owner = ownerView;
+        }
+        var style = (_borderless ? NS.WindowStyleBorderless : NS.WindowStyleTitled) | StyleFor(_abilities);
+        // An overlaid title bar, or none: the content view takes the whole window, the title bar draws nothing but its
+        // buttons, if those.
+        if (!_borderless && options.TitleBar != TitleBarStyle.Standard) style |= NS.WindowStyleFullSizeContentView;
+        if (_kind == WindowKind.Utility) style |= NS.WindowStyleUtility;
+        if (_kind == WindowKind.NonActivating) style |= NS.WindowStyleNonactivatingPanel;
         CheckMinSize(options.MinSize, nameof(options));
         CheckMaxSize(options.MaxSize, nameof(options));
         _minSize = options.MinSize;
         _maxSize = options.MaxSize;
         var size = KeepToLimits(options.Placement?.Bounds.Size ?? options.Size);
-        _window = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSWindow"), Sel.Get("alloc")),
+        // Subclasses that take the keyboard as the view says: a borderless NSWindow otherwise never does.
+        var windowClass = _kind == WindowKind.Standard ? CocoaClasses.Window : CocoaClasses.Panel;
+        _window = Msg.Send(Msg.Send(windowClass.Handle, Sel.Get("alloc")),
             Sel.Get("initWithContentRect:styleMask:backing:defer:"),
             new CGRect(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height)), style, NS.BackingStoreBuffered, false);
+        windowClass.SetPeer(_window, this);
         // The view owns the window: it is released after closing, once AppKit is done with it.
         Msg.SendVoid(_window, Sel.Get("setReleasedWhenClosed:"), false);
         // Not restored by AppKit: the app makes its own windows when it starts. Left restorable, AppKit saves their
@@ -89,12 +118,42 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setTitle:"), NSString.Create(options.Title));
         Msg.SendVoid(_window, Sel.Get("setContentMinSize:"), new CGSize(_minSize.Width, _minSize.Height));
         SetContentMaxSize();
-        if (options.TitleBar == TitleBarStyle.Overlay)
+        if (!_borderless && options.TitleBar != TitleBarStyle.Standard)
         {
-            _overlaidTitleBar = true;
+            _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay;
             // The title still names the window (the Window menu, Mission Control); it just isn't drawn.
             Msg.SendVoid(_window, Sel.Get("setTitlebarAppearsTransparent:"), true);
             Msg.SendVoid(_window, Sel.Get("setTitleVisibility:"), NS.WindowTitleHidden);
+            if (options.TitleBar == TitleBarStyle.None)
+            {
+                foreach (var kind in (ReadOnlySpan<nint>)[NS.WindowCloseButton, NS.WindowMiniaturizeButton, NS.WindowZoomButton])
+                {
+                    var button = Msg.Send(_window, Sel.Get("standardWindowButton:"), kind);
+                    if (button != 0) Msg.SendVoid(button, Sel.Get("setHidden:"), true);
+                }
+            }
+        }
+        _movesFromAnywhere = _borderless || options.TitleBar == TitleBarStyle.None;
+        // Without a frame there is no shadow of the system's either: the window is the view's rectangle.
+        if (_borderless) Msg.SendVoid(_window, Sel.Get("setHasShadow:"), false);
+        if (_kind != WindowKind.Standard)
+        {
+            Msg.SendVoid(_window, Sel.Get("setFloatingPanel:"), true);
+            Msg.SendVoid(_window, Sel.Get("setBecomesKeyOnlyIfNeeded:"), false);
+            // A utility panel goes with the app into the background; one over other apps stays, on every desktop and in
+            // front of an app in full screen.
+            Msg.SendVoid(_window, Sel.Get("setHidesOnDeactivate:"), _kind == WindowKind.Utility);
+            if (_kind == WindowKind.NonActivating)
+            {
+                var behavior = Msg.Send(_window, Sel.Get("collectionBehavior"));
+                Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"),
+                    behavior | NS.WindowCollectionCanJoinAllSpaces | NS.WindowCollectionFullScreenAuxiliary);
+            }
+        }
+        if (IsSeeThrough)
+        {
+            Msg.SendVoid(_window, Sel.Get("setOpaque:"), false);
+            Msg.SendVoid(_window, Sel.Get("setBackgroundColor:"), Msg.Send(ObjCRuntime.GetClass("NSColor"), Sel.Get("clearColor")));
         }
         // Before the window is shown, so its title bar never shows in another appearance first.
         SetAppearance(options.Appearance);
@@ -104,9 +163,27 @@ internal sealed partial class MacView : IPlatformView
         _layer = CreateLayer(useMetal);
         // Setting the layer before wantsLayer makes the view layer-hosting: AppKit sizes the layer but leaves its
         // contents to us.
+        if (IsSeeThrough) Msg.SendVoid(_layer, Sel.Get("setOpaque:"), false);
         Msg.SendVoid(_view, Sel.Get("setLayer:"), _layer);
         Msg.SendVoid(_view, Sel.Get("setWantsLayer:"), true);
-        Msg.SendVoid(_window, Sel.Get("setContentView:"), _view);
+        if (_backdrop != WindowBackdrop.None)
+        {
+            // The material behind the view, the view over it filling it: what the view leaves transparent shows it.
+            var bounds = new CGRect(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height));
+            _effectView = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSVisualEffectView"), Sel.Get("alloc")), Sel.Get("initWithFrame:"), bounds);
+            Msg.SendVoid(_effectView, Sel.Get("setMaterial:"), MaterialOf(_backdrop));
+            Msg.SendVoid(_effectView, Sel.Get("setBlendingMode:"), NS.VisualEffectBlendingBehindWindow);
+            // A panel is often in front while the app isn't active: it keeps its look then.
+            Msg.SendVoid(_effectView, Sel.Get("setState:"), _kind == WindowKind.Standard ? NS.VisualEffectStateFollowsWindowActiveState : NS.VisualEffectStateActive);
+            Msg.SendVoid(_view, Sel.Get("setFrame:"), bounds);
+            Msg.SendVoid(_view, Sel.Get("setAutoresizingMask:"), NS.ViewSizesWithSuperview);
+            Msg.SendVoid(_effectView, Sel.Get("addSubview:"), _view);
+            Msg.SendVoid(_window, Sel.Get("setContentView:"), _effectView);
+        }
+        else
+        {
+            Msg.SendVoid(_window, Sel.Get("setContentView:"), _view);
+        }
         Msg.SendVoid(_window, Sel.Get("setDelegate:"), _view);
         // Keys go to the first responder, which is the window itself until something takes it.
         Msg.SendBool(_window, Sel.Get("makeFirstResponder:"), _view);
@@ -125,8 +202,9 @@ internal sealed partial class MacView : IPlatformView
         _restoreBounds = ContentBounds();
         UpdateFullScreenBehavior();
         UpdateZoomButton();
-        // Tabs only within the app's group: a window of none is never merged with another, whatever the user's setting.
-        if (options.TabGroup is { } group)
+        // Tabs only within the app's group: a window of none is never merged with another, whatever the user's setting;
+        // nor is a panel or a window without a frame.
+        if (options.TabGroup is { } group && _kind == WindowKind.Standard && !_borderless)
         {
             _tabGroup = group;
             Msg.SendVoid(_window, Sel.Get("setTabbingIdentifier:"), NSString.Create(group));
@@ -138,7 +216,8 @@ internal sealed partial class MacView : IPlatformView
         }
         // Zoomed before it shows, so it never shows at its bounds first; the bounds are where it goes back to.
         if (options.Placement is { IsMaximized: true, IsFullScreen: false }) Msg.SendVoid(_window, Sel.Get("zoom:"), 0);
-        if (!_hidden) Msg.SendVoid(_window, Sel.Get("makeKeyAndOrderFront:"), 0);
+        if (_owner is { } owning) owning._owned.Add(this);
+        if (!_hidden) OrderIn(activate: true);
         _displayLink = ObjCRuntime.objc_retain(Msg.Send(_view, Sel.Get("displayLinkWithTarget:selector:"), _view, Sel.Get("cisDisplayLinkFired:")));
         Msg.SendVoid(_displayLink, Sel.Get("addToRunLoop:forMode:"),
             Msg.Send(ObjCRuntime.GetClass("NSRunLoop"), Sel.Get("mainRunLoop")),
@@ -295,6 +374,8 @@ internal sealed partial class MacView : IPlatformView
     public bool TrySetFullScreen(bool fullScreen)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        // A panel or a window without a frame has no full screen of its own.
+        if (!HasStandardFrame) return false;
         _wantsFullScreen = fullScreen;
         // During a transition AppKit drops another; the one asked for now follows when it ends.
         if (!_inTransition && fullScreen != _fullScreen) ToggleFullScreen();
@@ -500,7 +581,7 @@ internal sealed partial class MacView : IPlatformView
     /// </summary>
     private void UpdateFullScreenBehavior()
     {
-        var allowed = UserMaximizes || _fullScreen || _inTransition || _toggling || _wantsFullScreen;
+        var allowed = HasStandardFrame && (UserMaximizes || _fullScreen || _inTransition || _toggling || _wantsFullScreen);
         var behavior = Msg.Send(_window, Sel.Get("collectionBehavior")) & ~(NS.WindowCollectionFullScreenPrimary | NS.WindowCollectionFullScreenNone);
         Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), behavior | (allowed ? NS.WindowCollectionFullScreenPrimary : NS.WindowCollectionFullScreenNone));
     }
@@ -521,7 +602,7 @@ internal sealed partial class MacView : IPlatformView
     public bool TrySetMinimized(bool minimized)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_fullScreen || _inTransition) return false;
+        if (_fullScreen || _inTransition || !HasStandardFrame) return false;
         if (minimized == Msg.SendBool(_window, Sel.Get("isMiniaturized"))) return true;
         using var pool = AutoreleasePool.Push();
         if (minimized)
@@ -555,7 +636,7 @@ internal sealed partial class MacView : IPlatformView
     public bool TrySetMaximized(bool maximized)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_fullScreen || _inTransition) return false;
+        if (_fullScreen || _inTransition || !HasStandardFrame) return false;
         using var pool = AutoreleasePool.Push();
         // Brought back first, then zoomed or not as asked.
         if (_minimized) Msg.SendVoid(_window, Sel.Get("deminiaturize:"), 0);
@@ -584,7 +665,8 @@ internal sealed partial class MacView : IPlatformView
         if (hidden)
         {
             _hidden = true;
-            Msg.SendVoid(_window, Sel.Get("orderOut:"), 0);
+            if (_hiddenWithOwner) _hiddenWithOwner = false;
+            else OrderOut();
             UpdateVisibility();
         }
         else
@@ -604,18 +686,56 @@ internal sealed partial class MacView : IPlatformView
         _hidden = false;
         if (_frameRequested) ProduceFrame(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()) + _refreshInterval, synchronous: true);
         if (_closed) return;
-        Msg.SendVoid(_window, Sel.Get(activate ? "makeKeyAndOrderFront:" : "orderFront:"), 0);
+        OrderIn(activate);
         UpdateVisibility();
+    }
+
+    /// <summary>
+    /// Orders the window in, as a child of its owner's (above it, moving with it), unless the owner is hidden: then it
+    /// waits for the owner to show (<see cref="_hiddenWithOwner"/>). The views it owns that it hid with it show again.
+    /// </summary>
+    private void OrderIn(bool activate)
+    {
+        if (_owner is { } owner && (owner._hidden || owner._hiddenWithOwner))
+        {
+            _hiddenWithOwner = true;
+            return;
+        }
+        _hiddenWithOwner = false;
+        Msg.SendVoid(_window, Sel.Get(activate ? "makeKeyAndOrderFront:" : "orderFront:"), 0);
+        if (_owner is { } parent) Msg.SendVoid(parent._window, Sel.Get("addChildWindow:ordered:"), _window, NS.WindowAbove);
+        foreach (var owned in _owned.ToArray())
+        {
+            if (owned._hiddenWithOwner && !owned._hidden && !owned._closed) owned.OrderIn(activate: false);
+        }
+    }
+
+    /// <summary>Orders the window out, and the views it owns that show with it (they come back as it does).</summary>
+    private void OrderOut()
+    {
+        foreach (var owned in _owned.ToArray())
+        {
+            if (owned._hidden || owned._hiddenWithOwner || owned._closed) continue;
+            owned.OrderOut();
+            owned._hiddenWithOwner = true;
+            owned.UpdateVisibility();
+        }
+        // A child window ordered out stays attached, and AppKit would order it in with its parent: detached first.
+        if (_owner is { } parent) Msg.SendVoid(parent._window, Sel.Get("removeChildWindow:"), _window);
+        Msg.SendVoid(_window, Sel.Get("orderOut:"), 0);
     }
 
     public bool TryActivate()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         using var pool = AutoreleasePool.Push();
+        // A view whose owner is hidden comes forward with it.
+        if (_owner is { } owner && (owner._hidden || owner._hiddenWithOwner)) owner.TryActivate();
         Show(activate: true);
         if (_minimized) Msg.SendVoid(_window, Sel.Get("deminiaturize:"), 0);
         Msg.SendVoid(_window, Sel.Get("makeKeyAndOrderFront:"), 0);
-        _platform.Activate();
+        // A panel over other apps takes the keyboard without bringing the app forward.
+        if (_kind != WindowKind.NonActivating) _platform.Activate();
         return true;
     }
 
@@ -672,6 +792,43 @@ internal sealed partial class MacView : IPlatformView
         }
     }
 
+    /// <summary>A standard window with the system's frame: one that minimizes, zooms, goes into full screen and takes tabs.</summary>
+    private bool HasStandardFrame => _kind == WindowKind.Standard && !_borderless;
+
+    /// <summary>Whether the view is see-through: transparent, or over a material (<see cref="IsTransparent"/>, <see cref="Backdrop"/>).</summary>
+    internal bool IsSeeThrough => _transparent || _backdrop != WindowBackdrop.None;
+
+    public bool IsTransparent => _transparent;
+
+    public WindowBackdrop Backdrop => _backdrop;
+
+    /// <summary>What kind of window it is (<see cref="ViewOptions.Kind"/>).</summary>
+    internal WindowKind Kind => _kind;
+
+    /// <summary>Whether the window takes the keyboard (<c>canBecomeKeyWindow</c>): while open, borderless or a panel as well.</summary>
+    internal bool CanBecomeKey => !_closed;
+
+    /// <summary>Whether the window becomes the app's main window (<c>canBecomeMainWindow</c>): a standard one, while open.</summary>
+    internal bool CanBecomeMain => !_closed && _kind == WindowKind.Standard;
+
+    /// <summary>The <c>NSVisualEffectView</c> under the view, with a backdrop, for the end-to-end tests; 0 without one.</summary>
+    internal nint EffectView => _effectView;
+
+    /// <summary>The views this one owns that are open, for the end-to-end tests.</summary>
+    internal IReadOnlyList<MacView> Owned => _owned;
+
+    /// <summary>Whether the view's window is hidden as its owner is (<see cref="ViewOptions.Owner"/>), for the end-to-end tests.</summary>
+    internal bool IsHiddenWithOwner => _hiddenWithOwner;
+
+    private static nint MaterialOf(WindowBackdrop backdrop) => backdrop switch
+    {
+        WindowBackdrop.Window => NS.VisualEffectMaterialUnderWindowBackground,
+        WindowBackdrop.Sidebar => NS.VisualEffectMaterialSidebar,
+        WindowBackdrop.Menu => NS.VisualEffectMaterialMenu,
+        WindowBackdrop.Hud => NS.VisualEffectMaterialHudWindow,
+        _ => throw new ArgumentOutOfRangeException(nameof(backdrop), backdrop, "Not a material."),
+    };
+
     public bool TryAddTab(IPlatformView view)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
@@ -702,7 +859,9 @@ internal sealed partial class MacView : IPlatformView
         ObjectDisposedException.ThrowIf(_closed, this);
         // The floating level, no higher: above it, the view would have to tell input methods its level (the text
         // input client's windowLevel) so that their windows show above it.
-        Msg.SendVoid(_window, Sel.Get("setLevel:"), topmost ? NS.FloatingWindowLevel : NS.NormalWindowLevel);
+        // A panel floats whatever it is asked.
+        Msg.SendVoid(_window, Sel.Get("setLevel:"), topmost || _kind != WindowKind.Standard ? NS.FloatingWindowLevel : NS.NormalWindowLevel);
+        if (_kind != WindowKind.Standard) return true;
         // A window above the normal level otherwise follows the user to every desktop and leaves the Command+`
         // cycle; topmost, it stays an ordinary window apart from its level. (These are the normal level's defaults,
         // so they change nothing once it is back there.)
@@ -1095,7 +1254,7 @@ internal sealed partial class MacView : IPlatformView
         var timestamp = EventTranslation.Timestamp(e);
         // AppKit counts presses in a row by the user's double-click settings.
         var clickCount = (int)Msg.Send(e, Sel.Get("clickCount"));
-        if (_overlaidTitleBar && button == PointerButtons.Primary)
+        if ((_overlaidTitleBar || _movesFromAnywhere) && button == PointerButtons.Primary)
         {
             // AppKit gives presses in the overlaid title bar to the content view: where the handler leaves them, the
             // view does what the title bar would have done. A press that moved the window may end in AppKit's own
@@ -1104,8 +1263,9 @@ internal sealed partial class MacView : IPlatformView
             if (_pressMovesWindow)
             {
                 if (!down) _pressMovesWindow = false;
-                else if (clickCount == 2) TitleBarDoubleClicked();
-                else Msg.SendVoid(_window, Sel.Get("performWindowDragWithEvent:"), e);
+                // A window without a frame has nothing to zoom or minimize to.
+                else if (clickCount != 2) Msg.SendVoid(_window, Sel.Get("performWindowDragWithEvent:"), e);
+                else if (HasStandardFrame) TitleBarDoubleClicked();
                 return;
             }
         }
@@ -1365,7 +1525,7 @@ internal sealed partial class MacView : IPlatformView
     internal void UpdateVisibility()
     {
         if (_closed) return;
-        var visible = !_occluded && !_hidden && _platform.ScreensShown;
+        var visible = !_occluded && !_hidden && !_hiddenWithOwner && _platform.ScreensShown;
         if (visible != _visible)
         {
             // Hidden: the display link pauses, so a pending request waits until the window shows again.
@@ -1417,6 +1577,18 @@ internal sealed partial class MacView : IPlatformView
     internal void OnWindowClosing()
     {
         if (_closed) return;
+        // The views it owns close first, as their owner is still there.
+        while (_owned.Count > 0)
+        {
+            var owned = _owned[^1];
+            owned.Dispose();
+            _owned.Remove(owned);
+        }
+        if (_owner is { } owner)
+        {
+            owner._owned.Remove(this);
+            if (!owner._closed) Msg.SendVoid(owner._window, Sel.Get("removeChildWindow:"), _window);
+        }
         _closed = true;
         _ready = false;
         _heldFocus = false;
@@ -1447,12 +1619,14 @@ internal sealed partial class MacView : IPlatformView
         finally
         {
             CocoaClasses.View.ClearPeer(_view);
+            (_kind == WindowKind.Standard ? CocoaClasses.Window : CocoaClasses.Panel).ClearPeer(_window);
             Msg.SendVoid(_window, Sel.Get("setDelegate:"), 0);
             // The window may be closing from inside one of its own callbacks (a key or click that closes it, a frame):
             // AppKit still uses it until that returns, so it is released afterwards.
             _platform.ReleaseLater(_window);
             _platform.ReleaseLater(_view);
             _platform.ReleaseLater(_layer);
+            if (_effectView != 0) _platform.ReleaseLater(_effectView);
             _platform.OnViewClosed(this);
         }
     }

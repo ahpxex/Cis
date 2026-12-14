@@ -27,8 +27,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     private readonly Scene[] _scenes = [new(), new()];
     private int _nextScene;
     private ViewMetrics _metrics;
-    // Whether the view has an overlaid title bar, and whether the primary button went down on it and is still held.
+    // Whether the handler is asked where presses move the window (an overlaid title bar's strip, or anywhere in a window
+    // with none), and whether the primary button went down there and is still held.
     private readonly bool _overlaidTitleBar;
+    private readonly bool _movesFromAnywhere;
+    // The views this one owns (ViewOptions.Owner), which close before it does.
+    private readonly List<HeadlessView> _owned = new();
     private bool _pressOnTitleBar;
 
     // Where the view is on the desktop (outside full screen, or where it goes back to), on a multi-view platform; whether
@@ -45,7 +49,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         Title = options.Title;
         TitleBar = options.TitleBar;
         Appearance = options.Appearance;
-        _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && platform.SupportsMultipleViews;
+        _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && !options.Borderless && platform.SupportsMultipleViews;
+        _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && platform.SupportsMultipleViews;
         _handler = handler;
         _metrics = metrics;
         if (platform.SupportsMultipleViews)
@@ -53,9 +58,20 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
             MinSize = options.MinSize;
             MaxSize = options.MaxSize;
             Abilities = options.Abilities;
-            TabGroup = options.TabGroup;
+            TabGroup = options.Borderless ? null : options.TabGroup;
             OpensAsTab = options.OpensAsTab;
             IsHidden = options.Hidden;
+            Kind = options.Kind;
+            Borderless = options.Borderless;
+            IsTransparent = options.Transparent && platform.Options.SupportsTransparency;
+            Backdrop = platform.Options.Backdrops.Contains(options.Backdrop) ? options.Backdrop : WindowBackdrop.None;
+            if (options.Owner is { } owner)
+            {
+                if (owner is not HeadlessView ownerView || ownerView._platform != platform || ownerView.IsClosed)
+                    throw new ArgumentException("A view's owner is an open view of the same platform.", nameof(options));
+                Owner = ownerView;
+                ownerView._owned.Add(this);
+            }
             if (options.Placement is { IsFullScreen: false } placement)
             {
                 // Opened as kept: maximized to the main screen, or minimized, its bounds where it goes back to.
@@ -106,7 +122,38 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// screens aren't asleep, the session isn't locked: see <see cref="HeadlessPlatform"/>). A new view starts visible,
     /// unless it opened hidden or minimized.
     /// </summary>
-    public bool IsVisible => !_covered && !_minimized && !IsHidden && _platform.ShowsViews;
+    /// <remarks>
+    /// A view with an <see cref="Owner"/> can't be seen while its owner is minimized or hidden; a
+    /// <see cref="WindowKind.Utility"/> panel can't while the app isn't the active one (<see cref="HeadlessPlatform.SetActive"/>).
+    /// </remarks>
+    public bool IsVisible => !_covered && !_minimized && !IsHidden && _platform.ShowsViews && ShownWithOwner &&
+        (Kind != WindowKind.Utility || _platform.IsActive);
+
+    // Whether the owners up the chain are neither minimized nor hidden.
+    private bool ShownWithOwner => Owner is not { } owner || (!owner._minimized && !owner.IsHidden && owner.ShownWithOwner);
+
+    /// <summary>What kind of window the view is (<see cref="ViewOptions.Kind"/>); standard on a single-view platform.</summary>
+    public WindowKind Kind { get; }
+
+    /// <summary>The view that owns this one (<see cref="ViewOptions.Owner"/>): this one closes, hides and minimizes with it.</summary>
+    public HeadlessView? Owner { get; }
+
+    /// <summary>The open views this one owns, in the order they opened.</summary>
+    public IReadOnlyList<HeadlessView> Owned => _owned;
+
+    // A standard window with the system's frame: one that minimizes, maximizes and goes into full screen, as on macOS.
+    private bool HasStandardFrame => Kind == WindowKind.Standard && !Borderless;
+
+    /// <summary>Whether the view opened without the system's frame (<see cref="ViewOptions.Borderless"/>).</summary>
+    public bool Borderless { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>As asked, where <see cref="HeadlessOptions.SupportsTransparency"/>.</remarks>
+    public bool IsTransparent { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>As asked, where <see cref="HeadlessOptions.Backdrops"/> has it.</remarks>
+    public WindowBackdrop Backdrop { get; }
 
     // Whether the view is covered (SetVisible).
     private bool _covered;
@@ -114,6 +161,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// <summary>Makes a change to what <see cref="IsVisible"/> depends on, telling the handler when that changes it.</summary>
     private void ChangeVisibility(Action change)
     {
+        // The views it owns show or hide with it.
+        if (_owned.Count > 0)
+        {
+            _platform.ChangeShown(change);
+            return;
+        }
         var was = IsVisible;
         change();
         TellVisibility(was);
@@ -378,7 +431,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public bool TrySetFullScreen(bool fullScreen)
     {
         ThrowIfClosed();
-        if (_bounds is null) return false;
+        if (_bounds is null || !HasStandardFrame) return false;
         _wantsFullScreen = fullScreen;
         if (!_transitionPosted && fullScreen != _fullScreen)
         {
@@ -523,7 +576,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
-        if (_bounds is null || _fullScreen || _transitionPosted) return false;
+        if (_bounds is null || _fullScreen || _transitionPosted || !HasStandardFrame) return false;
         if (minimized == _minimized) return true;
         if (minimized && IsHidden) IsHidden = false;
         ChangeVisibility(() =>
@@ -543,7 +596,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
-        if (_bounds is not { } bounds || _fullScreen || _transitionPosted) return false;
+        if (_bounds is not { } bounds || _fullScreen || _transitionPosted || !HasStandardFrame) return false;
         if (_minimized) TrySetMinimized(false);
         if (IsClosed || maximized == _maximized) return true;
         _maximized = maximized;
@@ -673,7 +726,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         {
             throw new ArgumentException($"A {e.Kind} event has a click count of {(press ? "at least 1" : "0")}, not {e.ClickCount}.", nameof(e));
         }
-        if (_overlaidTitleBar && e.ChangedButton == PointerButtons.Primary && e.Kind == PointerEventKind.Down)
+        if ((_overlaidTitleBar || _movesFromAnywhere) && e.ChangedButton == PointerButtons.Primary && e.Kind == PointerEventKind.Down)
         {
             _pressOnTitleBar = _handler.HitTestWindow(e.Position) == WindowRegion.TitleBar;
             if (_pressOnTitleBar)
@@ -1515,7 +1568,10 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         using var app = _platform.EnterAppCode();
         if (IsClosed) return;
+        // The views it owns close first, as the system closes child windows with theirs.
+        while (_owned.Count > 0) _owned[^1].Close();
         IsClosed = true;
+        Owner?._owned.Remove(this);
         // A dialog still up closes with the view, choosing nothing.
         _cancelDialog?.Invoke();
         if (_share is not null) EndShare(null);

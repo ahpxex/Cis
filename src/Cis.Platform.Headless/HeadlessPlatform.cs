@@ -59,6 +59,12 @@ public sealed record HeadlessOptions
     /// <summary>Whether views show what the system knows of a word (<see cref="IPlatformView.TryLookUp"/>).</summary>
     public bool SupportsLookUp { get; init; } = true;
 
+    /// <summary>Whether views can be see-through (<see cref="ViewOptions.Transparent"/>, <see cref="IPlatformView.IsTransparent"/>).</summary>
+    public bool SupportsTransparency { get; init; } = true;
+
+    /// <summary>The materials views can show under them (<see cref="ViewOptions.Backdrop"/>): all of them unless set.</summary>
+    public IReadOnlyCollection<WindowBackdrop> Backdrops { get; init; } = [WindowBackdrop.Window, WindowBackdrop.Sidebar, WindowBackdrop.Menu, WindowBackdrop.Hud];
+
     /// <summary>Whether the platform asks the user for permissions (<see cref="IPlatform.Permissions"/>).</summary>
     public bool HasPermissions { get; init; } = true;
 
@@ -540,7 +546,7 @@ public sealed partial class HeadlessPlatform : IPlatform
         if (!SupportsMultipleViews)
         {
             var screen = Options.ScreenSize ?? options.Size;
-            var only = new HeadlessView(this, options, handler, new ViewMetrics(screen, Options.Scale, SafeAreaOf(options.TitleBar, fullScreen: false), default), null);
+            var only = new HeadlessView(this, options, handler, new ViewMetrics(screen, Options.Scale, SafeAreaOf(options.Borderless ? TitleBarStyle.None : options.TitleBar, fullScreen: false), default), null);
             _views.Add(only);
             return only;
         }
@@ -551,7 +557,7 @@ public sealed partial class HeadlessPlatform : IPlatform
         var position = options.Placement is { } placement && IsOnMainScreen(new Rect(placement.Bounds.Position, size))
             ? placement.Bounds.Position
             : new Point(main.X + (main.Width - size.Width) / 2, main.Y + (main.Height - size.Height) / 2);
-        var view = new HeadlessView(this, options, handler, new ViewMetrics(size, Options.Scale, SafeAreaOf(options.TitleBar, fullScreen: false), default),
+        var view = new HeadlessView(this, options, handler, new ViewMetrics(size, Options.Scale, SafeAreaOf(options.Borderless ? TitleBarStyle.None : options.TitleBar, fullScreen: false), default),
             new Rect(position, size));
         _views.Add(view);
         if (options.Placement is { IsFullScreen: true }) view.TrySetFullScreen(true);

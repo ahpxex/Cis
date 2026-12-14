@@ -108,7 +108,13 @@ public partial class HeadlessTests
             return AllowClose;
         }
 
-        public void OnClosed() => Calls.Add("closed");
+        public Action? OnClosedCalled { get; set; }
+
+        public void OnClosed()
+        {
+            Calls.Add("closed");
+            OnClosedCalled?.Invoke();
+        }
 
         public IAccessibilityTree? Accessibility => null;
     }
