@@ -53,6 +53,8 @@ internal sealed class TableWriter
 
     public void I16(int value) => Chunk(2, Checked(value, short.MinValue, short.MaxValue) & 0xFFFF);
 
+    public void U24(int value) => Chunk(3, Checked(value, 0, 0xFFFFFF));
+
     public void U32(long value) => Chunk(4, Checked(value, 0, uint.MaxValue));
 
     public void Tag(string tag)
@@ -60,6 +62,9 @@ internal sealed class TableWriter
         if (tag.Length != 4 || tag.Any(c => c > 0x7E || c < 0x20)) throw new GeneratorException($"bad tag '{tag}'");
         _items.Add(tag.Select(c => (byte)c).ToArray());
     }
+
+    /// <summary>Bytes already packed, as one chunk.</summary>
+    public void Bytes(byte[] bytes) => _items.Add(bytes);
 
     /// <summary>An array of 16-bit values, as one chunk.</summary>
     public void U16Array(IEnumerable<int> values)
@@ -74,7 +79,7 @@ internal sealed class TableWriter
     /// <summary>An offset of <paramref name="size"/> bytes to a new table, named after the field.</summary>
     public TableWriter Offset(string name, int size = 2)
     {
-        if (size is not (2 or 4)) throw new GeneratorException($"offset size {size}");
+        if (size is not (2 or 3 or 4)) throw new GeneratorException($"offset size {size}");
         var sub = new TableWriter(name);
         _items.Add(new OffsetItem(sub, size));
         return sub;
@@ -84,6 +89,7 @@ internal sealed class TableWriter
     public void NullOffset(int size = 2)
     {
         if (size == 2) U16(0);
+        else if (size == 3) U24(0);
         else U32(0);
     }
 
@@ -117,10 +123,11 @@ internal sealed class TableWriter
             if (item is OffsetItem offset)
             {
                 var value = offset.Sub._position - _position;
-                if (offset.Size == 2)
+                if (offset.Size is 2 or 3)
                 {
-                    if (value is < 0 or > ushort.MaxValue) throw new GeneratorException($"offset to {offset.Sub.Name} overflows: {value}");
-                    BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(at), (ushort)value);
+                    var max = offset.Size == 2 ? ushort.MaxValue : 0xFFFFFF;
+                    if (value < 0 || value > max) throw new GeneratorException($"offset to {offset.Sub.Name} overflows: {value}");
+                    for (var i = offset.Size - 1; i >= 0; i--) data[at + i] = (byte)(value >> (8 * (offset.Size - 1 - i)));
                 }
                 else
                 {
