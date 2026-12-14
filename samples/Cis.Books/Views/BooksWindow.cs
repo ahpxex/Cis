@@ -56,6 +56,7 @@ public static class BooksWindow
     /// <summary>
     /// Closing the window (which ends the app) while books download asks first, with the system's alert on the window:
     /// the downloads stop, and carry on from where they were the next time. Unless the user said not to ask again.
+    /// With another dialog up (adding books) it doesn't close, as that one is answered first.
     /// </summary>
     private static void AskBeforeStoppingDownloads(AppState state, Window window)
     {
@@ -67,6 +68,13 @@ public static class BooksWindow
                 return;
             request.Cancel = true;
             if (asking) return;
+            // A dialog of the window's (adding books) is up: it is answered first, as AppKit has a window with a sheet
+            // up refuse to close; the system's sound says so.
+            if (window.IsDialogUp)
+            {
+                window.Application?.Beep();
+                return;
+            }
             asking = true;
             _ = window.Dispatcher.Observe(Ask(count));
         }

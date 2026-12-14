@@ -113,6 +113,16 @@ public sealed class DiscoverTests : IDisposable
             ui.Click("Get Emma");
             ui.WaitUntil(() => ui.State.DownloadsUnderWay == 1);
 
+            // With a dialog up (adding books), it stays open until that is answered, the system's sound saying so; the
+            // app quitting is refused the same way, and nothing fails.
+            var adding = ui.App.MainWindow!.OpenFilesAsync(new OpenFileOptions());
+            Assert.False(ui.View.RequestClose());
+            Assert.False(ui.Platform.Exit());
+            Assert.Equal(2, ui.Platform.Beeps);
+            Assert.Null(ui.View.AlertRequest);
+            ui.View.CancelDialog();
+            ui.Platform.RunUntil(adding);
+
             // Asked with the system's alert on the window: Cancel keeps it open, the book still coming.
             Assert.False(ui.View.RequestClose());
             var alert = ui.View.AlertRequest!;
