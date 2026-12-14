@@ -7,7 +7,8 @@ namespace Cis.Books;
 /// <summary>
 /// The e-book reader: one window over the library in a folder, which opens in the background; the books named are
 /// added once it has. The Dock icon shows how far the books coming from the catalogs are, and the computer doesn't sleep
-/// while they come.
+/// while they come; the books read are the recent documents the system lists for the app (its Dock menu), which open
+/// to read again from there.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
     Justification = "An app ends with the platform's run, not when disposed: it stops following the downloads as it exits (OnExiting).")]
@@ -29,6 +30,7 @@ public sealed class BooksApp : Application
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Cis Books");
 
     private Effect? _downloadsEnded;
+    private Effect? _readNoted;
     private IDisposable? _attention;
     private IDisposable? _awake;
 
@@ -45,6 +47,11 @@ public sealed class BooksApp : Application
         Tile.Progress = progress;
         var underWay = new Computed<bool>(() => progress.Value is not null);
         var wasUnderWay = false;
+        // Each book opened to read is put first among the recent documents.
+        _readNoted = new Effect(() =>
+        {
+            if (State?.Reading.Value is { } session && State.Library.Peek() is { } library) AddRecentDocument(library.PathOf(session.Book));
+        });
         _downloadsEnded = new Effect(() =>
         {
             var now = underWay.Value;
@@ -83,6 +90,7 @@ public sealed class BooksApp : Application
     {
         // The downloads stop as the library closes: that isn't them having come.
         _downloadsEnded?.Dispose();
+        _readNoted?.Dispose();
         _attention?.Dispose();
         _awake?.Dispose();
         State?.Finish().GetAwaiter().GetResult();

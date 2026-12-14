@@ -345,13 +345,26 @@ public static class LibraryView
             horizontalAlignment: horizontalAlignment, verticalAlignment: verticalAlignment, accessibilityLabel: Bind(() => $"About {book.Value?.Title}"),
             onClick: () => state.Details.Value = book.Peek(), content: () => Icon(Icons.More, size: 14, foreground: Themed(Palette.Secondary), verticalAlignment: Alignment.Center));
 
-    /// <summary>A book's context menu: reading it, its details, and copying its cover.</summary>
+    /// <summary>
+    /// A book's context menu: reading it, its details, its file (shown in the Finder, or shared with the system's share
+    /// menu), and copying its cover.
+    /// </summary>
     private static void BookMenu(AppState state, Computed<Book?> book)
     {
         var window = UseWindow();
         MenuItem(Bind(() => book.Value?.Position.Value is null ? "Read" : "Continue Reading"), onClick: () => Open(state, book));
         MenuItem("Get Info", onClick: () => state.Details.Value = book.Peek());
         MenuSeparator();
+        MenuItem("Show in Finder", onClick: () =>
+        {
+            if (book.Peek() is { } shown && state.Library.Peek() is { } library) _ = window.RevealFile(library.PathOf(shown));
+        });
+        MenuItem("Share…", visible: window.SupportsSharing, onClick: () =>
+        {
+            // The menu has closed and the keyboard is back on the book it was shown for: the share menu points at it.
+            if (book.Peek() is { } shown && state.Library.Peek() is { } library && (window.FocusedElement ?? window.Content) is { } anchor)
+                _ = window.ShareAsync(new ShareContent { Files = [library.PathOf(shown)] }, anchor);
+        });
         MenuItem("Copy Cover", enabled: Bind(() => book.Value?.HasCover == true), onClick: () =>
         {
             if (book.Peek() is { } shown) _ = state.CopyCover(window, shown);

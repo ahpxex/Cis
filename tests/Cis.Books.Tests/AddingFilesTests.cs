@@ -258,5 +258,55 @@ public sealed class AddingFilesTests : IDisposable
         Assert.Equal(ClipboardFormats.Image, ui.Platform.Clipboard.Formats);
     }
 
+    [Fact]
+    public void A_books_file_is_shown_in_the_finder_and_shared_from_its_menu()
+    {
+        MakeBook("Emma", "Jane Austen");
+        MakeBook("Walden", "Henry David Thoreau");
+        using var ui = new BooksHarness(Library, imports: [Path.Combine(_folder.FullName, "Emma.epub"), Path.Combine(_folder.FullName, "Walden.epub")]);
+        ui.WaitFor(ui.State.Opening);
+        ui.WaitUntil(() => Count(ui) == 2);
+        ui.Show("All Books");
+        var library = ui.State.Library.Peek()!;
+        var file = library.PathOf(library.Books.Peek().Single(b => b.Title == "Emma"));
+
+        ui.Driver.Click(ui.Find("Emma", AccessibilityRole.ListItem), button: PointerButtons.Secondary);
+        ui.Frames();
+        ui.Click("Show in Finder", AccessibilityRole.MenuItem);
+        Assert.Equal([file], ui.Platform.RevealedFiles);
+
+        // The share menu points at the book the menu was for, which has the keyboard again.
+        ui.Driver.Click(ui.Find("Emma", AccessibilityRole.ListItem), button: PointerButtons.Secondary);
+        ui.Frames();
+        ui.Click("Share…", AccessibilityRole.MenuItem);
+        var (content, anchor) = ui.View.ShareRequest!.Value;
+        Assert.Equal([file], content.Files);
+        Assert.Equal(ui.Session.Window.FocusedElement!.BoundsInWindow, anchor);
+        ui.View.DismissShare();
+        ui.Frames();
+    }
+
+    [Fact]
+    public void Books_read_are_the_recent_documents_and_open_to_read_again_from_there()
+    {
+        var emma = MakeBook("Emma", "Jane Austen");
+        var walden = MakeBook("Walden", "Henry David Thoreau");
+        using var ui = new BooksHarness(Library, opened: [emma]);
+        ui.WaitUntil(() => ui.State.Reading.Peek()?.Shown.Peek() is not null);
+        ui.Platform.OpenFiles(walden);
+        ui.WaitUntil(() => ui.State.Reading.Peek() is { Book.Title: "Walden" } session && session.Shown.Peek() is not null);
+        var library = ui.State.Library.Peek()!;
+        string PathOf(string title) => library.PathOf(library.Books.Peek().Single(b => b.Title == title));
+        // The library's own copies, the latest first.
+        Assert.Equal([PathOf("Walden"), PathOf("Emma")], ui.Platform.RecentDocuments!.Paths);
+
+        ui.State.CloseBook();
+        ui.Frames();
+        ui.Platform.RecentDocuments.Choose(PathOf("Emma"));
+        ui.WaitUntil(() => ui.State.Reading.Peek() is { Book.Title: "Emma" } session && session.Shown.Peek() is not null);
+        Assert.Equal(2, Count(ui));
+        Assert.Equal([PathOf("Emma"), PathOf("Walden")], ui.Platform.RecentDocuments.Paths);
+    }
+
     public void Dispose() => _folder.Delete(recursive: true);
 }
