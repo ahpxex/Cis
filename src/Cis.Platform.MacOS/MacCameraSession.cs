@@ -258,6 +258,9 @@ internal sealed unsafe partial class MacCameraSession : ICameraSession
 
     // ---- native entry points ------------------------------------------------------------------------------------
 
+    /// <summary>The delegate's class, registered the first time it is needed; for tests, which register it without a device.</summary>
+    internal static ObjCClass DelegateClass => s_delegateClass.Value;
+
     private static ObjCClass RegisterDelegate()
     {
         _ = Frameworks.AVFoundationHandle;

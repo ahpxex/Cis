@@ -236,6 +236,33 @@ public sealed unsafe class MediaTests
     public void A_meters_powers_read_as_a_level_within_silence_and_full_scale(float average, float peak, float expectedAverage, float expectedPeak) =>
         Assert.Equal(new AudioLevel(expectedAverage, expectedPeak), MacAudioRecorder.Meter(average, peak));
 
+    [Fact]
+    public void The_camera_and_recorder_delegates_register_and_the_constants_they_read_are_there()
+    {
+        // What opening a camera or starting a recording reads besides the device, which no test opens: the delegates'
+        // classes (each adopting its AVFoundation protocol) and the exported names of notifications, keys and settings.
+        Assert.NotEqual(0, MacCameraSession.DelegateClass.Handle);
+        Assert.NotEqual(0, MacAudioRecorder.DelegateClass.Handle);
+        Assert.NotEqual(0, ObjCRuntime.objc_getProtocol("AVCaptureVideoDataOutputSampleBufferDelegate"));
+        foreach (var name in new[]
+        {
+            "AVCaptureSessionRuntimeErrorNotification", "AVCaptureSessionErrorKey", "AVCaptureDeviceWasDisconnectedNotification",
+            "AVCaptureDeviceTypeBuiltInWideAngleCamera", "AVMediaTypeVideo",
+        })
+        {
+            Assert.True(Frameworks.ReadPointerConstant(Frameworks.AVFoundationHandle, name) != 0, name);
+        }
+        foreach (var name in new[] { "AVFormatIDKey", "AVSampleRateKey", "AVNumberOfChannelsKey", "AVEncoderAudioQualityKey" })
+        {
+            Assert.True(Frameworks.ReadPointerConstant(Frameworks.AVFAudioHandle, name) != 0, name);
+        }
+        Assert.NotEqual(0, CoreMedia.CoreVideoConstant("kCVPixelBufferPixelFormatTypeKey"));
+        foreach (var name in new[] { "AVCaptureDevice", "AVCaptureDeviceInput", "AVCaptureSession", "AVCaptureVideoDataOutput", "AVCaptureDeviceDiscoverySession", "AVAudioRecorder" })
+        {
+            Assert.True(ObjCRuntime.GetClass(name) != 0, name);
+        }
+    }
+
     private static nint CreateBuffer(int width, int height, Func<int, int, (byte B, byte G, byte R, byte A)> pixel)
     {
         nint buffer = 0;

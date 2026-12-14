@@ -214,11 +214,16 @@ internal sealed unsafe class MacAudioRecorder : IAudioRecorder
 
     // ---- the delegate -----------------------------------------------------------------------------------------
 
+    /// <summary>The delegate's class, registered the first time it is needed; for tests, which register it without a device.</summary>
+    internal static ObjCClass DelegateClass => s_delegateClass.Value;
+
     private static ObjCClass RegisterDelegate()
     {
         _ = Frameworks.AVFAudioHandle;
+        // AVFAudio's code doesn't name AVAudioRecorderDelegate, so the runtime has no such protocol (macOS 26): the
+        // recorder asks its delegate whether it responds to each method, never whether it adopts the protocol.
         return new ObjCClassBuilder("CisAudioRecorderDelegate", "NSObject")
-            .AddProtocol("AVAudioRecorderDelegate")
+            .AddProtocolIfPresent("AVAudioRecorderDelegate")
             .AddMethod("audioRecorderDidFinishRecording:successfully:", (nint)(delegate* unmanaged<nint, nint, nint, byte, void>)&DidFinish, "v@:@c")
             .AddMethod("audioRecorderEncodeErrorDidOccur:error:", (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&EncodeError, "v@:@@")
             .Register();

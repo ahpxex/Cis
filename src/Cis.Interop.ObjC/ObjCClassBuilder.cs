@@ -59,6 +59,18 @@ internal sealed class ObjCClassBuilder
         return this;
     }
 
+    /// <summary>
+    /// Adopts a protocol when the runtime has it, and otherwise goes without. A protocol exists at run time only in an
+    /// image that names it in its code (<c>@protocol(...)</c> or a class adopting it); one that nothing loaded names
+    /// can't be what a framework checks a delegate against, so adopting it would only be a label.
+    /// </summary>
+    public ObjCClassBuilder AddProtocolIfPresent(string protocolName)
+    {
+        var protocol = ObjCRuntime.objc_getProtocol(protocolName);
+        if (protocol != 0) ObjCRuntime.class_addProtocol(_class, protocol);
+        return this;
+    }
+
     public ObjCClass Register()
     {
         ObjCRuntime.objc_registerClassPair(_class);
