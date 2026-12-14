@@ -163,6 +163,7 @@ public partial class Application
         {
             ReadRecentDocuments();
             ReadLaunchAtLogin(platform);
+            Permissions.ReadAgain();
         }
         ReadState(platform);
         OnSystemEvent(e);

@@ -1,0 +1,35 @@
+using Cis.Platform;
+
+namespace Cis.UI;
+
+// The permissions the user grants the app (IPlatform.Permissions) and asking the user to authenticate
+// (IPlatform.UserAuthentication).
+public partial class Application
+{
+    /// <summary>The permissions the user grants the app: the camera, microphone, screen recording, accessibility.</summary>
+    public PermissionCenter Permissions { get; }
+
+    /// <summary>
+    /// The biometric sensor the user can authenticate with (<see cref="AuthenticateUserAsync"/>): Touch ID on a Mac
+    /// that has it and a finger enrolled; <see cref="Platform.Biometry.None"/> before launch, where only the device's
+    /// password will do, or where the platform can't ask.
+    /// </summary>
+    public Biometry Biometry => _platform?.UserAuthentication?.Biometry ?? Biometry.None;
+
+    /// <summary>Whether the user can be asked to authenticate here: the device has a password or biometry; false before launch.</summary>
+    public bool CanAuthenticateUser => _platform?.UserAuthentication?.CanAuthenticate ?? false;
+
+    /// <summary>
+    /// Asks the user to prove they are the device's owner, in the system's prompt saying <paramref name="reason"/>
+    /// (completing "… wants to": "reset all settings"), with Touch ID or the device's password, or Touch ID only
+    /// (<paramref name="biometricsOnly"/>). Completes on the UI thread; unavailable where the user can't be asked.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="reason"/> is empty.</exception>
+    public Task<AuthenticationResult> AuthenticateUserAsync(string reason, bool biometricsOnly = false)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+        return _platform?.UserAuthentication is { } authentication
+            ? authentication.AuthenticateAsync(reason, biometricsOnly)
+            : Task.FromResult(AuthenticationResult.Unavailable);
+    }
+}

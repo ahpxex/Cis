@@ -316,6 +316,73 @@ public class SystemStateTests
     }
 
     [Fact]
+    public async Task A_permissions_status_is_read_again_as_the_app_comes_back_and_after_a_request()
+    {
+        var before = new Application();
+        Assert.False(before.Permissions.AsksPermissions);
+        Assert.Equal(PermissionStatus.NotDetermined, before.Permissions.Status(PermissionKind.Camera));
+        Assert.Throws<InvalidOperationException>(() => { _ = before.Permissions.RequestAsync(PermissionKind.Camera); });
+        before.Permissions.OpenSettings(PermissionKind.Camera);
+
+        var (app, platform) = Launch(new HeadlessOptions { UsageDescriptions = [PermissionKind.Camera] });
+        var permissions = Assert.IsType<HeadlessPermissions>(platform.Permissions);
+        Assert.True(app.Permissions.AsksPermissions);
+        var seen = new List<PermissionStatus>();
+        using var effect = new Effect(() => seen.Add(app.Permissions.Status(PermissionKind.Camera)));
+        Assert.Equal([PermissionStatus.NotDetermined], seen);
+
+        var asked = app.Permissions.RequestAsync(PermissionKind.Camera);
+        Assert.Equal([PermissionKind.Camera], permissions.Asking);
+        permissions.Answer(PermissionKind.Camera, allow: false);
+        platform.RunUntil(() => asked.IsCompleted);
+        Assert.Equal(PermissionStatus.Denied, await asked);
+        Assert.Equal([PermissionStatus.NotDetermined, PermissionStatus.Denied], seen);
+
+        // Allowed in the system's settings meanwhile: read as the app comes back.
+        app.Permissions.OpenSettings(PermissionKind.Camera);
+        Assert.Equal([PermissionKind.Camera], permissions.SettingsOpened);
+        platform.SetActive(false);
+        permissions.SetStatus(PermissionKind.Camera, PermissionStatus.Granted);
+        Assert.Equal(PermissionStatus.Denied, seen[^1]);
+        platform.SetActive(true);
+        Assert.Equal(PermissionStatus.Granted, seen[^1]);
+
+        // Not declared: refused before the system is asked.
+        Assert.Throws<InvalidOperationException>(() => { _ = app.Permissions.RequestAsync(PermissionKind.Microphone); });
+
+        // Where the platform asks no permissions, the app has them all.
+        var (bare, _) = Launch(new HeadlessOptions { HasPermissions = false });
+        Assert.False(bare.Permissions.AsksPermissions);
+        Assert.Equal(PermissionStatus.Granted, bare.Permissions.Status(PermissionKind.ScreenRecording));
+        Assert.Equal(PermissionStatus.Granted, await bare.Permissions.RequestAsync(PermissionKind.Microphone));
+        bare.Permissions.OpenSettings(PermissionKind.Microphone);
+    }
+
+    [Fact]
+    public async Task The_user_authenticates_in_the_systems_prompt_and_where_they_cant_be_asked_the_app_hears_so()
+    {
+        var before = new Application();
+        Assert.Equal(Biometry.None, before.Biometry);
+        Assert.False(before.CanAuthenticateUser);
+        Assert.Equal(AuthenticationResult.Unavailable, await before.AuthenticateUserAsync("reset all settings"));
+
+        var (app, platform) = Launch(new HeadlessOptions { Biometry = Biometry.TouchId });
+        Assert.Equal(Biometry.TouchId, app.Biometry);
+        Assert.True(app.CanAuthenticateUser);
+        var authentication = Assert.IsType<HeadlessUserAuthentication>(platform.UserAuthentication);
+        var asked = app.AuthenticateUserAsync("reset all settings");
+        Assert.Equal(("reset all settings", false), authentication.Asking);
+        authentication.Answer(AuthenticationResult.Succeeded);
+        platform.RunUntil(() => asked.IsCompleted);
+        Assert.Equal(AuthenticationResult.Succeeded, await asked);
+        Assert.Throws<ArgumentException>(() => { _ = app.AuthenticateUserAsync(""); });
+
+        var (none, _) = Launch(new HeadlessOptions { HasUserAuthentication = false });
+        Assert.False(none.CanAuthenticateUser);
+        Assert.Equal(AuthenticationResult.Unavailable, await none.AuthenticateUserAsync("reset all settings"));
+    }
+
+    [Fact]
     public void Quitting_asks_the_windows_and_running_on_without_any_is_kept_from_before_launch()
     {
         var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));

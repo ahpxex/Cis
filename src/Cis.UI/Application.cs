@@ -32,6 +32,7 @@ public partial class Application : IApplication
         if (createMainWindow is not null) _createMainWindow = _ => createMainWindow();
         Tile = new AppTile(this);
         Notifications = new NotificationCenter(this);
+        Permissions = new PermissionCenter(this);
     }
 
     /// <param name="createMainWindow">
@@ -44,6 +45,7 @@ public partial class Application : IApplication
         _createMainWindow = createMainWindow;
         Tile = new AppTile(this);
         Notifications = new NotificationCenter(this);
+        Permissions = new PermissionCenter(this);
     }
 
     /// <summary>The running platform.</summary>
