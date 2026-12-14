@@ -158,6 +158,8 @@ public partial class Application
         if (_platform is not { } platform) return;
         if (e == SystemEvent.ScreensChanged) _screens.Value = [.. platform.Screens];
         if (e == SystemEvent.ColorsChanged) _systemColors.Value++;
+        // The user may have cleared the list, or opened documents with the app, meanwhile.
+        if (e == SystemEvent.Activated) ReadRecentDocuments();
         ReadState(platform);
         OnSystemEvent(e);
     }
@@ -168,6 +170,7 @@ public partial class Application
         _screens.Value = [.. platform.Screens];
         if (_activationPolicy != ActivationPolicy.Regular) _ = platform.TrySetActivationPolicy(_activationPolicy);
         if (!_quitsWhenLastWindowCloses) platform.QuitsWithLastView = false;
+        ReadRecentDocuments();
         ReadState(platform);
     }
 

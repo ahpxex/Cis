@@ -811,6 +811,52 @@ public partial class Window : IViewHandler
     /// <exception cref="InvalidOperationException">The window isn't open.</exception>
     public bool OpenUrl(Uri url) => (_platform ?? throw new InvalidOperationException("The window isn't open, so it has no system to open a URL with.")).OpenUrl(url);
 
+    /// <summary>
+    /// Shows the file or folder at <paramref name="path"/> selected in the system's file manager
+    /// (<see cref="IPlatform.RevealFile"/>), whether or not the window was opened in an <see cref="Application"/>; false
+    /// when there is nothing at the path.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path is not a full path.</exception>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public bool RevealFile(string path) => (_platform ?? throw new InvalidOperationException("The window isn't open, so it has no system to show a file with.")).RevealFile(path);
+
+    /// <summary>
+    /// Opens the file at <paramref name="path"/> with the system's app for it (<see cref="IPlatform.OpenFile"/>); false
+    /// when there is nothing at the path or nothing to open it with.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path is not a full path.</exception>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public bool OpenFile(string path) => (_platform ?? throw new InvalidOperationException("The window isn't open, so it has no system to open a file with.")).OpenFile(path);
+
+    /// <summary>
+    /// Moves the file or folder at <paramref name="path"/> to the trash (<see cref="IPlatform.MoveToTrashAsync"/>): where
+    /// it is there now, once moved.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path is not a full path.</exception>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public Task<string?> MoveToTrashAsync(string path) =>
+        (_platform ?? throw new InvalidOperationException("The window isn't open, so it has no trash to move a file to.")).MoveToTrashAsync(path);
+
+    /// <summary>Whether the system has ways of sharing for <see cref="ShareAsync"/>; false while the window isn't open.</summary>
+    public bool SupportsSharing => _view?.SupportsSharing ?? false;
+
+    /// <summary>
+    /// Offers <paramref name="content"/> to the system's ways of sharing (Mail, Messages, AirDrop on macOS), in its menu
+    /// below <paramref name="anchor"/> (the button pressed): the service the user chose, by its name, or null when the
+    /// menu was dismissed, the window closed meanwhile or there is no sharing (<see cref="IPlatformView.ShareAsync"/>).
+    /// Call it in answer to the user.
+    /// </summary>
+    /// <exception cref="ArgumentException">The content is empty, or names a file that doesn't exist.</exception>
+    /// <exception cref="InvalidOperationException">The window isn't open, the anchor isn't in it, or a share menu is up already.</exception>
+    public Task<string?> ShareAsync(ShareContent content, Element anchor)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(anchor);
+        var view = _view ?? throw new InvalidOperationException("The window isn't open, so it can't share.");
+        if (anchor.Window != this) throw new InvalidOperationException("The anchor isn't in this window.");
+        return view.ShareAsync(content, anchor.VisibleInWindow(anchor.BoundsInWindow));
+    }
+
     /// <summary>The platform the window is open on; null while it isn't.</summary>
     internal IPlatform? Platform => _platform;
 
