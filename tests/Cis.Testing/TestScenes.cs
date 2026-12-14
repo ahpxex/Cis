@@ -35,6 +35,21 @@ public static class TestScenes
         0, 0, 255, 255,     0, 0, 0, 255,       255, 255, 255, 255, 255, 128, 0, 255,
     ]);
 
+    /// <summary>
+    /// <see cref="Checker"/>'s pixels as a picture of a <see cref="VideoSurface"/> (premultiplied BGRA), held for good:
+    /// drawn where a scene draws the checker, it must look the same.
+    /// </summary>
+    public static readonly VideoFrame CheckerFrame = CreateCheckerFrame();
+
+    private static VideoFrame CreateCheckerFrame()
+    {
+        var bgra = Checker.Pixels.ToArray();
+        for (var i = 0; i < bgra.Length; i += 4) (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
+        var surface = new VideoSurface();
+        surface.Write(Checker.Width, Checker.Height, bgra, Checker.Stride);
+        return surface.Acquire()!;
+    }
+
     public static readonly Path Star = new PathBuilder()
         .MoveTo(20, 1).LineTo(25, 38).LineTo(2, 14).LineTo(38, 14).LineTo(14, 38).Close().Build();
 

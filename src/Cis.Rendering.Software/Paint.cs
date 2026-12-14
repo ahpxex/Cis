@@ -4,7 +4,7 @@ using Cis.Graphics;
 namespace Cis.Rendering.Software;
 
 /// <summary>
-/// What a primitive is filled with, evaluated per device pixel: a solid color, a gradient or a bitmap. Colors are
+/// What a primitive is filled with, evaluated per device pixel: a solid color, a gradient, a bitmap or a video frame. Colors are
 /// premultiplied, in [0, 1], ordered B, G, R, A like the target's bytes.
 /// </summary>
 /// <remarks>
@@ -26,7 +26,8 @@ internal readonly struct Paint
     private readonly Matrix3x2 _inverse;
     private readonly Point _center;
     private readonly float _radius;
-    private readonly Bitmap? _bitmap;
+    // The image a bitmap paint samples: a Bitmap (RGBA) or a VideoFrame (BGRA).
+    private readonly object? _image;
     private readonly Rect _destination;
     private readonly Rect _source;
 
@@ -51,9 +52,9 @@ internal readonly struct Paint
         _radius = radius;
     }
 
-    private Paint(Bitmap bitmap, Matrix3x2 inverse, Rect destination, Rect source) : this(PaintKind.Bitmap, default, default)
+    private Paint(object image, PaintKind kind, Matrix3x2 inverse, Rect destination, Rect source) : this(kind, default, default)
     {
-        _bitmap = bitmap;
+        _image = image;
         _inverse = inverse;
         _destination = destination;
         _source = source;
@@ -119,7 +120,19 @@ internal readonly struct Paint
             paint = default;
             return false;
         }
-        paint = new Paint(bitmap, inv, destination, source);
+        paint = new Paint(bitmap, PaintKind.Bitmap, inv, destination, source);
+        return true;
+    }
+
+    /// <summary>As the bitmap paint, sampling a video frame's premultiplied BGRA pixels.</summary>
+    public static bool TryCreate(VideoFrame frame, Rect destination, Rect source, in Matrix3x2 transform, out Paint paint)
+    {
+        if (!Matrix3x2.Invert(transform, out var inv) || destination.IsEmpty || source.IsEmpty)
+        {
+            paint = default;
+            return false;
+        }
+        paint = new Paint(frame, PaintKind.VideoFrame, inv, destination, source);
         return true;
     }
 
@@ -158,11 +171,24 @@ internal readonly struct Paint
 
     private Vector4 SampleBilinear(float u, float v)
     {
-        var bitmap = _bitmap!;
+        ReadOnlySpan<byte> pixels;
+        int width, height;
+        if (_kind == PaintKind.Bitmap)
+        {
+            var bitmap = (Bitmap)_image!;
+            pixels = bitmap.Pixels;
+            (width, height) = (bitmap.Width, bitmap.Height);
+        }
+        else
+        {
+            var frame = (VideoFrame)_image!;
+            pixels = frame.Pixels;
+            (width, height) = (frame.Width, frame.Height);
+        }
         // Texel centers sit at half-integer coordinates; clamp to the source rectangle so its edges do not bleed in
         // neighboring pixels of the bitmap.
-        int minX = Math.Max(0, (int)MathF.Floor(_source.Left)), maxX = Math.Min(bitmap.Width - 1, (int)MathF.Ceiling(_source.Right) - 1);
-        int minY = Math.Max(0, (int)MathF.Floor(_source.Top)), maxY = Math.Min(bitmap.Height - 1, (int)MathF.Ceiling(_source.Bottom) - 1);
+        int minX = Math.Max(0, (int)MathF.Floor(_source.Left)), maxX = Math.Min(width - 1, (int)MathF.Ceiling(_source.Right) - 1);
+        int minY = Math.Max(0, (int)MathF.Floor(_source.Top)), maxY = Math.Min(height - 1, (int)MathF.Ceiling(_source.Bottom) - 1);
         if (maxX < minX || maxY < minY) return default;
         var fx = u - 0.5f;
         var fy = v - 0.5f;
@@ -172,16 +198,17 @@ internal readonly struct Paint
         int x0 = (int)x0f, y0 = (int)y0f;
         int xa = Math.Clamp(x0, minX, maxX), xb = Math.Clamp(x0 + 1, minX, maxX);
         int ya = Math.Clamp(y0, minY, maxY), yb = Math.Clamp(y0 + 1, minY, maxY);
-        var pixels = bitmap.Pixels;
-        var stride = bitmap.Stride;
-        var top = (Texel(pixels, (ya * stride) + (xa * 4)) * (1 - tx)) + (Texel(pixels, (ya * stride) + (xb * 4)) * tx);
-        var bottom = (Texel(pixels, (yb * stride) + (xa * 4)) * (1 - tx)) + (Texel(pixels, (yb * stride) + (xb * 4)) * tx);
+        var stride = width * 4;
+        var bgra = _kind == PaintKind.VideoFrame;
+        var top = (Texel(pixels, (ya * stride) + (xa * 4), bgra) * (1 - tx)) + (Texel(pixels, (ya * stride) + (xb * 4), bgra) * tx);
+        var bottom = (Texel(pixels, (yb * stride) + (xa * 4), bgra) * (1 - tx)) + (Texel(pixels, (yb * stride) + (xb * 4), bgra) * tx);
         return (top * (1 - ty)) + (bottom * ty);
     }
 
-    /// <summary>A premultiplied RGBA8 texel as a B, G, R, A vector in [0, 1].</summary>
-    private static Vector4 Texel(ReadOnlySpan<byte> rgba, int i) =>
-        new Vector4(rgba[i + 2], rgba[i + 1], rgba[i], rgba[i + 3]) * (1f / 255f);
+    /// <summary>A premultiplied RGBA8 (or BGRA8) texel as a B, G, R, A vector in [0, 1].</summary>
+    private static Vector4 Texel(ReadOnlySpan<byte> pixels, int i, bool bgra) => bgra
+        ? new Vector4(pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) * (1f / 255f)
+        : new Vector4(pixels[i + 2], pixels[i + 1], pixels[i], pixels[i + 3]) * (1f / 255f);
 
     /// <summary>Converts a straight-alpha sRGB color to premultiplied B, G, R, A in [0, 1].</summary>
     public static Vector4 Premultiply(Color color)
@@ -196,5 +223,6 @@ internal readonly struct Paint
         Linear,
         Radial,
         Bitmap,
+        VideoFrame,
     }
 }

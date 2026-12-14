@@ -33,7 +33,9 @@ public enum RenderResult
 /// objects, and keep those caches within a memory budget, evicting least recently used entries. They never key a
 /// cache by a <see cref="DisplayList"/> or a <see cref="GlyphRun"/>, and keep nothing a scene references after
 /// rendering it: producers reuse those objects with other contents once the scenes holding them are rendered (see
-/// <see cref="Recycler"/>).
+/// <see cref="Recycler"/>). A <see cref="VideoFrame"/> is such an object too: a renderer keeps one texture per
+/// <see cref="VideoSurface"/> (by its id), uploads the frame into it when the frame's sequence is newer than the one it
+/// holds, and updates it in place, so a playing video costs no new texture per picture.
 /// </para>
 /// <para>
 /// Bounds: the bounds recorded in display lists, opacity groups and damage are geometric. Anti-aliasing puts ink up

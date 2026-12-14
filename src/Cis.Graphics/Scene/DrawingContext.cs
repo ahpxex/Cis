@@ -288,6 +288,27 @@ public sealed class DrawingContext
             destination);
     }
 
+    /// <summary>
+    /// Draws (part of) a picture of a <see cref="VideoSurface"/>, as <see cref="DrawBitmap"/> draws a bitmap. The frame
+    /// is one <see cref="VideoSurface.Acquire"/> gave and the producer still holds: let it go with
+    /// <see cref="Release(VideoFrame)"/> once it draws a newer one, or nothing, in its place.
+    /// </summary>
+    public void DrawVideoFrame(VideoFrame frame, Rect destination, Rect? source = null, float opacity = 1f)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        if (destination.IsEmpty || opacity <= 0) return;
+        AddPrimitive(
+            new SceneOp
+            {
+                Kind = SceneOpKind.VideoFrame,
+                Payload = frame,
+                Rect = destination,
+                SourceRect = source ?? new Rect(0, 0, frame.Width, frame.Height),
+                Value = Math.Clamp(opacity, 0, 1),
+            },
+            destination);
+    }
+
     /// <summary>Draws a retained list with <paramref name="transform"/> applied to it.</summary>
     public void DrawDisplayList(DisplayList list, Matrix3x2 transform)
     {
@@ -373,6 +394,17 @@ public sealed class DrawingContext
     {
         ArgumentNullException.ThrowIfNull(run);
         Recycler?.Release(run);
+    }
+
+    /// <summary>
+    /// Lets go of a video frame this context drew (and its producer acquired), which the producer no longer draws: its
+    /// surface writes it again once the scenes that may hold it are rendered (see <see cref="Recycler"/>). Without a
+    /// recycler the frame is left to the garbage collector and the surface makes another buffer in its place.
+    /// </summary>
+    public void Release(VideoFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        Recycler?.Release(frame);
     }
 
     /// <summary>Copies what was recorded into <paramref name="scene"/> (reusing its buffer) and resets the context.</summary>

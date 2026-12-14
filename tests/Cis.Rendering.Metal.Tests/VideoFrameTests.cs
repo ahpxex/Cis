@@ -1,0 +1,107 @@
+using Cis.Graphics;
+using Cis.Testing;
+
+namespace Cis.Rendering.Metal.Tests;
+
+/// <summary>
+/// Video frames go up into one texture per surface, updated in place through upload buffers sized once: a playing
+/// stream shows each new picture, makes no texture or buffer per picture, and allocates no managed memory.
+/// </summary>
+[Collection(nameof(WholeDevice))]
+public class VideoFrameTests
+{
+    [Fact]
+    public void A_video_frame_draws_exactly_as_a_bitmap_of_the_same_pixels()
+    {
+        var bitmaps = Gpu.Render(ReferenceScenes.Get("bitmaps"));
+        var frames = Gpu.Render(ReferenceScenes.Get("video_frames"));
+        Assert.True(bitmaps.Pixels.SequenceEqual(frames.Pixels));
+    }
+
+    [Fact]
+    public void Each_frame_shows_the_newest_picture_through_one_texture_updated_in_place()
+    {
+        var stream = new VideoPlayback();
+        using var renderer = Gpu.CreateRenderer();
+        using var fresh = new Software.SoftwareRenderer();
+        for (var i = 0; i < 8; i++)
+        {
+            var (scene, value) = stream.Next();
+            renderer.Render(scene, VideoPlayback.Size, 2, i == 0 ? null : VideoPlayback.Damage);
+            var shown = Gpu.Read(renderer);
+            // The picture's pixel, opaque gray, in the middle of the video's rectangle.
+            Assert.Equal(value, shown.Pixels[((30 * shown.Width) + 40) * 4]);
+            // Partly redrawn, the frame is what drawing all of it gives.
+            fresh.Render(scene, VideoPlayback.Size, 2, null);
+            Assert.True(shown.Pixels.SequenceEqual(fresh.Pixels));
+        }
+        Assert.Equal(1, renderer.VideoTextureCount);
+    }
+
+    [Fact]
+    public void A_stream_of_full_size_pictures_allocates_no_managed_memory_and_no_gpu_memory_per_picture()
+    {
+        // 1920 x 1080 pixels: eight megabytes a picture, more than gets a buffer of its own when a bitmap goes up.
+        var stream = new VideoPlayback(1920, 1080);
+        using var renderer = Gpu.CreateRenderer();
+        void Frames(int count)
+        {
+            for (var i = 0; i < count; i++) renderer.Render(stream.Next().Scene, VideoPlayback.Size, 2, VideoPlayback.Damage);
+        }
+        Frames(20);
+        var settled = false;
+        for (var attempt = 0; attempt < 40 && !settled; attempt++)
+        {
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            Frames(10);
+            settled = GC.GetAllocatedBytesForCurrentThread() == start;
+        }
+        Assert.True(settled, "Frames kept allocating.");
+
+        var device = renderer.Device;
+        Assert.True(renderer.FinishFrames());
+        var gpuBefore = GpuMemory.Settled(device);
+        var allocated = Allocations.Measure(() => Frames(60));
+        Assert.True(renderer.FinishFrames());
+        Assert.Equal(0, allocated);
+        Assert.Equal(gpuBefore, GpuMemory.WaitFor(device, gpuBefore));
+        // The pictures went up through the surface's own buffers: neither the staging array nor the frames' shared
+        // upload buffers grew to their size.
+        Assert.InRange(renderer.StagingCapacity, 0, 1 << 20);
+        Assert.InRange(renderer.UploadBufferCapacity, 0, 2 << 20);
+        Assert.Equal(1, renderer.VideoTextureCount);
+    }
+
+    [Fact]
+    public void A_stream_that_changes_size_gets_a_texture_of_the_new_size_and_gives_up_the_old()
+    {
+        using var renderer = Gpu.CreateRenderer();
+        var device = renderer.Device;
+        var plain = TestScenes.Record(ctx => ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Teal), Colors.White);
+        renderer.Render(plain, VideoPlayback.Size, 2, null);
+        Assert.True(renderer.FinishFrames());
+        var before = GpuMemory.Settled(device);
+
+        var surface = new VideoSurface();
+        foreach (var (width, height, value) in new[] { (640, 360, 50), (320, 240, 120), (320, 240, 200) })
+        {
+            surface.Write(width, height, (byte)value, static (pixels, v) =>
+            {
+                pixels.Fill(v);
+                for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+            });
+            var frame = surface.Acquire()!;
+            var scene = TestScenes.Record(ctx => ctx.DrawVideoFrame(frame, VideoPlayback.Damage), Colors.White);
+            renderer.Render(scene, VideoPlayback.Size, 2, null);
+            var shown = Gpu.Read(renderer);
+            Assert.Equal(value, shown.Pixels[((30 * shown.Width) + 40) * 4]);
+            Assert.Equal(1, renderer.VideoTextureCount);
+        }
+        // The first size's texture and upload buffer (1.8 MB) are given up; the second's texture and two buffers (0.9 MB)
+        // are kept, as its surface may show again.
+        for (var i = 0; i < 4; i++) renderer.Render(plain, VideoPlayback.Size, 2, null);
+        Assert.True(renderer.FinishFrames());
+        var kept = GpuMemory.Settled(device) - before;
+        Assert.InRange(kept, 320 * 240 * 4 * 3, 640 * 360 * 4 * 2);
+    }
+}

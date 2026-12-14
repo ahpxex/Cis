@@ -3,7 +3,8 @@ namespace Cis.Graphics;
 /// <summary>
 /// Reuses the display lists and glyph runs a producer of frames no longer draws, once no renderer can still be
 /// reading them, so that frames drawing something new (text broken into other lines, a list's rows showing other
-/// items) need not allocate.
+/// items) need not allocate; and gives the video frames it no longer draws back to their surfaces then, to be written
+/// again (<see cref="DrawingContext.Release(VideoFrame)"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,6 +44,11 @@ public sealed class Recycler
     private readonly Pool<DisplayList> _lists;
     private readonly Pool<GlyphRun> _runs;
 
+    // Video frames let go while producing this frame, given back to their surfaces at the next: all of them, never
+    // left to the garbage collector, so that a stream's buffers are reused.
+    private VideoFrame[] _frames = [];
+    private int _frameCount;
+
     /// <param name="capacity">How many objects of each kind to keep at most.</param>
     public Recycler(int capacity = DefaultCapacity)
     {
@@ -69,6 +75,18 @@ public sealed class Recycler
     {
         foreach (var list in _lists.Advance()) list.Clear();
         foreach (var run in _runs.Advance()) run.Clear();
+        for (var i = 0; i < _frameCount; i++) _frames[i].Surface.Return(_frames[i]);
+        Array.Clear(_frames, 0, _frameCount);
+        _frameCount = 0;
+    }
+
+    /// <summary>How many video frames let go wait for the next frame to go back to their surfaces.</summary>
+    public int PendingVideoFrames => _frameCount;
+
+    internal void Release(VideoFrame frame)
+    {
+        if (_frameCount == _frames.Length) Array.Resize(ref _frames, Math.Max(4, _frames.Length * 2));
+        _frames[_frameCount++] = frame;
     }
 
     internal void Release(DisplayList list)

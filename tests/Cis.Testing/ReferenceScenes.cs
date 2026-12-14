@@ -181,6 +181,17 @@ public static class ReferenceScenes
                 ctx.DrawBitmap(Checker, new Rect(84, 12, 24, 24));
             }
         }),
+        // The bitmaps scene again with a video frame of the same pixels: the same baseline image.
+        new("video_frames", 120, 48, 1, ctx =>
+        {
+            ctx.DrawVideoFrame(CheckerFrame, new Rect(4, 4, 4, 4));
+            ctx.DrawVideoFrame(CheckerFrame, new Rect(12, 4, 32, 32));
+            ctx.DrawVideoFrame(CheckerFrame, new Rect(48, 4, 24, 24), new Rect(1, 1, 2, 2), 0.7f);
+            using (ctx.PushTransform(Matrix3x2.CreateRotation(0.6f, new Vector2(96, 24))))
+            {
+                ctx.DrawVideoFrame(CheckerFrame, new Rect(84, 12, 24, 24));
+            }
+        }),
         new("clips", 120, 48, 1, ctx =>
         {
             using (ctx.PushClip(new Rect(4.5f, 4.5f, 30, 30), 10))

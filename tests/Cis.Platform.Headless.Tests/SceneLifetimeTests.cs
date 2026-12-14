@@ -13,6 +13,16 @@ public class SceneLifetimeTests
     {
         private readonly DrawingContext _composer = new();
         private DisplayList? _drawn;
+        private VideoFrame? _frame;
+
+        /// <summary>A surface whose newest picture it draws over the fill each frame, letting go of the one before.</summary>
+        public VideoSurface? Video { get; set; }
+
+        /// <summary>Whether to give the picture it lets go back to the surface at once: too early, as with lists.</summary>
+        public bool ReturnPictureEarly { get; set; }
+
+        /// <summary>Run while the frame is produced, after the picture before is let go: another thread writing meanwhile.</summary>
+        public Action? WhileProducing { get; set; }
 
         public HeadlessView? View { get; set; }
 
@@ -35,6 +45,14 @@ public class SceneLifetimeTests
             }
             var size = View!.Metrics.Size;
             recorder.FillRectangle(new Rect(0, 0, size.Width, size.Height), Fill);
+            if (Video?.Acquire() is { } frame)
+            {
+                if (_frame is not null) recorder.Release(_frame);
+                if (ReturnPictureEarly) recycler.NextFrame();
+                WhileProducing?.Invoke();
+                _frame = frame;
+                recorder.DrawVideoFrame(frame, new Rect(2, 2, 16, 6));
+            }
             _drawn = recorder.FinishDisplayList();
             Lists.Add(_drawn);
             _composer.DrawDisplayList(_drawn);
@@ -161,5 +179,44 @@ public class SceneLifetimeTests
             second.View!.RequestFrame();
             platform.RenderFrames();
         }
+    }
+
+    private static void WritePicture(VideoSurface surface, byte value) =>
+        surface.Write(8, 3, value, static (pixels, v) =>
+        {
+            pixels.Fill(v);
+            for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        });
+
+    [Fact]
+    public void A_video_picture_let_go_is_written_again_only_once_no_scene_of_any_view_may_hold_it()
+    {
+        // Two views draw one surface while pictures are written between (and several per) frames.
+        var platform = new HeadlessPlatform(new HeadlessOptions { CheckSceneLifetime = true, CheckDamage = true });
+        var surface = new VideoSurface();
+        var a = new Recycler();
+        var b = new Recycler();
+        var first = Open(platform, a, new DrawingContext(a));
+        var second = Open(platform, b, new DrawingContext(b));
+        first.Video = second.Video = surface;
+        byte value = 0;
+        for (var i = 0; i < 12; i++)
+        {
+            for (var j = 0; j <= i % 3; j++) WritePicture(surface, value += 9);
+            first.View!.RequestFrame();
+            if (i % 2 == 0) second.View!.RequestFrame();
+            platform.RenderFrames();
+        }
+
+        // A writer on another thread writing meanwhile is fine, until a picture let go goes back in the frame it was
+        // replaced in: the writer then writes over what the scene before still draws.
+        first.WhileProducing = () => WritePicture(surface, value += 9);
+        first.View!.RequestFrame();
+        platform.RenderFrames();
+        first.ReturnPictureEarly = true;
+        WritePicture(surface, value += 9);
+        first.View!.RequestFrame();
+        var error = Assert.Throws<InvalidOperationException>(() => platform.RenderFrames());
+        Assert.Contains("changed what the scene of frame", error.Message, StringComparison.Ordinal);
     }
 }

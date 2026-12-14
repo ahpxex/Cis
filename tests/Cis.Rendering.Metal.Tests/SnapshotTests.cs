@@ -37,6 +37,7 @@ public class SnapshotTests
         ["cjk_text"] = 2,
         ["color_text"] = 2,
         ["bitmaps"] = 6,
+        ["video_frames"] = 6,
         ["clips"] = 30,
         ["opacity_groups"] = 16,
         ["everything_1x"] = 20,

@@ -23,11 +23,18 @@ public sealed partial class MetalRenderer
     /// <summary>Memory budget of uploaded bitmaps, in bytes.</summary>
     private const long BitmapBudget = 256L << 20;
 
+    /// <summary>
+    /// Memory budget of the textures kept for video surfaces, with their upload buffers (a texture and one buffer per
+    /// frame in flight, each a frame's size), in bytes.
+    /// </summary>
+    private const long VideoBudget = 256L << 20;
+
     private readonly MaskCache _masks;
     private readonly ColorGlyphCache _colors;
     private readonly LruCache<PathMaskKey, MaskTexture> _largeMasks;
     // By Bitmap.TextureKey: a pool buffer's frames share one texture, written again with each frame's pixels.
     private readonly LruCache<int, CachedBitmap> _bitmaps;
+    private readonly LruCache<int, VideoTexture> _videoTextures;
     private readonly List<nint> _retired = [];
     private readonly List<nint> _atlasTextures = [];
     private readonly List<nint> _colorAtlasTextures = [];
@@ -130,6 +137,7 @@ public sealed partial class MetalRenderer
                     break;
                 case SceneOpKind.GlyphRun: DrawGlyphRun(op); break;
                 case SceneOpKind.Bitmap: DrawBitmap(op); break;
+                case SceneOpKind.VideoFrame: DrawVideoFrame(op); break;
                 case SceneOpKind.DrawDisplayList:
                     {
                         var list = (DisplayList)op.Payload!;
@@ -469,6 +477,22 @@ public sealed partial class MetalRenderer
     private void DrawBitmap(in SceneOp op)
     {
         var bitmap = (Bitmap)op.Payload!;
+        DrawImage(op, bitmap.Width, bitmap.Height, bitmap, null);
+    }
+
+    /// <summary>
+    /// A video frame, sampled as a bitmap is from the texture kept for its surface (BGRA, which Metal reads back as
+    /// RGBA, so the bitmap's shader path serves it).
+    /// </summary>
+    private void DrawVideoFrame(in SceneOp op)
+    {
+        var frame = (VideoFrame)op.Payload!;
+        DrawImage(op, frame.Width, frame.Height, null, frame);
+    }
+
+    /// <summary>Draws a bitmap or a video frame (whichever is given) of <paramref name="width"/> x <paramref name="height"/> pixels.</summary>
+    private void DrawImage(in SceneOp op, int width, int height, Bitmap? bitmap, VideoFrame? frame)
+    {
         var transform = Transform;
         var destination = op.Rect;
         var source = op.SourceRect;
@@ -481,12 +505,12 @@ public sealed partial class MetalRenderer
         instance.Paint1 = new Vector4(source.X, source.Y, source.Width, source.Height);
         // Texels the source rectangle touches; sampling clamps to them so neighbors do not bleed in.
         instance.Tex = new Int4(
-            Math.Max(0, (int)MathF.Floor(source.Left)), Math.Min(bitmap.Width - 1, (int)MathF.Ceiling(source.Right) - 1),
-            Math.Max(0, (int)MathF.Floor(source.Top)), Math.Min(bitmap.Height - 1, (int)MathF.Ceiling(source.Bottom) - 1));
+            Math.Max(0, (int)MathF.Floor(source.Left)), Math.Min(width - 1, (int)MathF.Ceiling(source.Right) - 1),
+            Math.Max(0, (int)MathF.Floor(source.Top)), Math.Min(height - 1, (int)MathF.Ceiling(source.Bottom) - 1));
         instance.Opacity = _alpha * op.Value;
         var quad = PixelRect.Enclosing(destination.TransformBounds(transform)).Intersect(WriteRegion);
         if (quad.IsEmpty || instance.Opacity <= 0) return;
-        Add(ref instance, quad, BitmapTexture(bitmap));
+        Add(ref instance, quad, bitmap is not null ? BitmapTexture(bitmap) : VideoTextureFor(frame!));
     }
 
     // ---- paths and text ----------------------------------------------------------------------------------
@@ -1020,6 +1044,65 @@ public sealed partial class MetalRenderer
     {
         public nint Texture { get; } = texture;
         public int Id { get; set; } = id;
+    }
+
+    /// <summary>
+    /// The texture kept for <paramref name="frame"/>'s surface, holding that frame: when it holds an older one, the
+    /// frame is copied into the surface's upload buffer of this frame's slot (whose last copy the GPU finished before the
+    /// slot was used again) and copied from there into the texture by the frame's blit, which the GPU orders after the
+    /// passes of earlier frames that still sample the texture. A frame older than the one the texture holds (two windows'
+    /// frames of the surface in one scene) is drawn as the newer one: a texture holds one picture per command buffer.
+    /// </summary>
+    private unsafe nint VideoTextureFor(VideoFrame frame)
+    {
+        var id = frame.Surface.Id;
+        if (!_videoTextures.TryGet(id, out var video) || video.Width != frame.Width || video.Height != frame.Height)
+        {
+            video = new VideoTexture(
+                _context.NewTexture(MTL.PixelFormatBGRA8Unorm, frame.Width, frame.Height, MTL.TextureUsageShaderRead), frame.Width, frame.Height);
+            // Over budget on its own: used for this frame only.
+            if (!_videoTextures.Add(id, video, (long)frame.Stride * frame.Height * (FramesInFlight + 1))) RetireVideo(video);
+        }
+        if (frame.Sequence <= video.Sequence) return video.Texture;
+        video.Sequence = frame.Sequence;
+        var size = (long)frame.Stride * frame.Height;
+        ref var staging = ref video.Staging[_slotIndex];
+        if (staging == 0)
+        {
+            staging = Msg.Send(_context.Device, Sel.Get("newBufferWithLength:options:"), (nint)size, MTL.ResourceCpuCacheModeWriteCombined);
+            if (staging == 0) throw new InvalidOperationException($"Metal could not allocate a buffer for {frame.Width}x{frame.Height} video frames.");
+        }
+        frame.Pixels.CopyTo(new Span<byte>((void*)Msg.Send(staging, Sel.Get("contents")), (int)size));
+        // The upload holds a reference of its own, given up once encoded (the command buffer keeps the buffer until the GPU is done).
+        _uploads.Add(new Upload(video.Texture, new PixelRect(0, 0, frame.Width, frame.Height), 0, frame.Stride, ObjCRuntime.objc_retain(staging)));
+        return video.Texture;
+    }
+
+    /// <summary>How many video surfaces have a texture kept, for tests.</summary>
+    internal int VideoTextureCount => _videoTextures.Count;
+
+    /// <summary>Gives up a video texture dropped from the cache once no unencoded instance can refer to it, and its upload buffers.</summary>
+    private void RetireVideo(VideoTexture video)
+    {
+        _retired.Add(video.Texture);
+        foreach (var buffer in video.Staging)
+        {
+            if (buffer != 0) ObjCRuntime.objc_release(buffer);
+        }
+        Array.Clear(video.Staging);
+    }
+
+    /// <summary>
+    /// The texture kept for a video surface, the sequence of the frame it holds (or is given by an upload already
+    /// recorded), and an upload buffer per frame in flight, made the first time each is needed.
+    /// </summary>
+    private sealed class VideoTexture(nint texture, int width, int height)
+    {
+        public nint Texture { get; } = texture;
+        public int Width { get; } = width;
+        public int Height { get; } = height;
+        public long Sequence { get; set; }
+        public nint[] Staging { get; } = new nint[FramesInFlight];
     }
 
     /// <summary>An upload at the next flush: from <see cref="Buffer"/>, a buffer of its own, or (0) the frame's upload buffer at <see cref="Offset"/>.</summary>

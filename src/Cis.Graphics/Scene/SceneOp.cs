@@ -55,6 +55,14 @@ public enum SceneOpKind : byte
     /// <see cref="DrawingContext.DrawArc"/>).
     /// </summary>
     Arc,
+
+    /// <summary>
+    /// Draws the <see cref="Graphics.VideoFrame"/> in <see cref="SceneOp.Payload"/> as <see cref="Bitmap"/> draws a
+    /// bitmap: its pixels <see cref="SceneOp.SourceRect"/> scaled into <see cref="SceneOp.Rect"/> with opacity
+    /// <see cref="SceneOp.Value"/>. Renderers key what they upload by the frame's surface and sequence, never by the
+    /// frame object, which its surface reuses for later pictures.
+    /// </summary>
+    VideoFrame,
 }
 
 /// <summary>
@@ -65,7 +73,7 @@ public readonly struct SceneOp
 {
     public SceneOpKind Kind { get; init; }
 
-    /// <summary>Geometry: shape bounds, clip rect, bitmap destination, line start (X, Y), or opacity-group bounds.</summary>
+    /// <summary>Geometry: shape bounds, clip rect, bitmap or video frame destination, line start (X, Y), or opacity-group bounds.</summary>
     public Rect Rect { get; init; }
 
     public CornerRadius Radius { get; init; }
@@ -85,7 +93,7 @@ public readonly struct SceneOp
 
     public StrokeStyle Stroke { get; init; }
 
-    /// <summary>Bitmap source rectangle in pixels.</summary>
+    /// <summary>Bitmap or video frame source rectangle in pixels.</summary>
     public Rect SourceRect { get; init; }
 
     /// <summary>For <see cref="SceneOpKind.PushOpacity"/>: whether the group needs an offscreen layer.</summary>
@@ -97,7 +105,10 @@ public readonly struct SceneOp
     /// </summary>
     public bool OutsideOnly { get; init; }
 
-    /// <summary><see cref="Path"/>, <see cref="Graphics.GlyphRun"/>, <see cref="Graphics.Bitmap"/> or <see cref="DisplayList"/>.</summary>
+    /// <summary>
+    /// <see cref="Path"/>, <see cref="Graphics.GlyphRun"/>, <see cref="Graphics.Bitmap"/>, <see cref="Graphics.VideoFrame"/>
+    /// or <see cref="DisplayList"/>.
+    /// </summary>
     public object? Payload { get; init; }
 
     /// <summary>For <see cref="SceneOpKind.Line"/>: the end point.</summary>

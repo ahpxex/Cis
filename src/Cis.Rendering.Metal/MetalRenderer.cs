@@ -67,6 +67,8 @@ public sealed partial class MetalRenderer : IRenderer
     private readonly IMetalPresenter? _presenter;
     private readonly FrameSlot[] _slots = new FrameSlot[FramesInFlight];
     private int _frameIndex;
+    // Which of the slots the frame being recorded uses.
+    private int _slotIndex;
     private bool _lost;
     private bool _disposed;
 
@@ -93,6 +95,7 @@ public sealed partial class MetalRenderer : IRenderer
         for (var i = 0; i < _slots.Length; i++) _slots[i] = new FrameSlot(context.Device);
         _largeMasks = new LruCache<PathMaskKey, MaskTexture>(LargeMaskBudget, (_, mask) => _retired.Add(mask.Texture));
         _bitmaps = new LruCache<int, CachedBitmap>(BitmapBudget, (_, bitmap) => _retired.Add(bitmap.Texture));
+        _videoTextures = new LruCache<int, VideoTexture>(VideoBudget, (_, video) => RetireVideo(video));
     }
 
     /// <summary>Whether this machine has a Metal device.</summary>
@@ -160,7 +163,8 @@ public sealed partial class MetalRenderer : IRenderer
         if (region.IsEmpty && (_presenter is null || !_presentOwed)) return RenderResult.Presented;
 
         using var pool = AutoreleasePool.Push();
-        var slot = _slots[_frameIndex++ % FramesInFlight];
+        _slotIndex = _frameIndex++ % FramesInFlight;
+        var slot = _slots[_slotIndex];
         if (!slot.WaitUntilDone(ref _gpuTime)) return Lost();
         ReleaseRetired();
         TrimStaging();
@@ -256,6 +260,7 @@ public sealed partial class MetalRenderer : IRenderer
         }
         _largeMasks.Clear();
         _bitmaps.Clear();
+        _videoTextures.Clear();
         ReleaseRetired();
         ClearUploads();
         foreach (var texture in _atlasTextures) ObjCRuntime.objc_release(texture);

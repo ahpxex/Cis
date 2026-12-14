@@ -279,6 +279,14 @@ public sealed partial class SoftwareRenderer
             FillRectangle(op.Rect, transform, paint, op.Value);
     }
 
+    /// <summary>A video frame, drawn as a bitmap is: its pixels are read in place, as the scene holds them.</summary>
+    private void DrawVideoFrame(in SceneOp op)
+    {
+        var transform = Transform;
+        if (Paint.TryCreate((VideoFrame)op.Payload!, op.Rect, op.SourceRect, transform, out var paint))
+            FillRectangle(op.Rect, transform, paint, op.Value);
+    }
+
     // ---- shadows -----------------------------------------------------------------------------------------
 
     /// <summary>
