@@ -93,6 +93,73 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         }
     }
 
+    /// <summary>
+    /// Links of the app's scheme (<see cref="TodoLink"/>), as another app or a web page opens them: the window comes
+    /// forward and shows what each asks, one after the other; a reminder a link would add is added once the user says
+    /// so. A link the app can't make sense of, or a list it names that isn't there, is said in the window.
+    /// </summary>
+    protected override void OnOpenUrls(IReadOnlyList<Uri> urls)
+    {
+        base.OnOpenUrls(urls);
+        if (_view.Peek() is not { } view || MainWindow is not { IsOpen: true } window) return;
+        window.Activate();
+        _ = Dispatcher.Observe(OpenLinks(window, view, urls));
+    }
+
+    private async Task OpenLinks(Window window, ViewState view, IReadOnlyList<Uri> urls)
+    {
+        foreach (var url in urls)
+        {
+            if (!window.IsOpen) return;
+            switch (TodoLink.Parse(url))
+            {
+                case TodoLink.ShowSmart { List: var smart }:
+                    view.Show(smart);
+                    break;
+                case TodoLink.ShowList { Name: var name }:
+                    if (ListNamed(name) is { } list) view.Show(list);
+                    else window.ShowToast(new Toast($"There's no list named “{name}”.") { Style = NoticeStyle.Warning });
+                    break;
+                case TodoLink.Add add:
+                    await Offer(window, view, add);
+                    break;
+                default:
+                    window.ShowToast(new Toast("That link isn't one Reminders can open.") { Style = NoticeStyle.Warning });
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Asks the user whether to add the reminder a link offers, and adds it (shown and chosen) if they say so.</summary>
+    private async Task Offer(Window window, ViewState view, TodoLink.Add add)
+    {
+        // A file dialog or an alert of the window's is up: the user is busy with it, so the link is turned down.
+        if (window.IsDialogUp)
+        {
+            Beep();
+            return;
+        }
+        var list = add.ListName is { } name ? ListNamed(name) : null;
+        list ??= store.Lists.Peek().FirstOrDefault();
+        var draft = add.Draft;
+        var due = draft.Due is { } day ? $", due {Words.Day(day, store.Today.Peek())}" : "";
+        var answer = await window.ShowAlertAsync(new AlertOptions
+        {
+            Title = $"Add “{draft.Title}” to {list?.Name.Peek() ?? "Reminders"}?",
+            Message = $"A link from another app or a web page asks to add this reminder{due}.",
+            Buttons = [new AlertButton("Add Reminder"), new AlertButton("Cancel") { IsCancel = true }],
+        });
+        if (answer.Button != 0 || !window.IsOpen) return;
+        // The list may have gone while the user was asked; the first one, or a new one where none is left.
+        if (list is null || !store.Lists.Peek().Contains(list)) list = store.Lists.Peek().FirstOrDefault() ?? store.AddList("Reminders");
+        var made = store.Add(list, [draft]);
+        view.Show(list);
+        view.Choose(made[0]);
+    }
+
+    private ReminderList? ListNamed(string name) =>
+        store.Lists.Peek().FirstOrDefault(list => string.Equals(list.Name.Peek(), name, StringComparison.OrdinalIgnoreCase));
+
     public override void OnExiting()
     {
         _alerts?.Dispose();

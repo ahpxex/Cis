@@ -21,6 +21,10 @@
     <CisBundleIdentifier>io.github.ahpxex.cis.todo</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
   </PropertyGroup>
+  <!-- Links such as cis-todo://show/today open in it (TodoLink, TodoApp.OnOpenUrls). -->
+  <ItemGroup>
+    <CisUrlScheme Include="cis-todo" />
+  </ItemGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->
   <PropertyGroup>

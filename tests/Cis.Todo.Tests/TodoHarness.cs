@@ -59,6 +59,8 @@ internal sealed class TodoHarness : IDisposable
                 KeyBindings = keyBindings,
                 StartTime = startTime ?? StartTime,
                 GrantsNotificationAccess = grantsNotifications,
+                // As its bundle declares (Cis.Todo.csproj).
+                UrlSchemes = [TodoLink.Scheme],
             }),
             Size = size,
             CheckFrames = checkFrames,
