@@ -4,6 +4,7 @@ using Cis.Testing;
 using Cis.UI;
 using Cis.UI.Testing;
 using Cis.UI.Testing.Xunit;
+using Bitmap = Cis.Graphics.Bitmap;
 
 [assembly: CisSessions]
 
@@ -20,7 +21,8 @@ public sealed class SettingsTests
     {
         public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null,
             bool hasLaunchAtLogin = true, bool loginNeedsApproval = false, bool refusesLogin = false,
-            PermissionKind[]? usageDescriptions = null, Biometry biometry = Biometry.TouchId, bool hasDevicePassword = true)
+            PermissionKind[]? usageDescriptions = null, Biometry biometry = Biometry.TouchId, bool hasDevicePassword = true,
+            PermissionStatus screenRecording = PermissionStatus.NotDetermined)
         {
             App = new SettingsApp(preferences ?? new Preferences(), storage);
             Ui = AppSession.Launch(App, new AppSessionOptions
@@ -35,6 +37,7 @@ public sealed class SettingsTests
                     UsageDescriptions = usageDescriptions ?? [PermissionKind.Camera, PermissionKind.Microphone],
                     Biometry = biometry,
                     HasDevicePassword = hasDevicePassword,
+                    PermissionStatuses = new Dictionary<PermissionKind, PermissionStatus> { [PermissionKind.ScreenRecording] = screenRecording },
                 }),
             });
         }
@@ -343,6 +346,69 @@ public sealed class SettingsTests
         ui.Ui.WaitUntil(() => ui.Window.Toasts.Count > 0);
         Assert.StartsWith("Couldn't ask for the microphone.", Assert.Single(ui.Window.Toasts).Message);
         Assert.Empty(permissions.Asking);
+    }
+
+    [Fact]
+    public void Without_screen_recording_allowed_a_screenshot_says_what_it_needs_and_leads_there_never_asking()
+    {
+        using var ui = new Harness();
+        var permissions = Assert.IsType<HeadlessPermissions>(ui.Platform.Permissions);
+        var capture = ui.Platform.ScreenCapture!;
+        ui.Show(Section.Privacy);
+        Assert.True(ui.Driver.Has("Needs screen recording: allow it in System Settings first.", AccessibilityRole.Text));
+
+        ui.Click("Take a Screenshot", AccessibilityRole.Button);
+        ui.Ui.WaitUntil(() => ui.Window.Toasts.Count > 0);
+        Assert.StartsWith("Taking a screenshot needs screen recording.", Assert.Single(ui.Window.Toasts).Message);
+        Assert.False(ui.Driver.Has("Screenshot of the main display", AccessibilityRole.Image));
+        ui.Click("Open System Settings", AccessibilityRole.Button);
+        Assert.Equal([PermissionKind.ScreenRecording], permissions.SettingsOpened);
+        // Nothing was captured, and the system never asked the user.
+        Assert.Equal(0, capture.Captures);
+        Assert.Empty(permissions.Prompts);
+        Assert.Empty(permissions.Asking);
+        Assert.Equal(PermissionStatus.NotDetermined, permissions.Status(PermissionKind.ScreenRecording));
+    }
+
+    [Fact]
+    public void With_screen_recording_allowed_a_screenshot_of_the_main_display_shows_on_the_page_scaled_down()
+    {
+        using var ui = new Harness(screenRecording: PermissionStatus.Granted);
+        var capture = ui.Platform.ScreenCapture!;
+        var screen = ui.Platform.Options.MainScreen;
+        // The main display (1440 × 900): its left half black, its right half white.
+        var width = (int)screen.Width;
+        var content = Bitmap.Create(width, (int)screen.Height, width, static (pixels, width) =>
+        {
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = pixels[i + 1] = pixels[i + 2] = (byte)(i / 4 % width < width / 2 ? 0 : 255);
+                pixels[i + 3] = 255;
+            }
+        });
+        capture.SetSource(new CaptureDisplay("main", screen, ui.Platform.Options.Scale, "main", IsMain: true), content);
+        ui.Show(Section.Privacy);
+        Assert.True(ui.Driver.Has("Capture the main display and show it here, scaled down. It isn't saved.", AccessibilityRole.Text));
+
+        ui.Click("Take a Screenshot", AccessibilityRole.Button);
+        ui.Ui.WaitUntil(() => ui.Driver.Has("Screenshot of the main display", AccessibilityRole.Image));
+        Assert.Equal(1, capture.Captures);
+        Assert.Empty(ui.Window.Toasts);
+        // Fitted within 320 × 240 points: 320 × 200 in a one-point frame, its halves as the display's.
+        ui.Ui.Locate(NodeQuery.For("Screenshot of the main display", AccessibilityRole.Image)).ScrollIntoView();
+        var shot = ui.Driver.Find("Screenshot of the main display", AccessibilityRole.Image).Bounds;
+        Assert.Equal(new Size(322, 202), shot.Size);
+        Assert.Equal(0, Gray(ui, shot.X + 40, shot.Y + 100));
+        Assert.Equal(255, Gray(ui, shot.X + 280, shot.Y + 100));
+        Assert.Empty(ui.Platform.Permissions!.Prompts);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "settings-privacy-screenshot");
+    }
+
+    // The gray the window shows at a point.
+    private static byte Gray(Harness ui, float x, float y)
+    {
+        var scale = ui.Window.Scale;
+        return ui.View.Pixels[(((int)(y * scale) * ui.View.PixelWidth) + (int)(x * scale)) * 4];
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
@@ -231,6 +232,7 @@ public static class SettingsWindow
                 SwitchRow("Send crash reports", "When the app crashes, send what it was doing so it can be fixed.", p.CrashReports);
             });
             Permissions(app, window);
+            Screenshot(app, window);
             Group(header: "Start over", content: () =>
             {
                 SwitchRow("Confirm it's you", ConfirmResetText(app), p.ConfirmReset, enabled: app.CanAuthenticateUser);
@@ -290,6 +292,78 @@ public static class SettingsWindow
                 PermissionRow(app, window, PermissionKind.ScreenRecording, "Screen recording");
                 PermissionRow(app, window, PermissionKind.Accessibility, "Accessibility");
             });
+
+    /// <summary>The largest a screenshot shows on the page, in points.</summary>
+    private static readonly Size s_screenshotSize = new(320, 240);
+
+    /// <summary>
+    /// A screenshot of the main display, scaled down to the page and kept only while the page shows it, never saved:
+    /// once the user allowed screen recording in System Settings, as the app never asks for it itself. Until then the
+    /// row says what it needs, and pressing the button says so too and leads there.
+    /// </summary>
+    private static void Screenshot(Application app, Window window)
+    {
+        var shot = new Signal<Bitmap?>(null);
+        Group(header: "Screenshot", visible: app.ScreenCapture.IsAvailable, content: () =>
+        {
+            FormRow("Take a screenshot",
+                description: Bind(() => app.ScreenCapture.IsAllowed
+                    ? "Capture the main display and show it here, scaled down. It isn't saved."
+                    : "Needs screen recording: allow it in System Settings first."),
+                content: () => Button("Take a Screenshot",
+                    toolTip: Bind(() => app.ScreenCapture.IsAllowed ? "" : "Needs screen recording, allowed in System Settings"),
+                    onClick: () => window.Dispatcher.Observe(TakeScreenshotAsync(app, window, shot))));
+            Show(() => shot.Value is not null, () =>
+                Box(padding: 16, content: () =>
+                    Image(source: shot, density: Bind(() => window.Scale), horizontalAlignment: Alignment.Center,
+                        cornerRadius: 6, clipToBounds: true, borderWidth: 1, borderBrush: Themed(t => t.Border),
+                        accessibilityLabel: "Screenshot of the main display")));
+        });
+    }
+
+    /// <summary>
+    /// Captures the main display, fitted within <see cref="s_screenshotSize"/> at the window's scale, into
+    /// <paramref name="shot"/>; without screen recording allowed it says what is needed and offers System Settings.
+    /// </summary>
+    private static async Task TakeScreenshotAsync(Application app, Window window, Signal<Bitmap?> shot)
+    {
+        if (!app.ScreenCapture.IsAllowed)
+        {
+            NeedsScreenRecording(app, window);
+            return;
+        }
+        var scale = window.Scale;
+        try
+        {
+            var image = await app.ScreenCapture.CaptureMainDisplayAsync(new CaptureOptions
+            {
+                MaxWidth = (int)MathF.Ceiling(s_screenshotSize.Width * scale),
+                MaxHeight = (int)MathF.Ceiling(s_screenshotSize.Height * scale),
+                ShowsCursor = false,
+            });
+            shot.Value = image.Bitmap;
+        }
+        catch (PermissionRequiredException)
+        {
+            // Taken away since the button was pressed.
+            NeedsScreenRecording(app, window);
+        }
+        catch (InvalidOperationException e)
+        {
+            if (window.IsOpen) window.ShowToast(new Toast($"Couldn't take a screenshot. {e.Message}") { Style = NoticeStyle.Error });
+        }
+    }
+
+    private static void NeedsScreenRecording(Application app, Window window)
+    {
+        if (!window.IsOpen) return;
+        window.ShowToast(new Toast("Taking a screenshot needs screen recording. Allow it in System Settings, in Privacy & Security.")
+        {
+            Style = NoticeStyle.Warning,
+            ActionText = "Open System Settings",
+            Action = () => app.Permissions.OpenSettings(PermissionKind.ScreenRecording),
+        });
+    }
 
     private static void PermissionRow(Application app, Window window, PermissionKind kind, string title)
     {
