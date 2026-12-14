@@ -117,7 +117,7 @@ public static class SettingsWindow
                         RadioButton(p.Appearance, Appearance.Dark, text: "Dark");
                     }));
                 FormRow("Accent color", content: () =>
-                    SwatchPicker(p.Accent, Enum.GetValues<AccentColor>(), static (accent, theme) => Preferences.ColorOf(accent, theme.ColorScheme),
+                    SwatchPicker(p.Accent, Enum.GetValues<AccentColor>(), (accent, theme) => p.AccentColorOf(accent, theme.ColorScheme),
                         swatchSize: 26, spacing: 6, accessibilityLabel: "Accent color"));
                 FormRow("Text size", content: () =>
                     Flex(spacing: 10, alignItems: Alignment.Center, content: () =>

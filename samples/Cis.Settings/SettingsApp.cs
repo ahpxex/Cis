@@ -29,6 +29,8 @@ public sealed class SettingsApp(Preferences preferences, PreferencesStorage? sto
     protected override void OnStarted()
     {
         Icon = LoadIcon();
+        // The system accent follows the user's choice, read in the appearance the window is drawn in.
+        preferences.SystemColors = GetSystemColors;
         base.OnStarted();
     }
 

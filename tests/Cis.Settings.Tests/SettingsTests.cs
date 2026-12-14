@@ -194,6 +194,25 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void The_system_accent_follows_the_users_choice_kept_readable()
+    {
+        using var ui = new Harness();
+        ui.Show(Section.Appearance);
+        ui.Click("System", AccessibilityRole.RadioButton);
+        Assert.Equal(AccentColor.System, ui.Preferences.Accent.Peek());
+        // macOS's blue, a step darker so that white text reads on it.
+        var blue = Theme.Light.WithAccent(Color.FromRgb(0x00, 0x7A, 0xFF)).Accent;
+        Assert.Equal(blue, ui.Window.Theme.Accent);
+        Assert.NotEqual(Color.FromRgb(0x00, 0x7A, 0xFF), blue);
+
+        // The user picks another in the system's settings: the window follows at once.
+        var purple = Color.FromRgb(0x95, 0x3D, 0x96);
+        ui.Platform.SetSystemColors(new SystemColors(purple, purple), new SystemColors(purple, purple));
+        ui.Session.Settle();
+        Assert.Equal(purple, ui.Window.Theme.Accent);
+    }
+
+    [Fact]
     public void Starting_over_asks_once_more_and_can_be_called_off()
     {
         using var ui = new Harness();

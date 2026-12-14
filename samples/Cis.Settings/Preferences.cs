@@ -22,6 +22,9 @@ public enum AccentColor
     Orange,
     Green,
     Graphite,
+
+    /// <summary>The user's choice for the whole system (on macOS, in Appearance settings), kept readable on the app's surfaces.</summary>
+    System,
 }
 
 /// <summary>When a notification shows what it says.</summary>
@@ -107,28 +110,40 @@ public sealed class Preferences
             _ => system,
         };
         var basis = Theme.For(scheme);
-        var accent = ColorOf(Accent.Value, scheme);
         var size = (float)Math.Clamp(TextSize.Value, MinTextSize, MaxTextSize);
-        return basis with
+        return basis.WithAccent(AccentColorOf(Accent.Value, scheme)) with
         {
-            Accent = accent,
-            FocusRing = accent.WithAlpha(basis.FocusRing.A),
-            Selection = accent.WithAlpha(basis.Selection.A),
             FontSize = size,
             TitleFontSize = basis.TitleFontSize + (size - basis.FontSize),
         };
     }
 
     /// <summary>
-    /// <paramref name="accent"/> as it is drawn in <paramref name="scheme"/>: each a shade white text reads on, a
-    /// little lighter on dark backgrounds. Blue is the framework's own.
+    /// The colors the user chose for the system, in an appearance (<see cref="Application.GetSystemColors"/>, which
+    /// the app sets): what <see cref="AccentColor.System"/> follows. Unset, or answering null, it is blue.
     /// </summary>
-    public static Color ColorOf(AccentColor accent, ColorScheme scheme)
+    public Func<ColorScheme, SystemColors?>? SystemColors { get; set; }
+
+    /// <summary>
+    /// <paramref name="accent"/> as it is drawn in <paramref name="scheme"/>, the system's as the user has it now
+    /// (reading it tracks the user's choice, as <see cref="SystemColors"/> does).
+    /// </summary>
+    public Color AccentColorOf(AccentColor accent, ColorScheme scheme) => ColorOf(accent, scheme, SystemColors?.Invoke(scheme));
+
+    /// <summary>
+    /// <paramref name="accent"/> as it is drawn in <paramref name="scheme"/>: a little lighter on dark backgrounds, and
+    /// made as light or dark as the theme's contrast needs (<see cref="Theme.WithAccent"/>: it reads as text on the
+    /// window, and white text reads on it). Blue is the framework's own; the system's is <paramref name="system"/>'s,
+    /// else blue.
+    /// </summary>
+    public static Color ColorOf(AccentColor accent, ColorScheme scheme, SystemColors? system = null)
     {
         var dark = scheme == ColorScheme.Dark;
-        return accent switch
+        var theme = Theme.For(scheme);
+        var color = accent switch
         {
-            AccentColor.Blue => Theme.For(scheme).Accent,
+            AccentColor.Blue => theme.Accent,
+            AccentColor.System => system?.Accent ?? theme.Accent,
             AccentColor.Purple => dark ? Color.FromRgb(160, 120, 245) : Color.FromRgb(124, 77, 216),
             AccentColor.Pink => dark ? Color.FromRgb(236, 96, 166) : Color.FromRgb(208, 50, 130),
             AccentColor.Red => dark ? Color.FromRgb(238, 96, 96) : Color.FromRgb(204, 50, 54),
@@ -137,6 +152,7 @@ public sealed class Preferences
             AccentColor.Graphite => dark ? Color.FromRgb(130, 130, 140) : Color.FromRgb(82, 82, 91),
             _ => throw new ArgumentOutOfRangeException(nameof(accent), accent, null),
         };
+        return theme.WithAccent(color).Accent;
     }
 
     /// <summary>Whether every setting is as it starts. Reading it tracks them all.</summary>
