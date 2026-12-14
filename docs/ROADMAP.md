@@ -855,6 +855,65 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 **退出条件**：每项都有接口、Headless 的实现和测试、macOS 的实现和 WindowTests（只能手动查的列进手动检查），`Cis.UI` 有写法，示例用上；全部测试、计时测试、冒烟、soak、walk 和 WindowTests 通过，NativeAOT 发布零警告。
 
+### 1.18 端到端测试框架
+
+2026-12-15 用户问 Cis 有没有像 Playwright 那样能写端到端用例的框架。能力层已经有了：`WindowDriver` 按无障碍名称和角色找节点、像用户那样输入；`WindowSession` 出帧、等待，并逐帧检查；快照比较；walk 脚本在 Headless 和真实窗口上都能跑。缺的是把这些组织成框架的那一层。
+
+缺口：
+- 没有统一的入口。Counter、Form、Settings、Todo、Books、DevTools 和 `UIHarness` 各写一个 Harness：建平台、启动应用、取视图、建会话、出帧，大同小异。三种出帧和等待的写法并存：同一时刻出帧；按刷新间隔出帧；真实时间加 `Settle`。
+- 找节点是立即的，找到的是节点本身。节点会被删掉（`IsAlive`），用旧节点就要“重新找”。断言是普通的 `Assert.Equal`，不会等到条件成立。
+- 失败时只有异常信息，看不到失败前那几步窗口是什么样子。
+- 应用开发者拿不到这些工具。`WindowSession` 和 `AutomationWalk` 在 `tests/` 下，不打包，而且失败时直接调 xunit 的 `Assert.Fail`。
+- 脚本的匹配（`NodeQuery`：匹配方式，值、勾选、选中、展开、层级，找不到时列出相近的）是 `AutomationCommands` 的私有类型，C# 的测试用不上，两边说法也不一致。
+
+定下的做法：
+- **时钟由测试决定**。动作做完先出帧，再检查。不满足时，运行其他线程投递回来的工作并出帧，直到满足或到期限（真实时间，乘以 `CIS_WAIT_SCALE`）。时钟只在会话设成真实时间时才跟着走，否则只有测试自己拨。Todo 的跨午夜、半秒后存盘这类测试照旧由测试拨时钟。测分配的测试仍用不读树、不记录的出帧。
+- **定位器是查询，不是节点**。每次用都重新找，所以节点被删、行换了项都不会拿到旧的。它和脚本共用同一个 `NodeQuery`，匹配规则和错误信息相同。
+- **核心不依赖测试框架**。核心随 `Cis` 包发布，失败抛自己的异常，xunit、NUnit、MSTest 都把它当失败。和 xunit 衔接的部分另放一个小库，包括会话的基类、失败时保留 trace 并作为附件交给测试结果、把脚本当作用例。xunit 4.0.4 在测试类的 `Dispose` 里已能读到这次测试的结果，已用探针确认。
+- **字体默认用本机的**，可以另给。字体不嵌进库里，否则每个没裁剪的应用都要带着它们。仓库自己的测试照旧给测试字体，所以快照在各机器上一样。
+
+内容：
+1. **共用的查询**：`NodeQuery` 从 `AutomationCommands` 提出来，成为 `Cis.UI` 的公开类型。它负责按名称（完全相同、开头、包含）、角色、值、勾选、选中、展开、层级去匹配，描述自己在找什么，找不到时列出相近的节点和差在哪。脚本的 `find`、`wait`、`click` 和 C# 的定位器都用它。
+2. **发布的测试库 `Cis.UI.Testing`**：从 `tests/` 挪到 `src/`，进 `Cis` 包的 `lib/`，不引用 xunit。
+   - `AppSession` 在 Headless 上启动一个 `Application`，或打开一个 `Window`。选项包括：大小、深浅外观、按键约定、字体、起始时间、出帧方式、时钟是否跟真实时间、是否逐帧检查和审查布局、trace。
+   - 会话有窗口、平台、出帧和等待；应用开了第二个窗口时，可以换到它。
+   - 失败抛 `ExpectationException`（布局问题、等不到、找不到），信息与现在的相同。
+   - `HeadlessOptions` 可以直接给一个 `ISystemFonts`，`Cis.Desktop` 给出本机的那个。
+3. **定位器 `Locator`**：
+   - 写法：`session.GetByRole(role, name)`、`GetByLabel(name)`、`GetByText(text)`、`Locator(query)`。可以 `Within(另一个定位器)` 限定在某个节点里面，`Nth(i)`、`First`、`Last`，用值、勾选、选中、展开、层级筛选。
+   - 动作：`Click`、`DoubleClick`、`RightClick`、`Hover`、`Focus`、`Fill`（全选后输入）、`Type`、`Press`、`Scroll`、`ScrollIntoView`、`Check`/`Uncheck`、`SelectOption`（下拉框打开菜单、选中项）。
+   - 动作前先等节点只有一个、显示着、启用、在它中点处的就是它；被滚走的照用户那样先滚到可见处。做完出帧。
+   - 读取：`Count`、`Value`、`Name`、`IsVisible`、`IsChecked`、`IsEnabled`、`IsFocused`、`All()`、`Describe()`。
+4. **会等的断言 `Expect`**：
+   - 定位器的：`ToBeVisible`、`ToBeHidden`、`ToHaveValue`、`ToHaveName`、`ToBeChecked`、`ToBeEnabled`、`ToBeDisabled`、`ToBeFocused`、`ToBeSelected`、`ToBeExpanded`、`ToHaveCount`，每个都有 `Not`。
+   - 会话的：`ToHaveNoLayoutProblems`、`ToMatchScreenshot(名字)`。截图与测试源文件旁 `Snapshots/` 里的基准图比较；不符时写出 `*.actual.png` 和 `*.diff.png`，`CIS_UPDATE_SNAPSHOTS=1` 接受新的基准图，同仓库现在的约定。
+   - 失败时写明：在等什么、等了多久、最后看到的是什么、相近的节点、整棵无障碍树。
+5. **trace**：
+   - 会话记下每一步：动作或断言、目标、用时、结果、之后的截图、无障碍树。
+   - 失败时写出一个目录：自带的 `trace.html` 按步列出这些，最后一步带错误和布局描述。
+   - 模式有关、失败时保留、总是保留，由选项或 `CIS_TRACE` 决定。目录默认在 `TestResults/cis-traces/`，`CIS_TRACE_DIR` 可改。
+   - 核心自己的 API 失败时就知道要保留；测试框架报的其他失败，由衔接库告诉它。
+6. **脚本**：`AutomationWalk` 挪进测试库，失败抛异常，trace 里记下每条命令。
+7. **xunit 衔接库 `Cis.UI.Testing.Xunit`**：
+   - 会话的基类：每个测试一个会话。`Dispose` 读这次测试的结果，失败就保留 trace，并经 `TestContext.AddAttachment` 把目录交给测试结果。
+   - `[AutomationScripts("…/*.cis-automate")]` 让一组脚本各成一个用例。
+   - 它依赖 xunit，所以不进 `Cis` 包，单独打包。包名在发布时确认：nuget.org 上已删除的旧包也占着名字，查不出来，`Cis.Core` 就是这样。
+8. **迁移**：
+   - Counter、Form、Settings、Todo、Books、DevTools 的测试工具和 `UIHarness` 建在 `AppSession` 上，删掉各自建平台、出帧、等待的样板。各自读应用状态的辅助方法保留。
+   - Counter 和 Form 的测试改用定位器和 `Expect` 写，作为写法的样例。
+9. **包外的验证**：一个不在解决方案里的测试项目只引用打出来的 nupkg，不用 ProjectReference，也不用 InternalsVisibleTo。它在里面写一个小应用，用定位器、`Expect`、截图、trace 和脚本测它。CI 在打包之后跑它。
+
+不在这一阶段：
+- 经自动操作的 socket 驱动真实窗口的定位器后端。Headless 跑的是同一套 UI 代码和 CPU 渲染器，平台自己的部分由 WindowTests 覆盖。查询和定位器的写法不会挡住以后加这个后端。
+- 录制生成用例。DevTools 的拾取离它最近，以后再看。
+
+**退出条件**：
+- 上面每项都有测试，包括 trace 的写出、失败时保留、截图比较。
+- 七个测试工具不再有自己的建平台、出帧、等待代码。
+- 包外的测试项目只靠 nupkg 通过。
+- 全部测试、计时测试、冒烟和 walk 通过，`dotnet format` 无改动，NativeAOT 发布零警告。
+- CLAUDE.md 的命令、项目表、依赖和状态更新。
+
 ## 阶段二：Linux 与 Windows
 
 等阶段一结束后再细化：
