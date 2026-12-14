@@ -40,6 +40,12 @@ public enum SystemEvent : byte
     /// <summary>The app's hidden windows are shown again.</summary>
     Unhidden,
 
+    /// <summary>
+    /// The user asked for the running app again (on macOS, clicked its Dock icon or opened it again in the Finder): an app
+    /// without a window open shows one. The platform brings back what it can itself (a minimized window).
+    /// </summary>
+    Reopened,
+
     /// <summary>The computer is about to sleep: finish what can't wait, quickly (the system gives the app a few seconds).</summary>
     WillSleep,
 

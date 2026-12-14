@@ -44,6 +44,23 @@ internal sealed partial class LaterRuns
             Check(app.Told is null, "the application wasn't told of a failure");
         });
 
+        Run("a run that outlives its last view and ends with Quit", app =>
+        {
+            var platform = app.Platform!;
+            platform.QuitsWithLastView = false;
+            Dispatcher.UIThread.Post(() => app.View!.Dispose());
+            Dispatcher.UIThread.PostDelayed(TimeSpan.FromMilliseconds(300), () =>
+            {
+                app.Calls.Add("still running");
+                app.Calls.Add(platform.Quit() ? "quitting" : "not quitting");
+            });
+        }, (app, thrown) =>
+        {
+            Check(thrown is null, $"the run returned: {thrown}");
+            Check(app.Calls.SkipWhile(c => c != "closed").SequenceEqual(["closed", "still running", "quitting", "exiting"]),
+                $"with no view left the app ran on until it quit, then was told it is exiting: {app.Describe()}");
+        });
+
         Run("an application that throws as it exits", app =>
         {
             app.ThrowOnExiting = true;
@@ -288,6 +305,8 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public IPlatformView? View { get; private set; }
 
+    public IPlatform? Platform { get; private set; }
+
     /// <summary>Where the view opens (<see cref="ViewOptions.Placement"/>): centered unless given.</summary>
     public WindowPlacement? OpensAt { get; init; }
 
@@ -320,6 +339,7 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     public void OnLaunched(IPlatform platform)
     {
         Calls.Add("launched");
+        Platform = platform;
         LaunchThread = Environment.CurrentManagedThreadId;
         View = platform.CreateView(new ViewOptions { Title = "Cis window tests (later run)", Size = new Size(240, 160), Placement = OpensAt }, this);
         launched(this);

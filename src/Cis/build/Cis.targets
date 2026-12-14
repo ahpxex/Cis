@@ -8,6 +8,8 @@
       <CisAppName>Books</CisAppName>                       the name in the Dock, the menu bar and Finder
       <CisBundleIdentifier>org.example.books</CisBundleIdentifier>
       <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>         optional
+      <CisAppAccessory>true</CisAppAccessory>              optional: an app of the menu bar's right, never in the Dock
+                                                           (LSUIElement; Application.ActivationPolicy is Accessory)
 
     dotnet publish -r osx-arm64 then writes <CisAppName>.app beside the published files: the executable and whatever
     else is published in Contents/MacOS, the icon in Contents/Resources, and an Info.plist describing it. The bundle is
@@ -147,6 +149,8 @@
       <_CisExecutable>$(AssemblyName)</_CisExecutable>
       <_CisIconKey Condition="'$(CisAppIcon)' != ''">
   &lt;key&gt;CFBundleIconFile&lt;/key&gt;&lt;string&gt;AppIcon&lt;/string&gt;</_CisIconKey>
+      <_CisAccessoryKey Condition="'$(CisAppAccessory)' == 'true'">
+  &lt;key&gt;LSUIElement&lt;/key&gt;&lt;true/&gt;</_CisAccessoryKey>
       <!-- The name, escaped for XML; the other values are checked to need no escaping. -->
       <_CisAppNameXml>$(CisAppName.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</_CisAppNameXml>
       <!-- Written as one text (an item list would take the '?' of the XML declaration for a wildcard). -->
@@ -159,7 +163,7 @@
   &lt;key&gt;CFBundleName&lt;/key&gt;&lt;string&gt;$(_CisAppNameXml)&lt;/string&gt;
   &lt;key&gt;CFBundleDisplayName&lt;/key&gt;&lt;string&gt;$(_CisAppNameXml)&lt;/string&gt;
   &lt;key&gt;CFBundleIdentifier&lt;/key&gt;&lt;string&gt;$(CisBundleIdentifier)&lt;/string&gt;
-  &lt;key&gt;CFBundleExecutable&lt;/key&gt;&lt;string&gt;$(_CisExecutable)&lt;/string&gt;$(_CisIconKey)
+  &lt;key&gt;CFBundleExecutable&lt;/key&gt;&lt;string&gt;$(_CisExecutable)&lt;/string&gt;$(_CisIconKey)$(_CisAccessoryKey)
   &lt;key&gt;CFBundleShortVersionString&lt;/key&gt;&lt;string&gt;$(CisAppVersion)&lt;/string&gt;
   &lt;key&gt;CFBundleVersion&lt;/key&gt;&lt;string&gt;$(CisAppBuild)&lt;/string&gt;
   &lt;key&gt;LSMinimumSystemVersion&lt;/key&gt;&lt;string&gt;$(CisMinimumSystemVersion)&lt;/string&gt;

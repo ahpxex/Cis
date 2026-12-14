@@ -11,6 +11,7 @@ public sealed partial class MacPlatform
     private PowerState _power;
     private nint _powerSource;
     private readonly List<SleepAssertion> _sleepAssertions = [];
+    private bool _quitsWithLastView = true;
 
     /// <summary>The running platform, for callbacks that carry no object of it (IOKit's power source notification).</summary>
     internal static MacPlatform? Running => s_current is { Failed: false } platform ? platform : null;
@@ -53,7 +54,7 @@ public sealed partial class MacPlatform
     /// <summary>Tells the application <paramref name="e"/> once it heard it launched, unless it failed; what it throws is its failure, as the callers catch.</summary>
     private void TellSystem(SystemEvent e)
     {
-        if (Failed || !_launched) return;
+        if (Failed || !_launched || _exited) return;
         _application.OnSystemEvent(e);
     }
 
@@ -343,11 +344,52 @@ public sealed partial class MacPlatform
     }
 
     /// <inheritdoc/>
-    /// <remarks><c>-[NSApplication activate]</c>, macOS 14's cooperative activation.</remarks>
+    /// <remarks>
+    /// A hidden app is shown first (<c>unhideWithoutActivation</c>), then <c>-[NSApplication activate]</c>, macOS 14's
+    /// cooperative activation.
+    /// </remarks>
     public bool TryActivate()
     {
         Dispatcher.VerifyAccess();
+        if (Msg.SendBool(_app, Sel.Get("isHidden"))) Msg.SendVoid(_app, Sel.Get("unhideWithoutActivation"));
         Activate();
         return true;
+    }
+
+    /// <summary>The user asked for the running app again (<c>applicationShouldHandleReopen:hasVisibleWindows:</c>).</summary>
+    internal void OnReopen() => TellSystem(SystemEvent.Reopened);
+
+    /// <inheritdoc/>
+    /// <remarks>Each run starts with it true.</remarks>
+    public bool QuitsWithLastView
+    {
+        get => _quitsWithLastView;
+        set
+        {
+            Dispatcher.VerifyAccess();
+            _quitsWithLastView = value;
+            if (value && _views.Count == 0) Stop();
+        }
+    }
+
+    /// <summary>
+    /// The activation policy the main bundle's Info.plist declares: <c>LSUIElement</c> an accessory, <c>LSBackgroundOnly</c>
+    /// one without a face, else (and outside a bundle) an ordinary app.
+    /// </summary>
+    private static nint DeclaredActivationPolicy()
+    {
+        using var pool = AutoreleasePool.Push();
+        var bundle = Msg.Send(ObjCRuntime.GetClass("NSBundle"), Sel.Get("mainBundle"));
+        if (InfoFlag(bundle, "LSBackgroundOnly")) return NS.ApplicationActivationPolicyProhibited;
+        if (InfoFlag(bundle, "LSUIElement")) return NS.ApplicationActivationPolicyAccessory;
+        return NS.ApplicationActivationPolicyRegular;
+    }
+
+    /// <summary>Whether a bundle's Info.plist sets <paramref name="key"/> (a boolean, or a string or number Launch Services reads as one).</summary>
+    private static bool InfoFlag(nint bundle, string key)
+    {
+        if (bundle == 0) return false;
+        var value = Msg.Send(bundle, Sel.Get("objectForInfoDictionaryKey:"), NSString.Create(key));
+        return value != 0 && Msg.SendBool(value, Sel.Get("respondsToSelector:"), Sel.Get("boolValue")) && Msg.SendBool(value, Sel.Get("boolValue"));
     }
 }

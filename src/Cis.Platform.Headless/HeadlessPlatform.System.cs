@@ -85,7 +85,11 @@ public sealed partial class HeadlessPlatform
     public int ActivationRequests { get; private set; }
 
     /// <inheritdoc/>
-    /// <remarks>On a multi-view platform the app becomes active and shows again if hidden; on a single-view one, only counted.</remarks>
+    /// <remarks>
+    /// On a multi-view platform a hidden app is shown first (<see cref="SystemEvent.Unhidden"/>), then it becomes the
+    /// active one (<see cref="SystemEvent.Activated"/>), as on macOS when the system grants it; on a single-view one,
+    /// only counted.
+    /// </remarks>
     public bool TryActivate()
     {
         ActivationRequests++;
@@ -100,18 +104,35 @@ public sealed partial class HeadlessPlatform
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Right away on a multi-view platform: the views can't be seen while it is hidden, and hiding makes the app inactive
-    /// (it is told so first, as on macOS).
+    /// Right away on a multi-view platform: the views can't be seen while it is hidden, and an active app hidden is no
+    /// longer active, told after it is hidden (as AppKit tells it). Shown again, it doesn't become active.
     /// </remarks>
     public bool TryHide(bool hidden)
     {
         if (!SupportsMultipleViews) return false;
         if (hidden == IsHidden) return true;
-        if (hidden) SetActive(false);
         ChangeShown(() => IsHidden = hidden);
         TellSystem(hidden ? SystemEvent.Hidden : SystemEvent.Unhidden);
+        if (hidden) SetActive(false);
         return true;
     }
+
+    /// <summary>
+    /// The user asks for the running app again, as clicking its Dock icon does: tells the application
+    /// (<see cref="SystemEvent.Reopened"/>), which shows a window if it has none open.
+    /// </summary>
+    public void Reopen() => TellSystem(SystemEvent.Reopened);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Kept for the app to read: here the last view closing never ends the app (the test runs the loop and ends it with
+    /// <see cref="Exit"/>), so a test checks that the app keeps it as it means to.
+    /// </remarks>
+    public bool QuitsWithLastView { get; set; } = true;
+
+    /// <inheritdoc/>
+    /// <remarks><see cref="Exit"/>.</remarks>
+    public bool Quit() => Exit();
 
     /// <inheritdoc/>
     public ActivationPolicy ActivationPolicy { get; private set; }

@@ -135,6 +135,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateAppMenuItem, BoolObject)
             .AddMethod("cisStatusItemPressed:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&StatusItemPressed, VoidObject)
             .AddMethod("applicationDockMenu:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&DockMenu, "@@:@")
+            .AddMethod("applicationShouldHandleReopen:hasVisibleWindows:", (nint)(delegate* unmanaged<nint, nint, nint, byte, byte>)&ShouldHandleReopen, "c@:@c")
             // Documents the system asks the app to open (the Finder, the Dock icon, Open With).
             .AddMethod("application:openURLs:", (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&OpenUrls, "v@:@@")
             .AddMethod("cisScreensSlept:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
@@ -900,6 +901,21 @@ internal static unsafe class CocoaClasses
     }
 
     [UnmanagedCallersOnly]
+    private static byte ShouldHandleReopen(nint self, nint cmd, nint application, byte hasVisibleWindows)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnReopen();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+        // AppKit goes on as it does by itself: a minimized window comes back.
+        return 1;
+    }
+
+    [UnmanagedCallersOnly]
     private static void SystemNotification(nint self, nint cmd, nint notification)
     {
         try
@@ -969,7 +985,7 @@ internal static unsafe class CocoaClasses
     {
         try
         {
-            PlatformPeer(self)?.Quit();
+            _ = PlatformPeer(self)?.Quit();
         }
         catch (Exception ex)
         {

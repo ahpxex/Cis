@@ -270,6 +270,21 @@ public interface IPlatform
     /// </summary>
     /// <returns>False where an app can't ask (a phone).</returns>
     bool TryActivate();
+
+    /// <summary>
+    /// Whether the app ends once its last view closed (true at first), as an app of windows does. False keeps it
+    /// running without any, for an app of the menu bar's right (a status item) or one that opens a window again when the
+    /// user asks for it (<see cref="SystemEvent.Reopened"/>); it then ends with <see cref="Quit"/>, the user's Quit or
+    /// the system's ending it. Set to true while no view is open, the app ends.
+    /// </summary>
+    bool QuitsWithLastView { get; set; }
+
+    /// <summary>
+    /// Ends the app as the user choosing Quit does: every view is asked whether it may close; if all agree they close and
+    /// the app ends (<see cref="IApplication.OnExiting"/>), once the call returned.
+    /// </summary>
+    /// <returns>Whether the app is ending: false if a view refused to close, which leaves every view open.</returns>
+    bool Quit();
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

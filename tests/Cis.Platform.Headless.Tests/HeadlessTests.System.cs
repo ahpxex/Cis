@@ -59,7 +59,7 @@ public partial class HeadlessTests
         Assert.True(platform.IsHidden);
         Assert.False(platform.IsActive);
         Assert.False(platform.Views[0].IsVisible);
-        Assert.Equal(["launched", "system Deactivated", "system Hidden"], app.Calls);
+        Assert.Equal(["launched", "system Hidden", "system Deactivated"], app.Calls);
         Assert.Equal(["visible False"], handler.Calls);
         // Hiding again tells nothing.
         Assert.True(platform.TryHide(true));
@@ -70,13 +70,23 @@ public partial class HeadlessTests
         Assert.False(platform.IsHidden);
         Assert.True(platform.IsActive);
         Assert.True(platform.Views[0].IsVisible);
-        Assert.Equal(["launched", "system Deactivated", "system Hidden", "system Unhidden", "system Activated"], app.Calls);
+        Assert.Equal(["launched", "system Hidden", "system Deactivated", "system Unhidden", "system Activated"], app.Calls);
         Assert.Equal(["visible False", "visible True"], handler.Calls);
 
         // The user going to another app and back.
         platform.SetActive(false);
         platform.SetActive(true);
         Assert.Equal(["system Deactivated", "system Activated"], app.Calls[^2..]);
+
+        // Shown again by the app itself, it isn't made active; asked for again by the user, it is told.
+        Assert.True(platform.TryHide(true));
+        Assert.True(platform.TryHide(false));
+        Assert.False(platform.IsActive);
+        platform.Reopen();
+        Assert.Equal(["system Hidden", "system Deactivated", "system Unhidden", "system Reopened"], app.Calls[^4..]);
+        Assert.True(platform.QuitsWithLastView);
+        platform.QuitsWithLastView = false;
+        Assert.False(platform.QuitsWithLastView);
 
         // A phone's app can't be hidden or change how it shows.
         var phone = new HeadlessPlatform(new HeadlessOptions { SupportsMultipleViews = false });

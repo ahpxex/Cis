@@ -397,7 +397,9 @@ public sealed partial class MacPlatform : IPlatform
         using var pool = AutoreleasePool.Push();
         RegisterDefaults();
         _app = Msg.Send(ObjCRuntime.GetClass("NSApplication"), Sel.Get("sharedApplication"));
-        Msg.SendBool(_app, Sel.Get("setActivationPolicy:"), NS.ApplicationActivationPolicyRegular);
+        // As the bundle declares the app: an agent of the menu bar's right (LSUIElement) or without a face
+        // (LSBackgroundOnly) starts so, rather than showing in the Dock for a moment; any other as an ordinary app.
+        Msg.SendBool(_app, Sel.Get("setActivationPolicy:"), DeclaredActivationPolicy());
         _delegate = CocoaClasses.AppDelegate.CreateInstance(this);
         Msg.SendVoid(_app, Sel.Get("setDelegate:"), _delegate);
         BuildMainMenu();
@@ -687,14 +689,18 @@ public sealed partial class MacPlatform : IPlatform
     internal void OnViewClosed(MacView view)
     {
         _views.Remove(view);
-        if (_views.Count == 0) Stop();
+        if (_views.Count == 0 && _quitsWithLastView) Stop();
     }
 
-    /// <summary>The Quit menu item: ask every view, close them all if they agree, and return from <see cref="Run"/>.</summary>
-    internal void Quit()
+    /// <inheritdoc/>
+    /// <remarks>What the Quit menu item does: once the views closed, <see cref="Run"/> returns.</remarks>
+    public bool Quit()
     {
-        if (!CloseAllViews()) return;
+        Dispatcher.VerifyAccess();
+        if (_stopping) return true;
+        if (!CloseAllViews()) return false;
         Stop();
+        return true;
     }
 
     /// <summary>applicationShouldTerminate: macOS (or something calling <c>terminate:</c>) wants the app to end.</summary>
