@@ -13,6 +13,7 @@ public sealed unsafe partial class MacPlatform
     private MacUserAuthentication? _userAuthentication;
     private MacUpdateInstaller? _updates;
     private bool _updatesRead;
+    private MacScreenCapture? _screenCapture;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
@@ -170,7 +171,9 @@ public sealed unsafe partial class MacPlatform
         }
     }
 
-    IScreenCapture? IPlatform.ScreenCapture => null;
+    /// <inheritdoc/>
+    /// <remarks>ScreenCaptureKit (<see cref="MacScreenCapture"/>), from macOS 14; null before.</remarks>
+    public IScreenCapture? ScreenCapture => MacScreenCapture.IsSupported ? _screenCapture ??= new MacScreenCapture(this) : null;
 
     private static string[] ReadUrlSchemes()
     {

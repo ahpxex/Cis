@@ -50,7 +50,7 @@ internal static unsafe class Images
     }
 
     /// <summary>A new <c>CGImage</c> (+1 reference) of <paramref name="bitmap"/>'s premultiplied RGBA pixels, copied, in sRGB.</summary>
-    private static nint CreateCGImage(Bitmap bitmap)
+    internal static nint CreateCGImage(Bitmap bitmap)
     {
         var pixels = bitmap.Pixels;
         nint data;

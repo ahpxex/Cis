@@ -136,6 +136,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(!_platform.OpenUrl(new Uri("cis-window-tests-nobody-opens:here")), "a URL no app opens is reported as not opened");
 
         Shell(view);
+        await ScreenCapture(view);
 
         Step("resized before its first frame");
         // As a window fitted to its content does as it opens: resized before anything of it was drawn, it is centered

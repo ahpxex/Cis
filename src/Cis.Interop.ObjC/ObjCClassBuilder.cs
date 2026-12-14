@@ -37,6 +37,20 @@ internal sealed class ObjCClassBuilder
         return this;
     }
 
+    /// <summary>
+    /// Declares conformance to <paramref name="protocolName"/> where the runtime knows the protocol: a framework's
+    /// protocol that nothing in a loaded image refers to isn't registered, and messaging needs no declaration.
+    /// </summary>
+    /// <returns>Whether the protocol was known (and added).</returns>
+    public bool TryAddProtocol(string protocolName)
+    {
+        if (_registered) throw new InvalidOperationException("The class is already registered.");
+        var protocol = ObjCRuntime.objc_getProtocol(protocolName);
+        if (protocol == 0) return false;
+        ObjCRuntime.class_addProtocol(_class, protocol);
+        return true;
+    }
+
     public ObjCClassBuilder AddProtocol(string protocolName)
     {
         var protocol = ObjCRuntime.objc_getProtocol(protocolName);

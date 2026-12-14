@@ -19,6 +19,9 @@ internal static class Frameworks
     public const string AVFoundation = "/System/Library/Frameworks/AVFoundation.framework/AVFoundation";
     public const string LocalAuthentication = "/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication";
     public const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+    public const string ScreenCaptureKit = "/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit";
+    public const string CoreMedia = "/System/Library/Frameworks/CoreMedia.framework/CoreMedia";
+    public const string CoreVideo = "/System/Library/Frameworks/CoreVideo.framework/CoreVideo";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -34,6 +37,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_avFoundation = new(() => NativeLibrary.Load(AVFoundation));
     private static readonly Lazy<nint> s_localAuthentication = new(() => NativeLibrary.Load(LocalAuthentication));
     private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
+    private static readonly Lazy<nint> s_screenCaptureKit = new(() => NativeLibrary.Load(ScreenCaptureKit));
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -61,6 +65,12 @@ internal static class Frameworks
 
     /// <summary>ApplicationServices, whose HIServices answer whether the process may use the accessibility interfaces.</summary>
     public static nint ApplicationServicesHandle => s_applicationServices.Value;
+
+    /// <summary>
+    /// ScreenCaptureKit, whose <c>SCShareableContent</c>, <c>SCScreenshotManager</c> and <c>SCStream</c> capture the
+    /// screens (macOS 12.3 and later); loading it makes its classes visible, and asks the user nothing.
+    /// </summary>
+    public static nint ScreenCaptureKitHandle => s_screenCaptureKit.Value;
 
     public static nint AppKitHandle => s_appKit.Value;
     public static nint FoundationHandle => s_foundation.Value;
