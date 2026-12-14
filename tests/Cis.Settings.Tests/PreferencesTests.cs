@@ -105,7 +105,7 @@ public sealed class PreferencesTests : IDisposable
             p => p.Accent.Value = AccentColor.Pink, p => p.CustomAccent.Value = Color.FromRgb(200, 40, 90), p => p.TextSize.Value = 15, p => p.Notifications.Value = false,
             p => p.Previews.Value = Previews.Never, p => p.Sounds.Value = false, p => p.Badges.Value = false,
             p => p.QuietHours.Value = true, p => p.QuietFrom.Value = 21, p => p.QuietTo.Value = 6,
-            p => p.ShareUsage.Value = true, p => p.CrashReports.Value = false,
+            p => p.ShareUsage.Value = true, p => p.CrashReports.Value = false, p => p.ConfirmReset.Value = true,
         };
         foreach (var set in setters)
         {
@@ -269,6 +269,7 @@ public sealed class PreferencesTests : IDisposable
         p.QuietTo.Value = 23;
         p.ShareUsage.Value = true;
         p.CrashReports.Value = false;
+        p.ConfirmReset.Value = true;
         return p;
     }
 

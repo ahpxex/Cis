@@ -60,13 +60,15 @@ audit
 
 # Reset asks once more in an alert; cancelled, nothing changes; confirmed, everything is as it started.
 click label=Privacy role=ListItem
-click label=Reset… role=Button
+audit
+screenshot path=${OUT}/settings-privacy.png
+click label=Reset… role=Button reveal=true   # below the permissions
 wait "label=Reset all settings?" role=Dialog
 audit
 screenshot path=${OUT}/settings-reset.png
 click label=Cancel role=Button
 wait "label=Reset all settings?" role=Dialog gone=true
-click label=Reset… role=Button
+click label=Reset… role=Button reveal=true
 click label=Reset role=Button
 wait "label=Reset all settings?" role=Dialog gone=true
 click label=Appearance role=ListItem

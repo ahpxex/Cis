@@ -19,7 +19,8 @@ public sealed class SettingsTests
     private sealed class Harness : IDisposable
     {
         public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null,
-            bool hasLaunchAtLogin = true, bool loginNeedsApproval = false, bool refusesLogin = false)
+            bool hasLaunchAtLogin = true, bool loginNeedsApproval = false, bool refusesLogin = false,
+            PermissionKind[]? usageDescriptions = null, Biometry biometry = Biometry.TouchId, bool hasDevicePassword = true)
         {
             App = new SettingsApp(preferences ?? new Preferences(), storage);
             Ui = AppSession.Launch(App, new AppSessionOptions
@@ -30,6 +31,10 @@ public sealed class SettingsTests
                     HasLaunchAtLogin = hasLaunchAtLogin,
                     LaunchAtLoginNeedsApproval = loginNeedsApproval,
                     RefusesLaunchAtLogin = refusesLogin,
+                    // What the bundle says why it uses (Cis.Settings.csproj).
+                    UsageDescriptions = usageDescriptions ?? [PermissionKind.Camera, PermissionKind.Microphone],
+                    Biometry = biometry,
+                    HasDevicePassword = hasDevicePassword,
                 }),
             });
         }
@@ -250,6 +255,97 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void Starting_over_can_first_ask_the_user_to_confirm_its_them_and_does_nothing_on_anything_else()
+    {
+        using var ui = new Harness();
+        var authentication = Assert.IsType<HeadlessUserAuthentication>(ui.Platform.UserAuthentication);
+        ui.Show(Section.Privacy);
+        Assert.True(ui.Driver.Has("Ask for Touch ID or your password before resetting.", AccessibilityRole.Text));
+        ui.Click("Confirm it's you", AccessibilityRole.Switch);
+        Assert.True(ui.Preferences.ConfirmReset.Peek());
+        ui.Preferences.Accent.Value = AccentColor.Pink;
+
+        // Called off in the system's prompt: nothing changes, and nothing is said.
+        ui.Click("Reset…", AccessibilityRole.Button);
+        ui.Click("Reset", AccessibilityRole.Button);
+        Assert.Equal(("reset all settings", false), authentication.Asking);
+        authentication.Answer(AuthenticationResult.Cancelled);
+        ui.Ui.WaitUntil(() => authentication.Asking is null);
+        ui.Ui.Frames();
+        Assert.Equal(AccentColor.Pink, ui.Preferences.Accent.Peek());
+        Assert.Empty(ui.Window.Toasts);
+
+        // Not the owner: nothing changes, and the window says why.
+        ui.Click("Reset…", AccessibilityRole.Button);
+        ui.Click("Reset", AccessibilityRole.Button);
+        authentication.Answer(AuthenticationResult.Failed);
+        ui.Ui.WaitUntil(() => ui.Window.Toasts.Count > 0);
+        Assert.Equal("Couldn't confirm it's you, so nothing was reset.", Assert.Single(ui.Window.Toasts).Message);
+        Assert.Equal(AccentColor.Pink, ui.Preferences.Accent.Peek());
+
+        // Confirmed: every setting is as it started, asking first included.
+        ui.Click("Reset…", AccessibilityRole.Button);
+        ui.Click("Reset", AccessibilityRole.Button);
+        authentication.Answer(AuthenticationResult.Succeeded);
+        ui.Ui.WaitUntil(() => ui.Preferences.IsDefault);
+        ui.Ui.Frames();
+        Assert.False(ui.IsChecked("Confirm it's you", AccessibilityRole.Switch));
+        Assert.Equal(3, authentication.Requests);
+    }
+
+    [Fact]
+    public void Where_the_mac_has_no_password_confirming_is_off_and_one_carried_over_says_why_nothing_was_reset()
+    {
+        var preferences = new Preferences();
+        preferences.ConfirmReset.Value = true;
+        using var ui = new Harness(preferences: preferences, biometry: Biometry.None, hasDevicePassword: false);
+        ui.Show(Section.Privacy);
+        Assert.True(ui.Driver.Has("This Mac has no password to ask for.", AccessibilityRole.Text));
+        Assert.False(ui.IsEnabled("Confirm it's you", AccessibilityRole.Switch));
+        ui.Click("Reset…", AccessibilityRole.Button);
+        ui.Click("Reset", AccessibilityRole.Button);
+        ui.Ui.WaitUntil(() => ui.Window.Toasts.Count > 0);
+        Assert.StartsWith("Couldn't ask you to confirm it's you", Assert.Single(ui.Window.Toasts).Message);
+        Assert.True(preferences.ConfirmReset.Peek());
+    }
+
+    [Fact]
+    public void Each_permission_says_whether_the_user_allowed_it_and_leads_to_where_they_can()
+    {
+        using var ui = new Harness(usageDescriptions: [PermissionKind.Camera]);
+        var permissions = Assert.IsType<HeadlessPermissions>(ui.Platform.Permissions);
+        ui.Show(Section.Privacy);
+        // The camera and microphone are asked for in the system's prompt; screen recording only in System Settings.
+        Assert.True(ui.Driver.Has("Allow Camera", AccessibilityRole.Button));
+        Assert.True(ui.Driver.Has("Allow Microphone", AccessibilityRole.Button));
+        Assert.False(ui.Driver.Has("Allow Screen recording", AccessibilityRole.Button));
+        Assert.True(ui.Driver.Has("Open System Settings for Screen recording", AccessibilityRole.Button));
+        Assert.True(ui.Driver.Has("Open System Settings for Accessibility", AccessibilityRole.Button));
+
+        ui.Click("Allow Camera", AccessibilityRole.Button);
+        Assert.Equal([PermissionKind.Camera], permissions.Asking);
+        permissions.Answer(PermissionKind.Camera, allow: false);
+        ui.Ui.WaitUntil(() => ui.Driver.Has("Open System Settings for Camera", AccessibilityRole.Button));
+        Assert.False(ui.Driver.Has("Allow Camera", AccessibilityRole.Button));
+        ui.Click("Open System Settings for Camera", AccessibilityRole.Button);
+        Assert.Equal([PermissionKind.Camera], permissions.SettingsOpened);
+
+        // Allowed there: read as the app comes back.
+        ui.Platform.SetActive(false);
+        permissions.SetStatus(PermissionKind.Camera, PermissionStatus.Granted);
+        ui.Platform.SetActive(true);
+        ui.Ui.Frames();
+        Assert.False(ui.Driver.Has("Open System Settings for Camera", AccessibilityRole.Button));
+        Assert.True(ui.Driver.Has("Allowed", AccessibilityRole.Text));
+
+        // The microphone isn't declared here: the app can't ask, and says so.
+        ui.Click("Allow Microphone", AccessibilityRole.Button);
+        ui.Ui.WaitUntil(() => ui.Window.Toasts.Count > 0);
+        Assert.StartsWith("Couldn't ask for the microphone.", Assert.Single(ui.Window.Toasts).Message);
+        Assert.Empty(permissions.Asking);
+    }
+
+    [Fact]
     public void Opening_at_login_is_the_systems_setting_the_switch_shows_and_asks_to_change()
     {
         using var ui = new Harness();
@@ -464,7 +560,7 @@ public sealed class SettingsTests
             var replies = ui.Ui.RunScript(Path.Combine(AppContext.BaseDirectory, "walk.cis-automate"), new Dictionary<string, string> { ["OUT"] = output });
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.Platform.RunUntil(() => ui.View.IsClosed);
-            Assert.Equal(5, Directory.GetFiles(output, "*.png").Length);
+            Assert.Equal(6, Directory.GetFiles(output, "*.png").Length);
         }
         finally
         {
@@ -504,5 +600,16 @@ public sealed class SettingsTests
         ui.Preferences.Notifications.Value = false;
         ui.Show(Section.Notifications);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "settings-notifications-off");
+    }
+
+    [Fact]
+    public void The_privacy_page_looks_right_with_each_kind_of_permission()
+    {
+        using var ui = new Harness();
+        var permissions = Assert.IsType<HeadlessPermissions>(ui.Platform.Permissions);
+        permissions.SetStatus(PermissionKind.Camera, PermissionStatus.Granted);
+        permissions.SetStatus(PermissionKind.Microphone, PermissionStatus.Denied);
+        ui.Show(Section.Privacy);
+        Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, "settings-privacy");
     }
 }

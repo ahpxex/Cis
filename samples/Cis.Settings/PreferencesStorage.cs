@@ -68,6 +68,7 @@ public sealed class PreferencesStorage(string path)
             p.QuietTo.Value = Hour(root, "quietTo") ?? Preferences.DefaultQuietTo;
             p.ShareUsage.Value = Bool(root, "shareUsage", false);
             p.CrashReports.Value = Bool(root, "crashReports", true);
+            p.ConfirmReset.Value = Bool(root, "confirmReset", false);
             p.Placement.Value = Placement(root, "window");
         });
     }
@@ -97,6 +98,7 @@ public sealed class PreferencesStorage(string path)
             json.WriteNumber("quietTo", p.QuietTo.Value);
             json.WriteBoolean("shareUsage", p.ShareUsage.Value);
             json.WriteBoolean("crashReports", p.CrashReports.Value);
+            json.WriteBoolean("confirmReset", p.ConfirmReset.Value);
             if (p.Placement.Value is { } placement)
             {
                 json.WriteStartObject("window");

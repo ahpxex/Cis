@@ -100,6 +100,8 @@ public sealed class Preferences
     // Privacy.
     public Signal<bool> ShareUsage { get; } = new(false);
     public Signal<bool> CrashReports { get; } = new(true);
+    /// <summary>Whether resetting first asks the user to prove they own the Mac: Touch ID or its password.</summary>
+    public Signal<bool> ConfirmReset { get; } = new(false);
 
     /// <summary>
     /// Where the window was, and whether in full screen, when last open: not a setting (resetting leaves it, and it
@@ -176,7 +178,7 @@ public sealed class Preferences
         && TextSize.Value == DefaultTextSize
         && Notifications.Value && Previews.Value == Settings.Previews.WhenUnlocked && Sounds.Value && Badges.Value
         && !QuietHours.Value && QuietFrom.Value == DefaultQuietFrom && QuietTo.Value == DefaultQuietTo
-        && !ShareUsage.Value && CrashReports.Value;
+        && !ShareUsage.Value && CrashReports.Value && !ConfirmReset.Value;
 
     /// <summary>Puts every setting back as it starts, in one change.</summary>
     public void Reset() => Reactive.Reactive.Batch(this, static p =>
@@ -198,6 +200,7 @@ public sealed class Preferences
         p.QuietTo.Value = DefaultQuietTo;
         p.ShareUsage.Value = false;
         p.CrashReports.Value = true;
+        p.ConfirmReset.Value = false;
     });
 
     /// <summary>An hour of the day as the quiet hours read it: "10 PM".</summary>

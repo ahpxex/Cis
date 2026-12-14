@@ -28,7 +28,7 @@ public static class Sections
         Section.General => "Your name, language, and how the app starts and updates.",
         Section.Appearance => "How the app looks. Changes show at once.",
         Section.Notifications => "What the app tells you, and when it keeps quiet.",
-        Section.Privacy => "What the app shares, and starting over.",
+        Section.Privacy => "What the app shares, what it may use, and starting over.",
         _ => throw new ArgumentOutOfRangeException(nameof(section), section, null),
     };
 

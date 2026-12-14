@@ -21,6 +21,12 @@
     <CisBundleIdentifier>io.github.ahpxex.cis.settings</CisBundleIdentifier>
     <CisAppIcon>Assets/AppIcon.icns</CisAppIcon>
   </PropertyGroup>
+  <!-- Why the app asks for the camera and microphone, which the system shows in its prompt (the Privacy page asks for
+       them to show how asking goes). -->
+  <ItemGroup>
+    <CisUsageDescription Include="Camera" Text="Cis Settings asks only to show how asking works &amp; where your answer is kept; it doesn't turn the camera on." />
+    <CisUsageDescription Include="Microphone" Text="Cis Settings asks only to show how asking works &amp; where your answer is kept; it doesn't listen." />
+  </ItemGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->
   <PropertyGroup>

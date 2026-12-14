@@ -48,7 +48,7 @@ public static class SettingsWindow
                             Notifications(preferences);
                             break;
                         case Section.Privacy:
-                            Privacy(preferences);
+                            Privacy(preferences, app);
                             break;
                     }
                 }));
@@ -218,22 +218,113 @@ public static class SettingsWindow
         _ => throw new ArgumentOutOfRangeException(nameof(previews), previews, null),
     };
 
-    private static void Privacy(Preferences p)
+    private static void Privacy(Preferences p, Application app)
     {
         // Asked to reset, it asks once more before doing it, in an alert: Cancel is the default, as resetting can't be undone.
         var confirming = new Signal<bool>(false);
         Page(Section.Privacy, () =>
         {
+            var window = UseWindow();
             Group(header: "Sharing", content: () =>
             {
                 SwitchRow("Share usage data", "Help make the app better by sending anonymous statistics about how it is used.", p.ShareUsage);
                 SwitchRow("Send crash reports", "When the app crashes, send what it was doing so it can be fixed.", p.CrashReports);
             });
+            Permissions(app, window);
             Group(header: "Start over", content: () =>
+            {
+                SwitchRow("Confirm it's you", ConfirmResetText(app), p.ConfirmReset, enabled: app.CanAuthenticateUser);
                 FormRow("Reset all settings", description: "Put every setting back as it was when the app was installed.", content: () =>
-                    Button("Reset…", enabled: Bind(() => !p.IsDefault), onClick: () => confirming.Value = true)));
+                    Button("Reset…", enabled: Bind(() => !p.IsDefault), onClick: () => confirming.Value = true));
+            });
             Confirm(confirming, "Reset all settings?", message: "Every setting goes back as it was when the app was installed. This can't be undone.",
-                confirm: "Reset", destructive: true, onConfirm: p.Reset);
+                confirm: "Reset", destructive: true, onConfirm: () => window.Dispatcher.Observe(ResetAsync(p, app, window)));
         });
+    }
+
+    private static string ConfirmResetText(Application app) => !app.CanAuthenticateUser
+        ? "This Mac has no password to ask for."
+        : app.Biometry switch
+        {
+            Biometry.TouchId => "Ask for Touch ID or your password before resetting.",
+            Biometry.FaceId => "Ask for Face ID or your password before resetting.",
+            Biometry.OpticId => "Ask for Optic ID or your password before resetting.",
+            _ => "Ask for your password before resetting.",
+        };
+
+    /// <summary>
+    /// Resets the settings, first asking the user to prove they own the Mac where they chose so; anything but their
+    /// say-so leaves the settings as they are, and a failure is said in the window.
+    /// </summary>
+    private static async Task ResetAsync(Preferences p, Application app, Window window)
+    {
+        if (p.ConfirmReset.Peek())
+        {
+            var result = await app.AuthenticateUserAsync("reset all settings");
+            if (result != AuthenticationResult.Succeeded)
+            {
+                var message = result switch
+                {
+                    AuthenticationResult.Failed => "Couldn't confirm it's you, so nothing was reset.",
+                    AuthenticationResult.Unavailable => "Couldn't ask you to confirm it's you, so nothing was reset. Turn off Confirm it's you to reset.",
+                    _ => null, // Cancelled: the user called it off.
+                };
+                if (message is not null && window.IsOpen) window.ShowToast(new Toast(message) { Style = NoticeStyle.Error });
+                return;
+            }
+        }
+        p.Reset();
+    }
+
+    /// <summary>
+    /// What the system lets the app use once the user allows it, each with whether they have: the camera and microphone
+    /// are asked for in the system's prompt; screen recording and accessibility, and anything the user said no to, are
+    /// allowed in System Settings, which a button opens. The statuses are read again as the app comes back from there.
+    /// </summary>
+    private static void Permissions(Application app, Window window) =>
+        Group(header: "Permissions", footer: "The system keeps your answers in System Settings, in Privacy & Security.",
+            visible: app.Permissions.AsksPermissions, content: () =>
+            {
+                PermissionRow(app, window, PermissionKind.Camera, "Camera");
+                PermissionRow(app, window, PermissionKind.Microphone, "Microphone");
+                PermissionRow(app, window, PermissionKind.ScreenRecording, "Screen recording");
+                PermissionRow(app, window, PermissionKind.Accessibility, "Accessibility");
+            });
+
+    private static void PermissionRow(Application app, Window window, PermissionKind kind, string title)
+    {
+        // The system's prompt asks for these; for the others it only points to System Settings.
+        var asksInPrompt = kind is PermissionKind.Camera or PermissionKind.Microphone;
+        FormRow(title, description: Bind(() => app.Permissions.Status(kind) switch
+        {
+            PermissionStatus.Granted => "The app may use it.",
+            PermissionStatus.Denied => "Not allowed. Allow it in System Settings.",
+            PermissionStatus.Restricted => "Not allowed on this Mac: the person who manages it decides.",
+            _ => asksInPrompt ? "Not asked yet." : "Not allowed. Allow it in System Settings.",
+        }), content: () =>
+            Flex(spacing: 8, alignItems: Alignment.Center, content: () =>
+            {
+                Badge("Allowed", style: BadgeStyle.Accent, visible: Bind(() => app.Permissions.Status(kind) == PermissionStatus.Granted));
+                Button("Allow…", accessibilityLabel: $"Allow {title}",
+                    visible: Bind(() => asksInPrompt && app.Permissions.Status(kind) == PermissionStatus.NotDetermined),
+                    onClick: () => window.Dispatcher.Observe(RequestAsync(app, window, kind, title)));
+                Button("Open System Settings…", accessibilityLabel: $"Open System Settings for {title}",
+                    visible: Bind(() => app.Permissions.Status(kind) is PermissionStatus.Denied
+                        || (!asksInPrompt && app.Permissions.Status(kind) == PermissionStatus.NotDetermined)),
+                    onClick: () => app.Permissions.OpenSettings(kind));
+            }));
+    }
+
+    /// <summary>Asks for the permission; where the app can't (it isn't run as its bundle, which says why it asks), the window says so.</summary>
+    private static async Task RequestAsync(Application app, Window window, PermissionKind kind, string title)
+    {
+        try
+        {
+            _ = await app.Permissions.RequestAsync(kind);
+        }
+        catch (InvalidOperationException e)
+        {
+            if (window.IsOpen) window.ShowToast(new Toast($"Couldn't ask for the {title.ToLowerInvariant()}. {e.Message}") { Style = NoticeStyle.Error });
+        }
     }
 }
