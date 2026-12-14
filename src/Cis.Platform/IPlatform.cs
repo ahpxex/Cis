@@ -213,6 +213,13 @@ public interface IPlatform
     /// <summary>The system's store of the user's secrets (the keychain on macOS); null where there is none.</summary>
     ISecretStore? Secrets { get; }
 
+    /// <summary>
+    /// Whether views can have windows shown over them that reach past their edges (<see cref="WindowKind.Popup"/>):
+    /// desktop platforms whose windows can be owned and see-through. False where views are screens (a phone), and where
+    /// the platform can't; creating one there throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    bool SupportsPopupWindows { get; }
+
     /// <summary>Whether the platform has a bar the app can keep items in (<see cref="CreateStatusItem"/>).</summary>
     bool SupportsStatusItems { get; }
 
@@ -551,6 +558,13 @@ public sealed record ViewOptions
     /// the user hasn't asked for less transparency, a solid color then. Ignored where views are screens.
     /// </summary>
     public WindowBackdrop Backdrop { get; init; }
+
+    /// <summary>
+    /// Whether the pointer passes through the desktop window to whatever is under it (another of the app's windows,
+    /// another app's, the desktop), as through a tooltip: the view gets no pointer, scroll or drag events. False, as at
+    /// first, for a window that takes them. Ignored where views are screens.
+    /// </summary>
+    public bool IgnoresPointer { get; init; }
 }
 
 /// <summary>What kind of desktop window a view is (<see cref="ViewOptions.Kind"/>).</summary>
@@ -578,6 +592,20 @@ public enum WindowKind : byte
     /// <c>NSPanel</c>; on Windows a topmost window that doesn't activate.
     /// </summary>
     NonActivating,
+
+    /// <summary>
+    /// A window for something shown over its <see cref="ViewOptions.Owner"/> for a moment, which may reach past the
+    /// owner's edges (a menu, a list to choose from, a calendar, a tooltip): it never takes the keyboard, so keys go on
+    /// to the owner, which keeps it, and a press on it neither takes the keyboard from the owner nor brings the app
+    /// forward (<see cref="IPlatformView.TryActivate"/> returns false). It has no frame of the system's, as
+    /// <see cref="ViewOptions.Borderless"/> (and no shadow of the system's: what it shows draws its own), but no press on
+    /// it moves it: it goes where the app puts it (<see cref="IPlatformView.TryMove"/>, <see cref="IPlatformView.TryResize"/>).
+    /// It stays just above its owner, moving, hiding and closing with it, and is in no window list or window switching. Never the main window, and it doesn't keep the app running. Only where
+    /// the platform has such windows (<see cref="IPlatform.SupportsPopupWindows"/>), and only with an owner. On macOS a
+    /// borderless non-activating <c>NSPanel</c>, a child window of its owner's that can't become key; on Windows an
+    /// owned pop-up window that doesn't activate.
+    /// </summary>
+    Popup,
 }
 
 /// <summary>A material of the system's shown under a desktop window's view (<see cref="ViewOptions.Backdrop"/>).</summary>

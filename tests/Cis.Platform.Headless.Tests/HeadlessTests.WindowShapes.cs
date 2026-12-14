@@ -139,4 +139,104 @@ public partial class HeadlessTests
         Assert.Equal(WindowBackdrop.None, limited.CreateView(new ViewOptions { Backdrop = WindowBackdrop.Hud }, new RecordingHandler()).Backdrop);
         Assert.Equal(WindowBackdrop.Window, limited.CreateView(new ViewOptions { Backdrop = WindowBackdrop.Window }, new RecordingHandler()).Backdrop);
     }
+
+    [Fact]
+    public void A_popup_window_is_only_where_the_platform_has_them_and_only_over_an_owner()
+    {
+        // Off, as at first: an app's popups stay in its windows here.
+        var platform = new HeadlessPlatform();
+        Assert.False(platform.SupportsPopupWindows);
+        var owner = platform.CreateView(new ViewOptions(), new RecordingHandler());
+        Assert.Throws<NotSupportedException>(() => platform.CreateView(new ViewOptions { Kind = WindowKind.Popup, Owner = owner }, new RecordingHandler()));
+        // Nor on a platform of one view.
+        Assert.False(new HeadlessPlatform(new HeadlessOptions { SupportsPopupWindows = true, SupportsMultipleViews = false }).SupportsPopupWindows);
+
+        var popups = new HeadlessPlatform(new HeadlessOptions { SupportsPopupWindows = true });
+        Assert.True(popups.SupportsPopupWindows);
+        Assert.Throws<ArgumentException>(() => popups.CreateView(new ViewOptions { Kind = WindowKind.Popup }, new RecordingHandler()));
+    }
+
+    [Fact]
+    public void A_popup_window_never_takes_the_keyboard_is_never_moved_by_a_press_and_goes_with_its_owner()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { SupportsPopupWindows = true });
+        var ownerHandler = new RecordingHandler();
+        var owner = (HeadlessView)platform.CreateView(new ViewOptions { Size = new Size(200, 100) }, ownerHandler);
+        owner.SetFocus(true);
+        var handler = new RecordingHandler();
+        var popup = (HeadlessView)platform.CreateView(new ViewOptions { Kind = WindowKind.Popup, Owner = owner, Size = new Size(80, 120), Transparent = true, Hidden = true }, handler);
+        Assert.Equal(WindowKind.Popup, popup.Kind);
+        Assert.Same(owner, popup.Owner);
+        Assert.True(popup.Borderless);
+        Assert.True(popup.IsTransparent);
+        Assert.Equal(default, popup.Metrics.SafeArea);
+        Assert.False(popup.IsVisible);
+
+        // Put where the app wants it, past the owner's edge, and shown.
+        var at = owner.DesktopBounds!.Value;
+        Assert.True(popup.TryMove(new Point(at.X + 150, at.Bottom - 20)));
+        Assert.True(popup.TrySetHidden(false));
+        Assert.True(popup.IsVisible);
+        Assert.Equal(new Rect(at.X + 150, at.Bottom - 20, 80, 120), popup.DesktopBounds);
+
+        // A press reaches its handler, asking nothing of moving it, and the owner keeps the keyboard.
+        popup.SendPointer(Press(PointerEventKind.Down, new Point(10, 10)));
+        popup.SendPointer(Press(PointerEventKind.Up, new Point(10, 10)));
+        Assert.Equal(["pointer Down", "pointer Up"], handler.Calls.Where(call => !call.StartsWith("visible", StringComparison.Ordinal)));
+        Assert.Equal(0, popup.TitleBarPresses);
+        Assert.True(owner.IsFocused);
+        Assert.False(popup.IsFocused);
+        Assert.Throws<InvalidOperationException>(() => popup.SetFocus(true));
+        Assert.Throws<InvalidOperationException>(() => ((IViewInput)popup).TakeFocus());
+        Assert.False(popup.TryActivate());
+        Assert.True(owner.IsFocused);
+        Assert.False(popup.TrySetMinimized(true));
+        Assert.False(popup.TrySetFullScreen(true));
+
+        // Hidden with its owner, and closed before it.
+        Assert.True(owner.TrySetHidden(true));
+        Assert.False(popup.IsVisible);
+        Assert.Null(owner.DesktopBounds);
+        Assert.True(owner.TrySetHidden(false));
+        Assert.True(popup.IsVisible);
+        var order = new List<string>();
+        handler.OnClosedCalled = () => order.Add("popup");
+        ownerHandler.OnClosedCalled = () => order.Add("owner");
+        owner.Dispose();
+        Assert.Equal(["popup", "owner"], order);
+    }
+
+    [Fact]
+    public void The_pointer_passes_through_a_window_that_ignores_it()
+    {
+        var platform = new HeadlessPlatform(new HeadlessOptions { SupportsPopupWindows = true });
+        var owner = platform.CreateView(new ViewOptions(), new RecordingHandler());
+        var tip = (HeadlessView)platform.CreateView(new ViewOptions { Kind = WindowKind.Popup, Owner = owner, IgnoresPointer = true }, new RecordingHandler());
+        Assert.True(tip.IgnoresPointer);
+        Assert.Throws<InvalidOperationException>(() => tip.SendPointer(Press(PointerEventKind.Down, new Point(1, 1))));
+        Assert.Throws<InvalidOperationException>(() => tip.SendScroll(new ScrollEvent(new Point(1, 1), new System.Numerics.Vector2(0, 1), ScrollUnit.Logical,
+            GesturePhase.None, false, KeyModifiers.None, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public void Where_a_window_is_now_is_its_bounds_or_the_screen_it_fills()
+    {
+        var platform = new HeadlessPlatform();
+        var view = (HeadlessView)platform.CreateView(new ViewOptions { Size = new Size(300, 200) }, new RecordingHandler());
+        var bounds = view.Placement!.Value.Bounds;
+        Assert.Equal(bounds, view.DesktopBounds);
+        Assert.True(view.TrySetMaximized(true));
+        Assert.Equal(new Rect(platform.Options.MainScreen.Position, view.Metrics.Size), view.DesktopBounds);
+        // Where it goes back to stays its bounds.
+        Assert.Equal(bounds, view.Placement!.Value.Bounds);
+        Assert.True(view.TrySetMaximized(false));
+        Assert.True(view.TrySetFullScreen(true));
+        platform.RunPending();
+        Assert.Equal(platform.Options.MainScreen, view.DesktopBounds);
+        Assert.True(view.TrySetFullScreen(false));
+        platform.RunPending();
+        Assert.True(view.TrySetMinimized(true));
+        Assert.Null(view.DesktopBounds);
+        Assert.Null(new HeadlessPlatform(new HeadlessOptions { SupportsMultipleViews = false }).CreateView(new ViewOptions(), new RecordingHandler()).DesktopBounds);
+    }
 }

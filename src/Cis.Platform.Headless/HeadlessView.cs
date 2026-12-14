@@ -50,7 +50,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         TitleBar = options.TitleBar;
         Appearance = options.Appearance;
         _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && !options.Borderless && platform.SupportsMultipleViews;
-        _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && platform.SupportsMultipleViews;
+        // A popup window is never moved by a press: it goes where the app puts it.
+        _movesFromAnywhere = (options.TitleBar == TitleBarStyle.None || options.Borderless) && options.Kind != WindowKind.Popup && platform.SupportsMultipleViews;
         _handler = handler;
         _metrics = metrics;
         if (platform.SupportsMultipleViews)
@@ -62,7 +63,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
             OpensAsTab = options.OpensAsTab;
             IsHidden = options.Hidden;
             Kind = options.Kind;
-            Borderless = options.Borderless;
+            Borderless = options.Borderless || options.Kind == WindowKind.Popup;
+            IgnoresPointer = options.IgnoresPointer;
             IsTransparent = options.Transparent && platform.Options.SupportsTransparency;
             Backdrop = platform.Options.Backdrops.Contains(options.Backdrop) ? options.Backdrop : WindowBackdrop.None;
             if (options.Owner is { } owner)
@@ -144,8 +146,34 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     // A standard window with the system's frame: one that minimizes, maximizes and goes into full screen, as on macOS.
     private bool HasStandardFrame => Kind == WindowKind.Standard && !Borderless;
 
-    /// <summary>Whether the view opened without the system's frame (<see cref="ViewOptions.Borderless"/>).</summary>
+    /// <summary>Whether the view opened without the system's frame (<see cref="ViewOptions.Borderless"/>, or a <see cref="WindowKind.Popup"/> window).</summary>
     public bool Borderless { get; }
+
+    /// <summary>
+    /// Whether the pointer passes through the view (<see cref="ViewOptions.IgnoresPointer"/>): sending it pointer, scroll,
+    /// gesture or drag events throws, as the system gives them to what is under it.
+    /// </summary>
+    public bool IgnoresPointer { get; }
+
+    /// <summary>Whether the view never takes the keyboard: a <see cref="WindowKind.Popup"/> window's.</summary>
+    private bool NeverFocused => Kind == WindowKind.Popup;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Its bounds while not in full screen or maximized; the main screen in full screen, and at its top-left corner,
+    /// at the maximized size, while maximized (see <see cref="TrySetFullScreen"/>, <see cref="TrySetMaximized"/>).
+    /// </remarks>
+    public Rect? DesktopBounds
+    {
+        get
+        {
+            ThrowIfClosed();
+            if (_bounds is not { } bounds || IsHidden || _minimized) return null;
+            var main = _platform.Options.MainScreen;
+            if (_fullScreen) return main;
+            return _maximized ? new Rect(main.Position, _metrics.Size) : bounds;
+        }
+    }
 
     /// <inheritdoc/>
     /// <remarks>As asked, where <see cref="HeadlessOptions.SupportsTransparency"/>.</remarks>
@@ -626,12 +654,14 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// <inheritdoc/>
     /// <remarks>
     /// On a multi-view platform the view is shown, brought back if minimized and given the keyboard, which the platform's
-    /// other views lose; a single view is only given the keyboard.
+    /// other views lose; a single view is only given the keyboard. A popup window, which never takes the keyboard, isn't
+    /// activated: false.
     /// </remarks>
     public bool TryActivate()
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
+        if (NeverFocused) return false;
         Activations++;
         if (_platform.SupportsMultipleViews)
         {
@@ -721,6 +751,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
+        ThrowIfPointerPasses();
         var press = e.Kind is PointerEventKind.Down or PointerEventKind.Up;
         if (press ? e.ClickCount < 1 : e.ClickCount != 0)
         {
@@ -804,10 +835,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// <see cref="SetFocus"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A file dialog of the view is up: it has the keyboard.</exception>
+    /// <exception cref="InvalidOperationException">The view never takes the keyboard (a <see cref="WindowKind.Popup"/> window).</exception>
     InputFocus IViewInput.TakeFocus()
     {
         ThrowIfClosed();
         ThrowIfDialogUp();
+        if (NeverFocused) throw new InvalidOperationException("A popup window never takes the keyboard: give it to its owner, which keys go to.");
         SetFocus(true);
         return InputFocus.Platform;
     }
@@ -874,6 +907,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
+        ThrowIfPointerPasses();
         var answer = _handler.OnDrag(e);
         if (e.Kind != DragEventKind.Leave && answer != DropEffects.None && ((answer & (answer - 1)) != 0 || (answer & e.Allowed) != answer))
         {
@@ -887,6 +921,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
+        ThrowIfPointerPasses();
         _handler.OnScroll(e);
     }
 
@@ -895,6 +930,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
         ThrowIfDialogUp();
+        ThrowIfPointerPasses();
         _handler.OnGesture(e);
     }
 
@@ -1163,10 +1199,12 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// dialog is up it has the keyboard instead of the view: the view gets it once the dialog closed, if its window
     /// has it then.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The view is given the keyboard, and it never takes it (a <see cref="WindowKind.Popup"/> window).</exception>
     public void SetFocus(bool focused)
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
+        if (focused && NeverFocused) throw new InvalidOperationException("A popup window never takes the keyboard: its owner keeps it.");
         _windowFocused = focused;
         UpdateFocus();
     }
@@ -1649,4 +1687,9 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     }
 
     private void ThrowIfClosed() => ObjectDisposedException.ThrowIf(IsClosed, this);
+
+    private void ThrowIfPointerPasses()
+    {
+        if (IgnoresPointer) throw new InvalidOperationException("The pointer passes through this view (ViewOptions.IgnoresPointer): send it to what is under it.");
+    }
 }

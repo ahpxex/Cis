@@ -134,6 +134,15 @@ public interface IPlatformView : IDisposable
     WindowPlacement? Placement { get; }
 
     /// <summary>
+    /// Where a desktop window's content is on the desktop now, in logical units from the main screen's top-left corner
+    /// (as <see cref="Screen.Bounds"/>): unlike <see cref="Placement"/>'s bounds, which are where the window goes back
+    /// to, this is where it is, in full screen or maximized too, for placing what is shown beside its content (a
+    /// <see cref="WindowKind.Popup"/> window over it). Null where views have no place (a phone's app screen), and while
+    /// the window isn't on screen (hidden, minimized).
+    /// </summary>
+    Rect? DesktopBounds { get; }
+
+    /// <summary>
     /// Moves a desktop window so that its content's top-left corner is at <paramref name="position"/> on the desktop
     /// (see <see cref="WindowPlacement.Bounds"/>). The change arrives through <see cref="IViewHandler.OnPlacementChanged"/>,
     /// possibly adjusted (the system keeps a title bar reachable).
@@ -221,7 +230,10 @@ public interface IPlatformView : IDisposable
     /// system may keep that app in front (macOS 14 and later decides), the window then coming to the front of the app's
     /// own windows only; its <see cref="IViewHandler.OnFocusChanged"/> says whether it got the keyboard.
     /// </summary>
-    /// <returns>False where there is nothing to bring forward (a phone's app screen).</returns>
+    /// <returns>
+    /// False where there is nothing to bring forward (a phone's app screen), and for a window that never takes the
+    /// keyboard (<see cref="WindowKind.Popup"/>).
+    /// </returns>
     bool TryActivate();
 
     /// <summary>

@@ -62,6 +62,13 @@ public sealed record HeadlessOptions
     /// <summary>Whether views can be see-through (<see cref="ViewOptions.Transparent"/>, <see cref="IPlatformView.IsTransparent"/>).</summary>
     public bool SupportsTransparency { get; init; } = true;
 
+    /// <summary>
+    /// Whether views can have popup windows over them (<see cref="IPlatform.SupportsPopupWindows"/>, <see cref="WindowKind.Popup"/>):
+    /// off, as at first, so that an app's popups stay inside its windows here, drawn with them (as the tests written for
+    /// that expect); on, to test them in windows of their own, as on macOS.
+    /// </summary>
+    public bool SupportsPopupWindows { get; init; }
+
     /// <summary>The materials views can show under them (<see cref="ViewOptions.Backdrop"/>): all of them unless set.</summary>
     public IReadOnlyCollection<WindowBackdrop> Backdrops { get; init; } = [WindowBackdrop.Window, WindowBackdrop.Sidebar, WindowBackdrop.Menu, WindowBackdrop.Hud];
 
@@ -338,6 +345,8 @@ public sealed partial class HeadlessPlatform : IPlatform
 
     public bool SupportsMultipleViews => Options.SupportsMultipleViews;
 
+    public bool SupportsPopupWindows => Options.SupportsPopupWindows && Options.SupportsMultipleViews;
+
     public KeyBindingStyle KeyBindings => Options.KeyBindings;
 
     public bool HasInstalledIcon => Options.HasInstalledIcon;
@@ -570,6 +579,11 @@ public sealed partial class HeadlessPlatform : IPlatform
         if (!SupportsMultipleViews && _views.Count > 0)
             throw new NotSupportedException("This platform shows one view at a time.");
         HeadlessView.CheckMinSize(options.MinSize, nameof(options));
+        if (options.Kind == WindowKind.Popup)
+        {
+            if (!SupportsPopupWindows) throw new NotSupportedException("This platform has no popup windows (HeadlessOptions.SupportsPopupWindows).");
+            if (options.Owner is null) throw new ArgumentException("A popup window is shown over its owner: give one.", nameof(options));
+        }
         if (!SupportsMultipleViews)
         {
             var screen = Options.ScreenSize ?? options.Size;
@@ -584,7 +598,8 @@ public sealed partial class HeadlessPlatform : IPlatform
         var position = options.Placement is { } placement && IsOnMainScreen(new Rect(placement.Bounds.Position, size))
             ? placement.Bounds.Position
             : new Point(main.X + (main.Width - size.Width) / 2, main.Y + (main.Height - size.Height) / 2);
-        var view = new HeadlessView(this, options, handler, new ViewMetrics(size, Options.Scale, SafeAreaOf(options.Borderless ? TitleBarStyle.None : options.TitleBar, fullScreen: false), default),
+        var borderless = options.Borderless || options.Kind == WindowKind.Popup;
+        var view = new HeadlessView(this, options, handler, new ViewMetrics(size, Options.Scale, SafeAreaOf(borderless ? TitleBarStyle.None : options.TitleBar, fullScreen: false), default),
             new Rect(position, size));
         _views.Add(view);
         if (options.Placement is { IsFullScreen: true }) view.TrySetFullScreen(true);
