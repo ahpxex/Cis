@@ -215,6 +215,10 @@ public sealed class Dispatcher
         while (count < budget && !_shutDown && _queue.TryDequeue(out var action))
         {
             count++;
+            // A callback may run a nested event loop (a modal alert's) and return only once it ends: the work queued
+            // behind it has to run in that loop, which only does once woken. One wake for the drain is enough; the
+            // loop calls this again after, finding at most what came meanwhile.
+            if (!_queue.IsEmpty && Interlocked.Exchange(ref _wakePending, 1) == 0) _wakeUp();
             try
             {
                 action();

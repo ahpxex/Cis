@@ -21,6 +21,33 @@ public class DispatcherTests
     }
 
     [Fact]
+    public void A_callback_running_a_nested_loop_finds_the_work_queued_behind_it_runnable()
+    {
+        // The loop is the test: a wake is what makes it call RunPending; a nested loop (a modal alert's) runs inside the
+        // first callback, and must be woken for the second, posted before the drain began.
+        var wakes = 0;
+        var d = new Dispatcher(() => wakes++);
+        var ran = new List<string>();
+        d.Post(() =>
+        {
+            ran.Add("modal");
+            Assert.Equal(2, wakes);
+            Assert.Equal(1, d.RunPending());
+            ran.Add("modal ended");
+        });
+        d.Post(() => ran.Add("pressed"));
+        Assert.Equal(1, wakes);
+        Assert.Equal(1, d.RunPending());
+        Assert.Equal(["modal", "pressed", "modal ended"], ran);
+
+        // A callback with nothing behind it wakes nothing.
+        d.Post(() => ran.Add("alone"));
+        Assert.Equal(3, wakes);
+        d.RunPending();
+        Assert.Equal(3, wakes);
+    }
+
+    [Fact]
     public void Reposting_callbacks_do_not_starve_the_loop()
     {
         var d = new Dispatcher(() => { });
