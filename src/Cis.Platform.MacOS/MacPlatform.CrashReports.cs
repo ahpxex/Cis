@@ -52,9 +52,12 @@ public sealed partial class MacPlatform
 
     /// <summary>
     /// The system's own crash log of a process run as <paramref name="executable"/> that started at
-    /// <paramref name="started"/>: the first in <c>~/Library/Logs/DiagnosticReports</c> named for it and written since
-    /// then; null if there is none. Only the file's name and time are read: a log of another process of the same name
-    /// written meanwhile would be taken for it. A sandboxed app sees only its container's folder, which has none.
+    /// <paramref name="started"/> and has ended: the newest in <c>~/Library/Logs/DiagnosticReports</c> named for it and
+    /// written since then; null if there is none. Only the file's name and time are read, so a log of another process of
+    /// the same name could be taken for it. The newest rather than the first: a run's crash is the last it does, while
+    /// the system writes the log of a run before it a moment after that one ended, which can be after a run started at
+    /// once (seen with a run started within a second of the last one's crash). A sandboxed app sees only its
+    /// container's folder, which has none.
     /// </summary>
     public static string? FindCrashLog(string executable, DateTimeOffset started) =>
         FindCrashLog(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Logs", "DiagnosticReports"), executable, started);
@@ -65,7 +68,7 @@ public sealed partial class MacPlatform
         ArgumentException.ThrowIfNullOrEmpty(executable);
         if (!Directory.Exists(folder)) return null;
         string? found = null;
-        var foundTime = DateTime.MaxValue;
+        var foundTime = DateTime.MinValue;
         // The system names them "<process>-<yyyy-MM-dd-HHmmss>[.<n>].ips" (".crash" before macOS 12).
         foreach (var path in Directory.EnumerateFiles(folder, executable + "-*"))
         {
@@ -79,7 +82,7 @@ public sealed partial class MacPlatform
             {
                 continue;
             }
-            if (written < started.UtcDateTime || written >= foundTime) continue;
+            if (written < started.UtcDateTime || written <= foundTime) continue;
             found = path;
             foundTime = written;
         }

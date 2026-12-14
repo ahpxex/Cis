@@ -27,7 +27,7 @@ public sealed class CrashReportTests : IDisposable
         Assert.Equal(isLog, MacPlatform.IsCrashLogOf(name, "Cis Todo"));
 
     [Fact]
-    public void The_first_crash_log_of_the_process_written_since_the_run_started_is_found()
+    public void The_newest_crash_log_of_the_process_written_since_the_run_started_is_found()
     {
         var started = new DateTimeOffset(2026, 12, 15, 3, 0, 0, TimeSpan.Zero);
         string Log(string name, DateTimeOffset written)
@@ -42,10 +42,11 @@ public sealed class CrashReportTests : IDisposable
         Log("Other-2026-12-15-030100.ips", started.AddMinutes(1));
         Assert.Null(MacPlatform.FindCrashLog(_folder, "Cis Todo", started));
 
-        var later = Log("Cis Todo-2026-12-15-031000.ips", started.AddMinutes(10));
-        var first = Log("Cis Todo-2026-12-15-030500.ips", started.AddMinutes(5));
-        Assert.Equal(first, MacPlatform.FindCrashLog(_folder, "Cis Todo", started));
-        Assert.Equal(later, MacPlatform.FindCrashLog(_folder, "Cis Todo", started.AddMinutes(6)));
+        // The log of a run before, written a moment after the run started, and the run's own, written as it ended.
+        Log("Cis Todo-2026-12-15-030000.ips", started.AddSeconds(1));
+        var own = Log("Cis Todo-2026-12-15-031000.0001.ips", started.AddMinutes(10));
+        Assert.Equal(own, MacPlatform.FindCrashLog(_folder, "Cis Todo", started));
+        Assert.Null(MacPlatform.FindCrashLog(_folder, "Cis Todo", started.AddMinutes(11)));
         Assert.Null(MacPlatform.FindCrashLog(System.IO.Path.Combine(_folder, "missing"), "Cis Todo", started));
     }
 
