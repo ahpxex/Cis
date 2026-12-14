@@ -8,6 +8,8 @@ public sealed unsafe partial class MacPlatform
     private const nint NSFileNoSuchFileError = 4;
 
     private readonly MacFileBookmarks _fileBookmarks = new();
+    private MacPermissions? _permissions;
+    private MacUserAuthentication? _userAuthentication;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
@@ -128,6 +130,18 @@ public sealed unsafe partial class MacPlatform
     public IFileBookmarks FileBookmarks => _fileBookmarks;
 
     IFileBookmarks? IPlatform.FileBookmarks => FileBookmarks;
+
+    /// <inheritdoc/>
+    /// <remarks>TCC's privacy permissions (<see cref="MacPermissions"/>).</remarks>
+    public IPermissions Permissions => _permissions ??= new MacPermissions(this);
+
+    IPermissions? IPlatform.Permissions => Permissions;
+
+    /// <inheritdoc/>
+    /// <remarks>LocalAuthentication (<see cref="MacUserAuthentication"/>).</remarks>
+    public IUserAuthentication UserAuthentication => _userAuthentication ??= new MacUserAuthentication(this);
+
+    IUserAuthentication? IPlatform.UserAuthentication => UserAuthentication;
 
     private static string[] ReadUrlSchemes()
     {

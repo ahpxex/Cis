@@ -5,11 +5,13 @@ public sealed partial class HeadlessPlatform
     private readonly List<string> _revealedFiles = new();
     private readonly List<string> _openedFiles = new();
     private readonly List<HeadlessTrashedItem> _trashed = new();
-    private readonly Lock _fileBookmarksLock = new();
+    private readonly Lock _servicesLock = new();
     private HeadlessRecentDocuments? _recentDocuments;
     private HeadlessGlobalShortcuts? _globalShortcuts;
     private HeadlessLaunchAtLogin? _launchAtLogin;
     private HeadlessFileBookmarks? _fileBookmarks;
+    private HeadlessPermissions? _permissions;
+    private HeadlessUserAuthentication? _userAuthentication;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -102,11 +104,29 @@ public sealed partial class HeadlessPlatform
         get
         {
             if (!Options.HasFileBookmarks) return null;
-            lock (_fileBookmarksLock) return _fileBookmarks ??= new HeadlessFileBookmarks();
+            lock (_servicesLock) return _fileBookmarks ??= new HeadlessFileBookmarks();
         }
     }
 
     IFileBookmarks? IPlatform.FileBookmarks => FileBookmarks;
+
+    /// <summary>The permissions the user grants the app, kept in memory; null without <see cref="HeadlessOptions.HasPermissions"/>.</summary>
+    public HeadlessPermissions? Permissions
+    {
+        get
+        {
+            if (!Options.HasPermissions) return null;
+            lock (_servicesLock) return _permissions ??= new HeadlessPermissions(this);
+        }
+    }
+
+    IPermissions? IPlatform.Permissions => Permissions;
+
+    /// <summary>Asking the user to authenticate, played by the test; null without <see cref="HeadlessOptions.HasUserAuthentication"/>.</summary>
+    public HeadlessUserAuthentication? UserAuthentication =>
+        Options.HasUserAuthentication ? _userAuthentication ??= new HeadlessUserAuthentication(this) : null;
+
+    IUserAuthentication? IPlatform.UserAuthentication => UserAuthentication;
 
     private static void CheckFullPath(string path)
     {

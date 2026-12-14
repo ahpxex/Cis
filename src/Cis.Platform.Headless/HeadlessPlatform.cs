@@ -47,6 +47,27 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform keeps bookmarks of files (<see cref="IPlatform.FileBookmarks"/>).</summary>
     public bool HasFileBookmarks { get; init; } = true;
 
+    /// <summary>Whether the platform asks the user for permissions (<see cref="IPlatform.Permissions"/>).</summary>
+    public bool HasPermissions { get; init; } = true;
+
+    /// <summary>What the user has said of each permission before the app starts; any not given is not determined.</summary>
+    public IReadOnlyDictionary<PermissionKind, PermissionStatus> PermissionStatuses { get; init; } = new Dictionary<PermissionKind, PermissionStatus>();
+
+    /// <summary>
+    /// The permissions the app declares why it uses, as its bundle would (<c>CisUsageDescription</c>): the camera and
+    /// microphone can be asked for only then. None unless set.
+    /// </summary>
+    public IReadOnlyList<PermissionKind> UsageDescriptions { get; init; } = [];
+
+    /// <summary>Whether the platform can ask the user to authenticate (<see cref="IPlatform.UserAuthentication"/>).</summary>
+    public bool HasUserAuthentication { get; init; } = true;
+
+    /// <summary>The biometric sensor the user has enrolled in (<see cref="IUserAuthentication.Biometry"/>); none unless set.</summary>
+    public Biometry Biometry { get; init; }
+
+    /// <summary>Whether the device has a password, which the user can authenticate with.</summary>
+    public bool HasDevicePassword { get; init; } = true;
+
     /// <summary>
     /// The system's own shortcuts, turned on, which the app can't register as global ones
     /// (<see cref="GlobalShortcutStatus.TakenBySystem"/>). None unless set.

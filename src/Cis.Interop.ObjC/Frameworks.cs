@@ -16,6 +16,9 @@ internal static class Frameworks
     public const string UserNotifications = "/System/Library/Frameworks/UserNotifications.framework/UserNotifications";
     public const string Security = "/System/Library/Frameworks/Security.framework/Security";
     public const string ServiceManagement = "/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement";
+    public const string AVFoundation = "/System/Library/Frameworks/AVFoundation.framework/AVFoundation";
+    public const string LocalAuthentication = "/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication";
+    public const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -28,6 +31,9 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_userNotifications = new(() => NativeLibrary.Load(UserNotifications));
     private static readonly Lazy<nint> s_security = new(() => NativeLibrary.Load(Security));
     private static readonly Lazy<nint> s_serviceManagement = new(() => NativeLibrary.Load(ServiceManagement));
+    private static readonly Lazy<nint> s_avFoundation = new(() => NativeLibrary.Load(AVFoundation));
+    private static readonly Lazy<nint> s_localAuthentication = new(() => NativeLibrary.Load(LocalAuthentication));
+    private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -46,6 +52,15 @@ internal static class Frameworks
     public static void EnsureUserNotificationsLoaded() => _ = s_userNotifications.Value;
 
     public static nint UserNotificationsHandle => s_userNotifications.Value;
+
+    /// <summary>AVFoundation, whose <c>AVCaptureDevice</c> asks for the camera and microphone; loading it makes its classes visible.</summary>
+    public static nint AVFoundationHandle => s_avFoundation.Value;
+
+    /// <summary>Loads LocalAuthentication, whose <c>LAContext</c> asks the user to authenticate.</summary>
+    public static void EnsureLocalAuthenticationLoaded() => _ = s_localAuthentication.Value;
+
+    /// <summary>ApplicationServices, whose HIServices answer whether the process may use the accessibility interfaces.</summary>
+    public static nint ApplicationServicesHandle => s_applicationServices.Value;
 
     public static nint AppKitHandle => s_appKit.Value;
     public static nint FoundationHandle => s_foundation.Value;

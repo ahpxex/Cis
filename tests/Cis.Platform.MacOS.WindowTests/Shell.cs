@@ -240,6 +240,8 @@ internal sealed partial class WindowScript
         Check(platform.Notifications is null, "outside an app bundle, the app has no notifications");
         Check(platform.LaunchAtLogin is null, "outside an app bundle, the app can't ask to be opened at login");
 
+        Permissions(platform);
+
         // Left for the end of the run to take down, which a later run checks (LaterRuns.CheckShellTakenDown).
         var left = bar.Menus.Insert(0, NativeMenuItemKind.Submenu);
         left.Text = "Left";
@@ -250,6 +252,40 @@ internal sealed partial class WindowScript
         tile.Menu.Insert(0, NativeMenuItemKind.Command).Text = "Left in the Dock";
         LeftStatusItem = (MacStatusItem)platform.CreateStatusItem(null);
         LeftStatusItem.Text = "Left";
+    }
+
+    private void Permissions(IPlatform platform)
+    {
+        Step("permissions");
+        if (platform.Permissions is not { } permissions || platform.UserAuthentication is not { } authentication)
+        {
+            Check(false, "macOS has permissions and user authentication");
+            return;
+        }
+        // Read only: a request would show the system's prompt and add this process to the user's privacy settings.
+        foreach (var kind in Enum.GetValues<PermissionKind>())
+            Check(Enum.IsDefined(permissions.Status(kind)), $"the {kind} permission reads as {permissions.Status(kind)}");
+        var refused = false;
+        try
+        {
+            _ = permissions.RequestAsync(PermissionKind.Camera);
+        }
+        catch (InvalidOperationException)
+        {
+            refused = true;
+        }
+        Check(refused, "outside a bundle that says why, asking for the camera is refused before the system is asked (which would end the app)");
+        Check(Enum.IsDefined(authentication.Biometry), $"the device's biometry reads as {authentication.Biometry}");
+        var noReason = false;
+        try
+        {
+            _ = authentication.AuthenticateAsync("");
+        }
+        catch (ArgumentException)
+        {
+            noReason = true;
+        }
+        Check(noReason, "asking the user to authenticate without a reason is refused (LAContext would raise an exception)");
     }
 
     /// <summary>The status item the script leaves for the end of its run to take down.</summary>

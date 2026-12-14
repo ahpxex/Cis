@@ -211,17 +211,6 @@ internal sealed unsafe class MacNotifications : INotifications
     }
 
     /// <summary>An answer the center gives on a thread of its own, completed on the UI thread.</summary>
-    private sealed class Pending<T>(Dispatcher dispatcher)
-    {
-        private readonly TaskCompletionSource<T> _source = new();
-
-        public Task<T> Task => _source.Task;
-
-        public void Complete(T value) => dispatcher.Post(() => _source.TrySetResult(value));
-
-        public void Fail(Exception exception) => dispatcher.Post(() => _source.TrySetException(exception));
-    }
-
     private static NotificationAccess AccessOf(nint status) => status switch
     {
         // UNAuthorizationStatusNotDetermined, Denied; Authorized, Provisional and Ephemeral all let the app post.
