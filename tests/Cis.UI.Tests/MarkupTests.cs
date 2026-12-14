@@ -1338,6 +1338,48 @@ public class MarkupTests
     }
 
     /// <summary>
+    /// A text box whose write keeps another text (in capitals) or refuses one (past a limit) shows what it kept, once
+    /// text input's commit is done (it holds the text it gave till then): a new text, the caret at its end.
+    /// </summary>
+    [Fact]
+    public void A_text_box_shows_the_text_its_bindings_write_kept()
+    {
+        var code = new Signal<string>("AB");
+        TextBox? box = null;
+        using var ui = Open(() => box = TextBox(new Binding<string>(() => code.Value, v =>
+        {
+            if (v.Length <= 4) code.Value = v.ToUpperInvariant();
+        })));
+        ui.Frames();
+        box!.Focus();
+        ui.Press(Key.End);
+        ui.View.SendText("c");
+        Assert.Equal("ABC", code.Value);
+        Assert.Equal("ABc", box.Text);
+        ui.Frames();
+        Assert.Equal("ABC", box.Text);
+        Assert.Equal(TextRange.Caret(3), box.Selection);
+
+        ui.View.SendText("d");
+        ui.Frames();
+        ui.View.SendText("e");
+        Assert.Equal("ABCDe", box.Text);
+        ui.Frames();
+        Assert.Equal("ABCD", code.Value);
+        Assert.Equal("ABCD", box.Text);
+        Assert.Equal(TextRange.Caret(4), box.Selection);
+
+        // Composing: the composed text stands through the input method's call; the text kept then replaces it, which
+        // ends the composition.
+        code.Value = "";
+        ui.Frames();
+        ui.View.SendComposition("x", TextRange.Caret(1));
+        Assert.Equal("x", box.Text);
+        ui.Frames();
+        Assert.Equal("X", box.Text);
+    }
+
+    /// <summary>
     /// A value the control can't hold (a number past a number box's bound) becomes the one it holds, which goes back
     /// through the binding once, so the app's value and the control's agree.
     /// </summary>

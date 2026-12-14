@@ -37,6 +37,10 @@ public partial class TextBox : Element
     // Rectangles of a selection or composition (reused).
     private readonly List<Rect> _rects = new();
     private Signal<string>? _textSignal;
+    // While text input's edit is being applied (a commit, a composition): the app's text then waits for it to finish.
+    private int _inputEdits;
+    private string? _textAfterInput;
+    private Action? _applyTextAfterInput;
     private string _placeholder = "";
     private FontDescription? _font;
     private float _fontSize = float.NaN;
@@ -106,7 +110,14 @@ public partial class TextBox : Element
     public event Action? Canceled;
 
     /// <summary>The text. Setting it (to a different text) clears the undo history and puts the caret at the end.</summary>
-    /// <remarks>Reactive: reading it while tracking ties the reader to every change.</remarks>
+    /// <remarks>
+    /// <para>Reactive: reading it while tracking ties the reader to every change.</para>
+    /// <para>
+    /// Set while the box takes text input's edit (an input method's commit or composition, which reports it, so a
+    /// binding storing another text sets it here), the new text is set once that edit is done, in work posted to the
+    /// window's dispatcher: text input holds the text it gave until then, as it requires.
+    /// </para>
+    /// </remarks>
     public string Text
     {
         get
@@ -118,6 +129,15 @@ public partial class TextBox : Element
         set
         {
             ArgumentNullException.ThrowIfNull(value);
+            if (_inputEdits > 0 && Window is { } window)
+            {
+                if (value == _buffer.Text && _textAfterInput is null) return;
+                // Posted once; the last text set is the one set.
+                if (_textAfterInput is null) window.Dispatcher.Post(_applyTextAfterInput ??= ApplyTextAfterInput);
+                _textAfterInput = value;
+                return;
+            }
+            _textAfterInput = null;
             // A binding that sets back what the box reported must not reset the caret and the history.
             if (value == _buffer.Text) return;
             var composing = _buffer.Composition is not null;

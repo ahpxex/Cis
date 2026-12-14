@@ -456,14 +456,30 @@ public partial class TextBox
         public void CommitText(string text, TextRange? replace = null)
         {
             ArgumentNullException.ThrowIfNull(text);
-            Reactive.Reactive.Batch((box, text, replace), static state => state.box.CommitFromInput(state.text, state.replace));
+            box._inputEdits++;
+            try
+            {
+                Reactive.Reactive.Batch((box, text, replace), static state => state.box.CommitFromInput(state.text, state.replace));
+            }
+            finally
+            {
+                box._inputEdits--;
+            }
         }
 
         public void SetComposition(string text, TextRange selection, TextRange? replace = null)
         {
             ArgumentNullException.ThrowIfNull(text);
-            Reactive.Reactive.Batch((box, text, selection, replace),
-                static state => state.box.ComposeFromInput(state.text, state.selection, state.replace));
+            box._inputEdits++;
+            try
+            {
+                Reactive.Reactive.Batch((box, text, selection, replace),
+                    static state => state.box.ComposeFromInput(state.text, state.selection, state.replace));
+            }
+            finally
+            {
+                box._inputEdits--;
+            }
         }
 
         public void FinishComposition() => Reactive.Reactive.Batch(box, static box => box.FinishFromInput());
@@ -507,6 +523,14 @@ public partial class TextBox
             _buffer.Replace(replace ?? _buffer.Selection, text, EditKind.Typing);
         }
         TextEdited(TextInputChanges.None);
+    }
+
+    /// <summary>Sets the text the app set while text input's edit was being applied (see <see cref="Text"/>).</summary>
+    private void ApplyTextAfterInput()
+    {
+        if (_textAfterInput is not { } text) return;
+        _textAfterInput = null;
+        Text = text;
     }
 
     private void ComposeFromInput(string text, TextRange selection, TextRange? replace)
