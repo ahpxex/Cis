@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Cis.Graphics;
 using Cis.Interop.ObjC;
 
@@ -78,6 +79,10 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     /// <summary>When the window was last hidden, as a <see cref="Stopwatch"/> timestamp.</summary>
     private long _hiddenSince;
+    // Where the script last waited (file and line), for a run the watchdog cuts short.
+    private volatile string _waitingAt = "";
+    // Whether a step covers the script's window on purpose (see WindowStates): hidden then is no locked screen.
+    private volatile bool _coveredOnPurpose;
 
     public void OnLaunched(IPlatform platform)
     {
@@ -852,6 +857,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     {
         if (!visible) Volatile.Write(ref _hiddenSince, Stopwatch.GetTimestamp());
         _hidden = !visible;
+        // A step that covers the window waits by time while it is hidden: a frame it waits for won't come.
+        if (!visible && _coveredOnPurpose) _frame?.TrySetResult();
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
         // No frames come while hidden: the gap across it says nothing about resizing.
         _lastFrame = default;
@@ -915,6 +922,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     // ---- helpers -------------------------------------------------------------------------------------------
 
+    /// <summary>Records where the script waits, which a run the watchdog cuts short says.</summary>
+    private void WaitingAt(string file, int line) => _waitingAt = $"{System.IO.Path.GetFileName(file)}:{line}";
+
     private void Step(string name)
     {
         lock (_failures) _steps.Add(name);
@@ -923,10 +933,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     }
 
     /// <summary>Completes after <paramref name="count"/> more frames were produced.</summary>
-    private async Task Frames(int count)
+    private async Task Frames(int count, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
+        WaitingAt(file, line);
         for (var i = 0; i < count; i++)
         {
+            // In a step that covers the window, none comes while it is hidden (see OnVisibilityChanged).
+            if (_hidden && _coveredOnPurpose) return;
             _frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _view!.RequestFrame();
             await _frame.Task;
@@ -1085,21 +1098,40 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         lock (_failures)
         {
             Console.Error.WriteLine($"window tests: steps begun before it stopped: {string.Join(", ", _steps)}");
+            Console.Error.WriteLine($"window tests: it last waited at {_waitingAt}");
             foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
             foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: {what}");
             if (_failures.Count == 0) Console.Error.WriteLine("window tests: no check had failed by then");
         }
     }
 
+    /// <summary>Says why the platform has the script's window hidden or not, and what AppKit says of it now.</summary>
+    private void ReportWindowNow()
+    {
+        Console.Error.WriteLine($"window tests: the script's window is {_view?.DescribeVisibility()}");
+        // What AppKit says now, asked on the UI thread (idle in its loop, waiting for a frame that doesn't come).
+        using (var asked = new ManualResetEventSlim())
+        {
+            var now = "(the UI thread didn't answer)";
+            _platform?.Dispatcher.Post(() =>
+            {
+                now = _view?.DescribeWindowNow() ?? "(no window)";
+                asked.Set();
+            });
+            asked.Wait(TimeSpan.FromSeconds(2));
+            Console.Error.WriteLine($"window tests: AppKit has the script's window at {now}");
+        }
+    }
+
     /// <summary>Called periodically on a thread pool thread; exits the process when the script stalled.</summary>
     public void CheckProgress()
     {
-        if (_hidden)
+        if (_hidden && !_coveredOnPurpose)
         {
             var hidden = Stopwatch.GetElapsedTime(Volatile.Read(ref _hiddenSince));
             if (hidden < HiddenLimit) return;
             Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}' (covered by other windows, or the screen locked or asleep?)");
-            Console.Error.WriteLine($"window tests: the script's window is {_view?.DescribeVisibility()}");
+            ReportWindowNow();
             Console.Error.WriteLine($"window tests: on screen, front to back, down to this process's windows:{Environment.NewLine}{OnScreenWindows.DescribeDownToOurs()}");
             ReportCutShort();
             Environment.Exit(4);
@@ -1107,6 +1139,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
         if (idle < StallLimit) return;
         Console.Error.WriteLine($"window tests: no progress for {idle.TotalSeconds:F0} s during '{_step}' after {Volatile.Read(ref _frames)} frames");
+        ReportWindowNow();
         ReportCutShort();
         Environment.Exit(3);
     }

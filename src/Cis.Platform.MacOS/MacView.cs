@@ -1339,6 +1339,18 @@ internal sealed partial class MacView : IPlatformView
     internal string DescribeVisibility() =>
         $"{(_visible ? "visible" : "hidden")}: {(_occluded ? "occluded" : "not occluded")}, {(_hidden ? "hidden by the app" : "not hidden by the app")}, {_platform.DescribeScreens()}";
 
+    /// <summary>
+    /// What AppKit says of the window now, on the UI thread, for diagnostics: its occlusion state (and whether that
+    /// says visible), whether it is on screen, minimized, on the active Space, and its number.
+    /// </summary>
+    internal string DescribeWindowNow()
+    {
+        var occlusion = Msg.Send(_window, Sel.Get("occlusionState"));
+        return $"occlusionState {occlusion} ({((occlusion & NS.WindowOcclusionStateVisible) != 0 ? "visible" : "not visible")}), " +
+            $"isVisible {Msg.SendBool(_window, Sel.Get("isVisible"))}, isMiniaturized {Msg.SendBool(_window, Sel.Get("isMiniaturized"))}, " +
+            $"isOnActiveSpace {Msg.SendBool(_window, Sel.Get("isOnActiveSpace"))}, windowNumber {Msg.Send(_window, Sel.Get("windowNumber"))}";
+    }
+
     internal void OnOcclusionChanged()
     {
         if (_closed) return;

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Cis.Interop.ObjC;
 
 namespace Cis.Platform.MacOS.WindowTests;
@@ -16,14 +17,33 @@ internal sealed partial class WindowScript
     private async Task WindowStates(MacView view)
     {
         Step("window states");
+        // The step covers the script's window on purpose (zoomed, a window fills the screen); and macOS has been seen
+        // to take it for occluded as another window of the app comes in front beside it, nothing over it (the window
+        // server's occlusionState, read afresh, said so; the app not active, started from a terminal), until it is
+        // ordered again at the end. Waits here don't hang on its frames meanwhile, nor does the watchdog take it for
+        // a locked screen.
+        _coveredOnPurpose = true;
+        try
+        {
+            await WindowStatesCovering(view);
+        }
+        finally
+        {
+            _coveredOnPurpose = false;
+        }
+    }
+
+    private async Task WindowStatesCovering(MacView view)
+    {
         var app = new RecordingApp(_ => { });
         var states = (MacView)_platform!.CreateView(new ViewOptions { Title = "Cis window tests (states)", Size = new Size(320, 220) }, app);
         try
         {
             // An app that isn't active (macOS didn't let the one started from a terminal become so) opens its window behind
-            // the active app's: put in front, it can be seen hiding and showing.
+            // the active app's: put in front, it can be seen hiding and showing. Beside the script's, not over it.
+            MoveAside(view, states);
             Msg.SendVoid(states.Window, Sel.Get("orderFrontRegardless"));
-            await Frames(2);
+            await FramesOrTime(2);
             var before = states.Placement!.Value;
 
             // Minimized: told once the animation is done, hidden meanwhile, and back where it was.
@@ -136,7 +156,8 @@ internal sealed partial class WindowScript
         var hidden = (MacView)_platform.CreateView(new ViewOptions { Title = "Cis window tests (hidden)", Size = new Size(200, 120), Hidden = true }, hiddenApp);
         try
         {
-            await Frames(2);
+            MoveAside(view, hidden);
+            await FramesOrTime(2);
             Check(hidden.IsHidden && !Msg.SendBool(hidden.Window, Sel.Get("isVisible")), "a window opened hidden is off screen");
             Check(hidden.Statistics.Produced == 0, $"and produces no frame meanwhile: {hidden.Statistics.Produced}");
             Check(hidden.TrySetHidden(false), "it is shown");
@@ -154,7 +175,10 @@ internal sealed partial class WindowScript
         var loose = (MacView)_platform.CreateView(new ViewOptions { Title = "Cis window tests (no tabs)", Size = new Size(260, 160) }, new RecordingApp(_ => { }));
         try
         {
-            await Frames(2);
+            MoveAside(view, first);
+            MoveAside(view, second);
+            MoveAside(view, loose);
+            await FramesOrTime(2);
             Check(Msg.Send(loose.Window, Sel.Get("tabbingMode")) == NS.WindowTabbingModeDisallowed, "a window of no group is never tabbed");
             Check(!first.TryAddTab(loose), "a window of no group isn't added as a tab");
             Check(first.TryAddTab(second), "a window of the group is added as a tab");
@@ -167,9 +191,25 @@ internal sealed partial class WindowScript
             loose.Dispose();
         }
 
-        // The script's window takes the keyboard back, as it had it.
+        // The script's window takes the keyboard back, as it had it, and is put in front of other apps' again: the app
+        // not active, ordering it front alone leaves it behind them.
         Msg.SendVoid(view.Window, Sel.Get("makeKeyAndOrderFront:"), 0);
+        Msg.SendVoid(view.Window, Sel.Get("orderFrontRegardless"));
         await Frames(2);
+    }
+
+    /// <summary>
+    /// Moves <paramref name="window"/> beside the script's <paramref name="view"/>, to its right where the screen has
+    /// room, else to its left, clear of it by more than a window's shadow: macOS has been seen to take a window covered
+    /// by another and its shadow for occluded, and the script's window then has no frames.
+    /// </summary>
+    private static void MoveAside(MacView view, MacView window)
+    {
+        const float Clearance = 80;
+        if (view.Placement is not { Bounds: var script } || window.Placement is not { Bounds: var other }) return;
+        var area = view.Screen?.WorkArea ?? script;
+        var x = script.Right + Clearance + other.Width <= area.Right ? script.Right + Clearance : script.X - Clearance - other.Width;
+        window.TryMove(new Point(Math.Max(area.X, x), script.Y));
     }
 
     /// <summary>Whether any of the window can be seen (<c>NSWindowOcclusionStateVisible</c>): not covered by other windows.</summary>
@@ -185,15 +225,43 @@ internal sealed partial class WindowScript
         else NotChecked("the handler hearing its window hidden: the window was covered by another app's before");
     }
 
-    /// <summary>Whether <paramref name="done"/> came true within <paramref name="limit"/>, asked every 50 ms on the UI thread.</summary>
-    private async Task<bool> WithinTime(TimeSpan limit, Func<bool> done)
+    /// <summary>
+    /// Completes after <paramref name="count"/> frames of the script's window, or as long as that many take at 60 Hz
+    /// while it is hidden (no frames come then).
+    /// </summary>
+    private async Task FramesOrTime(int count, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
+        WaitingAt(file, line);
+        if (!_hidden)
+        {
+            await Frames(count, file, line);
+            return;
+        }
+        await Task.Delay(count * 17);
+        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// Whether <paramref name="done"/> came true within <paramref name="limit"/>, asked on the UI thread after each
+    /// frame of the script's window, or every 50 ms while it is hidden (no frames come then).
+    /// </summary>
+    private async Task<bool> WithinTime(TimeSpan limit, Func<bool> done, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        WaitingAt(file, line);
         var started = Stopwatch.GetTimestamp();
         while (Stopwatch.GetElapsedTime(started) < limit)
         {
             if (done()) return true;
-            // A frame of the script's window, rather than a delay: progress for the watchdog too.
-            await Frames(1);
+            // A frame of the script's window, rather than a delay, where one comes: progress for the watchdog too.
+            if (_hidden)
+            {
+                await Task.Delay(50);
+                Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+            }
+            else
+            {
+                await Frames(1, file, line);
+            }
         }
         return done();
     }
