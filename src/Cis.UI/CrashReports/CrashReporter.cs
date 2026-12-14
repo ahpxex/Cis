@@ -20,9 +20,10 @@ namespace Cis.UI;
 /// the marker away as it exits as it should (<see cref="Exited"/>), or once it has written the report of its failure
 /// (<see cref="Report(Exception, string?)"/>: an exception the app threw into the platform, or one nothing caught on
 /// any thread, <see cref="AppDomain.UnhandledException"/>). A marker the next run finds unlocked is a run that ended
-/// otherwise: killed (SIGKILL, force-quit), or crashed outside managed code. A process that exits through the runtime
-/// (<see cref="AppDomain.ProcessExit"/>: <c>Main</c> returning, <see cref="Environment.Exit(int)"/>, or SIGTERM, as a
-/// development loop's restart sends) exited: it was asked to end. That run is reported as having ended without
+/// otherwise: killed (SIGKILL, force-quit), or crashed outside managed code. A run asked to end exited: the process
+/// exiting through the runtime (<see cref="AppDomain.ProcessExit"/>: <c>Main</c> returning,
+/// <see cref="Environment.Exit(int)"/>), or sent SIGTERM (as <c>kill</c> and a development loop's restart do) or SIGINT
+/// (Control-C in a terminal), which end it as they would have. That run is reported as having ended without
 /// exiting, with the system's own crash log of it where one is found (<see cref="FindSystemCrashLog"/>). A marker
 /// still locked is a run going on beside this one, and left alone.
 /// </para>
@@ -57,6 +58,7 @@ public sealed class CrashReporter : IDisposable
     private readonly HashSet<Exception> _reported = new(ReferenceEqualityComparer.Instance);
     private readonly UnhandledExceptionEventHandler _unhandled;
     private readonly EventHandler _processExiting;
+    private readonly List<PosixSignalRegistration> _signals = new();
     private readonly int _keep = 10;
     private IDisposable? _consoleListener;
     private FileStream? _marker;
@@ -158,6 +160,18 @@ public sealed class CrashReporter : IDisposable
         _consoleListener = ConsoleCapture.Listen(KeepLine);
         AppDomain.CurrentDomain.UnhandledException += _unhandled;
         AppDomain.CurrentDomain.ProcessExit += _processExiting;
+        foreach (var signal in (ReadOnlySpan<PosixSignal>)[PosixSignal.SIGTERM, PosixSignal.SIGINT])
+        {
+            try
+            {
+                // Not cancelled: the signal ends the process as it would have, this run's marker taken away first.
+                _signals.Add(PosixSignalRegistration.Create(signal, _ => Exited()));
+            }
+            catch (PlatformNotSupportedException)
+            {
+                // A platform without the signal: nothing sends it.
+            }
+        }
     }
 
     /// <summary>
@@ -213,6 +227,8 @@ public sealed class CrashReporter : IDisposable
         _disposed = true;
         AppDomain.CurrentDomain.UnhandledException -= _unhandled;
         AppDomain.CurrentDomain.ProcessExit -= _processExiting;
+        foreach (var signal in _signals) signal.Dispose();
+        _signals.Clear();
         _consoleListener?.Dispose();
         _consoleListener = null;
         lock (_lock)
@@ -233,9 +249,9 @@ public sealed class CrashReporter : IDisposable
         }
     }
 
-    // The process exits through the runtime (Main returned, Environment.Exit, or SIGTERM, which .NET turns into an exit):
-    // asked to end, not ended badly, so the run exited (a development loop's restart is not a crash). An exception
-    // nothing caught, Environment.FailFast, SIGKILL and a native crash end the process without this.
+    // The process exits through the runtime (Main returned, Environment.Exit): asked to end, not ended badly, so the run
+    // exited. An exception nothing caught, Environment.FailFast, SIGKILL and a native crash end the process without this;
+    // SIGTERM and SIGINT don't raise it either (.NET 10 ends the process on them directly), so they are followed above.
     internal void OnProcessExit(object? sender, EventArgs e) => Exited();
 
     // An exception nothing caught, on any thread: written before the process ends, as it does after this.
