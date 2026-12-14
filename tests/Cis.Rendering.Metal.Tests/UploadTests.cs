@@ -72,4 +72,61 @@ public class UploadTests
         Assert.InRange(renderer.StagingCapacity, 0, 64 * 1024);
         Assert.InRange(renderer.UploadBufferCapacity, 0, 2 * 64 * 1024);
     }
+
+    [Fact]
+    public void A_stream_of_pooled_frames_keeps_one_texture_per_buffer_written_with_each_frame()
+    {
+        var size = new Size(64, 48);
+        using var renderer = Gpu.CreateRenderer();
+        using var pool = new BitmapPool(64, 48);
+        var context = new DrawingContext();
+        var scenes = new[] { new Scene(), new Scene() };
+        Bitmap? current = null;
+        const int Frames = 120;
+        for (var i = 0; i < Frames; i++)
+        {
+            // A new frame of a solid gray replaces the one shown, and the window's next scene draws it.
+            var next = pool.Rent((byte)(i * 2), static (pixels, gray) =>
+            {
+                for (var p = 0; p < pixels.Length; p += 4)
+                {
+                    pixels[p] = pixels[p + 1] = pixels[p + 2] = gray;
+                    pixels[p + 3] = 255;
+                }
+            });
+            if (current is not null) pool.Return(current);
+            current = next;
+            var scene = scenes[i % 2];
+            context.DrawBitmap(current, new Rect(0, 0, 64, 48));
+            context.FinishScene(scene, Colors.White);
+            renderer.Render(scene, size, 1, null);
+            // Each frame shows its own pixels, not the texture's earlier frame's.
+            Assert.Equal((byte)(i * 2), Gpu.Read(renderer).Pixels[((20 * 64) + 30) * 4]);
+        }
+        Assert.InRange(pool.Created, 1, 3);
+        // A texture per buffer, not per frame: the rest were the buffers' textures written again.
+        Assert.Equal(pool.Created, renderer.BitmapTexturesMade);
+        Assert.Equal(Frames - pool.Created, renderer.BitmapRewrites);
+        Assert.Equal(pool.Created, renderer.CachedBitmaps.Count);
+    }
+
+    [Fact]
+    public void Bitmaps_new_every_frame_keep_textures_within_the_budget()
+    {
+        // A megabyte each: three hundred of them, more than the budget holds.
+        var size = new Size(512, 512);
+        using var renderer = Gpu.CreateRenderer();
+        var context = new DrawingContext();
+        var scene = new Scene();
+        for (var i = 0; i < 300; i++)
+        {
+            var bitmap = Bitmap.Create(512, 512, (byte)i, static (pixels, gray) => pixels.Fill(gray));
+            context.DrawBitmap(bitmap, new Rect(0, 0, 512, 512));
+            context.FinishScene(scene, Colors.White);
+            renderer.Render(scene, size, 1, null);
+        }
+        Assert.Equal(300, renderer.BitmapTexturesMade);
+        Assert.InRange(renderer.CachedBitmaps.Bytes, 0, 256L << 20);
+        Assert.InRange(renderer.CachedBitmaps.Count, 1, 256);
+    }
 }

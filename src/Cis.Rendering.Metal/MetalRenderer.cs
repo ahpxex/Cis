@@ -92,7 +92,7 @@ public sealed partial class MetalRenderer : IRenderer
         _colors = new ColorGlyphCache(colorAtlas ?? new MaskAtlas(1024, 2, 4));
         for (var i = 0; i < _slots.Length; i++) _slots[i] = new FrameSlot(context.Device);
         _largeMasks = new LruCache<PathMaskKey, MaskTexture>(LargeMaskBudget, (_, mask) => _retired.Add(mask.Texture));
-        _bitmaps = new LruCache<int, nint>(BitmapBudget, (_, texture) => _retired.Add(texture));
+        _bitmaps = new LruCache<int, CachedBitmap>(BitmapBudget, (_, bitmap) => _retired.Add(bitmap.Texture));
     }
 
     /// <summary>Whether this machine has a Metal device.</summary>

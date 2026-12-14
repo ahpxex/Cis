@@ -26,7 +26,8 @@ public sealed partial class MetalRenderer
     private readonly MaskCache _masks;
     private readonly ColorGlyphCache _colors;
     private readonly LruCache<PathMaskKey, MaskTexture> _largeMasks;
-    private readonly LruCache<int, nint> _bitmaps;
+    // By Bitmap.TextureKey: a pool buffer's frames share one texture, written again with each frame's pixels.
+    private readonly LruCache<int, CachedBitmap> _bitmaps;
     private readonly List<nint> _retired = [];
     private readonly List<nint> _atlasTextures = [];
     private readonly List<nint> _colorAtlasTextures = [];
@@ -986,12 +987,39 @@ public sealed partial class MetalRenderer
 
     private nint BitmapTexture(Bitmap bitmap)
     {
-        if (_bitmaps.TryGet(bitmap.Id, out var texture)) return texture;
-        texture = _context.NewTexture(MTL.PixelFormatRGBA8Unorm, bitmap.Width, bitmap.Height, MTL.TextureUsageShaderRead);
-        Stage(texture, new PixelRect(0, 0, bitmap.Width, bitmap.Height), bitmap.Pixels, bitmap.Stride, bytesPerPixel: 4);
+        var region = new PixelRect(0, 0, bitmap.Width, bitmap.Height);
+        if (_bitmaps.TryGet(bitmap.TextureKey, out var cached))
+        {
+            if (cached.Id == bitmap.Id) return cached.Texture;
+            // Another frame of the same pool buffer (of the same size): its pixels go into the texture the earlier
+            // frame had. The upload runs in this frame's command buffer, after the frames that sampled the earlier one.
+            Stage(cached.Texture, region, bitmap.Pixels, bitmap.Stride, bytesPerPixel: 4);
+            cached.Id = bitmap.Id;
+            BitmapRewrites++;
+            return cached.Texture;
+        }
+        var texture = _context.NewTexture(MTL.PixelFormatRGBA8Unorm, bitmap.Width, bitmap.Height, MTL.TextureUsageShaderRead);
+        BitmapTexturesMade++;
+        Stage(texture, region, bitmap.Pixels, bitmap.Stride, bytesPerPixel: 4);
         // Over budget on its own: use it for this frame only.
-        if (!_bitmaps.Add(bitmap.Id, texture, (long)bitmap.Stride * bitmap.Height)) _retired.Add(texture);
+        if (!_bitmaps.Add(bitmap.TextureKey, new CachedBitmap(texture, bitmap.Id), (long)bitmap.Stride * bitmap.Height)) _retired.Add(texture);
         return texture;
+    }
+
+    /// <summary>How many textures were made for bitmaps so far.</summary>
+    internal int BitmapTexturesMade { get; private set; }
+
+    /// <summary>How many times a pool buffer's texture was written with a later frame's pixels.</summary>
+    internal int BitmapRewrites { get; private set; }
+
+    /// <summary>How many bitmap textures are kept now, and their bytes.</summary>
+    internal (int Count, long Bytes) CachedBitmaps => (_bitmaps.Count, _bitmaps.TotalCost);
+
+    /// <summary>A bitmap's texture, and the <see cref="Bitmap.Id"/> whose pixels it holds.</summary>
+    private sealed class CachedBitmap(nint texture, int id)
+    {
+        public nint Texture { get; } = texture;
+        public int Id { get; set; } = id;
     }
 
     /// <summary>An upload at the next flush: from <see cref="Buffer"/>, a buffer of its own, or (0) the frame's upload buffer at <see cref="Offset"/>.</summary>
