@@ -178,6 +178,37 @@ public static partial class Markup
     }
 
     /// <summary>
+    /// Items loaded a page at a time for the key <paramref name="key"/> works out, as a search's results or a feed are:
+    /// <c>var found = LoadPages(() =&gt; query.Value, (q, cancel) =&gt; api.SearchAsync(q, cancel), (q, next, cancel) =&gt;
+    /// api.PageAsync(next, cancel)); VirtualList(found.Items, template: ...)</c>, with <c>found.More()</c> called as the
+    /// list's end comes into view. A new key clears the items and loads its first page, in place of what was loading;
+    /// <see cref="PagedResource{TKey, TItem, TCursor}"/> tells the rest (loading, failures, reloads, retries).
+    /// </summary>
+    /// <remarks>
+    /// It belongs to the block as <see cref="Load{TKey, TValue}"/> does: when what the block built goes, the load under
+    /// way is cancelled and whatever it answers is dropped; its outcomes are applied on the window's thread; built before
+    /// the window opens, it loads when the window opens, and till then has no items.
+    /// </remarks>
+    /// <param name="key">What to load for: a function of signals.</param>
+    /// <param name="first">Loads the first page for a key; the token is cancelled when the load is superseded or the block goes.</param>
+    /// <param name="next">Loads the page a cursor of the one before gives, for the same key.</param>
+    /// <param name="describe">The text telling why a load failed, for an exception the app expects; null for one that is a bug, which fails the app.</param>
+    /// <param name="itemKey">What tells an item from the others: one whose key an item shown has is left out of a page.</param>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one not built for a window.</exception>
+    [RequiresContentBlock]
+    public static PagedResource<TKey, TItem, TCursor> LoadPages<TKey, TItem, TCursor>(Func<TKey> key,
+        Func<TKey, CancellationToken, Task<Page<TItem, TCursor>>> first, Func<TKey, TCursor, CancellationToken, Task<Page<TItem, TCursor>>> next,
+        Func<Exception, string?>? describe = null, Func<TItem, object?>? itemKey = null)
+        where TCursor : notnull
+    {
+        var window = UseWindow();
+        // Created with the block's owner current, so disposed with it; disposed before the window opens, it never starts.
+        var resource = PagedResource<TKey, TItem, TCursor>.Unstarted(key, first, next, describe, itemKey);
+        window.WhenOpened(resource.Start);
+        return resource;
+    }
+
+    /// <summary>
     /// The theme of the block being built, as a signal: the <c>theme:</c> of the nearest enclosing element given one,
     /// else its window's. A component reads it in what it binds, to follow a change of theme (<see cref="Themed{T}"/>
     /// does that for a single value): <c>var theme = UseTheme(); Paint((context, size) =&gt; context.FillRectangle(...,

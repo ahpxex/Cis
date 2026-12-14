@@ -468,7 +468,7 @@ public class GalleryTests
     private static readonly HashSet<string> s_notControls =
     [
         // Flow and state: what to build, and values that follow signals or the theme, the window or the block's life.
-        "Show", "Switch", "Bind", "Themed", "UseTheme", "UseWindow", "Provide", "Use", "Load", "OnCleanup",
+        "Show", "Switch", "Bind", "Themed", "UseTheme", "UseWindow", "Provide", "Use", "Load", "LoadPages", "OnCleanup",
         // A grid's track lengths, shown on the panels page as Grid.
         "Fill", "Auto",
         // The window the gallery itself is.
