@@ -112,11 +112,13 @@ internal sealed partial class WindowScript
         newItem.Shortcut = new MenuShortcut(Key.N, KeyModifiers.Meta | KeyModifiers.Shift);
         Check(Titles(nsFile).StartsWith("New Reminder|", StringComparison.Ordinal) && Msg.Send(Item(nsFile, 4), Sel.Get("state")) == 0,
             $"the item's title and check follow: {Titles(nsFile)}");
-        Check(Msg.Send(nsNew, Sel.Get("keyEquivalentModifierMask")) == (NS.ModifierCommand | NS.ModifierShift), "and its shortcut");
+        Check(NSString.ToManaged(Msg.Send(nsNew, Sel.Get("keyEquivalent"))) == "N" &&
+            Msg.Send(nsNew, Sel.Get("keyEquivalentModifierMask")) == (NS.ModifierCommand | NS.ModifierShift),
+            $"and its shortcut, the capital it types with Shift: {NSString.ToManaged(Msg.Send(nsNew, Sel.Get("keyEquivalent")))}");
         using (AutoreleasePool.Push())
         {
-            // A letter with Shift: the event's characters are the capital, the item's key the small letter with Shift
-            // in its mask, as AppKit's own menus write it, and AppKit matches the two.
+            // A letter with Shift: the event's characters, ignoring every modifier but Shift, are the capital, and the
+            // item's key is the capital too; a small letter with Shift in the mask would answer Command+N instead.
             chosen.Clear();
             var used = Msg.SendBool(main, Sel.Get("performKeyEquivalent:"),
                 KeyEvent(KeyDown, KeyCodeN, NS.ModifierCommand | NS.ModifierShift | NS.DeviceLeftCommand | NS.DeviceLeftShift, "N"));

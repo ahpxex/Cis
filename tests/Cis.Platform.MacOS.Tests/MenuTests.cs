@@ -5,7 +5,11 @@ public class MenuTests
 {
     [Theory]
     [InlineData(Key.N, KeyModifiers.Meta, "n", "Command")]
-    [InlineData(Key.N, KeyModifiers.Meta | KeyModifiers.Shift, "n", "Command Shift")]
+    [InlineData(Key.N, KeyModifiers.Meta | KeyModifiers.Shift, "N", "Command Shift")]
+    [InlineData(Key.Equal, KeyModifiers.Meta | KeyModifiers.Shift, "+", "Command Shift")]
+    [InlineData(Key.Digit3, KeyModifiers.Meta | KeyModifiers.Shift, "#", "Command Shift")]
+    [InlineData(Key.BracketRight, KeyModifiers.Meta | KeyModifiers.Shift, "}", "Command Shift")]
+    [InlineData(Key.Backspace, KeyModifiers.Meta | KeyModifiers.Shift, "\u007F", "Command Shift")]
     [InlineData(Key.Digit1, KeyModifiers.Meta | KeyModifiers.Alt, "1", "Command Option")]
     [InlineData(Key.Comma, KeyModifiers.Meta, ",", "Command")]
     [InlineData(Key.BracketLeft, KeyModifiers.Meta | KeyModifiers.Control, "[", "Command Control")]

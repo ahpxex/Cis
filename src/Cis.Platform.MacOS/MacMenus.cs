@@ -406,10 +406,17 @@ internal sealed class MacMenuBar : INativeMenuBar
 internal static class MenuKeys
 {
     /// <summary>
-    /// The key equivalent and modifier mask of <paramref name="shortcut"/>: a letter in lower case (with Shift in the
-    /// mask when held), the character a punctuation key types on a US layout, or the character a key types on every
-    /// layout (Delete, Return, the arrows, F1), as AppKit's own menus write them.
+    /// The key equivalent and modifier mask of <paramref name="shortcut"/>: the character a letter, digit or punctuation
+    /// key types on a US layout, with Shift as it types with Shift held (N, +, {), or the character a key types on every
+    /// layout (Delete, Return, the arrows, F1), with the modifiers in the mask, as AppKit's own menus write them.
     /// </summary>
+    /// <remarks>
+    /// AppKit matches a key equivalent against the characters a key event types ignoring every modifier but Shift
+    /// (Shift+Command+N types N), and a letter's case or a punctuation key's shifted character is what says Shift is
+    /// held: given n with Shift in the mask, an item answers Command+N and not Shift+Command+N. Written for a US layout,
+    /// the equivalent is mapped by AppKit to the key that types it on the user's own (automatic key equivalent
+    /// localization, on by default).
+    /// </remarks>
     public static (string Equivalent, nint Mask) Equivalent(MenuShortcut shortcut)
     {
         var key = shortcut.Key;
@@ -434,6 +441,10 @@ internal static class MenuKeys
                 $"A Mac menu can't have {key} for a shortcut.", nameof(shortcut)),
         };
         var modifiers = shortcut.Modifiers;
+        if ((modifiers & KeyModifiers.Shift) != 0 && equivalent.Length == 1 && Shifted(equivalent[0]) is var shifted && shifted != equivalent[0])
+        {
+            equivalent = shifted.ToString();
+        }
         nint mask = 0;
         if ((modifiers & KeyModifiers.Shift) != 0) mask |= NS.ModifierShift;
         if ((modifiers & KeyModifiers.Control) != 0) mask |= NS.ModifierControl;
@@ -441,4 +452,32 @@ internal static class MenuKeys
         if ((modifiers & KeyModifiers.Meta) != 0) mask |= NS.ModifierCommand;
         return (equivalent, mask);
     }
+
+    /// <summary>What <paramref name="character"/>'s key types with Shift on a US layout; the character itself for a key Shift doesn't change.</summary>
+    private static char Shifted(char character) => character switch
+    {
+        >= 'a' and <= 'z' => char.ToUpperInvariant(character),
+        '1' => '!',
+        '2' => '@',
+        '3' => '#',
+        '4' => '$',
+        '5' => '%',
+        '6' => '^',
+        '7' => '&',
+        '8' => '*',
+        '9' => '(',
+        '0' => ')',
+        '-' => '_',
+        '=' => '+',
+        '[' => '{',
+        ']' => '}',
+        '\\' => '|',
+        ';' => ':',
+        '\'' => '"',
+        '`' => '~',
+        ',' => '<',
+        '.' => '>',
+        '/' => '?',
+        _ => character,
+    };
 }
