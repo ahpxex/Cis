@@ -153,6 +153,12 @@ public abstract class Scroller : Element
     /// <summary>Measures and arranges the content again in the next frame (<see cref="MeasureContent"/> and <see cref="ArrangeContent"/> run).</summary>
     protected void InvalidateContentMeasure() => _viewport.InvalidateMeasure();
 
+    /// <summary>
+    /// Forgets what the content (and what holds the scroller) kept for other spaces than its last, measuring nothing
+    /// again: what <see cref="MeasureContent"/> reads changed without changing its answer in the space it has now.
+    /// </summary>
+    private protected void ForgetContentMeasures() => _viewport.ForgetKeptMeasures();
+
     /// <summary>Arranges the content again in the next frame (<see cref="ArrangeContent"/> runs), keeping its measure.</summary>
     protected void InvalidateContentArrange() => _viewport.InvalidateArrange();
 

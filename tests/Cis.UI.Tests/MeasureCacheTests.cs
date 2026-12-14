@@ -9,6 +9,49 @@ namespace Cis.UI.Tests;
 /// </summary>
 public class MeasureCacheTests
 {
+    /// <summary>
+    /// A list sizing its rows by the tallest it has made, in a flex row that measures it in several spaces, while its
+    /// rows' text is long and again once it is short: what was kept for those spaces answers as measuring again would.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_list_sizing_its_rows_by_the_tallest_answers_as_measuring_again_once_its_rows_change(bool keeps)
+    {
+        var text = new Signal<string>("Hello world, hello world, hello world");
+        var width = new Signal<float>(120);
+        var list = new VirtualList(_ =>
+        {
+            var label = new Label { Wrapping = TextWrapping.Wrap };
+            label.Bind(() => text.Value, value => label.Text = value);
+            return label;
+        })
+        { Count = 4, RowHeight = float.NaN, MinRowWidth = 70, HorizontalScroll = true };
+        var side = new Box();
+        side.Bind(() => width.Value, value => side.Width = value);
+        var row = new Flex { side, list };
+        row.SetGrow(list, 1);
+        row.SetShrink(list, 1);
+        using var ui = new UIHarness(row, new Size(240, 400));
+        ui.Window.KeepsMeasures = keeps;
+        ui.Frames();
+        width.Value = 200;
+        ui.Frames();
+        width.Value = 120;
+        ui.Frames();
+        Assert.Equal(4 * 36, list.Extent.Height);
+
+        // Shorter, the rows are only laid out again: as tall as before, until the list is measured again.
+        text.Value = "Hi";
+        ui.Frames();
+        Assert.Equal(4 * 36, list.Extent.Height);
+        // The row measures it again for the length it wants and the least it can be, then for the same length it got
+        // before: kept or not, what it found for those spaces is for the rows as they are now.
+        side.Height = 50;
+        ui.Frames();
+        Assert.Equal(4 * 18, list.Extent.Height);
+    }
+
     [Fact]
     public void A_grown_sibling_of_a_changed_child_is_not_measured_again()
     {

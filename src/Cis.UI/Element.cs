@@ -1168,6 +1168,24 @@ public abstract partial class Element : Owner
         }
     }
 
+    /// <summary>Whether the element changed since it was last measured, or never was: its next <see cref="Measure"/> measures it.</summary>
+    internal bool NeedsMeasure => (_dirty & Dirty.Measure) != 0 || !_hasMeasured;
+
+    /// <summary>
+    /// Forgets what the element kept for other spaces than the one it was last measured in (see <see cref="Measure"/>),
+    /// and what the ancestors whose size follows it kept, measuring nothing again: for an element whose measure read
+    /// something that changed without changing what it asks for in the space it has now (a list sizing its rows by the
+    /// tallest of those shown, given other items as it scrolls), which would answer otherwise in another space.
+    /// </summary>
+    internal void ForgetKeptMeasures()
+    {
+        for (var element = this; element is not null; element = element.Parent)
+        {
+            element._measures?.Clear(element.LayoutScale);
+            if (element.Parent is { } parent && !parent.SizeDependsOnChildren) return;
+        }
+    }
+
     /// <summary>
     /// Has the element's next <see cref="Measure"/> measure it again even at the same size, without telling its
     /// ancestors: for a panel that, while measuring, changed what its child's measure reads besides the size it is

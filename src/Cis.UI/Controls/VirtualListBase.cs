@@ -319,16 +319,25 @@ public abstract class VirtualListBase : Scroller
     /// Measures the rows shown at <paramref name="cell"/> wide and as tall as they like, and keeps the tallest; true
     /// if that is taller than the rows were.
     /// </summary>
+    /// <remarks>
+    /// The list's measure reads what the rows shown ask for, which changes without the list being measured again (a
+    /// row's text changing lays it out again, and grows the rows if it asks for more, but doesn't shrink them): when a
+    /// row has changed, what the list kept for other spaces is forgotten, so measured in one of them it measures the
+    /// rows as they are now, as it would had it kept nothing.
+    /// </remarks>
     private bool MeasureRows(float cell)
     {
         var tallest = _measuredHeight;
+        var changed = false;
         for (var i = 0; i < _rowCount; i++)
         {
             var row = _rows[i].Element;
             if (!row.IsVisible) continue;
+            changed |= row.NeedsMeasure;
             row.Measure(new Size(cell, float.PositiveInfinity));
             tallest = MathF.Max(tallest, row.DesiredSize.Height);
         }
+        if (changed) ForgetContentMeasures();
         if (tallest <= _measuredHeight) return false;
         _measuredHeight = tallest;
         return true;
@@ -422,10 +431,13 @@ public abstract class VirtualListBase : Scroller
         }
         // Hand out the free rows (then new ones) to the items not covered.
         var next = 0;
+        // Whether the rows shown or the items they show changed: what the list measures from them did.
+        var shownChanged = false;
         for (var offset = 0; offset < needed; offset++)
         {
             if (_covered[offset]) continue;
             var item = first + offset;
+            shownChanged = true;
             if (next < free)
             {
                 ref var row = ref _rows[next++];
@@ -441,7 +453,12 @@ public abstract class VirtualListBase : Scroller
             }
         }
         // Rows left over wait, hidden, for the view to grow again.
-        for (var i = next; i < free; i++) _rows[i].Element.IsVisible = false;
+        for (var i = next; i < free; i++)
+        {
+            shownChanged |= _rows[i].Element.IsVisible;
+            _rows[i].Element.IsVisible = false;
+        }
+        if (MeasuresRows && shownChanged) ForgetContentMeasures();
 
         var columns = Columns;
         var cell = Cell(width, columns);
