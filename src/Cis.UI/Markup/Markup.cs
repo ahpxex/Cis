@@ -76,6 +76,7 @@ public static partial class Markup
         Action<DragEventArgs>? onDragOver,
         Action? onDragLeave,
         Action<DragEventArgs>? onDrop,
+        Func<DragData?>? dragSource,
         Action<EditCommandEventArgs>? onEditCommand,
         Prop<string>? toolTip,
         Content? contextMenu,
@@ -130,6 +131,7 @@ public static partial class Markup
         if (onDragOver is not null) element.DragOver += onDragOver;
         if (onDragLeave is not null) element.DragLeave += onDragLeave;
         if (onDrop is not null) element.Drop += onDrop;
+        if (dragSource is not null) element.DragSource = dragSource;
         if (onEditCommand is not null) element.EditCommandRequested += onEditCommand;
         toolTip?.Apply(element, static (e, v) => e.ToolTip = v);
         if (contextMenu is not null) element.ContextMenu = MenuMaker(contextMenu, Builder.ThemeFor(theme), Builder.Target.Window, Builder.Target.Values);

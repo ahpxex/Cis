@@ -365,9 +365,11 @@ public abstract partial class Element
     protected internal virtual void OnKeyDown(KeyEventArgs e) => KeyDown?.Invoke(e);
 
     /// <summary>
-    /// A drag of files came or moved over the element or a descendant, and nothing nearer took it: setting
-    /// <see cref="DragEventArgs.Effect"/> says a drop here does that (and the pointer shows it), else the elements
-    /// further up are asked. Raised as long as the drag is over, so keep it cheap; the files are known only at the drop.
+    /// A drag (of files, text, a link, the app's own kinds, from another app or this one) came or moved over the
+    /// element or a descendant, and nothing nearer took it: setting <see cref="DragEventArgs.Effect"/> says a drop here
+    /// does that (and the pointer shows it), else the elements further up are asked. Raised as long as the drag is
+    /// over, so keep it cheap: its kinds are known (<see cref="DragEventArgs.Formats"/>,
+    /// <see cref="DragEventArgs.HasData"/>, <see cref="DragEventArgs.LocalData"/>), what it carries only at the drop.
     /// </summary>
     public event Action<DragEventArgs>? DragOver;
 
@@ -378,9 +380,10 @@ public abstract partial class Element
     public event Action? DragLeave;
 
     /// <summary>
-    /// Files were dropped on the element or a descendant, and nothing nearer took them: setting
-    /// <see cref="DragEventArgs.Effect"/> takes them (they are in <see cref="DragEventArgs.Files"/>), else the elements
-    /// further up are asked. <see cref="DragLeave"/> follows, as the drag is over.
+    /// A drag was dropped on the element or a descendant, and nothing nearer took it: setting
+    /// <see cref="DragEventArgs.Effect"/> takes what it carries (<see cref="DragEventArgs.Content"/>,
+    /// <see cref="DragEventArgs.Files"/>), else the elements further up are asked. <see cref="DragLeave"/> follows, as
+    /// the drag is over.
     /// </summary>
     public event Action<DragEventArgs>? Drop;
 
@@ -389,6 +392,15 @@ public abstract partial class Element
     protected internal virtual void OnDragLeave() => DragLeave?.Invoke();
 
     protected internal virtual void OnDrop(DragEventArgs e) => Drop?.Invoke(e);
+
+    /// <summary>
+    /// Makes what the element drags, when the user presses on it (or on what is in it that doesn't take the pointer
+    /// itself, as a button or a text box does) and moves the pointer a few points with the button held: then the
+    /// system drags it, to this app's elements and to other apps, with a picture of the element; the press does
+    /// nothing else. Null from it drags nothing this time; null (the default) for none. On a platform that can't drag
+    /// out of windows (<see cref="IPlatformView.SupportsDragOut"/>) it is never asked.
+    /// </summary>
+    public Func<DragData?>? DragSource { get; set; }
 
     /// <summary>
     /// A command of the Edit menu (Copy, Paste, Select All...), chosen or by its shortcut while the element or a

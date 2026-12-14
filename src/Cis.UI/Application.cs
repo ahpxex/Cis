@@ -277,7 +277,31 @@ public partial class Application : IApplication
         Tile.Attach(platform);
         foreach (var item in _statusItems.ToArray()) item.Attach();
         ReadSystem(platform);
+        if (_dataTypes.Count > 0) platform.RegisterDataTypes(_dataTypes);
         OnStarted();
+    }
+
+    private readonly List<string> _dataTypes = [];
+
+    /// <summary>
+    /// Registers the app's own kinds of data, by type identifier in reverse DNS (<c>com.example.todo.reminder</c>), so
+    /// drags carrying them from another app (another copy of this one, say) show them to its windows
+    /// (<see cref="DragEventArgs.DataTypes"/>), as a drag the app started itself always does. Before the app launches
+    /// or after.
+    /// </summary>
+    /// <exception cref="ArgumentException">A type isn't an app's own (<see cref="ClipboardContent.IsDataType"/>).</exception>
+    public void RegisterDataTypes(params string[] types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        foreach (var type in types)
+        {
+            if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't a kind of data an app names: reverse DNS, as 'com.example.note'.", nameof(types));
+        }
+        foreach (var type in types)
+        {
+            if (!_dataTypes.Contains(type)) _dataTypes.Add(type);
+        }
+        _platform?.RegisterDataTypes(types);
     }
 
     /// <summary>

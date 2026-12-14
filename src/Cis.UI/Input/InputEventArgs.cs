@@ -159,6 +159,27 @@ public sealed class DragEventArgs : RoutedEventArgs
     /// <summary>The files dropped, in the order the source gave them; empty while the drag is only over (they are read at the drop).</summary>
     public IReadOnlyList<PickedFile> Files => Event.Files;
 
+    /// <summary>The standard kinds the drag carries (text, an image, files, HTML, RTF, a link), known as it moves.</summary>
+    public ClipboardFormats Formats => Event.Formats;
+
+    /// <summary>
+    /// The app's own kinds of data the drag carries, by type identifier, known as it moves: those the app registered
+    /// (<see cref="Application.RegisterDataTypes"/>), or all of them for a drag that started in this app.
+    /// </summary>
+    public IReadOnlyList<string> DataTypes => Event.DataTypes;
+
+    /// <summary>Whether the drag carries data of the app's own <paramref name="type"/> (see <see cref="DataTypes"/>).</summary>
+    public bool HasData(string type) => Event.HasData(type);
+
+    /// <summary>What the drag carries, read as it was dropped: null while it is only over.</summary>
+    public ClipboardContent? Content => Event.Content;
+
+    /// <summary>
+    /// The app's own object a drag that started in this app carries (<see cref="DragData.LocalData"/>), as it moves and
+    /// at the drop; null for a drag from elsewhere.
+    /// </summary>
+    public object? LocalData => Event.LocalData;
+
     /// <summary>
     /// What a drop here does: one of <see cref="AllowedEffects"/>, set by the element that takes the drag (the system
     /// shows it by the pointer: a copy's plus). Setting one stops the event there; <see cref="DropEffects.None"/> (as it

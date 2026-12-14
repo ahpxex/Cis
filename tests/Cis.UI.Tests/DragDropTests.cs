@@ -1,10 +1,16 @@
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Reactive;
+using Cis.Testing;
+using Cis.UI.Testing;
 using static Cis.UI.Markup;
 
 namespace Cis.UI.Tests;
 
-/// <summary>Files dragged in from another app: which element a drag goes to, what a drop does, and who is told it went.</summary>
+/// <summary>
+/// Drags in from another app (files, text, the app's own kinds): which element a drag goes to, what a drop does, and
+/// who is told it went; and drags of the window's elements (<see cref="Element.DragSource"/>).
+/// </summary>
 public class DragDropTests
 {
     private static readonly string[] s_files = ["/tmp/Emma.epub", "/tmp/Walden.epub"];
@@ -162,5 +168,157 @@ public class DragDropTests
         Assert.Equal(DropEffects.None, drag.MoveTo(at));
         drag.Leave();
         Assert.Empty(log);
+    }
+
+    private sealed record Reminder(string Title);
+
+    /// <summary>
+    /// A row that drags its reminder (with a button in it that takes the pointer itself), and a list it can be dropped
+    /// on, which takes a move of a reminder; each reports into <paramref name="log"/>.
+    /// </summary>
+    private static UIHarness Rows(List<string> log, Reminder reminder, Func<DragData?>? source = null, Signal<bool>? enabled = null, HeadlessOptions? options = null)
+    {
+        enabled ??= new(true);
+        source ??= () => new DragData
+        {
+            Content = new ClipboardContent { Text = reminder.Title },
+            LocalData = reminder,
+            Completed = effect => log.Add($"completed {effect}"),
+        };
+        var ui = new UIHarness(Window("Rows", size: new Size(400, 300), content: () => StackPanel(padding: 20, spacing: 10, content: () =>
+        {
+            StackPanel(orientation: Orientation.Horizontal, height: 40, background: Colors.White, accessibilityRole: AccessibilityRole.Group,
+                accessibilityLabel: "Row", enabled: Bind(() => enabled.Value), dragSource: source,
+                onPointerUp: _ => log.Add("row up"),
+                content: () =>
+                {
+                    Label(reminder.Title, width: 200);
+                    Button("Flag", onClick: () => log.Add("flag"));
+                });
+            Box(height: 100, background: Colors.Gray, accessibilityRole: AccessibilityRole.Group, accessibilityLabel: "List",
+                onDragOver: e =>
+                {
+                    log.Add($"list over {e.AllowedEffects} {(e.LocalData as Reminder)?.Title} {e.Formats}");
+                    if (e.LocalData is Reminder) e.Effect = DropEffects.Move;
+                },
+                onDragLeave: () => log.Add("list leave"),
+                onDrop: e =>
+                {
+                    log.Add($"list drop {(e.LocalData as Reminder)?.Title} {e.Content?.Text}");
+                    e.Effect = DropEffects.Move;
+                });
+        })), options);
+        ui.Frames();
+        return ui;
+    }
+
+    [Fact]
+    public void A_row_drags_once_the_press_moves_far_enough_and_its_drop_on_the_window_moves_its_object()
+    {
+        var log = new List<string>();
+        using var ui = Rows(log, new Reminder("Milk"));
+        var row = ui.Driver.Find("Row").Bounds;
+        var at = new Point(row.X + 20, row.Y + 20);
+        ui.Down(at.X, at.Y);
+        ui.Move(at.X + 2, at.Y + 1);
+        Assert.Null(ui.Platform.DragSession);
+
+        ui.Move(at.X + 8, at.Y + 1);
+        var session = Assert.IsType<HeadlessDragSession>(ui.Platform.DragSession);
+        Assert.Equal(row, session.Start.ImageBounds);
+        Assert.Equal("Milk", session.Start.Content!.Text);
+        Assert.Equal((DropEffects.Copy, DropEffects.Copy | DropEffects.Move), (session.Start.Allowed, session.Start.AllowedWithin));
+        // The picture is the row as the window shows it, at the window's scale.
+        ui.Frames();
+        ui.Ui.WaitUntil(() => session.Image is not null);
+        Assert.Equal(((int)row.Width, (int)row.Height), (session.Image!.Width, session.Image.Height));
+
+        // Over the list and released there: dropped, as a move; the row's press did nothing.
+        var list = Middle(ui, "List");
+        ui.Move(list.X, list.Y);
+        ui.Up(list.X, list.Y);
+        Assert.Equal(["list over Copy, Move Milk Text", "list drop Milk Milk", "list leave"], log);
+        log.Clear();
+        ui.Frames();
+        ui.Ui.WaitUntil(() => log.Count > 0);
+        Assert.Equal(["completed Move"], log);
+    }
+
+    [Fact]
+    public void A_press_on_what_takes_the_pointer_itself_or_one_on_what_drags_nothing_drags_nothing()
+    {
+        var log = new List<string>();
+        using var ui = Rows(log, new Reminder("Milk"));
+        var flag = Middle(ui, "Flag");
+        ui.Down(flag.X, flag.Y);
+        ui.Move(flag.X + 30, flag.Y);
+        Assert.Null(ui.Platform.DragSession);
+        ui.Up(flag.X + 30, flag.Y);
+
+        var asked = 0;
+        using var none = Rows(log, new Reminder("Milk"), source: () =>
+        {
+            asked++;
+            return null;
+        });
+        var row = none.Driver.Find("Row").Bounds;
+        none.Down(row.X + 20, row.Y + 20);
+        none.Move(row.X + 40, row.Y + 20);
+        Assert.Null(none.Platform.DragSession);
+        Assert.Equal(1, asked);
+        // The press goes on as one: its release reaches the row.
+        none.Up(row.X + 40, row.Y + 20);
+        Assert.Contains("row up", log);
+    }
+
+    [Fact]
+    public void Nothing_drags_while_disabled_or_where_the_platform_cant_drag_out_of_windows()
+    {
+        var log = new List<string>();
+        var enabled = new Signal<bool>(false);
+        using var ui = Rows(log, new Reminder("Milk"), enabled: enabled);
+        var row = ui.Driver.Find("Row").Bounds;
+        ui.Down(row.X + 20, row.Y + 20);
+        ui.Move(row.X + 40, row.Y + 20);
+        Assert.Null(ui.Platform.DragSession);
+        ui.Up(row.X + 40, row.Y + 20);
+
+        using var without = Rows(log, new Reminder("Milk"), options: new HeadlessOptions { SupportsDragOut = false });
+        without.Down(row.X + 20, row.Y + 20);
+        without.Move(row.X + 40, row.Y + 20);
+        Assert.Null(without.Platform.DragSession);
+    }
+
+    [Fact]
+    public void Text_from_another_app_shows_its_kinds_and_the_apps_own_registered_ones_and_reads_at_the_drop()
+    {
+        var log = new List<string>();
+        // Registered before the app launches, as an app does: its windows see the kind from then on.
+        var app = new Application(() => Window("Drops", size: new Size(300, 200), content: () =>
+            Box(background: Colors.White, accessibilityLabel: "Notes", accessibilityRole: AccessibilityRole.Group,
+                onDragOver: e =>
+                {
+                    log.Add($"over {e.Formats} {string.Join(",", e.DataTypes)} {e.HasData("com.example.notes.note")} {e.Content is null}");
+                    if ((e.Formats & ClipboardFormats.Text) != 0) e.Effect = DropEffects.Copy;
+                },
+                onDrop: e =>
+                {
+                    log.Add($"drop {e.Content!.Text} {e.Content.Html} {e.Content.Data.Count}");
+                    e.Effect = DropEffects.Copy;
+                })));
+        app.RegisterDataTypes("com.example.notes.note");
+        Assert.Throws<ArgumentException>(() => app.RegisterDataTypes("public.text"));
+        using var ui = AppSession.Launch(app, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions()) });
+        Assert.Equal(["com.example.notes.note"], ui.Platform.RegisteredDataTypes);
+        var notes = ui.Driver.Find("Notes").Bounds;
+        var drag = ui.View.DragContent(new ClipboardContent
+        {
+            Text = "Milk",
+            Html = "<b>Milk</b>",
+            Data = new Dictionary<string, byte[]> { ["com.example.notes.note"] = [1], ["com.example.notes.secret"] = [2] },
+        });
+        Assert.Equal(DropEffects.Copy, drag.MoveTo(new Point(notes.X + 10, notes.Y + 10)));
+        Assert.Equal(DropEffects.Copy, drag.Drop());
+        Assert.Equal(["over Text, Html com.example.notes.note True True", "drop Milk <b>Milk</b> 1"], log);
     }
 }

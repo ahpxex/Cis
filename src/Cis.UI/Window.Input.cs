@@ -188,6 +188,8 @@ public partial class Window
                 break;
             case PointerEventKind.Move:
                 {
+                    // Far enough from a press on what drags: the system drags it, and the press does nothing more.
+                    if (_dragPress is { } press && press.PointerId == id && StartDragFrom(press, e)) break;
                     var hit = HitTest(e.Position);
                     SetHovered(id, hit);
                     RaiseHoverChanges();
@@ -224,6 +226,7 @@ public partial class Window
                     }
                     if (captured is null && hit is not null) _captures[id] = new PointerCapture(hit, e);
                     if (e.ChangedButton == PointerButtons.Primary) FocusFromPointer(hit);
+                    if (captured is null && e.ChangedButton == PointerButtons.Primary) PressedOnDragSource(hit, e);
                     var handled = Route(captured ?? hit, e);
                     // A secondary press the elements left alone shows the context menu where it pressed.
                     if (!handled && captured is null && hit is { } pressed && pressed.Window == this && e.ChangedButton == PointerButtons.Secondary)
@@ -234,6 +237,7 @@ public partial class Window
                 }
             case PointerEventKind.Up:
                 {
+                    if (_dragPress?.PointerId == id) _dragPress = null;
                     Route(captured ?? HitTest(e.Position), e);
                     if (e.Buttons == PointerButtons.None) _captures.Remove(id);
                     // A finger that lifts hovers nowhere; a mouse or pen still hovers where it is, over the tree as
@@ -243,6 +247,7 @@ public partial class Window
                     break;
                 }
             case PointerEventKind.Cancel:
+                if (_dragPress?.PointerId == id) _dragPress = null;
                 _captures.Remove(id);
                 if (captured is not null) Cancel(captured, e);
                 SetHovered(id, null);
@@ -332,7 +337,7 @@ public partial class Window
         ArgumentNullException.ThrowIfNull(element);
         if (element.Window != this) throw new InvalidOperationException("Only an element in the window can capture its pointers.");
         _captures.TryGetValue(e.PointerId, out var old);
-        _captures[e.PointerId] = new PointerCapture(element, e);
+        _captures[e.PointerId] = new PointerCapture(element, e, Explicit: true);
         if (old.Element is { } previous && previous != element) Cancel(previous, e);
     }
 
@@ -363,8 +368,11 @@ public partial class Window
         }
     }
 
-    /// <summary>The element holding a pointer's capture, and the pointer's last event.</summary>
-    private readonly record struct PointerCapture(Element Element, PointerEvent Event);
+    /// <summary>
+    /// The element holding a pointer's capture, and the pointer's last event; <paramref name="Explicit"/> when an
+    /// element took it (a button, a slider, a text box selecting), not only the one pressed holding it.
+    /// </summary>
+    private readonly record struct PointerCapture(Element Element, PointerEvent Event, bool Explicit = false);
 
     /// <summary>Moves pointer <paramref name="pointerId"/>'s hover to <paramref name="hit"/> and its ancestors.</summary>
     private void SetHovered(long pointerId, Element? hit)
