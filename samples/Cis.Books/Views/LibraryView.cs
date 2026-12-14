@@ -306,7 +306,7 @@ public static class LibraryView
             contextMenu: () => BookMenu(state, book, tile), content: () =>
         {
             // Read as what it shows: the title and authors.
-            Button(style: ButtonStyle.Plain, onClick: () => Open(state, book), content: () => TileText(
+            Button(style: ButtonStyle.Plain, onClick: () => Open(state, book), dragSource: () => FileDrag(state, book), content: () => TileText(
                 () => BookCover.Create(state, book, CoverWidth, CoverHeight), () => book.Value?.Title ?? "", () => book.Value?.Byline ?? ""));
             Flex(alignItems: Alignment.Center, margin: new Thickness(0, TileFootGap, 0, 0), content: () =>
             {
@@ -377,6 +377,15 @@ public static class LibraryView
         });
     }
 
+    /// <summary>
+    /// The book dragged by its cover: its file, which a drop in the Finder (or another app that takes files) copies.
+    /// Nothing in the app takes it; a book whose file has gone from the library drags nothing.
+    /// </summary>
+    private static DragData? FileDrag(AppState state, Computed<Book?> book) =>
+        book.Peek() is { } shown && state.Library.Peek() is { } library && library.PathOf(shown) is var file && File.Exists(file)
+            ? new DragData { Content = new ClipboardContent { Files = [file] }, Allowed = DropEffects.Copy, AllowedWithin = DropEffects.None }
+            : null;
+
     private static void Open(AppState state, Computed<Book?> book)
     {
         if (book.Peek() is { } shown) _ = state.OpenBook(shown);
@@ -409,7 +418,7 @@ public static class LibraryView
                 Button(style: ButtonStyle.Plain, cornerRadius: 12,
                     // Read as the book, its author and how far it is read; what is in it says no more.
                     accessibilityLabel: Bind(() => book.Value is { } shown ? $"{shown.Title}, {shown.Byline}, {Spoken(Status(shown))}" : ""),
-                    onClick: () => Open(state, book), content: () =>
+                    onClick: () => Open(state, book), dragSource: () => FileDrag(state, book), content: () =>
                         Flex(spacing: 16, padding: 14, content: () =>
                         {
                             BookCover.Create(state, book, 100, 150, verticalAlignment: Alignment.Center);

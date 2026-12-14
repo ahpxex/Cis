@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Platform.Headless;
 using Cis.Testing;
 
 namespace Cis.Books.Tests;
@@ -286,6 +287,41 @@ public sealed class AddingFilesTests : IDisposable
         Assert.Equal(ui.Find("Emma", AccessibilityRole.ListItem).Bounds, anchor);
         ui.View.DismissShare();
         ui.Frames();
+    }
+
+    [Fact]
+    public void A_book_dragged_by_its_cover_out_of_the_app_carries_its_file_and_nothing_in_the_app_takes_it()
+    {
+        MakeBook("Emma", "Jane Austen");
+        MakeBook("Walden", "Henry David Thoreau");
+        using var ui = new BooksHarness(Library, imports: [Path.Combine(_folder.FullName, "Emma.epub"), Path.Combine(_folder.FullName, "Walden.epub")]);
+        ui.WaitFor(ui.State.Opening);
+        ui.WaitUntil(() => Count(ui) == 2);
+        ui.Show("All Books");
+        var library = ui.State.Library.Peek()!;
+        var file = library.PathOf(library.Books.Peek().Single(b => b.Title == "Emma"));
+
+        var cover = ui.Find("Emma", AccessibilityRole.ListItem).Bounds;
+        var at = new Point(cover.X + (cover.Width / 2), cover.Y + 40);
+        ui.Driver.MoveTo(at);
+        ui.Driver.Down(at);
+        ui.Driver.MoveTo(at with { X = at.X + 30 });
+        var session = Assert.IsType<HeadlessDragSession>(ui.Platform.DragSession);
+        Assert.Equal([file], session.Start.Content!.Files);
+        Assert.Equal((DropEffects.Copy, DropEffects.None), (session.Start.Allowed, session.Start.AllowedWithin));
+
+        // Over the library, which takes books dragged in from the Finder: not this one, already in it.
+        var shelf = new Point(cover.Right + 200, cover.Y + 40);
+        Assert.Equal(DropEffects.None, session.MoveTo(ui.View, shelf));
+        ui.Driver.Up(shelf);
+        ui.Frames();
+        Assert.True(session.IsEnded);
+        Assert.Equal(DropEffects.None, session.Effect);
+        Assert.Equal(2, Count(ui));
+        // The press that dragged didn't open the book; a click does.
+        Assert.Null(ui.State.Reading.Peek());
+        ui.Click("Emma", AccessibilityRole.ListItem);
+        ui.WaitUntil(() => ui.State.Reading.Peek() is { Book.Title: "Emma" });
     }
 
     [Fact]
