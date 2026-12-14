@@ -18,15 +18,19 @@ public static class TodoWindow
 
     /// <summary>
     /// Opens the window. Its title bar is overlaid, as in Apple's apps: the sidebar's color runs up behind the window's
-    /// buttons, and both columns keep what they show clear of the strip the buttons sit in.
+    /// buttons, and both columns keep what they show clear of the strip the buttons sit in. With
+    /// <paramref name="crashReports"/> of earlier runs (the app's), it first says the app quit unexpectedly
+    /// (<see cref="CrashReportDialogs"/>).
     /// </summary>
-    public static Window Create(ViewState view, Prop<Theme>? theme = null, Size? size = null, Action? onClosed = null) =>
+    public static Window Create(ViewState view, Prop<Theme>? theme = null, Size? size = null, Action? onClosed = null,
+        IReadOnlyList<CrashReport>? crashReports = null) =>
         Window("Reminders", size: size ?? DefaultSize, minSize: MinSize, theme: theme, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
-            onClosed: onClosed, content: () => Content(view));
+            onClosed: onClosed, content: () => Content(view, crashReports));
 
-    private static void Content(ViewState view)
+    private static void Content(ViewState view, IReadOnlyList<CrashReport>? crashReports)
     {
         var window = UseWindow();
+        if (crashReports is not null) CrashReportDialogs.Build(crashReports);
         Grid(columns: [GridLength.Pixels(Sidebar.Width), Fill()], onKeyDown: e => OnKey(view, e), onEditCommand: e => OnEditCommand(view, window, e),
             content: () =>
         {

@@ -37,9 +37,15 @@ else
 }
 // Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window. One run per
 // data file (sample data in memory is a run's own): started again on it, the run hands its links to the one running.
+// A run that ends badly leaves a report the next run on the same data shows: the user's go to the app's logs folder,
+// those of a run on --data to a folder beside its reminders; a run on sample data keeps none.
 DesktopApp.Run(new TodoApp(store, storage, followClock: true, alerts: storage is not null), new DesktopOptions
 {
     AllowAutomation = true,
     SingleInstance = storage is null ? null : "io.github.ahpxex.cis.todo:" + storage.Path,
+    CrashReports = storage is null ? null : new CrashReportOptions
+    {
+        Folder = Array.IndexOf(args, "--data") < 0 ? null : Path.Combine(Path.GetDirectoryName(storage.Path)!, "Crash Reports"),
+    },
 });
 return 0;

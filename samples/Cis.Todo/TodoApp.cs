@@ -270,7 +270,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
             clock?.Dispose();
             save?.Dispose();
             if (_view.Peek() == view) _view.Value = null;
-        });
+        }, crashReports: CrashReports);
         _view.Value = view;
         return window;
     }
