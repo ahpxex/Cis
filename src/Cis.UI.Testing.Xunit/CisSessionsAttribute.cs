@@ -33,15 +33,24 @@ public sealed class CisSessionsAttribute : BeforeAfterTestAttribute
         if (!context.KeyValueStorage.TryRemove(SessionsKey(test.UniqueID), out var kept) || kept is not List<AppSession> sessions) return;
         var failed = context.TestState?.Result == TestResult.Failed;
         var reason = failed && context.TestState?.ExceptionMessages is { Length: > 0 } messages ? $"The test failed: {messages[0]}" : "The test failed.";
+        Finish(sessions, failed ? reason : null, (name, path) => context.AddAttachment(name, path, replaceExistingValue: true));
+    }
+
+    /// <summary>
+    /// Ends a test's <paramref name="sessions"/>: when it failed (<paramref name="failure"/> says why), marks each failed
+    /// and writes its trace; then hands <paramref name="attach"/> each trace written, by name and path.
+    /// </summary>
+    internal static void Finish(IReadOnlyList<AppSession> sessions, string? failure, Action<string, string> attach)
+    {
         for (var i = 0; i < sessions.Count; i++)
         {
             var session = sessions[i];
-            if (failed)
+            if (failure is not null)
             {
-                session.MarkFailed(reason);
+                session.MarkFailed(failure);
                 session.WriteTrace();
             }
-            if (session.TracePath is { } path) context.AddAttachment(i == 0 ? "cis-trace" : $"cis-trace-{i + 1}", path, replaceExistingValue: true);
+            if (session.TracePath is { } path) attach(i == 0 ? "cis-trace" : $"cis-trace-{i + 1}", path);
         }
     }
 }
