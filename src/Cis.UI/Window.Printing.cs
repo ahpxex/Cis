@@ -129,20 +129,19 @@ public partial class Window
     /// </summary>
     internal void ComposeOffScreen(Scene target, Size paper, ReadOnlySpan<PagePiece> pieces)
     {
-        _frame++;
         var page = new Rect(0, 0, paper.Width, paper.Height);
+        _main.Begin(++_frameNumber, 1, Colors.White);
         foreach (var piece in pieces)
         {
-            if (piece.Clip is { } clip) _composer.PushClip(clip);
-            _ = ComposeElement(piece.Element, piece.X, piece.Y, piece.Clip ?? page, 1);
-            if (piece.Clip is not null) _composer.PopClip();
+            if (piece.Clip is { } clip) _main.Context.PushClip(clip);
+            _ = _main.Compose(piece.Element, piece.X, piece.Y, piece.Clip ?? page, 1);
+            if (piece.Clip is not null) _main.Context.PopClip();
         }
+        _ = _main.Finish(target, Colors.White);
         // Nothing here compares one page with the next, as frames are compared: what the page drew is let go.
-        Array.Clear(_drawn, 0, _drawnCount);
-        _drawnCount = 0;
+        _main.Clear();
         Array.Clear(_animated, 0, _animatedCount);
         _animatedCount = 0;
-        _composer.FinishScene(target, Colors.White);
     }
 }
 

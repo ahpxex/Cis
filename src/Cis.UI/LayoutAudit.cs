@@ -211,7 +211,10 @@ internal static class LayoutDescription
         {
             if (popup.Anchor is { } anchor) text.Append("Popup beside ").Append(PathOf(anchor));
             else text.Append("Popup on the window");
-            text.Append(popup.TakesFocus ? ", taking focus" : "").Append(":\n");
+            text.Append(popup.TakesFocus ? ", taking focus" : "");
+            // Past the window's edges there, as it may be (its place is in the window's coordinates all the same).
+            if (popup.Surface is { } surface) text.Append(", on a window of its own over ").Append(Rectangle(surface.Area));
+            text.Append(":\n");
             Append(text, popup.Content, window, byElement, truncated, "", true, true);
         }
         if (truncated.Count > 0)

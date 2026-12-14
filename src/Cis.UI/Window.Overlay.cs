@@ -42,7 +42,7 @@ public partial class Window
         if (_overlay is not { } overlay || overlay.Owner != owner) return;
         _overlay = null;
         overlay.EndPicking(null);
-        _detachedDamage = _detachedDamage.Union(overlay.Painted);
+        _main.DetachedDamage = _main.DetachedDamage.Union(overlay.Painted);
         Ask("its overlay went");
         UpdateCursor();
     }
@@ -60,10 +60,10 @@ public partial class Window
     private void ComposeOverlay(WindowOverlay overlay, Rect view)
     {
         // The content's own damage, not the overlay's: flashing what the flashes redraw would never end.
-        overlay.NoteDamage(_fullDamage ? view : _damage, _frameTime);
+        overlay.NoteDamage(_main.FullDamage ? view : _main.Damage, _frameTime);
         var before = overlay.Painted;
-        var painted = overlay.Draw(_composer, this, _frameTime, _metrics.Scale, out var animating);
-        _damage = _damage.Union(before).Union(painted);
+        var painted = overlay.Draw(_main.Context, this, _frameTime, _metrics.Scale, out var animating);
+        _main.Damage = _main.Damage.Union(before).Union(painted);
         if (animating) Ask("its overlay's flashes are fading");
     }
 

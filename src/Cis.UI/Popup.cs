@@ -10,9 +10,12 @@ namespace Cis.UI;
 /// It is a root of its own in the window, as the content is: its element has no parent, its events go no further than
 /// it, and it is placed in the window's coordinates beside its anchor, or a part of it (below it, or above it where
 /// there is more room; or beside it; lined up with it as asked, and moved along to stay inside the window, as native
-/// menus are moved inside the screen). It draws inside the window: a
-/// popup can't reach past the window's edges, as a native menu reaches past them, since the window draws everything in
-/// it itself. It takes the theme and the text color of its anchor, as though it were inside it.
+/// menus are moved inside the screen). Where the platform has popup windows
+/// (<see cref="Cis.Platform.IPlatform.SupportsPopupWindows"/>), one beside an element, but for one over it, shows on a
+/// window of its own that the window moves over it (<see cref="IsOnOwnWindow"/>): it may reach past the window's edges,
+/// as a native menu does, inside the screen its anchor is on. Elsewhere it draws inside the window, and is kept inside
+/// it. Either way its element is in the window's tree, with its focus, input and accessibility. It takes the theme and
+/// the text color of its anchor, as though it were inside it.
 /// </para>
 /// <para>
 /// One on the window itself (with no <see cref="Anchor"/>) is about the window, not about anything in it: it goes
@@ -120,6 +123,15 @@ public sealed class Popup
     /// back there if it is in it when it closes. Null for none, or once that element has left the tree.
     /// </summary>
     internal Element? FocusBefore { get; set; }
+
+    /// <summary>
+    /// The window of its own it shows on, reaching past the window's edges (see <see cref="Window"/>); null for one shown
+    /// in the window. Settled as it opens.
+    /// </summary>
+    internal PopupSurface? Surface { get; set; }
+
+    /// <summary>Whether it is shown on a window of its own, which may reach past its window's edges, rather than in its window.</summary>
+    public bool IsOnOwnWindow => Surface is not null;
 
     /// <summary>Whether it is still shown: it hasn't closed.</summary>
     public bool IsOpen { get; private set; } = true;

@@ -1,4 +1,3 @@
-using System.Numerics;
 using Cis.Graphics;
 using Cis.Platform;
 using Cis.Reactive;
@@ -30,10 +29,10 @@ public partial class Window : IViewHandler
     /// <summary>How many times one frame lays the tree out while layout keeps invalidating it, before drawing it as it is.</summary>
     private const int MaxLayoutPasses = 8;
 
-    // Recycles elements' display lists and their text's glyph runs within this window's scenes.
-    private readonly Recycler _recycler = new();
-    private readonly DrawingContext _recorder;
-    private readonly DrawingContext _composer = new();
+    // Composes the view's frames, recording elements' display lists with a recycler of its own (see FrameComposer).
+    private readonly FrameComposer _main;
+    // The number of the last frame composed, on any of the window's surfaces (see FrameComposer).
+    private int _frameNumber;
     private Element? _content;
     // A signal so the control functions' theme context (UseTheme) follows it; the tree reads it without tracking.
     private readonly Signal<Theme> _theme = new(Theme.Light, ReferenceEqualityComparer.Instance);
@@ -76,23 +75,14 @@ public partial class Window : IViewHandler
     // Whether the last frame's layout kept invalidating itself, so the frame after it lays out again.
     private bool _layoutUnsettled;
 
-    private int _frame = 1;
-    private bool _fullDamage = true;
-    private Rect _damage;
-    private Rect _detachedDamage;
-    private Color _lastBackground;
-    private Element[] _drawn = new Element[64];
     // The elements that animate and were drawn in the last frame (see Element.IsAnimating): they are moved on at the
     // start of the next.
     private Element[] _animated = new Element[4];
     private int _animatedCount;
-    private int _drawnCount;
-    private Element[] _drawnBefore = new Element[64];
-    private int _drawnBeforeCount;
 
     public Window()
     {
-        _recorder = new DrawingContext(_recycler);
+        _main = new FrameComposer(this);
     }
 
     public Window(Element content)
@@ -727,7 +717,7 @@ public partial class Window : IViewHandler
         _dispatcher = platform.Dispatcher;
         // A modal in the tree before the window opened is settled now that there is a dispatcher to settle it on.
         if (HasModals) OnModalsChanged();
-        _fullDamage = true;
+        _main.FullDamage = true;
         // The view requests its first frame itself.
         _frameRequested = true;
         _view = platform.CreateView(new ViewOptions
@@ -749,6 +739,8 @@ public partial class Window : IViewHandler
             Transparent = Transparent,
             Backdrop = Backdrop,
         }, this);
+        // Where the pointer's shape goes until it is over a popup's window.
+        _cursorView = _view;
         if (_representedFile is not null) _ = _view.TrySetRepresentedFile(_representedFile);
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
         _metrics = _view.Metrics;
@@ -966,7 +958,7 @@ public partial class Window : IViewHandler
     /// Whether the window asked its view for a frame it hasn't produced yet: something changed and isn't shown, or an
     /// animation runs. A frame asked for at a time (<see cref="RequestFrameAt"/>) doesn't count.
     /// </summary>
-    internal bool IsFrameRequested => _frameRequested || _nextFrameRequested;
+    internal bool IsFrameRequested => _frameRequested || _nextFrameRequested || (HasSurfaces && AreViewsBehind);
 
     /// <summary>
     /// Whether something in the window animates for as long as it runs (<see cref="Element.IsAnimating"/>, or a
@@ -1002,6 +994,9 @@ public partial class Window : IViewHandler
         _askedBecause = reason;
         // Named again by OnElementInvalidated when an element is the reason.
         _invalidatedBy = null;
+        // A change asked for, not just the next frame of an animation: lay the window out again, on whichever view
+        // draws next (see Window.Surfaces). Asked from Rendering, it is for the next refresh.
+        if (_phase != FramePhase.Rendering) _askedSincePrepared = true;
         if (_phase != FramePhase.None)
         {
             _nextFrameRequested = true;
@@ -1009,7 +1004,7 @@ public partial class Window : IViewHandler
         }
         if (_frameRequested || _view is null) return;
         _frameRequested = true;
-        _view.RequestFrame();
+        RequestViewFrames();
     }
 
     /// <summary>
@@ -1051,7 +1046,7 @@ public partial class Window : IViewHandler
 
     void IViewHandler.OnMetricsChanged(in ViewMetrics metrics)
     {
-        if (metrics.Size != _metrics.Size || metrics.Scale != _metrics.Scale) _fullDamage = true;
+        if (metrics.Size != _metrics.Size || metrics.Scale != _metrics.Scale) _main.FullDamage = true;
         var rescaled = metrics.Scale != _metrics.Scale;
         _metrics = metrics;
         Reactive.Reactive.Batch(this, static window =>
@@ -1080,7 +1075,7 @@ public partial class Window : IViewHandler
         {
             // What waits for the next frame is done now: none comes until the view shows again.
             FlushAccessibilityLayout();
-            ForgetDrawnThatLeft();
+            _main.ForgetDrawnThatLeft();
         }
         ShownChanged?.Invoke(visible);
     }
@@ -1100,15 +1095,14 @@ public partial class Window : IViewHandler
         // The popups close first, told it was the window (their elements are their makers' to dispose), before the
         // input is forgotten: what they let go of as they leave (hover, captures) is then forgotten with the rest.
         while (_popups.Count > 0) ClosePopup(_popups[^1], PopupCloseReason.WindowClosed);
+        CloseKeptSurfaces();
         ReleaseToolTips();
         ResetInput();
         var content = _content;
         Content = null;
         content?.Dispose();
         // The elements the last frame drew are kept to compare with the next one, which never comes.
-        Array.Clear(_drawn, 0, _drawnCount);
-        Array.Clear(_drawnBefore, 0, _drawnBeforeCount);
-        _drawnCount = _drawnBeforeCount = 0;
+        _main.Clear();
         Array.Clear(_animated, 0, _animatedCount);
         _animatedCount = 0;
         Application?.OnWindowClosed(this);
@@ -1138,88 +1132,122 @@ public partial class Window : IViewHandler
         // Timed only while a tool listens: otherwise nothing here costs a thing.
         var watcher = Application?.Watcher;
         var start = watcher is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
-        var layoutStart = 0L;
         // Renderers are done with every scene but the last one produced (see IViewHandler.OnFrame): what elements
         // released while producing it is free now.
-        _recycler.NextFrame();
+        _main.Recycler.NextFrame();
+        _viewBehind = false;
+        try
+        {
+            // With popups on surfaces, a surface's frame may have laid the window out for this refresh already.
+            var layoutStart = 0L;
+            if ((!HasSurfaces || ShouldPrepare(null, timing)) && !Prepare(timing, null, watcher is not null, out layoutStart)) return null;
+            _phase = FramePhase.Composition;
+            if (watcher is null) return Compose(target);
+            var composeStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (layoutStart == 0) layoutStart = composeStart;
+            var damage = Compose(target);
+            watcher.OnFrame(this, new FrameReport(_main.Count, timing.TargetTime, start, layoutStart, composeStart, System.Diagnostics.Stopwatch.GetTimestamp(), damage, ListingVersion));
+            return damage;
+        }
+        finally
+        {
+            EndFrame();
+        }
+    }
+
+    /// <summary>
+    /// Moves the window on to <paramref name="timing"/> and lays it out, for a frame of the window's view or of
+    /// <paramref name="producer"/>'s, a surface's (see <see cref="Window"/>): runs its animations and
+    /// <see cref="Rendering"/> handlers, lays it out, hovers again and places its surfaces. The window's other views
+    /// are asked to draw it.
+    /// </summary>
+    /// <param name="timed">Whether to say when layout started (<paramref name="layoutStart"/>), for a tool timing frames.</param>
+    /// <returns>False when app code it ran closed the window: the frame stops there.</returns>
+    private bool Prepare(in FrameTiming timing, PopupSurface? producer, bool timed, out long layoutStart)
+    {
+        layoutStart = 0;
         _frameTime = timing.TargetTime;
+        _preparedAt = timing.TargetTime;
+        _askedSincePrepared = false;
         _frameRequested = false;
         _nextFrameRequested = false;
         _askedBecause = null;
         _invalidatedBy = null;
         _layoutUnsettled = false;
-        try
+        if (_animatedCount > 0)
         {
-            if (_animatedCount > 0)
-            {
-                _phase = FramePhase.Rendering;
-                Reactive.Reactive.Batch((this, timing), static state => state.Item1.RunAnimations(state.timing));
-                if (IsClosedDuringFrame) return null;
-            }
-            if (!_transitions.IsEmpty)
-            {
-                _phase = FramePhase.Rendering;
-                Reactive.Reactive.Batch((this, timing),
-                    static state => state.Item1._transitions.Raise(state.timing, static (handler, timing) => handler(timing)));
-                if (IsClosedDuringFrame) return null;
-            }
-            if (!_rendering.IsEmpty)
-            {
-                _phase = FramePhase.Rendering;
-                Reactive.Reactive.Batch((this, timing),
-                    static state => state.Item1._rendering.Raise(state.timing, static (handler, timing) => handler(timing)));
-                if (IsClosedDuringFrame) return null;
-            }
-            _phase = FramePhase.Layout;
-            if (watcher is not null) layoutStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            UpdateLayout();
-            ShowAskedFor();
-            if (IsClosedDuringFrame) return null;
-            // What needs the new layout may scroll (to show a caret), which lays out again; it sees that layout too.
-            for (var pass = 0; !_layoutUpdated.IsEmpty && pass < MaxLayoutPasses; pass++)
-            {
-                Reactive.Reactive.Batch(this, static window => window._layoutUpdated.Raise(0, static (handler, _) => handler()));
-                ShowAskedFor();
-                if (IsClosedDuringFrame) return null;
-                if (!IsLayoutDirty) break;
-                UpdateLayout();
-                if (IsClosedDuringFrame) return null;
-            }
-            if (_elementsMoved)
-            {
-                // Layout or scrolling moved elements under pointers that stayed still: they hover over what is there
-                // now. What that changes may lay out again.
-                _elementsMoved = false;
-                Reactive.Reactive.Batch(this, static window => window.HoverAgain());
-                if (IsClosedDuringFrame) return null;
-                UpdateLayout();
-                if (IsClosedDuringFrame) return null;
-            }
-            if (_hoverChanges.Count > 0)
-            {
-                // Hover that changed with the tree (what was under the pointer left it), or just now: handlers are told
-                // with the frame laid out, and what they change is laid out too.
-                Reactive.Reactive.Batch(this, static window => window.RaiseHoverChanges());
-                if (IsClosedDuringFrame) return null;
-                UpdateLayout();
-                if (IsClosedDuringFrame) return null;
-            }
-            FlushAccessibilityLayout();
-            _phase = FramePhase.Composition;
-            if (watcher is null) return Compose(target);
-            var composeStart = System.Diagnostics.Stopwatch.GetTimestamp();
-            var damage = Compose(target);
-            watcher.OnFrame(this, new FrameReport(_frame, timing.TargetTime, start, layoutStart, composeStart, System.Diagnostics.Stopwatch.GetTimestamp(), damage, ListingVersion));
-            return damage;
+            _phase = FramePhase.Rendering;
+            Reactive.Reactive.Batch((this, timing), static state => state.Item1.RunAnimations(state.timing));
+            if (IsClosedDuringFrame) return false;
         }
-        finally
+        if (!_transitions.IsEmpty)
         {
-            _phase = FramePhase.None;
-            if (_nextFrameRequested && _view is not null)
-            {
-                _frameRequested = true;
-                _view.RequestFrame();
-            }
+            _phase = FramePhase.Rendering;
+            Reactive.Reactive.Batch((this, timing),
+                static state => state.Item1._transitions.Raise(state.timing, static (handler, timing) => handler(timing)));
+            if (IsClosedDuringFrame) return false;
+        }
+        if (!_rendering.IsEmpty)
+        {
+            _phase = FramePhase.Rendering;
+            Reactive.Reactive.Batch((this, timing),
+                static state => state.Item1._rendering.Raise(state.timing, static (handler, timing) => handler(timing)));
+            if (IsClosedDuringFrame) return false;
+        }
+        _phase = FramePhase.Layout;
+        if (timed) layoutStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        UpdateLayout();
+        ShowAskedFor();
+        if (IsClosedDuringFrame) return false;
+        // What needs the new layout may scroll (to show a caret), which lays out again; it sees that layout too.
+        for (var pass = 0; !_layoutUpdated.IsEmpty && pass < MaxLayoutPasses; pass++)
+        {
+            Reactive.Reactive.Batch(this, static window => window._layoutUpdated.Raise(0, static (handler, _) => handler()));
+            ShowAskedFor();
+            if (IsClosedDuringFrame) return false;
+            if (!IsLayoutDirty) break;
+            UpdateLayout();
+            if (IsClosedDuringFrame) return false;
+        }
+        if (_elementsMoved)
+        {
+            // Layout or scrolling moved elements under pointers that stayed still: they hover over what is there
+            // now. What that changes may lay out again.
+            _elementsMoved = false;
+            Reactive.Reactive.Batch(this, static window => window.HoverAgain());
+            if (IsClosedDuringFrame) return false;
+            UpdateLayout();
+            if (IsClosedDuringFrame) return false;
+        }
+        if (_hoverChanges.Count > 0)
+        {
+            // Hover that changed with the tree (what was under the pointer left it), or just now: handlers are told
+            // with the frame laid out, and what they change is laid out too.
+            Reactive.Reactive.Batch(this, static window => window.RaiseHoverChanges());
+            if (IsClosedDuringFrame) return false;
+            UpdateLayout();
+            if (IsClosedDuringFrame) return false;
+        }
+        FlushAccessibilityLayout();
+        if (HasSurfaces)
+        {
+            // Laid out: the surfaces go over their popups, and draw them as laid out, as the window's view does.
+            _phase = FramePhase.Composition;
+            PlaceSurfaces();
+            if (IsClosedDuringFrame) return false;
+            RequestOtherViewFrames(producer);
+        }
+        return true;
+    }
+
+    /// <summary>A frame of any of the window's views is done: one asked for meanwhile is asked of all of them.</summary>
+    private void EndFrame()
+    {
+        _phase = FramePhase.None;
+        if (_nextFrameRequested && _view is not null)
+        {
+            _frameRequested = true;
+            RequestViewFrames();
         }
     }
 
@@ -1274,6 +1302,7 @@ public partial class Window : IViewHandler
         }
         // Layout keeps invalidating itself: show it as it is, and carry on in the next frame.
         _nextFrameRequested = true;
+        _askedSincePrepared = true;
         _layoutUnsettled = true;
     }
 
@@ -1292,138 +1321,27 @@ public partial class Window : IViewHandler
 
     private Rect? Compose(Scene target)
     {
-        _frame++;
-        _damage = _detachedDamage;
-        _detachedDamage = Rect.Empty;
-        (_drawn, _drawnBefore) = (_drawnBefore, _drawn);
-        (_drawnCount, _drawnBeforeCount) = (0, _drawnCount);
-
         // A see-through window is drawn on nothing: what is behind it shows where the content leaves it.
         var background = IsSeeThrough ? Color.Transparent : _theme.Peek().Background;
-        if (background != _lastBackground) _fullDamage = true;
-        _lastBackground = background;
+        _main.Begin(++_frameNumber, _metrics.Scale, background);
         var view = new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height);
-        if (_content is { } content) _ = ComposeElement(content, 0, 0, view, 1);
-        // The popups over it, the last opened on top.
-        for (var i = 0; i < _popups.Count; i++) _ = ComposeElement(_popups[i].Content, 0, 0, view, 1);
-        // What was drawn before and isn't now (hidden, scrolled out of a clip) leaves its pixels to repaint. What left
-        // the tree was accounted for as it left, and may since be drawn by another window, in the state read here.
-        for (var i = 0; i < _drawnBeforeCount; i++)
+        if (_content is { } content) _ = _main.Compose(content, 0, 0, view, 1);
+        // The popups over it, the last opened on top; those in windows of their own are drawn there.
+        for (var i = 0; i < _popups.Count; i++)
         {
-            var element = _drawnBefore[i];
-            _drawnBefore[i] = null!;
-            if (element.Window != this || element.Composition.Frame == _frame) continue;
-            _damage = _damage.Union(element.Composition.Painted);
-            element.Composition = default;
+            if (_popups[i].Surface is null) _ = _main.Compose(_popups[i].Content, 0, 0, view, 1);
         }
-        _drawnBeforeCount = 0;
+        _main.LeaveUndrawn();
         if (_overlay is { } overlay) ComposeOverlay(overlay, view);
-        _composer.FinishScene(target, background);
-
-        if (_fullDamage)
-        {
-            _fullDamage = false;
-            return null;
-        }
-        return _damage;
+        return _main.Finish(target, background);
     }
 
-    /// <summary>
-    /// What content with bounds <paramref name="rect"/> inside <paramref name="clip"/> damages, in logical units. Like
-    /// all damage it is geometric: renderers pad it by a device pixel, since ink lands up to a pixel outside geometric
-    /// bounds (see <see cref="IRenderer"/>: edges are antialiased, glyphs snap to the pixel grid). Both are snapped out
-    /// to whole pixels first, so content and a clip that only meet inside a pixel keep that pixel.
-    /// </summary>
-    private Rect Covered(Rect rect, Rect clip)
+    /// <summary>An element that animates was drawn, on any of the window's surfaces: it is moved on at the start of the next frame, which is asked for.</summary>
+    internal void OnAnimatedDrawn(Element element)
     {
-        var scale = _metrics.Scale;
-        var content = rect.SnapOut(scale);
-        var limit = clip.SnapOut(scale);
-        var covered = content.Intersect(limit);
-        if (!covered.IsEmpty || content.IsEmpty) return covered;
-        // Content wholly outside the clip draws nothing inside it, except that its ink, up to a pixel out, may reach
-        // the pixels along the clip's edge (a glyph just past the bottom of the view, snapped up into its last row).
-        return content.Inflate(1 / scale).Intersect(limit);
-    }
-
-    /// <returns>What the element and its subtree painted, in the window.</returns>
-    private Rect ComposeElement(Element element, float parentX, float parentY, Rect clip, float opacity)
-    {
-        if (!element.IsVisible || element.ComposedOpacity <= 0) return Rect.Empty;
-        var bounds = element.Bounds;
-        var x = parentX + bounds.X;
-        var y = parentY + bounds.Y;
-        var area = new Rect(x, y, bounds.Width, bounds.Height);
-        var clips = element.ClipToBounds;
-        // A clipped element out of view draws nothing, and nor do its children; its shadow may still reach into view.
-        if (clips && !element.DrawingReach(area).Intersects(clip)) return Rect.Empty;
-
-        var list = element.Render(_recorder);
-        var painted = list.PrimitiveCount == 0 ? Rect.Empty : Covered(list.Bounds.Offset(x, y), clip);
-        var composed = element.ComposedOpacity;
-        var effectiveOpacity = opacity * composed;
-        ref var state = ref element.Composition;
-        var compositionChanged = element.TakeCompositionChange();
-        var drawnBefore = state.Frame == _frame - 1;
-        var (layeredBefore, subtreeBefore) = (state.Layered, state.SubtreePainted);
-        if (drawnBefore)
-        {
-            // Clipping or opacity of the subtree changed: everything it covered, before and now.
-            if (compositionChanged) _damage = _damage.Union(Covered(state.Area, state.Clip)).Union(Covered(area, clip));
-            if (state.RenderVersion != element.RenderVersion || state.X != x || state.Y != y || state.Clip != clip ||
-                state.Opacity != effectiveOpacity)
-            {
-                _damage = _damage.Union(state.Painted).Union(painted);
-            }
-        }
-        else
-        {
-            _damage = _damage.Union(painted);
-        }
-        state = new CompositionState
-        {
-            Frame = _frame,
-            RenderVersion = element.RenderVersion,
-            X = x,
-            Y = y,
-            Clip = clip,
-            Opacity = effectiveOpacity,
-            Painted = painted,
-            Area = area,
-        };
-        if (_drawnCount == _drawn.Length) Array.Resize(ref _drawn, _drawn.Length * 2);
-        _drawn[_drawnCount++] = element;
-        if (element.IsAnimating && area.Intersects(clip))
-        {
-            if (_animatedCount == _animated.Length) Array.Resize(ref _animated, _animated.Length * 2);
-            _animated[_animatedCount++] = element;
-            _nextFrameRequested = true;
-        }
-
-        var group = composed < 1;
-        if (group) _composer.PushOpacity(composed);
-        _composer.DrawDisplayList(list, Matrix3x2.CreateTranslation(x, y));
-        var subtree = painted;
-        var children = element.Children;
-        if (children.Length > 0)
-        {
-            var childClip = clip;
-            if (clips)
-            {
-                _composer.PushClip(area, element.CornerRadius);
-                childClip = clip.Intersect(area);
-            }
-            var offset = element.ChildOffset;
-            foreach (var child in children) subtree = subtree.Union(ComposeElement(child, x - offset.X, y - offset.Y, childClip, effectiveOpacity));
-            if (clips) _composer.PopClip();
-        }
-        var layered = group && _composer.PopOpacity();
-        // A group drawn through a layer and one faded primitive by primitive agree only to within rounding: when what
-        // it holds switches it from one to the other, all of it is drawn anew.
-        if (drawnBefore && layered != layeredBefore) _damage = _damage.Union(subtreeBefore).Union(subtree);
-        state.Layered = layered;
-        state.SubtreePainted = subtree;
-        return subtree;
+        if (_animatedCount == _animated.Length) Array.Resize(ref _animated, _animated.Length * 2);
+        _animated[_animatedCount++] = element;
+        _nextFrameRequested = true;
     }
 
     // ---- Tree changes ----------------------------------------------------------------------------------------
@@ -1442,27 +1360,12 @@ public partial class Window : IViewHandler
         RetireAccessibility(element);
         ForgetComposition(element);
         if (HoldsModalState) ForgetModalsWithin(element);
-        if (!IsShown) ForgetDrawnThatLeft();
+        if (!IsShown) _main.ForgetDrawnThatLeft();
+        if (_surfaces.Count > 0) ForgetDrawnThatLeftOnHiddenSurfaces();
         if (_animatedCount > 0) ForgetAnimatedThatLeft();
         // The element named as asking for the next frame is let go of if it leaves: a hidden window has no frames to
         // clear it, and would keep it alive meanwhile.
         if (_invalidatedBy is not null && IsWithin(_invalidatedBy, element)) _invalidatedBy = null;
-    }
-
-    /// <summary>
-    /// Drops the elements that left the tree from those the last frame drew, which the next frame would let go of: a
-    /// hidden view has no frames until it shows, and would keep them alive meanwhile.
-    /// </summary>
-    private void ForgetDrawnThatLeft()
-    {
-        // What left had its composition forgotten; what stayed was drawn in the last frame.
-        var kept = 0;
-        for (var i = 0; i < _drawnCount; i++)
-        {
-            if (_drawn[i].Composition.Frame == _frame) _drawn[kept++] = _drawn[i];
-        }
-        Array.Clear(_drawn, kept, _drawnCount - kept);
-        _drawnCount = kept;
     }
 
     /// <summary>
@@ -1474,7 +1377,8 @@ public partial class Window : IViewHandler
         var kept = 0;
         for (var i = 0; i < _animatedCount; i++)
         {
-            if (_animated[i].Composition.Frame == _frame) _animated[kept++] = _animated[i];
+            // Drawn in the last frame of whichever surface drew it, unless it left (its composition forgotten).
+            if (_animated[i].Composition.Frame != 0) _animated[kept++] = _animated[i];
         }
         Array.Clear(_animated, kept, _animatedCount - kept);
         _animatedCount = kept;
@@ -1487,7 +1391,8 @@ public partial class Window : IViewHandler
     /// </summary>
     private void ForgetComposition(Element element)
     {
-        if (element.Composition.Frame == _frame) _detachedDamage = _detachedDamage.Union(element.Composition.Painted);
+        // Repainted on the surface that drew it.
+        if (element.Composition.Frame != 0 && !_main.TakeDetached(element.Composition)) TakeDetachedOnSurfaces(element.Composition);
         element.Composition = default;
         foreach (var child in element.Children) ForgetComposition(child);
     }

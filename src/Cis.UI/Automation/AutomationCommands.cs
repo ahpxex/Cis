@@ -49,7 +49,7 @@ namespace Cis.UI.Automation;
 /// <item><term>type</term><description>Commits <c>text</c> to what has focus, as an input method does.</description></item>
 /// <item><term>perform</term><description>Does <c>action</c> (<see cref="AccessibilityActions"/>: Press, Focus, Increment…) on a node, as assistive technology does.</description></item>
 /// <item><term>resize</term><description>Gives the window's content <c>width</c> by <c>height</c> logical units.</description></item>
-/// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute, its folder made if need be); covered or hidden windows too. A highlight or flashing drawn over the window is left out, unless <c>overlay</c> is true. Naming an element (<c>element</c>, <c>label</c>, <c>role</c>) takes only it and <c>pad</c> logical units around it (8), each pixel made <c>zoom</c> by <c>zoom</c> (1 to 8; kept under 2000 pixels a side).</description></item>
+/// <item><term>screenshot</term><description>Writes what the window's renderer drew to the PNG file at <c>path</c> (absolute, its folder made if need be); covered or hidden windows too. Popups on windows of their own are drawn over it where they are, the image reaching as far as they do (transparent around the window there). A highlight or flashing drawn over the window is left out, unless <c>overlay</c> is true. Naming an element (<c>element</c>, <c>label</c>, <c>role</c>) takes only it and <c>pad</c> logical units around it (8), each pixel made <c>zoom</c> by <c>zoom</c> (1 to 8; kept under 2000 pixels a side).</description></item>
 /// <item><term>wait</term><description>Waits until a node is there as sought (<c>value</c>: its text, or a slider's number as the tree writes it; <c>checked</c>: true or false), or with <c>gone</c> true until none is; for up to <c>timeout</c> seconds (10). Scripts check what input did with it.</description></item>
 /// <item><term>settle</term><description>Waits until the window has shown everything it was told, for up to <c>timeout</c> seconds (5).</description></item>
 /// <item><term>close</term><description>Closes the window, as its close button does, once the reply is sent (closing the last window ends the app).</description></item>
@@ -391,8 +391,8 @@ internal sealed partial class AutomationCommands : IDisposable
                         {
                             var current = Current(window);
                             var element = Revealed(current, request, ElementTargeted(current, request));
-                            var size = current.Metrics.Size;
-                            var area = element.BoundsInWindow.Inflate((float)pad).Intersect(new Rect(0, 0, size.Width, size.Height));
+                            // In the window, or in a popup on a window of its own, wherever that reaches.
+                            var area = element.BoundsInWindow.Inflate((float)pad).Intersect(current.ShownArea);
                             if (area.IsEmpty) throw new AutomationException($"{LayoutDescription.NameOf(element)} is outside the window.");
                             return (area, $"{LayoutDescription.NameOf(element)} #{_ids.IdOf(element)}");
                         }, cancellation).ConfigureAwait(false);
@@ -400,15 +400,18 @@ internal sealed partial class AutomationCommands : IDisposable
                     // The window as the app draws it: what tools draw over it is left out of this frame, unless asked.
                     var hide = Bool(request, "overlay") != true;
                     CapturedFrame frame;
+                    Point origin;
                     try
                     {
                         var capture = await Ui(() =>
                         {
                             var current = Current(window);
                             if (hide) current.HideOverlay(true);
-                            return Capture(current).CaptureAsync();
+                            if (current.View is not IViewCapture) throw new AutomationException("The window's platform doesn't draw frames for automation.");
+                            // With the popups on windows of their own over it: what the user sees.
+                            return current.CaptureShownAsync();
                         }, cancellation).ConfigureAwait(false);
-                        frame = await capture.WaitAsync(s_uiPatience, cancellation).ConfigureAwait(false);
+                        (frame, origin) = await capture.WaitAsync(s_uiPatience, cancellation).ConfigureAwait(false);
                     }
                     finally
                     {
@@ -425,7 +428,7 @@ internal sealed partial class AutomationCommands : IDisposable
                             note = string.Create(CultureInfo.InvariantCulture, $" (zoom {zoom} would pass {MaxImageSide} pixels: zoomed {fits})");
                             zoom = fits;
                         }
-                        frame = Crop(frame, part.Area, zoom);
+                        frame = Crop(frame, part.Area.Offset(-origin.X, -origin.Y), zoom);
                         note = string.Create(CultureInfo.InvariantCulture,
                             $" of {part.What}, ({part.Area.X:0.#}, {part.Area.Y:0.#}) {part.Area.Width:0.#}×{part.Area.Height:0.#} in the window{(zoom > 1 ? $", zoomed {zoom}" : "")}{note}");
                     }

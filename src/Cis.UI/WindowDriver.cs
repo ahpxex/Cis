@@ -8,7 +8,9 @@ namespace Cis.UI;
 /// <summary>
 /// Drives a window as its user would, for tests and automation: finds things by what assistive technology reads them
 /// as (their accessibility labels and roles), and turns clicks, drags, typing, keys and scrolling into input sent
-/// through the window's view (<see cref="IViewInput"/>), so it takes the path the platform's own input takes.
+/// through the window's view (<see cref="IViewInput"/>), so it takes the path the platform's own input takes. The mouse
+/// over a popup on a window of its own (<see cref="Popup.IsOnOwnWindow"/>) goes to that window's view, as the system's
+/// does; points are the window's all the same.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,6 +39,23 @@ public sealed class WindowDriver
         null => throw new InvalidOperationException("The window isn't open."),
         _ => throw new InvalidOperationException("The window's platform doesn't take input sent for automation (its view isn't an IViewInput)."),
     };
+
+    // The mouse buttons held down, and the popup's window the press went to (null for the window's view): the rest of
+    // the press goes there, as the system sends it to the window pressed, wherever the mouse goes.
+    private PointerButtons _buttons;
+    private PopupSurface? _pressedOn;
+
+    /// <summary>
+    /// The view the mouse at <paramref name="point"/> (in the window's coordinates) is over, and the point in it: a popup
+    /// on a window of its own (<see cref="Popup.IsOnOwnWindow"/>) where one is there, else the window's; while a button
+    /// is held, the view pressed.
+    /// </summary>
+    private (IViewInput Input, Point Point) ViewAt(Point point)
+    {
+        var surface = _buttons != PointerButtons.None ? _pressedOn : Window.SurfaceAt(point);
+        // A popup's window that closed takes nothing more (one kept for another popup still takes the rest of a press).
+        return surface is { View: IViewInput input } ? (input, point - surface.Area.TopLeft) : (Input, point);
+    }
 
     // ---- Reading ---------------------------------------------------------------------------------------------
 
@@ -296,9 +315,15 @@ public sealed class WindowDriver
 
     // ---- The mouse -------------------------------------------------------------------------------------------
 
-    /// <summary>Moves the mouse to <paramref name="point"/> (the view's logical coordinates), with whatever buttons are down.</summary>
-    public void MoveTo(Point point, KeyModifiers modifiers = KeyModifiers.None) =>
-        Input.SendMouse(PointerEventKind.Move, point, PointerButtons.None, modifiers, 0);
+    /// <summary>
+    /// Moves the mouse to <paramref name="point"/> (the window's logical coordinates), with whatever buttons are down.
+    /// Over a popup on a window of its own, that window gets it, as from the system; its point there is the window's.
+    /// </summary>
+    public void MoveTo(Point point, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        var (input, at) = ViewAt(point);
+        input.SendMouse(PointerEventKind.Move, at, PointerButtons.None, modifiers, 0);
+    }
 
     /// <summary>
     /// Presses <paramref name="button"/> at <paramref name="point"/>; <paramref name="clickCount"/> 2 makes it a double
@@ -309,17 +334,26 @@ public sealed class WindowDriver
     /// </summary>
     public void Down(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1)
     {
+        // The window's view takes the keyboard, a press on a popup's window too: that never does.
         if (button == PointerButtons.Primary && Input.Focus == InputFocus.None)
         {
             _ = Input.TakeFocus();
             if (!Window.IsOpen) return;
         }
-        Input.SendMouse(PointerEventKind.Down, point, button, modifiers, clickCount);
+        if (_buttons == PointerButtons.None) _pressedOn = Window.SurfaceAt(point);
+        var (input, at) = ViewAt(point);
+        _buttons |= button;
+        input.SendMouse(PointerEventKind.Down, at, button, modifiers, clickCount);
     }
 
     /// <summary>Releases <paramref name="button"/> at <paramref name="point"/>.</summary>
-    public void Up(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1) =>
-        Input.SendMouse(PointerEventKind.Up, point, button, modifiers, clickCount);
+    public void Up(Point point, PointerButtons button = PointerButtons.Primary, KeyModifiers modifiers = KeyModifiers.None, int clickCount = 1)
+    {
+        var (input, at) = ViewAt(point);
+        _buttons &= ~button;
+        if (_buttons == PointerButtons.None) _pressedOn = null;
+        input.SendMouse(PointerEventKind.Up, at, button, modifiers, clickCount);
+    }
 
     /// <summary>
     /// Presses and releases at <paramref name="point"/>, without moving there first; <paramref name="clickCount"/> 2
@@ -396,8 +430,12 @@ public sealed class WindowDriver
     }
 
     /// <summary>Scrolls by (<paramref name="dx"/>, <paramref name="dy"/>) with the pointer at <paramref name="point"/>, as a wheel does.</summary>
-    public void Scroll(Point point, float dx, float dy, ScrollUnit unit = ScrollUnit.Logical, KeyModifiers modifiers = KeyModifiers.None) =>
-        Input.SendScroll(point, new Vector2(dx, dy), unit, modifiers);
+    public void Scroll(Point point, float dx, float dy, ScrollUnit unit = ScrollUnit.Logical, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        // A wheel scrolls what the pointer is over, a button held or not.
+        var (input, at) = Window.SurfaceAt(point) is { View: IViewInput over } surface ? (over, point - surface.Area.TopLeft) : (Input, point);
+        input.SendScroll(at, new Vector2(dx, dy), unit, modifiers);
+    }
 
     /// <summary>Scrolls by <paramref name="dy"/> with the pointer over the middle of <paramref name="node"/>.</summary>
     /// <exception cref="InvalidOperationException">The node isn't what is at its middle (see <see cref="PointOn"/>).</exception>

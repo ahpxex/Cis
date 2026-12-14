@@ -82,7 +82,14 @@ public partial class Window
             PassesThrough = passesThrough,
             CoversOnlyWhatIsHit = coversOnlyWhatIsHit,
         };
-        _popups.Insert(PlaceFor(anchor), popup);
+        // On a window of its own where the platform has them (settled now, for as long as it is open).
+        if (OpensOnSurface(anchor, placement) && TakeSurface(passesThrough) is { } surface)
+        {
+            surface.Popup = popup;
+            popup.Surface = surface;
+            _surfaces.Add(surface);
+        }
+        _popups.Insert(PlaceFor(popup, anchor), popup);
         // Hosted before it joins, so one that takes focus joins as the modal in charge (Element.ActsModal; focus moves in
         // once the block showing it is built, as for any modal).
         content.HostPopup = popup;
@@ -95,18 +102,22 @@ public partial class Window
     }
 
     /// <summary>
-    /// Where a popup beside <paramref name="anchor"/> goes among the open ones: on top, but under those on the window
-    /// its anchor isn't in, which stay above the popups beside elements (a dialog opened after a notice comes under
-    /// it); one on the window goes on top.
+    /// Where <paramref name="popup"/>, beside <paramref name="anchor"/>, goes among the open ones: on top, but under
+    /// those on the window its anchor isn't in, which stay above the popups beside elements (a dialog opened after a
+    /// notice comes under it); one on the window goes on top. Those on windows of their own come above all those in
+    /// the window, as they are drawn there (see <see cref="Window"/>): so the order is the one they are hit and read in.
     /// </summary>
-    private int PlaceFor(Element? anchor)
+    private int PlaceFor(Popup popup, Element? anchor)
     {
-        if (anchor is null) return _popups.Count;
-        for (var i = 0; i < _popups.Count; i++)
+        if (popup.Surface is not null) return _popups.Count;
+        var inWindow = _popups.Count;
+        while (inWindow > 0 && _popups[inWindow - 1].Surface is not null) inWindow--;
+        if (anchor is null) return inWindow;
+        for (var i = 0; i < inWindow; i++)
         {
             if (_popups[i].Anchor is null && !IsLogicallyWithin(anchor, _popups[i].Content)) return i;
         }
-        return _popups.Count;
+        return inWindow;
     }
 
     /// <summary>
@@ -179,6 +190,8 @@ public partial class Window
         var focusVisible = _focusVisible;
         if (content.Window is not null) content.Detach();
         content.HostPopup = null;
+        // Its window hides, kept for another, once what it drew there has been forgotten.
+        ReleaseSurface(popup);
         // A tooltip closed from outside (its element went) waits for the mouse to rest again.
         if (popup == _toolTipPopup)
         {
@@ -310,7 +323,7 @@ public partial class Window
 
     /// <summary>
     /// Places each popup beside its anchor (or the part of it given), where the content's layout put it, inside
-    /// <paramref name="area"/>: on its side if it fits there or there is no more room on the other, else on the other;
+    /// <paramref name="area"/> (one on a window of its own, inside the work area of its anchor's screen): on its side if it fits there or there is no more room on the other, else on the other;
     /// lined up with the anchor as asked, and moved along to stay inside. One on the window goes against the edge of
     /// the area its placement names, so it follows the window's size as it changes.
     /// </summary>
@@ -331,12 +344,14 @@ public partial class Window
             }
             var bounds = popup.Anchor.BoundsInWindow;
             var anchor = popup.AnchorRect is { } part ? new Rect(bounds.X + part.X, bounds.Y + part.Y, part.Width, part.Height) : bounds;
+            // On a window of its own, it goes anywhere on the screen its anchor is on.
+            var room = popup.Surface is null ? area : ScreenAreaFor(anchor, area);
             content.Arrange(popup.Placement switch
             {
-                PopupPlacement.End or PopupPlacement.Start => Beside(popup, content, anchor, area),
+                PopupPlacement.End or PopupPlacement.Start => Beside(popup, content, anchor, room),
                 // Over the window's content, all of the area it is laid out in, whatever of it the content took.
                 PopupPlacement.Over => Over(content, ReferenceEquals(popup.Anchor, _content) && popup.AnchorRect is null ? area : anchor, area),
-                _ => AboveOrBelow(popup, content, anchor, area),
+                _ => AboveOrBelow(popup, content, anchor, room),
             });
         }
     }

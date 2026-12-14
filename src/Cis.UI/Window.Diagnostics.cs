@@ -83,6 +83,11 @@ public partial class Window
             }
             text.Append(" (the last reason given).\n");
         }
+        if (HasSurfaces && AreViewsBehind)
+        {
+            // Laid out on one of the window's views, not yet drawn on another (see Window.Surfaces).
+            text.Append(_viewBehind ? "The window's view" : "A popup's window").Append(" hasn't drawn the last frame laid out yet.\n");
+        }
         if (_layoutUnsettled)
         {
             text.Append("The last frame's layout kept invalidating itself for ").Append(MaxLayoutPasses).Append(" passes");

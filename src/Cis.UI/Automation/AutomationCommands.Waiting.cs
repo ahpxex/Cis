@@ -89,7 +89,11 @@ internal sealed partial class AutomationCommands
                 // arrives, even beside one that animates for good.
                 var busy = !window.IsSettled;
                 var animating = window.IsAnimating;
-                if (requested) Capture(window).DrawFrame();
+                if (requested)
+                {
+                    _ = Capture(window);
+                    window.DrawAskedFrames();
+                }
                 return (Closed: false, Busy: busy, Animating: animating);
             }, cancellation).ConfigureAwait(false);
             if (state.Closed)
@@ -118,7 +122,11 @@ internal sealed partial class AutomationCommands
     private static Window Current(Window window)
     {
         if (!window.IsOpen) throw new AutomationException("The window closed.");
-        if (window.IsFrameRequested) Capture(window).DrawFrame();
+        if (window.IsFrameRequested)
+        {
+            _ = Capture(window);
+            window.DrawAskedFrames();
+        }
         if (!window.IsOpen) throw new AutomationException("The window closed.");
         return window;
     }

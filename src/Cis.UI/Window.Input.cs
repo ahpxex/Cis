@@ -117,8 +117,12 @@ public partial class Window
         return titleBarStrip ? WindowRegion.TitleBar : WindowRegion.Content;
     }
 
-    void IViewHandler.OnPointer(in PointerEvent e)
+    void IViewHandler.OnPointer(in PointerEvent e) => OnPointerFrom(null, e);
+
+    /// <summary>A pointer event from <paramref name="surface"/>'s view (null for the window's), in the window's coordinates.</summary>
+    private void OnPointerFrom(PopupSurface? surface, in PointerEvent e)
     {
+        if (!TrackPointerView(surface, e)) return;
         if (e.Type != PointerType.Touch)
         {
             if (e.Kind is not (PointerEventKind.Leave or PointerEventKind.Cancel)) _cursorPointer = e.PointerId;
@@ -143,7 +147,7 @@ public partial class Window
     /// </summary>
     internal void UpdateCursor()
     {
-        if (!IsOpen || View is not { } view) return;
+        if (!IsOpen || CursorView(_cursorPointer) is not { } view) return;
         var cursor = PointerCursor.Arrow;
         if (_overlay is not { IsPicking: true } && _cursorPointer is { } id && _pointers.TryGetValue(id, out var position))
         {
@@ -159,8 +163,9 @@ public partial class Window
                 }
             }
         }
-        if (cursor == _cursor) return;
+        if (cursor == _cursor && view == _cursorView) return;
         _cursor = cursor;
+        _cursorView = view;
         view.SetCursor(cursor);
     }
 
