@@ -245,6 +245,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await WindowStates(view);
         await WindowShapes(view);
         await Printing();
+        await PopupWindows(view);
         await SystemState(view);
 
         Step("cursor");

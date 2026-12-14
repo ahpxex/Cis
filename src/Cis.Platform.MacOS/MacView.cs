@@ -44,6 +44,7 @@ internal sealed partial class MacView : IPlatformView
     // What kind of window it is, whether it has the system's frame, and what shows through it (ViewOptions).
     private readonly WindowKind _kind;
     private readonly bool _borderless;
+    private readonly bool _ignoresPointer;
     private readonly bool _transparent;
     private readonly WindowBackdrop _backdrop;
     // The NSVisualEffectView under the view, with a backdrop.
@@ -83,7 +84,8 @@ internal sealed partial class MacView : IPlatformView
         using var pool = AutoreleasePool.Push();
         _abilities = options.Abilities;
         _kind = options.Kind;
-        _borderless = options.Borderless;
+        // A popup window has no frame of the system's, whatever was asked.
+        _borderless = options.Borderless || _kind == WindowKind.Popup;
         _transparent = options.Transparent;
         _backdrop = options.Backdrop;
         if (options.Owner is { } owner)
@@ -92,12 +94,18 @@ internal sealed partial class MacView : IPlatformView
             ObjectDisposedException.ThrowIf(ownerView._closed, ownerView);
             _owner = ownerView;
         }
-        var style = (_borderless ? NS.WindowStyleBorderless : NS.WindowStyleTitled) | StyleFor(_abilities);
+        else if (_kind == WindowKind.Popup)
+        {
+            throw new ArgumentException("A popup window is shown over its owner: give one.", nameof(options));
+        }
+        // A popup window isn't resized or closed by the user: nothing of what the user may do is in its mask.
+        var style = _kind == WindowKind.Popup ? NS.WindowStyleBorderless : (_borderless ? NS.WindowStyleBorderless : NS.WindowStyleTitled) | StyleFor(_abilities);
         // An overlaid title bar, or none: the content view takes the whole window, the title bar draws nothing but its
         // buttons, if those.
         if (!_borderless && options.TitleBar != TitleBarStyle.Standard) style |= NS.WindowStyleFullSizeContentView;
         if (_kind == WindowKind.Utility) style |= NS.WindowStyleUtility;
-        if (_kind == WindowKind.NonActivating) style |= NS.WindowStyleNonactivatingPanel;
+        // A press on a popup window doesn't bring the app forward either.
+        if (_kind is WindowKind.NonActivating or WindowKind.Popup) style |= NS.WindowStyleNonactivatingPanel;
         CheckMinSize(options.MinSize, nameof(options));
         CheckMaxSize(options.MaxSize, nameof(options));
         _minSize = options.MinSize;
@@ -133,10 +141,26 @@ internal sealed partial class MacView : IPlatformView
                 }
             }
         }
-        _movesFromAnywhere = _borderless || options.TitleBar == TitleBarStyle.None;
+        // A popup window goes where the app puts it: no press moves it.
+        _movesFromAnywhere = (_borderless || options.TitleBar == TitleBarStyle.None) && _kind != WindowKind.Popup;
         // Without a frame there is no shadow of the system's either: the window is the view's rectangle.
         if (_borderless) Msg.SendVoid(_window, Sel.Get("setHasShadow:"), false);
-        if (_kind != WindowKind.Standard)
+        if (_kind == WindowKind.Popup)
+        {
+            // Just above its owner, at its level (a child window is kept above its parent): not floating over the
+            // app's other windows, nor over other apps'.
+            Msg.SendVoid(_window, Sel.Get("setLevel:"), Msg.Send(_owner!._window, Sel.Get("level")));
+            // It never takes the keyboard (canBecomeKeyWindow answers no): a press on it leaves the owner key.
+            Msg.SendVoid(_window, Sel.Get("setBecomesKeyOnlyIfNeeded:"), true);
+            Msg.SendVoid(_window, Sel.Get("setHidesOnDeactivate:"), false);
+            // In no window list, switching or Mission Control, and shown with its owner in full screen.
+            Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"),
+                NS.WindowCollectionTransient | NS.WindowCollectionIgnoresCycle | NS.WindowCollectionFullScreenAuxiliary);
+            Msg.SendVoid(_window, Sel.Get("setExcludedFromWindowsMenu:"), true);
+            // There at once, as a menu is: no fading in or out.
+            Msg.SendVoid(_window, Sel.Get("setAnimationBehavior:"), NS.WindowAnimationBehaviorNone);
+        }
+        else if (_kind != WindowKind.Standard)
         {
             Msg.SendVoid(_window, Sel.Get("setFloatingPanel:"), true);
             Msg.SendVoid(_window, Sel.Get("setBecomesKeyOnlyIfNeeded:"), false);
@@ -150,6 +174,9 @@ internal sealed partial class MacView : IPlatformView
                     behavior | NS.WindowCollectionCanJoinAllSpaces | NS.WindowCollectionFullScreenAuxiliary);
             }
         }
+        // Said either way: left to AppKit, the pointer passes through only where a see-through window's pixels are clear.
+        _ignoresPointer = options.IgnoresPointer;
+        Msg.SendVoid(_window, Sel.Get("setIgnoresMouseEvents:"), _ignoresPointer);
         if (IsSeeThrough)
         {
             Msg.SendVoid(_window, Sel.Get("setOpaque:"), false);
@@ -217,7 +244,7 @@ internal sealed partial class MacView : IPlatformView
         // Zoomed before it shows, so it never shows at its bounds first; the bounds are where it goes back to.
         if (options.Placement is { IsMaximized: true, IsFullScreen: false }) Msg.SendVoid(_window, Sel.Get("zoom:"), 0);
         if (_owner is { } owning) owning._owned.Add(this);
-        if (!_hidden) OrderIn(activate: true);
+        if (!_hidden) OrderIn(activate: _kind != WindowKind.Popup);
         _displayLink = ObjCRuntime.objc_retain(Msg.Send(_view, Sel.Get("displayLinkWithTarget:selector:"), _view, Sel.Get("cisDisplayLinkFired:")));
         Msg.SendVoid(_displayLink, Sel.Get("addToRunLoop:forMode:"),
             Msg.Send(ObjCRuntime.GetClass("NSRunLoop"), Sel.Get("mainRunLoop")),
@@ -357,6 +384,19 @@ internal sealed partial class MacView : IPlatformView
             // animates the frame there.
             var zoomed = Msg.SendBool(_window, Sel.Get("isZoomed"));
             return new WindowPlacement(zoomed ? _restoreBounds : ContentBounds(), false, zoomed);
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The window's content rectangle (<c>contentRectForFrameRect:</c> of its frame), wherever that is now.</remarks>
+    public Rect? DesktopBounds
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            if (_hidden || _hiddenWithOwner || _minimized) return null;
+            using var pool = AutoreleasePool.Push();
+            return ContentBounds();
         }
     }
 
@@ -728,6 +768,8 @@ internal sealed partial class MacView : IPlatformView
     public bool TryActivate()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
+        // A popup window never takes the keyboard.
+        if (_kind == WindowKind.Popup) return false;
         using var pool = AutoreleasePool.Push();
         // A view whose owner is hidden comes forward with it.
         if (_owner is { } owner && (owner._hidden || owner._hiddenWithOwner)) owner.TryActivate();
@@ -805,8 +847,8 @@ internal sealed partial class MacView : IPlatformView
     /// <summary>What kind of window it is (<see cref="ViewOptions.Kind"/>).</summary>
     internal WindowKind Kind => _kind;
 
-    /// <summary>Whether the window takes the keyboard (<c>canBecomeKeyWindow</c>): while open, borderless or a panel as well.</summary>
-    internal bool CanBecomeKey => !_closed;
+    /// <summary>Whether the window takes the keyboard (<c>canBecomeKeyWindow</c>): while open, borderless or a panel as well, but never a popup window.</summary>
+    internal bool CanBecomeKey => !_closed && _kind != WindowKind.Popup;
 
     /// <summary>Whether the window becomes the app's main window (<c>canBecomeMainWindow</c>): a standard one, while open.</summary>
     internal bool CanBecomeMain => !_closed && _kind == WindowKind.Standard;

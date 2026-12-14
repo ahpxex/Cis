@@ -264,6 +264,10 @@ public sealed partial class MacPlatform : IPlatform
 
     ISecretStore? IPlatform.Secrets => Secrets;
 
+    /// <inheritdoc/>
+    /// <remarks>Borderless non-activating panels, child windows of their owners' (see <see cref="WindowKind.Popup"/>).</remarks>
+    public bool SupportsPopupWindows => true;
+
     public bool SupportsStatusItems => true;
 
     public IStatusItem CreateStatusItem(Action? pressed)

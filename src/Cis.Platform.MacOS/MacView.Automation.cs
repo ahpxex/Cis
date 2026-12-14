@@ -53,6 +53,7 @@ internal sealed partial class MacView : IViewInput, IViewCapture
     {
         ObjectDisposedException.ThrowIf(_closed, this);
         ThrowIfPanelUp();
+        if (_kind == WindowKind.Popup) throw new InvalidOperationException("A popup window never takes the keyboard: give it to its owner, which keys go to.");
         if (_keyWindow) return InputFocus.Platform;
         // The keyboard is one view's at a time.
         _platform.ReleaseHeldFocus(this);
@@ -85,6 +86,12 @@ internal sealed partial class MacView : IViewInput, IViewCapture
         if (IsDialogUp) throw new InvalidOperationException("A dialog of this window (a file dialog or an alert) is up: it has the keyboard and the mouse.");
     }
 
+    /// <summary>The pointer passes through the window (<see cref="ViewOptions.IgnoresPointer"/>): the system gives it to what is under it.</summary>
+    private void ThrowIfPointerPasses()
+    {
+        if (_ignoresPointer) throw new InvalidOperationException("The pointer passes through this view (ViewOptions.IgnoresPointer): send it to what is under it.");
+    }
+
     // ---- the mouse -------------------------------------------------------------------------------------------
 
     public void SendMouse(PointerEventKind kind, Point position, PointerButtons button, KeyModifiers modifiers, int clickCount)
@@ -96,6 +103,7 @@ internal sealed partial class MacView : IViewInput, IViewCapture
             throw new ArgumentOutOfRangeException(nameof(button), button, "A mouse presses its primary or secondary button.");
         ObjectDisposedException.ThrowIf(_closed, this);
         ThrowIfPanelUp();
+        ThrowIfPointerPasses();
 
         var buttons = kind switch
         {
@@ -163,6 +171,7 @@ internal sealed partial class MacView : IViewInput, IViewCapture
         if (unit is not (ScrollUnit.Logical or ScrollUnit.Line)) throw new ArgumentOutOfRangeException(nameof(unit), unit, "A wheel scrolls by points or lines.");
         ObjectDisposedException.ThrowIf(_closed, this);
         ThrowIfPanelUp();
+        ThrowIfPointerPasses();
         using var pool = AutoreleasePool.Push();
         // AppKit's deltas move the content; the platform's move the viewport.
         var e = SyntheticEvents.ScrollWheel(unit == ScrollUnit.Line, -delta.X, -delta.Y, Flags(modifiers));

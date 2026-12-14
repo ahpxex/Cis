@@ -55,10 +55,15 @@ internal static class NS
     public const nint NormalWindowLevel = 0;
     public const nint FloatingWindowLevel = 3;
 
+    // NSWindowAnimationBehavior
+    public const nint WindowAnimationBehaviorNone = 2;
+
     // NSWindowCollectionBehavior
     public const nint WindowCollectionCanJoinAllSpaces = 1 << 0;
     public const nint WindowCollectionManaged = 1 << 2;
+    public const nint WindowCollectionTransient = 1 << 3;
     public const nint WindowCollectionParticipatesInCycle = 1 << 5;
+    public const nint WindowCollectionIgnoresCycle = 1 << 6;
     public const nint WindowCollectionFullScreenPrimary = 1 << 7;
     public const nint WindowCollectionFullScreenAuxiliary = 1 << 8;
     public const nint WindowCollectionFullScreenNone = 1 << 9;
