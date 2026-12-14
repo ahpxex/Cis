@@ -331,6 +331,47 @@ public partial class Window : IViewHandler
     public bool OpensAsTab { get; set; }
 
     /// <summary>
+    /// What kind of window it is (<see cref="ViewOptions.Kind"/>): a standard one (as at first), a tool panel that floats
+    /// over the app's windows, or a panel over other apps that a press doesn't bring the app forward for. Given to the
+    /// platform when the window opens.
+    /// </summary>
+    public WindowKind Kind { get; set; }
+
+    /// <summary>
+    /// The window this one belongs to (<see cref="ViewOptions.Owner"/>): it stays above it, moves with it, hides and
+    /// minimizes with it and closes before it. Open when this one opens. Null, as at first, for a window of its own.
+    /// </summary>
+    public Window? Owner { get; set; }
+
+    /// <summary>
+    /// Whether the window has no frame of the system's: no title bar, buttons, edge, rounded corners or shadow
+    /// (<see cref="ViewOptions.Borderless"/>). It moves from the elements marked to (<see cref="Element.MovesWindow"/>).
+    /// With <see cref="Transparent"/> it is the shape its content draws, the content's own shadow its shadow. Given to
+    /// the platform when the window opens.
+    /// </summary>
+    public bool Borderless { get; set; }
+
+    /// <summary>
+    /// Whether what is behind the window shows where its content draws nothing or draws translucently
+    /// (<see cref="ViewOptions.Transparent"/>): the theme's background isn't painted under the content. Given to the
+    /// platform when the window opens; <see cref="IsSeeThrough"/> says whether it could.
+    /// </summary>
+    public bool Transparent { get; set; }
+
+    /// <summary>
+    /// A material of the system's under the content, frosted glass (<see cref="ViewOptions.Backdrop"/>): seen where the
+    /// content draws nothing or draws translucently, the theme's background not painted. Given to the platform when the
+    /// window opens; <see cref="IsSeeThrough"/> says whether it could.
+    /// </summary>
+    public WindowBackdrop Backdrop { get; set; }
+
+    /// <summary>
+    /// Whether the open window is see-through: the platform made it <see cref="Transparent"/> or put a
+    /// <see cref="Backdrop"/> under it, so the content is drawn on nothing. False before it opens, and where it couldn't.
+    /// </summary>
+    public bool IsSeeThrough => _view is { } view && (view.IsTransparent || view.Backdrop != WindowBackdrop.None);
+
+    /// <summary>
     /// Shows <paramref name="window"/> as a tab of this one, chosen (<see cref="IPlatformView.TryAddTab"/>): both open and
     /// of the same <see cref="TabGroup"/>.
     /// </summary>
@@ -695,6 +736,11 @@ public partial class Window : IViewHandler
             Hidden = _hidden,
             TabGroup = TabGroup,
             OpensAsTab = OpensAsTab,
+            Kind = Kind,
+            Owner = Owner is null ? null : Owner._view ?? throw new InvalidOperationException("The window's owner isn't open."),
+            Borderless = Borderless,
+            Transparent = Transparent,
+            Backdrop = Backdrop,
         }, this);
         if (_representedFile is not null) _ = _view.TrySetRepresentedFile(_representedFile);
         if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
@@ -1245,7 +1291,8 @@ public partial class Window : IViewHandler
         (_drawn, _drawnBefore) = (_drawnBefore, _drawn);
         (_drawnCount, _drawnBeforeCount) = (0, _drawnCount);
 
-        var background = _theme.Peek().Background;
+        // A see-through window is drawn on nothing: what is behind it shows where the content leaves it.
+        var background = IsSeeThrough ? Color.Transparent : _theme.Peek().Background;
         if (background != _lastBackground) _fullDamage = true;
         _lastBackground = background;
         var view = new Rect(0, 0, _metrics.Size.Width, _metrics.Size.Height);

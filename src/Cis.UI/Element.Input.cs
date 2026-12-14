@@ -290,6 +290,14 @@ public abstract partial class Element
     /// is hover, not a press: an element that drags captures the pointer when it is pressed, so it handles
     /// <see cref="PointerDown"/> too. Controls that handle presses themselves override it.
     /// </summary>
+    /// <summary>
+    /// Whether a press on the element, or on what is in it that doesn't use presses itself (<see cref="UsesPresses"/>),
+    /// moves its window, as a title bar does: where the user moves a window without one from
+    /// (<see cref="TitleBarStyle.None"/>, <see cref="Window.Borderless"/>). In an overlaid title bar's strip
+    /// (<see cref="TitleBarStyle.Overlay"/>) presses move the window wherever nothing uses them, marked or not.
+    /// </summary>
+    public bool MovesWindow { get; set; }
+
     protected internal virtual bool UsesPresses => Focusable || PointerDown is not null || PointerUp is not null;
 
     /// <summary>A pointer went down on the element or a descendant (bubbling up from the element hit).</summary>

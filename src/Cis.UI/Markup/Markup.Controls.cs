@@ -36,6 +36,11 @@ public static partial class Markup
     /// Whether what it shows fills the whole window, under an overlay title bar; see
     /// <see cref="Cis.UI.Window.ExtendsIntoSafeArea"/>.
     /// </param>
+    /// <param name="kind">What kind of window it is; see <see cref="Cis.UI.Window.Kind"/>.</param>
+    /// <param name="owner">The window it belongs to, open when it opens; see <see cref="Cis.UI.Window.Owner"/>.</param>
+    /// <param name="borderless">Whether it has no frame of the system's; see <see cref="Cis.UI.Window.Borderless"/>.</param>
+    /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
+    /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
     /// <param name="onClosed">Called once it closed.</param>
     /// <param name="content">The block that builds the one element it shows.</param>
     public static Window Window(
@@ -48,9 +53,15 @@ public static partial class Markup
         Prop<Theme>? theme = null,
         TitleBarStyle titleBar = TitleBarStyle.Standard,
         bool extendsIntoSafeArea = false,
+        WindowKind kind = WindowKind.Standard,
+        Window? owner = null,
+        bool borderless = false,
+        bool transparent = false,
+        WindowBackdrop backdrop = WindowBackdrop.None,
         Action? onClosed = null,
         Content? content = null) =>
-        NewWindow(title, size, sizeToContent, minSize, placement, topmost, theme is null ? null : _ => theme.Value, titleBar, extendsIntoSafeArea, onClosed, content);
+        NewWindow(title, size, sizeToContent, minSize, placement, topmost, theme is null ? null : _ => theme.Value, titleBar, extendsIntoSafeArea,
+            new WindowShape(kind, owner, borderless, transparent, backdrop), onClosed, content);
 
     /// <summary>
     /// A window showing what <paramref name="content"/> builds, its theme worked out from the system's appearance:
@@ -70,6 +81,11 @@ public static partial class Markup
     /// Whether what it shows fills the whole window, under an overlay title bar; see
     /// <see cref="Cis.UI.Window.ExtendsIntoSafeArea"/>.
     /// </param>
+    /// <param name="kind">What kind of window it is; see <see cref="Cis.UI.Window.Kind"/>.</param>
+    /// <param name="owner">The window it belongs to, open when it opens; see <see cref="Cis.UI.Window.Owner"/>.</param>
+    /// <param name="borderless">Whether it has no frame of the system's; see <see cref="Cis.UI.Window.Borderless"/>.</param>
+    /// <param name="transparent">Whether what is behind it shows through; see <see cref="Cis.UI.Window.Transparent"/>.</param>
+    /// <param name="backdrop">A material of the system's under it; see <see cref="Cis.UI.Window.Backdrop"/>.</param>
     /// <param name="onClosed">Called once it closed.</param>
     /// <param name="content">The block that builds the one element it shows.</param>
     public static Window Window(
@@ -82,17 +98,38 @@ public static partial class Markup
         bool topmost = false,
         TitleBarStyle titleBar = TitleBarStyle.Standard,
         bool extendsIntoSafeArea = false,
+        WindowKind kind = WindowKind.Standard,
+        Window? owner = null,
+        bool borderless = false,
+        bool transparent = false,
+        WindowBackdrop backdrop = WindowBackdrop.None,
         Action? onClosed = null,
         Content? content = null)
     {
         ArgumentNullException.ThrowIfNull(theme);
-        return NewWindow(title, size, sizeToContent, minSize, placement, topmost, window => Bind(() => theme(window.ColorScheme)), titleBar, extendsIntoSafeArea, onClosed, content);
+        return NewWindow(title, size, sizeToContent, minSize, placement, topmost, window => Bind(() => theme(window.ColorScheme)), titleBar, extendsIntoSafeArea,
+            new WindowShape(kind, owner, borderless, transparent, backdrop), onClosed, content);
     }
 
+    /// <summary>What kind of window, and what frame and background, a <c>Window</c> opens with.</summary>
+    private readonly record struct WindowShape(WindowKind Kind, Window? Owner, bool Borderless, bool Transparent, WindowBackdrop Backdrop);
+
     private static Window NewWindow(string title, Size? size, SizeToContent sizeToContent, Size? minSize, WindowPlacement? placement, bool topmost, Func<Window, Prop<Theme>>? theme, TitleBarStyle titleBar,
-        bool extendsIntoSafeArea, Action? onClosed, Content? content)
+        bool extendsIntoSafeArea, WindowShape shape, Action? onClosed, Content? content)
     {
-        var window = new Window { Title = title, SizeToContent = sizeToContent, IsTopmost = topmost, TitleBar = titleBar, ExtendsIntoSafeArea = extendsIntoSafeArea };
+        var window = new Window
+        {
+            Title = title,
+            SizeToContent = sizeToContent,
+            IsTopmost = topmost,
+            TitleBar = titleBar,
+            ExtendsIntoSafeArea = extendsIntoSafeArea,
+            Kind = shape.Kind,
+            Owner = shape.Owner,
+            Borderless = shape.Borderless,
+            Transparent = shape.Transparent,
+            Backdrop = shape.Backdrop,
+        };
         if (size is { } s) window.InitialSize = s;
         if (minSize is { } least) window.MinSize = least;
         window.InitialPlacement = placement;

@@ -102,16 +102,19 @@ public partial class Window
 
     /// <summary>
     /// The overlaid title bar is the top of the safe area, where it shows content that doesn't use presses
-    /// (<see cref="Element.UsesPresses"/>): a background, a label, nothing at all.
+    /// (<see cref="Element.UsesPresses"/>): a background, a label, nothing at all. Elsewhere, and in a window without a
+    /// title bar, the window moves from what is marked to (<see cref="Element.MovesWindow"/>), where nothing between it
+    /// and the pointer uses the press.
     /// </summary>
     WindowRegion IViewHandler.HitTestWindow(Point position)
     {
-        if (TitleBar != TitleBarStyle.Overlay || position.Y >= _metrics.SafeArea.Top) return WindowRegion.Content;
+        var titleBarStrip = TitleBar == TitleBarStyle.Overlay && !Borderless && position.Y < _metrics.SafeArea.Top;
         for (var element = HitTest(position); element is not null; element = element.Parent)
         {
             if (element.UsesPresses && element.IsEffectivelyEnabled) return WindowRegion.Content;
+            if (element.MovesWindow) return WindowRegion.TitleBar;
         }
-        return WindowRegion.TitleBar;
+        return titleBarStrip ? WindowRegion.TitleBar : WindowRegion.Content;
     }
 
     void IViewHandler.OnPointer(in PointerEvent e)

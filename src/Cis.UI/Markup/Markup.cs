@@ -61,6 +61,7 @@ public static partial class Markup
         bool? focusable,
         bool? focusOnPress,
         PointerCursor? cursor,
+        bool movesWindow,
         bool autoFocus,
         bool modal,
         FocusBinding? focused,
@@ -116,6 +117,7 @@ public static partial class Markup
         if (focusable is { } f) element.Focusable = f;
         if (focusOnPress is { } onPress) element.FocusOnPress = onPress;
         if (cursor is { } shape) element.Cursor = shape;
+        if (movesWindow) element.MovesWindow = true;
         if (autoFocus) Builder.FocusWhenBuilt(element);
         if (modal) element.IsModal = true;
         focused?.Attach(element);
