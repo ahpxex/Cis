@@ -880,7 +880,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 失败抛 `ExpectationException`（布局问题、等不到、找不到），信息与现在的相同。
    - `HeadlessOptions` 可以直接给一个 `ISystemFonts`，`Cis.Desktop` 给出本机的那个。
 3. **定位器 `Locator`**：
-   - 写法：`session.GetByRole(role, label)`、`GetByLabel(label)`、`GetByText(text)`、`Locate(query)`。在一个定位器上再调这些，就限定在它找到的节点里面（`group.GetByRole(...)`）；`Nth(i)`、`First`、`Last`，用值、勾选、选中、展开、层级筛选。
+   - 写法：`session.GetByRole(role, label)`、`GetByLabel(label)`、`GetByText(text)`、`Locate(query)`。在一个定位器上再调这些，就限定在它找到的节点里面（`group.GetByRole(...)`）；`Has(inner)` 只留含有 `inner` 找到的节点的（没有自己名字的列表行按里面的文字找）；`Nth(i)`、`First`、`Last`，用值、勾选、选中、展开、层级筛选。
    - 动作：`Click`、`DoubleClick`、`RightClick`、`Hover`、`Focus`、`Fill`（全选后输入）、`Type`、`Press`、`Scroll`、`ScrollIntoView`、`Check`/`Uncheck`、`SelectOption`（下拉框打开菜单、选中项）。
    - 动作前先等节点只有一个、显示着、启用、在它中点处的就是它；被滚走的照用户那样先滚到可见处。做完出帧。
    - 读取：`Count`、`Value`、`RangeValue`、`Label`、`IsVisible`、`IsChecked`、`IsEnabled`、`IsFocused`、`All()`；`ToString()` 说出它找什么。
@@ -920,6 +920,8 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - xunit 的 `KeyValueStorage` 整次运行只有一份，并行的测试会把会话放进同一个列表，所以按测试的 `UniqueID` 分开。
 - 适配器是第一个带自己构建输出的包：`DebugType=embedded` 写在 `Directory.Build.targets` 时，打包已按旧值找 pdb（NU5026），所以在它的项目里设；不引用输出的项目引用不写进包的依赖，所以对 `Cis` 用普通引用。
 - 进度条的值有文字时（“Weak”），`ToHaveValue` 按文字或范围的数都认，同脚本的 `NodeQuery`。
+- 对照退出条件补测时（右键、悬停、滚动、`Perform`、单选组和列表里的 `SelectOption`、换窗口、适配器写 trace 的那一步），发现列表行没有自己的名字、文字在子节点上，按名字找不到行，所以加了 `Has`。
+- 用到会话的测试程序集（连同 `Cis.UI.Tests`、`Cis.Gallery.Tests`）都加了 `[assembly: CisSessions]`；发布时先推 `Cis` 再推适配器，打包后先跑包外的测试。
 
 适配器的包名在发布时确认（见第 7 项）。
 
