@@ -147,7 +147,7 @@ public sealed record HeadlessOptions
 /// While app code runs (posted work, a frame, input, a lifecycle call), the thread's synchronization context is the
 /// platform's <see cref="Dispatcher"/>, as a real backend's UI thread has it: an <c>await</c> in a handler resumes as
 /// posted work, so code after it runs on the UI thread, here when the test next pumps (<see cref="RunPending"/>,
-/// <see cref="RunUntil"/>). Between calls the caller's own context is back.
+/// <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/>). Between calls the caller's own context is back.
 /// </para>
 /// <para>
 /// An exception a handler or the application throws comes out of the call that ran it (<see cref="RenderFrames"/>, an
@@ -410,7 +410,7 @@ public sealed class HeadlessPlatform : IPlatform
     /// a decode, a query finishing) as an event loop sleeps until it is woken. The condition is checked after each pass
     /// and before each wait, so one that already holds returns at once. The clock doesn't move
     /// (<see cref="AdvanceTime"/>), so work that waits on a dispatcher timer needs the clock moved instead (or
-    /// <see cref="RunInRealTime"/>). An exception posted work throws comes out of this call.
+    /// <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/>). An exception posted work throws comes out of this call.
     /// </summary>
     /// <param name="timeout">
     /// How long to wait in real time before giving up, which fails: <see cref="DefaultWait"/> unless given, and a given
@@ -453,10 +453,46 @@ public sealed class HeadlessPlatform : IPlatform
     }
 
     /// <summary>
+    /// Runs posted work as <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/> does until <paramref name="task"/>
+    /// is done. Waiting on the condition <c>task.IsCompleted</c> instead would miss a task done on another thread without
+    /// posting anything (one a worker thread completes, or the thread pool after an <c>await</c> with
+    /// <c>ConfigureAwait(false)</c>): nothing wakes the wait, which sleeps to its limit and fails if the task was done
+    /// after the condition was last checked. Here the task's completion wakes the wait as posted work does.
+    /// </summary>
+    /// <exception cref="TimeoutException">The task wasn't done within <paramref name="timeout"/>.</exception>
+    public void RunUntil(Task task, TimeSpan? timeout = null, bool frames = false,
+        [CallerArgumentExpression(nameof(task))] string? expression = null)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        WakeWhenDone(task);
+        RunUntil(() => task.IsCompleted, timeout, frames, $"{expression ?? "the task"} to be done");
+    }
+
+    /// <summary>
+    /// Runs in real time as <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/> does until
+    /// <paramref name="task"/> is done, woken by its completion (see <see cref="RunUntil(Task, TimeSpan?, bool, string?)"/>).
+    /// </summary>
+    /// <exception cref="TimeoutException">The task wasn't done within <paramref name="timeout"/>.</exception>
+    public void RunInRealTime(Task task, TimeSpan? timeout = null, [CallerArgumentExpression(nameof(task))] string? expression = null)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        WakeWhenDone(task);
+        RunInRealTime(() => task.IsCompleted, timeout, $"{expression ?? "the task"} to be done");
+    }
+
+    // Wakes a wait once the task is done, on whatever thread finishes it.
+    private void WakeWhenDone(Task task)
+    {
+        if (task.IsCompleted) return;
+        _ = task.ContinueWith(static (_, platform) => ((HeadlessPlatform)platform!).WakeUp(), this, CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    /// <summary>
     /// Runs as a real event loop does until <paramref name="condition"/> holds: posted work as it is posted, and the
     /// clock moving with real time, so each dispatcher timer fires when it falls due (a pause after typing, a delayed
     /// save). For an app driven in real time from another thread, as an automation client drives it; tests that
-    /// decide what time it is move the clock themselves (<see cref="AdvanceTime"/>) and wait with <see cref="RunUntil"/>.
+    /// decide what time it is move the clock themselves (<see cref="AdvanceTime"/>) and wait with <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/>.
     /// Frames aren't produced (<see cref="RenderFrames"/>). An exception posted work or a timer throws comes out of
     /// this call.
     /// </summary>
@@ -497,7 +533,7 @@ public sealed class HeadlessPlatform : IPlatform
     }
 
     /// <summary>
-    /// The environment variable that multiplies every limit <see cref="RunUntil"/> and <see cref="RunInRealTime"/> wait
+    /// The environment variable that multiplies every limit <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/> and <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/> wait
     /// for, the default and given ones alike: <c>CIS_WAIT_SCALE=3</c> on a slow or busy machine.
     /// </summary>
     public const string WaitScaleVariable = "CIS_WAIT_SCALE";
@@ -506,7 +542,7 @@ public sealed class HeadlessPlatform : IPlatform
     private static readonly double s_waitScale = WaitScale();
 
     /// <summary>
-    /// How long <see cref="RunUntil"/> and <see cref="RunInRealTime"/> wait unless told: 10 seconds, times
+    /// How long <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/> and <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/> wait unless told: 10 seconds, times
     /// <see cref="WaitScaleVariable"/> when that is set to a positive number. Waits only bound tests that would otherwise
     /// hang, so a longer one changes no result, only how soon a hang is reported.
     /// </summary>

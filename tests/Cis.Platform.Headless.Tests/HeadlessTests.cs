@@ -312,6 +312,49 @@ public partial class HeadlessTests
         Assert.Equal("posted work failed", failure.Message);
     }
 
+    /// <summary>
+    /// A task done on another thread without anything posted (a worker thread's own task, the thread pool after an
+    /// <c>await</c> with <c>ConfigureAwait(false)</c>) wakes a wait for it. Waiting on the condition <c>task.IsCompleted</c>
+    /// slept to its limit when the task was done after the condition was checked, which a busy machine made likely: a
+    /// closing book's session hung the books tests on CI that way. Here only the task's completion can end the waits,
+    /// and their limits are far longer than finishing takes, so a wait that isn't woken fails.
+    /// </summary>
+    [Fact]
+    public void Waiting_for_a_task_wakes_when_another_thread_finishes_it_without_posting_anything()
+    {
+        var platform = new HeadlessPlatform();
+        Task FinishedElsewhere(bool fails = false)
+        {
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            new Thread(() =>
+            {
+                Thread.Sleep(100);
+                if (fails) finished.SetException(new InvalidOperationException("the work failed"));
+                else finished.SetResult();
+            }).Start();
+            return finished.Task;
+        }
+
+        var task = FinishedElsewhere();
+        platform.RunUntil(task, TimeSpan.FromSeconds(20));
+        Assert.True(task.IsCompletedSuccessfully);
+        var real = System.Diagnostics.Stopwatch.StartNew();
+        task = FinishedElsewhere();
+        platform.RunInRealTime(task, TimeSpan.FromSeconds(20));
+        Assert.True(task.IsCompletedSuccessfully);
+        // Running in real time moves the clock only as far as real time went, not to the wait's limit.
+        Assert.True(platform.Time <= real.Elapsed);
+
+        // A task that fails is done too: the wait returns, and what it threw is the caller's to read.
+        task = FinishedElsewhere(fails: true);
+        platform.RunUntil(task, TimeSpan.FromSeconds(20));
+        Assert.Equal("the work failed", Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult()).Message);
+
+        var never = new TaskCompletionSource().Task;
+        var timeout = Assert.Throws<TimeoutException>(() => platform.RunUntil(never, TimeSpan.FromMilliseconds(20)));
+        Assert.Contains("never to be done", timeout.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Running_in_real_time_fires_timers_when_they_fall_due_and_runs_what_other_threads_post()
     {
