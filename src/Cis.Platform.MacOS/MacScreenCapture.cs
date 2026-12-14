@@ -110,15 +110,6 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func
         foreach (var recording in live) recording.EndRun();
     }
 
-    /// <summary>Whether a recording is starting or going on: for the window tests.</summary>
-    internal int RecordingsInFlight
-    {
-        get
-        {
-            lock (_lock) return _starting.Count + _live.Count;
-        }
-    }
-
     /// <summary>The request's stream started (on ScreenCaptureKit's queue): whether it is the app's, not abandoned as the run ended.</summary>
     private bool Opened(RecordingRequest request, MacScreenRecording recording)
     {
