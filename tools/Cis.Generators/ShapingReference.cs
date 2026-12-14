@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Cis.Generators.OpenType;
@@ -150,25 +149,8 @@ internal static class ShapingReference
                 body.Append(Escape(text)).Append('\t').Append(shaped[i][t]).Append('\n');
             }
         }
-        var written = WriteGzip(output, body.ToString());
+        var written = Sources.WriteGzip(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(body.ToString()));
         return $"{(written ? "wrote" : "unchanged:")} {output} ({cases.Count} groups)";
-    }
-
-    /// <summary>Writes the text gzipped, unless the file already holds it; says whether it wrote.</summary>
-    public static bool WriteGzip(string path, string text)
-    {
-        var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text);
-        if (File.Exists(path))
-        {
-            using var existing = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
-            using var content = new MemoryStream();
-            existing.CopyTo(content);
-            if (content.ToArray().AsSpan().SequenceEqual(bytes)) return false;
-        }
-        using (var file = File.Create(path))
-        using (var gzip = new GZipStream(file, CompressionLevel.SmallestSize))
-            gzip.Write(bytes);
-        return true;
     }
 
     private static string Header(ShapingCase c, string text)

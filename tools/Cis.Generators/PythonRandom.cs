@@ -44,6 +44,13 @@ internal sealed class PythonRandom
         return low + Below(high - low + 1);
     }
 
+    /// <summary>An integer in [<paramref name="start"/>, <paramref name="stop"/>), as <c>random.randrange(start, stop)</c>.</summary>
+    public int Range(int start, int stop)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(stop, start);
+        return start + Below(stop - start);
+    }
+
     /// <summary>An item of <paramref name="items"/>, as <c>random.choice(items)</c>.</summary>
     public T Choice<T>(IReadOnlyList<T> items)
     {

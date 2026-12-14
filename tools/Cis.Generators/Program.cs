@@ -16,7 +16,8 @@ namespace Cis.Generators;
 /// HarfBuzz's sources are its release tarball, unpacked (<c>&lt;harfbuzz&gt;</c>), or the <c>src</c> directory in it; the UCD is
 /// UCD.zip, unpacked. Some commands make test data rather than tables: <c>language-tag-reference</c> asks the HarfBuzz
 /// library, <c>shaping-reference</c> asks hb-shape, <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for it, and
-/// <c>colr-reference</c> has Chrome draw the color glyphs of the synthetic COLR font. <c>walk-book</c> writes the book the books app's walk script reads, and <c>app-icons</c> draws the samples' app icons.
+/// <c>colr-reference</c> has Chrome draw the color glyphs of the synthetic COLR font, and <c>jpeg-suite</c> has libjpeg-turbo
+/// encode and decode the JPEG decoder's test images. <c>walk-book</c> writes the book the books app's walk script reads, and <c>app-icons</c> draws the samples' app icons.
 /// </remarks>
 internal static class Program
 {
@@ -35,6 +36,7 @@ internal static class Program
         new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
         new("colr-reference", "[<chrome>]", ColrReference.Run),
         new("shaping-reference", "<hb-shape> [<cases.json> <output.txt.gz>]", ShapingReference.Run),
+        new("jpeg-suite", "[<cjpeg> <djpeg>]", JpegSuite.Run),
         new("markup-functions", "", MarkupFunctions.Run),
         new("xhtml-entities", "<directory of xhtml-lat1.ent, xhtml-symbol.ent, xhtml-special.ent>", XhtmlEntities.Run),
         new("hyphenation-patterns", "<directory of hyph-en-us.tex>", HyphenationPatterns.Run),

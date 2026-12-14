@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -58,6 +59,36 @@ internal static partial class Sources
     {
         if (text.Contains('\r', StringComparison.Ordinal)) throw new GeneratorException("generated text with a carriage return");
         File.WriteAllText(InRepository(path), text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    /// <summary>
+    /// Writes test data that tools outside the repository make, unless the file already holds it, so data made again
+    /// by the same tools leaves the file alone; says whether it wrote.
+    /// </summary>
+    public static bool WriteIfChanged(string path, ReadOnlySpan<byte> bytes)
+    {
+        if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return false;
+        File.WriteAllBytes(path, bytes);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the bytes gzipped, unless the file already holds them gzipped (by any compressor: only what it
+    /// decompresses to counts); says whether it wrote.
+    /// </summary>
+    public static bool WriteGzip(string path, ReadOnlySpan<byte> bytes)
+    {
+        if (File.Exists(path))
+        {
+            using var existing = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
+            using var content = new MemoryStream();
+            existing.CopyTo(content);
+            if (content.GetBuffer().AsSpan(0, (int)content.Length).SequenceEqual(bytes)) return false;
+        }
+        using var file = File.Create(path);
+        using var gzip = new GZipStream(file, CompressionLevel.SmallestSize);
+        gzip.Write(bytes);
+        return true;
     }
 
     /// <summary>A code point or a range of them, as the UCD writes them: <c>0041</c> or <c>0041..005A</c>.</summary>

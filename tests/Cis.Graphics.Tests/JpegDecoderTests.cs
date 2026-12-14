@@ -5,9 +5,9 @@ using System.Runtime.CompilerServices;
 namespace Cis.Graphics.Tests;
 
 /// <summary>
-/// <see cref="JpegDecoder"/> against images libjpeg-turbo and Pillow wrote (every sampling, sequential and progressive
-/// scans, restart intervals, 16-bit tables, gray, RGB, CMYK), decoded by Pillow in <c>JpegSuite/make_suite.py</c>; the
-/// modes it rejects; and malformed, truncated and mutated data.
+/// <see cref="JpegDecoder"/> against images libjpeg-turbo wrote (every sampling, sequential and progressive scans,
+/// restart intervals, 16-bit tables, gray, RGB; CMYK from an encoder that writes what libjpeg-turbo writes), decoded by
+/// libjpeg-turbo, all by Cis.Generators <c>jpeg-suite</c>; the modes it rejects; and malformed, truncated and mutated data.
 /// </summary>
 public sealed class JpegDecoderTests
 {
