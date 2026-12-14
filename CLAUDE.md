@@ -92,6 +92,7 @@ dotnet run -c Release --project tools/Cis.Generators -- <生成器> <参数>  # 
 Cis.Core            几何、Color、reactive（Signal/Computed/Effect/Owner）、Dispatcher
 Cis.Graphics        Scene 显示列表、DrawingContext、Path/Stroker、覆盖率光栅化器、MaskAtlas、彩色字形合成、PNG 解码
 Cis.Text            OpenType 解析、字形轮廓、彩色字形、字体文件加载；整形、字体匹配与回退、段落排版
+Cis.Pdf             把 Scene 写成 PDF：矢量、图片、嵌入的字体子集（带 ToUnicode，文字可选、可搜）；窗口的打印和导出 PDF 用它
 Cis.Platform        平台抽象：窗口、输入、剪贴板、字体发现
 Cis.Interop.ObjC    ObjC runtime 互操作（internal，只对 Apple 后端可见）
 Cis.Rendering.Software CPU 参考渲染器：测试基准、GPU 不可用时的兜底、Headless 的渲染器
@@ -132,7 +133,8 @@ tests/*             各库对应的测试项目
   Cis.Graphics           → Core
   Cis.Text               → Graphics
   Cis.Platform           → Graphics
-  Cis.UI                 → Platform, Text, Updates
+  Cis.Pdf                → Graphics, Text
+  Cis.UI                 → Platform, Text, Pdf, Updates
 
 渲染器与平台后端
   Cis.Interop.ObjC       （无依赖）
@@ -154,7 +156,7 @@ tests/*             各库对应的测试项目
 
 ### 规则
 
-- **平台无关的项目**（Core、Graphics、Text、Platform、UI）**不得**引用任何平台项目（`Cis.Platform.*`、`Cis.Rendering.*`、`Cis.Interop.*`）。只有 `Cis.Desktop` 知道具体后端。
+- **平台无关的项目**（Core、Graphics、Text、Platform、Pdf、UI）**不得**引用任何平台项目（`Cis.Platform.*`、`Cis.Rendering.*`、`Cis.Interop.*`）。只有 `Cis.Desktop` 知道具体后端。
 - **UI 只通过 `Cis.Platform` 接触平台**，不直接引用渲染器或某个后端。
 - **跨层能力用接口衔接**：接口定义在下层，实现放在上层或平台项目里，下层不知道实现的存在。现有的例子：
   - `IRenderer`（Graphics）是 Scene 与 GPU 后端之间的接口，由 Metal 渲染器实现。
