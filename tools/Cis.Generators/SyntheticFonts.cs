@@ -37,6 +37,8 @@ internal static partial class SyntheticFonts
         .. CmapFonts(),
         ("collection.ttc", Collection),
         ("too-many-axes.ttf", TooManyAxes),
+        ("gvar-long.ttf", GvarLong),
+        ("gvar-work.ttf", GvarWork),
     ];
 
     public static string Run(string[] args)
@@ -269,6 +271,57 @@ internal static partial class SyntheticFonts
         var builder = CompositesFont();
         builder.AddRecord(3, 1, 0x409, 256, "Axis");
         builder.SetTable("fvar", FontVariations.Fvar([.. Enumerable.Range(0, 129).Select(i => new VariationAxis($"X{i:000}", 0, 0, 1, 256))]));
+        return builder.Build();
+    }
+
+    /// <summary>A weight axis from 100 to 900, default 400, named Weight on Windows alone, as the script's <c>weight_axis</c>.</summary>
+    private static void WeightAxis(FontBuilder builder)
+    {
+        builder.SetTable("fvar", FontVariations.Fvar([new VariationAxis("wght", 100, 400, 900, 256)]));
+        builder.AddRecord(3, 1, 0x409, 256, "Weight");
+    }
+
+    /// <summary>
+    /// gvar-long.ttf: a square whose far corner and advance move by 40000 units at the heaviest weight, which only
+    /// 32-bit deltas hold (SyntheticTests).
+    /// </summary>
+    private static byte[] GvarLong()
+    {
+        var builder = TrueType("Cis Gvar Long", [(".notdef", TrueTypeGlyph.Empty), ("square", Square(0, 0, 100))], new Dictionary<int, string> { [0x41] = "square" });
+        WeightAxis(builder);
+        (int, int)?[] deltas = [(0, 0), (0, 0), (40000, 40000), (0, 0), (0, 0), (40000, 0), (0, 0), (0, 0)];
+        builder.SetTable("gvar", FontVariations.Gvar(["wght"], builder.GlyphOrder, new Dictionary<string, IReadOnlyList<TupleVariation>>
+        {
+            [".notdef"] = [],
+            ["square"] = [new(new Dictionary<string, (double, double, double)> { ["wght"] = (0, 1, 1) }, deltas)],
+        }));
+        return builder.Build();
+    }
+
+    /// <summary>
+    /// gvar-work.ttf: a composite of 1024 copies of a small glyph that has 2000 tuples on one axis, each peaking at its
+    /// own weight so none are shared, with deltas of zero to keep the file small. The small glyph alone is well within the
+    /// reader's budget; the composite would apply its tuples 1024 times over (SyntheticTests).
+    /// </summary>
+    private static byte[] GvarWork()
+    {
+        var pen = new GlyphPen().MoveTo(0, 0);
+        for (var i = 1; i < 12; i++) pen.LineTo(i * 10, i % 2 * 10);
+        var small = pen.ClosePath().Glyph();
+        var copies = TrueTypeGlyph.Composite([.. Enumerable.Range(0, 1024).Select(_ => Component("small"))]);
+        var builder = TrueType("Cis Gvar Work", [(".notdef", TrueTypeGlyph.Empty), ("small", small), ("copies", copies)],
+            new Dictionary<int, string> { [0x41] = "small", [0x42] = "copies" });
+        WeightAxis(builder);
+        var points = small.PointCount + 4;
+        var tuples = Enumerable.Range(0, 2000)
+            .Select(i => new TupleVariation(new Dictionary<string, (double, double, double)> { ["wght"] = (0, (i + 1) / 2001.0, 1) }, [.. Enumerable.Repeat<(int, int)?>((0, 0), points)]))
+            .ToList();
+        builder.SetTable("gvar", FontVariations.Gvar(["wght"], builder.GlyphOrder, new Dictionary<string, IReadOnlyList<TupleVariation>>
+        {
+            [".notdef"] = [],
+            ["small"] = tuples,
+            ["copies"] = [],
+        }));
         return builder.Build();
     }
 }
