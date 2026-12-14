@@ -39,6 +39,7 @@ internal static partial class SyntheticFonts
         ("too-many-axes.ttf", TooManyAxes),
         ("gvar-long.ttf", GvarLong),
         ("gvar-work.ttf", GvarWork),
+        ("sbix.ttf", Sbix),
     ];
 
     public static string Run(string[] args)
