@@ -12,15 +12,16 @@ internal enum PostFormat
 }
 
 /// <summary>
-/// Builds a TrueType font from glyphs, a character map, metrics and names, table for table as fontTools 4.63's
-/// <c>FontBuilder</c> builds one and <c>TTFont.save</c> compiles it, with the values each table recalculates on saving
-/// (bounds, maxima, averages, first and last characters, the hmtx run length, the loca format). Tables made elsewhere
-/// (layout, variations, Apple tables) are added as bytes.
+/// Builds a TrueType or CFF font from glyphs (or a <see cref="CffTable"/>), a character map, metrics and names, table
+/// for table as fontTools 4.63's <c>FontBuilder</c> builds one and <c>TTFont.save</c> compiles it, with the values each
+/// table recalculates on saving (bounds, maxima, averages, first and last characters, the hmtx run length, the loca
+/// format). Tables made elsewhere (layout, variations, Apple tables) are added as bytes.
 /// </summary>
 /// <remarks>
 /// The test fonts were first built with fontTools, so building them the same way keeps their files unchanged; each
 /// default and recalculation here is fontTools' (<c>fontBuilder.py</c> and the table modules of <c>ttLib/tables</c>).
-/// Only what the test fonts use is here: simple and composite glyphs, format 4 and 12 character maps (others are
+/// Only what the test fonts use is here: simple and composite glyphs, or CFF and CFF2 outlines (whose bounds set head,
+/// hhea and the CFF top DICT's FontBBox, with maxp at version 0.5), format 4 and 12 character maps (others are
 /// compiled elsewhere and set as the cmap), names on the Windows, Macintosh and Unicode platforms, post formats 2 and
 /// 3, and OS/2 versions 0 to 4.
 /// </remarks>
@@ -56,8 +57,15 @@ internal sealed class FontBuilder
     /// <summary>Character to glyph name.</summary>
     public required IReadOnlyDictionary<int, string> CharacterMap { get; init; }
 
-    /// <summary>Each glyph's outline.</summary>
-    public required IReadOnlyDictionary<string, TrueTypeGlyph> Glyphs { get; init; }
+    /// <summary>Each glyph's TrueType outline, for a font with glyf.</summary>
+    public IReadOnlyDictionary<string, TrueTypeGlyph> Glyphs { get; init; } = new Dictionary<string, TrueTypeGlyph>();
+
+    /// <summary>
+    /// The CFF or CFF2 table of a font with PostScript outlines, in place of glyf: the font is then an OpenType font
+    /// with maxp version 0.5, head's bounds from the charstrings' (and its flags as fontBuilder sets them), and hhea's
+    /// extents from each charstring's bounds rounded out.
+    /// </summary>
+    public CffTable? Cff { get; init; }
 
     /// <summary>Each glyph's advance and left side bearing.</summary>
     public required IReadOnlyDictionary<string, (int Advance, int LeftSideBearing)> Metrics { get; init; }
@@ -179,9 +187,17 @@ internal sealed class FontBuilder
     public Dictionary<string, byte[]> Tables()
     {
         var tables = new Dictionary<string, byte[]>(_tables, StringComparer.Ordinal);
-        var (glyf, loca, longOffsets) = CompileGlyphs();
-        tables["glyf"] = glyf;
-        tables["loca"] = loca;
+        var longOffsets = false;
+        if (Cff is { } cff)
+        {
+            tables[cff.Tag] = cff.Compile(RecalculateBounds);
+        }
+        else
+        {
+            (var glyf, var loca, longOffsets) = CompileGlyphs();
+            tables["glyf"] = glyf;
+            tables["loca"] = loca;
+        }
         var (hmtx, hmetrics) = CompileHorizontalMetrics();
         tables["hmtx"] = hmtx;
         tables["head"] = CompileHead(longOffsets);
@@ -195,7 +211,7 @@ internal sealed class FontBuilder
     }
 
     /// <summary>The font file.</summary>
-    public byte[] Build() => SfntWriter.Write(Tables().Select(t => (t.Key, t.Value)));
+    public byte[] Build() => SfntWriter.Write(Tables().Select(t => (t.Key, t.Value)), Cff is null ? SfntWriter.TrueType : SfntWriter.Cff);
 
     private (int Advance, int LeftSideBearing) MetricsOf(string name) =>
         Metrics.TryGetValue(name, out var metrics) ? metrics : throw new GeneratorException($"no metrics for glyph '{name}'");
@@ -253,7 +269,16 @@ internal sealed class FontBuilder
     private byte[] CompileHead(bool longOffsets)
     {
         int xMin = 0, yMin = 0, xMax = 0, yMax = 0, flags = 0x0003;
-        if (RecalculateBounds)
+        if (RecalculateBounds && Cff is not null)
+        {
+            var bounds = CffBounds();
+            if (bounds.Count > 0)
+            {
+                (xMin, yMin) = ((int)Math.Floor(bounds.Min(b => b.Bounds.XMin)), (int)Math.Floor(bounds.Min(b => b.Bounds.YMin)));
+                (xMax, yMax) = ((int)Math.Ceiling(bounds.Max(b => b.Bounds.XMax)), (int)Math.Ceiling(bounds.Max(b => b.Bounds.YMax)));
+            }
+        }
+        else if (RecalculateBounds)
         {
             var outlined = Outlined();
             var bounds = outlined.Select(Bounds).ToList();
@@ -276,17 +301,18 @@ internal sealed class FontBuilder
         if (RecalculateBounds)
         {
             advanceMax = GlyphOrder.Max(name => MetricsOf(name).Advance);
-            var outlined = Outlined();
-            if (outlined.Count > 0)
+            // Each outlined glyph's width: a charstring's bounds rounded out, as hhea's recalc takes them.
+            var widths = Cff is null
+                ? Outlined().Select(name => (Name: name, Width: Bounds(name).XMax - Bounds(name).XMin)).ToList()
+                : [.. CffBounds().Select(b => (b.Name, Width: (int)(Math.Ceiling(b.Bounds.XMax) - Math.Floor(b.Bounds.XMin))))];
+            if (widths.Count > 0)
             {
                 minLeft = int.MaxValue;
                 minRight = int.MaxValue;
                 maxExtent = int.MinValue;
-                foreach (var name in outlined)
+                foreach (var (name, width) in widths)
                 {
                     var (advance, left) = MetricsOf(name);
-                    var bounds = Bounds(name);
-                    var width = bounds.XMax - bounds.XMin;
                     minLeft = Math.Min(minLeft, left);
                     minRight = Math.Min(minRight, advance - left - width);
                     maxExtent = Math.Max(maxExtent, left + width);
@@ -301,8 +327,13 @@ internal sealed class FontBuilder
             .ToArray();
     }
 
+    /// <summary>The charstrings' bounds, of the glyphs that draw something, in glyph order.</summary>
+    private List<(string Name, (double XMin, double YMin, double XMax, double YMax) Bounds)> CffBounds() =>
+        [.. GlyphOrder.Select(name => (name, Cff!.Bounds(name))).Where(g => g.Item2 is not null).Select(g => (g.name, g.Item2!.Value))];
+
     private byte[] CompileMaximumProfile()
     {
+        if (Cff is not null) return new ByteWriter().I32(0x00005000).U16(GlyphOrder.Count).ToArray();
         int points = 0, contours = 0, compositePoints = 0, compositeContours = 0, elements = 0, depth = 0;
         if (RecalculateBounds)
         {
