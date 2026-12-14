@@ -38,6 +38,7 @@ internal static class Program
         new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
         new("colr-reference", "[<chrome>]", ColrReference.Run),
         new("shaping-fonts", "", ShapingFonts.Run),
+        new("synthetic-fonts", "", SyntheticFonts.Run),
         new("shaping-reference", "<hb-shape> [<cases.json> <output.txt.gz>]", ShapingReference.Run),
         new("jpeg-suite", "[<cjpeg> <djpeg>]", JpegSuite.Run),
         new("markup-functions", "", MarkupFunctions.Run),

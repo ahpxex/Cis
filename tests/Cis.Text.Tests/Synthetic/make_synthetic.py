@@ -1,13 +1,13 @@
 """Builds the small synthetic fonts that reach what the real test fonts never use.
 
-Run from the repository root after changing it (then regenerate the reference data):
+composites.ttf, composite-cycle.ttf, names-legacy.ttf, match-*.ttf and symbols.ttf are built by Cis.Generators
+synthetic-fonts; this script builds the rest, reading composites.ttf from the directory. Run from the repository root
+after changing it (then regenerate the reference data):
 
     python3 -I tests/Cis.Text.Tests/Synthetic/make_synthetic.py
     python3 -I tests/Cis.Text.Tests/Reference/make_reference.py
 
 Valid fonts (checked against fontTools through the reference data):
-  composites.ttf        components scaled, scaled per axis, by a 2x2 matrix, with scaled offsets, placed by point
-                        matching, and nested
   cff-operators.otf     every path operator: flex and its variants, curve/line combinations with odd argument
                         counts, hint masks after implicit stems, a seac accent, div
   cff-seac-charset0.otf a seac accent resolved through charset format 0
@@ -17,7 +17,6 @@ Valid fonts (checked against fontTools through the reference data):
   cff2-vsindex.otf      CFF2 with two sets of variation data: a private DICT selecting one with vsindex and blending
                         its hint values, and charstrings that blend through it or switch with vsindex
   gvar-long.ttf         gvar deltas too large for 16 bits
-  names-legacy.ttf      names only in Macintosh Roman and Unicode-platform records
   collection.ttc        two faces sharing tables
   instances.ttc         a static face and two variable ones whose named instances have PostScript names, as system
                         collections hold them (subsets of the test fonts)
@@ -31,11 +30,6 @@ Valid fonts (checked against fontTools through the reference data):
                         corner of their outline's bounds, through dupe records (chained and cyclic), mirrored
                         through a flip record, in only one strike, and in forms that cannot be drawn (JPEG data, a
                         corrupt PNG, with and without an outline to fall back on)
-  match-*.ttf           the faces of two families for font matching: "Cis Match", static faces of several weights,
-                        widths and styles, and "Cis Match Variable", a roman with weight, width, optical size and
-                        slant axes (and a named instance) and an italic with a weight axis
-  symbols.ttf           plain glyphs for emoji (and a text-default heart and smile), to tell emoji presentation from
-                        text presentation in fallback
 Fonts whose expected results the tests state themselves (fontTools cannot draw or map them):
   cff-arithmetic.otf    the Type 2 arithmetic and storage operators, random, and glyphs using reserved operators
   cff-fontmatrix.otf    a font matrix other than 1/unitsPerEm
@@ -43,7 +37,6 @@ Fonts whose expected results the tests state themselves (fontTools cannot draw o
                         format 14 variation sequences, Macintosh subtables, faces with several subtables to choose
                         from or whose preferred ones are malformed, and a version that isn't read
 Malformed fonts, each aimed at one of the reader's limits:
-  composite-cycle.ttf   composites that reference themselves and each other, and a chain nested too deep
   cff-recursion.otf     a subroutine that calls itself, and subroutines that fan out past the operation budget
   gvar-work.ttf         a composite whose components each apply thousands of variation tuples
   too-many-axes.ttf     129 variation axes
@@ -143,24 +136,6 @@ def truetype(path, family, glyphs, cmap, metrics=None, post=True, measure=True):
         fb.setupPost()
     fb.save(path)
     return fb.font
-
-
-def write_composites():
-    glyphs = {
-        ".notdef": Glyph(),
-        "square": square(0, 0, 200),
-        "blob": blob(),
-        "scaled": composite(component("square", 50, 60, transform=[[0.5, 0], [0, 0.5]])),
-        "scaledxy": composite(component("blob", 10, 20, transform=[[1.5, 0], [0, 0.75]])),
-        "twobytwo": composite(component("square", 100, 0, transform=[[0.8, 0.3], [-0.2, 0.9]])),
-        # ARGS_ARE_XY_VALUES plus SCALED_COMPONENT_OFFSET: the offset goes through the matrix too.
-        "scaledoffset": composite(component("square", 100, 100, transform=[[0.5, 0], [0, 0.5]], flags=0x0800)),
-        "nested": composite(component("scaled", 0, 0), component("twobytwo", 300, 50)),
-        # The second square placed by point matching: its point 0 lands on the first one's point 2.
-        "matched": composite(component("square", 0, 0, flags=0x0002), component("square", points=(2, 0))),
-    }
-    cmap = {ord("A") + i: n for i, n in enumerate(list(glyphs)[1:])}
-    truetype(os.path.join(HERE, "composites.ttf"), "Cis Composites", glyphs, cmap)
 
 
 def charstring(program, private=None, subrs=None):
@@ -378,21 +353,6 @@ def write_gvar_long():
     assert any(b & 0xC0 == 0xC0 for b in data), "gvar-long.ttf has no 32-bit delta run"
 
 
-def write_names_legacy():
-    """Names only on the Macintosh (Roman, with accented letters) and Unicode platforms, none on Windows."""
-    glyphs = {".notdef": Glyph(), "square": square(0, 0, 100)}
-    path = os.path.join(HERE, "names-legacy.ttf")
-    font = truetype(path, "Cis Legacy", glyphs, {0x41: "square"})
-    name = newTable("name")
-    name.names = []
-    name.setName("Cis Légère", 1, 1, 0, 0)
-    name.setName("Cis Légère Régulier", 4, 1, 0, 0)
-    name.setName("CisLegere-Regular", 6, 1, 0, 0)
-    name.setName("Régulier", 2, 0, 3, 0)
-    font["name"] = name
-    font.save(path)
-
-
 def write_fdselect_unknown():
     """cid-fdselect0.otf with its FDSelect format byte changed to 5."""
     source = os.path.join(HERE, "cid-fdselect0.otf")
@@ -557,24 +517,6 @@ def write_instance_collection():
     check = TTCollection(path)
     names = [instance.postscriptNameID for font in check.fonts[1:] for instance in font["fvar"].instances]
     assert names and all(name != 0xFFFF for name in names), "the named instances lost their PostScript names"
-
-
-def write_composite_cycle():
-    glyphs = {
-        ".notdef": Glyph(),
-        "square": square(0, 0, 100),
-        "self": composite(component("self", 10, 0)),
-        "ping": composite(component("pong", 10, 0)),
-        "pong": composite(component("ping", 10, 0)),
-    }
-    # A chain of composites, each wrapping the previous: level 1 wraps the square.
-    previous = "square"
-    for level in range(1, 19):
-        name = f"level{level}"
-        glyphs[name] = composite(component(previous, 1, 0))
-        previous = name
-    font = truetype(os.path.join(HERE, "composite-cycle.ttf"), "Cis Composite Cycle", glyphs, {0x41: "square"}, post=False, measure=False)
-    _ = font
 
 
 def write_cff_recursion():
@@ -1091,97 +1033,18 @@ def write_sbix():
     font.save(path)
 
 
-MATCH_STATIC = [
-    # (file, style name, weight class, width class, fsSelection style bits, italic angle)
-    ("match-regular.ttf", "Regular", 400, 5, 0, 0),
-    ("match-light.ttf", "Light", 300, 5, 0, 0),
-    ("match-bold.ttf", "Bold", 700, 5, 0, 0),
-    ("match-black.ttf", "Black", 900, 5, 0, 0),
-    ("match-italic.ttf", "Italic", 400, 5, 1, -12),
-    ("match-bold-italic.ttf", "Bold Italic", 700, 5, 1, -12),
-    ("match-condensed.ttf", "Condensed", 400, 3, 0, 0),
-    ("match-expanded.ttf", "Expanded", 400, 7, 0, 0),
-    ("match-medium-oblique.ttf", "Medium Oblique", 500, 5, 0x200, -12),
-    ("match-light-oblique.ttf", "Light Oblique", 300, 5, 0x200, -6),
-]
-
-
-def match_face(family, style, weight, width, selection, italic_angle=0):
-    """A face with a square for A, named and classed as the style asks (in OS/2 and head's macStyle)."""
-    fb = FontBuilder(1000, isTTF=True)
-    fb.setupGlyphOrder([".notdef", "A"])
-    fb.setupCharacterMap({0x41: "A"})
-    fb.setupGlyf({".notdef": square(50, 0, 500), "A": square(100, 0, 600)})
-    fb.setupHorizontalMetrics({".notdef": (600, 50), "A": (800, 100)})
-    fb.setupHorizontalHeader(ascent=800, descent=-200)
-    ps_family = family.replace(" ", "")
-    fb.setupNameTable({"familyName": family, "styleName": style, "typographicFamily": family,
-                       "typographicSubfamily": style, "psName": ps_family + "-" + style.replace(" ", "")})
-    regular = 0x40 if weight == 400 and selection == 0 else 0
-    bold = 0x20 if weight == 700 else 0
-    fb.setupOS2(version=4, usWeightClass=weight, usWidthClass=width, fsSelection=selection | regular | bold,
-                sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
-    fb.setupHead(macStyle=(1 if bold else 0) | (2 if selection & 1 else 0))
-    fb.setupPost(italicAngle=italic_angle)
-    return fb
-
-
-def add_axes(fb, axes, instances=()):
-    """fvar axes, (tag, minimum, default, maximum), and named instances, (style name, {tag: value})."""
-    from fontTools.ttLib.tables._f_v_a_r import Axis, NamedInstance
-    font = fb.font
-    fvar = newTable("fvar")
-    fvar.axes, fvar.instances = [], []
-    for tag, minimum, default, maximum in axes:
-        axis = Axis()
-        axis.axisTag, axis.minValue, axis.defaultValue, axis.maxValue = tag, minimum, default, maximum
-        axis.axisNameID = font["name"].addMultilingualName({"en": tag}, mac=False)
-        fvar.axes.append(axis)
-    ps_family = font["name"].getDebugName(16).replace(" ", "")
-    for style, coordinates in instances:
-        instance = NamedInstance()
-        instance.subfamilyNameID = font["name"].addMultilingualName({"en": style}, mac=False)
-        instance.postscriptNameID = font["name"].addMultilingualName({"en": ps_family + "-" + style}, mac=False)
-        instance.coordinates = coordinates
-        fvar.instances.append(instance)
-    font["fvar"] = fvar
-
-
-def write_match_fonts():
-    for name, style, weight, width, selection, angle in MATCH_STATIC:
-        fb = match_face("Cis Match", style, weight, width, selection, italic_angle=angle)
-        fb.save(os.path.join(HERE, name))
-    roman = match_face("Cis Match Variable", "Regular", 400, 5, 0)
-    add_axes(roman, [("wght", 200, 400, 800), ("wdth", 75, 100, 125), ("opsz", 8, 12, 48), ("slnt", -12, 0, 0)],
-             [("Bold", {"wght": 700, "wdth": 100, "opsz": 12, "slnt": 0})])
-    roman.save(os.path.join(HERE, "match-variable.ttf"))
-    italic = match_face("Cis Match Variable", "Italic", 400, 5, 1, italic_angle=-10)
-    add_axes(italic, [("wght", 200, 400, 800)])
-    italic.save(os.path.join(HERE, "match-variable-italic.ttf"))
-
-
-def write_symbols():
-    """Plain (not color) glyphs for emoji, to tell emoji presentation from text presentation in fallback."""
-    cmap = {0x2764: "heart", 0x263A: "smile", 0x1F600: "grin", 0x41: "A"}
-    glyphs = {".notdef": square(50, 0, 500), **{name: square(100, 0, 600) for name in cmap.values()}}
-    truetype(os.path.join(HERE, "symbols.ttf"), "Cis Symbols", glyphs, cmap)
-
-
 def main():
-    write_composites()
     write_cff_operators()
     write_cff_arithmetic()
     write_cff_fontmatrix()
     write_cff_seac_charsets()
     write_cff2_vsindex()
     write_gvar_long()
-    write_names_legacy()
     subset("NotoSansCJKsc-Subset.otf", "永国A", os.path.join(HERE, "cid-fdselect0.otf"), 0)
     subset("NotoSansCJKsc-VF-Subset.otf", "永国A", os.path.join(HERE, "cff2-fdselect4.otf"), 4)
     write_cmaps()
     write_collection()
     write_instance_collection()
-    write_composite_cycle()
     write_cff_recursion()
     write_gvar_work()
     write_too_many_axes()
@@ -1191,8 +1054,6 @@ def main():
     write_colr_variable()
     write_colr_malformed()
     write_sbix()
-    write_match_fonts()
-    write_symbols()
     for name in sorted(os.listdir(HERE)):
         if name.endswith((".ttf", ".otf", ".ttc")):
             print(f"{name}: {os.path.getsize(os.path.join(HERE, name))} bytes")

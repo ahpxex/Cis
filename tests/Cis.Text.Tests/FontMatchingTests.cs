@@ -3,7 +3,7 @@ using Cis.Graphics;
 namespace Cis.Text.Tests;
 
 /// <summary>
-/// CSS's font matching over the match-*.ttf families (Synthetic/make_synthetic.py): width, then style, then weight,
+/// CSS's font matching over the match-*.ttf families (Cis.Generators synthetic-fonts): width, then style, then weight,
 /// by the search orders of CSS Fonts 4 §5.2, and the axis values a variable face is then set to.
 /// </summary>
 public class FontMatchingTests
