@@ -27,6 +27,8 @@ public partial class HeadlessTests
 
         public void OnScrollBarStyleChanged(ScrollBarStyle style) => Calls.Add($"scroll bars {style}");
 
+        public void OnReducesMotionChanged(bool reduces) => Calls.Add($"reduces motion {reduces}");
+
         /// <summary>The placements the view told, apart from <see cref="Calls"/>: a resize tells one after its metrics.</summary>
         public List<WindowPlacement> Placements { get; } = [];
 
@@ -169,6 +171,24 @@ public partial class HeadlessTests
         view.SetScrollBarStyle(ScrollBarStyle.Overlay);
         Assert.Equal(["scroll bars Overlay"], handler.Calls);
         Assert.Equal(ScrollBarStyle.Overlay, view.ScrollBarStyle);
+        Assert.Equal(0, platform.RenderFrames());
+    }
+
+    [Fact]
+    public void A_view_says_whether_the_user_asks_for_less_motion_and_hears_when_that_changes()
+    {
+        var (_, moving, _) = Open();
+        Assert.False(moving.ReducesMotion);
+        var (platform, view, handler) = Open(new HeadlessOptions { ReducesMotion = true });
+        Assert.True(view.ReducesMotion);
+        platform.RenderFrames();
+        handler.Calls.Clear();
+
+        view.SetReducesMotion(true);
+        Assert.Empty(handler.Calls);
+        view.SetReducesMotion(false);
+        Assert.Equal(["reduces motion False"], handler.Calls);
+        Assert.False(view.ReducesMotion);
         Assert.Equal(0, platform.RenderFrames());
     }
 

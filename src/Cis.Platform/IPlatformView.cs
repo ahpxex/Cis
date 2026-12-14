@@ -99,6 +99,13 @@ public interface IPlatformView : IDisposable
     ScrollBarStyle ScrollBarStyle { get; }
 
     /// <summary>
+    /// Whether the user asked for less motion (on macOS, Reduce motion in the Accessibility settings): what moves across
+    /// the screen (pages sliding in, a part flying to its place) goes straight to where it ends; a fade may stay.
+    /// Changes arrive through <see cref="IViewHandler.OnReducesMotionChanged"/>.
+    /// </summary>
+    bool ReducesMotion { get; }
+
+    /// <summary>
     /// Asks for <see cref="IViewHandler.OnFrame"/> at the next display refresh. Requests coalesce; frames are only
     /// produced when requested, so an idle UI costs nothing.
     /// </summary>
@@ -273,6 +280,12 @@ public interface IViewHandler
     /// is requested: request one if what is shown follows it.
     /// </summary>
     void OnScrollBarStyleChanged(ScrollBarStyle style);
+
+    /// <summary>
+    /// The user now asks for less motion, or no longer does (<see cref="IPlatformView.ReducesMotion"/>). No frame is
+    /// requested: request one if what is shown follows it.
+    /// </summary>
+    void OnReducesMotionChanged(bool reduces);
 
     /// <summary>
     /// A desktop window moved, was resized outside full screen, or went into or out of full screen: its

@@ -52,6 +52,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private TaskCompletionSource? _frame;
     private int _frames;
     private readonly List<ColorScheme> _schemes = new();
+    private readonly List<bool> _motions = new();
     private TimeSpan _lastFrame;
     private TimeSpan _maxGap;
     private bool _measureGaps;
@@ -271,6 +272,18 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         await Frames(2);
         Check(DrawnIn(opened) && _schemes.Count == 2,
             $"the window handed back to the system's appearance draws in {opened} again, and its handler heard nothing more: heard {string.Join(", ", _schemes)}");
+
+        Step("reduced motion");
+        // The user's setting isn't the tests' to change: the view reports what the workspace says, and the workspace
+        // announcing that its display options changed while this one didn't tells the handler nothing.
+        var workspace = Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace"));
+        var reduces = Msg.SendBool(workspace, Sel.Get("accessibilityDisplayShouldReduceMotion"));
+        Check(view.ReducesMotion == reduces, $"the view reports Reduce motion as the workspace has it: {view.ReducesMotion}, the workspace {reduces}");
+        Msg.SendVoid(Msg.Send(workspace, Sel.Get("notificationCenter")), Sel.Get("postNotificationName:object:"),
+            Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"), workspace);
+        await Frames(2);
+        Check(_motions.Count == 0 && view.ReducesMotion == reduces,
+            $"display options announced without Reduce motion changing: the handler heard nothing: {string.Join(", ", _motions)}");
 
         await OverlaidTitleBar();
         await OpenPanel();
@@ -839,6 +852,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     public void OnScrollBarStyleChanged(ScrollBarStyle style)
     {
     }
+
+    public void OnReducesMotionChanged(bool reduces) => _motions.Add(reduces);
 
     // The placements the view told, in order.
     private readonly List<WindowPlacement> _placements = [];

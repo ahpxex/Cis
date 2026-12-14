@@ -146,6 +146,8 @@ internal sealed partial class MacView : IPlatformView
 
     public ScrollBarStyle ScrollBarStyle => _platform.ScrollBarStyle;
 
+    public bool ReducesMotion => _platform.ReducesMotion;
+
     /// <summary>The <c>NSWindow</c>, for the end-to-end tests that send it events.</summary>
     internal nint Window => _window;
 
@@ -603,6 +605,12 @@ internal sealed partial class MacView : IPlatformView
     internal void OnScrollBarStyleChanged(ScrollBarStyle style)
     {
         if (_ready && !_closed) _handler.OnScrollBarStyleChanged(style);
+    }
+
+    /// <summary>The user asks for less motion now, or no longer does (see <see cref="MacPlatform.OnDisplayOptionsChanged"/>).</summary>
+    internal void OnReducesMotionChanged(bool reduces)
+    {
+        if (_ready && !_closed) _handler.OnReducesMotionChanged(reduces);
     }
 
     // ---- geometry ------------------------------------------------------------------------------------------

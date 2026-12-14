@@ -376,6 +376,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
     {
     }
 
+    public void OnReducesMotionChanged(bool reduces)
+    {
+    }
+
     /// <summary>The placements the view told, apart from <see cref="Calls"/>.</summary>
     public List<WindowPlacement> Placements { get; } = [];
 

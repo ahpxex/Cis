@@ -238,6 +238,10 @@ public unsafe partial class InputTests
         {
         }
 
+        public void OnReducesMotionChanged(bool reduces)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

@@ -52,6 +52,7 @@ public sealed class MacPlatform : IPlatform
     private bool _exited;
     private bool _screensAsleep;
     private ScrollBarStyle _scrollBarStyle;
+    private bool _reducesMotion;
     private bool _screenLocked;
     private bool _sessionInactive;
     private bool _iconSet;
@@ -481,6 +482,11 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(DefaultCenter(), Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisScrollerStyleChanged:"),
             Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSPreferredScrollerStyleDidChangeNotification"), 0);
 
+        // Less motion: one of the display options the workspace announces together (contrast, transparency, motion).
+        _reducesMotion = ReadReducesMotion();
+        Msg.SendVoid(workspace, Sel.Get("addObserver:selector:name:object:"), _delegate, Sel.Get("cisDisplayOptionsChanged:"),
+            Frameworks.ReadPointerConstant(Frameworks.AppKitHandle, "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification"), 0);
+
         // Light or dark: the user's setting as the app has it, observed on NSApp (its effectiveAppearance is key-value
         // observable) rather than on each view, whose appearance changes too when its window is given one.
         _colorScheme = ReadColorScheme(_app);
@@ -548,6 +554,25 @@ public sealed class MacPlatform : IPlatform
         if (style == _scrollBarStyle) return;
         _scrollBarStyle = style;
         foreach (var view in _views.ToArray()) view.OnScrollBarStyleChanged(style);
+    }
+
+    /// <summary>Whether the user asks for less motion now, as the views report it (<see cref="IPlatformView.ReducesMotion"/>).</summary>
+    internal bool ReducesMotion => _reducesMotion;
+
+    /// <summary><c>-[NSWorkspace accessibilityDisplayShouldReduceMotion]</c>: Reduce motion in the Accessibility settings.</summary>
+    private static bool ReadReducesMotion() =>
+        Msg.SendBool(Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace")), Sel.Get("accessibilityDisplayShouldReduceMotion"));
+
+    /// <summary>
+    /// The user changed one of the display options the Accessibility settings have: each view tells its handler if
+    /// asking for less motion was the one.
+    /// </summary>
+    internal void OnDisplayOptionsChanged()
+    {
+        var reduces = ReadReducesMotion();
+        if (reduces == _reducesMotion) return;
+        _reducesMotion = reduces;
+        foreach (var view in _views.ToArray()) view.OnReducesMotionChanged(reduces);
     }
 
     private static nint WorkspaceCenter() =>

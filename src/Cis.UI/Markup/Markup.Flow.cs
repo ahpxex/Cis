@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Cis.Reactive;
 
@@ -43,40 +44,103 @@ public static partial class Markup
     /// <param name="target">Where the number goes; the signals it reads start a transition when they change.</param>
     /// <param name="duration">How long a transition takes.</param>
     /// <param name="easing">How it moves over the duration: CSS's default, <see cref="Easing.Ease"/>, unless given.</param>
+    /// <param name="motion">
+    /// Whether it moves something across the window (a position, an offset), so that it goes straight to each target
+    /// while the user asks for less motion (<see cref="Window.ReducesMotion"/>); not for a fade.
+    /// </param>
     /// <exception cref="InvalidOperationException">Called outside a content block, or in one that isn't built for a window.</exception>
     [RequiresContentBlock]
-    public static Computed<float> Animate(Func<float> target, TimeSpan duration, Easing? easing = null,
+    public static Computed<float> Animate(Func<float> target, TimeSpan duration, Easing? easing = null, bool motion = false,
         [CallerArgumentExpression(nameof(target))] string? what = null) =>
-        Animate(target, static (from, to, fraction) => Interpolate.Number(from, to, fraction), duration, easing, what);
+        Animate(target, static (from, to, fraction) => Interpolate.Number(from, to, fraction), duration, easing, motion, what);
 
     /// <summary>
     /// A color that moves to the one <paramref name="target"/> works out, over <paramref name="duration"/>, whenever that
     /// changes, mixed as <see cref="Interpolate.Color"/> says: <c>background: Animate(() =&gt; hovered.Value ? hover : rest, TimeSpan.FromSeconds(0.15))</c>.
     /// </summary>
-    /// <inheritdoc cref="Animate(Func{float}, TimeSpan, Easing?, string?)"/>
+    /// <inheritdoc cref="Animate(Func{float}, TimeSpan, Easing?, bool, string?)"/>
     [RequiresContentBlock]
-    public static Computed<Color> Animate(Func<Color> target, TimeSpan duration, Easing? easing = null,
+    public static Computed<Color> Animate(Func<Color> target, TimeSpan duration, Easing? easing = null, bool motion = false,
         [CallerArgumentExpression(nameof(target))] string? what = null) =>
-        Animate(target, static (from, to, fraction) => Interpolate.Color(from, to, fraction), duration, easing, what);
+        Animate(target, static (from, to, fraction) => Interpolate.Color(from, to, fraction), duration, easing, motion, what);
 
     /// <summary>
     /// A value of any type that moves to the one <paramref name="target"/> works out, over <paramref name="duration"/>,
     /// whenever that changes, by <paramref name="interpolate"/>: the value a fraction of the way from one to another
     /// (pass a static lambda, so a frame allocates nothing).
     /// </summary>
-    /// <inheritdoc cref="Animate(Func{float}, TimeSpan, Easing?, string?)"/>
+    /// <inheritdoc cref="Animate(Func{float}, TimeSpan, Easing?, bool, string?)"/>
     [RequiresContentBlock]
     public static Computed<T> Animate<T>(Func<T> target, Func<T, T, float, T> interpolate, TimeSpan duration, Easing? easing = null,
-        [CallerArgumentExpression(nameof(target))] string? what = null)
+        bool motion = false, [CallerArgumentExpression(nameof(target))] string? what = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(interpolate);
         var window = UseWindow();
+        return Follow(target, value => new Animation<T>(window, value, duration, easing ?? Easing.Ease, interpolate, what) { IsMotion = motion });
+    }
+
+    /// <summary>
+    /// A number that a spring carries to the value <paramref name="target"/> works out, whenever that changes: <c>x:
+    /// Animate(() =&gt; open.Value ? 240 : 0, Spring.Snappy, motion: true)</c>. A change on the way turns it toward the
+    /// new value at the speed it goes, rather than starting again from still.
+    /// </summary>
+    /// <remarks>
+    /// It moves with the window's frames, asking for them only while it moves (see <see cref="Animation{T}"/>), and stops
+    /// when what the block built goes. Call it while the block is built, not in a callback that runs later.
+    /// </remarks>
+    /// <param name="target">Where the number goes; the signals it reads send it there when they change.</param>
+    /// <param name="spring">How it moves: <see cref="Spring.Smooth"/>, <see cref="Spring.Snappy"/>, <see cref="Spring.Bouncy"/> or one of the app's.</param>
+    /// <param name="motion">
+    /// Whether it moves something across the window (a position, an offset), so that it goes straight to each target
+    /// while the user asks for less motion (<see cref="Window.ReducesMotion"/>); not for a fade.
+    /// </param>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one that isn't built for a window.</exception>
+    [RequiresContentBlock]
+    public static Computed<float> Animate(Func<float> target, Spring spring, bool motion = false,
+        [CallerArgumentExpression(nameof(target))] string? what = null) =>
+        Animate(target, spring, static value => AnimationVector.FromNumber(value), static vector => AnimationVector.ToNumber(vector), motion, what);
+
+    /// <summary>
+    /// A color that a spring carries to the one <paramref name="target"/> works out, whenever that changes, its channels
+    /// premultiplied by alpha as <see cref="Interpolate.Color"/> mixes them.
+    /// </summary>
+    /// <inheritdoc cref="Animate(Func{float}, Spring, bool, string?)"/>
+    [RequiresContentBlock]
+    public static Computed<Color> Animate(Func<Color> target, Spring spring, bool motion = false,
+        [CallerArgumentExpression(nameof(target))] string? what = null) =>
+        Animate(target, spring, static color => AnimationVector.FromColor(color), static vector => AnimationVector.ToColor(vector), motion, what);
+
+    /// <summary>
+    /// A value of any type that a spring carries to the one <paramref name="target"/> works out, whenever that changes,
+    /// as the up to four numbers <paramref name="toVector"/> gives for it (pass static lambdas, so a frame allocates nothing).
+    /// </summary>
+    /// <param name="toVector">The value as numbers that move apart from each other.</param>
+    /// <param name="fromVector">The value those numbers stand for, also past a target's, as a spring that bounces overshoots.</param>
+    /// <inheritdoc cref="Animate(Func{float}, Spring, bool, string?)"/>
+    [RequiresContentBlock]
+    public static Computed<T> Animate<T>(Func<T> target, Spring spring, Func<T, Vector4> toVector, Func<Vector4, T> fromVector,
+        bool motion = false, [CallerArgumentExpression(nameof(target))] string? what = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(spring);
+        ArgumentNullException.ThrowIfNull(toVector);
+        ArgumentNullException.ThrowIfNull(fromVector);
+        var window = UseWindow();
+        return Follow(target, value => new Animation<T>(window, value, spring, toVector, fromVector, what) { IsMotion = motion });
+    }
+
+    /// <summary>
+    /// The value of an animation that <paramref name="make"/> makes at the first value <paramref name="target"/> gives,
+    /// sent to each value it gives after; the animation stops with the block.
+    /// </summary>
+    private static Computed<T> Follow<T>(Func<T> target, Func<T, Animation<T>> make)
+    {
         Animation<T>? animation = null;
         _ = new Effect(() =>
         {
             var value = target();
-            if (animation is null) animation = new Animation<T>(window, value, duration, easing ?? Easing.Ease, interpolate, what);
+            if (animation is null) animation = make(value);
             // Applied as a binding applies its value: the transition it starts is no part of this computation.
             else Reactive.Reactive.Detached((animation, value), static state => state.animation.Target = state.value);
         });

@@ -137,6 +137,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("cisScreenLocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScreenUnlocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScrollerStyleChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollerStyleChanged, VoidObject)
+            .AddMethod("cisDisplayOptionsChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayOptionsChanged, VoidObject)
             // Key-value observing of NSApp's effectiveAppearance, the only key path the delegate observes.
             .AddMethod("observeValueForKeyPath:ofObject:change:context:",
                 (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&ObservedValueChanged, "v@:@@@^v")
@@ -909,6 +910,19 @@ internal static unsafe class CocoaClasses
         try
         {
             PlatformPeer(self)?.OnScrollerStyleChanged();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void DisplayOptionsChanged(nint self, nint cmd, nint notification)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnDisplayOptionsChanged();
         }
         catch (Exception ex)
         {

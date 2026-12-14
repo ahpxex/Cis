@@ -40,6 +40,7 @@ public partial class Window : IViewHandler
     private readonly Signal<ColorScheme> _colorScheme = new(ColorScheme.Light);
     private ColorScheme? _appearance;
     private readonly Signal<ScrollBarStyle> _scrollBarStyle = new(ScrollBarStyle.Overlay);
+    private readonly Signal<bool> _reducesMotion = new(false);
     private readonly Signal<Thickness> _safeArea = new(Thickness.Zero);
     private readonly Signal<float> _scale = new(1);
     private readonly Signal<WindowPlacement?> _placement = new(null);
@@ -387,6 +388,18 @@ public partial class Window : IViewHandler
         Ask("the system's scroll bar style changed");
     }
 
+    /// <summary>
+    /// Whether the user asked the system for less motion (false until the window opens), trackable: what moves across
+    /// the window then goes straight to where it ends. Animations made to move something (<see cref="Animation{T}.IsMotion"/>,
+    /// <c>Animate(..., motion: true)</c>) and the controls' own slides follow it; fades and color changes stay.
+    /// </summary>
+    public bool ReducesMotion => _reducesMotion.Value;
+
+    void IViewHandler.OnReducesMotionChanged(bool reduces) => _reducesMotion.Value = reduces;
+
+    /// <summary><see cref="ReducesMotion"/>, untracked: for animations deciding as they move.</summary>
+    internal bool ReducesMotionNow => _reducesMotion.Peek();
+
     void IViewHandler.OnPlacementChanged(in WindowPlacement placement) => _placement.Value = placement;
 
     /// <summary><see cref="Theme"/>, as a signal: what the content blocks built for this window read as their theme.</summary>
@@ -496,6 +509,7 @@ public partial class Window : IViewHandler
         _scale.Value = LayoutScale;
         SetColorScheme(_view.ColorScheme);
         _scrollBarStyle.Value = _view.ScrollBarStyle;
+        _reducesMotion.Value = _view.ReducesMotion;
         if (_isTopmost) _ = _view.TrySetTopmost(true);
         if (_whenOpened is { } waiting)
         {

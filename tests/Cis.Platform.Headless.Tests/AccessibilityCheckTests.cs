@@ -68,6 +68,10 @@ public class AccessibilityCheckTests
         {
         }
 
+        public void OnReducesMotionChanged(bool reduces)
+        {
+        }
+
         public void OnPlacementChanged(in WindowPlacement placement)
         {
         }

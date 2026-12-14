@@ -42,6 +42,9 @@ public sealed record HeadlessOptions
     /// <summary>How scroll bars show in new views (overlaid, as with a trackpad, unless set); <see cref="HeadlessView.SetScrollBarStyle"/> switches it for one.</summary>
     public ScrollBarStyle ScrollBarStyle { get; init; }
 
+    /// <summary>Whether new views report that the user asks for less motion; <see cref="HeadlessView.SetReducesMotion"/> switches it for one.</summary>
+    public bool ReducesMotion { get; init; }
+
     /// <summary>
     /// The height of the strip a <see cref="TitleBarStyle.Overlay"/> title bar's buttons sit in: added to the top of
     /// such a view's safe area, as on macOS.

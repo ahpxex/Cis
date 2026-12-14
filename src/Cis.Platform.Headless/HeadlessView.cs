@@ -51,6 +51,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (platform.SupportsMultipleViews) MinSize = options.MinSize;
         ColorScheme = platform.Options.ColorScheme;
         ScrollBarStyle = platform.Options.ScrollBarStyle;
+        ReducesMotion = platform.Options.ReducesMotion;
         // A new view asks for its first frame itself (see IPlatform.CreateView).
         IsFrameRequested = true;
     }
@@ -361,6 +362,18 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (style == ScrollBarStyle) return;
         ScrollBarStyle = style;
         _handler.OnScrollBarStyleChanged(style);
+    }
+
+    public bool ReducesMotion { get; private set; }
+
+    /// <summary>Asks for less motion, or no longer does, as the user does in the system's settings, and tells the handler.</summary>
+    public void SetReducesMotion(bool reduces)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (reduces == ReducesMotion) return;
+        ReducesMotion = reduces;
+        _handler.OnReducesMotionChanged(reduces);
     }
 
     /// <inheritdoc/>
