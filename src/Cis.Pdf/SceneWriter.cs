@@ -20,6 +20,11 @@ namespace Cis.Pdf;
 /// group that needs a layer becomes a transparency group (an isolated form XObject) drawn with the group's opacity;
 /// inside it alpha starts again from 1, as a group's graphics state does.
 /// </para>
+/// <para>
+/// A display list wholly outside the clips it is drawn in (by its bounds, which hold its ink) is left out, as a
+/// renderer draws nothing of it: so a page cut out of something taller (an element across several printed pages) holds
+/// only what shows on it, and its text is only the text it shows, as a reader searches and copies it.
+/// </para>
 /// </remarks>
 internal sealed partial class SceneWriter
 {
@@ -32,6 +37,10 @@ internal sealed partial class SceneWriter
     private Matrix3x2 _streamBase;
     private Matrix3x2[] _transforms = new Matrix3x2[16];
     private int _transformDepth;
+    // Where the clips being drawn in let anything show, in the base space: the bounds of each clip's outline,
+    // intersected with those outside it.
+    private Rect[] _visible = new Rect[8];
+    private int _visibleDepth;
     private GroupFrame[] _groups = new GroupFrame[8];
     private int _groupDepth;
     private float _alpha;
@@ -51,6 +60,8 @@ internal sealed partial class SceneWriter
         _groupDepth = 0;
         _alpha = 1;
         PushTransform(Matrix3x2.Identity);
+        _visibleDepth = 0;
+        PushVisible(new Rect(0, 0, size.Width, size.Height));
 
         // From here on the page's content is in logical units with y down, as scenes are drawn.
         _content.Matrix(_streamBase).Op("cm");
@@ -77,8 +88,12 @@ internal sealed partial class SceneWriter
                     _path.Begin(_content, Transform);
                     AddRoundedRect(op.Rect, op.Radius);
                     _content.Op("W").Op("n");
+                    PushVisible(_visible[_visibleDepth - 1].Intersect(op.Rect.TransformBounds(Transform)));
                     break;
-                case SceneOpKind.PopClip: _content.Op("Q"); break;
+                case SceneOpKind.PopClip:
+                    _content.Op("Q");
+                    _visibleDepth--;
+                    break;
                 case SceneOpKind.PushOpacity: PushOpacity(op, listTransform); break;
                 case SceneOpKind.PopOpacity: PopOpacity(); break;
                 case SceneOpKind.FillRect:
@@ -137,6 +152,7 @@ internal sealed partial class SceneWriter
                     {
                         var list = (DisplayList)op.Payload!;
                         var transform = op.Transform * Transform;
+                        if (!list.Bounds.TransformBounds(transform).Intersects(_visible[_visibleDepth - 1])) break;
                         PushTransform(transform);
                         Execute(list.Ops, transform);
                         _transformDepth--;
@@ -144,6 +160,12 @@ internal sealed partial class SceneWriter
                     }
             }
         }
+    }
+
+    private void PushVisible(Rect visible)
+    {
+        if (_visibleDepth == _visible.Length) Array.Resize(ref _visible, _visible.Length * 2);
+        _visible[_visibleDepth++] = visible;
     }
 
     private void PushTransform(Matrix3x2 transform)

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using System.Text;
 using Cis.Graphics;
 using Cis.Testing;
@@ -124,6 +125,37 @@ public class StructureTests
         Assert.Equal("Hello world, 汉字排版测试.", texts[1].Replace("\n", "", StringComparison.Ordinal));
         Assert.Contains('\n', texts[1]);
         Assert.Equal("In a layer", texts[2]);
+    }
+
+    [Fact]
+    public void What_a_page_cuts_out_of_something_taller_is_all_it_holds()
+    {
+        // Three lines of text, each recorded as a list of its own, as elements are; each page shows a third of them.
+        var lines = new DisplayList[3];
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var recorder = new DrawingContext();
+            var layout = new TextLayout(Layouts.Library) { MaxWidth = 184 };
+            layout.SetText($"Line {i + 1}", new TextStyle(FontDescription.Default, 16, ""));
+            layout.Draw(recorder, new Point(8, 8), Colors.Black);
+            lines[i] = recorder.FinishDisplayList();
+        }
+        using var stream = new MemoryStream();
+        var writer = new PdfWriter(stream);
+        for (var page = 0; page < lines.Length; page++)
+        {
+            var context = new DrawingContext();
+            using (context.PushClip(new Rect(10, 10, 180, 40)))
+            {
+                for (var i = 0; i < lines.Length; i++) context.DrawDisplayList(lines[i], Matrix3x2.CreateTranslation(10, 10 + ((i - page) * 40)));
+            }
+            var scene = new Scene();
+            context.FinishScene(scene, Colors.White);
+            writer.AddPage(scene, new Size(200, 60));
+        }
+        writer.Finish();
+
+        Assert.Equal(["Line 1", "Line 2", "Line 3"], PdfStructure.Read(stream.ToArray()).PageTexts());
     }
 
     [Fact]
