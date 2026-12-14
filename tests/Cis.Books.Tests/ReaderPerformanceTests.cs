@@ -144,15 +144,20 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
     /// <remarks>
     /// <para>
     /// The part is some 100 pages at the widest. On an M5 Pro each frame of the drag takes the UI thread about 2 ms
-    /// (the slowest about 3), so the budget of a whole frame leaves room for machines a few times slower.
+    /// (the slowest about 3); on CI's runner, some three times slower, about 6.5 ms.
     /// </para>
     /// <para>
-    /// The slowest frame is held to the budget, so the drag is timed only once the JIT has stopped compiling on the UI
-    /// thread: a method with a long loop that is still unoptimized when a call loops long enough is compiled again, in
-    /// the middle of that call (on-stack replacement), which took one frame some 7 ms (<c>Paginate</c>). That is the
-    /// JIT warming up, as in the first seconds of an app (a NativeAOT app has none), not the drag's cost. When it
-    /// happens depends on what else the process compiled before, so a fixed number of drags warmed up enough when the
-    /// test ran alone and not after the other timed tests.
+    /// Nine frames in ten are held to a 120 Hz frame, not the slowest of them: on a shared machine a frame or two of a
+    /// drag is now and then interrupted (CI's slowest came to 12 ms one run and 23 ms another, with the median at
+    /// 6.5), which says nothing about the drag, while a drag that got slower slows most of its frames. The other budget
+    /// tests judge the median for the same reason; here the bar is higher, as most frames must fit.
+    /// </para>
+    /// <para>
+    /// The drag is timed once the JIT has stopped compiling on the UI thread: a method with a long loop that is still
+    /// unoptimized when a call loops long enough is compiled again, in the middle of that call (on-stack replacement),
+    /// which took one frame some 7 ms (<c>Paginate</c>). That is the JIT warming up, as in the first seconds of an app (a
+    /// NativeAOT app has none), not the drag's cost. When it happens depends on what else the process compiled before,
+    /// so a fixed number of drags warmed up enough when the test ran alone and not after the other timed tests.
     /// </para>
     /// </remarks>
     [Fact]
@@ -203,9 +208,10 @@ public sealed class ReaderPerformanceTests(ITestOutputHelper output) : IDisposab
         compiled = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - compiled;
         ui.Frames();
         times.Sort();
-        output.WriteLine($"{times.Count} frames of the drag after {warmUps} to warm up: the UI thread's part median {times[times.Count / 2]:F2} ms, slowest {times[^1]:F2} ms; the JIT compiled {compiled} methods on it meanwhile");
+        var ninth = times[(int)Math.Ceiling(times.Count * 0.9) - 1];
+        output.WriteLine($"{times.Count} frames of the drag after {warmUps} to warm up: the UI thread's part median {times[times.Count / 2]:F2} ms, nine in ten within {ninth:F2} ms, slowest {times[^1]:F2} ms; the JIT compiled {compiled} methods on it meanwhile");
         Assert.True(times.Count >= steps, $"Each of the drag's {steps} steps made a frame: {times.Count} frames.");
-        Assert.True(times[^1] < 8.3, $"The slowest frame of the drag took the UI thread {times[^1]:F2} ms, more than a 120 Hz frame (the JIT compiled {compiled} methods on it during the drag, after {warmUps} drags to warm up).");
+        Assert.True(ninth < 8.3, $"One frame in ten or more of the drag took the UI thread {ninth:F2} ms or longer, more than a 120 Hz frame (median {times[times.Count / 2]:F2} ms, slowest {times[^1]:F2} ms; the JIT compiled {compiled} methods on it during the drag, after {warmUps} drags to warm up).");
         Assert.Equal(place, session.Offset.Peek());
     }
 
