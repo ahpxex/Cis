@@ -71,6 +71,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.KeyValueList] = 6,
         [GalleryPage.PageHeader] = 6,
         [GalleryPage.EmptyState] = 7,
+        [GalleryPage.Media] = 25,
         [GalleryPage.ProgressBar] = 5,
         [GalleryPage.ProgressRing] = 6,
         [GalleryPage.InfoBar] = 16,

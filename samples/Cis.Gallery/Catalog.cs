@@ -71,6 +71,8 @@ public static class Catalog
         new(GalleryPage.KeyValueList, "Content", "Key-value list", "Facts in two columns, the values lined up.", ["KeyValueList", "KeyValue"]),
         new(GalleryPage.PageHeader, "Content", "Page header", "A page's title, what it is for, and its actions.", ["PageHeader"]),
         new(GalleryPage.EmptyState, "Content", "Empty state", "What a page shows with nothing to show.", ["EmptyState"]),
+        new(GalleryPage.Media, "Content", "Video", "Video played in the window, and the camera's preview, drawn as the controls are.",
+            ["VideoView", "UseMediaPlayer", "MediaPlayer", "UseCamera", "CameraFeed", "Video", "Media", "Camera"]),
         new(GalleryPage.ProgressBar, "Feedback", "Progress bar", "How far work has gone, or that it goes on.", ["ProgressBar"]),
         new(GalleryPage.ProgressRing, "Feedback", "Progress ring", "How far work has gone around a circle, or a ring turning while it goes on.",
             ["ProgressRing", "Spinner"]),
@@ -232,6 +234,9 @@ public static class Catalog
                 break;
             case GalleryPage.EmptyState:
                 EmptyStatePage.Build();
+                break;
+            case GalleryPage.Media:
+                MediaPage.Build();
                 break;
             case GalleryPage.ProgressBar:
                 ProgressBarPage.Build(state.Busy);

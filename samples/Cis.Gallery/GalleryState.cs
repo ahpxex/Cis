@@ -42,6 +42,7 @@ public enum GalleryPage
     KeyValueList,
     PageHeader,
     EmptyState,
+    Media,
     ProgressBar,
     ProgressRing,
     InfoBar,

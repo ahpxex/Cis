@@ -5,6 +5,7 @@ using Cis.Text;
 using Cis.UI;
 using Cis.UI.Testing;
 using Cis.UI.Testing.Xunit;
+using static Cis.UI.Testing.Expectations;
 
 [assembly: CisSessions]
 
@@ -76,7 +77,7 @@ public class GalleryTests
             Assert.Equal("close", replies[^1].Step.Words[0]);
             ui.WaitUntil(() => ui.View.IsClosed);
             var shots = Directory.GetFiles(output, "*.png");
-            Assert.Equal(55, shots.Length);
+            Assert.Equal(56, shots.Length);
             var (width, height, _) = Png.Decode(File.ReadAllBytes(Path.Combine(output, "gallery-small.png")));
             Assert.Equal((1280, 960), (width, height));
         }
@@ -529,6 +530,38 @@ public class GalleryTests
         app.State.Dark.Value = false;
         Assert.False(bar.Find("View", "Dark Theme")!.IsChecked);
         app.Windows[0].Close();
+    }
+
+    [Fact]
+    public void The_video_page_shows_the_camera_only_when_asked_and_asks_the_user_for_it_first()
+    {
+        var app = new GalleryApp(null);
+        app.State.Page.Value = GalleryPage.Media;
+        using var ui = AppSession.Launch(app, new AppSessionOptions
+        {
+            Platform = TestSystemFonts.With(new HeadlessOptions { UsageDescriptions = [PermissionKind.Camera] }),
+        });
+        var media = ui.Platform.Media!;
+        // The page shows the clip, and no camera until the user asks for its preview.
+        Expect(ui.GetByRole(AccessibilityRole.Image, MediaPage.VideoName)).ToBeVisible();
+        Assert.Empty(media.CameraSessions);
+
+        ui.GetByRole(AccessibilityRole.ToggleButton, "Show the Camera").Click();
+        var why = ui.GetByText("hasn't allowed the app the camera", LabelMatch.Contains);
+        why.ScrollIntoView();
+        Expect(why).ToBeVisible();
+        Assert.Empty(media.CameraSessions);
+        ui.GetByRole(AccessibilityRole.Button, "Allow the Camera…").Click();
+        Assert.Equal([PermissionKind.Camera], ui.Platform.Permissions!.Asking);
+        ui.Step("the user allows the camera", () => ui.Platform.Permissions.Answer(PermissionKind.Camera, allow: true));
+        var from = ui.GetByText("From the Headless Camera.");
+        from.ScrollIntoView();
+        Expect(from).ToBeVisible();
+        Expect(ui.GetByRole(AccessibilityRole.Button, "Allow the Camera…")).Not.ToBeVisible();
+        Assert.Single(media.CameraSessions);
+
+        ui.GetByRole(AccessibilityRole.ToggleButton, "Hide the Camera").Click();
+        Assert.Empty(media.CameraSessions);
     }
 
     [Fact]

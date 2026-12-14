@@ -408,6 +408,16 @@ click "label=Delete all"
 wait "label=No notes" role=Text
 audit
 screenshot path=${OUT}/gallery-empty-state.png
+click label=Video role=ListItem reveal=true
+wait "label=Sample clip" role=Image
+wait "label=, ready." match=contains role=Text          # opened: its size and length, the first picture shown
+click "label=Play or pause" role=Button
+wait "label=, playing." match=contains role=Text
+click "label=Play or pause" role=Button
+wait "label=, paused." match=contains role=Text
+wait "label=Failed: " match=prefix role=Text             # a file that isn't there, with the system's reason
+audit
+screenshot path=${OUT}/gallery-video.png
 
 # Overlays: pop-overs, menus, dialogs and questions asked in place.
 click label=Pop-over role=ListItem reveal=true
