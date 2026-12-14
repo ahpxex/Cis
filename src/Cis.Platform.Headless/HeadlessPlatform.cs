@@ -33,6 +33,22 @@ public sealed record HeadlessOptions
     /// </summary>
     public Rect MainScreen { get; init; } = new(0, 0, 1440, 900);
 
+    /// <summary>
+    /// The screens the platform reports (<see cref="IPlatform.Screens"/>), the main one first, with its bounds
+    /// <see cref="MainScreen"/>; <see cref="HeadlessPlatform.SetScreens"/> changes them. Null: one screen,
+    /// <see cref="MainScreen"/> at <see cref="Scale"/>, its work area less a 25-point menu bar.
+    /// </summary>
+    public IReadOnlyList<Screen>? Screens { get; init; }
+
+    /// <summary>The user's system colors in the light appearance (<see cref="IPlatform.GetSystemColors"/>): macOS's blue unless set; null for none.</summary>
+    public SystemColors? LightSystemColors { get; init; } = new(Color.FromRgb(0x00, 0x7A, 0xFF), Color.FromRgb(0xB3, 0xD7, 0xFF));
+
+    /// <summary>The user's system colors in the dark appearance: macOS's blue unless set; null for none.</summary>
+    public SystemColors? DarkSystemColors { get; init; } = new(Color.FromRgb(0x0A, 0x84, 0xFF), Color.FromRgb(0x3F, 0x63, 0x8B));
+
+    /// <summary>What powers the computer at first (<see cref="IPlatform.Power"/>): the mains, without a battery, unless set.</summary>
+    public PowerState Power { get; init; } = new(PowerSource.External, null, false);
+
     /// <summary>Safe-area insets of every new view (a simulated notch or system bars).</summary>
     public Thickness SafeArea { get; init; }
 
@@ -155,7 +171,7 @@ public sealed record HeadlessOptions
 /// <see cref="IApplication.OnUnhandledException"/> is never called.
 /// </para>
 /// </remarks>
-public sealed class HeadlessPlatform : IPlatform
+public sealed partial class HeadlessPlatform : IPlatform
 {
     private readonly List<HeadlessView> _views = [];
     private readonly List<HeadlessView> _pumping = [];
@@ -662,6 +678,7 @@ public sealed class HeadlessPlatform : IPlatform
         foreach (var view in _views.ToArray()) view.Dispose();
         HasExited = true;
         Dispatcher.Shutdown();
+        ReleaseSleepPreventions();
         application.OnExiting();
         return true;
     }

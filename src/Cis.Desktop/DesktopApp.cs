@@ -122,6 +122,8 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
 
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => ((IApplication)app).OnOpenFiles(files);
 
+    public void OnSystemEvent(SystemEvent e) => ((IApplication)app).OnSystemEvent(e);
+
     // Through the interface, so that the automation server hears of it as well as the app.
     public void OnUnhandledException(Exception exception) => ((IApplication)app).OnUnhandledException(exception);
 

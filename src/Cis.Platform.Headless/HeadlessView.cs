@@ -102,9 +102,11 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     /// <summary>
     /// Whether the view can be seen: not covered (<see cref="SetVisible"/>), minimized (<see cref="TrySetMinimized"/>)
-    /// or hidden by the app (<see cref="TrySetHidden"/>). A new view starts visible, unless it opened hidden or minimized.
+    /// or hidden by the app (<see cref="TrySetHidden"/>), and the platform shows views at all (the app isn't hidden, the
+    /// screens aren't asleep, the session isn't locked: see <see cref="HeadlessPlatform"/>). A new view starts visible,
+    /// unless it opened hidden or minimized.
     /// </summary>
-    public bool IsVisible => !_covered && !_minimized && !IsHidden;
+    public bool IsVisible => !_covered && !_minimized && !IsHidden && _platform.ShowsViews;
 
     // Whether the view is covered (SetVisible).
     private bool _covered;
@@ -114,7 +116,43 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         var was = IsVisible;
         change();
+        TellVisibility(was);
+    }
+
+    /// <summary>Tells the handler the view's visibility changed, if it did from <paramref name="was"/>.</summary>
+    internal void TellVisibility(bool was)
+    {
         if (IsVisible != was && !IsClosed) _handler.OnVisibilityChanged(IsVisible);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The screen of <see cref="HeadlessPlatform.Screens"/> with most of the view's bounds; null while the view isn't
+    /// on screen (hidden, minimized, the app hidden) or is on none. A single-view platform's view is on the main screen.
+    /// </remarks>
+    public Screen? Screen
+    {
+        get
+        {
+            ThrowIfClosed();
+            var screens = _platform.ScreenList;
+            if (IsHidden || _minimized || _platform.IsHidden || screens.Count == 0) return null;
+            // Full screen and maximized views fill the main screen (see TrySetFullScreen, TrySetMaximized).
+            if (_bounds is not { } bounds || _fullScreen || _maximized) return screens[0];
+            Screen? best = null;
+            float bestArea = 0;
+            foreach (var screen in screens)
+            {
+                var overlap = screen.Bounds.Intersect(bounds);
+                var area = overlap.Width * overlap.Height;
+                if (area > bestArea)
+                {
+                    best = screen;
+                    bestArea = area;
+                }
+            }
+            return best;
+        }
     }
 
     /// <summary>

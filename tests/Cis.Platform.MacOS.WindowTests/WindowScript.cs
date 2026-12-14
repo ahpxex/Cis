@@ -40,6 +40,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private readonly List<DragEvent> _drags = [];
     // The files the system asked the app to open, a list per request.
     private readonly List<string[]> _opened = [];
+    // What the platform told of the system (OnSystemEvent), in order.
+    private readonly List<SystemEvent> _systemEvents = [];
     private DropEffects _dropAnswer;
     // The Edit menu's commands the handler was asked of or given, and those it takes.
     private readonly List<(EditCommand Command, bool Perform)> _editCommands = [];
@@ -230,6 +232,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         await Placement(view);
         await WindowStates(view);
+        await SystemState(view);
 
         Step("cursor");
         // The pointer's shape is shown as AppKit asks for it over the view (cursorUpdate:, as the pointer comes in), and
@@ -291,14 +294,19 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.
+        _systemEvents.Clear();
         PostWorkspaceNotification("NSWorkspaceScreensDidSleepNotification");
         Check(_hidden, "sleeping screens hid the view");
+        Check(_systemEvents.SequenceEqual([SystemEvent.ScreensSlept]), $"the application is told the screens slept: {string.Join(", ", _systemEvents)}");
         var framesBefore = _frames;
         await Task.Delay(300);
         Check(_frames == framesBefore, $"a hidden view produces no frames ({_frames - framesBefore} came)");
         PostWorkspaceNotification("NSWorkspaceScreensDidWakeNotification");
         Check(!_hidden, "waking screens showed the view again");
+        Check(_systemEvents.SequenceEqual([SystemEvent.ScreensSlept, SystemEvent.ScreensWoke]), $"and that they woke: {string.Join(", ", _systemEvents)}");
         await Frames(2);
+
+        await HidingTheApp(view);
 
         Step("close from a pointer handler");
         // A press of its own: the one from the mouse step may have been cancelled since, as a held press is when the
@@ -891,6 +899,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     }
 
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => _opened.Add([.. files.Select(f => f.Path!)]);
+
+    public void OnSystemEvent(SystemEvent e) => _systemEvents.Add(e);
 
     public void OnUnhandledException(Exception exception)
     {

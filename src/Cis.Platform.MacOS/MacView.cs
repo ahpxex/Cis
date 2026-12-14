@@ -660,6 +660,18 @@ internal sealed partial class MacView : IPlatformView
     // The window's tab group (ViewOptions.TabGroup), null for none.
     private readonly string? _tabGroup;
 
+    /// <inheritdoc/>
+    /// <remarks><c>-[NSWindow screen]</c>: the screen with most of the window, while it is on screen.</remarks>
+    public Screen? Screen
+    {
+        get
+        {
+            _platform.Dispatcher.VerifyAccess();
+            if (_closed || !Msg.SendBool(_window, Sel.Get("isVisible"))) return null;
+            return _platform.ScreenOf(Msg.Send(_window, Sel.Get("screen")));
+        }
+    }
+
     public bool TryAddTab(IPlatformView view)
     {
         ObjectDisposedException.ThrowIf(_closed, this);

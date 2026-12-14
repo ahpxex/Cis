@@ -186,6 +186,10 @@ public class ServiceTests
         {
         }
 
+        public void OnSystemEvent(SystemEvent e)
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }

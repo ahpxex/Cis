@@ -1054,5 +1054,7 @@ public partial class HeadlessTests
         public void OnNotificationResponse(NotificationResponse response) => Calls.Add($"notification {response.NotificationId} {response.ActionId}");
 
         public void OnOpenFiles(IReadOnlyList<PickedFile> files) => Calls.Add($"open {string.Join(", ", files)}");
+
+        public void OnSystemEvent(SystemEvent e) => Calls.Add($"system {e}");
     }
 }

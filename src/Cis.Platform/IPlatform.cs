@@ -90,6 +90,13 @@ public interface IApplication
     /// The arguments the process was started with are the app's own to read: none of them comes here.
     /// </remarks>
     void OnOpenFiles(IReadOnlyList<PickedFile> files);
+
+    /// <summary>
+    /// The system told the app something that changed: screens, colors, whether the app is in front, sleep, the session's
+    /// lock, power. On the UI thread, after <see cref="OnLaunched"/>; what it is now is read from <see cref="IPlatform"/>
+    /// (<see cref="IPlatform.Screens"/>, <see cref="IPlatform.Power"/>...). A platform tells only what it knows of.
+    /// </summary>
+    void OnSystemEvent(SystemEvent e);
 }
 
 /// <summary>Services of the running platform backend.</summary>
@@ -190,6 +197,79 @@ public interface IPlatform
     /// </param>
     /// <exception cref="NotSupportedException">The platform has no such bar (<see cref="SupportsStatusItems"/>).</exception>
     IStatusItem CreateStatusItem(Action? pressed);
+
+    /// <summary>
+    /// The screens the desktop is shown on, the main one first; changes are told through
+    /// <see cref="IApplication.OnSystemEvent"/> (<see cref="SystemEvent.ScreensChanged"/>). A phone has the one.
+    /// </summary>
+    IReadOnlyList<Screen> Screens { get; }
+
+    /// <summary>
+    /// Where the mouse pointer is on the desktop now, in logical units from the main screen's top-left corner, wherever
+    /// it is (over another app too); null where there is no pointer (a phone).
+    /// </summary>
+    Point? PointerPosition { get; }
+
+    /// <summary>
+    /// The colors the user chose for the system, as they show in <paramref name="scheme"/> (they differ between light
+    /// and dark); null where the system has none for apps to follow. Changes are told through
+    /// <see cref="IApplication.OnSystemEvent"/> (<see cref="SystemEvent.ColorsChanged"/>).
+    /// </summary>
+    SystemColors? GetSystemColors(ColorScheme scheme);
+
+    /// <summary>Whether the app is the active one, in front, taking the keyboard.</summary>
+    bool IsActive { get; }
+
+    /// <summary>
+    /// Whether the user's session is locked, or switched away from: the user can't see or use the app. Changes are told
+    /// through <see cref="IApplication.OnSystemEvent"/>.
+    /// </summary>
+    bool IsSessionLocked { get; }
+
+    /// <summary>
+    /// What powers the computer and how charged its battery is; changes are told through
+    /// <see cref="IApplication.OnSystemEvent"/> (<see cref="SystemEvent.PowerChanged"/>).
+    /// </summary>
+    PowerState Power { get; }
+
+    /// <summary>
+    /// Keeps the computer, or its screens too, from going to sleep for want of the user while the app works on, until
+    /// the result is disposed (or the app ends). The user can still put it to sleep, closing the lid or with the menu.
+    /// </summary>
+    /// <param name="what">The computer only, or its screens too.</param>
+    /// <param name="reason">What the app is doing, which the system shows to the user who asks why it stays awake.</param>
+    /// <returns>What keeps it awake; null where the platform can't (a phone keeps its screen on by other means).</returns>
+    IDisposable? PreventSleep(SleepPrevention what, string reason);
+
+    /// <summary>Plays the system's alert sound, the user's choice of it: for a refusal with nothing to show.</summary>
+    void Beep();
+
+    /// <summary>How the app shows itself: in the Dock and app switcher, or not (<see cref="TrySetActivationPolicy"/>).</summary>
+    ActivationPolicy ActivationPolicy { get; }
+
+    /// <summary>
+    /// Has the app shown as an ordinary app, as one of the menu bar's right, or not at all (see <see cref="ActivationPolicy"/>).
+    /// </summary>
+    /// <returns>False where apps can't change it (a phone, or a platform without a Dock).</returns>
+    bool TrySetActivationPolicy(ActivationPolicy policy);
+
+    /// <summary>Whether the app is hidden (<see cref="TryHide"/>), its windows off screen.</summary>
+    bool IsHidden { get; }
+
+    /// <summary>
+    /// Hides the app, all its windows, as the user does (on macOS, Command-H), or shows them again. Told through
+    /// <see cref="IApplication.OnSystemEvent"/> (<see cref="SystemEvent.Hidden"/>, <see cref="SystemEvent.Unhidden"/>).
+    /// </summary>
+    /// <returns>False where apps can't be hidden (a phone).</returns>
+    bool TryHide(bool hidden);
+
+    /// <summary>
+    /// Asks for the app to become the active one, in front with its windows. While the user works in another app the
+    /// system may keep that one in front (macOS 14 and later decides). <see cref="IPlatformView.TryActivate"/> brings a
+    /// window forward with it.
+    /// </summary>
+    /// <returns>False where an app can't ask (a phone).</returns>
+    bool TryActivate();
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

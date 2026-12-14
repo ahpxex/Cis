@@ -25,7 +25,7 @@ namespace Cis.Platform.MacOS;
 /// GPU-specific problems.
 /// </para>
 /// </remarks>
-public sealed class MacPlatform : IPlatform
+public sealed partial class MacPlatform : IPlatform
 {
     private static MacPlatform? s_current;
 
@@ -402,6 +402,7 @@ public sealed class MacPlatform : IPlatform
         Msg.SendVoid(_app, Sel.Get("setDelegate:"), _delegate);
         BuildMainMenu();
         ObserveScreens();
+        ObserveSystem();
 
         using var source = new RunLoopSource(CoreFoundation.CFRunLoopGetMain(), RunPending, ReportFailure);
         _dispatcher = new Dispatcher(source.Signal);
@@ -432,6 +433,7 @@ public sealed class MacPlatform : IPlatform
             ReleaseDeferred();
             Dispatcher.ResetUIThread();
             StopObservingScreens();
+            StopObservingSystem();
             if (_iconSet) Msg.SendVoid(_app, Sel.Get("setApplicationIconImage:"), 0);
             _iconSet = false;
             Msg.SendVoid(_app, Sel.Get("setDelegate:"), 0);
@@ -597,6 +599,8 @@ public sealed class MacPlatform : IPlatform
     /// <summary>One of the notifications observed in <see cref="ObserveScreens"/> arrived (its selector names which).</summary>
     internal void OnScreenNotification(nint selector)
     {
+        var wasAsleep = _screensAsleep;
+        var wasLocked = IsSessionLocked;
         if (selector == Sel.Get("cisScreensSlept:")) _screensAsleep = true;
         else if (selector == Sel.Get("cisScreensWoke:")) _screensAsleep = false;
         else if (selector == Sel.Get("cisSessionResigned:")) _sessionInactive = true;
@@ -604,6 +608,7 @@ public sealed class MacPlatform : IPlatform
         else if (selector == Sel.Get("cisScreenLocked:")) _screenLocked = true;
         else if (selector == Sel.Get("cisScreenUnlocked:")) _screenLocked = false;
         foreach (var view in _views.ToArray()) view.UpdateVisibility();
+        TellScreenChange(wasAsleep, wasLocked);
     }
 
     /// <summary>

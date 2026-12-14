@@ -121,7 +121,11 @@ internal static unsafe class CocoaClasses
     private static ObjCClass RegisterAppDelegate()
     {
         Frameworks.EnsureAppKitLoaded();
-        return new ObjCClassBuilder("CisAppDelegate", "NSObject")
+        var builder = new ObjCClassBuilder("CisAppDelegate", "NSObject");
+        // What the system tells the app: delegate methods and the notifications the delegate observes alike.
+        foreach (var selector in MacPlatform.SystemEventSelectors)
+            builder.AddMethod(selector, (nint)(delegate* unmanaged<nint, nint, nint, void>)&SystemNotification, VoidObject);
+        return builder
             .AddProtocol("NSApplicationDelegate")
             .AddMethod("applicationDidFinishLaunching:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFinishLaunching, VoidObject)
             .AddMethod("applicationShouldTerminate:", (nint)(delegate* unmanaged<nint, nint, nint, nint>)&ShouldTerminate, "Q@:@")
@@ -892,6 +896,19 @@ internal static unsafe class CocoaClasses
         {
             MacPlatform.ReportFailure(ex);
             return NS.TerminateCancel;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void SystemNotification(nint self, nint cmd, nint notification)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnSystemNotification(cmd);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
         }
     }
 

@@ -351,6 +351,10 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => Calls.Add($"open {string.Join(", ", files)}");
 
+    public void OnSystemEvent(SystemEvent e)
+    {
+    }
+
     public void OnUnhandledException(Exception exception)
     {
         Calls.Add("told");

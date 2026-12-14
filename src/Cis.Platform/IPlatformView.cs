@@ -249,6 +249,12 @@ public interface IPlatformView : IDisposable
     bool TryAddTab(IPlatformView view);
 
     /// <summary>
+    /// The screen the view is on (the one with most of a window that spans several), one of <see cref="IPlatform.Screens"/>;
+    /// null while it is on none (a hidden window).
+    /// </summary>
+    Screen? Screen { get; }
+
+    /// <summary>
     /// The shape of the mouse pointer while it is over the view, from now until set again (<see cref="PointerCursor.Arrow"/>
     /// at first). The handler sets it as the pointer moves over what it shows; the platform shows it while the pointer
     /// is over the view, and its own (a window edge's resize arrows) elsewhere.

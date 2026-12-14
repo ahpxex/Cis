@@ -30,6 +30,8 @@ internal static class NS
 
     public const nint BackingStoreBuffered = 2;
     public const nint ApplicationActivationPolicyRegular = 0;
+    public const nint ApplicationActivationPolicyAccessory = 1;
+    public const nint ApplicationActivationPolicyProhibited = 2;
     public const nint WindowOcclusionStateVisible = 1 << 1;
 
     // NSWindowLevel (kCGNormalWindowLevel, kCGFloatingWindowLevel)
@@ -183,6 +185,10 @@ internal static partial class Native
 
     [LibraryImport(Frameworks.CoreGraphics)]
     public static partial nint CGColorSpaceCreateWithName(nint name);
+
+    /// <summary>Plays the alert sound the user chose in Sound settings.</summary>
+    [LibraryImport(Frameworks.AppKit)]
+    public static partial void NSBeep();
 
     /// <summary>The login session's state (locked, on the console), or 0 without a window server session; +1 reference.</summary>
     [LibraryImport(Frameworks.CoreGraphics)]

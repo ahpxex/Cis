@@ -57,6 +57,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         {
         }
 
+        public void OnSystemEvent(SystemEvent e)
+        {
+        }
+
         public void OnUnhandledException(Exception exception)
         {
         }
