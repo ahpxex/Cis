@@ -25,9 +25,11 @@ public static class DesktopApp
     {
         ArgumentNullException.ThrowIfNull(application);
         if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException($"Cis has no backend for {Environment.OSVersion} yet.");
+        var app = application;
         var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, ActivateProcess);
         if (development is not null) application = development;
         SingleInstanceApplication? single = null;
+        CrashReportingApplication? crashes = null;
         try
         {
             if (options?.SingleInstance is { } id)
@@ -35,10 +37,24 @@ public static class DesktopApp
                 if (!ClaimInstance(id, out var held)) return;
                 if (held is not null) application = single = new SingleInstanceApplication(application, held);
             }
+            // Outermost, once this is the run: it hears of a failure before anything else does.
+            if (options?.CrashReports is { } crashReports)
+            {
+                var identity = MacPlatform.Identity;
+                application = crashes = CrashReportingApplication.Start(application, app, crashReports,
+                    crashReports.Folder ?? MacPlatform.LogsFolder(identity.Name), identity, MacPlatform.FindCrashLog);
+            }
             MacPlatform.Run(application);
+        }
+        catch (Exception e) when (crashes is not null)
+        {
+            // What the platform didn't tell (it is reported once: the failure it told is rethrown here as it was).
+            crashes.Reporter.Report(e, CrashReportingApplication.PlatformFailure);
+            throw;
         }
         finally
         {
+            crashes?.Dispose();
             single?.Dispose();
             development?.Dispose();
         }
@@ -254,4 +270,25 @@ public sealed class DesktopOptions
     /// </para>
     /// </remarks>
     public string? SingleInstance { get; init; }
+
+    /// <summary>
+    /// Keeps a report of each run of the app that ends badly and hands the reports to the next run
+    /// (<c>Application.CrashReports</c>), for the app to show, send or leave; null (the default) keeps none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A report is written when the app fails (an exception thrown into the platform, or one nothing caught on any
+    /// thread), with the exception and its stack, the app's name, version and identifier, the system, the runtime and
+    /// the last lines the app wrote to its console; and for a run that ended without exiting (killed, force-quit, or
+    /// crashed outside managed code), found as the next run starts, with the path of the system's own crash log of it
+    /// where there is one. See <c>CrashReporter</c>.
+    /// </para>
+    /// <para>
+    /// The reports go in the app's logs folder (on macOS <c>~/Library/Logs/&lt;app name&gt;</c>), or the folder given:
+    /// a run on data of its own (a test's, an agent's, sample data) gives a folder of its own too, or keeps none, so
+    /// that it neither leaves reports for the user's runs nor shows them theirs. The app's
+    /// <c>Application.CrashReporter</c> is set to the one made (an app that set one of its own can't run with this).
+    /// </para>
+    /// </remarks>
+    public CrashReportOptions? CrashReports { get; init; }
 }
