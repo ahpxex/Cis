@@ -106,7 +106,7 @@ public sealed class StandardEbooksTests : IDisposable
         {
             ui.Show("Standard Ebooks");
             var catalog = Catalog(ui);
-            ui.WaitUntil(() => catalog.Books.Peek().Length == 3 && !catalog.Loading.Peek());
+            ui.WaitUntil(() => catalog.Books.Peek().Count == 3 && !catalog.Loading.Peek());
             Assert.Equal(["When We Were Very Young", "The Italian", "An Enquiry Concerning the Principles of Morals"], ui.Books());
             Assert.True(ui.Has("The newest books"));
             Assert.Equal(["/feeds/atom/new-releases"], _asked.Where(a => a.StartsWith("/feeds/", StringComparison.Ordinal)));
@@ -130,7 +130,7 @@ public sealed class StandardEbooksTests : IDisposable
 
             ui.Click("Sign In…");
             Type(ui, "member@example.com");
-            ui.WaitUntil(() => ui.State.Patron.Peek() is not null && catalog.Books.Peek().Length == 4 && !catalog.Loading.Peek());
+            ui.WaitUntil(() => ui.State.Patron.Peek() is not null && catalog.Books.Peek().Count == 4 && !catalog.Loading.Peek());
             Assert.True(ui.Has("Signed in to the Patrons Circle as member@example.com: everything Standard Ebooks has can be searched."));
             Assert.Equal(["Emma", "Persuasion", "The Italian", "Middlemarch"], ui.Books());
             Assert.Null(ui.State.SignInProblem.Peek());
@@ -164,7 +164,7 @@ public sealed class StandardEbooksTests : IDisposable
 
             // Signed out, the newest books again, and the search goes with the account.
             ui.Click("Sign Out");
-            ui.WaitUntil(() => catalog.Books.Peek().Length == 3 && !catalog.Loading.Peek());
+            ui.WaitUntil(() => catalog.Books.Peek().Count == 3 && !catalog.Loading.Peek());
             Assert.Null(ui.State.Patron.Peek());
             Assert.Equal("", catalog.Query.Peek());
             Assert.False(ui.Has("Search Standard Ebooks"));

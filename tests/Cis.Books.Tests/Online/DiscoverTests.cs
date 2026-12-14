@@ -161,7 +161,7 @@ public sealed class DiscoverTests : IDisposable
         Assert.Empty(catalog.Asked);
 
         ui.Show("Project Gutenberg");
-        ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Length == 3 && !ui.State.Catalogs[0].Loading.Peek());
+        ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Count == 3 && !ui.State.Catalogs[0].Loading.Peek());
         // The first page, then the next once its end came into view.
         Assert.Equal(["Emma", "Moby Dick", "Pride and Prejudice"], ui.Books());
         Assert.Equal(2, catalog.Asked.Count(a => a.StartsWith("/books", StringComparison.Ordinal)));
@@ -280,7 +280,7 @@ public sealed class DiscoverTests : IDisposable
 
         catalog.Down = false;
         ui.Click("Try Again");
-        ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Length == 3 && !ui.State.Catalogs[0].Loading.Peek());
+        ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Count == 3 && !ui.State.Catalogs[0].Loading.Peek());
         Assert.False(ui.Has("Project Gutenberg couldn't be reached. Check the connection."));
         Assert.Equal(["Emma", "Moby Dick", "Pride and Prejudice"], ui.Books());
     }
@@ -343,7 +343,7 @@ public sealed class DiscoverTests : IDisposable
         var catalog = new Catalog();
         using var ui = Open(Library, catalog, scheme);
         ui.Show("Project Gutenberg");
-        ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Length == 3 && !ui.State.Catalogs[0].Loading.Peek()
+        ui.WaitUntil(() => ui.State.Catalogs[0].Books.Peek().Count == 3 && !ui.State.Catalogs[0].Loading.Peek()
             && ui.State.RemoteCovers.Running == 0 && ui.State.RemoteCovers.Waiting == 0);
         Snapshot.Match(ui.View.Pixels, ui.View.PixelWidth, ui.View.PixelHeight, $"discover-{(scheme == ColorScheme.Dark ? "dark" : "light")}");
     }

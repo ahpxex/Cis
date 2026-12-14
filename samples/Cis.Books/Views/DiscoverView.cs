@@ -114,8 +114,8 @@ public static class DiscoverView
     {
         if (catalog.Searched.Value is not { } searched) return "";
         if (searched.Length == 0) return catalog.Catalog.Featuring;
-        if (catalog.Loading.Value && catalog.Books.Value.IsEmpty) return $"Searching for “{searched}”…";
-        var total = catalog.Total.Value ?? catalog.Books.Value.Length;
+        if (catalog.Loading.Value && catalog.Books.Count == 0) return $"Searching for “{searched}”…";
+        var total = catalog.Total.Value ?? catalog.Books.Count;
         return total == 1 ? $"1 book for “{searched}”" : string.Create(CultureInfo.InvariantCulture, $"{total:N0} books for “{searched}”");
     }
 
@@ -129,16 +129,16 @@ public static class DiscoverView
 
     private static void Results(AppState state, CatalogBrowser catalog, int row)
     {
-        Show(() => catalog.Books.Value.IsEmpty,
+        Show(() => catalog.Books.Count == 0,
             () => Label(() => Empty(catalog), row: row, wrapping: TextWrapping.Wrap, foreground: Themed(Palette.Secondary),
                 margin: new Thickness(0, 24, 32, 0)),
             // One more cell at the end while more is coming or can be had: shown, it asks for the next page.
             // Each row as tall as its tiles ask for, which is the same for all (see Tile).
-            () => VirtualList(Bind(() => catalog.Books.Value.Length + (catalog.HasMore.Value || catalog.Loading.Value ? 1 : 0)),
+            () => VirtualList(Bind(() => catalog.Books.Count + (catalog.HasMore.Value || catalog.Loading.Value ? 1 : 0)),
                 row: row, itemWidth: LibraryView.CoverWidth, columnSpacing: LibraryView.CoverSpacing,
                 padding: new Thickness(0, 8, 32, 0), accessibilityLabel: "Books", template: index =>
                 {
-                    var book = Bind(() => index.Value < catalog.Books.Value.Length ? catalog.Books.Value[index.Value] : null);
+                    var book = Bind(() => index.Value < catalog.Books.Count ? catalog.Books[index.Value] : null);
                     // Read as the book's title, or as more coming.
                     Box(width: LibraryView.CoverWidth, horizontalAlignment: Alignment.Center,
                         accessibilityLabel: Bind(() => book.Value?.Title ?? (catalog.Loading.Value ? "Loading more books" : "More books")),
