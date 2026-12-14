@@ -65,14 +65,20 @@ internal sealed partial class WindowScript
             Check(Native.pthread_main_np() != 0 && !new StackTrace().ToString().Contains("MacFilePanel.Completed", StringComparison.Ordinal),
                 "the code after the await runs on the main thread, outside the panel's completion handler");
             await Frames(2);
-            if (key)
+            if (!key)
             {
-                // The sheet had the keyboard while it was up, and gave it back to the window.
-                Check(handler.Calls is ["unfocused", "focused"], $"the view lost focus to the sheet and got it back: {handler.Describe()}");
+                NotChecked("the view losing focus to the sheet and getting it back: the application was not active, so its windows were never key");
+            }
+            else if (!Msg.SendBool(App, Sel.Get("isActive")))
+            {
+                // The user went to another application while the sheet was up: no window of this one is key until they
+                // come back, so the window's getting the keyboard back can't be seen.
+                NotChecked($"the view getting focus back from the sheet: the application stopped being active while it was up: {handler.Describe()}");
             }
             else
             {
-                NotChecked("the view losing focus to the sheet and getting it back: the application was not active, so its windows were never key");
+                // The sheet had the keyboard while it was up, and gave it back to the window.
+                Check(handler.Calls is ["unfocused", "focused"], $"the view lost focus to the sheet and got it back: {handler.Describe()}");
             }
 
             await SavePanel(window);
