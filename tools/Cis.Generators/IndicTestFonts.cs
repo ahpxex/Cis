@@ -1,3 +1,5 @@
+using Cis.Generators.OpenType;
+
 namespace Cis.Generators;
 
 /// <summary>
@@ -56,6 +58,65 @@ internal static class IndicTestFonts
             else offsets[index] = (role, offset);
         }
         return [.. offsets.Where(r => r.Offset >= 0).Select(r => (r.Role, block + r.Offset))];
+    }
+
+    /// <summary>The glyphs the lookups make, beyond the characters' own.</summary>
+    private static readonly string[] s_forms =
+        ["reph", "ga_virama", "ya.blwf", "ca.blwf", "la.pref", "ka.half", "kha.half", "va.pstf", "ra.vatu", "ta_virama_kha", "i.init", "ka_ka"];
+
+    /// <summary>
+    /// The glyph order: .notdef and space, then each script's letters and forms, named with the script as prefix
+    /// (deva.ka); the initial form of the left matra only where the script has one.
+    /// </summary>
+    public static List<string> GlyphNames()
+    {
+        List<string> names = [".notdef", "space"];
+        foreach (var script in Scripts)
+        {
+            var prefix = script.ToLowerInvariant();
+            var roles = Roles(script);
+            names.AddRange(roles.Select(r => $"{prefix}.{r.Role}"));
+            names.AddRange(s_forms.Where(f => f != "i.init" || roles.Any(r => r.Role == "i")).Select(f => $"{prefix}.{f}"));
+        }
+        return names;
+    }
+
+    /// <summary>The characters the fonts map: space and every script's letters.</summary>
+    public static Dictionary<int, string> CharacterMap()
+    {
+        var map = new Dictionary<int, string> { [0x20] = "space" };
+        foreach (var script in Scripts)
+        {
+            foreach (var (role, character) in Roles(script)) map[character] = $"{script.ToLowerInvariant()}.{role}";
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// A font without its layout: rectangles 40 units in from each side of advances that step through the glyph order
+    /// (space empty), the names and vertical metrics both fonts share.
+    /// </summary>
+    public static FontBuilder Builder(bool old)
+    {
+        var names = GlyphNames();
+        var advances = new Dictionary<string, int>();
+        for (var i = 0; i < names.Count; i++) advances[names[i]] = names[i] == "space" ? 260 : 300 + 7 * (i % 61);
+        var builder = new FontBuilder(names)
+        {
+            Timestamp = 3880000000,
+            CharacterMap = CharacterMap(),
+            Glyphs = names.ToDictionary(n => n, n => n == "space" ? TrueTypeGlyph.Empty : TrueTypeGlyph.Rectangle(40, 0, advances[n] - 40, 600)),
+            Metrics = names.ToDictionary(n => n, n => (advances[n], n == "space" ? 0 : 40)),
+            Ascender = 900,
+            Descender = -200,
+            TypoAscender = 900,
+            TypoDescender = -200,
+            WinAscent = 900,
+            WinDescent = 200,
+        };
+        builder.AddName("Cis Indic Test", 1);
+        builder.AddName(old ? "Old" : "New", 2);
+        return builder;
     }
 
     /// <summary>
