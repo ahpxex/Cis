@@ -1,0 +1,67 @@
+using Cis.Graphics;
+
+namespace Cis.Platform;
+
+/// <summary>
+/// Playing audio and video, recording the microphone and showing the cameras (<see cref="IPlatform.Media"/>), with the
+/// system's own media frameworks: on macOS AVFoundation, on Windows Media Foundation (<c>IMFMediaEngine</c>,
+/// <c>IMFSourceReader</c> and <c>IMFSinkWriter</c>), on Linux GStreamer (<c>playbin</c>, a PipeWire source).
+/// </summary>
+/// <remarks>
+/// <para>
+/// Video goes into a <see cref="VideoSurface"/> the app draws (premultiplied BGRA; on Windows <c>MFVideoFormat_RGB32</c>,
+/// on Linux GStreamer's <c>BGRA</c> caps), the latest picture winning. The camera and the microphone need the user's
+/// permission (<see cref="PermissionKind.Camera"/>, <see cref="PermissionKind.Microphone"/>), which nothing here asks
+/// for: starting one the user hasn't allowed throws <see cref="UnauthorizedAccessException"/>, and the app asks first
+/// (<see cref="IPermissions.RequestAsync"/>). Called on the UI thread; what the media tell (a player's state, a
+/// recording's end) is posted to it.
+/// </para>
+/// </remarks>
+public interface IMedia
+{
+    /// <summary>A player with nothing open (<see cref="MediaState.Idle"/>). Dispose it when done.</summary>
+    IMediaPlayer CreatePlayer();
+
+    /// <summary>
+    /// The cameras the system has now, the built-in one first; reading them asks nothing (on macOS an
+    /// <c>AVCaptureDeviceDiscoverySession</c>, on Windows <c>MFEnumDeviceSources</c>, on Linux PipeWire's video sources).
+    /// </summary>
+    IReadOnlyList<CameraDevice> Cameras { get; }
+
+    /// <summary>
+    /// Starts showing <paramref name="camera"/> (the first of <see cref="Cameras"/> when null) in
+    /// <paramref name="target"/>, a picture at a time as the camera takes them, written from the system's capture thread.
+    /// Stop it by disposing the session.
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">The user hasn't allowed the app the camera (<see cref="PermissionKind.Camera"/>).</exception>
+    /// <exception cref="InvalidOperationException">There is no camera, or it can't be opened (another app holds it).</exception>
+    ICameraSession StartCamera(VideoSurface target, CameraDevice? camera = null);
+
+    /// <summary>A recorder of the microphone, not recording yet. Dispose it when done.</summary>
+    IAudioRecorder CreateAudioRecorder();
+}
+
+/// <summary>A camera the system has (<see cref="IMedia.Cameras"/>).</summary>
+/// <param name="Id">The system's identifier for it, which stays the same while it is connected.</param>
+/// <param name="Name">Its name as the system shows it ("FaceTime HD Camera").</param>
+/// <param name="IsExternal">Whether it is plugged in rather than built in (a USB camera, a phone used as a camera).</param>
+public sealed record CameraDevice(string Id, string Name, bool IsExternal);
+
+/// <summary>A camera showing in a <see cref="VideoSurface"/> (<see cref="IMedia.StartCamera"/>); disposing it stops the camera.</summary>
+public interface ICameraSession : IDisposable
+{
+    /// <summary>The camera shown.</summary>
+    CameraDevice Camera { get; }
+
+    /// <summary>Where its pictures go.</summary>
+    VideoSurface Target { get; }
+
+    /// <summary>Whether the camera runs: false once stopped, or once the system stopped it (<see cref="Error"/>).</summary>
+    bool IsRunning { get; }
+
+    /// <summary>Why the system stopped the camera (it was unplugged, another app took it); null while it runs or was stopped by the app.</summary>
+    string? Error { get; }
+
+    /// <summary>The camera stopped running on its own (see <see cref="Error"/>). Raised on the UI thread.</summary>
+    event Action? Stopped;
+}

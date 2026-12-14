@@ -108,6 +108,24 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform can ask the user to authenticate (<see cref="IPlatform.UserAuthentication"/>).</summary>
     public bool HasUserAuthentication { get; init; } = true;
 
+    /// <summary>Whether the platform plays media and has cameras and a microphone (<see cref="IPlatform.Media"/>).</summary>
+    public bool HasMedia { get; init; } = true;
+
+    /// <summary>
+    /// What media players play, by source (<see cref="IMediaPlayer.Open"/>): a file not listed plays as
+    /// <see cref="DefaultMediaSource"/> if it exists and fails if it doesn't; an HTTPS URL not listed fails, as offline.
+    /// </summary>
+    public IReadOnlyDictionary<Uri, HeadlessMediaSource> MediaSources { get; init; } = new Dictionary<Uri, HeadlessMediaSource>();
+
+    /// <summary>What an existing file not in <see cref="MediaSources"/> plays as: a two-second video, 160 x 90 at 30 pictures a second, unless set.</summary>
+    public HeadlessMediaSource DefaultMediaSource { get; init; } = new(TimeSpan.FromSeconds(2));
+
+    /// <summary>The cameras the system has (<see cref="IMedia.Cameras"/>): one built in unless set.</summary>
+    public IReadOnlyList<CameraDevice> Cameras { get; init; } = [new CameraDevice("headless-camera", "Headless Camera", IsExternal: false)];
+
+    /// <summary>Whether the system has a microphone to record.</summary>
+    public bool HasMicrophone { get; init; } = true;
+
     /// <summary>The biometric sensor the user has enrolled in (<see cref="IUserAuthentication.Biometry"/>); none unless set.</summary>
     public Biometry Biometry { get; init; }
 

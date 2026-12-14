@@ -175,6 +175,9 @@ public sealed unsafe partial class MacPlatform
     /// <remarks>ScreenCaptureKit (<see cref="MacScreenCapture"/>), from macOS 14; null before.</remarks>
     public IScreenCapture? ScreenCapture => MacScreenCapture.IsSupported ? _screenCapture ??= new MacScreenCapture(this) : null;
 
+    // AVFoundation's player, recorder and cameras come with the next change.
+    IMedia? IPlatform.Media => null;
+
     private static string[] ReadUrlSchemes()
     {
         using var pool = AutoreleasePool.Push();

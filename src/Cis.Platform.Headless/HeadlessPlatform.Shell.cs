@@ -15,6 +15,7 @@ public sealed partial class HeadlessPlatform
     private HeadlessUserAuthentication? _userAuthentication;
     private HeadlessUpdateInstaller? _updates;
     private HeadlessScreenCapture? _screenCapture;
+    private HeadlessMedia? _media;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -182,6 +183,18 @@ public sealed partial class HeadlessPlatform
         lock (_servicesLock) capture = _screenCapture;
         capture?.EndWithRun();
     }
+
+    /// <summary>Media players, cameras and the microphone, played by the test; null without <see cref="HeadlessOptions.HasMedia"/>.</summary>
+    public HeadlessMedia? Media
+    {
+        get
+        {
+            if (!Options.HasMedia) return null;
+            lock (_servicesLock) return _media ??= new HeadlessMedia(this);
+        }
+    }
+
+    IMedia? IPlatform.Media => Media;
 
     private static void CheckFullPath(string path)
     {

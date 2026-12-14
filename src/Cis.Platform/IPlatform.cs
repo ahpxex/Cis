@@ -398,6 +398,9 @@ public interface IPlatform
     /// <summary>Asking the user to authenticate (Touch ID or the device's password); null where the platform can't.</summary>
     IUserAuthentication? UserAuthentication { get; }
 
+    /// <summary>Playing audio and video, recording the microphone and showing the cameras; null where the platform has no media frameworks.</summary>
+    IMedia? Media { get; }
+
     /// <summary>
     /// What puts a newer version of the running app in its place and opens it again (automatic updates); null where the
     /// app can't update itself: on macOS, outside an app bundle (<c>dotnet run</c>, a bare executable), whose code is
