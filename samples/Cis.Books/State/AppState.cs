@@ -347,6 +347,37 @@ public sealed class AppState : IDisposable
     /// <summary>The books downloaded from the catalogs, once the library is open (null until then, or if they can't be).</summary>
     public Signal<Downloads?> Downloads { get; } = new(null);
 
+    /// <summary>How many books are downloading (or waiting to, or being added) now. Reactive.</summary>
+    public int DownloadsUnderWay => Downloads.Value is { } downloads ? downloads.All.Count(d => d.Active) : 0;
+
+    /// <summary>
+    /// Whether closing the window while books download asks first; the user's “Don't ask again” turns it off for good
+    /// (<see cref="StopAskingBeforeStoppingDownloads"/>), kept in the library.
+    /// </summary>
+    public Signal<bool> AsksBeforeStoppingDownloads { get; } = new(true);
+
+    private const string AsksBeforeStoppingDownloadsName = "ask-before-stopping-downloads";
+
+    /// <summary>The user said not to ask again before closing the window stops the downloads: saved in the library.</summary>
+    public void StopAskingBeforeStoppingDownloads()
+    {
+        AsksBeforeStoppingDownloads.Value = false;
+        if (Library.Peek() is not { } library || Closed is not null) return;
+        _ = _dispatcher.Observe(Save());
+
+        async Task Save()
+        {
+            try
+            {
+                await library.SavePreference(AsksBeforeStoppingDownloadsName, "false");
+            }
+            catch (Data.SqliteException ex)
+            {
+                Problem.Value = $"Your choice couldn't be saved: {ex.Message}";
+            }
+        }
+    }
+
     /// <summary>What the library is searched for, as typed: while it holds a word, the books found are shown in place of a shelf or a catalog.</summary>
     public Signal<string> Search { get; } = new("");
 
@@ -512,6 +543,8 @@ public sealed class AppState : IDisposable
             return;
         }
         Preferences.Load(library.Preferences);
+        if (library.Preferences.TryGetValue(AsksBeforeStoppingDownloadsName, out var asks) && bool.TryParse(asks, out var asking))
+            AsksBeforeStoppingDownloads.Value = asking;
         WatchPreferences(library);
         Covers = new Covers(library, dispatcher);
         try

@@ -24,6 +24,7 @@ public static class BooksWindow
     private static void Content(AppState state)
     {
         var window = UseWindow();
+        AskBeforeStoppingDownloads(state, window);
         // While a book is read its page runs up under the window's buttons, so they are drawn as the page is light or
         // dark: night paper in a light system, sepia in a dark one.
         _ = new Effect(() => window.Appearance = state.Reading.Value is null ? null
@@ -50,5 +51,50 @@ public static class BooksWindow
             if (session is null) LibraryView.Create(state);
             else ReaderView.Create(state, session);
         });
+    }
+
+    /// <summary>
+    /// Closing the window (which ends the app) while books download asks first, with the system's alert on the window:
+    /// the downloads stop, and carry on from where they were the next time. Unless the user said not to ask again.
+    /// </summary>
+    private static void AskBeforeStoppingDownloads(AppState state, Window window)
+    {
+        var answered = false;
+        var asking = false;
+        void OnClosing(CloseRequest request)
+        {
+            if (answered || !state.AsksBeforeStoppingDownloads.Peek() || state.DownloadsUnderWay is not (> 0 and var count))
+                return;
+            request.Cancel = true;
+            if (asking) return;
+            asking = true;
+            _ = window.Dispatcher.Observe(Ask(count));
+        }
+
+        async Task Ask(int count)
+        {
+            AlertResult answer;
+            try
+            {
+                answer = await window.ShowAlertAsync(new AlertOptions
+                {
+                    Title = count == 1 ? "Stop downloading a book?" : $"Stop downloading {count} books?",
+                    Message = "Books quits as its window closes. The downloads carry on from where they were the next time you open it.",
+                    Buttons = [new AlertButton("Quit"), new AlertButton("Cancel") { IsCancel = true }],
+                    SuppressionText = "Don't ask again",
+                });
+            }
+            finally
+            {
+                asking = false;
+            }
+            if (answer.Button != 0) return;
+            if (answer.Suppressed) state.StopAskingBeforeStoppingDownloads();
+            answered = true;
+            window.Close();
+        }
+
+        window.Closing += OnClosing;
+        OnCleanup(() => window.Closing -= OnClosing);
     }
 }

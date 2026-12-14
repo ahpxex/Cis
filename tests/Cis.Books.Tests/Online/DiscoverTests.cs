@@ -101,6 +101,44 @@ public sealed class DiscoverTests : IDisposable
     }
 
     [Fact]
+    public void Closing_the_window_while_books_download_asks_first_until_told_not_to()
+    {
+        var catalog = new Gutendex { Gate = new SemaphoreSlim(0) };
+        using (var ui = Open(Library, catalog))
+        {
+            // Nothing coming: the window would close without asking.
+            Assert.True(ui.State.AsksBeforeStoppingDownloads.Peek());
+            ui.Show("Project Gutenberg");
+            ui.WaitUntil(() => ui.Has("Get Emma"));
+            ui.Click("Get Emma");
+            ui.WaitUntil(() => ui.State.DownloadsUnderWay == 1);
+
+            // Asked with the system's alert on the window: Cancel keeps it open, the book still coming.
+            Assert.False(ui.View.RequestClose());
+            var alert = ui.View.AlertRequest!;
+            Assert.Equal("Stop downloading a book?", alert.Title);
+            Assert.Equal(["Quit", "Cancel"], alert.Buttons.Select(b => b.Text));
+            Assert.Equal("Don't ask again", alert.SuppressionText);
+            ui.View.CancelDialog();
+            ui.Frames();
+            Assert.False(ui.View.IsClosed);
+            Assert.Equal(1, ui.State.DownloadsUnderWay);
+
+            // Asked again; Quit, not to be asked again: the window closes.
+            Assert.False(ui.View.RequestClose());
+            ui.View.AnswerAlert(0, suppressed: true);
+            ui.Platform.RunUntil(() => ui.View.IsClosed);
+            Assert.False(ui.State.AsksBeforeStoppingDownloads.Peek());
+        }
+        catalog.Gate.Release(10);
+
+        // Kept in the library: the next time it closes without asking, the download under way or not.
+        using var again = Open(Library, catalog);
+        Assert.False(again.State.AsksBeforeStoppingDownloads.Peek());
+        Assert.True(again.View.RequestClose());
+    }
+
+    [Fact]
     public void A_book_got_from_a_catalog_comes_into_the_library_and_reads()
     {
         var catalog = new Gutendex();
