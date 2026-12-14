@@ -26,8 +26,9 @@ public class RenderBudgetTests(ITestOutputHelper output)
 {
     /// <summary>
     /// Each page's budget in milliseconds: about four times the fastest redraw measured on an M5 Pro (most pages 1.1 to
-    /// 2.5 ms; the split view's and drawer's large translucent panes 3.2 and 4.2, the drawing 4.6, and the images 6.1, which
-    /// the CPU renderer samples pixel by pixel), the room the budget
+    /// 2.5 ms; the split view's and drawer's large translucent panes 3.2 and 4.2, the drawing 4.6, and the images 6.1 and
+    /// the video's pictures about 5, which the CPU renderer samples pixel by pixel; the video page measured 8.0 ms where
+    /// the images measured 9.8 on the same busy machine), the room the budget
     /// of the single page before them had (4.9 ms against 20) for slower machines such as CI's. Each page has its own,
     /// so a page that gets slower is caught however light it is next to the others; a page without one fails
     /// <see cref="Every_page_has_a_budget"/>.
@@ -71,7 +72,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.KeyValueList] = 6,
         [GalleryPage.PageHeader] = 6,
         [GalleryPage.EmptyState] = 7,
-        [GalleryPage.Media] = 25,
+        [GalleryPage.Media] = 20,
         [GalleryPage.ProgressBar] = 5,
         [GalleryPage.ProgressRing] = 6,
         [GalleryPage.InfoBar] = 16,
