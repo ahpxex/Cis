@@ -1,4 +1,5 @@
 using Cis.Graphics;
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.Storage;
 using Cis.UI;
@@ -32,6 +33,13 @@ public sealed class SettingsApp(Preferences preferences, PreferencesStorage? sto
         // The system accent follows the user's choice, read in the appearance the window is drawn in.
         preferences.SystemColors = GetSystemColors;
         base.OnStarted();
+    }
+
+    /// <summary>The app was started again on the same settings while it runs: the window comes forward.</summary>
+    protected override void OnSecondInstance(SecondInstance instance)
+    {
+        base.OnSecondInstance(instance);
+        MainWindow?.Activate();
     }
 
     private static Window CreateWindow(Application app, Preferences preferences, PreferencesStorage? storage)

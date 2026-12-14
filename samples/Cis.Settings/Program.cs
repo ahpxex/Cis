@@ -23,5 +23,10 @@ if (!args.Contains("--defaults"))
         }
     }
 }
-// Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window.
-DesktopApp.Run(new SettingsApp(preferences, storage), new DesktopOptions { AllowAutomation = true });
+// Automation is allowed: CIS_AUTOMATION=<socket> lets tools/Cis.Automate (or an agent) drive the window. One run per
+// settings file (the defaults in memory are a run's own): started again, the run brings the one running forward.
+DesktopApp.Run(new SettingsApp(preferences, storage), new DesktopOptions
+{
+    AllowAutomation = true,
+    SingleInstance = storage is null ? null : "io.github.ahpxex.cis.settings:" + storage.Path,
+});

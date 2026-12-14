@@ -311,6 +311,16 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void Started_again_the_app_brings_its_window_forward()
+    {
+        using var ui = new Harness();
+        var activations = ui.View.Activations;
+        ui.Platform.StartSecondInstance([]);
+        ui.Ui.Frames();
+        Assert.Equal(activations + 1, ui.View.Activations);
+    }
+
+    [Fact]
     public void A_save_that_fails_is_told_in_the_window_and_can_be_tried_again()
     {
         var folder = Directory.CreateTempSubdirectory("cis-settings-app-").FullName;
