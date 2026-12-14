@@ -36,6 +36,21 @@
 
     A scheme is a letter, then letters, digits, '+', '-' or '.'; file is the system's own. Role is Viewer (the
     default), Editor or None. Each is written with the bundle's identifier and the scheme for its name.
+
+    The entitlements the bundle is signed with: what the app may do that macOS otherwise refuses it, or, for the
+    sandbox, what it's confined to:
+
+      <CisEntitlement Include="com.apple.security.app-sandbox" />                         true
+      <CisEntitlement Include="com.apple.security.files.user-selected.read-write" Value="true" />
+      <CisEntitlement Include="com.apple.security.print" Value="false" />                  false
+      <CisEntitlement Include="com.apple.security.application-groups" Strings="L7GVXT64TV.org.example.books" />
+      <CisEntitlement Include="com.apple.developer.team-identifier" String="L7GVXT64TV" />
+
+    A key is dot-separated letters, digits and '-', given once; the value is Value (true, the default, or false),
+    String (a string) or Strings (an array of strings, separated by ';'), one of them. A sandboxed app (app-sandbox)
+    reaches only its own container and what the user chooses, and keeps what the user chose for later runs as
+    bookmarks (Application.CreateBookmarkAsync, with com.apple.security.files.bookmarks.app-scope); its
+    Application Support, caches and temporary folder are inside the container.
   -->
 
   <!--
@@ -125,6 +140,14 @@
            Text="CisUrlScheme '%(CisUrlScheme.Identity)' isn't a URL scheme: a letter, then letters, digits, '+', '-' or '.'." />
     <Error Condition="'@(CisUrlScheme)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(CisUrlScheme.Identity)', '^[Ff][Ii][Ll][Ee]$'))"
            Text="CisUrlScheme 'file' is the system's: files come to an app as documents of the types it declares (CisDocumentType)." />
+    <Error Condition="'@(CisEntitlement)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisEntitlement.Identity)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'))"
+           Text="CisEntitlement '%(CisEntitlement.Identity)' isn't an entitlement's key: dot-separated letters, digits and '-'." />
+    <Error Condition="'@(CisEntitlement)' != '' and '%(CisEntitlement.Value)' != '' and '%(CisEntitlement.Value)' != 'true' and '%(CisEntitlement.Value)' != 'false'"
+           Text="CisEntitlement '%(CisEntitlement.Identity)' has Value '%(CisEntitlement.Value)': true or false (String or Strings for text)." />
+    <Error Condition="'@(CisEntitlement)' != '' and (('%(CisEntitlement.Value)' != '' and ('%(CisEntitlement.String)' != '' or '%(CisEntitlement.Strings)' != '')) or ('%(CisEntitlement.String)' != '' and '%(CisEntitlement.Strings)' != ''))"
+           Text="CisEntitlement '%(CisEntitlement.Identity)' has more than one of Value, String and Strings: give one." />
+    <Error Condition="'@(CisEntitlement->Count())' != '@(CisEntitlement->Distinct()->Count())'"
+           Text="A CisEntitlement key is given more than once (@(CisEntitlement)): give each once." />
     <Error Condition="'@(CisUrlScheme)' != '' and '%(CisUrlScheme.Role)' != '' and '%(CisUrlScheme.Role)' != 'Viewer' and '%(CisUrlScheme.Role)' != 'Editor' and '%(CisUrlScheme.Role)' != 'None'"
            Text="CisUrlScheme '%(CisUrlScheme.Identity)' has Role '%(CisUrlScheme.Role)': Viewer, Editor or None." />
 
@@ -137,6 +160,14 @@
         <RoleValue Condition="'%(_CisUrlScheme.Role)' == ''">Viewer</RoleValue>
         <RoleValue Condition="'%(_CisUrlScheme.Role)' != ''">%(_CisUrlScheme.Role)</RoleValue>
       </_CisUrlScheme>
+      <_CisEntitlement Include="@(CisEntitlement)" />
+      <!-- Strings is escaped for XML before it's split, so the split skips the ';' that ends each escape. -->
+      <_CisEntitlement>
+        <ValueXml Condition="'%(_CisEntitlement.String)' == '' and '%(_CisEntitlement.Strings)' == '' and '%(_CisEntitlement.Value)' != 'false'">&lt;true/&gt;</ValueXml>
+        <ValueXml Condition="'%(_CisEntitlement.Value)' == 'false'">&lt;false/&gt;</ValueXml>
+        <ValueXml Condition="'%(_CisEntitlement.String)' != ''">&lt;string&gt;$([System.String]::Copy('%(_CisEntitlement.String)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))&lt;/string&gt;</ValueXml>
+        <ValueXml Condition="'%(_CisEntitlement.Strings)' != ''">&lt;array&gt;&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace($([System.Text.RegularExpressions.Regex]::Replace('%(_CisEntitlement.Strings)', '(\s*;\s*)+', ';').Trim().Trim(';').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;')), '(?&lt;!&amp;amp|&amp;lt|&amp;gt);', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;&lt;/array&gt;</ValueXml>
+      </_CisEntitlement>
       <_CisDocumentType>
         <NameXml>$([System.String]::Copy('%(_CisDocumentType.Identity)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</NameXml>
         <TypesXml>&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentType.ContentTypes)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;</TypesXml>
@@ -197,6 +228,18 @@
 &lt;/dict&gt;
 &lt;/plist&gt;</_CisPlist>
     </PropertyGroup>
+    <PropertyGroup Condition="'@(_CisEntitlement)' != ''">
+      <!-- In the intermediate folder, not the published one: what's published goes into the bundle. -->
+      <_CisEntitlementsFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(AssemblyName).entitlements'))</_CisEntitlementsFile>
+      <_CisEntitlements>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;!DOCTYPE plist PUBLIC &quot;-//Apple//DTD PLIST 1.0//EN&quot; &quot;http://www.apple.com/DTDs/PropertyList-1.0.dtd&quot;&gt;
+&lt;plist version=&quot;1.0&quot;&gt;
+&lt;dict&gt;@(_CisEntitlement->'
+  &lt;key&gt;%(Identity)&lt;/key&gt;%(ValueXml)', '')
+&lt;/dict&gt;
+&lt;/plist&gt;</_CisEntitlements>
+      <_CisEntitlementsOption>--entitlements &quot;$(_CisEntitlementsFile)&quot; </_CisEntitlementsOption>
+    </PropertyGroup>
     <Error Condition="!Exists('$(_CisPublishDir)$(_CisExecutable)')" Text="The published executable $(_CisPublishDir)$(_CisExecutable) isn't there to bundle." />
 
     <ItemGroup>
@@ -208,6 +251,7 @@
     <Copy SourceFiles="@(_CisBundleFile)" DestinationFiles="@(_CisBundleFile->'$(_CisBundle)/Contents/MacOS/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="$(CisAppIcon)" DestinationFiles="$(_CisBundle)/Contents/Resources/AppIcon.icns" Condition="'$(CisAppIcon)' != ''" />
     <WriteLinesToFile File="$(_CisBundle)/Contents/Info.plist" Lines="$(_CisPlist)" Overwrite="true" />
+    <WriteLinesToFile File="$(_CisEntitlementsFile)" Lines="$(_CisEntitlements)" Overwrite="true" Condition="'$(_CisEntitlementsFile)' != ''" />
     <ItemGroup>
       <!-- Published without NativeAOT, the app's assemblies, the runtime's libraries and its JSON files are beside
            the executable, where the .NET host looks for them. codesign takes whatever is in Contents/MacOS for code
@@ -219,8 +263,9 @@
     </ItemGroup>
     <Exec Command="for f in @(_CisBundledCode->'&quot;%(FullPath)&quot;', ' '); do codesign --verify &quot;$f&quot; 2&gt;/dev/null || codesign --sign - &quot;$f&quot; || exit 1; done"
           Condition="$([MSBuild]::IsOSPlatform('OSX')) and '@(_CisBundledCode)' != ''" />
-    <!-- Copying kept the executable's own signature; signing the bundle seals Info.plist and the resources with it. -->
-    <Exec Command="codesign --force --sign - &quot;$(_CisBundle)&quot;" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+    <!-- Copying kept the executable's own signature; signing the bundle seals Info.plist and the resources with it,
+         and gives the executable the entitlements. -->
+    <Exec Command="codesign --force --sign - $(_CisEntitlementsOption)&quot;$(_CisBundle)&quot;" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
     <Warning Condition="!$([MSBuild]::IsOSPlatform('OSX'))"
              Text="$(CisAppName).app is not signed: codesign runs on macOS only, and macOS won't open an unsigned bundle on Apple silicon until it is." />
     <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisBundle)" />
