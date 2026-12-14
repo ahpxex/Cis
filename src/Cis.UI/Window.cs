@@ -755,6 +755,15 @@ public partial class Window : IViewHandler
     /// <summary>The platform's clipboard, while the window is open.</summary>
     public IClipboard? Clipboard { get; private set; }
 
+    /// <summary>The platform's spell checker, while the window is open; null where it has none.</summary>
+    internal ISpellChecker? SpellChecker => _view is null ? null : _platform?.SpellChecker;
+
+    /// <summary>Whether the platform shows what it knows of words looked up in the window (<see cref="LookUp"/>).</summary>
+    internal bool SupportsLookUp => _view?.SupportsLookUp == true;
+
+    /// <summary>Shows what the system knows of a word the window shows (<see cref="IPlatformView.TryLookUp"/>); false where it can't.</summary>
+    internal bool LookUp(LookUpText text) => _view?.TryLookUp(text) == true;
+
     /// <summary>Closes the window without asking (<see cref="Closing"/> isn't raised).</summary>
     public void Close() => _view?.Dispose();
 

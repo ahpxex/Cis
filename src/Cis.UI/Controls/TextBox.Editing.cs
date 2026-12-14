@@ -17,7 +17,7 @@ public partial class TextBox
     // ---- Changes ---------------------------------------------------------------------------------------------------
 
     /// <summary>After the text changed: lays out, shows and reports it, and tells the platform what it didn't do itself.</summary>
-    private void TextEdited(TextInputChanges told)
+    private void TextEdited(TextInputChanges told, bool byApp = false)
     {
         _goalX = null;
         // Wrapped text's height follows its words; a single line's follows its fonts (a script whose fallback font is
@@ -27,6 +27,7 @@ public partial class TextBox
         RestartBlink();
         NotifyTextInputChanged(told);
         NotifyAccessibilityChanged(AccessibilityChanges.Value | AccessibilityChanges.Selection);
+        SpellingTextEdited(byUser: !byApp);
         var text = _buffer.Text;
         _textSignal?.Set(text);
         TextChanged?.Invoke(text);
@@ -35,6 +36,7 @@ public partial class TextBox
     /// <summary>After the selection moved without the text changing.</summary>
     private void SelectionMoved(TextInputChanges told)
     {
+        SpellingSelectionMoved();
         _revealCaret = true;
         RestartBlink();
         NotifyTextInputChanged(told);

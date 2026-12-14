@@ -547,7 +547,7 @@ internal static class MarkupFunctions
             ]),
         new("TextBox", "TextBox",
             "A box the user types text in, with input methods, selection, the clipboard and undo: one line, or several.",
-            "NewTextBox(text, placeholder, multiline, password, readOnly, invalid, wrapping, style, font, fontSize, selectAllOnFocus, onTextChanged, onSubmit, onCancel)",
+            "NewTextBox(text, placeholder, multiline, password, readOnly, invalid, wrapping, style, font, fontSize, selectAllOnFocus, checksSpelling, spellingLanguage, onTextChanged, onSubmit, onCancel)",
             [
                 new("Binding<string> text", "The text: a signal binds both ways; a plain string is where the box starts."),
                 new("string placeholder = \"\"", "What the box shows while empty."),
@@ -560,6 +560,8 @@ internal static class MarkupFunctions
                 new("FontDescription? font = null", "The font; the theme's without one."),
                 new("Prop<float>? fontSize = null", "The size of the text, in logical units."),
                 new("bool selectAllOnFocus = false", "Whether the box selects all its text as it takes focus (from Tab, or the app moving focus to it), so typing replaces it; a press on the box still places the caret where it went down."),
+                new("bool? checksSpelling = null", "Whether words the system's spell checker doesn't know are underlined with red dots, while the box has focus and once typing rests; by default a box of several lines does and one of a line doesn't. Never in a password."),
+                new("string? spellingLanguage = null", "The language its spelling is checked in, one the spell checker has; null for the system to tell it from the text."),
                 new("Action<string>? onTextChanged = null", "Called with the text whenever the user changes it."),
                 new("Action? onSubmit = null", "What Enter does in a box of one line."),
                 new("Action? onCancel = null", "What Escape does."),

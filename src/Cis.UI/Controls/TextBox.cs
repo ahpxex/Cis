@@ -142,7 +142,7 @@ public partial class TextBox : Element
             if (value == _buffer.Text) return;
             var composing = _buffer.Composition is not null;
             _buffer.SetText(value);
-            TextEdited(Told(composing) | TextInputChanges.Text | TextInputChanges.Selection);
+            TextEdited(Told(composing) | TextInputChanges.Text | TextInputChanges.Selection, byApp: true);
         }
     }
 
@@ -249,6 +249,8 @@ public partial class TextBox : Element
             if (_isMultiline == value) return;
             _isMultiline = value;
             _scrollX = 0;
+            // Whether it checks spelling by default follows.
+            SpellingSettingsChanged();
             InvalidateTextInput();
             InvalidateMeasure();
             InvalidateVisual();
@@ -265,6 +267,8 @@ public partial class TextBox : Element
         {
             if (_isPassword == value) return;
             _isPassword = value;
+            // A secret's text never goes to the spell checker, not even an answer already on its way.
+            SpellingSettingsChanged();
             InvalidateTextInput();
             InvalidateMeasure();
             InvalidateVisual();
@@ -296,6 +300,7 @@ public partial class TextBox : Element
             if (_isReadOnly == value) return;
             var told = value ? EndComposition() : TextInputChanges.None;
             _isReadOnly = value;
+            SpellingSettingsChanged();
             NotifyTextInputChanged(told);
             InvalidateTextInput();
             InvalidateVisual();
@@ -388,6 +393,7 @@ public partial class TextBox : Element
             else
             {
                 layout.Draw(context, origin, foreground);
+                DrawMisspelled(context, layout, origin, theme);
             }
             if (composition is { } composed) Underline(context, layout, origin, composed, selection, foreground);
             if (focused && enabled && _caretOn && selection.IsEmpty && !_isReadOnly)
@@ -594,6 +600,7 @@ public partial class TextBox : Element
             window.LayoutUpdated += _onLayoutUpdated;
         }
         RestartBlink();
+        SpellingFocusChanged(focused: true);
     }
 
     protected internal override void OnLostFocus()
@@ -609,7 +616,14 @@ public partial class TextBox : Element
             _renderingWindow = null;
         }
         _selecting = false;
+        SpellingFocusChanged(focused: false);
         InvalidateVisual();
+    }
+
+    protected override void OnDetached()
+    {
+        base.OnDetached();
+        SpellingDetached();
     }
 
     private void RestartBlink()

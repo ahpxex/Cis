@@ -984,6 +984,8 @@ public static partial class Markup
         FontDescription? font,
         Prop<float>? fontSize,
         bool selectAllOnFocus,
+        bool? checksSpelling,
+        string? spellingLanguage,
         Action<string>? onTextChanged,
         Action? onSubmit,
         Action? onCancel)
@@ -997,6 +999,8 @@ public static partial class Markup
             SelectsAllOnFocus = selectAllOnFocus,
         };
         if (font is not null) box.Font = font;
+        if (checksSpelling is { } checks) box.ChecksSpelling = checks;
+        if (spellingLanguage is not null) box.SpellingLanguage = spellingLanguage;
         fontSize?.Apply(box, static (b, v) => b.FontSize = v);
         readOnly?.Apply(box, static (b, v) => b.IsReadOnly = v);
         invalid?.Apply(box, static (b, v) => b.IsInvalid = v);

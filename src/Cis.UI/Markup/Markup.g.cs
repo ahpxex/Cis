@@ -8770,6 +8770,8 @@ public static partial class Markup
     /// <param name="font">The font; the theme's without one.</param>
     /// <param name="fontSize">The size of the text, in logical units.</param>
     /// <param name="selectAllOnFocus">Whether the box selects all its text as it takes focus (from Tab, or the app moving focus to it), so typing replaces it; a press on the box still places the caret where it went down.</param>
+    /// <param name="checksSpelling">Whether words the system's spell checker doesn't know are underlined with red dots, while the box has focus and once typing rests; by default a box of several lines does and one of a line doesn't. Never in a password.</param>
+    /// <param name="spellingLanguage">The language its spelling is checked in, one the spell checker has; null for the system to tell it from the text.</param>
     /// <param name="onTextChanged">Called with the text whenever the user changes it.</param>
     /// <param name="onSubmit">What Enter does in a box of one line.</param>
     /// <param name="onCancel">What Escape does.</param>
@@ -8840,6 +8842,8 @@ public static partial class Markup
         FontDescription? font = null,
         Prop<float>? fontSize = null,
         bool selectAllOnFocus = false,
+        bool? checksSpelling = null,
+        string? spellingLanguage = null,
         Action<string>? onTextChanged = null,
         Action? onSubmit = null,
         Action? onCancel = null,
@@ -8898,7 +8902,7 @@ public static partial class Markup
         float? grow = null,
         float? shrink = null)
     {
-        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, invalid, wrapping, style, font, fontSize, selectAllOnFocus, onTextChanged, onSubmit, onCancel));
+        var element = Builder.Place(NewTextBox(text, placeholder, multiline, password, readOnly, invalid, wrapping, style, font, fontSize, selectAllOnFocus, checksSpelling, spellingLanguage, onTextChanged, onSubmit, onCancel));
         ApplyCommon(
             element,
             width,
