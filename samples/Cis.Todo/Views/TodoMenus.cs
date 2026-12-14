@@ -19,8 +19,14 @@ public static class TodoMenus
     /// <param name="quickAddKeys">The quick-add shortcut as the platform writes it, which View's command names.</param>
     /// <param name="quickAdd">Whether the quick-add shortcut is on, as the command's check mark shows.</param>
     /// <param name="toggleQuickAdd">Turns the quick-add shortcut on or off.</param>
-    public static void Bar(Signal<ViewState?> view, Func<Window?> window, Signal<bool> showsToday, string quickAddKeys, Func<bool> quickAdd, Action toggleQuickAdd)
+    /// <param name="checkForUpdates">Checks for a newer version of the app and shows where it stands, from the application menu; null where the app has no updates.</param>
+    public static void Bar(Signal<ViewState?> view, Func<Window?> window, Signal<bool> showsToday, string quickAddKeys, Func<bool> quickAdd, Action toggleQuickAdd,
+        Action? checkForUpdates = null)
     {
+        if (checkForUpdates is not null)
+        {
+            ApplicationMenu(() => MenuItem("Check for Updates…", enabled: Bind(() => view.Value is not null), onClick: checkForUpdates));
+        }
         MenuItem("File", submenu: () =>
         {
             MenuItem("New Reminder", shortcut: KeyGesture.Shortcut(Key.N), enabled: Bind(() => view.Value?.CanAdd == true),

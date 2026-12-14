@@ -1,4 +1,5 @@
 using Cis.Platform;
+using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
 
@@ -22,15 +23,17 @@ public static class TodoWindow
     /// <paramref name="crashReports"/> of earlier runs (the app's), it first says the app quit unexpectedly
     /// (<see cref="CrashReportDialogs"/>).
     /// </summary>
+    /// <param name="updates">The app's updates, whose dialogs (<see cref="UpdateDialogs"/>) show while <paramref name="showingUpdates"/> is set.</param>
     public static Window Create(ViewState view, Prop<Theme>? theme = null, Size? size = null, Action? onClosed = null,
-        IReadOnlyList<CrashReport>? crashReports = null) =>
+        IReadOnlyList<CrashReport>? crashReports = null, UpdateCenter? updates = null, Signal<bool>? showingUpdates = null) =>
         Window("Reminders", size: size ?? DefaultSize, minSize: MinSize, theme: theme, titleBar: TitleBarStyle.Overlay, extendsIntoSafeArea: true,
-            onClosed: onClosed, content: () => Content(view, crashReports));
+            onClosed: onClosed, content: () => Content(view, crashReports, updates, showingUpdates));
 
-    private static void Content(ViewState view, IReadOnlyList<CrashReport>? crashReports)
+    private static void Content(ViewState view, IReadOnlyList<CrashReport>? crashReports, UpdateCenter? updates, Signal<bool>? showingUpdates)
     {
         var window = UseWindow();
         if (crashReports is not null) CrashReportDialogs.Build(crashReports);
+        if (updates is not null && showingUpdates is not null) UpdateDialogs.Build(updates, showingUpdates);
         Grid(columns: [GridLength.Pixels(Sidebar.Width), Fill()], onKeyDown: e => OnKey(view, e), onEditCommand: e => OnEditCommand(view, window, e),
             content: () =>
         {

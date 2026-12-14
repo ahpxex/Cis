@@ -57,6 +57,24 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     /// </summary>
     public bool QuickAdd => _quickAdd.Value;
 
+    /// <summary>Whether the window shows where the app's updates stand (<see cref="UpdateDialogs"/>): Check for Updates… sets it.</summary>
+    public Signal<bool> ShowingUpdates { get; } = new(false);
+
+    /// <summary>
+    /// Check for Updates… (the application menu, where the app has updates): reads the feed again unless an update is
+    /// downloading or ready, and shows where it stands in the window.
+    /// </summary>
+    public void CheckForUpdates()
+    {
+        if (Updates is not { } updates) return;
+        if (updates.Status is not (UpdateStatus.Checking or UpdateStatus.Downloading or UpdateStatus.ReadyToInstall))
+        {
+            _ = Dispatcher.Observe(updates.CheckAsync());
+        }
+        ShowingUpdates.Value = true;
+        MainWindow?.Activate();
+    }
+
     /// <summary>What the window open shows; null while none is open.</summary>
     public ViewState? View => _view.Peek();
 
@@ -68,7 +86,8 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         Icon = AppIcon.Load();
         // Reminders dragged in from another copy of the app show as reminders, not only their titles.
         RegisterDataTypes(ReminderTransfer.DataType);
-        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday, QuickAddShortcut.Describe(Platform.KeyBindings), () => QuickAdd, () => SetQuickAdd(!_quickAdd.Peek()));
+        MenuBar = () => TodoMenus.Bar(_view, () => MainWindow, ShowsToday, QuickAddShortcut.Describe(Platform.KeyBindings), () => QuickAdd, () => SetQuickAdd(!_quickAdd.Peek()),
+            Updates is null ? null : CheckForUpdates);
         var dueToday = new Computed<string?>(() => store.Count(SmartList.Today) is > 0 and var count
             ? count.ToString(CultureInfo.CurrentCulture) : null);
         Tile.Badge = dueToday;
@@ -286,7 +305,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
             clock?.Dispose();
             save?.Dispose();
             if (_view.Peek() == view) _view.Value = null;
-        }, crashReports: CrashReports);
+        }, crashReports: CrashReports, updates: Updates, showingUpdates: ShowingUpdates);
         _view.Value = view;
         return window;
     }
