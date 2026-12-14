@@ -194,13 +194,13 @@ public sealed class FeedTests
     [Fact]
     public void Operating_system_versions_are_read_strictly()
     {
-        Assert.True(UpdateFeed.TryParseOSVersion("13", out var v13));
+        Assert.True(UpdateFeed.TryParseSystemVersion("13", out var v13));
         Assert.Equal(new Version(13, 0), v13);
-        Assert.True(UpdateFeed.TryParseOSVersion("10.0.19041", out var windows));
+        Assert.True(UpdateFeed.TryParseSystemVersion("10.0.19041", out var windows));
         Assert.Equal(new Version(10, 0, 19041), windows);
         foreach (var text in new[] { "", ".", "13.", ".13", "13..1", "1.2.3.4.5", "13a", " 13", "1234567890" })
         {
-            Assert.False(UpdateFeed.TryParseOSVersion(text, out _), text);
+            Assert.False(UpdateFeed.TryParseSystemVersion(text, out _), text);
         }
     }
 

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The publisher's side of automatic updates (cis-update): makes signing keys, adds a release's archives to the app's
+       signed update feed and signs it, and checks a feed as an app would (how to run it: Program.cs). A development tool,
+       not shipped; it is in the solution so that it builds under the same rules as the rest. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>cis-update</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Cis.Updates/Cis.Updates.csproj" />
+    <!-- AtomicFile: a feed or key is written whole or not at all. -->
+    <ProjectReference Include="../../src/Cis.Core/Cis.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Updates.Tests" />
+  </ItemGroup>
+
+</Project>

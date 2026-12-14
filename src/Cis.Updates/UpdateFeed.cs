@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -142,7 +143,7 @@ public sealed class UpdateFeed
         if (!UpdatePlatform.IsValidName(platform)) throw Invalid($"'{UpdateVersion.Shorten(platform)}' is not a platform name");
         where = $"the {platform} archive of {release}";
         Version? minimumOS = null;
-        if (OptionalText(fields, "minimumOS", where, 64) is { } os && !TryParseOSVersion(os, out minimumOS))
+        if (OptionalText(fields, "minimumOS", where, 64) is { } os && !TryParseSystemVersion(os, out minimumOS))
         {
             throw Invalid($"{where} has '{os}' for its minimum OS version, which isn't one to four numbers with dots between");
         }
@@ -165,8 +166,9 @@ public sealed class UpdateFeed
     }
 
     /// <summary>An operating system's version: one to four numbers with dots between (<c>13</c>, <c>13.5</c>, <c>10.0.19041</c>).</summary>
-    internal static bool TryParseOSVersion(string text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Version? version)
+    public static bool TryParseSystemVersion(string text, [NotNullWhen(true)] out Version? version)
     {
+        ArgumentNullException.ThrowIfNull(text);
         version = null;
         Span<int> parts = stackalloc int[4];
         var count = 0;

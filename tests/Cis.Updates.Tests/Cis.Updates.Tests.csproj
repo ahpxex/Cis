@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Cis.Updates/Cis.Updates.csproj" />
+    <ProjectReference Include="../../tools/Cis.UpdateTool/Cis.UpdateTool.csproj" />
   </ItemGroup>
 
 </Project>
