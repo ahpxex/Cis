@@ -13,6 +13,7 @@ public sealed partial class HeadlessPlatform
     private HeadlessPermissions? _permissions;
     private HeadlessSpellChecker? _spellChecker;
     private HeadlessUserAuthentication? _userAuthentication;
+    private HeadlessUpdateInstaller? _updates;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -140,6 +141,18 @@ public sealed partial class HeadlessPlatform
         Options.HasUserAuthentication ? _userAuthentication ??= new HeadlessUserAuthentication(this) : null;
 
     IUserAuthentication? IPlatform.UserAuthentication => UserAuthentication;
+
+    /// <summary>The app's updater, in memory; null without <see cref="HeadlessOptions.HasUpdateInstaller"/>.</summary>
+    public HeadlessUpdateInstaller? Updates
+    {
+        get
+        {
+            if (!Options.HasUpdateInstaller) return null;
+            lock (_servicesLock) return _updates ??= new HeadlessUpdateInstaller(Options);
+        }
+    }
+
+    IUpdateInstaller? IPlatform.Updates => Updates;
 
     private static void CheckFullPath(string path)
     {

@@ -239,6 +239,8 @@ internal sealed partial class WindowScript
         // The notification center raises an exception for a process outside an app bundle: such an app has none.
         Check(platform.Notifications is null, "outside an app bundle, the app has no notifications");
         Check(platform.LaunchAtLogin is null, "outside an app bundle, the app can't ask to be opened at login");
+        // Read only, and asked twice: the answer is read once, and the code running here is no app bundle's.
+        Check(platform.Updates is null && platform.Updates is null, "outside an app bundle, the app can't update itself");
 
         Permissions(platform);
 

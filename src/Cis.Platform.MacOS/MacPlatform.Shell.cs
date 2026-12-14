@@ -11,6 +11,8 @@ public sealed unsafe partial class MacPlatform
     private MacPermissions? _permissions;
     private MacSpellChecker? _spellChecker;
     private MacUserAuthentication? _userAuthentication;
+    private MacUpdateInstaller? _updates;
+    private bool _updatesRead;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
@@ -149,6 +151,24 @@ public sealed unsafe partial class MacPlatform
     public IUserAuthentication UserAuthentication => _userAuthentication ??= new MacUserAuthentication(this);
 
     IUserAuthentication? IPlatform.UserAuthentication => UserAuthentication;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The running bundle's (<see cref="MacUpdateInstaller"/>), read once: null where the process's code isn't an app
+    /// bundle's.
+    /// </remarks>
+    public IUpdateInstaller? Updates
+    {
+        get
+        {
+            if (!_updatesRead)
+            {
+                _updates = MacUpdateInstaller.Create();
+                _updatesRead = true;
+            }
+            return _updates;
+        }
+    }
 
     private static string[] ReadUrlSchemes()
     {

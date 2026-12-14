@@ -77,6 +77,21 @@ public sealed record HeadlessOptions
     /// </summary>
     public IReadOnlyList<PermissionKind> UsageDescriptions { get; init; } = [];
 
+    /// <summary>
+    /// Whether the app can update itself (<see cref="IPlatform.Updates"/>, a <see cref="HeadlessUpdateInstaller"/>):
+    /// off unless set, as an app run outside its bundle can't.
+    /// </summary>
+    public bool HasUpdateInstaller { get; init; }
+
+    /// <summary>The app's place, which updates replace (<see cref="IUpdateInstaller.AppPath"/>).</summary>
+    public string UpdateAppPath { get; init; } = "/Applications/Headless App.app";
+
+    /// <summary>
+    /// Whether the app is signed ad hoc, as a Cis app bundle is published, so an update is staged only when the app
+    /// allows that and names the archive by its hash (<see cref="HeadlessUpdateInstaller"/>); on unless set.
+    /// </summary>
+    public bool UpdatesSignedAdHoc { get; init; } = true;
+
     /// <summary>Whether the platform can ask the user to authenticate (<see cref="IPlatform.UserAuthentication"/>).</summary>
     public bool HasUserAuthentication { get; init; } = true;
 
