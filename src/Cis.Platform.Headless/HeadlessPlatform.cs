@@ -32,6 +32,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform has the system's color and font panels (<see cref="IPlatform.ColorPanel"/>, <see cref="IPlatform.FontPanel"/>).</summary>
     public bool HasSystemPanels { get; init; } = true;
 
+    /// <summary>Whether views can start drags that leave them (<see cref="IPlatformView.SupportsDragOut"/>).</summary>
+    public bool SupportsDragOut { get; init; } = true;
+
     /// <summary>Device pixels per logical unit of every new view.</summary>
     public float Scale { get; init; } = 1;
 
@@ -328,6 +331,28 @@ public sealed partial class HeadlessPlatform : IPlatform
     public HeadlessClipboard Clipboard { get; } = new();
 
     IClipboard IPlatform.Clipboard => Clipboard;
+
+    private readonly HashSet<string> _dataTypes = new(StringComparer.Ordinal);
+
+    /// <summary>The app's own kinds of data its views take in drags (<see cref="IPlatform.RegisterDataTypes"/>).</summary>
+    public IReadOnlySet<string> RegisteredDataTypes => _dataTypes;
+
+    /// <inheritdoc/>
+    public void RegisterDataTypes(IReadOnlyList<string> types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        foreach (var type in types)
+        {
+            if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't a kind of data an app names: reverse DNS, as 'com.example.note'.", nameof(types));
+        }
+        foreach (var type in types) _dataTypes.Add(type);
+    }
+
+    /// <summary>
+    /// The drag the app started last (<see cref="IPlatformView.StartDrag"/>), which the test moves on; still here once
+    /// it ended (<see cref="HeadlessDragSession.IsEnded"/>), until the next one starts.
+    /// </summary>
+    public HeadlessDragSession? DragSession { get; internal set; }
 
     /// <summary>The fonts given in <see cref="HeadlessOptions.Fonts"/>, in that order.</summary>
     public ISystemFonts Fonts { get; }

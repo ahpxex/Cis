@@ -1,5 +1,6 @@
 using Cis.Interop.ObjC;
 using Cis.Platform.MacOS.Testing;
+using Cis.Threading;
 
 namespace Cis.Platform.MacOS.Tests;
 
@@ -56,17 +57,67 @@ public sealed class DraggingTests : IDisposable
 
             // A flipped view of its own (no window): the window's coordinates are its own, y down.
             var view = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSView"), Sel.Get("alloc")), Sel.Get("initWithFrame:"), new CGRect(0, 0, 200, 100));
-            var over = MacDragging.Event(DragEventKind.Over, info, view);
-            Assert.Equal((DragEventKind.Over, new Point(12, 34), DropEffects.Copy), (over.Kind, over.Position, over.Allowed));
+            var kinds = MacDragging.KindsOn(_pasteboard, new HashSet<string>(), null);
+            var over = MacDragging.Event(DragEventKind.Over, info, view, kinds);
+            Assert.Equal((DragEventKind.Over, new Point(12, 34), DropEffects.Copy, ClipboardFormats.Files), (over.Kind, over.Position, over.Allowed, over.Formats));
             Assert.Empty(over.Files);
             ObjCRuntime.objc_release(view);
 
-            Assert.Equal(["/tmp/a book.epub", "/tmp/notes 中文.txt"], MacDragging.Files(info).Select(file => file.Path));
+            var content = MacClipboard.ContentOn(_pasteboard, kinds.DataTypes);
+            Assert.Equal(["/tmp/a book.epub", "/tmp/notes 中文.txt"], content.Files);
         }
         finally
         {
             FakeDraggingInfo.Forget(info);
         }
+    }
+
+    [Fact]
+    public async Task A_drag_shows_the_apps_own_kinds_it_registered_and_all_of_them_when_it_is_the_drag_this_app_started()
+    {
+        using var pool = AutoreleasePool.Push();
+        var dispatcher = new Dispatcher(() => { });
+        var start = new DragStart
+        {
+            Content = new ClipboardContent
+            {
+                Text = "Milk",
+                Data = new Dictionary<string, byte[]> { ["com.example.todo.reminder"] = [1], ["com.example.todo.secret"] = [2] },
+            },
+            ImageBounds = new Rect(0, 0, 10, 10),
+        };
+        var ours = new MacDragSession(dispatcher, start);
+        var items = ours.CreateItems();
+        Assert.Equal(1, Msg.Send(items, Sel.Get("count")));
+        var writers = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
+        Msg.SendVoid(writers, Sel.Get("addObject:"), Msg.Send(Msg.Send(items, Sel.Get("objectAtIndex:"), 0), Sel.Get("item")));
+        Msg.Send(_pasteboard, Sel.Get("clearContents"));
+        Assert.True(Msg.SendBool(_pasteboard, Sel.Get("writeObjects:"), writers));
+
+        // From another app (or not the drag under way): the kinds it registered alone, and no object of its own.
+        var registered = new HashSet<string> { "com.example.todo.reminder" };
+        var theirs = MacDragging.KindsOn(_pasteboard, registered, null);
+        Assert.Equal((ClipboardFormats.Text, null), (theirs.Formats, theirs.Local));
+        Assert.Equal(["com.example.todo.reminder"], theirs.DataTypes);
+        Assert.Null(MacDragging.KindsOn(_pasteboard, registered, new MacDragSession(dispatcher, start)).Local);
+
+        // The one this app started: all its kinds, the mark aside.
+        var mine = MacDragging.KindsOn(_pasteboard, registered, ours);
+        Assert.Same(ours, mine.Local);
+        Assert.Equal(["com.example.todo.reminder", "com.example.todo.secret"], mine.DataTypes.Order());
+
+        // What it allows: everything within the app by default, a copy outside it; a delete is nothing it allowed.
+        Assert.Equal(MacDragging.OperationCopy, ours.Mask(0));
+        Assert.Equal(MacDragging.OperationCopy | MacDragging.OperationGeneric | MacDragging.OperationMove, ours.Mask(1));
+        Assert.Equal(DropEffects.Move, MacDragging.Effect(MacDragging.OperationGeneric));
+        Assert.Equal(DropEffects.None, MacDragging.Effect(32));
+
+        // AppKit tells it ended with what the destination did; the app hears it in posted work.
+        ours.Ended(MacDragging.OperationMove);
+        Assert.True(ours.IsEnded);
+        Assert.False(ours.Completion.IsCompleted);
+        dispatcher.RunPending();
+        Assert.Equal(DropEffects.Move, await ours.Completion);
     }
 
     public void Dispose()

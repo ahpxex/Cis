@@ -14,6 +14,7 @@ internal sealed unsafe class FakeDraggingInfo
         .AddMethod("draggingLocation", (nint)(delegate* unmanaged<nint, nint, CGPoint>)&DraggingLocation, TypeEncodings.CGPoint + "@:")
         .AddMethod("draggingPasteboard", (nint)(delegate* unmanaged<nint, nint, nint>)&DraggingPasteboard, "@@:")
         .AddMethod("draggingSourceOperationMask", (nint)(delegate* unmanaged<nint, nint, nuint>)&DraggingSourceOperationMask, "Q@:")
+        .AddMethod("draggingSequenceNumber", (nint)(delegate* unmanaged<nint, nint, nint>)&DraggingSequenceNumber, "q@:")
         .Register());
 
     /// <summary>Where the drag is, in the window's coordinates (y up from the bottom of its content, as AppKit's are).</summary>
@@ -24,6 +25,9 @@ internal sealed unsafe class FakeDraggingInfo
 
     /// <summary>The source's <c>NSDragOperation</c> mask.</summary>
     public nuint Mask { get; set; } = MacDragging.OperationCopy | MacDragging.OperationLink | MacDragging.OperationGeneric | MacDragging.OperationMove;
+
+    /// <summary>The drag's number, which AppKit keeps as long as the drag lasts: a new one is a new drag.</summary>
+    public nint Sequence { get; set; } = 1;
 
     /// <summary>A new object (+1 reference) answering for this one; release it and <see cref="Forget"/> it when done.</summary>
     public nint Create() => s_class.Value.CreateInstance(this);
@@ -44,4 +48,7 @@ internal sealed unsafe class FakeDraggingInfo
 
     [UnmanagedCallersOnly]
     private static nuint DraggingSourceOperationMask(nint self, nint cmd) => Peer(self)?.Mask ?? 0;
+
+    [UnmanagedCallersOnly]
+    private static nint DraggingSequenceNumber(nint self, nint cmd) => Peer(self)?.Sequence ?? 0;
 }

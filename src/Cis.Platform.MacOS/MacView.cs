@@ -110,7 +110,7 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setDelegate:"), _view);
         // Keys go to the first responder, which is the window itself until something takes it.
         Msg.SendBool(_window, Sel.Get("makeFirstResponder:"), _view);
-        Msg.SendVoid(_view, Sel.Get("registerForDraggedTypes:"), MacDragging.DraggedTypes());
+        RegisterDraggedTypes();
 
         _hidden = options.Hidden;
         _visible = platform.ScreensShown && !_hidden;
@@ -1109,8 +1109,22 @@ internal sealed partial class MacView : IPlatformView
                 return;
             }
         }
-        if (down) _pointer.Pressed(button, position, type, modifiers, Msg.SendFloat(e, Sel.Get("pressure")), timestamp, clickCount);
-        else _pointer.Released(button, position, type, modifiers, timestamp, clickCount);
+        if (!down)
+        {
+            _pointer.Released(button, position, type, modifiers, timestamp, clickCount);
+            return;
+        }
+        // A press of the primary button may start a drag (StartDrag), from this event.
+        if (button == PointerButtons.Primary) _dragFrom = e;
+        try
+        {
+            _pointer.Pressed(button, position, type, modifiers, Msg.SendFloat(e, Sel.Get("pressure")), timestamp, clickCount);
+        }
+        finally
+        {
+            _dragFrom = 0;
+        }
+        DragStarted(timestamp);
     }
 
     /// <summary>What a double click on the title bar does, as the user chose in Desktop &amp; Dock settings.</summary>
@@ -1138,8 +1152,19 @@ internal sealed partial class MacView : IPlatformView
     {
         if (_closed || !TakeMove(e)) return;
         var type = EventTranslation.IsPen(e) ? PointerType.Pen : PointerType.Mouse;
-        _pointer.Moved(EventTranslation.Position(e, _view), type, EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))),
-            Msg.SendFloat(e, Sel.Get("pressure")), EventTranslation.Timestamp(e));
+        var timestamp = EventTranslation.Timestamp(e);
+        // A move with the primary button held may start a drag (StartDrag), from this event.
+        if ((_pointer.Buttons & PointerButtons.Primary) != 0) _dragFrom = e;
+        try
+        {
+            _pointer.Moved(EventTranslation.Position(e, _view), type, EventTranslation.Modifiers(Msg.Send(e, Sel.Get("modifierFlags"))),
+                Msg.SendFloat(e, Sel.Get("pressure")), timestamp);
+        }
+        finally
+        {
+            _dragFrom = 0;
+        }
+        DragStarted(timestamp);
     }
 
     internal void OnMouseEntered(nint e, bool entered)
@@ -1164,16 +1189,40 @@ internal sealed partial class MacView : IPlatformView
         _handler.OnScroll(EventTranslation.Scroll(e, EventTranslation.Position(e, _view)));
     }
 
-    // ---- files dragged in -------------------------------------------------------------------------------------
+    // ---- drags in and out --------------------------------------------------------------------------------
+
+    /// <summary>The types the view takes dragged onto it: the standard ones, and the app's own it registered.</summary>
+    internal void RegisterDraggedTypes()
+    {
+        using var pool = AutoreleasePool.Push();
+        Msg.SendVoid(_view, Sel.Get("registerForDraggedTypes:"), MacDragging.DraggedTypes(_platform.DataTypes));
+    }
 
     /// <summary>Where the drag over the view was last: a drag that leaves may come with no dragging info.</summary>
     private Point _dragAt;
+
+    /// <summary>The drag over the view (its <c>draggingSequenceNumber</c>) and what it carries, worked out as it came.</summary>
+    private nint _dragSequence;
+    private MacDragging.Kinds? _dragKinds;
+
+    private MacDragging.Kinds KindsOf(nint info)
+    {
+        var sequence = MacDragging.Sequence(info);
+        if (_dragKinds is not { } kinds || sequence != _dragSequence)
+        {
+            kinds = MacDragging.KindsOn(MacDragging.Pasteboard(info), _platform.DataTypes, MacDragSession.Current);
+            _dragSequence = sequence;
+            _dragKinds = kinds;
+        }
+        return kinds;
+    }
 
     /// <summary><c>draggingEntered:</c> and <c>draggingUpdated:</c>: what a drop where the drag is would do.</summary>
     internal nuint OnDragOver(nint info)
     {
         if (_closed || !_ready) return MacDragging.OperationNone;
-        var e = MacDragging.Event(DragEventKind.Over, info, _view);
+        var kinds = KindsOf(info);
+        var e = MacDragging.Event(DragEventKind.Over, info, _view, kinds);
         _dragAt = e.Position;
         return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info));
     }
@@ -1182,23 +1231,66 @@ internal sealed partial class MacView : IPlatformView
     internal void OnDragExited(nint info)
     {
         if (_closed || !_ready) return;
-        var e = info != 0 ? MacDragging.Event(DragEventKind.Leave, info, _view) : new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None);
+        var e = info != 0
+            ? MacDragging.Event(DragEventKind.Leave, info, _view, KindsOf(info))
+            : new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None);
         _ = _handler.OnDrag(e);
     }
 
-    /// <summary><c>performDragOperation:</c>: the files dropped, read now; whether the handler took them.</summary>
+    /// <summary><c>performDragOperation:</c>: what the drag carries, read now; whether the handler took it.</summary>
     internal bool OnDrop(nint info)
     {
         if (_closed || !_ready) return false;
-        var files = MacDragging.Files(info);
-        if (files.Count == 0)
+        var kinds = KindsOf(info);
+        // A drag of this app's hands over what it started with, as it is; another's is read from its pasteboard.
+        var content = kinds.Local is { } local
+            ? local.Start.Content ?? new ClipboardContent()
+            : MacClipboard.ContentOn(MacDragging.Pasteboard(info), kinds.DataTypes);
+        if (content.IsEmpty && kinds.Local is null)
         {
-            // Nothing to hand over after all (a URL that isn't a file's): the drag is gone.
-            _ = _handler.OnDrag(new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None));
+            // Nothing to hand over after all (a URL that isn't a file's, data larger than is read): the drag is gone.
+            _ = _handler.OnDrag(new DragEvent(DragEventKind.Leave, _dragAt, DropEffects.None, KeyModifiers.None, kinds.Formats, kinds.DataTypes));
             return false;
         }
-        var e = MacDragging.Event(DragEventKind.Drop, info, _view, files);
+        var e = MacDragging.Event(DragEventKind.Drop, info, _view, kinds, content);
         return MacDragging.Operation(_handler.OnDrag(e), MacDragging.SourceMask(info)) != MacDragging.OperationNone;
+    }
+
+    /// <summary>The mouse event being handled that a drag may start from: a press or move of the primary button.</summary>
+    private nint _dragFrom;
+
+    /// <summary>Whether a drag started from the event being handled, which then hands the pointer to AppKit.</summary>
+    private bool _dragStarted;
+
+    /// <inheritdoc/>
+    public bool SupportsDragOut => true;
+
+    /// <inheritdoc/>
+    public IDragSession StartDrag(DragStart drag)
+    {
+        ArgumentNullException.ThrowIfNull(drag);
+        drag.Validate();
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_dragFrom == 0) throw new InvalidOperationException("A drag starts while the primary button, pressed on the view, is held: from its press or a move.");
+        if (MacDragSession.Current is not null) throw new InvalidOperationException("A drag is under way already.");
+        using var pool = AutoreleasePool.Push();
+        var session = new MacDragSession(_platform.Dispatcher, drag);
+        var native = Msg.Send(_view, Sel.Get("beginDraggingSessionWithItems:event:source:"), session.CreateItems(), _dragFrom, _view);
+        if (native == 0) throw new InvalidOperationException("AppKit didn't start the drag.");
+        session.Began(native);
+        _dragStarted = true;
+        return session;
+    }
+
+    /// <summary>
+    /// After a mouse event was handled: when a drag started from it, AppKit has the pointer, so the press is let go
+    /// (the handler hears <see cref="PointerEventKind.Cancel"/>), as its release won't come here.
+    /// </summary>
+    private void DragStarted(TimeSpan timestamp)
+    {
+        if (!_dragStarted) return;
+        _dragStarted = false;
+        if (!_closed) _pointer.Cancel(timestamp);
     }
 
     internal void OnGesture(nint e, GestureKind kind)

@@ -198,6 +198,53 @@ public sealed class ClipboardTests : IDisposable
     }
 
     [Fact]
+    public async Task Html_rtf_a_link_and_the_apps_own_kinds_go_on_one_item_and_read_back_as_written()
+    {
+        _clipboard.Set(new ClipboardContent
+        {
+            Text = "Milk 中文",
+            Html = "<p>Milk <b>中文</b></p>",
+            Rtf = @"{\rtf1\ansi Milk \'e9}",
+            Url = new Uri("https://example.com/milk?a=1"),
+            Data = new Dictionary<string, byte[]> { ["com.example.todo.reminder"] = [1, 2, 3] },
+        });
+        Assert.Equal(ClipboardFormats.Text | ClipboardFormats.Html | ClipboardFormats.Rtf | ClipboardFormats.Url, _clipboard.Formats);
+        Assert.Equal("<p>Milk <b>中文</b></p>", await _clipboard.GetHtmlAsync());
+        Assert.Equal(@"{\rtf1\ansi Milk \'e9}", await _clipboard.GetRtfAsync());
+        Assert.Equal(new Uri("https://example.com/milk?a=1"), await _clipboard.GetUrlAsync());
+        Assert.True(_clipboard.HasData("com.example.todo.reminder"));
+        Assert.False(_clipboard.HasData("com.example.todo.list"));
+        Assert.Equal([1, 2, 3], await _clipboard.GetDataAsync("com.example.todo.reminder"));
+        Assert.Throws<ArgumentException>(() => _clipboard.HasData("public.html"));
+        using (AutoreleasePool.Push())
+        {
+            // Other apps read them as AppKit's own types: the HTML as UTF-8, the link as an NSURL.
+            Assert.Equal(1, Msg.Send(Msg.Send(_pasteboard, Sel.Get("pasteboardItems")), Sel.Get("count")));
+            var urls = Msg.Send(_pasteboard, Sel.Get("readObjectsForClasses:options:"), Array(ObjCRuntime.GetClass("NSURL")), 0);
+            Assert.Equal("https://example.com/milk?a=1", NSString.ToManaged(Msg.Send(Msg.Send(urls, Sel.Get("objectAtIndex:"), 0), Sel.Get("absoluteString"))));
+        }
+
+        // HTML a browser wrote as UTF-16 with a byte order mark reads as its text.
+        using (AutoreleasePool.Push())
+        {
+            Write(("public.html", NSData.Create([0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("<i>hé</i>")])));
+        }
+        Assert.Equal(ClipboardFormats.Html, _clipboard.Formats);
+        Assert.Equal("<i>hé</i>", await _clipboard.GetHtmlAsync());
+        Assert.Null(await _clipboard.GetUrlAsync());
+
+        // Files are URLs too, but not links; a link that isn't one reads as none.
+        _clipboard.Set(new ClipboardContent { Files = ["/tmp/a book.epub"] });
+        Assert.Equal(ClipboardFormats.Files, _clipboard.Formats);
+        Assert.Null(await _clipboard.GetUrlAsync());
+        using (AutoreleasePool.Push())
+        {
+            Write(("public.url", NSString.Create("not a link")));
+        }
+        Assert.Null(await _clipboard.GetUrlAsync());
+    }
+
+    [Fact]
     public void Content_with_nothing_or_a_relative_path_is_refused_and_leaves_the_clipboard_as_it_was()
     {
         _clipboard.SetText("kept");

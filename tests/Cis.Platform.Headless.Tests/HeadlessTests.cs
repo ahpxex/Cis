@@ -43,10 +43,14 @@ public partial class HeadlessTests
             return IsTitleBar(position) ? WindowRegion.TitleBar : WindowRegion.Content;
         }
 
+        /// <summary>Runs as each pointer event is handled (after it is recorded): a handler starting a drag from it, say.</summary>
+        public Action<PointerEvent>? DuringPointer { get; set; }
+
         public void OnPointer(in PointerEvent e)
         {
             Calls.Add($"pointer {e.Kind}");
             Pointers.Add(e);
+            DuringPointer?.Invoke(e);
         }
 
         public void OnScroll(in ScrollEvent e) => Calls.Add($"scroll {e.Delta.Y}");
@@ -752,6 +756,47 @@ public partial class HeadlessTests
         clipboard.Files = ["/tmp/c.epub"];
         Assert.Equal(ClipboardFormats.Files, shared.Formats);
         Assert.Equal(["/tmp/c.epub"], (await shared.GetFilesAsync()).Select(file => file.Path));
+    }
+
+    [Fact]
+    public async Task The_clipboard_holds_html_rtf_a_link_and_the_apps_own_kinds_beside_text()
+    {
+        var platform = new HeadlessPlatform();
+        var shared = ((IPlatform)platform).Clipboard;
+        byte[] note = [1, 2, 3];
+        shared.Set(new ClipboardContent
+        {
+            Text = "Milk",
+            Html = "<b>Milk</b>",
+            Rtf = @"{\rtf1 Milk}",
+            Url = new Uri("https://example.com/milk"),
+            Data = new Dictionary<string, byte[]> { ["com.example.todo.reminder"] = note },
+        });
+        Assert.Equal(ClipboardFormats.Text | ClipboardFormats.Html | ClipboardFormats.Rtf | ClipboardFormats.Url, shared.Formats);
+        Assert.Equal("<b>Milk</b>", await shared.GetHtmlAsync());
+        Assert.Equal(@"{\rtf1 Milk}", await shared.GetRtfAsync());
+        Assert.Equal(new Uri("https://example.com/milk"), await shared.GetUrlAsync());
+        Assert.True(shared.HasData("com.example.todo.reminder"));
+        Assert.False(shared.HasData("com.example.todo.list"));
+        Assert.Equal(note, await shared.GetDataAsync("com.example.todo.reminder"));
+        Assert.Null(await shared.GetDataAsync("com.example.todo.list"));
+
+        // The clipboard keeps its own copy: changing the bytes given doesn't change what was copied.
+        note[0] = 9;
+        Assert.Equal([1, 2, 3], await shared.GetDataAsync("com.example.todo.reminder"));
+
+        // Kinds the system names, links to files and relative links aren't the app's own data or a link to share.
+        Assert.Throws<ArgumentException>(() => shared.HasData("public.html"));
+        Assert.Throws<ArgumentException>(() => shared.HasData("reminder"));
+        Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Data = new Dictionary<string, byte[]> { ["com.apple.note"] = [1] } }));
+        Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Url = new Uri("file:///tmp/a.epub") }));
+        Assert.Throws<ArgumentException>(() => shared.Set(new ClipboardContent { Url = new Uri("milk", UriKind.Relative) }));
+        Assert.Equal("Milk", await shared.GetTextAsync());
+
+        shared.Set(new ClipboardContent { Data = new Dictionary<string, byte[]> { ["com.example.todo.reminder"] = [4] } });
+        Assert.Equal(ClipboardFormats.None, shared.Formats);
+        Assert.Null(await shared.GetHtmlAsync());
+        Assert.True(shared.HasData("com.example.todo.reminder"));
     }
 
     [Fact]

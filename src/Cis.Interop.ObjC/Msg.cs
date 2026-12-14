@@ -64,11 +64,14 @@ internal static unsafe class Msg
     public static void SendVoid(nint obj, nint sel, nint a, nint b) => ((delegate* unmanaged<nint, nint, nint, nint, void>)Handle)(obj, sel, a, b);
     public static void SendVoid(nint obj, nint sel, nint a, nint b, nint c) => ((delegate* unmanaged<nint, nint, nint, nint, nint, void>)Handle)(obj, sel, a, b, c);
     public static void SendVoid(nint obj, nint sel, nint a, nint b, nint c, nint d) => ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)Handle)(obj, sel, a, b, c, d);
+    public static void SendVoid(nint obj, nint sel, nint a, nint b, nint c, nint d, nint e) =>
+        ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint, void>)Handle)(obj, sel, a, b, c, d, e);
     public static void SendVoid(nint obj, nint sel, bool a) => ((delegate* unmanaged<nint, nint, byte, void>)Handle)(obj, sel, a ? (byte)1 : (byte)0);
     public static void SendVoid(nint obj, nint sel, nint a, bool b) => ((delegate* unmanaged<nint, nint, nint, byte, void>)Handle)(obj, sel, a, b ? (byte)1 : (byte)0);
     public static void SendVoid(nint obj, nint sel, double a) => ((delegate* unmanaged<nint, nint, double, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, float a) => ((delegate* unmanaged<nint, nint, float, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, CGRect a) => ((delegate* unmanaged<nint, nint, CGRect, void>)Handle)(obj, sel, a);
+    public static void SendVoid(nint obj, nint sel, CGRect a, nint b) => ((delegate* unmanaged<nint, nint, CGRect, nint, void>)Handle)(obj, sel, a, b);
     public static void SendVoid(nint obj, nint sel, CGRect a, bool b) => ((delegate* unmanaged<nint, nint, CGRect, byte, void>)Handle)(obj, sel, a, b ? (byte)1 : (byte)0);
     public static void SendVoid(nint obj, nint sel, CGRect a, nint b, nint c) => ((delegate* unmanaged<nint, nint, CGRect, nint, nint, void>)Handle)(obj, sel, a, b, c);
     public static void SendVoid(nint obj, nint sel, CGSize a) => ((delegate* unmanaged<nint, nint, CGSize, void>)Handle)(obj, sel, a);

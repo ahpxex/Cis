@@ -101,11 +101,16 @@ internal static unsafe class CocoaClasses
             .AddMethod("documentVisibleRect", (nint)(delegate* unmanaged<nint, nint, CGRect>)&DocumentVisibleRect, TypeEncodings.CGRect + "@:")
             .AddMethod("doCommandBySelector:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DoCommand, "v@::")
             .AddMethod("validateMenuItem:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ValidateMenuItem, BoolObject)
-            // Files dragged in (NSDraggingDestination): the view is registered for file URLs alone.
+            // Drags onto the view (NSDraggingDestination), of the kinds it registered.
             .AddMethod("draggingEntered:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&DraggingUpdated, "Q@:@")
             .AddMethod("draggingUpdated:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&DraggingUpdated, "Q@:@")
             .AddMethod("draggingExited:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DraggingExited, VoidObject)
             .AddMethod("performDragOperation:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&PerformDragOperation, BoolObject)
+            // Drags the app started (NSDraggingSource): what they allow, outside the app and within it, and how they ended.
+            .AddMethod("draggingSession:sourceOperationMaskForDraggingContext:",
+                (nint)(delegate* unmanaged<nint, nint, nint, nint, nuint>)&DragSourceMask, "Q@:@q")
+            .AddMethod("draggingSession:endedAtPoint:operation:",
+                (nint)(delegate* unmanaged<nint, nint, nint, CGPoint, nuint, void>)&DragEnded, "v@:@" + TypeEncodings.CGPoint + "Q")
             // The share menu's delegate (NSSharingServicePickerDelegate): the service chosen, or nil once it was dismissed.
             .AddMethod("sharingServicePicker:didChooseSharingService:", (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&ShareServiceChosen, "v@:@@")
             // Accessibility: the handler's nodes are the view's children (the view itself is ignored, as an NSView is).
@@ -520,7 +525,7 @@ internal static unsafe class CocoaClasses
         }
     }
 
-    // ---- files dragged in ----------------------------------------------------------------------------------
+    // ---- drags in and out ----------------------------------------------------------------------------------
 
     [UnmanagedCallersOnly]
     private static nuint DraggingUpdated(nint self, nint cmd, nint info)
@@ -560,6 +565,33 @@ internal static unsafe class CocoaClasses
         {
             MacPlatform.ReportFailure(ex);
             return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nuint DragSourceMask(nint self, nint cmd, nint session, nint context)
+    {
+        try
+        {
+            return MacDragSession.Of(session)?.Mask(context) ?? MacDragging.OperationNone;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return MacDragging.OperationNone;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void DragEnded(nint self, nint cmd, nint session, CGPoint at, nuint operation)
+    {
+        try
+        {
+            MacDragSession.Of(session)?.Ended(operation);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
         }
     }
 

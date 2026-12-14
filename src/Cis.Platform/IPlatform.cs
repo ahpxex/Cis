@@ -244,6 +244,14 @@ public interface IPlatform
     /// <summary>Plays the system's alert sound, the user's choice of it: for a refusal with nothing to show.</summary>
     void Beep();
 
+    /// <summary>
+    /// Registers the app's own kinds of data (<see cref="ClipboardContent.Data"/>) that its views take dropped on them,
+    /// from other apps and other copies of this one; adds to those registered before. A drag that carries only kinds
+    /// not registered doesn't come to the views (one started in this app does, whatever it carries).
+    /// </summary>
+    /// <exception cref="ArgumentException">A type isn't an app's own (<see cref="ClipboardContent.IsDataType"/>).</exception>
+    void RegisterDataTypes(IReadOnlyList<string> types);
+
     /// <summary>How the app shows itself: in the Dock and app switcher, or not (<see cref="TrySetActivationPolicy"/>).</summary>
     ActivationPolicy ActivationPolicy { get; }
 

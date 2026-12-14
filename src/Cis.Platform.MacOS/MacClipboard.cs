@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using Cis.Graphics;
 using Cis.Interop.ObjC;
 
@@ -19,6 +20,17 @@ namespace Cis.Platform.MacOS;
 /// Files are the items' file URLs (<c>public.file-url</c>), file reference URLs resolved to paths, so several copied
 /// files read as several items, as AppKit writes them (<c>writeObjects:</c> with <c>NSURL</c>s).
 /// </para>
+/// <para>
+/// HTML (<c>public.html</c>) is read as UTF-8 unless a byte order mark says UTF-16, as browsers write it, and written as
+/// UTF-8. RTF (<c>public.rtf</c>) is 8-bit text whose other characters are escapes, so each byte reads as one
+/// character (Latin-1) and is written back so. A link is <c>public.url</c>, read only where the pasteboard has no file
+/// URL (which also conforms to it). The app's own kinds are their type identifiers, as given. What another app put is
+/// handed over as it is, never parsed here; each kind read is at most <see cref="ClipboardContent.MaxReadBytes"/>,
+/// and a larger one reads as absent.
+/// </para>
+/// <para>
+/// The readers take any pasteboard, so a drag's (<see cref="MacDragging"/>) is read the same way.
+/// </para>
 /// </remarks>
 internal sealed class MacClipboard : IClipboard, IDisposable
 {
@@ -27,6 +39,9 @@ internal sealed class MacClipboard : IClipboard, IDisposable
     private const string TiffType = "public.tiff";
     private const string TextType = "public.utf8-plain-text";
     internal const string FileUrlType = "public.file-url";
+    internal const string HtmlType = "public.html";
+    internal const string RtfType = "public.rtf";
+    internal const string UrlType = "public.url";
 
     /// <summary>
     /// The most image data read: eight bytes to each pixel the decoders take, sixteen-bit RGBA uncompressed, which no
@@ -48,46 +63,157 @@ internal sealed class MacClipboard : IClipboard, IDisposable
         return new MacClipboard(Msg.Send(ObjCRuntime.GetClass("NSPasteboard"), Sel.Get("generalPasteboard")));
     }
 
-    public ClipboardFormats Formats
+    public ClipboardFormats Formats => FormatsOn(_pasteboard);
+
+    /// <summary>The standard kinds on <paramref name="pasteboard"/>, from its types alone.</summary>
+    internal static ClipboardFormats FormatsOn(nint pasteboard)
     {
-        get
-        {
-            using var pool = AutoreleasePool.Push();
-            var formats = ClipboardFormats.None;
-            if (CanRead(Types(TextType))) formats |= ClipboardFormats.Text;
-            if (CanRead(BitmapTypes())) formats |= ClipboardFormats.Image;
-            if (CanRead(Types(FileUrlType))) formats |= ClipboardFormats.Files;
-            return formats;
-        }
+        using var pool = AutoreleasePool.Push();
+        var formats = ClipboardFormats.None;
+        if (CanRead(pasteboard, Types(TextType))) formats |= ClipboardFormats.Text;
+        if (CanRead(pasteboard, BitmapTypes())) formats |= ClipboardFormats.Image;
+        var files = CanRead(pasteboard, Types(FileUrlType));
+        if (files) formats |= ClipboardFormats.Files;
+        // A file URL is a URL too: a link is one only where no file is.
+        if (!files && CanRead(pasteboard, Types(UrlType))) formats |= ClipboardFormats.Url;
+        if (Has(pasteboard, HtmlType)) formats |= ClipboardFormats.Html;
+        if (Has(pasteboard, RtfType)) formats |= ClipboardFormats.Rtf;
+        return formats;
     }
 
     /// <inheritdoc/>
     /// <remarks>The pasteboard server answers synchronously and quickly, so the task is already complete.</remarks>
-    public Task<string?> GetTextAsync()
+    public Task<string?> GetTextAsync() => Task.FromResult(TextOn(_pasteboard));
+
+    internal static string? TextOn(nint pasteboard)
+    {
+        // As a string, which the pasteboard converts from the other plain-text types an older app may have put.
+        using var pool = AutoreleasePool.Push();
+        var text = Msg.Send(pasteboard, Sel.Get("stringForType:"), NSString.Create(TextType));
+        return text == 0 || Msg.Send(text, Sel.Get("length")) > ClipboardContent.MaxReadBytes / 2 ? null : NSString.ToManaged(text);
+    }
+
+    public Task<string?> GetHtmlAsync() => Task.FromResult(HtmlOn(_pasteboard));
+
+    internal static string? HtmlOn(nint pasteboard)
+    {
+        if (DataOn(pasteboard, HtmlType) is not { } bytes) return null;
+        using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
+    public Task<string?> GetRtfAsync() => Task.FromResult(RtfOn(_pasteboard));
+
+    internal static string? RtfOn(nint pasteboard) => DataOn(pasteboard, RtfType) is { } bytes ? Encoding.Latin1.GetString(bytes) : null;
+
+    public Task<Uri?> GetUrlAsync() => Task.FromResult(UrlOn(_pasteboard));
+
+    /// <summary>The link on <paramref name="pasteboard"/>: an absolute URL that isn't a file's, or null.</summary>
+    internal static Uri? UrlOn(nint pasteboard)
+    {
+        if (FormatsOn(pasteboard).HasFlag(ClipboardFormats.Files)) return null;
+        if (DataOn(pasteboard, UrlType) is not { } bytes) return null;
+        return Uri.TryCreate(Encoding.UTF8.GetString(bytes).Trim(), UriKind.Absolute, out var url) && !url.IsFile ? url : null;
+    }
+
+    public bool HasData(string type)
+    {
+        ThrowIfNotDataType(type);
+        return Has(_pasteboard, type);
+    }
+
+    public Task<byte[]?> GetDataAsync(string type)
+    {
+        ThrowIfNotDataType(type);
+        return Task.FromResult(DataOn(_pasteboard, type));
+    }
+
+    internal static void ThrowIfNotDataType(string type)
+    {
+        if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't an app's own type of data (reverse-DNS, as com.example.app.kind).", nameof(type));
+    }
+
+    /// <summary>
+    /// The bytes of <paramref name="type"/> on <paramref name="pasteboard"/> (the first item that has it), or null when
+    /// none has, or they are more than <see cref="ClipboardContent.MaxReadBytes"/>.
+    /// </summary>
+    internal static byte[]? DataOn(nint pasteboard, string type)
     {
         using var pool = AutoreleasePool.Push();
-        var text = Msg.Send(_pasteboard, Sel.Get("stringForType:"), NSString.Create(TextType));
-        return Task.FromResult(text == 0 ? null : NSString.ToManaged(text));
+        var data = Msg.Send(pasteboard, Sel.Get("dataForType:"), NSString.Create(type));
+        if (data == 0 || Msg.Send(data, Sel.Get("length")) > ClipboardContent.MaxReadBytes) return null;
+        return NSData.ToArray(data);
+    }
+
+    /// <summary>Whether an item on <paramref name="pasteboard"/> has data of exactly <paramref name="type"/>.</summary>
+    internal static bool Has(nint pasteboard, string type)
+    {
+        using var pool = AutoreleasePool.Push();
+        return Msg.Send(pasteboard, Sel.Get("availableTypeFromArray:"), Types(type)) != 0;
+    }
+
+    /// <summary>
+    /// The app's own kinds on <paramref name="pasteboard"/>, as <see cref="ClipboardContent.IsDataType"/> tells them,
+    /// for which <paramref name="include"/> says yes; in the order the pasteboard lists them.
+    /// </summary>
+    internal static string[] DataTypesOn(nint pasteboard, Func<string, bool> include)
+    {
+        using var pool = AutoreleasePool.Push();
+        var types = Msg.Send(pasteboard, Sel.Get("types"));
+        var count = types == 0 ? 0 : Msg.Send(types, Sel.Get("count"));
+        var found = new List<string>();
+        for (nint i = 0; i < count; i++)
+        {
+            var type = NSString.ToManaged(Msg.Send(types, Sel.Get("objectAtIndex:"), i));
+            if (ClipboardContent.IsDataType(type) && include(type!) && !found.Contains(type!)) found.Add(type!);
+        }
+        return [.. found];
+    }
+
+    /// <summary>
+    /// All <paramref name="pasteboard"/> holds, read at once (its image decoded here too): the standard kinds, and of the
+    /// app's own those in <paramref name="dataTypes"/>. For a drop, whose pasteboard is the next drag's soon after.
+    /// </summary>
+    internal static ClipboardContent ContentOn(nint pasteboard, IReadOnlyList<string> dataTypes)
+    {
+        var formats = FormatsOn(pasteboard);
+        var data = new Dictionary<string, byte[]>(dataTypes.Count);
+        foreach (var type in dataTypes)
+        {
+            if (DataOn(pasteboard, type) is { } bytes) data[type] = bytes;
+        }
+        return new ClipboardContent
+        {
+            Text = formats.HasFlag(ClipboardFormats.Text) ? TextOn(pasteboard) : null,
+            Image = formats.HasFlag(ClipboardFormats.Image) && ImageDataOn(pasteboard) is var (image, ours) ? Decode(image, ours) : null,
+            Files = formats.HasFlag(ClipboardFormats.Files) ? [.. FilesOn(pasteboard).Select(file => file.Path!)] : [],
+            Html = formats.HasFlag(ClipboardFormats.Html) ? HtmlOn(pasteboard) : null,
+            Rtf = formats.HasFlag(ClipboardFormats.Rtf) ? RtfOn(pasteboard) : null,
+            Url = formats.HasFlag(ClipboardFormats.Url) ? UrlOn(pasteboard) : null,
+            Data = data,
+        };
     }
 
     public Task<Bitmap?> GetImageAsync()
     {
         // The bytes are read here, on the UI thread; turning them into a bitmap, which can take a while for a large
         // screenshot, is done on another.
-        byte[] data;
-        bool ours;
-        using (AutoreleasePool.Push())
-        {
-            var type = Msg.Send(_pasteboard, Sel.Get("availableTypeFromArray:"), Types(PngType, JpegType));
-            ours = type != 0;
-            if (type == 0) type = Msg.Send(_pasteboard, Sel.Get("availableTypeFromArray:"), BitmapTypes());
-            if (type == 0) return Task.FromResult<Bitmap?>(null);
-            var bytes = Msg.Send(_pasteboard, Sel.Get("dataForType:"), type);
-            if (bytes == 0 || Msg.Send(bytes, Sel.Get("length")) > MaxImageBytes) return Task.FromResult<Bitmap?>(null);
-            data = NSData.ToArray(bytes);
-        }
-        if (data.Length == 0) return Task.FromResult<Bitmap?>(null);
+        if (ImageDataOn(_pasteboard) is not var (data, ours)) return Task.FromResult<Bitmap?>(null);
         return Task.Run(() => Decode(data, ours));
+    }
+
+    /// <summary>The image's bytes on <paramref name="pasteboard"/>, and whether Cis's own decoders read them (PNG, JPEG).</summary>
+    private static (byte[] Data, bool Ours)? ImageDataOn(nint pasteboard)
+    {
+        using var pool = AutoreleasePool.Push();
+        var type = Msg.Send(pasteboard, Sel.Get("availableTypeFromArray:"), Types(PngType, JpegType));
+        var ours = type != 0;
+        if (type == 0) type = Msg.Send(pasteboard, Sel.Get("availableTypeFromArray:"), BitmapTypes());
+        if (type == 0) return null;
+        var bytes = Msg.Send(pasteboard, Sel.Get("dataForType:"), type);
+        if (bytes == 0 || Msg.Send(bytes, Sel.Get("length")) > MaxImageBytes) return null;
+        var data = NSData.ToArray(bytes);
+        return data.Length == 0 ? null : (data, ours);
     }
 
     /// <summary>
@@ -149,6 +275,19 @@ internal sealed class MacClipboard : IClipboard, IDisposable
         content.Validate();
         using var pool = AutoreleasePool.Push();
         // Everything is made before the pasteboard is cleared, so a failure leaves what was there.
+        var items = Items(content);
+        Msg.Send(_pasteboard, Sel.Get("clearContents"));
+        if (!Msg.SendBool(_pasteboard, Sel.Get("writeObjects:"), items))
+            throw new InvalidOperationException("The pasteboard refused the content.");
+    }
+
+    /// <summary>
+    /// <paramref name="content"/> as pasteboard items, an autoreleased <c>NSMutableArray</c> of <c>NSPasteboardItem</c>s:
+    /// the first has every kind but files after the first, each of which has an item of its own, as AppKit writes
+    /// <c>NSURL</c>s.
+    /// </summary>
+    internal static nint Items(ClipboardContent content)
+    {
         var items = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
         var first = NewItem(items);
         if (content.Text is { } text) SetString(first, text, TextType);
@@ -157,19 +296,20 @@ internal sealed class MacClipboard : IClipboard, IDisposable
             SetData(first, NSData.Create(PngEncoder.Encode(image, CompressionLevel.Fastest)), PngType);
             SetData(first, Images.CreateTiff(image), TiffType);
         }
-        // A file to an item, as AppKit writes NSURLs; the first shares the item with the text and the image.
+        if (content.Html is { } html) SetData(first, NSData.Create(Encoding.UTF8.GetBytes(html)), HtmlType);
+        if (content.Rtf is { } rtf) SetData(first, NSData.Create(Encoding.Latin1.GetBytes(rtf)), RtfType);
+        if (content.Url is { } url) SetString(first, url.AbsoluteUri, UrlType);
+        foreach (var (type, bytes) in content.Data) SetData(first, NSData.Create(bytes), type);
         for (var i = 0; i < content.Files.Count; i++)
         {
-            var url = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(content.Files[i]));
-            SetString(i == 0 ? first : NewItem(items), NSString.ToManaged(Msg.Send(url, Sel.Get("absoluteString"))), FileUrlType);
+            var file = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(content.Files[i]));
+            SetString(i == 0 ? first : NewItem(items), NSString.ToManaged(Msg.Send(file, Sel.Get("absoluteString"))), FileUrlType);
         }
-        Msg.Send(_pasteboard, Sel.Get("clearContents"));
-        if (!Msg.SendBool(_pasteboard, Sel.Get("writeObjects:"), items))
-            throw new InvalidOperationException("The pasteboard refused the content.");
+        return items;
     }
 
     /// <summary>A new pasteboard item, added to <paramref name="items"/> (which keeps it).</summary>
-    private static nint NewItem(nint items)
+    internal static nint NewItem(nint items)
     {
         var item = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSPasteboardItem"), Sel.Get("alloc")), Sel.Get("init"));
         Msg.SendVoid(items, Sel.Get("addObject:"), item);
@@ -183,20 +323,20 @@ internal sealed class MacClipboard : IClipboard, IDisposable
             throw new InvalidOperationException($"The pasteboard item refused the {type}.");
     }
 
-    private static void SetData(nint item, nint data, string type)
+    internal static void SetData(nint item, nint data, string type)
     {
         if (!Msg.SendBool(item, Sel.Get("setData:forType:"), data, NSString.Create(type)))
             throw new InvalidOperationException($"The pasteboard item refused the {type}.");
     }
 
     /// <summary>Whether an item has data of one of <paramref name="types"/> (an <c>NSArray</c>), from its types alone.</summary>
-    private bool CanRead(nint types) => Msg.SendBool(_pasteboard, Sel.Get("canReadItemWithDataConformingToTypes:"), types);
+    private static bool CanRead(nint pasteboard, nint types) => Msg.SendBool(pasteboard, Sel.Get("canReadItemWithDataConformingToTypes:"), types);
 
     /// <summary>The bitmap formats the system reads, as type identifiers (TIFF, PNG, JPEG, HEIC, …).</summary>
-    private static nint BitmapTypes() => Msg.Send(ObjCRuntime.GetClass("NSBitmapImageRep"), Sel.Get("imageTypes"));
+    internal static nint BitmapTypes() => Msg.Send(ObjCRuntime.GetClass("NSBitmapImageRep"), Sel.Get("imageTypes"));
 
     /// <summary>An autoreleased <c>NSArray</c> of type identifiers.</summary>
-    private static nint Types(params ReadOnlySpan<string> types)
+    internal static nint Types(params ReadOnlySpan<string> types)
     {
         var array = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
         foreach (var type in types) Msg.SendVoid(array, Sel.Get("addObject:"), NSString.Create(type));

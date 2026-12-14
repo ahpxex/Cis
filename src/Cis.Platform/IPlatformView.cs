@@ -357,6 +357,26 @@ public interface IPlatformView : IDisposable
     bool SupportsSharing { get; }
 
     /// <summary>
+    /// Starts dragging what <paramref name="drag"/> says from the view, to other apps (as they read its content) and to
+    /// this app's views (which see its <see cref="DragStart.LocalData"/> too); the system moves it with the pointer
+    /// until it is dropped or given up.
+    /// </summary>
+    /// <remarks>
+    /// Only while the primary button, pressed on the view, is held and moving: called from the handler's
+    /// <see cref="PointerEventKind.Down"/> or <see cref="PointerEventKind.Move"/>. The system takes the pointer for the
+    /// drag: once that event has been handled, the handler is told <see cref="PointerEventKind.Cancel"/> for it (the
+    /// press does nothing), and hears no more of it until the drag ends.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The drag isn't one (<see cref="DragStart.Validate"/>).</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The primary button isn't held on the view, a drag is under way, or the platform can't drag out (<see cref="SupportsDragOut"/>).
+    /// </exception>
+    IDragSession StartDrag(DragStart drag);
+
+    /// <summary>Whether the platform can start drags from views (<see cref="StartDrag"/>).</summary>
+    bool SupportsDragOut { get; }
+
+    /// <summary>
     /// Asks the user with the system's message box, attached to the window (a sheet on macOS): the window takes no input
     /// until it is answered, the app's other windows still do, and nothing waits in a nested event loop.
     /// </summary>
@@ -467,7 +487,8 @@ public interface IViewHandler
     void OnGesture(in GestureEvent e);
 
     /// <summary>
-    /// A drag of files over the view: as it comes and moves (<see cref="DragEventKind.Over"/>), leaving, or dropped.
+    /// A drag over the view, from another app or this one: as it comes and moves (<see cref="DragEventKind.Over"/>),
+    /// leaving, or dropped.
     /// Answers what a drop does there (for <see cref="DragEventKind.Over"/>, would do; for a drop, did): one of
     /// <see cref="DragEvent.Allowed"/>, or <see cref="DropEffects.None"/> to refuse it; ignored for a leave. Called
     /// over and over while the drag rests on the view, so keep it cheap.

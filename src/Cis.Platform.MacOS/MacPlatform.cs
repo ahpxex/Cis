@@ -37,6 +37,27 @@ public sealed partial class MacPlatform : IPlatform
 
     private readonly IApplication _application;
     private readonly List<MacView> _views = [];
+    private readonly HashSet<string> _dataTypes = new(StringComparer.Ordinal);
+
+    /// <summary>The app's own kinds of data its views take in drags (<see cref="RegisterDataTypes"/>).</summary>
+    internal IReadOnlySet<string> DataTypes => _dataTypes;
+
+    /// <inheritdoc/>
+    /// <remarks>Each view registers them for drags (<c>registerForDraggedTypes:</c>), the ones open now and those opened later.</remarks>
+    public void RegisterDataTypes(IReadOnlyList<string> types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        foreach (var type in types)
+        {
+            if (!ClipboardContent.IsDataType(type)) throw new ArgumentException($"'{type}' isn't a kind of data an app names: reverse DNS, as 'com.example.note'.", nameof(types));
+        }
+        var added = false;
+        foreach (var type in types) added |= _dataTypes.Add(type);
+        if (added)
+        {
+            foreach (var view in _views) view.RegisterDraggedTypes();
+        }
+    }
     private ColorScheme _colorScheme;
     private readonly bool _useMetal;
     private readonly Action _stop;

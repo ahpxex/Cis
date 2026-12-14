@@ -184,7 +184,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         using (AutoreleasePool.Push()) Msg.SendVoid(view.ContentView, Sel.Get("scrollWheel:"), SyntheticEvents.ScrollWheel(lines: true, 0, -3, 0));
         Check(_scrolls.Count == 1 && _scrolls[0] is { Unit: ScrollUnit.Line, Delta.Y: > 0 }, $"a wheel click scrolls down by lines: {string.Join(", ", _scrolls)}");
 
-        Dragging(view);
+        await Dragging(view);
         OpenedFiles();
         await TextInput(view);
         await Automation(view);

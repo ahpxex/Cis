@@ -33,6 +33,23 @@ public interface IClipboard
     /// <summary>The files on the clipboard (copied in a file manager), in order; empty when it holds none.</summary>
     Task<IReadOnlyList<PickedFile>> GetFilesAsync();
 
+    /// <summary>The clipboard's HTML as the copying app wrote it (untrusted: not parsed), or null when it holds none.</summary>
+    Task<string?> GetHtmlAsync();
+
+    /// <summary>The clipboard's rich text as RTF, as the copying app wrote it (untrusted: not parsed), or null when it holds none.</summary>
+    Task<string?> GetRtfAsync();
+
+    /// <summary>The clipboard's URL (absolute, not a file's), or null when it holds none or one that isn't.</summary>
+    Task<Uri?> GetUrlAsync();
+
+    /// <summary>Whether the clipboard holds data of the app's own <paramref name="type"/>, from its types alone.</summary>
+    /// <exception cref="ArgumentException">The type isn't an app's own (<see cref="ClipboardContent.IsDataType"/>).</exception>
+    bool HasData(string type);
+
+    /// <summary>The clipboard's data of the app's own <paramref name="type"/>, or null when it holds none.</summary>
+    /// <exception cref="ArgumentException">The type isn't an app's own (<see cref="ClipboardContent.IsDataType"/>).</exception>
+    Task<byte[]?> GetDataAsync(string type);
+
     /// <summary>Replaces the clipboard's content with <paramref name="text"/>: <see cref="Set"/> with text alone.</summary>
     void SetText(string text);
 

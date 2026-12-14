@@ -688,8 +688,58 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
             if (e.Kind is PointerEventKind.Up or PointerEventKind.Cancel && e.ChangedButton == PointerButtons.Primary) _pressOnTitleBar = false;
             if (e.Kind is PointerEventKind.Move or PointerEventKind.Up or PointerEventKind.Cancel) return;
         }
-        _handler.OnPointer(e);
+        // A drag the app started has the pointer: the drag follows it, over this view or another of the app's, and
+        // releasing the button drops it, as the system does.
+        if (_platform.DragSession is { IsEnded: false } session)
+        {
+            if (e.Kind == PointerEventKind.Move) session.MoveTo(this, e.Position, e.Modifiers);
+            else if (e.Kind == PointerEventKind.Up && e.ChangedButton == PointerButtons.Primary) session.DropOrCancel(e.Modifiers);
+            if (e.Type == PointerType.Mouse && e.Kind is PointerEventKind.Up or PointerEventKind.Cancel) _mouseButtons &= ~e.ChangedButton;
+            return;
+        }
+        _pointerHandled = e.Kind is PointerEventKind.Down or PointerEventKind.Move && (e.Buttons & PointerButtons.Primary) != 0 ? e : null;
+        try
+        {
+            _handler.OnPointer(e);
+        }
+        finally
+        {
+            _pointerHandled = null;
+        }
+        // The app started a drag from this event: the system takes the pointer, and the handler is told it is gone.
+        if (_platform.DragSession is { From: var from, PointerTaken: false } started && from == this)
+        {
+            started.PointerTaken = true;
+            // As a real platform does: every button the pointer held is let go (the press does nothing).
+            if (e.Type == PointerType.Mouse) _mouseButtons = PointerButtons.None;
+            _handler.OnPointer(new PointerEvent(PointerEventKind.Cancel, e.Type, e.PointerId, e.Position, PointerButtons.None,
+                PointerButtons.None, KeyModifiers.None, 0, _platform.Time, 0));
+        }
     }
+
+    // The pointer event the handler is handling, while it is one a drag may start from: the primary button held.
+    private PointerEvent? _pointerHandled;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The test moves the drag on (<see cref="HeadlessPlatform.DragSession"/>); a mouse moved and released on the app's
+    /// views moves and drops it, as the system's drag follows the pointer.
+    /// </remarks>
+    public IDragSession StartDrag(DragStart drag)
+    {
+        ArgumentNullException.ThrowIfNull(drag);
+        drag.Validate();
+        ThrowIfClosed();
+        if (!SupportsDragOut) throw new InvalidOperationException("The platform can't drag out of views (HeadlessOptions.SupportsDragOut).");
+        if (_pointerHandled is null) throw new InvalidOperationException("A drag starts while the primary button, pressed on the view, is held: from its press or a move.");
+        if (_platform.DragSession is { IsEnded: false }) throw new InvalidOperationException("A drag is under way already.");
+        var session = new HeadlessDragSession(_platform, this, drag);
+        _platform.DragSession = session;
+        return session;
+    }
+
+    /// <inheritdoc/>
+    public bool SupportsDragOut => _platform.Options.SupportsDragOut;
 
     /// <inheritdoc/>
     /// <remarks>Here the platform's focus is <see cref="SetFocus"/>: the view never holds focus of its own.</remarks>
@@ -748,9 +798,21 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         ArgumentNullException.ThrowIfNull(paths);
         if (paths.Count == 0) throw new ArgumentException("A drag carries at least one file.", nameof(paths));
+        return DragContent(new ClipboardContent { Files = [.. paths] }, allowed);
+    }
+
+    /// <summary>
+    /// Stands in for another app dragging <paramref name="content"/> (text from a text editor, a link from a browser,
+    /// another copy of this app's own data) towards the view, which allows <paramref name="allowed"/>: nothing reaches
+    /// the handler until the drag moves over the view (<see cref="HeadlessDrag.MoveTo"/>).
+    /// </summary>
+    public HeadlessDrag DragContent(ClipboardContent content, DropEffects allowed = DropEffects.Copy)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        content.Validate();
         if (allowed == DropEffects.None) throw new ArgumentException("A drag allows a drop to do something.", nameof(allowed));
         ThrowIfClosed();
-        return new HeadlessDrag(this, [.. paths.Select(path => new PickedFile(path))], allowed);
+        return new HeadlessDrag(this, content, allowed, _platform.RegisteredDataTypes);
     }
 
     /// <summary>Delivers a drag event, and checks the answer is one the drag allows (or none).</summary>

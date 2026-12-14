@@ -1,3 +1,4 @@
+using Cis.Graphics;
 using Cis.Interop.ObjC;
 using Cis.Platform.MacOS.Testing;
 
@@ -6,16 +7,32 @@ namespace Cis.Platform.MacOS.WindowTests;
 internal sealed partial class WindowScript
 {
     /// <summary>
-    /// Files dragged onto the window: the view takes file URLs, and its dragging methods (called with a stand-in for
-    /// AppKit's dragging info over a private pasteboard, as a real drag can't be synthesized) tell the handler where the
-    /// drag is and what it allows, answer AppKit with what the handler said, and hand the files over at the drop.
+    /// Drags onto the window: the view takes the standard kinds and the app's own it registered, and its dragging methods
+    /// (called with a stand-in for AppKit's dragging info over a private pasteboard, as a real drag can't be synthesized)
+    /// tell the handler where the drag is and what it allows, answer AppKit with what the handler said, and hand what
+    /// the drag carries over at the drop. Then a drag the app starts (<see cref="DragsOut"/>).
     /// </summary>
-    private void Dragging(MacView view)
+    private async Task Dragging(MacView view)
+    {
+        DragsIn(view);
+        // Awaited outside the autorelease pools of the steps before: a pool can't span an await.
+        if (DragsOut(view) is { } session)
+        {
+            var effect = await Completes(session.Completion, "the drag's completion") ? session.Completion.Result : DropEffects.None;
+            Check(effect == DropEffects.Move, $"the app hears what the destination did: {effect}");
+        }
+    }
+
+    private void DragsIn(MacView view)
     {
         Step("files dragged in");
         using var pool = AutoreleasePool.Push();
+        _platform!.RegisterDataTypes(["com.example.cis-window-tests.note"]);
         var registered = Msg.Send(view.NativeView, Sel.Get("registeredDraggedTypes"));
-        Check(Msg.SendBool(registered, Sel.Get("containsObject:"), NSString.Create("public.file-url")), "the view takes file URLs dragged onto it");
+        foreach (var type in new[] { "public.file-url", "public.utf8-plain-text", "public.html", "public.url", "public.png", MacDragging.LocalType, "com.example.cis-window-tests.note" })
+        {
+            Check(Msg.SendBool(registered, Sel.Get("containsObject:"), NSString.Create(type)), $"the view takes {type} dragged onto it");
+        }
 
         var pasteboard = Msg.Send(ObjCRuntime.GetClass("NSPasteboard"), Sel.Get("pasteboardWithUniqueName"));
         var urls = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
@@ -59,15 +76,38 @@ internal sealed partial class WindowScript
             Check(taken && _drags[^1] is { Kind: DragEventKind.Drop } drop && drop.Files.Select(file => file.Path).SequenceEqual(["/tmp/Emma.epub", "/tmp/notes 中文.txt"]),
                 $"a drop hands the handler the files, and AppKit hears it was taken: {taken}, {Describe(_drags)}");
 
-            // A drop the handler refuses, and one with no file after all, aren't taken.
+            // A drop the handler refuses isn't taken.
             _dropAnswer = DropEffects.None;
             Check(!Msg.SendBool(view.NativeView, Sel.Get("performDragOperation:"), info), "a drop the handler refuses isn't taken");
+
+            Step("text and the app's own kind dragged in");
             Msg.Send(pasteboard, Sel.Get("clearContents"));
-            Msg.SendBool(pasteboard, Sel.Get("setString:forType:"), NSString.Create("https://example.com"), NSString.Create("public.utf8-plain-text"));
+            var item = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSPasteboardItem"), Sel.Get("alloc")), Sel.Get("init"));
+            Msg.SendBool(item, Sel.Get("setString:forType:"), NSString.Create("Milk 中文"), NSString.Create("public.utf8-plain-text"));
+            Msg.SendBool(item, Sel.Get("setString:forType:"), NSString.Create("<b>Milk</b>"), NSString.Create("public.html"));
+            Msg.SendBool(item, Sel.Get("setData:forType:"), NSData.Create([7]), NSString.Create("com.example.cis-window-tests.note"));
+            Msg.SendBool(item, Sel.Get("setData:forType:"), NSData.Create([8]), NSString.Create("com.example.cis-window-tests.other"));
+            Msg.SendBool(pasteboard, Sel.Get("writeObjects:"), Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("arrayWithObject:"), item));
+            ObjCRuntime.objc_release(item);
+            fake.Sequence++;
+            _drags.Clear();
             _dropAnswer = DropEffects.Copy;
+            Msg.Send(view.NativeView, Sel.Get("draggingEntered:"), info);
+            Check(_drags is [{ Kind: DragEventKind.Over, Formats: ClipboardFormats.Text | ClipboardFormats.Html, Content: null } textOver]
+                && textOver.DataTypes.SequenceEqual(["com.example.cis-window-tests.note"]),
+                $"the drag shows its kinds as it moves, of the app's own the one it registered: {Describe(_drags)} {string.Join(",", _drags.Select(e => string.Join("+", e.DataTypes)))}");
+            taken = Msg.SendBool(view.NativeView, Sel.Get("performDragOperation:"), info);
+            Check(taken && _drags[^1] is { Kind: DragEventKind.Drop, Content: { Text: "Milk 中文", Html: "<b>Milk</b>" } dropped } && dropped.Data.Keys.SequenceEqual(["com.example.cis-window-tests.note"])
+                && dropped.Data["com.example.cis-window-tests.note"] is [7],
+                $"the drop hands over its text, HTML and the registered kind's bytes: {taken}, {Describe(_drags)}");
+
+            // A drop with nothing to read after all (a link that isn't one) isn't taken, and the drag went.
+            Msg.Send(pasteboard, Sel.Get("clearContents"));
+            Msg.SendBool(pasteboard, Sel.Get("setString:forType:"), NSString.Create("not a link"), NSString.Create("public.url"));
+            fake.Sequence++;
             _drags.Clear();
             Check(!Msg.SendBool(view.NativeView, Sel.Get("performDragOperation:"), info) && _drags is [{ Kind: DragEventKind.Leave }],
-                $"a drop with no files isn't taken, and the handler hears the drag went: {Describe(_drags)}");
+                $"a drop with nothing to hand over isn't taken, and the handler hears the drag went: {Describe(_drags)}");
         }
         finally
         {
@@ -76,6 +116,97 @@ internal sealed partial class WindowScript
             _drags.Clear();
         }
     }
+
+    /// <summary>
+    /// A drag the app starts: only from a press or move of the primary button; its items carry its content and the mark
+    /// of this app's drag; over the app's own view it shows its local object; AppKit hears what it allows outside the
+    /// app and within it; and its end reaches the app with what the destination did. The drag is given a stand-in
+    /// session (<see cref="FakeDraggingSession"/>): a real one would drop where the user's pointer is, in another app.
+    /// </summary>
+    /// <returns>The drag, ended, whose completion the app hears next; null where it couldn't start.</returns>
+    private MacDragSession? DragsOut(MacView view)
+    {
+        Step("a drag the app starts");
+        var start = new DragStart
+        {
+            Content = new ClipboardContent { Text = "Milk", Files = ["/tmp/a book.epub", "/tmp/b.epub"] },
+            LocalData = this,
+            AllowedWithin = DropEffects.Move,
+            ImageBounds = new Rect(10, 10, 40, 20),
+            Image = Bitmap.FromStraightRgba(1, 1, [0, 0, 255, 255]),
+        };
+        Check(view.SupportsDragOut, "views can start drags");
+        var outside = false;
+        try
+        {
+            view.StartDrag(start);
+        }
+        catch (InvalidOperationException)
+        {
+            outside = true;
+        }
+        Check(outside, "a drag doesn't start outside a press or move of the primary button");
+
+        using var pool = AutoreleasePool.Push();
+        var session = new MacDragSession(_platform!.Dispatcher, start);
+        var items = session.CreateItems();
+        Check(Msg.Send(items, Sel.Get("count")) == 2, $"a dragging item to each file, the text with the first: {Msg.Send(items, Sel.Get("count"))}");
+        var frame = Msg.SendRect(Msg.Send(items, Sel.Get("objectAtIndex:"), 0), Sel.Get("draggingFrame"));
+        Check(frame.X == 10 && frame.Y == 10 && frame.Width == 40 && frame.Height == 20, $"the items are at the start's image bounds: {frame.X},{frame.Y} {frame.Width}x{frame.Height}");
+
+        var pasteboard = Msg.Send(ObjCRuntime.GetClass("NSPasteboard"), Sel.Get("pasteboardWithUniqueName"));
+        var writers = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
+        for (nint i = 0; i < Msg.Send(items, Sel.Get("count")); i++)
+        {
+            Msg.SendVoid(writers, Sel.Get("addObject:"), Msg.Send(Msg.Send(items, Sel.Get("objectAtIndex:"), i), Sel.Get("item")));
+        }
+        Msg.Send(pasteboard, Sel.Get("clearContents"));
+        Msg.SendBool(pasteboard, Sel.Get("writeObjects:"), writers);
+        var fakeSession = new FakeDraggingSession();
+        var native = fakeSession.Create();
+        var fake = new FakeDraggingInfo { Location = new CGPoint(100, view.Metrics.Size.Height - 50), Pasteboard = pasteboard, Sequence = 77 };
+        var info = fake.Create();
+        try
+        {
+            session.Began(native);
+            Check(fakeSession.Animates && MacDragSession.Current == session, "the drag under way is this one, and slides back when no one takes it");
+            session.SetImage(Bitmap.FromStraightRgba(1, 1, [255, 0, 0, 255]));
+            Check(fakeSession.Enumerated == 1, "a new image goes through the drag's items");
+
+            nuint Mask(nint context) => SourceMask(view.NativeView, native, context);
+            Check(Mask(0) == MacDragging.OperationCopy && Mask(1) == (MacDragging.OperationGeneric | MacDragging.OperationMove),
+                $"AppKit hears a copy is allowed outside the app, a move within it: {Mask(0)}, {Mask(1)}");
+
+            _drags.Clear();
+            _dropAnswer = DropEffects.Move;
+            fake.Mask = Mask(1);
+            Msg.Send(view.NativeView, Sel.Get("draggingEntered:"), info);
+            Check(_drags is [{ Kind: DragEventKind.Over, Allowed: DropEffects.Move } over] && over.LocalData == this && over.Formats == (ClipboardFormats.Text | ClipboardFormats.Files),
+                $"over the app's view the drag shows its own object and kinds: {Describe(_drags)}");
+            Check(Msg.SendBool(view.NativeView, Sel.Get("performDragOperation:"), info) && _drags[^1] is { Kind: DragEventKind.Drop, Content.Text: "Milk" } drop && drop.LocalData == this,
+                $"the drop hands over the content it started with and the object: {Describe(_drags)}");
+
+            SourceEnded(view.NativeView, native, MacDragging.OperationMove);
+            Check(MacDragSession.Current is null && session.IsEnded, "the drag ended");
+            return session;
+        }
+        finally
+        {
+            if (!session.IsEnded) session.Ended(MacDragging.OperationNone);
+            FakeDraggingInfo.Forget(info);
+            FakeDraggingSession.Forget(native);
+            Msg.SendVoid(pasteboard, Sel.Get("releaseGlobally"));
+            _drags.Clear();
+        }
+    }
+
+    /// <summary>The view's <c>draggingSession:sourceOperationMaskForDraggingContext:</c>, as AppKit calls it.</summary>
+    private static unsafe nuint SourceMask(nint view, nint session, nint context) =>
+        ((delegate* unmanaged<nint, nint, nint, nint, nuint>)Msg.Handle)(view, Sel.Get("draggingSession:sourceOperationMaskForDraggingContext:"), session, context);
+
+    /// <summary>The view's <c>draggingSession:endedAtPoint:operation:</c>, as AppKit calls it.</summary>
+    private static unsafe void SourceEnded(nint view, nint session, nuint operation) =>
+        ((delegate* unmanaged<nint, nint, nint, CGPoint, nuint, void>)Msg.Handle)(view, Sel.Get("draggingSession:endedAtPoint:operation:"), session, default, operation);
 
     private static string Describe(List<DragEvent> drags) =>
         string.Join(" ", drags.Select(e => $"{e.Kind}@{e.Position.X},{e.Position.Y}[{e.Allowed}]{(e.Files.Count > 0 ? $"({e.Files.Count} files)" : "")}"));
