@@ -868,6 +868,16 @@ public class TextLayoutTests
     }
 
     [Fact]
+    public void A_space_in_a_run_of_its_own_is_drawn_to_say_its_text()
+    {
+        // The Arabic font has no space, so the space between the words is Noto Sans's, a run of its own that draws
+        // nothing: it reaches the scene all the same, so what reads the drawn runs gets the space between the words.
+        const string Word = "\u0627\u0644\u0644\u063A\u0629";
+        var runs = DrawnRuns(Layout(Word + " " + Word));
+        Assert.Equal([" ", Word, Word], runs.Select(r => r.Text.ToString()).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void A_glyph_run_takes_one_cluster_per_glyph_inside_its_text()
     {
         var face = LayoutFonts.Library.GetTypeface(FontDescription.Default, 16)!;
