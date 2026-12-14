@@ -26,6 +26,12 @@ public sealed record HeadlessOptions
     /// <summary>How many recent documents the platform keeps (<see cref="IPlatform.RecentDocuments"/>): 10 unless set; null for no list.</summary>
     public int? RecentDocumentCapacity { get; init; } = 10;
 
+    /// <summary>
+    /// The URL schemes the app declares (<see cref="IPlatform.UrlSchemes"/>), as its bundle would: the only ones
+    /// <see cref="HeadlessPlatform.OpenUrls"/> sends it. None unless set.
+    /// </summary>
+    public IReadOnlyList<string> UrlSchemes { get; init; } = [];
+
     /// <summary>Whether views offer the system's ways of sharing (<see cref="IPlatformView.ShareAsync"/>).</summary>
     public bool SupportsSharing { get; init; } = true;
 
@@ -208,7 +214,10 @@ public sealed partial class HeadlessPlatform : IPlatform
     private readonly object _wakeLock = new();
     private bool _woken;
     private IApplication? _application;
-    private readonly Queue<PickedFile[]> _openBeforeLaunch = new();
+    /// <summary>Files and URLs the system asked the app to open before it launched, in the order asked.</summary>
+    private readonly Queue<Action<IApplication>> _openBeforeLaunch = new();
+
+    private string[]? _urlSchemes;
     private readonly List<HeadlessStatusItem> _statusItems = [];
 
     public HeadlessPlatform(HeadlessOptions? options = null)
@@ -377,10 +386,10 @@ public sealed partial class HeadlessPlatform : IPlatform
         _application = application;
         using var app = EnterAppCode();
         application.OnLaunched(this);
-        // Files the system was asked to open before (those that launched the app), in order.
+        // Files and URLs the system was asked to open before (those that launched the app), in order.
         while (_openBeforeLaunch.Count > 0)
         {
-            application.OnOpenFiles(_openBeforeLaunch.Dequeue());
+            _openBeforeLaunch.Dequeue()(application);
         }
     }
 
@@ -404,14 +413,50 @@ public sealed partial class HeadlessPlatform : IPlatform
                 throw new ArgumentException($"\"{paths[i]}\" doesn't exist: the system asks to open only what does.", nameof(paths));
             }
         }
+        Open(application => application.OnOpenFiles(files));
+    }
+
+    /// <summary>
+    /// Asks the app to open <paramref name="urls"/>, as the system does when another app or a web page opens a link of a
+    /// scheme the app declares (<see cref="HeadlessOptions.UrlSchemes"/>): the application hears of them now, or, before
+    /// <see cref="Launch"/>, once it has launched (as links that launched it do), in order with files asked for.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// No URLs, or one that is relative, a file's (those are <see cref="OpenFiles"/>), or of a scheme the app doesn't
+    /// declare: the system sends none of those.
+    /// </exception>
+    public void OpenUrls(params Uri[] urls)
+    {
+        ArgumentNullException.ThrowIfNull(urls);
+        if (urls.Length == 0) throw new ArgumentException("The system asks to open at least one URL.", nameof(urls));
+        foreach (var url in urls)
+        {
+            ArgumentNullException.ThrowIfNull(url, nameof(urls));
+            if (!url.IsAbsoluteUri) throw new ArgumentException($"\"{url}\" is relative: the system sends only absolute URLs.", nameof(urls));
+            if (url.IsFile) throw new ArgumentException($"\"{url}\" is a file's: the system asks to open files with OpenFiles.", nameof(urls));
+            if (!UrlSchemes.Contains(url.Scheme))
+            {
+                throw new ArgumentException($"The app declares no scheme \"{url.Scheme}\" (HeadlessOptions.UrlSchemes): the system sends it none of those links.", nameof(urls));
+            }
+        }
+        Uri[] copy = [.. urls];
+        Open(application => application.OnOpenUrls(copy));
+    }
+
+    /// <summary>The schemes of <see cref="HeadlessOptions.UrlSchemes"/>, in lower case.</summary>
+    public IReadOnlyList<string> UrlSchemes => _urlSchemes ??= [.. Options.UrlSchemes.Select(scheme => scheme.ToLowerInvariant()).Distinct()];
+
+    /// <summary>Tells the application of what the system asked it to open: now, or once it has launched.</summary>
+    private void Open(Action<IApplication> tell)
+    {
         if (_application is null)
         {
-            _openBeforeLaunch.Enqueue(files);
+            _openBeforeLaunch.Enqueue(tell);
             return;
         }
         var application = _application;
         using var app = EnterAppCode();
-        application.OnOpenFiles(files);
+        tell(application);
     }
 
     public IPlatformView CreateView(ViewOptions options, IViewHandler handler)

@@ -92,6 +92,19 @@ public interface IApplication
     void OnOpenFiles(IReadOnlyList<PickedFile> files);
 
     /// <summary>
+    /// The system asked the app to open <paramref name="urls"/>, links of a scheme the app declares
+    /// (<see cref="IPlatform.UrlSchemes"/>): another app or a web page opened <c>myapp://...</c>. On the UI thread,
+    /// after <see cref="OnLaunched"/>: URLs that launched the app come once it has launched, in the order the system
+    /// gave them. Each is absolute and none is a file's: files asked for with them come to <see cref="OnOpenFiles"/>,
+    /// first. Never empty.
+    /// </summary>
+    /// <remarks>
+    /// Anyone can write a link to the app: read what is in it as untrusted input, and ask the user before doing what
+    /// they would not want done for them.
+    /// </remarks>
+    void OnOpenUrls(IReadOnlyList<Uri> urls);
+
+    /// <summary>
     /// The system told the app something that changed: screens, colors, whether the app is in front, sleep, the session's
     /// lock, power. On the UI thread, after <see cref="OnLaunched"/>; what it is now is read from <see cref="IPlatform"/>
     /// (<see cref="IPlatform.Screens"/>, <see cref="IPlatform.Power"/>...). A platform tells only what it knows of.
@@ -330,6 +343,14 @@ public interface IPlatform
     /// keep one (on macOS, outside an app bundle that declares the documents it opens).
     /// </summary>
     IRecentDocuments? RecentDocuments { get; }
+
+    /// <summary>
+    /// The URL schemes the system sends the app links of (<see cref="IApplication.OnOpenUrls"/>), in lower case: on
+    /// macOS, those its bundle declares (<c>CFBundleURLTypes</c>, which <c>Cis.targets</c> writes from the app's
+    /// <c>CisUrlScheme</c> items). Empty where the app declares none, or runs outside its bundle (the system then sends
+    /// it none).
+    /// </summary>
+    IReadOnlyList<string> UrlSchemes { get; }
 
     /// <summary>
     /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app

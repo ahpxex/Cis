@@ -905,6 +905,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnOpenFiles(IReadOnlyList<PickedFile> files) => _opened.Add([.. files.Select(f => f.Path!)]);
 
+    public void OnOpenUrls(IReadOnlyList<Uri> urls) => _opened.Add([.. urls.Select(url => "link " + url.AbsoluteUri)]);
+
     public void OnSystemEvent(SystemEvent e) => _systemEvents.Add(e);
 
     public void OnUnhandledException(Exception exception)

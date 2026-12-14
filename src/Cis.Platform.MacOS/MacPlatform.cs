@@ -316,21 +316,34 @@ public sealed partial class MacPlatform : IPlatform
 
     /// <summary>
     /// The system asks the app to open <paramref name="urls"/> (an <c>NSArray</c> of <c>NSURL</c>; on the main thread,
-    /// before AppKit finishes launching when they launched the app): their files, told to the application once it heard
-    /// it launched. URLs that aren't of files are no business of the platform's; none at all is no request.
+    /// before AppKit finishes launching when they launched the app): their files, then the links of the schemes the
+    /// app declares (which LaunchServices sends it alone), told to the application once it heard it launched. A link
+    /// that isn't an absolute URL .NET reads is left out; none at all is no request.
     /// </summary>
     internal void OnOpenUrls(nint urls)
     {
         var files = new List<PickedFile>();
+        var links = new List<Uri>();
         using (AutoreleasePool.Push())
         {
             var count = urls == 0 ? 0 : Msg.Send(urls, Sel.Get("count"));
             for (nint i = 0; i < count; i++)
             {
-                if (MacFilePanel.PathOf(Msg.Send(urls, Sel.Get("objectAtIndex:"), i)) is { } path) files.Add(new PickedFile(path));
+                var url = Msg.Send(urls, Sel.Get("objectAtIndex:"), i);
+                if (MacFilePanel.PathOf(url) is { } path) files.Add(new PickedFile(path));
+                else if (LinkOf(url) is { } link) links.Add(link);
             }
         }
         if (files.Count > 0) TellOnceLaunched(() => _application.OnOpenFiles(files));
+        if (links.Count > 0) TellOnceLaunched(() => _application.OnOpenUrls(links));
+    }
+
+    /// <summary>An <c>NSURL</c> that isn't a file's, as .NET reads its text: null for one that isn't absolute.</summary>
+    internal static Uri? LinkOf(nint url)
+    {
+        if (url == 0 || Msg.SendBool(url, Sel.Get("isFileURL"))) return null;
+        var text = Msg.Send(url, Sel.Get("absoluteString"));
+        return text != 0 && Uri.TryCreate(NSString.ToManaged(text), UriKind.Absolute, out var link) && !link.IsFile ? link : null;
     }
 
     /// <summary>Calls <paramref name="tell"/> now if the application heard it launched, or once it has (in order), unless it failed.</summary>

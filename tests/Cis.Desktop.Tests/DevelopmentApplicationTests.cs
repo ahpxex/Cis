@@ -57,6 +57,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         {
         }
 
+        public void OnOpenUrls(IReadOnlyList<Uri> urls)
+        {
+        }
+
         public void OnSystemEvent(SystemEvent e)
         {
         }

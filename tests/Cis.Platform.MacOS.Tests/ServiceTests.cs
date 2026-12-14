@@ -186,6 +186,10 @@ public class ServiceTests
         {
         }
 
+        public void OnOpenUrls(IReadOnlyList<Uri> urls)
+        {
+        }
+
         public void OnSystemEvent(SystemEvent e)
         {
         }

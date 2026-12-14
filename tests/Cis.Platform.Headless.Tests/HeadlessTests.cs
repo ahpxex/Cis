@@ -1100,6 +1100,8 @@ public partial class HeadlessTests
 
         public void OnOpenFiles(IReadOnlyList<PickedFile> files) => Calls.Add($"open {string.Join(", ", files)}");
 
+        public void OnOpenUrls(IReadOnlyList<Uri> urls) => Calls.Add($"open links {string.Join(", ", urls)}");
+
         public void OnSystemEvent(SystemEvent e) => Calls.Add($"system {e}");
     }
 }

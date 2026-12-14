@@ -28,6 +28,14 @@
 
     Role is Viewer (the default), Editor or None; Rank, when given, is Owner, Default, Alternate or None (Alternate: the
     app is offered in Open With without becoming the type's default app).
+
+    The URL schemes whose links the system sends the app (Application.UrlsOpened), as another app or a web page opens
+    todo://show/today:
+
+      <CisUrlScheme Include="todo" Role="Viewer" />
+
+    A scheme is a letter, then letters, digits, '+', '-' or '.'; file is the system's own. Role is Viewer (the
+    default), Editor or None. Each is written with the bundle's identifier and the scheme for its name.
   -->
 
   <!--
@@ -113,10 +121,22 @@
     <Error Condition="'@(CisImportedType)' != '' and '%(CisImportedType.MimeTypes)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisImportedType.MimeTypes)', '^\s*[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+\s*(;\s*[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+\s*)*;?\s*$'))"
            Text="CisImportedType '%(CisImportedType.Identity)' has MimeTypes '%(CisImportedType.MimeTypes)', which aren't MIME types separated by semicolons." />
 
+    <Error Condition="'@(CisUrlScheme)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(CisUrlScheme.Identity)', '^[A-Za-z][A-Za-z0-9+.-]*$'))"
+           Text="CisUrlScheme '%(CisUrlScheme.Identity)' isn't a URL scheme: a letter, then letters, digits, '+', '-' or '.'." />
+    <Error Condition="'@(CisUrlScheme)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(CisUrlScheme.Identity)', '^[Ff][Ii][Ll][Ee]$'))"
+           Text="CisUrlScheme 'file' is the system's: files come to an app as documents of the types it declares (CisDocumentType)." />
+    <Error Condition="'@(CisUrlScheme)' != '' and '%(CisUrlScheme.Role)' != '' and '%(CisUrlScheme.Role)' != 'Viewer' and '%(CisUrlScheme.Role)' != 'Editor' and '%(CisUrlScheme.Role)' != 'None'"
+           Text="CisUrlScheme '%(CisUrlScheme.Identity)' has Role '%(CisUrlScheme.Role)': Viewer, Editor or None." />
+
     <ItemGroup>
       <!-- Each list as the plist's strings, and the texts escaped for XML (metadata qualified: some items lack some). -->
       <_CisDocumentType Include="@(CisDocumentType)" />
       <_CisImportedType Include="@(CisImportedType)" />
+      <_CisUrlScheme Include="@(CisUrlScheme)" />
+      <_CisUrlScheme>
+        <RoleValue Condition="'%(_CisUrlScheme.Role)' == ''">Viewer</RoleValue>
+        <RoleValue Condition="'%(_CisUrlScheme.Role)' != ''">%(_CisUrlScheme.Role)</RoleValue>
+      </_CisUrlScheme>
       <_CisDocumentType>
         <NameXml>$([System.String]::Copy('%(_CisDocumentType.Identity)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</NameXml>
         <TypesXml>&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentType.ContentTypes)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;</TypesXml>
@@ -141,6 +161,10 @@
   &lt;key&gt;UTImportedTypeDeclarations&lt;/key&gt;&lt;array&gt;@(_CisImportedType->'
     &lt;dict&gt;&lt;key&gt;UTTypeIdentifier&lt;/key&gt;&lt;string&gt;%(Identity)&lt;/string&gt;&lt;key&gt;UTTypeDescription&lt;/key&gt;&lt;string&gt;%(DescriptionXml)&lt;/string&gt;&lt;key&gt;UTTypeConformsTo&lt;/key&gt;&lt;array&gt;%(ConformsXml)&lt;/array&gt;&lt;key&gt;UTTypeTagSpecification&lt;/key&gt;&lt;dict&gt;%(ExtensionsXml)%(MimeTypesXml)&lt;/dict&gt;&lt;/dict&gt;', '')
   &lt;/array&gt;</_CisImportedTypesKey>
+      <_CisUrlSchemesKey Condition="'@(_CisUrlScheme)' != ''">
+  &lt;key&gt;CFBundleURLTypes&lt;/key&gt;&lt;array&gt;@(_CisUrlScheme->'
+    &lt;dict&gt;&lt;key&gt;CFBundleURLName&lt;/key&gt;&lt;string&gt;$(CisBundleIdentifier).%(Identity)&lt;/string&gt;&lt;key&gt;CFBundleTypeRole&lt;/key&gt;&lt;string&gt;%(RoleValue)&lt;/string&gt;&lt;key&gt;CFBundleURLSchemes&lt;/key&gt;&lt;array&gt;&lt;string&gt;%(Identity)&lt;/string&gt;&lt;/array&gt;&lt;/dict&gt;', '')
+  &lt;/array&gt;</_CisUrlSchemesKey>
     </PropertyGroup>
 
     <PropertyGroup>
@@ -169,7 +193,7 @@
   &lt;key&gt;LSMinimumSystemVersion&lt;/key&gt;&lt;string&gt;$(CisMinimumSystemVersion)&lt;/string&gt;
   &lt;key&gt;NSPrincipalClass&lt;/key&gt;&lt;string&gt;NSApplication&lt;/string&gt;
   &lt;key&gt;NSHighResolutionCapable&lt;/key&gt;&lt;true/&gt;
-  &lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;&lt;true/&gt;$(_CisDocumentTypesKey)$(_CisImportedTypesKey)
+  &lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;&lt;true/&gt;$(_CisDocumentTypesKey)$(_CisImportedTypesKey)$(_CisUrlSchemesKey)
 &lt;/dict&gt;
 &lt;/plist&gt;</_CisPlist>
     </PropertyGroup>

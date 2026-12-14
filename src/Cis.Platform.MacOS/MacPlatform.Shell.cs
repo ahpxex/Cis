@@ -8,6 +8,7 @@ public sealed unsafe partial class MacPlatform
     private const nint NSFileNoSuchFileError = 4;
 
     private MacRecentDocuments? _recentDocuments;
+    private string[]? _urlSchemes;
     private bool _recentDocumentsChecked;
 
     /// <inheritdoc/>
@@ -90,6 +91,40 @@ public sealed unsafe partial class MacPlatform
             var types = Msg.Send(bundle, Sel.Get("objectForInfoDictionaryKey:"), NSString.Create("CFBundleDocumentTypes"));
             if (types != 0 && Msg.Send(types, Sel.Get("count")) > 0) _recentDocuments = new MacRecentDocuments(this);
             return _recentDocuments;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Read once from the main bundle's Info.plist: each <c>CFBundleURLTypes</c> entry's <c>CFBundleURLSchemes</c>.</remarks>
+    public IReadOnlyList<string> UrlSchemes => _urlSchemes ??= ReadUrlSchemes();
+
+    private static string[] ReadUrlSchemes()
+    {
+        using var pool = AutoreleasePool.Push();
+        var bundle = Msg.Send(ObjCRuntime.GetClass("NSBundle"), Sel.Get("mainBundle"));
+        var types = bundle == 0 ? 0 : Msg.Send(bundle, Sel.Get("objectForInfoDictionaryKey:"), NSString.Create("CFBundleURLTypes"));
+        var schemes = new List<string>();
+        foreach (var type in Items(types, "NSDictionary"))
+        {
+            foreach (var scheme in Items(Msg.Send(type, Sel.Get("objectForKey:"), NSString.Create("CFBundleURLSchemes")), "NSString"))
+            {
+                var name = NSString.ToManaged(scheme).ToLowerInvariant();
+                if (name.Length > 0 && !schemes.Contains(name)) schemes.Add(name);
+            }
+        }
+        return [.. schemes];
+
+        // The items of an array that are of the class named: none of what a hand-written Info.plist has wrong.
+        static IEnumerable<nint> Items(nint array, string className)
+        {
+            if (array == 0 || !Msg.SendBool(array, Sel.Get("isKindOfClass:"), ObjCRuntime.GetClass("NSArray"))) yield break;
+            var itemClass = ObjCRuntime.GetClass(className);
+            var count = Msg.Send(array, Sel.Get("count"));
+            for (nint i = 0; i < count; i++)
+            {
+                var item = Msg.Send(array, Sel.Get("objectAtIndex:"), i);
+                if (Msg.SendBool(item, Sel.Get("isKindOfClass:"), itemClass)) yield return item;
+            }
         }
     }
 

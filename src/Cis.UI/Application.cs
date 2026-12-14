@@ -175,6 +175,25 @@ public partial class Application : IApplication
     /// </remarks>
     public event Action<IReadOnlyList<PickedFile>>? FilesOpened;
 
+    /// <summary>
+    /// The system asked the app to open links of a scheme it declares (<see cref="UrlSchemes"/>): another app or a web
+    /// page opened <c>myapp://...</c>. Raised on the UI thread, by <see cref="OnOpenUrls"/>, with at least one absolute
+    /// URL, none of them a file's; links that launched the app come once it has launched, so subscribe before then (in
+    /// the constructor or <see cref="OnStarted"/>).
+    /// </summary>
+    /// <remarks>
+    /// A published macOS app declares its schemes in its bundle (<c>CisUrlScheme</c> items, which <c>Cis.targets</c>
+    /// writes into its Info.plist). Anyone can write a link to the app: read what is in it as untrusted input, and ask
+    /// the user before doing what they would not want done for them.
+    /// </remarks>
+    public event Action<IReadOnlyList<Uri>>? UrlsOpened;
+
+    /// <summary>
+    /// The URL schemes the system sends the app links of (<see cref="UrlsOpened"/>), in lower case: those its bundle
+    /// declares. Empty before launch, where it declares none, or run outside its bundle.
+    /// </summary>
+    public IReadOnlyList<string> UrlSchemes => _platform?.UrlSchemes ?? [];
+
     /// <summary>The status items shown (<see cref="ShowStatusItem"/>), in the order they were.</summary>
     public IReadOnlyList<StatusItem> StatusItems => _statusItems;
 
@@ -394,6 +413,18 @@ public partial class Application : IApplication
     {
         ArgumentNullException.ThrowIfNull(files);
         if (files.Count > 0) OnOpenFiles(files);
+    }
+
+    /// <summary>
+    /// The system asked the app to open <paramref name="urls"/> (<see cref="IApplication.OnOpenUrls"/>): the default
+    /// raises <see cref="UrlsOpened"/>.
+    /// </summary>
+    protected virtual void OnOpenUrls(IReadOnlyList<Uri> urls) => UrlsOpened?.Invoke(urls);
+
+    void IApplication.OnOpenUrls(IReadOnlyList<Uri> urls)
+    {
+        ArgumentNullException.ThrowIfNull(urls);
+        if (urls.Count > 0) OnOpenUrls(urls);
     }
 
     /// <inheritdoc/>

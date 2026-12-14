@@ -148,6 +148,42 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void Links_of_the_schemes_the_app_declares_reach_it_once_it_launched_in_order_with_files()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-open-");
+        try
+        {
+            var emma = System.IO.Path.Combine(folder.FullName, "Emma.epub");
+            File.WriteAllText(emma, "");
+            var app = new RecordingApplication();
+            var platform = new HeadlessPlatform(new HeadlessOptions { UrlSchemes = ["CisTodo", "cis-books"] });
+            Assert.Equal(["cistodo", "cis-books"], platform.UrlSchemes);
+            Assert.Empty(new HeadlessPlatform().UrlSchemes);
+
+            // Before launch, in the order asked, files and links alike; links as .NET reads them (an empty path is "/").
+            platform.OpenUrls(new Uri("cistodo://show/today"));
+            platform.OpenFiles(emma);
+            platform.OpenUrls(new Uri("cis-books://open?id=7"), new Uri("CISTODO://new?title=Milk"));
+            Assert.Empty(app.Calls);
+            platform.Launch(app);
+            Assert.Equal(["launched", "open links cistodo://show/today", $"open {emma}", "open links cis-books://open/?id=7, cistodo://new/?title=Milk"], app.Calls);
+            platform.OpenUrls(new Uri("cistodo://show/all"));
+            Assert.Equal("open links cistodo://show/all", app.Calls[^1]);
+
+            // The system sends absolute links of the app's schemes; files go to OpenFiles.
+            Assert.Throws<ArgumentException>(() => platform.OpenUrls());
+            Assert.Throws<ArgumentException>(() => platform.OpenUrls(new Uri("https://example.org/")));
+            Assert.Throws<ArgumentException>(() => platform.OpenUrls(new Uri(emma)));
+            Assert.Throws<ArgumentException>(() => platform.OpenUrls(new Uri("show/today", UriKind.Relative)));
+            Assert.Equal(5, app.Calls.Count);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Files_the_system_asks_to_open_reach_the_app_once_it_launched_in_order()
     {
         var folder = Directory.CreateTempSubdirectory("cis-open-");
