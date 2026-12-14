@@ -49,7 +49,7 @@ internal sealed class TodoHarness : IDisposable
     public TodoHarness(TodoStore? store = null, Size? size = null, TodoStorage? storage = null, bool checkFrames = true,
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
         bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true,
-        IReadOnlyList<MenuShortcut>? systemShortcuts = null)
+        IReadOnlyList<MenuShortcut>? systemShortcuts = null, bool fileBookmarks = true)
     {
         App = new TodoApp(store ?? Sample(), storage, followClock, alerts);
         _checkFrames = checkFrames;
@@ -64,6 +64,7 @@ internal sealed class TodoHarness : IDisposable
                 // As its bundle declares (Cis.Todo.csproj).
                 UrlSchemes = [TodoLink.Scheme],
                 SystemShortcuts = systemShortcuts ?? [],
+                HasFileBookmarks = fileBookmarks,
             }),
             Size = size,
             CheckFrames = checkFrames,

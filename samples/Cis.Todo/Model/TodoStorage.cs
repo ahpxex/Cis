@@ -67,6 +67,7 @@ public sealed class TodoStorage(string path)
             store.Reminders.Reset(reminders);
             // Past every id in the file, whatever it says.
             store.NextId = Math.Max(Number(root, "nextId") ?? 1, ids.Count == 0 ? 1 : ids.Max() + 1);
+            store.LastExport.Value = Export(root);
         });
     }
 
@@ -83,7 +84,12 @@ public sealed class TodoStorage(string path)
     }
 
     /// <summary>The store as the file holds it. Reads every signal, so an effect calling it reruns on any change.</summary>
-    public static byte[] Serialize(TodoStore store)
+    /// <param name="store">The store.</param>
+    /// <param name="withLastExport">
+    /// Whether to keep where the reminders were last exported (<see cref="TodoStore.LastExport"/>): this run's data
+    /// file does, an export of the reminders doesn't (a bookmark of where they went is no part of them).
+    /// </param>
+    public static byte[] Serialize(TodoStore store, bool withLastExport = true)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
@@ -118,6 +124,13 @@ public sealed class TodoStorage(string path)
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+            if (withLastExport && store.LastExport.Value is { } export)
+            {
+                json.WriteStartObject("lastExport");
+                json.WriteString("name", export.Name);
+                json.WriteBase64String("bookmark", export.Bookmark);
+                json.WriteEndObject();
+            }
             json.WriteEndObject();
         }
         return stream.ToArray();
@@ -147,6 +160,15 @@ public sealed class TodoStorage(string path)
 
     private static int Int(JsonElement element, string name) =>
         Number(element, name) ?? throw new InvalidDataException($"An entry has no whole number \"{name}\".");
+
+    // A last export without a name or a readable bookmark is forgotten: Export Again only needs one when there is one.
+    private static ExportTarget? Export(JsonElement root) =>
+        root.TryGetProperty("lastExport", out var export) && export.ValueKind == JsonValueKind.Object
+            && String(export, "name") is { Length: > 0 } name
+            && export.TryGetProperty("bookmark", out var bookmark) && bookmark.ValueKind == JsonValueKind.String
+            && bookmark.TryGetBytesFromBase64(out var bytes) && bytes.Length > 0
+            ? new ExportTarget(name, bytes)
+            : null;
 
     private static string String(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";

@@ -33,6 +33,12 @@ public sealed class TodoStore
 
     public ReactiveList<Reminder> Reminders { get; } = new();
 
+    /// <summary>
+    /// The file the reminders were last exported to, which File › Export Again writes again wherever it went
+    /// (<see cref="Export.Again"/>); null before any export, where the platform keeps no bookmarks, or once it's gone.
+    /// </summary>
+    public Signal<ExportTarget?> LastExport { get; } = new(null);
+
     /// <summary>The ids the store gives out next; kept with the data, so ids stay unique across runs.</summary>
     public int NextId
     {
@@ -188,3 +194,6 @@ public sealed class TodoStore
             reminder.Notes.Value.Contains(text, StringComparison.CurrentCultureIgnoreCase));
     }
 }
+
+/// <summary>A file the reminders were exported to: its name when last seen, and the bookmark that finds it again.</summary>
+public sealed record ExportTarget(string Name, byte[] Bookmark);

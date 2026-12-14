@@ -32,6 +32,11 @@ public static class TodoMenus
             {
                 if (window() is { IsOpen: true } open && view.Peek() is { } v) _ = Export.Reminders(open, v.Store);
             });
+            MenuItem(Bind(() => view.Value?.Store.LastExport.Value is { } last ? $"Export Again to “{last.Name}”" : "Export Again"),
+                shortcut: KeyGesture.Shortcut(Key.E, KeyModifiers.Shift), enabled: Bind(() => view.Value?.Store.LastExport.Value is not null), onClick: () =>
+                {
+                    if (window() is { IsOpen: true } open && view.Peek() is { } v) _ = Export.Again(open, v.Store);
+                });
         });
         EditMenu();
         MenuItem("View", submenu: () =>

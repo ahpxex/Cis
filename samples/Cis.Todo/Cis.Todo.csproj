@@ -25,6 +25,15 @@
   <ItemGroup>
     <CisUrlScheme Include="cis-todo" />
   </ItemGroup>
+  <!-- Published with -p:Sandbox=true, the app runs in the App Sandbox: its data in its container
+       (~/Library/Containers/io.github.ahpxex.cis.todo), other files only as the user chooses them, and the file it
+       exported to kept as a bookmark for Export Again in later runs. Off by default, so the app's data stays where
+       earlier versions kept it. -->
+  <ItemGroup Condition="'$(Sandbox)' == 'true'">
+    <CisEntitlement Include="com.apple.security.app-sandbox" />
+    <CisEntitlement Include="com.apple.security.files.user-selected.read-write" />
+    <CisEntitlement Include="com.apple.security.files.bookmarks.app-scope" />
+  </ItemGroup>
   <!-- A build that isn't published opens the repository's DevTools with the developer tools' shortcut (Option-Command-I
        on the Mac), built with the sample (Cis.targets). -->
   <PropertyGroup>

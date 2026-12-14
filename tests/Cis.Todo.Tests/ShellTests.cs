@@ -20,6 +20,7 @@ public class ShellTests
               "New List" Shift, Control+N
               ---
               "Export Reminders…" Control+E
+              "Export Again" Shift, Control+E (disabled)
             [Edit menu]
             "View"
               ✓ "Today" Control+Digit1

@@ -383,7 +383,7 @@ public class TodoAppTests
             // The copy is the app's own file: read back, it is the store as it was.
             var copy = TodoHarness.NewStore();
             new TodoStorage(path).Load(copy);
-            Assert.Equal(TodoStorage.Serialize(ui.Store), TodoStorage.Serialize(copy));
+            Assert.Equal(TodoStorage.Serialize(ui.Store, withLastExport: false), TodoStorage.Serialize(copy));
             Assert.Equal([path], Directory.GetFiles(folder));
 
             // The toast can show the file where it went.
@@ -393,6 +393,88 @@ public class TodoAppTests
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Exporting_again_writes_the_file_where_the_user_moved_it_and_offers_a_new_export_once_it_is_gone()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"cis-todo-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var ui = new TodoHarness();
+            var window = ui.App.MainWindow!;
+            var bar = ui.Platform.MenuBar!;
+            Assert.False(bar.Menus.Find("File", "Export Again")!.IsEnabled);
+            ui.Click("Export Reminders", AccessibilityRole.Button);
+            var path = Path.Combine(folder, "Mine.json");
+            ui.View.AnswerSaveFile(path);
+            ui.Session.WaitUntil(() => ui.Store.LastExport.Peek() is not null);
+            Assert.Equal("Mine.json", ui.Store.LastExport.Peek()!.Name);
+            Assert.Equal("Export Again to “Mine.json”", bar.Menus.Find("File", "Export Again to “Mine.json”")!.Text);
+
+            // The user renames the file in the Finder and adds a reminder; Export Again writes it where it is now.
+            var renamed = Path.Combine(folder, "Kept.json");
+            ui.Platform.FileBookmarks!.Move(path, renamed);
+            ui.Store.AddReminder(ui.Store.Lists[0], "Water the plants");
+            var before = window.Toasts.Count;
+            Assert.True(ui.Press(Key.E, ui.Shortcut | KeyModifiers.Shift));
+            ui.Session.WaitUntil(() => window.Toasts.Count > before && window.Toasts[^1].Message.Contains("again", StringComparison.Ordinal));
+            Assert.Equal($"Exported {ui.Store.Reminders.Peek().Count} reminders to “Kept.json” again.", window.Toasts[^1].Message);
+            var copy = TodoHarness.NewStore();
+            new TodoStorage(renamed).Load(copy);
+            Assert.Contains(copy.Reminders.Peek(), r => r.Title.Peek() == "Water the plants");
+            Assert.Equal([renamed], Directory.GetFiles(folder));
+            // The bookmark was stale after the move: made again, and the new name shown.
+            Assert.Equal("Kept.json", ui.Store.LastExport.Peek()!.Name);
+            Assert.Equal(0, ui.Platform.FileBookmarks.OpenAccesses);
+
+            // Kept with the data: the file read back still knows where to export again.
+            var saved = TodoHarness.NewStore();
+            var data = Path.Combine(folder, "todos.json");
+            File.WriteAllBytes(data, TodoStorage.Serialize(ui.Store));
+            new TodoStorage(data).Load(saved);
+            Assert.Equal("Kept.json", saved.LastExport.Peek()!.Name);
+            Assert.Equal(ui.Store.LastExport.Peek()!.Bookmark, saved.LastExport.Peek()!.Bookmark);
+            File.Delete(data);
+
+            // Gone: the window says so, offers a new export, and Export Again is off.
+            File.Delete(renamed);
+            before = window.Toasts.Count;
+            bar.Menus.Find("File", "Export Again to “Kept.json”")!.Choose();
+            ui.Session.WaitUntil(() => window.Toasts.Count > before && window.Toasts[^1].Style == NoticeStyle.Warning);
+            Assert.Equal("“Kept.json” isn't there any more.", window.Toasts[^1].Message);
+            Assert.Null(ui.Store.LastExport.Peek());
+            Assert.False(bar.Menus.Find("File", "Export Again")!.IsEnabled);
+            ui.Click("Export…", AccessibilityRole.Button);
+            Assert.Equal(Export.Options, ui.View.SaveFileRequest);
+            ui.View.CancelDialog();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Where_the_platform_keeps_no_bookmarks_an_export_is_not_offered_again()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-todo-");
+        try
+        {
+            using var ui = new TodoHarness(fileBookmarks: false);
+            var window = ui.App.MainWindow!;
+            ui.Click("Export Reminders", AccessibilityRole.Button);
+            ui.View.AnswerSaveFile(Path.Combine(folder.FullName, "Mine.json"));
+            ui.Session.WaitUntil(() => window.Toasts.Count > 0);
+            ui.Frames();
+            Assert.Null(ui.Store.LastExport.Peek());
+            Assert.False(ui.Platform.MenuBar!.Menus.Find("File", "Export Again")!.IsEnabled);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
     }
 
