@@ -41,6 +41,10 @@ jobs:
       - name: Pack
         run: dotnet pack Cis.slnx -c Release --no-build
 
+      # An app's end-to-end tests built against the packages alone: what goes out must be enough to test an app.
+      - name: Package tests
+        run: dotnet test tests/Cis.Package.Tests -c Release
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -55,8 +59,14 @@ jobs:
 
       # No --skip-duplicate: a 409 Conflict can also mean the ID belongs to someone else (e.g. a deleted
       # package), and that must fail the release instead of being reported as success.
+      # Cis first, then the packages that depend on it (Cis.UI.Testing.Xunit), each by name: a package pushed before
+      # what it depends on could be restored without it. Cis.UI.Testing.Xunit is the first push of its ID; if the ID
+      # turns out to be held, Cis is out and the release fails here, to be renamed and pushed again.
       - name: Push to nuget.org
-        run: >
-          dotnet nuget push "artifacts/package/release/*.nupkg"
-          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
-          --source https://api.nuget.org/v3/index.json
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for package in Cis Cis.UI.Testing.Xunit; do
+            dotnet nuget push "artifacts/package/release/$package.$version.nupkg" \
+              --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" \
+              --source https://api.nuget.org/v3/index.json
+          done

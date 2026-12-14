@@ -197,7 +197,7 @@ tests/*             各库对应的测试项目
 ## 发布
 
 - 版本号统一在 `Directory.Build.props` 的 `<Version>` 中设置。项目默认不打包（`IsPackable=false`）。
-- nuget.org 上只发布一个包 `Cis`（`src/Cis`）。各个库在仓库里仍是独立的程序集，打包时一起放进 `Cis` 包的 `lib/` 目录。原因是 `Cis.Core`、`Cis.Graphics` 这些 ID 已被别人（已删除的旧包）占用，推送会得到 409。以后新增要发布的库，就在 `src/Cis/Cis.csproj` 里加一条 `PrivateAssets="all"` 的 ProjectReference。
+- nuget.org 上的框架只有一个包 `Cis`（`src/Cis`）。各个库在仓库里仍是独立的程序集，打包时一起放进 `Cis` 包的 `lib/` 目录。原因是 `Cis.Core`、`Cis.Graphics` 这些 ID 已被别人（已删除的旧包）占用，推送会得到 409。以后新增要发布的库，就在 `src/Cis/Cis.csproj` 里加一条 `PrivateAssets="all"` 的 ProjectReference。依赖第三方库的另成一个包、依赖 `Cis`：现在只有 xunit 衔接 `Cis.UI.Testing.Xunit`（它的 ID 还没推送过，第一次发布时才知道是否被占；`publish.yml` 先推 `Cis` 再推它，打包后先跑 `tests/Cis.Package.Tests`）。
 - 分析器 `Cis.Analyzers` 放在包的 `analyzers/dotnet/cs/`（`src/Cis/Cis.csproj` 的 `PackAnalyzers`），不进 `lib/`，不给包加依赖；应用引用 `Cis` 包就有这些规则。
 - 包里的 `build/Cis.targets`（`buildTransitive/` 也有一份）让应用发布成 macOS app bundle：设 `CisAppBundle`、`CisAppName`、`CisBundleIdentifier`、`CisAppIcon`（`.icns`）后，`dotnet publish -r osx-*` 在发布目录写出 ad hoc 签名的 `<名字>.app`。示例直接 import 同一个文件。图标由 `Cis.Generators app-icons` 画出，运行时用的 PNG 嵌进程序集（`Application.Icon`）。
 - 应用在项目里用 `CisDocumentType`（名字、`ContentTypes`、`Role`、`Rank`）和 `CisImportedType`（UTI、`Description`、`ConformsTo`、`Extensions`、`MimeTypes`）声明能打开的文档，写进 bundle 的 `CFBundleDocumentTypes` 和 `UTImportedTypeDeclarations`（取值经检查、转义；没有项时不写这两个键）。Books 这样声明 EPUB。
