@@ -8,7 +8,7 @@ namespace Cis.Analyzers.Tests;
 
 /// <summary>
 /// Compiles a source against the assemblies this test runs with (the framework and Cis.UI with what it uses) and runs
-/// <see cref="ContentBlockAnalyzer"/> on it.
+/// every analyzer of Cis.Analyzers on it, so a test of one rule also checks that the others don't report there.
 /// </summary>
 /// <remarks>
 /// The source says what it expects: a line ending in a comment naming rule IDs (<c>// CIS0001</c>, or
@@ -28,6 +28,8 @@ internal static partial class Analysis
         using static Cis.UI.Markup;
 
         """;
+
+    private static readonly ImmutableArray<DiagnosticAnalyzer> s_analyzers = [new ContentBlockAnalyzer(), new NewControlAnalyzer()];
 
     private static readonly Lazy<ImmutableArray<MetadataReference>> s_references = new(() =>
     [
@@ -55,7 +57,7 @@ internal static partial class Analysis
         Assert.True(errors.Length == 0, "The source doesn't compile:\n" + string.Join("\n", errors.Select(e => e.ToString())));
 
         var diagnostics = await compilation
-            .WithAnalyzers([new ContentBlockAnalyzer()])
+            .WithAnalyzers(s_analyzers)
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
         var actual = diagnostics
             .Select(d => $"{d.Location.GetLineSpan().StartLinePosition.Line + 1}: {d.Id}")
@@ -83,7 +85,7 @@ internal static partial class Analysis
         var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToImmutableArray();
         Assert.False(errors.IsEmpty, "The source compiles: it is meant to have an error.");
         var analyzer = await compilation
-            .WithAnalyzers([new ContentBlockAnalyzer()])
+            .WithAnalyzers(s_analyzers)
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
         return (errors, analyzer);
     }
@@ -91,7 +93,7 @@ internal static partial class Analysis
     /// <summary>The diagnostics on <paramref name="source"/>, for checking their messages.</summary>
     public static async Task<ImmutableArray<Diagnostic>> Diagnose(string source) =>
         await Compile(Usings + source, referenceCis: true)
-            .WithAnalyzers([new ContentBlockAnalyzer()])
+            .WithAnalyzers(s_analyzers)
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
 
     /// <summary>A compilation of nothing but a reference to Cis.UI, for looking at its symbols.</summary>
