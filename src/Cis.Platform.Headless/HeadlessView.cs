@@ -1191,9 +1191,9 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     private TaskCompletionSource<PickedFolder?>? _openFolder;
 
     /// <summary>
-    /// Whether a file dialog of the view is up: <see cref="OpenFileRequest"/>, <see cref="SaveFileRequest"/> or
-    /// <see cref="OpenFolderRequest"/>. While one is up the view has no keyboard focus and takes no pointer input, as a
-    /// window with its dialog attached takes none. Answer it as the user would, or <see cref="CancelDialog"/>.
+    /// Whether a dialog of the view is up: <see cref="OpenFileRequest"/>, <see cref="SaveFileRequest"/>,
+    /// <see cref="OpenFolderRequest"/>, <see cref="AlertRequest"/> or <see cref="PrintRequest"/>. While one is up the
+    /// view has no keyboard focus and takes no pointer input, as a window with its dialog attached takes none. Answer it as the user would, or <see cref="CancelDialog"/>.
     /// </summary>
     public bool IsDialogUp => _cancelDialog is not null;
 
@@ -1277,11 +1277,73 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         EndDialog(_alert!, new AlertResult(button, suppressed));
     }
 
+    private TaskCompletionSource<PrintResult>? _print;
+
+    /// <summary>
+    /// The print panel up on the view now (<see cref="IPlatformView.PrintAsync"/>): the document to print, its title and
+    /// orientation; or null. Answer it with <see cref="AnswerPrint"/>, <see cref="CancelPrint"/> or <see cref="FailPrint"/>.
+    /// </summary>
+    public PrintRequest? PrintRequest { get; private set; }
+
+    /// <inheritdoc/>
+    public bool SupportsPrinting => _platform.Options.SupportsPrinting;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The panel stays up (<see cref="PrintRequest"/>) until a test answers it; it is one of the view's dialogs
+    /// (<see cref="IsDialogUp"/>). Without <see cref="HeadlessOptions.SupportsPrinting"/> the task completes with
+    /// <see cref="PrintOutcome.Failed"/>, in posted work, and no panel shows.
+    /// </remarks>
+    public Task<PrintResult> PrintAsync(PrintRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request.Validate();
+        ThrowIfClosed();
+        if (IsDialogUp) throw new InvalidOperationException("A dialog of this view (a file dialog, an alert or the print panel) is up already.");
+        if (!SupportsPrinting)
+        {
+            var failed = new TaskCompletionSource<PrintResult>();
+            _platform.Dispatcher.Post(() => failed.SetResult(PrintResult.Failed("This system can't print.")));
+            return failed.Task;
+        }
+        var result = BeginDialog(PrintResult.Cancelled, () => PrintRequest = request);
+        _print = result;
+        return result.Task;
+    }
+
+    /// <summary>
+    /// Prints from the print panel up now, as the user would press Print: the panel goes and the task completes with
+    /// <see cref="PrintOutcome.Printed"/>, in posted work. Nothing goes to a printer.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No print panel is up.</exception>
+    public void AnswerPrint() => EndDialog(PrintPanel(), PrintResult.Printed);
+
+    /// <summary>
+    /// Cancels the print panel up now, as the user would: the task completes with <see cref="PrintOutcome.Cancelled"/>,
+    /// in posted work.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No print panel is up.</exception>
+    public void CancelPrint() => EndDialog(PrintPanel(), PrintResult.Cancelled);
+
+    /// <summary>
+    /// Takes the print panel down as the system does when it can't print the document: the task completes with
+    /// <see cref="PrintOutcome.Failed"/> and <paramref name="reason"/>, in posted work.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No print panel is up.</exception>
+    public void FailPrint(string reason)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+        EndDialog(PrintPanel(), PrintResult.Failed(reason));
+    }
+
+    private TaskCompletionSource<PrintResult> PrintPanel() =>
+        PrintRequest is null ? throw new InvalidOperationException(DialogMismatch("a print panel")) : _print!;
+
     /// <summary>Puts a dialog up (<paramref name="ask"/> says which), whose task <paramref name="nothing"/> completes when cancelled.</summary>
     private TaskCompletionSource<T> BeginDialog<T>(T nothing, Action ask)
     {
         ThrowIfClosed();
-        if (IsDialogUp) throw new InvalidOperationException("A dialog of this view (a file dialog or an alert) is up already.");
+        if (IsDialogUp) throw new InvalidOperationException("A dialog of this view (a file dialog, an alert or the print panel) is up already.");
         var result = new TaskCompletionSource<T>();
         _cancelDialog = () => EndDialog(result, nothing);
         ask();
@@ -1409,6 +1471,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         SaveFileRequest is not null ? $"The dialog up is a save dialog, not {wanted}." :
         OpenFolderRequest is not null ? $"The dialog up is a folder dialog, not {wanted}." :
         AlertRequest is not null ? $"The dialog up is an alert, not {wanted}." :
+        PrintRequest is not null ? $"The dialog up is the print panel, not {wanted}." :
         $"No dialog is up, so there is no {wanted} to answer.";
 
     /// <summary>Takes the dialog down; its task completes with <paramref name="value"/> in posted work.</summary>
@@ -1424,6 +1487,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         OpenFolderRequest = null;
         _alert = null;
         AlertRequest = null;
+        _print = null;
+        PrintRequest = null;
         // Posted, as on a real backend: the code awaiting the answer runs as UI work of its own.
         _platform.Dispatcher.Post(() => result.SetResult(value));
         if (!IsClosed) UpdateFocus();

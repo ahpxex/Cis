@@ -924,15 +924,44 @@ internal sealed partial class MacView : IPlatformView
     // The alert attached to the window, while it is up.
     private MacAlert? _alert;
 
+    // The print running from the window (its panel a sheet on it), until AppKit said how it ran.
+    private MacPrint? _print;
+
     /// <inheritdoc/>
-    /// <remarks>A sheet on the window: an open, save or folder panel, or an alert.</remarks>
-    public bool IsDialogUp => _filePanel is { IsOpen: true } || _alert is { IsOpen: true };
+    /// <remarks>A sheet on the window: an open, save or folder panel, an alert, or the print panel.</remarks>
+    public bool IsDialogUp => _filePanel is { IsOpen: true } || _alert is { IsOpen: true } || _print is { IsOpen: true };
+
+    /// <inheritdoc/>
+    public bool SupportsPrinting => true;
+
+    /// <summary>The print operation running from the window, for tests; 0 when none is.</summary>
+    internal nint PrintOperation => _print?.Operation ?? 0;
+
+    /// <summary>The print the panel is (or was last) up for, for tests: what became of it once the view closed.</summary>
+    internal MacPrint? LastPrint { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// PDFKit's print of the document (<see cref="MacPrint"/>), its panel a sheet on the window; the job is named the
+    /// window's title unless the request names it.
+    /// </remarks>
+    public Task<PrintResult> PrintAsync(PrintRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        request.Validate();
+        var window = StartFilePanel();
+        using var pool = AutoreleasePool.Push();
+        var title = NSString.ToManaged(Msg.Send(window, Sel.Get("title")));
+        _print = LastPrint = MacPrint.Show(_platform, window, request, title);
+        if (_print.IsOpen) GiveKeyboardToSheet();
+        return _print.Result;
+    }
 
     /// <summary>The window to attach a file dialog to, once checked that one may be.</summary>
     private nint StartFilePanel()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (IsDialogUp) throw new InvalidOperationException("A dialog of this window (a file dialog or an alert) is up already.");
+        if (IsDialogUp) throw new InvalidOperationException("A dialog of this window (a file dialog, an alert or the print panel) is up already.");
         return _window;
     }
 
@@ -1600,6 +1629,8 @@ internal sealed partial class MacView : IPlatformView
         _filePanel = null;
         _alert?.Abandon(_window);
         _alert = null;
+        _print?.Abandon(_window);
+        _print = null;
         CloseShare();
         EndTextInput();
         EndAccessibility();

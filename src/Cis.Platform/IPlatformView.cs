@@ -413,7 +413,30 @@ public interface IPlatformView : IDisposable
     Task<AlertResult> ShowAlertAsync(AlertOptions options);
 
     /// <summary>
-    /// Whether a dialog of the view (a file dialog, an alert) is up: the view takes no input meanwhile, and can't show
+    /// Prints a PDF document with the system's print panel, attached to the window (a sheet on macOS) as the file dialogs
+    /// are: the user picks the printer, the paper and the pages, and prints or cancels. Nothing is printed unless the user
+    /// prints in the panel. Call it in answer to the user (a Print command).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The panel is one of the view's dialogs (<see cref="IsDialogUp"/>): the view loses focus while it is up, as for
+    /// <see cref="OpenFilesAsync"/>. The task completes with what came of it in work posted to the UI dispatcher:
+    /// <see cref="PrintOutcome.Printed"/> once the user printed, <see cref="PrintOutcome.Cancelled"/> when they cancelled
+    /// or the view closed with the panel up, <see cref="PrintOutcome.Failed"/> when the system couldn't read the
+    /// document or the platform can't print (<see cref="SupportsPrinting"/>).
+    /// </para>
+    /// <para>The pages are scaled to fit the paper; each page of the document is a page of paper.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The request isn't a document to print (<see cref="PrintRequest.Validate"/>).</exception>
+    /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
+    /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    Task<PrintResult> PrintAsync(PrintRequest request);
+
+    /// <summary>Whether the system can print from the view (<see cref="PrintAsync"/>).</summary>
+    bool SupportsPrinting { get; }
+
+    /// <summary>
+    /// Whether a dialog of the view (a file dialog, an alert, the print panel) is up: the view takes no input meanwhile, and can't show
     /// another until it is answered.
     /// </summary>
     bool IsDialogUp { get; }

@@ -22,6 +22,7 @@ internal static class Frameworks
     public const string ScreenCaptureKit = "/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit";
     public const string CoreMedia = "/System/Library/Frameworks/CoreMedia.framework/CoreMedia";
     public const string CoreVideo = "/System/Library/Frameworks/CoreVideo.framework/CoreVideo";
+    public const string PDFKit = "/System/Library/Frameworks/PDFKit.framework/PDFKit";
 
     private static readonly Lazy<nint> s_appKit = new(() => NativeLibrary.Load(AppKit));
     private static readonly Lazy<nint> s_foundation = new(() => NativeLibrary.Load(Foundation));
@@ -38,6 +39,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_localAuthentication = new(() => NativeLibrary.Load(LocalAuthentication));
     private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
     private static readonly Lazy<nint> s_screenCaptureKit = new(() => NativeLibrary.Load(ScreenCaptureKit));
+    private static readonly Lazy<nint> s_pdfKit = new(() => NativeLibrary.Load(PDFKit));
 
     /// <summary>Loads AppKit (which pulls in Foundation) so its classes become visible to <c>objc_getClass</c>.</summary>
     public static void EnsureAppKitLoaded() => _ = s_appKit.Value;
@@ -62,6 +64,9 @@ internal static class Frameworks
 
     /// <summary>Loads LocalAuthentication, whose <c>LAContext</c> asks the user to authenticate.</summary>
     public static void EnsureLocalAuthenticationLoaded() => _ = s_localAuthentication.Value;
+
+    /// <summary>Loads PDFKit, whose <c>PDFDocument</c> reads a PDF and prints it.</summary>
+    public static void EnsurePDFKitLoaded() => _ = s_pdfKit.Value;
 
     /// <summary>ApplicationServices, whose HIServices answer whether the process may use the accessibility interfaces.</summary>
     public static nint ApplicationServicesHandle => s_applicationServices.Value;
