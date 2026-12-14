@@ -51,6 +51,17 @@
     reaches only its own container and what the user chooses, and keeps what the user chose for later runs as
     bookmarks (Application.CreateBookmarkAsync, with com.apple.security.files.bookmarks.app-scope); its
     Application Support, caches and temporary folder are inside the container.
+
+    Why the app uses what macOS asks the user to allow (Application.Permissions.RequestAsync): the system shows the
+    text in its prompt, and refuses an app that asks without one:
+
+      <CisUsageDescription Include="Camera" Text="Shows you in the call." />
+      <CisUsageDescription Include="Microphone" Text="Records your voice memos." />
+
+    Camera and Microphone stand for NSCameraUsageDescription and NSMicrophoneUsageDescription; another key the system
+    reads (NS…UsageDescription) is written as given. Each is given once, with a text, which is escaped. A sandboxed app
+    also needs the entitlement for the device (com.apple.security.device.camera, com.apple.security.device.audio-input),
+    or the system denies it without asking the user: a usage description without it is an error.
   -->
 
   <!--
@@ -150,8 +161,23 @@
     </ItemGroup>
   </Target>
 
+  <!-- Each with the Info.plist key it stands for, and its text trimmed. -->
+  <Target Name="_CisUsageDescriptionTexts" Outputs="%(CisUsageDescription.Identity)">
+    <PropertyGroup>
+      <_CisText>%(CisUsageDescription.Text)</_CisText>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisUsageDescription Include="@(CisUsageDescription)"
+                            TextXml="$(_CisText.Trim().Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;').Replace(';', '%3B'))">
+        <Key Condition="'%(CisUsageDescription.Identity)' == 'Camera'">NSCameraUsageDescription</Key>
+        <Key Condition="'%(CisUsageDescription.Identity)' == 'Microphone'">NSMicrophoneUsageDescription</Key>
+        <Key Condition="'%(CisUsageDescription.Identity)' != 'Camera' and '%(CisUsageDescription.Identity)' != 'Microphone'">%(CisUsageDescription.Identity)</Key>
+      </_CisUsageDescription>
+    </ItemGroup>
+  </Target>
+
   <Target Name="CisAppBundle" AfterTargets="Publish"
-          DependsOnTargets="_CisDocumentTypeTexts;_CisImportedTypeTexts;_CisEntitlementTexts"
+          DependsOnTargets="_CisDocumentTypeTexts;_CisImportedTypeTexts;_CisEntitlementTexts;_CisUsageDescriptionTexts"
           Condition="'$(CisAppBundle)' == 'true' and $(RuntimeIdentifier.StartsWith('osx'))">
     <Error Condition="'$(CisBundleIdentifier)' == ''"
            Text="An app bundle needs an identifier: set CisBundleIdentifier, a reverse-DNS name such as org.example.books." />
@@ -199,6 +225,25 @@
            Text="CisUrlScheme '%(CisUrlScheme.Identity)' has Role '%(CisUrlScheme.Role)': Viewer, Editor or None." />
 
     <ItemGroup>
+      <!-- What the sandbox lets the app reach, as given. -->
+      <_CisGranted Include="@(CisEntitlement)" Condition="'%(CisEntitlement.Value)' != 'false'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_CisGrantedKeys>;@(_CisGranted);</_CisGrantedKeys>
+      <_CisUsageKeys>;@(_CisUsageDescription->'%(Key)');</_CisUsageKeys>
+    </PropertyGroup>
+    <Error Condition="'@(_CisUsageDescription)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(_CisUsageDescription.Key)', '^NS[A-Za-z]+UsageDescription$'))"
+           Text="CisUsageDescription '%(_CisUsageDescription.Identity)' isn't one: Camera, Microphone, or an Info.plist key NS…UsageDescription." />
+    <Error Condition="'@(_CisUsageDescription)' != '' and '%(_CisUsageDescription.TextXml)' == ''"
+           Text="CisUsageDescription '%(_CisUsageDescription.Identity)' has no Text: why the app uses it, shown in the system's prompt." />
+    <Error Condition="'@(_CisUsageDescription->'%(Key)'->Count())' != '@(_CisUsageDescription->'%(Key)'->Distinct()->Count())'"
+           Text="A CisUsageDescription is given more than once (@(CisUsageDescription)): give each once." />
+    <Error Condition="$(_CisGrantedKeys.Contains(';com.apple.security.app-sandbox;')) and $(_CisUsageKeys.Contains(';NSCameraUsageDescription;')) and !$(_CisGrantedKeys.Contains(';com.apple.security.device.camera;'))"
+           Text="The app is sandboxed and says why it uses the camera, but isn't entitled to it: add CisEntitlement com.apple.security.device.camera, or the system denies the camera without asking." />
+    <Error Condition="$(_CisGrantedKeys.Contains(';com.apple.security.app-sandbox;')) and $(_CisUsageKeys.Contains(';NSMicrophoneUsageDescription;')) and !$(_CisGrantedKeys.Contains(';com.apple.security.device.audio-input;'))"
+           Text="The app is sandboxed and says why it uses the microphone, but isn't entitled to it: add CisEntitlement com.apple.security.device.audio-input, or the system denies the microphone without asking." />
+
+    <ItemGroup>
       <!-- Each list as the plist's strings, the texts escaped above (metadata qualified: some items lack some). -->
       <_CisUrlScheme Include="@(CisUrlScheme)" />
       <_CisUrlScheme>
@@ -231,6 +276,8 @@
   &lt;key&gt;CFBundleURLTypes&lt;/key&gt;&lt;array&gt;@(_CisUrlScheme->'
     &lt;dict&gt;&lt;key&gt;CFBundleURLName&lt;/key&gt;&lt;string&gt;$(CisBundleIdentifier).%(Identity)&lt;/string&gt;&lt;key&gt;CFBundleTypeRole&lt;/key&gt;&lt;string&gt;%(RoleValue)&lt;/string&gt;&lt;key&gt;CFBundleURLSchemes&lt;/key&gt;&lt;array&gt;&lt;string&gt;%(Identity)&lt;/string&gt;&lt;/array&gt;&lt;/dict&gt;', '')
   &lt;/array&gt;</_CisUrlSchemesKey>
+      <_CisUsageDescriptionsKey Condition="'@(_CisUsageDescription)' != ''">@(_CisUsageDescription->'
+  &lt;key&gt;%(Key)&lt;/key&gt;&lt;string&gt;%(TextXml)&lt;/string&gt;', '')</_CisUsageDescriptionsKey>
     </PropertyGroup>
 
     <PropertyGroup>
@@ -259,7 +306,7 @@
   &lt;key&gt;LSMinimumSystemVersion&lt;/key&gt;&lt;string&gt;$(CisMinimumSystemVersion)&lt;/string&gt;
   &lt;key&gt;NSPrincipalClass&lt;/key&gt;&lt;string&gt;NSApplication&lt;/string&gt;
   &lt;key&gt;NSHighResolutionCapable&lt;/key&gt;&lt;true/&gt;
-  &lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;&lt;true/&gt;$(_CisDocumentTypesKey)$(_CisImportedTypesKey)$(_CisUrlSchemesKey)
+  &lt;key&gt;NSSupportsAutomaticGraphicsSwitching&lt;/key&gt;&lt;true/&gt;$(_CisDocumentTypesKey)$(_CisImportedTypesKey)$(_CisUrlSchemesKey)$(_CisUsageDescriptionsKey)
 &lt;/dict&gt;
 &lt;/plist&gt;</_CisPlist>
     </PropertyGroup>
