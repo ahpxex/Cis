@@ -358,7 +358,8 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
         // Resized before its first frame (fitted to its content as it opens), it is centered again as it opened: the
         // place isn't the user's yet, and nothing of the first size has reached the screen in this turn of the loop.
-        if (!drawn && !_placed) Msg.SendVoid(_window, Sel.Get("center"));
+        // A popup window goes only where the app puts it.
+        if (!drawn && !_placed && _kind != WindowKind.Popup) Msg.SendVoid(_window, Sel.Get("center"));
         return true;
     }
 

@@ -83,9 +83,55 @@ internal sealed partial class WindowScript
             popup.Dispose();
         }
 
+        await PopupPlacedWhileHidden(view);
         await PopupMovesAndClosesWithOwner(view);
         await FramesOrTime(2);
     }
+
+    /// <summary>
+    /// A popup window opened hidden at the smallest size, sized and moved before it first shows, as Cis.UI places one
+    /// for a popup: it shows where it was put, not centered as a new window that never drew is when it is resized.
+    /// </summary>
+    private async Task PopupPlacedWhileHidden(MacView view)
+    {
+        var popup = (MacView)_platform!.CreateView(new ViewOptions
+        {
+            Title = "Cis window tests (popup placed hidden)",
+            Size = new Size(1, 1),
+            Kind = WindowKind.Popup,
+            Owner = view,
+            Transparent = true,
+            Hidden = true,
+        }, new RecordingApp(_ => { }));
+        try
+        {
+            var owner = view.DesktopBounds!.Value;
+            var wanted = new Rect(owner.Right - 30, owner.Bottom - 10, 140, 90);
+            Check(popup.TryResize(wanted.Size), "the hidden popup window is resized");
+            Check(popup.TryMove(wanted.Position), "and moved");
+            Check(popup.DesktopBounds is null, "hidden, it is nowhere on the desktop");
+            Check(popup.TrySetHidden(false), "it is shown");
+            await FramesOrTime(2);
+            var bounds = popup.DesktopBounds!.Value;
+            Check(Near(bounds, wanted), $"it shows where it was put, at the size asked for: {bounds}, asked {wanted}");
+            // Again, as Cis.UI places one kept for another popup: a new size and place while hidden.
+            Check(popup.TrySetHidden(true), "hidden again");
+            wanted = new Rect(owner.X + 10, owner.Bottom - 20, 90, 160);
+            Check(popup.TryResize(wanted.Size) && popup.TryMove(wanted.Position), "resized and moved while hidden");
+            Check(popup.TrySetHidden(false), "shown again");
+            await FramesOrTime(2);
+            bounds = popup.DesktopBounds!.Value;
+            Check(Near(bounds, wanted), $"it shows where it was put this time: {bounds}, asked {wanted}");
+        }
+        finally
+        {
+            popup.Dispose();
+        }
+    }
+
+    /// <summary>Whether two places on the desktop are the same but for rounding through AppKit's coordinates.</summary>
+    private static bool Near(Rect a, Rect b) =>
+        MathF.Abs(a.X - b.X) < 0.01f && MathF.Abs(a.Y - b.Y) < 0.01f && MathF.Abs(a.Width - b.Width) < 0.01f && MathF.Abs(a.Height - b.Height) < 0.01f;
 
     /// <summary>A popup window moves with its owner, and closes before it.</summary>
     private async Task PopupMovesAndClosesWithOwner(MacView view)
