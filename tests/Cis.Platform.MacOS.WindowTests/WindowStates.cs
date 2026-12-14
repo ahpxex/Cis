@@ -20,10 +20,14 @@ internal sealed partial class WindowScript
         var states = (MacView)_platform!.CreateView(new ViewOptions { Title = "Cis window tests (states)", Size = new Size(320, 220) }, app);
         try
         {
+            // An app that isn't active (macOS didn't let the one started from a terminal become so) opens its window behind
+            // the active app's: put in front, it can be seen hiding and showing.
+            Msg.SendVoid(states.Window, Sel.Get("orderFrontRegardless"));
             await Frames(2);
             var before = states.Placement!.Value;
 
             // Minimized: told once the animation is done, hidden meanwhile, and back where it was.
+            var seen = IsSeen(states);
             app.Calls.Clear();
             Check(states.TrySetMinimized(true), "the window is asked to minimize");
             if (await WithinTime(s_windowAnimation, () => states.Placement!.Value.IsMinimized))
@@ -32,7 +36,7 @@ internal sealed partial class WindowScript
                 Check(states.Placement == before with { IsMinimized = true }, $"minimized, it says where it comes back to: {states.Placement}");
                 Check(!states.TryMove(Point.Zero) && !states.TryResize(new Size(100, 100)), "a minimized window can't be moved or resized");
                 await WithinTime(s_windowAnimation, () => app.Calls.Contains("hidden"));
-                Check(app.Calls.Contains("hidden"), $"the handler hears it is hidden: {app.Describe()}");
+                CheckHeardHidden(app, seen);
                 Check(states.TrySetMinimized(false), "the window is asked to come back");
                 Check(await WithinTime(s_windowAnimation, () => !states.Placement!.Value.IsMinimized), $"it comes back: {states.Placement}");
                 Check(states.Placement == before, $"where it was: {states.Placement}, was {before}");
@@ -53,10 +57,11 @@ internal sealed partial class WindowScript
             Check(!Msg.SendBool(states.Window, Sel.Get("isZoomed")) && states.Placement == before, $"it is back where it was: {states.Placement}, was {before}");
 
             // Hidden by the app: off screen, told hidden, and shown again where it was.
+            seen = IsSeen(states);
             app.Calls.Clear();
             Check(states.TrySetHidden(true) && states.IsHidden, "the window is hidden");
             Check(!Msg.SendBool(states.Window, Sel.Get("isVisible")), "AppKit has it off screen");
-            Check(app.Calls.Contains("hidden"), $"the handler hears it is hidden: {app.Describe()}");
+            CheckHeardHidden(app, seen);
             Check(states.TrySetHidden(false) && !states.IsHidden, "the window is shown");
             Check(Msg.SendBool(states.Window, Sel.Get("isVisible")), "AppKit has it on screen");
             await WithinTime(TimeSpan.FromSeconds(2), () => app.Calls.Contains("shown"));
@@ -165,6 +170,19 @@ internal sealed partial class WindowScript
         // The script's window takes the keyboard back, as it had it.
         Msg.SendVoid(view.Window, Sel.Get("makeKeyAndOrderFront:"), 0);
         await Frames(2);
+    }
+
+    /// <summary>Whether any of the window can be seen (<c>NSWindowOcclusionStateVisible</c>): not covered by other windows.</summary>
+    private static bool IsSeen(MacView view) => (Msg.Send(view.Window, Sel.Get("occlusionState")) & 2) != 0;
+
+    /// <summary>
+    /// That the handler heard its window hidden, if it could be seen before: a window covered all along (by the active
+    /// app's) was hidden for the handler already.
+    /// </summary>
+    private void CheckHeardHidden(RecordingApp app, bool seen)
+    {
+        if (seen) Check(app.Calls.Contains("hidden"), $"the handler hears it is hidden: {app.Describe()}");
+        else NotChecked("the handler hearing its window hidden: the window was covered by another app's before");
     }
 
     /// <summary>Whether <paramref name="done"/> came true within <paramref name="limit"/>, asked every 50 ms on the UI thread.</summary>
