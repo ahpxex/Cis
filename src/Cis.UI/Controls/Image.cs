@@ -90,20 +90,8 @@ public sealed class Image : Element
 
     private protected override bool SizeDependsOnChildren => false;
 
-    protected override Size MeasureOverride(Size available)
-    {
-        var natural = NaturalSize(_source);
-        if (natural.Width <= 0 || natural.Height <= 0) return Size.Zero;
-        if (_stretch == Stretch.None) return new Size(Math.Min(natural.Width, available.Width), Math.Min(natural.Height, available.Height));
-        // The bitmap's proportions, at the scale a width or height of the image's own sets (the other side follows),
-        // else at its own size, shrunk to fit the space. A slot's size alone doesn't enlarge it.
-        var byWidth = available.Width / natural.Width;
-        var byHeight = available.Height / natural.Height;
-        var scale = Math.Min(byWidth, byHeight);
-        var ownSize = (!float.IsNaN(Width) && float.IsFinite(byWidth)) || (!float.IsNaN(Height) && float.IsFinite(byHeight));
-        if (!ownSize) scale = Math.Min(1, scale);
-        return new Size(natural.Width * scale, natural.Height * scale);
-    }
+    protected override Size MeasureOverride(Size available) =>
+        StretchPlacement.Measure(NaturalSize(_source), available, _stretch, !float.IsNaN(Width), !float.IsNaN(Height));
 
     protected override void OnRender(DrawingContext context)
     {
@@ -114,41 +102,10 @@ public sealed class Image : Element
     }
 
     /// <summary>Where the bitmap is drawn in <paramref name="content"/>, and which of its pixels; null if none show.</summary>
-    internal (Rect Destination, Rect Source)? Placement(Bitmap bitmap, Rect content)
-    {
-        var natural = NaturalSize(bitmap);
-        var whole = new Rect(0, 0, bitmap.Width, bitmap.Height);
-        switch (_stretch)
-        {
-            case Stretch.Fill:
-                return (content, whole);
-            case Stretch.Uniform:
-                {
-                    var scale = Math.Min(content.Width / natural.Width, content.Height / natural.Height);
-                    var size = new Size(natural.Width * scale, natural.Height * scale);
-                    return (Centered(content, size), whole);
-                }
-            default:
-                {
-                    // At a scale that covers the content (UniformToFill), or at its own (None): the part of the bitmap
-                    // that falls in the content is drawn there, so nothing is drawn past it.
-                    var scale = _stretch == Stretch.None ? 1 : Math.Max(content.Width / natural.Width, content.Height / natural.Height);
-                    var drawn = Centered(content, new Size(natural.Width * scale, natural.Height * scale));
-                    var shown = drawn.Intersect(content);
-                    if (shown.IsEmpty) return null;
-                    // Logical units in the drawn bitmap to its pixels.
-                    var pixels = bitmap.Width / drawn.Width;
-                    var source = new Rect((shown.X - drawn.X) * pixels, (shown.Y - drawn.Y) * (bitmap.Height / drawn.Height),
-                        shown.Width * pixels, shown.Height * (bitmap.Height / drawn.Height));
-                    return (shown, source);
-                }
-        }
-    }
+    internal (Rect Destination, Rect Source)? Placement(Bitmap bitmap, Rect content) =>
+        StretchPlacement.Place(NaturalSize(bitmap), new Size(bitmap.Width, bitmap.Height), content, _stretch);
 
     private Size NaturalSize(Bitmap? bitmap) => bitmap is null ? Size.Zero : new Size(bitmap.Width / _density, bitmap.Height / _density);
-
-    private static Rect Centered(Rect area, Size size) =>
-        new(area.X + ((area.Width - size.Width) / 2), area.Y + ((area.Height - size.Height) / 2), size.Width, size.Height);
 
     internal override void AddDetails(ElementDetails details)
     {

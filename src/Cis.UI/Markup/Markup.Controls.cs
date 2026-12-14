@@ -362,6 +362,15 @@ public static partial class Markup
         return image;
     }
 
+    private static VideoView NewVideoView(Prop<MediaPlayer?>? player, Prop<VideoSurface?>? source, Prop<Stretch>? stretch)
+    {
+        var view = new VideoView();
+        player?.Apply(view, static (v, p) => v.Player = p);
+        source?.Apply(view, static (v, s) => v.Source = s);
+        stretch?.Apply(view, static (v, s) => v.Stretch = s);
+        return view;
+    }
+
     private static StackPanel NewStackPanel(Orientation orientation, Prop<float>? spacing)
     {
         var panel = new StackPanel(orientation);
