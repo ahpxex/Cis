@@ -1,5 +1,6 @@
 using Cis.Platform;
 using Cis.UI;
+using static Cis.UI.Testing.Expectations;
 
 namespace Cis.Todo.Tests;
 
@@ -209,7 +210,7 @@ public class ShellTests
     private static readonly MenuShortcut s_quickAddKeys = new(Key.Space, KeyModifiers.Control | KeyModifiers.Alt);
 
     [Fact]
-    public void Quick_add_from_anywhere_brings_the_window_forward_with_a_new_reminder_until_turned_off()
+    public void Quick_add_from_anywhere_opens_a_panel_over_other_apps_that_adds_a_reminder_for_today_until_turned_off()
     {
         using var ui = new TodoHarness();
         var bar = ui.Platform.MenuBar!;
@@ -222,23 +223,52 @@ public class ShellTests
         Assert.True(bar.Find("View", QuickAddCommand)!.IsChecked);
         Assert.Equal([s_quickAddKeys], shortcuts.Registered);
 
-        // Pressed with the window showing the completed ones, where nothing is added: it shows Today, with one to type.
-        ui.App.View!.Show(SmartList.Completed);
-        ui.Frames();
-        var activations = ui.View.Activations;
+        // Pressed: a borderless, see-through panel that doesn't bring the app forward, its field with the keyboard. The
+        // window stays where it was.
+        var main = ui.App.MainWindow!;
+        var mainView = ui.View;
+        var activations = mainView.Activations;
         var count = ui.Store.Reminders.Peek().Count;
         Assert.True(shortcuts.Press(s_quickAddKeys));
-        ui.Frames();
-        Assert.Equal(activations + 1, ui.View.Activations);
-        Assert.True(ui.App.View.IsShowing(SmartList.Today));
+        var panel = ui.Ui.SwitchTo(QuickAddPanel.Title);
+        Assert.Same(panel, ui.App.QuickAddWindow);
+        Assert.Equal(WindowKind.NonActivating, panel.Kind);
+        Assert.True(panel.Borderless);
+        Assert.True(panel.IsSeeThrough);
+        Assert.Equal(activations, mainView.Activations);
+        Assert.Equal(QuickAddPanel.Title, ui.Ui.Focused?.Label);
+        Expect(ui.Ui).ToMatchScreenshot("quick-add");
+
+        // Pressed again while open: the same panel, no other.
+        Assert.True(shortcuts.Press(s_quickAddKeys));
+        ui.Ui.Frames();
+        Assert.Same(panel, ui.App.QuickAddWindow);
+        Assert.Single(ui.Ui.Windows, w => w.Title == QuickAddPanel.Title);
+
+        // Return adds it for today, in the first list, and closes the panel; the window, showing Today, chooses it.
+        ui.Ui.Type("Call the plumber");
+        ui.Ui.Press(Key.Enter);
+        Assert.False(panel.IsOpen);
+        Assert.Null(ui.App.QuickAddWindow);
+        ui.Ui.SwitchTo(main);
         Assert.Equal(count + 1, ui.Store.Reminders.Peek().Count);
         var made = ui.Store.Reminders.Peek()[^1];
-        Assert.Same(made, ui.App.View.Selected.Peek());
-        Assert.Equal(TodoHarness.Today, made.Due.Peek());
-        Assert.Equal("Title", ui.Focused().Label);
-        ui.Type("Call the plumber");
-        ui.Frames();
         Assert.Equal("Call the plumber", made.Title.Peek());
+        Assert.Equal(TodoHarness.Today, made.Due.Peek());
+        Assert.Same(ui.Store.Lists.Peek()[0], made.List);
+        Assert.Same(made, ui.App.View!.Selected.Peek());
+
+        // Escape closes it with nothing added, as does turning to another window.
+        Assert.True(shortcuts.Press(s_quickAddKeys));
+        ui.Ui.SwitchTo(QuickAddPanel.Title);
+        ui.Ui.Type("Never mind");
+        ui.Ui.Press(Key.Escape);
+        Assert.Null(ui.App.QuickAddWindow);
+        Assert.True(shortcuts.Press(s_quickAddKeys));
+        ui.Ui.SwitchTo(QuickAddPanel.Title);
+        ui.Ui.SwitchTo(main);
+        Assert.Null(ui.App.QuickAddWindow);
+        Assert.Equal(count + 1, ui.Store.Reminders.Peek().Count);
 
         bar.Find("View", QuickAddCommand)!.Choose();
         Assert.False(ui.App.QuickAdd);

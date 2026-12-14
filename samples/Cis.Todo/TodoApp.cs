@@ -31,6 +31,7 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     private Effect? _showingToday;
     private readonly Signal<bool> _quickAdd = new(false);
     private GlobalShortcut? _quickAddShortcut;
+    private Window? _quickAddPanel;
 
     /// <summary>How long after a change the store is written, at most: what changes meanwhile goes with it.</summary>
     public static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(0.5);
@@ -50,8 +51,9 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
     public static readonly KeyGesture QuickAddShortcut = new(Key.Space, KeyModifiers.Control | KeyModifiers.Alt);
 
     /// <summary>
-    /// Whether <see cref="QuickAddShortcut"/> adds a reminder wherever the user is, in front of whatever app they work
-    /// in, for this run: View &gt; Quick Add from Anywhere turns it on and off (<see cref="SetQuickAdd"/>). Off at launch.
+    /// Whether <see cref="QuickAddShortcut"/> adds a reminder wherever the user is, in a panel over whatever app they
+    /// work in (<see cref="QuickAddPanel"/>), for this run: View &gt; Quick Add from Anywhere turns it on and off
+    /// (<see cref="SetQuickAdd"/>). Off at launch.
     /// </summary>
     public bool QuickAdd => _quickAdd.Value;
 
@@ -214,13 +216,27 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         return status;
     }
 
-    /// <summary>The quick-add shortcut was pressed, wherever the user was: the window comes forward with a new reminder to type.</summary>
+    /// <summary>The quick-add panel while it is open; null otherwise.</summary>
+    public Window? QuickAddWindow => _quickAddPanel is { IsOpen: true } panel ? panel : null;
+
+    /// <summary>
+    /// The quick-add shortcut was pressed, wherever the user was: the quick-add panel opens over what they work in (or
+    /// takes the keyboard again, open already), leaving that app in front. What it adds the window chooses, if it shows it.
+    /// </summary>
     private void AddFromAnywhere()
     {
-        if (_view.Peek() is not { } view || MainWindow is not { IsOpen: true } window) return;
-        window.Activate();
-        if (!view.CanAdd) view.Show(SmartList.Today);
-        view.Add();
+        if (QuickAddWindow is { } open)
+        {
+            open.Activate();
+            return;
+        }
+        _quickAddPanel = QuickAddPanel.Create(store, made =>
+        {
+            if (_view.Peek() is { } view && view.IsShowing(SmartList.Today)) view.Choose(made);
+        });
+        _quickAddPanel.Open(this);
+        // With the keyboard, though another app stays in front (the panel doesn't activate this one).
+        _quickAddPanel.Activate();
     }
 
     private ReminderList? ListNamed(string name) =>
