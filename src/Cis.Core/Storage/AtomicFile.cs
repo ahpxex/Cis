@@ -8,16 +8,38 @@ public static class AtomicFile
     /// file beside it first, on disk before it replaces the old one (so a power cut can't leave the new name with
     /// nothing in it), then renamed over it.
     /// </summary>
-    public static void Write(string path, ReadOnlySpan<byte> content)
+    public static void Write(string path, ReadOnlySpan<byte> content) => Write(path, content, inPlaceIfFolderIsClosed: false);
+
+    /// <summary>
+    /// Writes <paramref name="content"/> to a file the user chose (in a save dialog, through a bookmark), all or nothing
+    /// as <see cref="Write(string, ReadOnlySpan{byte})"/> where its folder takes a new file beside it; where it doesn't
+    /// (a sandboxed app is given the file and not its folder, a folder the user may not add to), over the file itself:
+    /// the old content is replaced whole, but a crash midway can leave part of the new. Its folder is the user's
+    /// choice too, so it isn't made: one that's gone fails the write.
+    /// </summary>
+    public static void WriteChosen(string path, ReadOnlySpan<byte> content) => Write(path, content, inPlaceIfFolderIsClosed: true);
+
+    private static void Write(string path, ReadOnlySpan<byte> content, bool inPlaceIfFolderIsClosed)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        Directory.CreateDirectory(folder);
+        // A chosen file's folder is left alone: a sandboxed app may not even look at it.
+        if (!inPlaceIfFolderIsClosed) Directory.CreateDirectory(folder);
         // In the same folder, so the rename stays on one volume; named for the process, so two never share it.
         var temporary = Path.Combine(folder, $".{Path.GetFileName(path)}.{Environment.ProcessId}.tmp");
+        FileStream file;
         try
         {
-            using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None);
+        }
+        catch (UnauthorizedAccessException) when (inPlaceIfFolderIsClosed)
+        {
+            WriteInPlace(path, content);
+            return;
+        }
+        try
+        {
+            using (file)
             {
                 file.Write(content);
                 file.Flush(flushToDisk: true);
@@ -29,6 +51,13 @@ public static class AtomicFile
             TryDelete(temporary);
             throw;
         }
+    }
+
+    private static void WriteInPlace(string path, ReadOnlySpan<byte> content)
+    {
+        using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        file.Write(content);
+        file.Flush(flushToDisk: true);
     }
 
     /// <summary>

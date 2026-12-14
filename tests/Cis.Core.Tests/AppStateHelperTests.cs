@@ -229,6 +229,37 @@ public sealed class AppStateHelperTests : IDisposable
         Assert.Single(Directory.GetFiles(_folder));
     }
 
+    [Fact]
+    public void A_file_the_user_chose_is_written_over_itself_where_its_folder_takes_no_new_file()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The folder is closed with Unix permissions.");
+            return;
+        }
+        var path = Path.Combine(_folder, "Reminders.json");
+        // The chosen file's folder isn't made.
+        Assert.Throws<DirectoryNotFoundException>(() => AtomicFile.WriteChosen(path, "lost"u8));
+        Directory.CreateDirectory(_folder);
+        AtomicFile.WriteChosen(path, "first, and long"u8);
+        Assert.Equal("first, and long", File.ReadAllText(path));
+        var open = File.GetUnixFileMode(_folder);
+        File.SetUnixFileMode(_folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            // The all-or-nothing write needs a file beside it, which the folder refuses.
+            Assert.Throws<UnauthorizedAccessException>(() => AtomicFile.Write(path, "refused"u8));
+            Assert.Equal("first, and long", File.ReadAllText(path));
+            AtomicFile.WriteChosen(path, "second"u8);
+            Assert.Equal("second", File.ReadAllText(path));
+            Assert.Equal([path], Directory.GetFiles(_folder));
+        }
+        finally
+        {
+            File.SetUnixFileMode(_folder, open);
+        }
+    }
+
     // ---- Work done elsewhere ------------------------------------------------------------------------------------------
 
     [Fact]
