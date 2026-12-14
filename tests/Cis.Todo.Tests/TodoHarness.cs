@@ -48,13 +48,14 @@ internal sealed class TodoHarness : IDisposable
     /// <param name="systemShortcuts">The system's own shortcuts, which the app can't hold as global ones.</param>
     /// <param name="spellingWords">The words the platform's spell checker knows; none means the platform checks no spelling.</param>
     /// <param name="crashReporter">The app's crash reporter, started, on a folder of the test's: the reports of earlier runs it shows.</param>
+    /// <param name="updates">The app's updates, from a feed of the test's; the platform then has an installer, which records what it is given.</param>
     public TodoHarness(TodoStore? store = null, Size? size = null, TodoStorage? storage = null, bool checkFrames = true,
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
         bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true,
         IReadOnlyList<MenuShortcut>? systemShortcuts = null, bool fileBookmarks = true,
-        IReadOnlyList<string>? spellingWords = null, CrashReporter? crashReporter = null)
+        IReadOnlyList<string>? spellingWords = null, CrashReporter? crashReporter = null, UpdateCenter? updates = null)
     {
-        App = new TodoApp(store ?? Sample(), storage, followClock, alerts) { CrashReporter = crashReporter };
+        App = new TodoApp(store ?? Sample(), storage, followClock, alerts) { CrashReporter = crashReporter, Updates = updates };
         _checkFrames = checkFrames;
         Ui = AppSession.Launch(App, new AppSessionOptions
         {
@@ -69,6 +70,8 @@ internal sealed class TodoHarness : IDisposable
                 SystemShortcuts = systemShortcuts ?? [],
                 HasFileBookmarks = fileBookmarks,
                 SpellingWords = spellingWords,
+                HasUpdateInstaller = updates is not null,
+                UpdateAppPath = "/Applications/Cis Todo.app",
             }),
             Size = size,
             CheckFrames = checkFrames,
