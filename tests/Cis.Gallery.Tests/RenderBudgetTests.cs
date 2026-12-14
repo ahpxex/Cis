@@ -80,6 +80,7 @@ public class RenderBudgetTests(ITestOutputHelper output)
         [GalleryPage.Menu] = 6,
         [GalleryPage.Dialog] = 6,
         [GalleryPage.AskFirst] = 6,
+        [GalleryPage.Windows] = 6,
         [GalleryPage.Drawing] = 19,
         [GalleryPage.Animation] = 6,
         [GalleryPage.DocumentReader] = 11,

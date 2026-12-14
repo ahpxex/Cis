@@ -51,6 +51,7 @@ public enum GalleryPage
     Menu,
     Dialog,
     AskFirst,
+    Windows,
     Drawing,
     Animation,
     DocumentReader,

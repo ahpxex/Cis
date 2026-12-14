@@ -1,0 +1,274 @@
+using Cis.Platform;
+using Cis.Reactive;
+using Cis.UI;
+using static Cis.Gallery.Components;
+using static Cis.UI.Markup;
+
+namespace Cis.Gallery;
+
+/// <summary>
+/// Windows: what the gallery's own window shows of a document (its file and unsaved changes) and lets the user do with
+/// it; windows of other shapes (a utility panel, a panel over other apps on the system's material, a borderless window
+/// drawn in any shape, documents as tabs); and the app as a whole: the alert sound, whether it is in the Dock, and what
+/// the system tells it.
+/// </summary>
+public static class WindowsPage
+{
+    /// <summary>The titles of the windows the page opens, which the walk and the tests find them by.</summary>
+    public const string InspectorTitle = "Inspector";
+
+    public const string OverlayTitle = "Now Playing";
+    public const string BadgeTitle = "Sticky Note";
+    public const string DocumentTitle = "Document";
+
+    /// <summary>The tab group of the page's documents.</summary>
+    public const string DocumentGroup = "cis-gallery-documents";
+
+    private static readonly ActivationPolicy[] s_policies = [ActivationPolicy.Regular, ActivationPolicy.Accessory];
+
+    public static void Build() =>
+        Page(GalleryPage.Windows, () =>
+        {
+            var window = UseWindow();
+            ThisWindow(window);
+            OtherShapes(window);
+            TheApp(window);
+            Keyboard(
+                ("Command-W", "Closes the window in front: a panel, a document tab, or the gallery."),
+                ("Command-Shift-\\", "Shows all the tabs of the documents' window, as any window of tabs does."),
+                ("Escape", "Closes the sticky note and the panel over other apps when they have the keyboard."));
+            ScreenReader("Each window reads as a window of its title. The utility panel and the panel over other apps are panels: " +
+                "VoiceOver reaches them with VO-F2 as it does the app's other windows; the panel over other apps reads in " +
+                "front of whatever app is active.");
+        });
+
+    /// <summary>The gallery's window as a document's: the file it shows, its unsaved changes, and what the user may do with it. Put back as the page goes.</summary>
+    private static void ThisWindow(Window window)
+    {
+        Example("This window", () =>
+        {
+            var edited = new Signal<bool>(false);
+            var file = new Signal<string?>(null);
+            var resize = new Signal<bool>(true);
+            var minimize = new Signal<bool>(true);
+            var maximize = new Signal<bool>(true);
+            var close = new Signal<bool>(true);
+            Reactive.Reactive.Follow(() => edited.Value, value => window.IsDocumentEdited = value, initially: false);
+            Reactive.Reactive.Follow(() => file.Value, value => window.RepresentedFile = value, initially: false);
+            Reactive.Reactive.Follow(() => (resize.Value ? WindowAbilities.Resize : 0) | (minimize.Value ? WindowAbilities.Minimize : 0) |
+                (maximize.Value ? WindowAbilities.Maximize : 0) | (close.Value ? WindowAbilities.Close : 0),
+                value => window.Abilities = value, initially: false);
+            OnCleanup(() =>
+            {
+                if (!window.IsOpen) return;
+                window.IsDocumentEdited = false;
+                window.RepresentedFile = null;
+                window.Abilities = WindowAbilities.All;
+            });
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                CheckBox(edited, text: "Unsaved changes", style: CheckBoxStyle.Switch);
+                Note("The close button shows a dot, as a document's does before it is saved.");
+                StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                {
+                    Button("Show a File…", onClick: () => _ = window.Dispatcher.Observe(ChooseFile(window, file)));
+                    Button("No File", enabled: Bind(() => file.Value is not null), onClick: () => file.Value = null);
+                });
+                Note(() => file.Value is { } path
+                    ? $"The title bar shows {Path.GetFileName(path)} and its icon: Command-click the title for the folders it is in, or drag the icon to another app."
+                    : "Shown with a file, the title bar has its icon: dragged, it is the file; Command-clicked, the folders it is in.");
+                Label("What the user may do", fontWeight: 600);
+                Flex(wrap: true, spacing: 16, content: () =>
+                {
+                    CheckBox(resize, text: "Resize");
+                    CheckBox(minimize, text: "Minimize");
+                    CheckBox(maximize, text: "Zoom and full screen");
+                    CheckBox(close, text: "Close");
+                });
+            });
+        });
+    }
+
+    private static async Task ChooseFile(Window window, Signal<string?> file)
+    {
+        var picked = await window.OpenFilesAsync(new OpenFileOptions());
+        if (picked.Count > 0 && picked[0].Path is { } path) file.Value = path;
+    }
+
+    /// <summary>Windows of other shapes, each opened once (pressed again, the open one comes forward).</summary>
+    private static void OtherShapes(Window window)
+    {
+        Example("Windows of other shapes", () =>
+        {
+            var app = window.Application;
+            Window? inspector = null;
+            Window? overlay = null;
+            Window? badge = null;
+            // The documents' windows: the first, and those added as its tabs.
+            var documents = new List<Window>();
+            void Show(ref Window? kept, Func<Window> make)
+            {
+                if (kept is { IsOpen: true } open)
+                {
+                    open.Activate();
+                    return;
+                }
+                if (app is null) return;
+                kept = make();
+                kept.Open(app);
+            }
+            OnCleanup(() =>
+            {
+                // The page's windows are the page's: they go with it.
+                inspector?.Close();
+                overlay?.Close();
+                badge?.Close();
+                foreach (var document in documents.ToArray()) document.Close();
+            });
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                Flex(wrap: true, spacing: 8, content: () =>
+                {
+                    Button("Utility Panel", onClick: () => Show(ref inspector, () => Inspector(window)));
+                    Button("Panel over Other Apps", onClick: () => Show(ref overlay, Overlay));
+                    Button("Borderless Window", onClick: () => Show(ref badge, Badge));
+                    Button("Documents in Tabs", onClick: () =>
+                    {
+                        if (app is null) return;
+                        documents.RemoveAll(document => !document.IsOpen);
+                        var document = Document(documents.Count + 1);
+                        document.Open(app);
+                        // A tab of the first, where the platform has tabs; else a window of its own.
+                        if (documents.Count > 0) documents[0].AddTab(document);
+                        documents.Add(document);
+                    });
+                });
+                Note("The utility panel floats over the gallery's windows, belongs to this one (moving, hiding and closing with " +
+                    "it) and hides while the app isn't in front. The panel over other apps stays in front of whatever app is, on " +
+                    "every desktop, without bringing the gallery forward, on the system's HUD material. The borderless window " +
+                    "has no frame at all: it is the shape it draws, and moves by its top. Pressed again, the documents' button " +
+                    "adds a tab.");
+            });
+        });
+    }
+
+    private static Window Inspector(Window owner) =>
+        Window(InspectorTitle, size: new Size(260, 200), kind: WindowKind.Utility, owner: owner, content: () =>
+        {
+            var opacity = new Signal<double>(80);
+            StackPanel(padding: new Thickness(14), spacing: 10, content: () =>
+            {
+                Label("Opacity", style: LabelStyle.Secondary);
+                Slider(opacity, minimum: 0, maximum: 100, accessibilityLabel: "Opacity");
+                Label(() => $"{opacity.Value:F0} %");
+            });
+        });
+
+    private static void CloseOnEscape(KeyEventArgs e, Window? window)
+    {
+        if (e.Key != Key.Escape) return;
+        window?.Close();
+        e.Handled = true;
+    }
+
+    private static Window Overlay()
+    {
+        Window? panel = null;
+        panel = Window(OverlayTitle, sizeToContent: SizeToContent.WidthAndHeight, kind: WindowKind.NonActivating, borderless: true,
+            backdrop: WindowBackdrop.Hud, theme: Theme.Dark, content: () =>
+            {
+                StackPanel(padding: new Thickness(16, 12), spacing: 10, movesWindow: true, width: 280, onKeyDown: e => CloseOnEscape(e, panel), content: () =>
+                {
+                    Label("Now Playing", style: LabelStyle.Secondary);
+                    Label("Clair de lune", fontSize: 17, fontWeight: 600);
+                    StackPanel(orientation: Orientation.Horizontal, spacing: 8, content: () =>
+                    {
+                        Button("Pause", onClick: () => { });
+                        Button("Close", onClick: () => panel?.Close());
+                    });
+                });
+            });
+        return panel;
+    }
+
+    private static Window Badge()
+    {
+        Window? note = null;
+        note = Window(BadgeTitle, sizeToContent: SizeToContent.WidthAndHeight, borderless: true, transparent: true, content: () =>
+        {
+            Box(padding: new Thickness(20), onKeyDown: e => CloseOnEscape(e, note), content: () =>
+            {
+                Card(width: 220, cornerRadius: new CornerRadius(22), padding: new Thickness(18, 14), background: Themed(_ => Color.FromRgb(254, 240, 138)),
+                    shadow: Themed(theme => theme.PopupShadow), content: () =>
+                    {
+                        StackPanel(spacing: 8, content: () =>
+                        {
+                            Grid(columns: [Fill(), Auto], columnSpacing: 8, movesWindow: true, content: () =>
+                            {
+                                Label("Sticky note", fontWeight: 650, foreground: Color.FromRgb(66, 52, 6), verticalAlignment: Alignment.Center);
+                                Button("Close", style: ButtonStyle.Borderless, column: 1, onClick: () => note?.Close());
+                            });
+                            Label("Drag me by my top. I have no frame: my corners and shadow are drawn by the app.",
+                                wrapping: TextWrapping.Wrap, foreground: Color.FromRgb(66, 52, 6));
+                        });
+                    });
+            });
+        });
+        return note;
+    }
+
+    private static Window Document(int number)
+    {
+        var window = Window($"{DocumentTitle} {number}", size: new Size(420, 260), content: () =>
+        {
+            var text = new Signal<string>($"Document {number}: windows of one group show as tabs of one window.");
+            TextBox(text, multiline: true, margin: new Thickness(12), accessibilityLabel: "Text");
+        });
+        window.TabGroup = DocumentGroup;
+        window.OpensAsTab = true;
+        return window;
+    }
+
+    /// <summary>The app as a whole: the alert sound, whether it is in the Dock, and what the system told it while the page was shown.</summary>
+    private static void TheApp(Window window)
+    {
+        Example("The app", () =>
+        {
+            var app = window.Application;
+            var policy = new Signal<ActivationPolicy>(app?.ActivationPolicy ?? ActivationPolicy.Regular);
+            var told = new Signal<string>("Nothing yet: switch to another app and back, or lock the screen.");
+            var recent = new List<string>();
+            void Told(SystemEvent e)
+            {
+                recent.Insert(0, $"{DateTime.Now:HH:mm:ss} {e}");
+                if (recent.Count > 5) recent.RemoveAt(recent.Count - 1);
+                told.Value = string.Join("\n", recent);
+            }
+            if (app is not null)
+            {
+                app.SystemEventOccurred += Told;
+                OnCleanup(() =>
+                {
+                    app.SystemEventOccurred -= Told;
+                    // Back in the Dock as the page goes: an app without its Dock icon is hard to find again.
+                    app.ActivationPolicy = ActivationPolicy.Regular;
+                });
+            }
+
+            StackPanel(spacing: 12, content: () =>
+            {
+                Button("Play the Alert Sound", horizontalAlignment: Alignment.Start, onClick: () => app?.Beep());
+                Note("The sound the user chose in System Settings, at its volume: for a key that does nothing here.");
+                Label("In the Dock", fontWeight: 600);
+                SegmentedControl(policy, s_policies, itemText: p => p == ActivationPolicy.Regular ? "In the Dock" : "Menu bar only",
+                    horizontalAlignment: Alignment.Start, accessibilityLabel: "Activation policy",
+                    onChanged: p => app?.ActivationPolicy = p);
+                Note("Menu bar only takes the gallery out of the Dock and the app switcher, as an app of the menu bar's right is; its windows stay.");
+                Label("What the system told the app", fontWeight: 600);
+                Label(told, style: LabelStyle.Secondary, wrapping: TextWrapping.Wrap, minLines: 2);
+            });
+        });
+    }
+}

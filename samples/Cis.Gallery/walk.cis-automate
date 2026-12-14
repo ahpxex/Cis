@@ -467,6 +467,13 @@ click "label=Empty Trash…" role=Button
 click "label=Empty Trash" role=Button
 wait "label=The trash is empty." role=Text
 
+click label=Windows role=ListItem reveal=true
+click "label=Unsaved changes" role=Switch            # the close button shows a dot
+wait "label=Unsaved changes" role=Switch checked=true
+audit
+screenshot path=${OUT}/gallery-windows.png
+click "label=Unsaved changes" role=Switch
+
 click label=Drawing role=ListItem reveal=true
 click "label=Pause animation"
 wait "label=Resume animation" role=Button
