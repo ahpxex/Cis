@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
 using Cis.Graphics;
-using Cis.Interop.ObjC;
 using Cis.Testing;
 using static Cis.Testing.TestScenes;
 
@@ -63,12 +62,16 @@ public class FrameTests
         }
         Assert.True(settled, "Frames kept allocating.");
 
+        // GPU memory is compared with the GPU idle: a frame still running holds what it uploaded in a buffer of its own
+        // (the huge path's mask, rasterized every draw), released once the GPU is done with it, so a reading taken while
+        // the last frame runs counts that buffer. On a slow GPU (CI's) it was still there for one of the two readings.
         var device = renderer.Device;
-        var gpuBefore = Msg.Send(device, Sel.Get("currentAllocatedSize"));
+        Assert.True(renderer.FinishFrames());
+        var gpuBefore = GpuMemory.Settled(device);
         var allocated = Allocations.Measure(() => Frames(500, 0));
-        var gpuAfter = Msg.Send(device, Sel.Get("currentAllocatedSize"));
+        Assert.True(renderer.FinishFrames());
         Assert.Equal(0, allocated);
-        Assert.Equal(gpuBefore, gpuAfter);
+        Assert.Equal(gpuBefore, GpuMemory.WaitFor(device, gpuBefore));
     }
 
     /// <summary>
