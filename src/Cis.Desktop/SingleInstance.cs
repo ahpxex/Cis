@@ -58,8 +58,22 @@ internal sealed class SingleInstance : IDisposable
     /// <summary>Where this run serves the runs that start after it.</summary>
     public string SocketPath { get; }
 
-    /// <summary>The files' name in the folder for <paramref name="id"/>: a hash of it, so any id makes a short, safe name.</summary>
-    internal static string NameOf(string id) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32];
+    /// <summary>
+    /// The files' name in the folder for <paramref name="id"/>: a hash of it, so any id makes a safe name, and a short
+    /// one (64 bits tell apart the ids of one user's apps), as the socket's path must fit where a sandboxed app's
+    /// temporary folder is deep in its container.
+    /// </summary>
+    internal static string NameOf(string id) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..16];
+
+    /// <summary>
+    /// Whether the socket for <paramref name="id"/> in <paramref name="folder"/> has a path a socket can have
+    /// (<c>sockaddr_un</c>); <paramref name="socketPath"/> is that path either way.
+    /// </summary>
+    internal static bool Fits(string id, string folder, out string socketPath)
+    {
+        socketPath = Path.Combine(folder, NameOf(id) + ".sock");
+        return Encoding.UTF8.GetByteCount(socketPath) <= MaxPathBytes;
+    }
 
     /// <summary>
     /// Makes this run the one for <paramref name="id"/>, or hands <paramref name="arguments"/> and
@@ -69,19 +83,17 @@ internal sealed class SingleInstance : IDisposable
     /// <param name="folder">The user's private folder (<see cref="PrivateFolder.TryCreate"/>), where the lock and socket go.</param>
     /// <param name="otherProcess">The run handed over to: its process id, or 0 if it didn't say.</param>
     /// <returns>This run's hold, serving later runs; null once handed over.</returns>
-    /// <exception cref="ArgumentException">More arguments, or longer ones, than a run hands over (<see cref="SecondInstance.MaxBytes"/>).</exception>
-    /// <exception cref="InvalidOperationException">
-    /// Another run holds the lock but didn't answer within <paramref name="wait"/>, or the folder's path leaves no room
-    /// for a socket's.
+    /// <exception cref="ArgumentException">
+    /// More arguments, or longer ones, than a run hands over (<see cref="SecondInstance.MaxBytes"/>), or the folder's
+    /// path leaves no room for a socket's (<see cref="Fits"/>).
     /// </exception>
+    /// <exception cref="InvalidOperationException">Another run holds the lock but didn't answer within <paramref name="wait"/>.</exception>
     public static SingleInstance? Claim(string id, string folder, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan wait, out int otherProcess)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
-        var name = NameOf(id);
-        var lockPath = Path.Combine(folder, name + ".lock");
-        var socketPath = Path.Combine(folder, name + ".sock");
-        if (Encoding.UTF8.GetByteCount(socketPath) > MaxPathBytes)
-            throw new InvalidOperationException($"The temporary folder's path is too long for a socket in it: {socketPath}.");
+        if (!Fits(id, folder, out var socketPath))
+            throw new ArgumentException($"The folder's path is too long for a socket in it: {socketPath}.", nameof(folder));
+        var lockPath = Path.Combine(folder, NameOf(id) + ".lock");
         var message = Encode(arguments, workingDirectory);
         var started = Stopwatch.GetTimestamp();
         while (true)

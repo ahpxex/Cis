@@ -49,7 +49,9 @@ public static class DesktopApp
 
     /// <summary>
     /// Makes this run the one for <paramref name="id"/> (<paramref name="held"/>), or hands it over to the run that is
-    /// and brings that one forward (false: don't run). Where there is no private folder for it, says so and runs.
+    /// and brings that one forward (false: don't run). Where there is no private folder for it, or no room in its path
+    /// for a socket (a sandboxed app's temporary folder is deep in its container, and the app's id long), says so and
+    /// runs: macOS itself keeps one run of a bundle the user opens from the Finder or the Dock.
     /// </summary>
     private static bool ClaimInstance(string id, out SingleInstance? held)
     {
@@ -58,6 +60,11 @@ public static class DesktopApp
         if (!PrivateFolder.TryCreate(folder, out var problem))
         {
             Console.Error.WriteLine($"cis: running as another instance: {problem}.");
+            return true;
+        }
+        if (!SingleInstance.Fits(id, folder, out var socketPath))
+        {
+            Console.Error.WriteLine($"cis: running as another instance: the temporary folder's path is too long for a socket in it ({socketPath}).");
             return true;
         }
         try

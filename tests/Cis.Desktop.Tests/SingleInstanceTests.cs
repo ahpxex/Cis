@@ -112,6 +112,21 @@ public sealed class SingleInstanceTests : IDisposable
     }
 
     [Fact]
+    public void A_socket_fits_in_a_sandboxed_apps_temporary_folder_and_where_none_does_no_run_is_claimed()
+    {
+        // A sandboxed app's temporary folder is in its container: the socket's path fits a usual id beside the user's.
+        var container = "/Users/someone/Library/Containers/org.example.reminders-app/Data/tmp/cis-someone";
+        Assert.True(SingleInstance.Fits("org.example.reminders-app:/Users/someone/Library/Containers/org.example.reminders-app/Data/todos.json", container, out var socket));
+        Assert.Equal(container + "/" + SingleInstance.NameOf("org.example.reminders-app:/Users/someone/Library/Containers/org.example.reminders-app/Data/todos.json") + ".sock", socket);
+        Assert.Equal(16, SingleInstance.NameOf("x").Length);
+
+        var deep = Path.Combine(_folder.Path, new string('d', 90));
+        Assert.False(SingleInstance.Fits("app", deep, out _));
+        Assert.Throws<ArgumentException>(() => SingleInstance.Claim("app", deep, [], "/", s_wait, out _));
+        Assert.False(Directory.Exists(deep));
+    }
+
+    [Fact]
     public void What_isnt_a_run_is_dropped_and_the_first_serves_on()
     {
         using var first = Claim("app", out _)!;
