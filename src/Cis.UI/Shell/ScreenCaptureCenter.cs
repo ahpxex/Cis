@@ -110,13 +110,14 @@ public sealed class ScreenCaptureCenter
         });
     }
 
-    /// <summary>Stops every recording: the app is exiting.</summary>
+    /// <summary>
+    /// Stops every recording: the app is exiting. One still starting is the platform's to stop as the run ends (its
+    /// start never completes then).
+    /// </summary>
     internal void StopAll()
     {
-        for (var i = _recorders.Count - 1; i >= 0; i--)
-        {
-            if (i < _recorders.Count) _recorders[i].Dispose();
-        }
+        foreach (var recorder in _recorders.ToArray()) recorder.Dispose();
+        _recorders.Clear();
     }
 
     internal void Ended(ScreenRecorder recorder, RecordingEndReason reason)

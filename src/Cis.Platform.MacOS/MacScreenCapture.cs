@@ -21,7 +21,12 @@ namespace Cis.Platform.MacOS;
 /// of the recording's pool on the queue, without a copy in between.
 /// </para>
 /// </remarks>
-internal sealed unsafe partial class MacScreenCapture(MacPlatform platform) : IScreenCapture
+/// <param name="platform">The platform whose UI thread the results come on.</param>
+/// <param name="readsAllowed">
+/// Reads whether the user allows screen recording, in place of <c>CGPreflightScreenCaptureAccess</c>: for the window
+/// tests, to check the refusal on a Mac where the permission is granted. Null: the system's answer.
+/// </param>
+internal sealed unsafe partial class MacScreenCapture(MacPlatform platform, Func<bool>? readsAllowed = null) : IScreenCapture
 {
     // SCStream.h: SCStreamOutputType, SCFrameStatus; CoreVideo's kCVPixelFormatType_32BGRA ('BGRA').
     internal const nint OutputTypeScreen = 0;
@@ -41,11 +46,17 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform) : IS
 
     private static readonly Lazy<ObjCClass> s_output = new(RegisterOutput);
 
+    // The recordings starting (their content being fetched, their stream starting) and going on, which the run's end
+    // stops: they are seen on ScreenCaptureKit's queues too.
+    private readonly Lock _lock = new();
+    private readonly HashSet<RecordingRequest> _starting = new();
+    private readonly HashSet<MacScreenRecording> _live = new();
+
     /// <summary>Whether this macOS has what the capture uses: <c>SCScreenshotManager</c> came in macOS 14.</summary>
     public static bool IsSupported => OperatingSystem.IsMacOSVersionAtLeast(14);
 
     /// <inheritdoc/>
-    public bool IsAllowed => MacPermissions.Read(PermissionKind.ScreenRecording) == PermissionStatus.Granted;
+    public bool IsAllowed => readsAllowed?.Invoke() ?? MacPermissions.Read(PermissionKind.ScreenRecording) == PermissionStatus.Granted;
 
     /// <inheritdoc/>
     public Task<CaptureSources> GetSourcesAsync(bool includeOwnWindows = false)
@@ -75,9 +86,65 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform) : IS
         ArgumentNullException.ThrowIfNull(frameReady);
         platform.Dispatcher.VerifyAccess();
         if (Refusal() is { } refusal) return Task.FromException<ScreenRecording>(refusal);
-        var request = new RecordingRequest(platform, source, options ?? new RecordingOptions(), frameReady, ended);
+        var request = new RecordingRequest(this, platform, source, options ?? new RecordingOptions(), frameReady, ended);
+        lock (_lock) _starting.Add(request);
         Fetch(request, everything: true);
         return request.Pending.Task;
+    }
+
+    /// <summary>
+    /// The platform's run ended, the app told it is exiting: recordings going on stop without telling the app, and one
+    /// starting stops as its stream starts (its task never completes, as nothing runs on the UI thread now). On the UI
+    /// thread.
+    /// </summary>
+    internal void EndWithRun()
+    {
+        MacScreenRecording[] live;
+        lock (_lock)
+        {
+            foreach (var request in _starting) request.Abandoned = true;
+            _starting.Clear();
+            live = [.. _live];
+        }
+        using var pool = AutoreleasePool.Push();
+        foreach (var recording in live) recording.EndRun();
+    }
+
+    /// <summary>Whether a recording is starting or going on: for the window tests.</summary>
+    internal int RecordingsInFlight
+    {
+        get
+        {
+            lock (_lock) return _starting.Count + _live.Count;
+        }
+    }
+
+    /// <summary>The request's stream started (on ScreenCaptureKit's queue): whether it is the app's, not abandoned as the run ended.</summary>
+    private bool Opened(RecordingRequest request, MacScreenRecording recording)
+    {
+        lock (_lock)
+        {
+            if (request.Abandoned) return false;
+            _starting.Remove(request);
+            _live.Add(recording);
+            return true;
+        }
+    }
+
+    /// <summary>The request didn't start (on any thread): whether it was abandoned as the run ended.</summary>
+    private bool Forget(RecordingRequest request)
+    {
+        lock (_lock)
+        {
+            _starting.Remove(request);
+            return request.Abandoned;
+        }
+    }
+
+    /// <summary>The recording ended (on the UI thread).</summary>
+    internal void Closed(MacScreenRecording recording)
+    {
+        lock (_lock) _live.Remove(recording);
     }
 
     /// <summary>The refusal of a call without the permission; null with it. Asks nothing.</summary>
@@ -344,17 +411,32 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform) : IS
         }
     }
 
-    private sealed class RecordingRequest(MacPlatform platform, CaptureSource source, RecordingOptions options, Action<ScreenFrame> frameReady, Action<ScreenRecording>? ended)
+    private sealed class RecordingRequest(MacScreenCapture capture, MacPlatform platform, CaptureSource source, RecordingOptions options,
+        Action<ScreenFrame> frameReady, Action<ScreenRecording>? ended)
         : ContentRequest(source)
     {
         private MacScreenRecording? _recording;
 
         public Pending<ScreenRecording> Pending { get; } = new(platform.Dispatcher);
 
-        public override void Fail(Exception exception) => Pending.Fail(exception);
+        /// <summary>The run ended while it started: its stream doesn't start, or stops as it does. Under the capture's lock.</summary>
+        public bool Abandoned { get; set; }
+
+        public MacScreenCapture Owner { get; } = capture;
+
+        public override void Fail(Exception exception)
+        {
+            Owner.Forget(this);
+            Pending.Fail(exception);
+        }
 
         public override void Answer(nint content)
         {
+            // The run ended while the content was fetched: nothing starts.
+            lock (Owner._lock)
+            {
+                if (Abandoned) return;
+            }
             var filter = FilterFor(content, Source!);
             if (filter == 0)
             {
@@ -367,7 +449,7 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform) : IS
                 var (points, scale) = InfoOf(filter);
                 var (width, height) = PixelSizeOf(points, scale, options);
                 config = Configuration(width, height, options);
-                _recording = MacScreenRecording.Open(platform, Source!, width, height, points, frameReady, ended, filter, config);
+                _recording = MacScreenRecording.Open(Owner, platform, Source!, width, height, points, frameReady, ended, filter, config);
                 var block = EscapingBlock.Create((nint)(delegate* unmanaged<nint, nint, void>)&Started, this);
                 try
                 {
@@ -405,6 +487,12 @@ internal sealed unsafe partial class MacScreenCapture(MacPlatform platform) : IS
                     // Never handed to the app: its stream goes without telling it of an end.
                     recording.Close();
                     request.Fail(FailureOf(Code(error), Describe(error), request.Source, IsAllowedNow()));
+                    return;
+                }
+                if (!request.Owner.Opened(request, recording))
+                {
+                    // The run ended as it started: it stops, never handed to the app.
+                    recording.Close();
                     return;
                 }
                 request.Pending.Complete(recording);
@@ -544,9 +632,13 @@ internal sealed unsafe partial class MacScreenRecording : ScreenRecording
     private nint _queue;
     private long _start = long.MinValue;
 
-    private MacScreenRecording(MacPlatform platform, CaptureSource source, int width, int height, Size points, Action<ScreenFrame> frameReady, Action<ScreenRecording>? ended)
+    private readonly MacScreenCapture _owner;
+
+    private MacScreenRecording(MacScreenCapture owner, MacPlatform platform, CaptureSource source, int width, int height, Size points,
+        Action<ScreenFrame> frameReady, Action<ScreenRecording>? ended)
         : base(source, width, height, platform.Dispatcher, frameReady, ended)
     {
+        _owner = owner;
         _points = points;
     }
 
@@ -554,10 +646,10 @@ internal sealed unsafe partial class MacScreenRecording : ScreenRecording
     /// A recording whose stream (not started) is of <paramref name="filter"/> and <paramref name="config"/>, its frames
     /// going to its output on a queue of its own.
     /// </summary>
-    public static MacScreenRecording Open(MacPlatform platform, CaptureSource source, int width, int height, Size points,
+    public static MacScreenRecording Open(MacScreenCapture owner, MacPlatform platform, CaptureSource source, int width, int height, Size points,
         Action<ScreenFrame> frameReady, Action<ScreenRecording>? ended, nint filter, nint config)
     {
-        var recording = new MacScreenRecording(platform, source, width, height, points, frameReady, ended);
+        var recording = new MacScreenRecording(owner, platform, source, width, height, points, frameReady, ended);
         try
         {
             recording.Open(filter, config);
@@ -612,7 +704,11 @@ internal sealed unsafe partial class MacScreenRecording : ScreenRecording
     {
         using var pool = AutoreleasePool.Push();
         Close();
+        _owner.Closed(this);
     }
+
+    /// <summary>The platform's run ended: the recording stops without telling the app.</summary>
+    public void EndRun() => EndWithRun();
 
     /// <summary>A frame from the stream, on its queue: a complete one is written into a frame of the pool.</summary>
     public void OnSample(nint sampleBuffer)

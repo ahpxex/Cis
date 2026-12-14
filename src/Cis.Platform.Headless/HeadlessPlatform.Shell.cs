@@ -175,6 +175,14 @@ public sealed partial class HeadlessPlatform
         capture?.PermissionChanged();
     }
 
+    /// <summary>The app's run ended: its screen recordings stop.</summary>
+    private void EndScreenRecordings()
+    {
+        HeadlessScreenCapture? capture;
+        lock (_servicesLock) capture = _screenCapture;
+        capture?.EndWithRun();
+    }
+
     private static void CheckFullPath(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);

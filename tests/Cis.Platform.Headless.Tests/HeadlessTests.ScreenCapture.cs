@@ -237,4 +237,26 @@ public partial class HeadlessTests
         Assert.Null(first.LatestFrame);
         Assert.Empty(capture.Recordings);
     }
+
+    [Fact]
+    public void Recordings_going_on_or_starting_as_the_run_ends_stop_without_telling_the_app()
+    {
+        var platform = CapturingPlatform();
+        var capture = platform.ScreenCapture!;
+        var display = Answer(platform, capture.GetSourcesAsync()).Displays[0];
+        var told = 0;
+        var going = Answer(platform, capture.StartRecordingAsync(display, null, _ => { }, _ => told++));
+        var starting = capture.StartRecordingAsync(display, null, _ => { }, _ => told++);
+        var captures = capture.Recordings.ToArray();
+        Assert.Equal(2, captures.Length);
+
+        Assert.True(platform.Exit());
+        Assert.Empty(capture.Recordings);
+        Assert.All(captures, r => Assert.True(r.CaptureStopped));
+        Assert.Equal(RecordingEndReason.Stopped, going.EndReason);
+        Assert.Equal(0, told);
+        // Nothing runs on the UI thread any more: the start never completes.
+        platform.RunPending();
+        Assert.False(starting.IsCompleted);
+    }
 }

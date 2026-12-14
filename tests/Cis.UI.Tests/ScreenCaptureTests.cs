@@ -313,8 +313,14 @@ public class ScreenCaptureTests
         using var ui = Launch(recorder);
         var recording = ui.WaitFor(ui.Application!.ScreenCapture.RecordAsync(MainDisplay(ui.Platform)));
         var capture = Assert.Single(ui.Platform.ScreenCapture!.Recordings);
+        // One still starting as the app exits stops too, though its start never completes.
+        var starting = ui.Application.ScreenCapture.RecordAsync(MainDisplay(ui.Platform));
+        Assert.Equal(2, ui.Platform.ScreenCapture.Recordings.Count);
         ui.Platform.Exit();
         Assert.Equal(RecordingEndReason.Stopped, recording.EndReason);
         Assert.True(capture.CaptureStopped);
+        Assert.Empty(ui.Platform.ScreenCapture.Recordings);
+        Assert.Empty(ui.Application.ScreenCapture.Recordings);
+        Assert.False(starting.IsCompleted);
     }
 }

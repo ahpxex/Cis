@@ -51,12 +51,17 @@ public interface IScreenCapture
     /// <summary>
     /// Starts recording <paramref name="source"/>: frames come to <paramref name="frameReady"/> on the UI thread, the
     /// latest only (see <see cref="ScreenRecording"/>), until the app disposes of the recording or it ends on its own
-    /// (<paramref name="ended"/>). The task completes once the system captures.
+    /// (<paramref name="ended"/>). The task completes once the system captures. Recordings going on or starting as
+    /// the platform's run ends (after <see cref="IApplication.OnExiting"/>) are stopped then, without telling the app;
+    /// the task of one starting then never completes.
     /// </summary>
     /// <param name="source">A display or window <see cref="GetSourcesAsync"/> listed.</param>
     /// <param name="options">The frames' rate and largest size, and whether they show the pointer; null for the defaults.</param>
     /// <param name="frameReady">Each frame, on the UI thread: valid as <see cref="ScreenRecording"/> says.</param>
-    /// <param name="ended">Told on the UI thread when the recording ends, however it ends (<see cref="ScreenRecording.EndReason"/>).</param>
+    /// <param name="ended">
+    /// Told on the UI thread when the recording ends, however it ends (<see cref="ScreenRecording.EndReason"/>), while
+    /// the app runs.
+    /// </param>
     /// <exception cref="PermissionRequiredException">(Through the task.) The user hasn't allowed screen recording.</exception>
     /// <exception cref="CaptureSourceGoneException">(Through the task.) The display or window is gone.</exception>
     /// <exception cref="InvalidOperationException">(Through the task.) The system couldn't start recording.</exception>
@@ -339,6 +344,13 @@ public abstract class ScreenRecording : IDisposable
     protected abstract void StopCapture();
 
     /// <summary>
+    /// Ends the recording as the platform's run ends, once the app was told it is exiting (or failed): stops the
+    /// system's capture as <see cref="Dispose"/> does, as <see cref="RecordingEndReason.Stopped"/>, without telling the
+    /// app, whose run is over. Called on the UI thread; nothing if it ended already.
+    /// </summary>
+    protected void EndWithRun() => Finish(RecordingEndReason.Stopped, null, tell: false);
+
+    /// <summary>
     /// Writes a frame the system took into a frame of the recording's pool and hands it to the UI thread, in place of
     /// one still waiting there. Callable on any thread, one at a time.
     /// </summary>
@@ -435,7 +447,7 @@ public abstract class ScreenRecording : IDisposable
         }
     }
 
-    private void Finish(RecordingEndReason reason, string? message)
+    private void Finish(RecordingEndReason reason, string? message, bool tell = true)
     {
         Bitmap? waiting;
         bool writing;
@@ -459,7 +471,7 @@ public abstract class ScreenRecording : IDisposable
             // The latest frame is never returned, so it stays the app's; the pool's free buffers go (once a frame being
             // written is done with it).
             if (!writing) _pool.Dispose();
-            _onEnded?.Invoke(this);
+            if (tell) _onEnded?.Invoke(this);
         }
     }
 }

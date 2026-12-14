@@ -6,9 +6,10 @@ namespace Cis.Platform.MacOS.WindowTests;
 internal sealed partial class WindowScript
 {
     /// <summary>
-    /// Screen capture, read only: without the permission it is refused before ScreenCaptureKit is asked, and the
-    /// permission reads as it did (nothing prompted the user). With it, the script's own window is captured once, kept
-    /// in memory only, and checked to be drawn and of its size: nothing of the user's screen is captured or kept.
+    /// Screen capture, read only: without the permission it is refused before ScreenCaptureKit is asked (checked with a
+    /// capture that reads the permission as not granted, whatever this Mac's is), and the permission reads as it did
+    /// (nothing prompted the user). With it, the script's own window is captured once, kept in memory only, and checked
+    /// to be drawn and of its size: nothing of the user's screen is captured or kept.
     /// </summary>
     private async Task ScreenCapture(MacView view)
     {
@@ -21,17 +22,22 @@ internal sealed partial class WindowScript
         var permissions = _platform.Permissions!;
         var before = permissions.Status(PermissionKind.ScreenRecording);
         Check(capture.IsAllowed == (before == PermissionStatus.Granted), $"capture is allowed as the permission reads: {capture.IsAllowed}, {before}");
+
+        // Refused without the permission, whatever this Mac's says: a capture that reads it as not granted.
+        var refusing = new MacScreenCapture((MacPlatform)_platform, readsAllowed: () => false);
+        var display = new CaptureDisplay("1", new Rect(0, 0, 100, 100), 1, "1", IsMain: true);
+        Check(Refused(refusing.GetSourcesAsync()), "without the permission, listing what can be captured is refused at once");
+        Check(Refused(refusing.CaptureAsync(display)), "and so is capturing an image");
+        Check(Refused(refusing.StartRecordingAsync(display, null, _ => { })), "and recording");
         if (!capture.IsAllowed)
         {
-            var display = new CaptureDisplay("1", new Rect(0, 0, 100, 100), 1, "1", IsMain: true);
-            Check(Refused(capture.GetSourcesAsync()), "without the permission, listing what can be captured is refused at once");
-            Check(Refused(capture.CaptureAsync(display)), "and so is capturing an image");
-            Check(Refused(capture.StartRecordingAsync(display, null, _ => { })), "and recording");
-            Check(permissions.Status(PermissionKind.ScreenRecording) == before,
-                $"none of them asked the user: the permission still reads {permissions.Status(PermissionKind.ScreenRecording)}");
-            NotChecked("capturing the script's own window: the screen recording permission isn't granted");
-            return;
+            Check(Refused(capture.GetSourcesAsync()), "as this Mac's permission isn't granted, the platform's capture refuses too");
+            Check(Refused(capture.CaptureAsync(display)), "an image too");
         }
+        Check(permissions.Status(PermissionKind.ScreenRecording) == before,
+            $"none of them asked the user: the permission still reads {permissions.Status(PermissionKind.ScreenRecording)}");
+        // Not granted (as on a test machine), there is nothing more to check: what follows needs it.
+        if (!capture.IsAllowed) return;
 
         // Only the script's own window, which is on screen only while it isn't covered or hidden.
         if (_hidden)

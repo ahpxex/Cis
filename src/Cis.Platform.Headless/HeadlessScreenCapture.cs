@@ -202,6 +202,14 @@ public sealed class HeadlessScreenCapture : IScreenCapture
         foreach (var recording in ending) recording.EndFromSystem(RecordingEndReason.PermissionRevoked, null);
     }
 
+    /// <summary>The app's run ended: recordings going on or starting stop, without telling the app.</summary>
+    internal void EndWithRun()
+    {
+        HeadlessScreenRecording[] ending;
+        lock (_lock) ending = [.. _recordings];
+        foreach (var recording in ending) recording.EndRun();
+    }
+
     internal void Stopped(HeadlessScreenRecording recording)
     {
         lock (_lock) _recordings.Remove(recording);
@@ -273,4 +281,6 @@ public sealed class HeadlessScreenRecording : ScreenRecording
     }
 
     internal void EndFromSystem(RecordingEndReason reason, string? message) => End(reason, message);
+
+    internal void EndRun() => EndWithRun();
 }

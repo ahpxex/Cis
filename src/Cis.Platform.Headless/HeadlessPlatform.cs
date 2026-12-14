@@ -919,7 +919,15 @@ public sealed partial class HeadlessPlatform : IPlatform
         Dispatcher.Shutdown();
         ReleaseSleepPreventions();
         _globalShortcuts?.ReleaseAll();
-        application.OnExiting();
+        try
+        {
+            application.OnExiting();
+        }
+        finally
+        {
+            // What the app still records (or starts to) stops with the run, as on a desktop backend.
+            EndScreenRecordings();
+        }
         return true;
     }
 
