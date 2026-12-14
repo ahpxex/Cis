@@ -363,7 +363,9 @@ public sealed class HeadlessPlatform : IPlatform
             _views.Add(only);
             return only;
         }
-        var size = Size.Max(options.Placement?.Bounds.Size ?? options.Size, options.MinSize);
+        if (!(options.MaxSize.Width >= 0 && options.MaxSize.Height >= 0))
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxSize, "A maximum size has sides that are numbers, none negative.");
+        var size = Size.Min(Size.Max(options.Placement?.Bounds.Size ?? options.Size, options.MinSize), Size.Max(options.MaxSize, options.MinSize));
         var main = Options.MainScreen;
         var position = options.Placement is { } placement && IsOnMainScreen(new Rect(placement.Bounds.Position, size))
             ? placement.Bounds.Position

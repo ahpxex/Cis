@@ -128,8 +128,8 @@ public interface IPlatformView : IDisposable
     bool TryResize(Size size);
 
     /// <summary>
-    /// Where a desktop window is and whether it fills a screen; null where views have no place (a phone's app screen).
-    /// Changes arrive through <see cref="IViewHandler.OnPlacementChanged"/>.
+    /// Where a desktop window is and whether it fills a screen, is maximized or minimized; null where views have no place
+    /// (a phone's app screen). Changes arrive through <see cref="IViewHandler.OnPlacementChanged"/>.
     /// </summary>
     WindowPlacement? Placement { get; }
 
@@ -165,6 +165,88 @@ public interface IPlatformView : IDisposable
     /// </summary>
     /// <returns>False where the platform has no such thing (a phone's app screen).</returns>
     bool TrySetTopmost(bool topmost);
+
+    /// <summary>
+    /// Sets the largest content size of a desktop window, in logical units, as <see cref="TrySetMinSize"/> sets the
+    /// smallest: the user can't resize it larger, nor can <see cref="TryResize"/>, and a window larger now shrinks to it.
+    /// Infinite across a side for no maximum there, as at first. Full screen still fills the screen.
+    /// </summary>
+    /// <returns>False where the platform alone decides the size (a phone's app screen).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A side is negative or not a number.</exception>
+    bool TrySetMaxSize(Size size);
+
+    /// <summary>
+    /// Sets what the user may do with a desktop window: resize, minimize, maximize, close it. The window's buttons for
+    /// what is taken away are disabled, and the system's commands for it do nothing; the app can still do all of it.
+    /// </summary>
+    /// <returns>False where views have no such controls (a phone's app screen).</returns>
+    bool TrySetAbilities(WindowAbilities abilities);
+
+    /// <summary>
+    /// Minimizes a desktop window (into the Dock on macOS), or brings it back, as the user does with its button or by
+    /// clicking it there. The change arrives through <see cref="IViewHandler.OnPlacementChanged"/>
+    /// (<see cref="WindowPlacement.IsMinimized"/>) once the system's animation is done, never before this returns; a
+    /// minimized window is hidden (<see cref="IViewHandler.OnVisibilityChanged"/>).
+    /// </summary>
+    /// <returns>False where views can't be minimized (a phone's app screen), and while in full screen or going in or out.</returns>
+    bool TrySetMinimized(bool minimized);
+
+    /// <summary>
+    /// Maximizes a desktop window, as large as its screen allows (on macOS, zooms it), or restores it to its bounds
+    /// before. The change arrives through <see cref="IViewHandler.OnPlacementChanged"/>
+    /// (<see cref="WindowPlacement.IsMaximized"/>) and the new size through <see cref="IViewHandler.OnMetricsChanged"/>.
+    /// Moving or resizing a maximized window leaves it no longer maximized.
+    /// </summary>
+    /// <returns>False where views can't be maximized (a phone's app screen), and while in full screen or going in or out.</returns>
+    bool TrySetMaximized(bool maximized);
+
+    /// <summary>
+    /// Whether a desktop window is hidden by the app (<see cref="TrySetHidden"/>, <see cref="ViewOptions.Hidden"/>):
+    /// not on screen, not in the window list, until shown again. Not whether it is covered or minimized.
+    /// </summary>
+    bool IsHidden { get; }
+
+    /// <summary>
+    /// Hides a desktop window or shows it again, where it was. A hidden window keeps its state and its content, and the
+    /// handler hears it is hidden (<see cref="IViewHandler.OnVisibilityChanged"/>, which also stops its frames) and,
+    /// if it had the keyboard, that it lost it. Shown, it comes to the front of the app's windows, a frame asked for
+    /// meanwhile drawn before it appears; it doesn't take the keyboard (<see cref="TryActivate"/> does).
+    /// </summary>
+    /// <returns>False where views can't be hidden (a phone's app screen).</returns>
+    bool TrySetHidden(bool hidden);
+
+    /// <summary>
+    /// Brings a desktop window to the front and gives it the keyboard, bringing the app forward with it: what clicking
+    /// the window does. It is shown if hidden and brought back if minimized. While the user works in another app the
+    /// system may keep that app in front (macOS 14 and later decides), the window then coming to the front of the app's
+    /// own windows only; its <see cref="IViewHandler.OnFocusChanged"/> says whether it got the keyboard.
+    /// </summary>
+    /// <returns>False where there is nothing to bring forward (a phone's app screen).</returns>
+    bool TryActivate();
+
+    /// <summary>
+    /// Names the file a desktop window shows, for the system to show it with the window: on macOS, the file's icon in the
+    /// title bar, which the user can drag, and its folders on Command-clicking the title. Null, as at first, for none.
+    /// </summary>
+    /// <returns>False where the platform shows no such thing (only macOS does).</returns>
+    /// <exception cref="ArgumentException">The path isn't absolute.</exception>
+    bool TrySetRepresentedFile(string? path);
+
+    /// <summary>
+    /// Marks a desktop window's document as edited, with changes not yet saved, or no longer: on macOS a dot in its close
+    /// button, and its file's icon dimmed. Unmarked at first.
+    /// </summary>
+    /// <returns>False where the platform shows no such mark (only macOS does).</returns>
+    bool TrySetDocumentEdited(bool edited);
+
+    /// <summary>
+    /// Shows <paramref name="view"/> as a tab of this desktop window, after this window's own tab, chosen; both must be of
+    /// the same <see cref="ViewOptions.TabGroup"/>. Each view stays a view of its own: choosing a tab makes its window the
+    /// active one, the others hidden behind it (their handlers told, as for a covered window).
+    /// </summary>
+    /// <returns>False where windows have no tabs (only macOS has them), or when the two aren't of one tab group.</returns>
+    /// <exception cref="ArgumentException">The view is this one, or another platform's.</exception>
+    bool TryAddTab(IPlatformView view);
 
     /// <summary>
     /// The shape of the mouse pointer while it is over the view, from now until set again (<see cref="PointerCursor.Arrow"/>
@@ -288,8 +370,8 @@ public interface IViewHandler
     void OnReducesMotionChanged(bool reduces);
 
     /// <summary>
-    /// A desktop window moved, was resized outside full screen, or went into or out of full screen: its
-    /// <see cref="IPlatformView.Placement"/> is now <paramref name="placement"/>. Told often while the user drags the
+    /// A desktop window moved, was resized outside full screen, went into or out of full screen, or was maximized,
+    /// minimized or restored: its <see cref="IPlatformView.Placement"/> is now <paramref name="placement"/>. Told often while the user drags the
     /// window, so keep it cheap. No frame is requested (a resize requests its own through <see cref="OnMetricsChanged"/>).
     /// </summary>
     void OnPlacementChanged(in WindowPlacement placement);

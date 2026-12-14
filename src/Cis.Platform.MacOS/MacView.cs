@@ -68,12 +68,15 @@ internal sealed partial class MacView : IPlatformView
         };
 
         using var pool = AutoreleasePool.Push();
-        var style = NS.WindowStyleTitled | NS.WindowStyleClosable | NS.WindowStyleMiniaturizable | NS.WindowStyleResizable;
+        _abilities = options.Abilities;
+        var style = NS.WindowStyleTitled | StyleFor(_abilities);
         // An overlaid title bar: the content view takes the whole window, the title bar draws nothing but its buttons.
         if (options.TitleBar == TitleBarStyle.Overlay) style |= NS.WindowStyleFullSizeContentView;
         CheckMinSize(options.MinSize, nameof(options));
+        CheckMaxSize(options.MaxSize, nameof(options));
         _minSize = options.MinSize;
-        var size = Size.Max(options.Placement?.Bounds.Size ?? options.Size, _minSize);
+        _maxSize = options.MaxSize;
+        var size = KeepToLimits(options.Placement?.Bounds.Size ?? options.Size);
         _window = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSWindow"), Sel.Get("alloc")),
             Sel.Get("initWithContentRect:styleMask:backing:defer:"),
             new CGRect(0, 0, Math.Max(1, size.Width), Math.Max(1, size.Height)), style, NS.BackingStoreBuffered, false);
@@ -85,6 +88,7 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendVoid(_window, Sel.Get("setRestorable:"), false);
         Msg.SendVoid(_window, Sel.Get("setTitle:"), NSString.Create(options.Title));
         Msg.SendVoid(_window, Sel.Get("setContentMinSize:"), new CGSize(_minSize.Width, _minSize.Height));
+        SetContentMaxSize();
         if (options.TitleBar == TitleBarStyle.Overlay)
         {
             _overlaidTitleBar = true;
@@ -108,7 +112,8 @@ internal sealed partial class MacView : IPlatformView
         Msg.SendBool(_window, Sel.Get("makeFirstResponder:"), _view);
         Msg.SendVoid(_view, Sel.Get("registerForDraggedTypes:"), MacDragging.DraggedTypes());
 
-        _visible = platform.ScreensShown;
+        _hidden = options.Hidden;
+        _visible = platform.ScreensShown && !_hidden;
         _metrics = ReadMetrics();
         _colorScheme = platform.ColorScheme;
         SetContentsScale(_metrics.Scale);
@@ -117,9 +122,23 @@ internal sealed partial class MacView : IPlatformView
         // Where the app kept it, if that is on a screen still; otherwise centered, as AppKit places a new window.
         _placed = options.Placement is { } placement && TryPlace(new Rect(placement.Bounds.Position, size));
         if (!_placed) Msg.SendVoid(_window, Sel.Get("center"));
-        // Full screen in a space of its own on the window's button, which a resizable window gets anyway: said outright.
-        Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), Msg.Send(_window, Sel.Get("collectionBehavior")) | NS.WindowCollectionFullScreenPrimary);
-        Msg.SendVoid(_window, Sel.Get("makeKeyAndOrderFront:"), 0);
+        _restoreBounds = ContentBounds();
+        UpdateFullScreenBehavior();
+        UpdateZoomButton();
+        // Tabs only within the app's group: a window of none is never merged with another, whatever the user's setting.
+        if (options.TabGroup is { } group)
+        {
+            _tabGroup = group;
+            Msg.SendVoid(_window, Sel.Get("setTabbingIdentifier:"), NSString.Create(group));
+            Msg.SendVoid(_window, Sel.Get("setTabbingMode:"), options.OpensAsTab ? NS.WindowTabbingModePreferred : NS.WindowTabbingModeAutomatic);
+        }
+        else
+        {
+            Msg.SendVoid(_window, Sel.Get("setTabbingMode:"), NS.WindowTabbingModeDisallowed);
+        }
+        // Zoomed before it shows, so it never shows at its bounds first; the bounds are where it goes back to.
+        if (options.Placement is { IsMaximized: true, IsFullScreen: false }) Msg.SendVoid(_window, Sel.Get("zoom:"), 0);
+        if (!_hidden) Msg.SendVoid(_window, Sel.Get("makeKeyAndOrderFront:"), 0);
         _displayLink = ObjCRuntime.objc_retain(Msg.Send(_view, Sel.Get("displayLinkWithTarget:selector:"), _view, Sel.Get("cisDisplayLinkFired:")));
         Msg.SendVoid(_displayLink, Sel.Get("addToRunLoop:forMode:"),
             Msg.Send(ObjCRuntime.GetClass("NSRunLoop"), Sel.Get("mainRunLoop")),
@@ -130,12 +149,19 @@ internal sealed partial class MacView : IPlatformView
         _ready = true;
         _toldPlacement = Placement;
         platform.Dispatcher.Post(SyncState);
-        // Once it is on screen: AppKit takes only a window that is into full screen.
+        // Once it is on screen: AppKit takes only a window that is into full screen, and minimizes only one shown.
         if (options.Placement is { IsFullScreen: true })
         {
             platform.Dispatcher.Post(() =>
             {
                 if (!_closed) TrySetFullScreen(true);
+            });
+        }
+        else if (options.Placement is { IsMinimized: true } && !_hidden)
+        {
+            platform.Dispatcher.Post(() =>
+            {
+                if (!_closed) TrySetMinimized(true);
             });
         }
     }
@@ -215,14 +241,14 @@ internal sealed partial class MacView : IPlatformView
     public bool TryResize(Size size)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_fullScreen || _inTransition) return false;
+        if (_fullScreen || _inTransition || _minimized) return false;
         using var pool = AutoreleasePool.Push();
         // Read before resizing: a visible view draws its new size inside the resize (OnGeometryChanged), so afterwards
         // there is always a frame.
         var drawn = Interlocked.Read(ref _produced) != 0;
         // The view follows the window's content, and setFrameSize: delivers the change synchronously. AppKit keeps
         // only the user's resizing to the minimum, so a size asked for here is kept to it too.
-        size = Size.Max(size, _minSize);
+        size = KeepToLimits(size);
         Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(Math.Max(1, size.Width), Math.Max(1, size.Height)));
         // Resized before its first frame (fitted to its content as it opens), it is centered again as it opened: the
         // place isn't the user's yet, and nothing of the first size has reached the screen in this turn of the loop.
@@ -242,12 +268,23 @@ internal sealed partial class MacView : IPlatformView
     private Rect _normalBounds;
     private WindowPlacement? _toldPlacement;
 
-    public WindowPlacement? Placement => new WindowPlacement(_fullScreen || _inTransition ? _normalBounds : ContentBounds(), _fullScreen);
+    public WindowPlacement? Placement
+    {
+        get
+        {
+            if (_fullScreen || _inTransition) return new WindowPlacement(_normalBounds, _fullScreen);
+            if (_minimized) return new WindowPlacement(_restoreBounds, false, _minimizedFromZoom, true);
+            // Zoomed, it goes back to where it was as it zoomed (OnZooming): not where it passed meanwhile, as AppKit
+            // animates the frame there.
+            var zoomed = Msg.SendBool(_window, Sel.Get("isZoomed"));
+            return new WindowPlacement(zoomed ? _restoreBounds : ContentBounds(), false, zoomed);
+        }
+    }
 
     public bool TryMove(Point position)
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_fullScreen || _inTransition) return false;
+        if (_fullScreen || _inTransition || _minimized) return false;
         using var pool = AutoreleasePool.Push();
         var frame = Msg.SendRect(_window, Sel.Get("frameRectForContentRect:"), FromDesktop(new Rect(position, _metrics.Size)));
         Msg.SendVoid(_window, Sel.Get("setFrameOrigin:"), frame.Origin);
@@ -268,6 +305,8 @@ internal sealed partial class MacView : IPlatformView
     {
         using var pool = AutoreleasePool.Push();
         _toggling = true;
+        // The app may put in full screen a window the user can't: allowed for the transition.
+        UpdateFullScreenBehavior();
         try
         {
             Msg.SendVoid(_window, Sel.Get("toggleFullScreen:"), 0);
@@ -299,6 +338,7 @@ internal sealed partial class MacView : IPlatformView
             case FullScreenStage.DidEnter or FullScreenStage.DidExit:
                 _inTransition = false;
                 _fullScreen = stage == FullScreenStage.DidEnter;
+                UpdateFullScreenBehavior();
                 if (_ready) TellPlacement();
                 // Asked to go back meanwhile: now AppKit takes it.
                 if (!_closed && _wantsFullScreen != _fullScreen) ToggleFullScreen();
@@ -306,6 +346,7 @@ internal sealed partial class MacView : IPlatformView
             default:
                 _inTransition = false;
                 _wantsFullScreen = _fullScreen;
+                UpdateFullScreenBehavior();
                 break;
         }
     }
@@ -375,6 +416,7 @@ internal sealed partial class MacView : IPlatformView
         using var pool = AutoreleasePool.Push();
         _minSize = size;
         Msg.SendVoid(_window, Sel.Get("setContentMinSize:"), new CGSize(size.Width, size.Height));
+        SetContentMaxSize();
         // Setting the minimum doesn't resize the window: one smaller now grows to it, keeping its top-left corner.
         var now = _metrics.Size;
         if (now.Width < size.Width || now.Height < size.Height)
@@ -389,6 +431,258 @@ internal sealed partial class MacView : IPlatformView
     {
         if (!(float.IsFinite(size.Width) && float.IsFinite(size.Height) && size.Width >= 0 && size.Height >= 0))
             throw new ArgumentOutOfRangeException(name, size, "A minimum size has finite sides, none negative.");
+    }
+
+    // The largest content size (TrySetMaxSize): infinite across a side for none.
+    private Size _maxSize;
+
+    public bool TrySetMaxSize(Size size)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        CheckMaxSize(size, nameof(size));
+        using var pool = AutoreleasePool.Push();
+        _maxSize = size;
+        SetContentMaxSize();
+        // As for the minimum: a window larger now shrinks to it, keeping its top-left corner.
+        var now = _metrics.Size;
+        var kept = KeepToLimits(now);
+        if (kept != now && !_fullScreen && !_inTransition) Msg.SendVoid(_window, Sel.Get("setContentSize:"), new CGSize(kept.Width, kept.Height));
+        return true;
+    }
+
+    private static void CheckMaxSize(Size size, string name)
+    {
+        if (!(size.Width >= 0 && size.Height >= 0))
+            throw new ArgumentOutOfRangeException(name, size, "A maximum size has sides that are numbers, none negative.");
+    }
+
+    /// <summary>The largest size, where it is not smaller than the smallest: there the smallest wins.</summary>
+    private Size EffectiveMaxSize => Size.Max(_maxSize, _minSize);
+
+    private Size KeepToLimits(Size size) => Size.Min(Size.Max(size, _minSize), EffectiveMaxSize);
+
+    /// <summary>Gives AppKit the largest size, its own "none" (<c>FLT_MAX</c>) for an infinite side.</summary>
+    private void SetContentMaxSize()
+    {
+        var max = EffectiveMaxSize;
+        static double Side(float side) => float.IsPositiveInfinity(side) ? float.MaxValue : side;
+        Msg.SendVoid(_window, Sel.Get("setContentMaxSize:"), new CGSize(Side(max.Width), Side(max.Height)));
+    }
+
+    // What the user may do with the window (TrySetAbilities).
+    private WindowAbilities _abilities;
+
+    public bool TrySetAbilities(WindowAbilities abilities)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (abilities == _abilities) return true;
+        using var pool = AutoreleasePool.Push();
+        _abilities = abilities;
+        // Only the bits of the abilities: the others (full screen, an overlaid title bar) are kept as they are.
+        const nint AbilityStyles = NS.WindowStyleClosable | NS.WindowStyleMiniaturizable | NS.WindowStyleResizable;
+        var style = Msg.Send(_window, Sel.Get("styleMask"));
+        Msg.SendVoid(_window, Sel.Get("setStyleMask:"), (style & ~AbilityStyles) | StyleFor(abilities));
+        UpdateFullScreenBehavior();
+        UpdateZoomButton();
+        return true;
+    }
+
+    private static nint StyleFor(WindowAbilities abilities) =>
+        (abilities.HasFlag(WindowAbilities.Close) ? NS.WindowStyleClosable : 0) |
+        (abilities.HasFlag(WindowAbilities.Minimize) ? NS.WindowStyleMiniaturizable : 0) |
+        (abilities.HasFlag(WindowAbilities.Resize) ? NS.WindowStyleResizable : 0);
+
+    private bool UserMaximizes => _abilities.HasFlag(WindowAbilities.Maximize | WindowAbilities.Resize);
+
+    /// <summary>
+    /// Lets the window into full screen, in a space of its own, where the user may put it there (its button, the View
+    /// menu's command) or the app is putting it there or has, and keeps it out otherwise.
+    /// </summary>
+    private void UpdateFullScreenBehavior()
+    {
+        var allowed = UserMaximizes || _fullScreen || _inTransition || _toggling || _wantsFullScreen;
+        var behavior = Msg.Send(_window, Sel.Get("collectionBehavior")) & ~(NS.WindowCollectionFullScreenPrimary | NS.WindowCollectionFullScreenNone);
+        Msg.SendVoid(_window, Sel.Get("setCollectionBehavior:"), behavior | (allowed ? NS.WindowCollectionFullScreenPrimary : NS.WindowCollectionFullScreenNone));
+    }
+
+    /// <summary>The green button zooms (and, held or with Option, offers full screen) only where the user may maximize.</summary>
+    private void UpdateZoomButton()
+    {
+        var button = Msg.Send(_window, Sel.Get("standardWindowButton:"), NS.WindowZoomButton);
+        if (button != 0) Msg.SendVoid(button, Sel.Get("setEnabled:"), UserMaximizes);
+    }
+
+    // Whether the window is minimized, and whether it was zoomed when minimized; where it goes back to from being
+    // zoomed or minimized.
+    private bool _minimized;
+    private bool _minimizedFromZoom;
+    private Rect _restoreBounds;
+
+    public bool TrySetMinimized(bool minimized)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_fullScreen || _inTransition) return false;
+        if (minimized == Msg.SendBool(_window, Sel.Get("isMiniaturized"))) return true;
+        using var pool = AutoreleasePool.Push();
+        if (minimized)
+        {
+            // Shown first: a hidden window has nothing in the Dock to come back from.
+            if (_hidden) Show(activate: false);
+            Msg.SendVoid(_window, Sel.Get("miniaturize:"), 0);
+        }
+        else
+        {
+            Msg.SendVoid(_window, Sel.Get("deminiaturize:"), 0);
+        }
+        return true;
+    }
+
+    /// <summary><c>windowDidMiniaturize:</c> and <c>windowDidDeminiaturize:</c>.</summary>
+    internal void OnMiniaturized(bool minimized)
+    {
+        if (_closed || minimized == _minimized) return;
+        if (minimized)
+        {
+            // Read while not yet counted as minimized: where it goes back to.
+            var placement = Placement!.Value;
+            _restoreBounds = placement.Bounds;
+            _minimizedFromZoom = placement.IsMaximized;
+        }
+        _minimized = minimized;
+        if (_ready) TellPlacement();
+    }
+
+    public bool TrySetMaximized(bool maximized)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_fullScreen || _inTransition) return false;
+        using var pool = AutoreleasePool.Push();
+        // Brought back first, then zoomed or not as asked.
+        if (_minimized) Msg.SendVoid(_window, Sel.Get("deminiaturize:"), 0);
+        if (maximized != Msg.SendBool(_window, Sel.Get("isZoomed"))) Msg.SendVoid(_window, Sel.Get("zoom:"), 0);
+        TellPlacement();
+        return true;
+    }
+
+    /// <summary><c>windowShouldZoom:toFrame:</c>: about to zoom, or to go back; going in, where it is now is where it goes back to.</summary>
+    internal void OnZooming()
+    {
+        if (_closed || _fullScreen || _inTransition) return;
+        if (!Msg.SendBool(_window, Sel.Get("isZoomed"))) _restoreBounds = ContentBounds();
+    }
+
+    // Whether the app hid the window (TrySetHidden).
+    private bool _hidden;
+
+    public bool IsHidden => _hidden;
+
+    public bool TrySetHidden(bool hidden)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (hidden == _hidden) return true;
+        using var pool = AutoreleasePool.Push();
+        if (hidden)
+        {
+            _hidden = true;
+            Msg.SendVoid(_window, Sel.Get("orderOut:"), 0);
+            UpdateVisibility();
+        }
+        else
+        {
+            Show(activate: false);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Shows the hidden window, drawn: a frame asked for meanwhile (its first, when it opened hidden) is drawn before the
+    /// window is ordered in, as the display link of a window off screen doesn't fire.
+    /// </summary>
+    private void Show(bool activate)
+    {
+        if (!_hidden) return;
+        _hidden = false;
+        if (_frameRequested) ProduceFrame(TimeSpan.FromSeconds(CoreAnimation.CACurrentMediaTime()) + _refreshInterval, synchronous: true);
+        if (_closed) return;
+        Msg.SendVoid(_window, Sel.Get(activate ? "makeKeyAndOrderFront:" : "orderFront:"), 0);
+        UpdateVisibility();
+    }
+
+    public bool TryActivate()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        using var pool = AutoreleasePool.Push();
+        Show(activate: true);
+        if (_minimized) Msg.SendVoid(_window, Sel.Get("deminiaturize:"), 0);
+        Msg.SendVoid(_window, Sel.Get("makeKeyAndOrderFront:"), 0);
+        _platform.Activate();
+        return true;
+    }
+
+    // The window's document: its file, and whether it is marked edited.
+    private string? _representedFile;
+    private bool _documentEdited;
+
+    public bool TrySetRepresentedFile(string? path)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (path is not null && !System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("The path of a window's file is absolute.", nameof(path));
+        if (path == _representedFile) return true;
+        using var pool = AutoreleasePool.Push();
+        _representedFile = path;
+        var url = path is null ? 0 : Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(path));
+        Msg.SendVoid(_window, Sel.Get("setRepresentedURL:"), url);
+        return true;
+    }
+
+    public bool TrySetDocumentEdited(bool edited)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (edited == _documentEdited) return true;
+        _documentEdited = edited;
+        Msg.SendVoid(_window, Sel.Get("setDocumentEdited:"), edited);
+        return true;
+    }
+
+    /// <summary>The window's file (<see cref="TrySetRepresentedFile"/>), for the end-to-end tests.</summary>
+    internal string? RepresentedFile
+    {
+        get
+        {
+            var url = Msg.Send(_window, Sel.Get("representedURL"));
+            return url == 0 ? null : NSString.ToManaged(Msg.Send(url, Sel.Get("path")));
+        }
+    }
+
+    /// <summary>Whether AppKit has the window marked edited, for the end-to-end tests.</summary>
+    internal bool DocumentEdited => Msg.SendBool(_window, Sel.Get("isDocumentEdited"));
+
+    // The window's tab group (ViewOptions.TabGroup), null for none.
+    private readonly string? _tabGroup;
+
+    public bool TryAddTab(IPlatformView view)
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        ArgumentNullException.ThrowIfNull(view);
+        if (view is not MacView other || other._platform != _platform) throw new ArgumentException("The view is another platform's.", nameof(view));
+        if (other == this) throw new ArgumentException("A window can't be a tab of itself.", nameof(view));
+        ObjectDisposedException.ThrowIf(other._closed, other);
+        if (_tabGroup is null || _tabGroup != other._tabGroup || _fullScreen || other._fullScreen) return false;
+        using var pool = AutoreleasePool.Push();
+        other.Show(activate: false);
+        Msg.SendVoid(_window, Sel.Get("addTabbedWindow:ordered:"), other._window, NS.WindowAbove);
+        Msg.SendVoid(other._window, Sel.Get("makeKeyAndOrderFront:"), 0);
+        return true;
+    }
+
+    /// <summary>The windows shown as tabs with this one, itself among them; empty when it has no tabs, for the end-to-end tests.</summary>
+    internal int TabCount
+    {
+        get
+        {
+            var tabbed = Msg.Send(_window, Sel.Get("tabbedWindows"));
+            return tabbed == 0 ? 0 : (int)Msg.Send(tabbed, Sel.Get("count"));
+        }
     }
 
     public bool TrySetTopmost(bool topmost)
@@ -846,11 +1140,14 @@ internal sealed partial class MacView : IPlatformView
         UpdateVisibility();
     }
 
-    /// <summary>The window is visible when it is not occluded and the screens are shown (see <see cref="MacPlatform.ScreensShown"/>).</summary>
+    /// <summary>
+    /// The window is visible when it is not occluded, nor hidden by the app, and the screens are shown (see
+    /// <see cref="MacPlatform.ScreensShown"/>).
+    /// </summary>
     internal void UpdateVisibility()
     {
         if (_closed) return;
-        var visible = !_occluded && _platform.ScreensShown;
+        var visible = !_occluded && !_hidden && _platform.ScreensShown;
         if (visible != _visible)
         {
             // Hidden: the display link pauses, so a pending request waits until the window shows again.

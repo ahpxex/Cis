@@ -48,7 +48,22 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         _overlaidTitleBar = options.TitleBar == TitleBarStyle.Overlay && platform.SupportsMultipleViews;
         _handler = handler;
         _metrics = metrics;
-        if (platform.SupportsMultipleViews) MinSize = options.MinSize;
+        if (platform.SupportsMultipleViews)
+        {
+            MinSize = options.MinSize;
+            MaxSize = options.MaxSize;
+            Abilities = options.Abilities;
+            TabGroup = options.TabGroup;
+            OpensAsTab = options.OpensAsTab;
+            IsHidden = options.Hidden;
+            if (options.Placement is { IsFullScreen: false } placement)
+            {
+                // Opened as kept: maximized to the main screen, or minimized, its bounds where it goes back to.
+                _maximized = placement.IsMaximized;
+                _minimized = placement.IsMinimized;
+                if (_maximized) _metrics = _metrics with { Size = MaximizedSize };
+            }
+        }
         ColorScheme = platform.Options.ColorScheme;
         ScrollBarStyle = platform.Options.ScrollBarStyle;
         ReducesMotion = platform.Options.ReducesMotion;
@@ -85,8 +100,22 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// <summary>Whether the view has keyboard focus. A new view starts without it; give it with <see cref="SetFocus"/>.</summary>
     public bool IsFocused { get; private set; }
 
-    /// <summary>Whether the view can be seen. A new view starts visible; hide it with <see cref="SetVisible"/>.</summary>
-    public bool IsVisible { get; private set; } = true;
+    /// <summary>
+    /// Whether the view can be seen: not covered (<see cref="SetVisible"/>), minimized (<see cref="TrySetMinimized"/>)
+    /// or hidden by the app (<see cref="TrySetHidden"/>). A new view starts visible, unless it opened hidden or minimized.
+    /// </summary>
+    public bool IsVisible => !_covered && !_minimized && !IsHidden;
+
+    // Whether the view is covered (SetVisible).
+    private bool _covered;
+
+    /// <summary>Makes a change to what <see cref="IsVisible"/> depends on, telling the handler when that changes it.</summary>
+    private void ChangeVisibility(Action change)
+    {
+        var was = IsVisible;
+        change();
+        if (IsVisible != was && !IsClosed) _handler.OnVisibilityChanged(IsVisible);
+    }
 
     /// <summary>
     /// Raised as each frame is produced, with its scene and the damage the handler reported, before the view renders
@@ -249,6 +278,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         var resized = metrics.Size != _metrics.Size;
         ApplyMetrics(metrics);
         if (!resized || IsClosed || _fullScreen || _bounds is not { } bounds) return;
+        // Resized as the user resizes it: no longer maximized, at the size it was given.
+        _maximized = false;
         _bounds = new Rect(bounds.Position, metrics.Size);
         _handler.OnPlacementChanged(Placement!.Value);
     }
@@ -260,7 +291,14 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         _handler.OnMetricsChanged(metrics);
     }
 
-    public WindowPlacement? Placement => _bounds is { } bounds ? new WindowPlacement(bounds, _fullScreen) : null;
+    public WindowPlacement? Placement => _bounds is { } bounds ? new WindowPlacement(bounds, _fullScreen, _maximized && !_fullScreen, _minimized) : null;
+
+    // Whether the window is maximized (to the main screen) or minimized; its bounds are where it goes back to.
+    private bool _maximized;
+    private bool _minimized;
+
+    /// <summary>The size a maximized window takes: the main screen's, kept to its limits.</summary>
+    private Size MaximizedSize => Size.Min(Size.Max(_platform.Options.MainScreen.Size, MinSize), Size.Max(MaxSize, MinSize));
 
     /// <summary>
     /// Moves the window so that its content's top-left corner is at <paramref name="position"/> on the desktop, as the
@@ -274,8 +312,11 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         ThrowIfClosed();
         if (_bounds is not { } bounds) throw new NotSupportedException("A view of a single-view platform has no place to move from.");
         if (_fullScreen) throw new InvalidOperationException("A window in full screen can't be moved.");
-        if (bounds.Position == position) return;
-        _bounds = new Rect(position, bounds.Size);
+        if (_minimized) throw new InvalidOperationException("A minimized window can't be moved.");
+        if (bounds.Position == position && !_maximized) return;
+        // Moved as the user moves it: no longer maximized, at its size now.
+        if (_maximized) _maximized = false;
+        _bounds = new Rect(position, _metrics.Size);
         _handler.OnPlacementChanged(Placement!.Value);
     }
 
@@ -284,7 +325,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public bool TryMove(Point position)
     {
         ThrowIfClosed();
-        if (_bounds is null || _fullScreen || _transitionPosted) return false;
+        if (_bounds is null || _fullScreen || _transitionPosted || _minimized) return false;
         Move(position);
         return true;
     }
@@ -315,7 +356,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (IsClosed || _wantsFullScreen == _fullScreen) return;
         using var app = _platform.EnterAppCode();
         _fullScreen = _wantsFullScreen;
-        var size = _fullScreen ? _platform.Options.MainScreen.Size : _bounds!.Value.Size;
+        var size = _fullScreen ? _platform.Options.MainScreen.Size : _maximized ? MaximizedSize : _bounds!.Value.Size;
         ApplyMetrics(_metrics with { Size = size, SafeArea = _platform.SafeAreaOf(TitleBar, _fullScreen) });
         if (!IsClosed) _handler.OnPlacementChanged(Placement!.Value);
         // Asked to go back meanwhile, as AppKit does after its transition.
@@ -326,7 +367,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     /// Resizes the view as the user does, by dragging a window's edge: to no less than <see cref="MinSize"/>. The
     /// handler is told and a frame requested.
     /// </summary>
-    public void Resize(Size size) => SetMetrics(_metrics with { Size = Size.Max(size, MinSize) });
+    public void Resize(Size size) => SetMetrics(_metrics with { Size = Size.Min(Size.Max(size, MinSize), Size.Max(MaxSize, MinSize)) });
 
     public ColorScheme ColorScheme { get; private set; }
 
@@ -381,7 +422,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     public bool TryResize(Size size)
     {
         ThrowIfClosed();
-        if (!_platform.SupportsMultipleViews || _fullScreen || _transitionPosted) return false;
+        if (!_platform.SupportsMultipleViews || _fullScreen || _transitionPosted || _minimized) return false;
         Resize(size);
         return true;
     }
@@ -405,6 +446,157 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         if (!(float.IsFinite(size.Width) && float.IsFinite(size.Height) && size.Width >= 0 && size.Height >= 0))
             throw new ArgumentOutOfRangeException(name, size, "A minimum size has finite sides, none negative.");
+    }
+
+    /// <summary>The largest size the view takes (<see cref="TrySetMaxSize"/>, <see cref="ViewOptions.MaxSize"/>): infinite across a side for none.</summary>
+    public Size MaxSize { get; private set; } = new(float.PositiveInfinity, float.PositiveInfinity);
+
+    /// <inheritdoc/>
+    /// <remarks>Recorded on a multi-view platform, shrinking the view right away if it is larger; a single view fills the screen.</remarks>
+    public bool TrySetMaxSize(Size size)
+    {
+        ThrowIfClosed();
+        if (!(size.Width >= 0 && size.Height >= 0)) throw new ArgumentOutOfRangeException(nameof(size), size, "A maximum size has sides that are numbers, none negative.");
+        if (!_platform.SupportsMultipleViews) return false;
+        MaxSize = size;
+        if (!_fullScreen && !_transitionPosted) Resize(_metrics.Size);
+        return true;
+    }
+
+    /// <summary>What the user may do with the window (<see cref="TrySetAbilities"/>, <see cref="ViewOptions.Abilities"/>).</summary>
+    public WindowAbilities Abilities { get; private set; } = WindowAbilities.All;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Recorded on a multi-view platform: <see cref="RequestClose"/>, the user's close, then does nothing without
+    /// <see cref="WindowAbilities.Close"/>.
+    /// </remarks>
+    public bool TrySetAbilities(WindowAbilities abilities)
+    {
+        ThrowIfClosed();
+        if (!_platform.SupportsMultipleViews) return false;
+        Abilities = abilities;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Right away on a multi-view platform: the handler is told the placement, then that the view is hidden or shown.</remarks>
+    public bool TrySetMinimized(bool minimized)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (_bounds is null || _fullScreen || _transitionPosted) return false;
+        if (minimized == _minimized) return true;
+        if (minimized && IsHidden) IsHidden = false;
+        ChangeVisibility(() =>
+        {
+            _minimized = minimized;
+            _handler.OnPlacementChanged(Placement!.Value);
+        });
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Right away on a multi-view platform: maximized, the view takes the size of <see cref="HeadlessOptions.MainScreen"/>
+    /// (kept to its limits); restored, its bounds' size.
+    /// </remarks>
+    public bool TrySetMaximized(bool maximized)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (_bounds is not { } bounds || _fullScreen || _transitionPosted) return false;
+        if (_minimized) TrySetMinimized(false);
+        if (IsClosed || maximized == _maximized) return true;
+        _maximized = maximized;
+        ApplyMetrics(_metrics with { Size = maximized ? MaximizedSize : bounds.Size });
+        if (!IsClosed) _handler.OnPlacementChanged(Placement!.Value);
+        return true;
+    }
+
+    public bool IsHidden { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Right away on a multi-view platform; hidden, the view also loses the keyboard.</remarks>
+    public bool TrySetHidden(bool hidden)
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        if (!_platform.SupportsMultipleViews) return false;
+        if (hidden == IsHidden) return true;
+        if (hidden && _windowFocused) SetFocus(false);
+        ChangeVisibility(() => IsHidden = hidden);
+        return true;
+    }
+
+    /// <summary>How many times the view was activated (<see cref="TryActivate"/>).</summary>
+    public int Activations { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// On a multi-view platform the view is shown, brought back if minimized and given the keyboard, which the platform's
+    /// other views lose; a single view is only given the keyboard.
+    /// </remarks>
+    public bool TryActivate()
+    {
+        using var app = _platform.EnterAppCode();
+        ThrowIfClosed();
+        Activations++;
+        if (_platform.SupportsMultipleViews)
+        {
+            TrySetHidden(false);
+            TrySetMinimized(false);
+            foreach (var other in _platform.Views)
+            {
+                if (other != this && !other.IsClosed && other._windowFocused) other.SetFocus(false);
+            }
+        }
+        if (!IsClosed) SetFocus(true);
+        return true;
+    }
+
+    /// <summary>The file the window shows (<see cref="TrySetRepresentedFile"/>).</summary>
+    public string? RepresentedFile { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Recorded on a multi-view platform, as macOS shows it.</remarks>
+    public bool TrySetRepresentedFile(string? path)
+    {
+        ThrowIfClosed();
+        if (path is not null && !System.IO.Path.IsPathFullyQualified(path)) throw new ArgumentException("The path of a window's file is absolute.", nameof(path));
+        if (!_platform.SupportsMultipleViews) return false;
+        RepresentedFile = path;
+        return true;
+    }
+
+    /// <summary>Whether the window's document is marked edited (<see cref="TrySetDocumentEdited"/>).</summary>
+    public bool IsDocumentEdited { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Recorded on a multi-view platform, as macOS shows it.</remarks>
+    public bool TrySetDocumentEdited(bool edited)
+    {
+        ThrowIfClosed();
+        if (!_platform.SupportsMultipleViews) return false;
+        IsDocumentEdited = edited;
+        return true;
+    }
+
+    /// <summary>The window's tab group (<see cref="ViewOptions.TabGroup"/>), recorded: the headless platform has no tabs.</summary>
+    public string? TabGroup { get; }
+
+    /// <summary>Whether the window was to open as a tab (<see cref="ViewOptions.OpensAsTab"/>), recorded.</summary>
+    public bool OpensAsTab { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>Always false: the headless platform has no tabs, as Windows and Linux have none of the system's own.</remarks>
+    public bool TryAddTab(IPlatformView view)
+    {
+        ThrowIfClosed();
+        ArgumentNullException.ThrowIfNull(view);
+        if (view is not HeadlessView other || other._platform != _platform) throw new ArgumentException("The view is another platform's.", nameof(view));
+        if (other == this) throw new ArgumentException("A window can't be a tab of itself.", nameof(view));
+        return false;
     }
 
     /// <summary>Whether the view was last asked to stay above other windows (<see cref="TrySetTopmost"/>).</summary>
@@ -1048,21 +1240,19 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
-        if (visible == IsVisible) return;
-        IsVisible = visible;
-        _handler.OnVisibilityChanged(visible);
+        ChangeVisibility(() => _covered = !visible);
     }
 
     /// <summary>
     /// Asks to close the view, as the user clicking its close button would. The handler decides; when it agrees, the
-    /// view closes.
+    /// view closes. Without <see cref="WindowAbilities.Close"/> the button is disabled: nothing happens.
     /// </summary>
     /// <returns>Whether the view closed.</returns>
     public bool RequestClose()
     {
         using var app = _platform.EnterAppCode();
         ThrowIfClosed();
-        if (!_handler.OnCloseRequested()) return false;
+        if (!Abilities.HasFlag(WindowAbilities.Close) || !_handler.OnCloseRequested()) return false;
         Close();
         return true;
     }

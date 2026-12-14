@@ -648,6 +648,12 @@ public sealed class MacPlatform : IPlatform
         _deferredReleases.Clear();
     }
 
+    /// <summary>
+    /// Asks for the app to become the active one (macOS 14's cooperative activation: refused while the user works in
+    /// another app, unless that app handed activation on).
+    /// </summary>
+    internal void Activate() => Msg.SendVoid(_app, Sel.Get("activate"));
+
     internal void OnLaunched()
     {
         s_finishedLaunching = true;

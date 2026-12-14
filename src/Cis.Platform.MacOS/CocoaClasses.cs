@@ -65,6 +65,9 @@ internal static unsafe class CocoaClasses
             .AddMethod("windowDidBecomeKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&BecameKey, VoidObject)
             .AddMethod("windowDidResignKey:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ResignedKey, VoidObject)
             .AddMethod("windowDidMove:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&WindowMoved, VoidObject)
+            .AddMethod("windowDidMiniaturize:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Miniaturized, VoidObject)
+            .AddMethod("windowDidDeminiaturize:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Deminiaturized, VoidObject)
+            .AddMethod("windowShouldZoom:toFrame:", (nint)(delegate* unmanaged<nint, nint, nint, CGRect, byte>)&ShouldZoom, BoolObject + TypeEncodings.CGRect)
             .AddMethod("windowWillEnterFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&WillEnterFullScreen, VoidObject)
             .AddMethod("windowDidEnterFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidEnterFullScreen, VoidObject)
             .AddMethod("windowDidFailToEnterFullScreen:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DidFailToEnterFullScreen, VoidObject)
@@ -758,6 +761,20 @@ internal static unsafe class CocoaClasses
 
     [UnmanagedCallersOnly]
     private static void WindowMoved(nint self, nint cmd, nint notification) => TellView(self, static view => view.OnMoved());
+
+    [UnmanagedCallersOnly]
+    private static void Miniaturized(nint self, nint cmd, nint notification) => TellView(self, static view => view.OnMiniaturized(true));
+
+    [UnmanagedCallersOnly]
+    private static void Deminiaturized(nint self, nint cmd, nint notification) => TellView(self, static view => view.OnMiniaturized(false));
+
+    /// <summary><c>windowShouldZoom:toFrame:</c>: always yes, the view noting where the window goes back to.</summary>
+    [UnmanagedCallersOnly]
+    private static byte ShouldZoom(nint self, nint cmd, nint window, CGRect frame)
+    {
+        TellView(self, static view => view.OnZooming());
+        return 1;
+    }
 
     [UnmanagedCallersOnly]
     private static void WillEnterFullScreen(nint self, nint cmd, nint notification) =>

@@ -223,6 +223,62 @@ public sealed record ViewOptions
     /// sets it later: null for the user's setting.
     /// </summary>
     public ColorScheme? Appearance { get; init; }
+
+    /// <summary>
+    /// The largest content size a desktop window takes, in logical units, as <see cref="IPlatformView.TrySetMaxSize"/>
+    /// sets it later: it opens at most this large. Infinite across a side, as at first, for no maximum there.
+    /// </summary>
+    public Size MaxSize { get; init; } = new(float.PositiveInfinity, float.PositiveInfinity);
+
+    /// <summary>
+    /// What the user may do with a desktop window from the start, as <see cref="IPlatformView.TrySetAbilities"/> sets it
+    /// later: all of it at first.
+    /// </summary>
+    public WindowAbilities Abilities { get; init; } = WindowAbilities.All;
+
+    /// <summary>
+    /// Whether a desktop window opens hidden, shown later with <see cref="IPlatformView.TrySetHidden"/> or
+    /// <see cref="IPlatformView.TryActivate"/>: for one whose content isn't ready to show yet, so that it never shows
+    /// empty. Its first frame is produced as it is shown, before it appears.
+    /// </summary>
+    public bool Hidden { get; init; }
+
+    /// <summary>
+    /// The group of windows a desktop window may be shown as a tab of: windows of the same group can be merged into
+    /// one window with a tab each (by the user, by <see cref="IPlatformView.TryAddTab"/>, or as it opens when
+    /// <see cref="OpensAsTab"/> or the user's settings ask for it). Null, as at first, for a window never shown as a
+    /// tab. Ignored where windows have no tabs of the system's own (only macOS has them).
+    /// </summary>
+    public string? TabGroup { get; init; }
+
+    /// <summary>
+    /// Whether a window of a <see cref="TabGroup"/> opens as a tab of the group's frontmost window, whatever the user's
+    /// setting for tabs; otherwise, as at first, it does only when the user's setting says so (on macOS, Prefer tabs
+    /// when opening documents).
+    /// </summary>
+    public bool OpensAsTab { get; init; }
+}
+
+/// <summary>What the user may do with a desktop window (<see cref="ViewOptions.Abilities"/>): what the app does is never restricted.</summary>
+[Flags]
+public enum WindowAbilities : byte
+{
+    /// <summary>None: a window the user can only move.</summary>
+    None = 0,
+
+    /// <summary>Resize it, by its edges.</summary>
+    Resize = 1 << 0,
+
+    /// <summary>Minimize it, with its button or the system's command.</summary>
+    Minimize = 1 << 1,
+
+    /// <summary>Maximize it (on macOS, zoom) and put it in full screen, with its button or the system's commands; only with <see cref="Resize"/>.</summary>
+    Maximize = 1 << 2,
+
+    /// <summary>Close it, with its button or the system's command (the handler is still asked, <see cref="IViewHandler.OnCloseRequested"/>).</summary>
+    Close = 1 << 3,
+
+    All = Resize | Minimize | Maximize | Close,
 }
 
 /// <summary>
@@ -232,10 +288,18 @@ public sealed record ViewOptions
 /// <param name="Bounds">
 /// The window's content on the desktop, in logical units: from the top-left corner of the main screen (on macOS, the
 /// one with the menu bar), y down, the other screens placed around it as the system arranges them. In full screen,
-/// where the window goes back to when it leaves.
+/// maximized or minimized, where the window goes back to when it leaves that.
 /// </param>
 /// <param name="IsFullScreen">Whether the window fills a screen of its own.</param>
-public readonly record struct WindowPlacement(Rect Bounds, bool IsFullScreen);
+/// <param name="IsMaximized">
+/// Whether the window is maximized (on macOS, zoomed): as large as the screen allows, its bounds where it goes back to
+/// when restored. A window opened so (<see cref="ViewOptions.Placement"/>) opens maximized, going back to its bounds.
+/// </param>
+/// <param name="IsMinimized">
+/// Whether the window is minimized (into the Dock on macOS), its bounds where it comes back to. A window opened so opens
+/// minimized: kept from a run that ended with it minimized, it is usually opened without it.
+/// </param>
+public readonly record struct WindowPlacement(Rect Bounds, bool IsFullScreen, bool IsMaximized = false, bool IsMinimized = false);
 
 /// <summary>How a desktop window's title bar looks.</summary>
 public enum TitleBarStyle : byte

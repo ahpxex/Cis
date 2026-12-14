@@ -229,6 +229,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         Check(view.Metrics.Size == new Size(400, 300), $"without a minimum the window resizes freely again: {view.Metrics.Size}");
 
         await Placement(view);
+        await WindowStates(view);
 
         Step("cursor");
         // The pointer's shape is shown as AppKit asks for it over the view (cursorUpdate:, as the pointer comes in), and

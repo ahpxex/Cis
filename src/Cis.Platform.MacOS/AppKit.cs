@@ -11,7 +11,19 @@ internal static class NS
     public const nint WindowStyleClosable = 1 << 1;
     public const nint WindowStyleMiniaturizable = 1 << 2;
     public const nint WindowStyleResizable = 1 << 3;
+    public const nint WindowStyleFullScreen = 1 << 14;
     public const nint WindowStyleFullSizeContentView = 1 << 15;
+
+    // NSWindowButton
+    public const nint WindowZoomButton = 2;
+
+    // NSWindowTabbingMode
+    public const nint WindowTabbingModeAutomatic = 0;
+    public const nint WindowTabbingModePreferred = 1;
+    public const nint WindowTabbingModeDisallowed = 2;
+
+    // NSWindowOrderingMode
+    public const nint WindowAbove = 1;
 
     // NSWindowTitleVisibility
     public const nint WindowTitleHidden = 1;
@@ -28,6 +40,7 @@ internal static class NS
     public const nint WindowCollectionManaged = 1 << 2;
     public const nint WindowCollectionParticipatesInCycle = 1 << 5;
     public const nint WindowCollectionFullScreenPrimary = 1 << 7;
+    public const nint WindowCollectionFullScreenNone = 1 << 9;
 
     // NSApplicationTerminateReply
     public const nint TerminateCancel = 0;
