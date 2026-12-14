@@ -1,0 +1,9 @@
+<Project>
+  <!-- This project stands outside the repository's build, as an app's tests do: the repository's Directory.Build.props,
+       .targets and Directory.Packages.props stop here (these files are found first), and Cis comes only from the
+       packages packed into artifacts/package/release (NuGet.config). Its own output still lands under artifacts/. -->
+  <PropertyGroup>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../../artifacts/package-tests</ArtifactsPath>
+  </PropertyGroup>
+</Project>

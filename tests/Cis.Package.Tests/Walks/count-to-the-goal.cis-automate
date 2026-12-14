@@ -1,0 +1,8 @@
+# Counts to the goal, and the window's layout holds there.
+wait "label=0 of 4" role=Text
+click label=Count role=Button
+click label=Count role=Button
+click label=Count role=Button
+click label=Count role=Button
+wait "label=4 of 4" role=Text
+audit

@@ -1,0 +1,7 @@
+<Project>
+  <!-- Stops the repository's central package versions from applying here (see Directory.Build.props): an app's tests
+       name their own. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

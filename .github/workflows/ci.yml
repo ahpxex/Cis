@@ -41,6 +41,14 @@ jobs:
       - name: Timed tests
         run: dotnet test Cis.slnx -c Release --no-build --max-parallel-test-modules 1 -- --filter-trait "Category=Timed" --ignore-exit-code 8
 
+      # The packages as an app gets them, and an app's end-to-end tests written against them alone (no project
+      # references, no internals): what Cis and Cis.UI.Testing.Xunit carry must be enough to test an app.
+      - name: Pack
+        run: dotnet pack Cis.slnx -c Release --no-build
+
+      - name: Package tests
+        run: dotnet test tests/Cis.Package.Tests -c Release
+
       # Opens a real window, renders frames while resizing it, and exits; non-zero on any failure or if it hangs (the
       # app's own watchdog, then this step's timeout). Without a Metal device the CPU renderer draws; the log says which.
       - name: Smoke run

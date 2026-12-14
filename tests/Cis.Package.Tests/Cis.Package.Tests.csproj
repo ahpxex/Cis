@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An app and its tests written against the packed Cis and Cis.UI.Testing.Xunit packages alone: no project
+       references, no access to internals. Not in Cis.slnx. Run it after packing:
+
+         dotnet pack Cis.slnx -c Release
+         dotnet test tests/Cis.Package.Tests -c Release
+
+       It passes only if what the packages carry is enough to write end-to-end tests of an app. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- The version the repository packs (its Directory.Build.props), unless given. -->
+    <CisVersion Condition="'$(CisVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../Directory.Build.props')), '&lt;Version&gt;(.+?)&lt;/Version&gt;').Groups[1].Value)</CisVersion>
+    <!-- Packages in a folder of the project's own: packing again gives the same version new contents, which a shared
+         folder would never take (see ForgetPackedCis). -->
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)../../artifacts/package-tests/packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Cis" Version="[$(CisVersion)]" />
+    <PackageReference Include="Cis.UI.Testing.Xunit" Version="[$(CisVersion)]" />
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!-- Forgets the Cis packages restored before, so the ones packed last are restored, whatever their version. -->
+  <Target Name="ForgetPackedCis" BeforeTargets="Restore">
+    <RemoveDir Directories="$(RestorePackagesPath)/cis;$(RestorePackagesPath)/cis.ui.testing.xunit" />
+  </Target>
+
+</Project>
