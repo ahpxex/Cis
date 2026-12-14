@@ -76,6 +76,8 @@ internal sealed partial class WindowScript
             SendTo(shape, SyntheticEvents.Key(KeyDown, 0x00, 0, "a", "a", number));
             Check(app.Calls.Contains("pointer Down") && app.Calls.Contains("pointer Up"), $"the handler hears the press: {app.Describe()}");
             Check(app.Calls.Contains("key Down"), $"and the key: {app.Describe()}");
+
+            await MovesFromAnywhere(shape, app, framed: false);
         }
         finally
         {
@@ -107,6 +109,7 @@ internal sealed partial class WindowScript
                 Check(button == 0 || Msg.SendBool(button, Sel.Get("isHidden")), $"window button {kind} is hidden");
             }
             Check(Msg.SendBool(shape.Window, Sel.Get("hasShadow")), "it keeps its shadow");
+            await MovesFromAnywhere(shape, app, framed: true);
             Check(shape.TrySetMinimized(true), "it can still be minimized: it has a frame");
             await WithinTime(s_windowAnimation, () => shape.Placement!.Value.IsMinimized);
             shape.TrySetMinimized(false);
@@ -258,6 +261,73 @@ internal sealed partial class WindowScript
         {
             owned?.Dispose();
             owner.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// A window without a title bar of the system's moves where its handler says, anywhere in it: a press there doesn't
+    /// reach the handler (going down or up) and, the pointer not moving, moves nothing. A double-click there does what
+    /// one on a title bar does (as the system's setting says) to a window with the system's frame, and nothing to one
+    /// without, which can't be zoomed or minimized.
+    /// </summary>
+    private async Task MovesFromAnywhere(MacView shape, RecordingApp app, bool framed)
+    {
+        var number = Msg.Send(shape.Window, Sel.Get("windowNumber"));
+        var height = Msg.SendRect(shape.Window, Sel.Get("frame")).Height;
+        var origin = Msg.SendRect(shape.Window, Sel.Get("frame")).Origin;
+        app.IsTitleBar = p => p.Y < 30;
+        try
+        {
+            app.Calls.Clear();
+            using (AutoreleasePool.Push())
+            {
+                // The release queued first, for the drag AppKit follows from the press to find.
+                Msg.SendVoid(App, Sel.Get("postEvent:atStart:"), MouseAt(LeftMouseUp, 100, height - 10, number), false);
+                Msg.SendVoid(shape.Window, Sel.Get("sendEvent:"), MouseAt(LeftMouseDown, 100, height - 10, number));
+            }
+            await FramesOrTime(3);
+            Check(app.Count("pointer Down") == 0 && app.Count("pointer Up") == 0, $"a press where it moves reached the handler neither going down nor up: {app.Describe()}");
+            var moved = Msg.SendRect(shape.Window, Sel.Get("frame")).Origin;
+            Check((moved.X, moved.Y) == (origin.X, origin.Y), $"without the pointer moving, the window stays put: ({origin.X}, {origin.Y}) to ({moved.X}, {moved.Y})");
+
+            using (AutoreleasePool.Push())
+            {
+                Msg.SendVoid(shape.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseDown, new CGPoint(100, height - 10), 0, number, 2, 1));
+                Msg.SendVoid(shape.Window, Sel.Get("sendEvent:"), SyntheticEvents.Mouse(LeftMouseUp, new CGPoint(100, height - 10), 0, number, 2, 0));
+            }
+            await FramesOrTime(3);
+            var zoomed = Msg.SendBool(shape.Window, Sel.Get("isZoomed"));
+            if (framed)
+            {
+                var defaults = Msg.Send(ObjCRuntime.GetClass("NSUserDefaults"), Sel.Get("standardUserDefaults"));
+                var setting = NSString.ToManaged(Msg.Send(defaults, Sel.Get("stringForKey:"), NSString.Create("AppleActionOnDoubleClick")));
+                var minimized = await WithinTime(s_windowAnimation, () => Msg.SendBool(shape.Window, Sel.Get("isMiniaturized")) || setting != "Minimize");
+                Check(setting switch { "None" => !zoomed, "Minimize" => minimized, _ => zoomed },
+                    $"a double-click where it moves does what the system's setting ({setting ?? "unset"}) says a title bar's does");
+                if (zoomed) shape.TrySetMaximized(false);
+                if (Msg.SendBool(shape.Window, Sel.Get("isMiniaturized")))
+                {
+                    shape.TrySetMinimized(false);
+                    await WithinTime(s_windowAnimation, () => !Msg.SendBool(shape.Window, Sel.Get("isMiniaturized")));
+                }
+            }
+            else
+            {
+                Check(!zoomed && !Msg.SendBool(shape.Window, Sel.Get("isMiniaturized")), "a double-click where it moves neither zooms nor minimizes it");
+            }
+            Check(app.Count("pointer Down") == 0, $"nor does it reach the handler: {app.Describe()}");
+
+            // Below where it moves, presses are the handler's.
+            using (AutoreleasePool.Push())
+            {
+                Msg.SendVoid(shape.Window, Sel.Get("sendEvent:"), MouseAt(LeftMouseDown, 100, height - 60, number));
+                Msg.SendVoid(shape.Window, Sel.Get("sendEvent:"), MouseAt(LeftMouseUp, 100, height - 60, number));
+            }
+            Check(app.Count("pointer Down") == 1 && app.Count("pointer Up") == 1, $"a press elsewhere arrived: {app.Describe()}");
+        }
+        finally
+        {
+            app.IsTitleBar = _ => false;
         }
     }
 
