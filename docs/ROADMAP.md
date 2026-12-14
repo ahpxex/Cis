@@ -855,7 +855,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 
 **退出条件**：每项都有接口、Headless 的实现和测试、macOS 的实现和 WindowTests（只能手动查的列进手动检查），`Cis.UI` 有写法，示例用上；全部测试、计时测试、冒烟、soak、walk 和 WindowTests 通过，NativeAOT 发布零警告。
 
-### 1.18 端到端测试框架
+### 1.18 端到端测试框架（已完成）
 
 2026-12-15 用户问 Cis 有没有像 Playwright 那样能写端到端用例的框架。能力层已经有了：`WindowDriver` 按无障碍名称和角色找节点、像用户那样输入；`WindowSession` 出帧、等待，并逐帧检查；快照比较；walk 脚本在 Headless 和真实窗口上都能跑。缺的是把这些组织成框架的那一层。
 
@@ -867,9 +867,9 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 脚本的匹配（`NodeQuery`：匹配方式，值、勾选、选中、展开、层级，找不到时列出相近的）是 `AutomationCommands` 的私有类型，C# 的测试用不上，两边说法也不一致。
 
 定下的做法：
-- **时钟由测试决定**。动作做完先出帧，再检查。不满足时，运行其他线程投递回来的工作并出帧，直到满足或到期限（真实时间，乘以 `CIS_WAIT_SCALE`）。时钟只在会话设成真实时间时才跟着走，否则只有测试自己拨。Todo 的跨午夜、半秒后存盘这类测试照旧由测试拨时钟。测分配的测试仍用不读树、不记录的出帧。
+- **时钟由测试决定**。动作做完先出帧，再检查。不满足时，运行其他线程投递回来的工作并出帧，直到满足或到期限（真实时间，乘以 `CIS_WAIT_SCALE`）。时钟只在会话设成真实时间时才跟着走，否则只有测试自己拨。例外是走向终点的动画（开关的圆钮、淡入淡出，`Window.IsTransitioning`）：动作后的出帧按刷新间隔拨时钟，直到它走完，像用户等它那样；一直转的动画（转圈）不等。Todo 的跨午夜、半秒后存盘这类测试照旧由测试拨时钟。测分配的测试仍用不读树、不记录的出帧。
 - **定位器是查询，不是节点**。每次用都重新找，所以节点被删、行换了项都不会拿到旧的。它和脚本共用同一个 `NodeQuery`，匹配规则和错误信息相同。
-- **核心不依赖测试框架**。核心随 `Cis` 包发布，失败抛自己的异常，xunit、NUnit、MSTest 都把它当失败。和 xunit 衔接的部分另放一个小库，包括会话的基类、失败时保留 trace 并作为附件交给测试结果、把脚本当作用例。xunit 4.0.4 在测试类的 `Dispose` 里已能读到这次测试的结果，已用探针确认。
+- **核心不依赖测试框架**。核心随 `Cis` 包发布，失败抛自己的异常，xunit、NUnit、MSTest 都把它当失败。和 xunit 衔接的部分另放一个小库：失败时保留 trace 并作为附件交给测试结果、把脚本当作用例。xunit 4.0.4 在测试之后运行的 `BeforeAfterTestAttribute.After` 里读得到这次测试的结果、能加附件，已用探针确认；它的 `KeyValueStorage` 是整次运行共用的一份，所以按测试的 `UniqueID` 分开存。
 - **字体默认用本机的**，可以另给。字体不嵌进库里，否则每个没裁剪的应用都要带着它们。仓库自己的测试照旧给测试字体，所以快照在各机器上一样。
 
 内容：
@@ -880,12 +880,12 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 失败抛 `ExpectationException`（布局问题、等不到、找不到），信息与现在的相同。
    - `HeadlessOptions` 可以直接给一个 `ISystemFonts`，`Cis.Desktop` 给出本机的那个。
 3. **定位器 `Locator`**：
-   - 写法：`session.GetByRole(role, name)`、`GetByLabel(name)`、`GetByText(text)`、`Locator(query)`。可以 `Within(另一个定位器)` 限定在某个节点里面，`Nth(i)`、`First`、`Last`，用值、勾选、选中、展开、层级筛选。
+   - 写法：`session.GetByRole(role, label)`、`GetByLabel(label)`、`GetByText(text)`、`Locate(query)`。在一个定位器上再调这些，就限定在它找到的节点里面（`group.GetByRole(...)`）；`Nth(i)`、`First`、`Last`，用值、勾选、选中、展开、层级筛选。
    - 动作：`Click`、`DoubleClick`、`RightClick`、`Hover`、`Focus`、`Fill`（全选后输入）、`Type`、`Press`、`Scroll`、`ScrollIntoView`、`Check`/`Uncheck`、`SelectOption`（下拉框打开菜单、选中项）。
    - 动作前先等节点只有一个、显示着、启用、在它中点处的就是它；被滚走的照用户那样先滚到可见处。做完出帧。
-   - 读取：`Count`、`Value`、`Name`、`IsVisible`、`IsChecked`、`IsEnabled`、`IsFocused`、`All()`、`Describe()`。
+   - 读取：`Count`、`Value`、`RangeValue`、`Label`、`IsVisible`、`IsChecked`、`IsEnabled`、`IsFocused`、`All()`；`ToString()` 说出它找什么。
 4. **会等的断言 `Expect`**：
-   - 定位器的：`ToBeVisible`、`ToBeHidden`、`ToHaveValue`、`ToHaveName`、`ToBeChecked`、`ToBeEnabled`、`ToBeDisabled`、`ToBeFocused`、`ToBeSelected`、`ToBeExpanded`、`ToHaveCount`，每个都有 `Not`。
+   - 定位器的：`ToBeVisible`、`ToBeHidden`、`ToHaveValue`（文字，或范围的数）、`ToHaveLabel`、`ToBeChecked`、`ToBeEnabled`、`ToBeDisabled`、`ToBeFocused`、`ToBeSelected`、`ToBeExpanded`、`ToHaveCount`、`ToMatchScreenshot`（只截这个节点），每个都有 `Not`。
    - 会话的：`ToHaveNoLayoutProblems`、`ToMatchScreenshot(名字)`。截图与测试源文件旁 `Snapshots/` 里的基准图比较；不符时写出 `*.actual.png` 和 `*.diff.png`，`CIS_UPDATE_SNAPSHOTS=1` 接受新的基准图，同仓库现在的约定。
    - 失败时写明：在等什么、等了多久、最后看到的是什么、相近的节点、整棵无障碍树。
 5. **trace**：
@@ -895,7 +895,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
    - 核心自己的 API 失败时就知道要保留；测试框架报的其他失败，由衔接库告诉它。
 6. **脚本**：`AutomationWalk` 挪进测试库，失败抛异常，trace 里记下每条命令。
 7. **xunit 衔接库 `Cis.UI.Testing.Xunit`**：
-   - 会话的基类：每个测试一个会话。`Dispose` 读这次测试的结果，失败就保留 trace，并经 `TestContext.AddAttachment` 把目录交给测试结果。
+   - `[assembly: CisSessions]`：测试里建的每个会话以测试命名；测试结束后读这次测试的结果，失败就写出 trace，并经 `TestContext.AddAttachment` 把路径交给测试结果。会话在测试里用 `using` 先结束了也一样（它记下的步骤留着），所以测试想建几个会话、什么时候建都行，不用继承基类。
    - `[AutomationScripts("…/*.cis-automate")]` 让一组脚本各成一个用例。
    - 它依赖 xunit，所以不进 `Cis` 包，单独打包。包名在发布时确认：nuget.org 上已删除的旧包也占着名字，查不出来，`Cis.Core` 就是这样。
 8. **迁移**：
@@ -913,6 +913,15 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 包外的测试项目只靠 nupkg 通过。
 - 全部测试、计时测试、冒烟和 walk 通过，`dotnet format` 无改动，NativeAOT 发布零警告。
 - CLAUDE.md 的命令、项目表、依赖和状态更新。
+
+2026-12-15 完成，退出条件逐条对照过：`Cis.UI.Testing.Tests` 覆盖每一项；七个测试工具只剩各自读应用状态的辅助方法；`tests/Cis.Package.Tests` 只靠打出来的两个 nupkg 通过；Debug 和 Release 的全部测试、计时测试、冒烟运行都通过，`dotnet format` 无改动，Gallery 的 NativeAOT 发布零警告。路上发现并修了：
+- trace 每步都读无障碍树，会让窗口建出节点。不逐帧检查的会话（测分配、测“没人读就不建”）因此默认不记录，要记就显式给 `Trace`。
+- 同一时刻出帧时，开关这类走向终点的动画让窗口一直请求帧。动作后的出帧改为这时按刷新间隔拨时钟让它走完（`Window.IsTransitioning` 公开），一直转的动画不等。
+- xunit 的 `KeyValueStorage` 整次运行只有一份，并行的测试会把会话放进同一个列表，所以按测试的 `UniqueID` 分开。
+- 适配器是第一个带自己构建输出的包：`DebugType=embedded` 写在 `Directory.Build.targets` 时，打包已按旧值找 pdb（NU5026），所以在它的项目里设；不引用输出的项目引用不写进包的依赖，所以对 `Cis` 用普通引用。
+- 进度条的值有文字时（“Weak”），`ToHaveValue` 按文字或范围的数都认，同脚本的 `NodeQuery`。
+
+适配器的包名在发布时确认（见第 7 项）。
 
 ## 阶段二：Linux 与 Windows
 
