@@ -155,6 +155,176 @@ public partial class Window : IViewHandler
     private Size _minSize;
 
     /// <summary>
+    /// The largest size of the window's content in logical units (<see cref="IPlatformView.TrySetMaxSize"/>), as
+    /// <see cref="MinSize"/> is the smallest: the user can't resize it larger, nor can <see cref="SizeToContent"/>, and an
+    /// open window larger shrinks to it. Infinite across a side, as at first, for no maximum there; where it is smaller
+    /// than the minimum, the minimum wins.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A side is negative or not a number.</exception>
+    public Size MaxSize
+    {
+        get => _maxSize;
+        set
+        {
+            if (!(value.Width >= 0 && value.Height >= 0))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A maximum size has sides that are numbers, none negative.");
+            if (_maxSize == value) return;
+            _maxSize = value;
+            _ = _view?.TrySetMaxSize(value);
+        }
+    }
+
+    private Size _maxSize = new(float.PositiveInfinity, float.PositiveInfinity);
+
+    /// <summary>
+    /// What the user may do with the window: resize, minimize, maximize, close it (<see cref="IPlatformView.TrySetAbilities"/>).
+    /// What is taken away has its button disabled and its command doing nothing; the app can still do it all
+    /// (<see cref="Close"/>, <see cref="Minimize"/>...). All of it, as at first.
+    /// </summary>
+    public WindowAbilities Abilities
+    {
+        get => _abilities;
+        set
+        {
+            if (_abilities == value) return;
+            _abilities = value;
+            _ = _view?.TrySetAbilities(value);
+        }
+    }
+
+    private WindowAbilities _abilities = WindowAbilities.All;
+
+    /// <summary>
+    /// Whether the app hid the window (<see cref="IPlatformView.TrySetHidden"/>): off screen and out of the window list,
+    /// keeping its state, until shown again. Set before the window opens, it opens hidden (<see cref="ViewOptions.Hidden"/>):
+    /// for content not ready yet, shown drawn once it is.
+    /// </summary>
+    public bool IsHidden
+    {
+        get => _hidden;
+        set
+        {
+            if (_hidden == value) return;
+            _hidden = value;
+            _ = _view?.TrySetHidden(value);
+        }
+    }
+
+    private bool _hidden;
+
+    /// <summary>
+    /// Brings the window to the front and gives it the keyboard, the app coming forward with it, as clicking it does
+    /// (<see cref="IPlatformView.TryActivate"/>); a hidden window is shown, a minimized one brought back. While the user
+    /// works in another app, the system may keep that one in front.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public void Activate()
+    {
+        var view = _view ?? throw new InvalidOperationException("The window isn't open.");
+        _hidden = false;
+        _ = view.TryActivate();
+    }
+
+    /// <summary>Whether the window is minimized (<see cref="Placement"/>); reading it while tracking follows it.</summary>
+    public bool IsMinimized => _placement.Value?.IsMinimized ?? false;
+
+    /// <summary>Whether the window is maximized, on macOS zoomed (<see cref="Placement"/>); reading it while tracking follows it.</summary>
+    public bool IsMaximized => _placement.Value?.IsMaximized ?? false;
+
+    /// <summary>
+    /// Minimizes the open window, as its button does (<see cref="IPlatformView.TrySetMinimized"/>); <see cref="IsMinimized"/>
+    /// follows once the system's animation is done.
+    /// </summary>
+    /// <returns>False where windows can't be minimized (a phone's app screen), and while in full screen or going in or out.</returns>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public bool Minimize() => (_view ?? throw new InvalidOperationException("The window isn't open.")).TrySetMinimized(true);
+
+    /// <summary>
+    /// Maximizes the open window, on macOS zooms it (<see cref="IPlatformView.TrySetMaximized"/>); <see cref="IsMaximized"/>
+    /// follows.
+    /// </summary>
+    /// <returns>False where windows can't be maximized (a phone's app screen), and while in full screen or going in or out.</returns>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public bool Maximize() => (_view ?? throw new InvalidOperationException("The window isn't open.")).TrySetMaximized(true);
+
+    /// <summary>
+    /// Brings the open window back: a minimized one to how it was before (maximized, if it was), a maximized one to its
+    /// bounds before. Full screen is left with <see cref="SetFullScreen"/>.
+    /// </summary>
+    /// <returns>False where windows have no such states (a phone's app screen), and while in full screen or going in or out.</returns>
+    /// <exception cref="InvalidOperationException">The window isn't open.</exception>
+    public bool Restore()
+    {
+        var view = _view ?? throw new InvalidOperationException("The window isn't open.");
+        if (IsMinimized) return view.TrySetMinimized(false);
+        return !IsMaximized || view.TrySetMaximized(false);
+    }
+
+    /// <summary>
+    /// The file the window shows, for the system to show with it (<see cref="IPlatformView.TrySetRepresentedFile"/>):
+    /// on macOS its icon in the title bar, to drag, and its folders on Command-clicking the title. Null, as at first,
+    /// for none. Given to the platform when the window opens, and whenever it changes while open.
+    /// </summary>
+    /// <exception cref="ArgumentException">The path isn't absolute.</exception>
+    public string? RepresentedFile
+    {
+        get => _representedFile;
+        set
+        {
+            if (value is not null && !System.IO.Path.IsPathFullyQualified(value))
+                throw new ArgumentException("The path of a window's file is absolute.", nameof(value));
+            if (_representedFile == value) return;
+            _representedFile = value;
+            _ = _view?.TrySetRepresentedFile(value);
+        }
+    }
+
+    private string? _representedFile;
+
+    /// <summary>
+    /// Whether the window's document has changes not yet saved, for the system to mark (<see cref="IPlatformView.TrySetDocumentEdited"/>):
+    /// on macOS a dot in the close button. Given to the platform when the window opens, and whenever it changes while open.
+    /// </summary>
+    public bool IsDocumentEdited
+    {
+        get => _documentEdited;
+        set
+        {
+            if (_documentEdited == value) return;
+            _documentEdited = value;
+            _ = _view?.TrySetDocumentEdited(value);
+        }
+    }
+
+    private bool _documentEdited;
+
+    /// <summary>
+    /// The group of windows the window may be shown as a tab of (<see cref="ViewOptions.TabGroup"/>): on macOS, windows of
+    /// one group can be merged into one window with a tab each. Null, as at first, for a window never shown as a tab.
+    /// Given to the platform when the window opens.
+    /// </summary>
+    public string? TabGroup { get; set; }
+
+    /// <summary>
+    /// Whether the window opens as a tab of its <see cref="TabGroup"/>'s frontmost window, whatever the user's setting for
+    /// tabs (<see cref="ViewOptions.OpensAsTab"/>). Given to the platform when the window opens.
+    /// </summary>
+    public bool OpensAsTab { get; set; }
+
+    /// <summary>
+    /// Shows <paramref name="window"/> as a tab of this one, chosen (<see cref="IPlatformView.TryAddTab"/>): both open and
+    /// of the same <see cref="TabGroup"/>.
+    /// </summary>
+    /// <returns>False where windows have no tabs (only macOS has them), or when the two aren't of one group.</returns>
+    /// <exception cref="InvalidOperationException">Either window isn't open.</exception>
+    public bool AddTab(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        var view = _view ?? throw new InvalidOperationException("The window isn't open.");
+        return view.TryAddTab(window._view ?? throw new InvalidOperationException("The window to add as a tab isn't open."));
+    }
+
+    /// <summary>
     /// Where the window opens and whether in full screen, as the app kept it from <see cref="Placement"/> (when the
     /// window closed, say) to open it as the user left it: its size takes the place of <see cref="InitialSize"/> and of
     /// fitting it to its content (<see cref="SizeToContent"/>), being the user's. Bounds on no screen now (a display
@@ -501,7 +671,14 @@ public partial class Window : IViewHandler
             Placement = _opensFullScreen && InitialPlacement is { } kept ? kept with { IsFullScreen = true } : InitialPlacement,
             TitleBar = TitleBar,
             Appearance = SystemPartsAppearance,
+            MaxSize = _maxSize,
+            Abilities = _abilities,
+            Hidden = _hidden,
+            TabGroup = TabGroup,
+            OpensAsTab = OpensAsTab,
         }, this);
+        if (_representedFile is not null) _ = _view.TrySetRepresentedFile(_representedFile);
+        if (_documentEdited) _ = _view.TrySetDocumentEdited(true);
         _metrics = _view.Metrics;
         _placement.Value = _view.Placement;
         if (_opensFullScreen && InitialPlacement is null) _ = _view.TrySetFullScreen(true);

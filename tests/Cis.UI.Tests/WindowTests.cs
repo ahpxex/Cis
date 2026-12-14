@@ -65,6 +65,79 @@ public class WindowTests
     }
 
     [Fact]
+    public void The_maximum_size_and_what_the_user_may_do_are_given_to_the_platform_on_opening_and_whenever_they_change()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        ui.Window.MaxSize = new Size(100, 80);
+        Assert.Equal(new Size(100, 80), ui.View.MaxSize);
+        Assert.Equal(new Size(100, 80), ui.View.Metrics.Size);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.Window.MaxSize = new Size(float.NaN, 0));
+        ui.Window.Abilities = WindowAbilities.Minimize;
+        Assert.Equal(WindowAbilities.Minimize, ui.View.Abilities);
+
+        // Set before the window opens, the window opens so; fitted to its content, it stops at the maximum too.
+        var window = new Window
+        {
+            MaxSize = new Size(60, 40),
+            Abilities = WindowAbilities.Close,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            Content = new TestBox(100, 100, Colors.Red),
+            RepresentedFile = "/tmp/kept.txt",
+            IsDocumentEdited = true,
+            TabGroup = "notes",
+            OpensAsTab = true,
+        };
+        window.Open(ui.Platform, ui.Fonts);
+        var view = ui.Platform.Views[^1];
+        Assert.Equal(new Size(60, 40), view.Metrics.Size);
+        Assert.Equal(WindowAbilities.Close, view.Abilities);
+        Assert.Equal("/tmp/kept.txt", view.RepresentedFile);
+        Assert.True(view.IsDocumentEdited);
+        Assert.Equal("notes", view.TabGroup);
+        Assert.True(view.OpensAsTab);
+        window.RepresentedFile = null;
+        window.IsDocumentEdited = false;
+        Assert.Null(view.RepresentedFile);
+        Assert.False(view.IsDocumentEdited);
+        Assert.Throws<ArgumentException>(() => window.RepresentedFile = "relative.txt");
+        Assert.False(window.AddTab(ui.Window));
+        window.Close();
+        Assert.Throws<InvalidOperationException>(() => ui.Window.AddTab(window));
+    }
+
+    [Fact]
+    public void Minimizing_maximizing_hiding_and_activating_follow_the_window()
+    {
+        using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
+        var seen = new List<(bool Minimized, bool Maximized)>();
+        using var effect = new Effect(() => seen.Add((ui.Window.IsMinimized, ui.Window.IsMaximized)));
+        Assert.True(ui.Window.Maximize());
+        Assert.True(ui.Window.Minimize());
+        Assert.True(ui.Window.Restore());
+        Assert.True(ui.Window.IsMaximized);
+        Assert.True(ui.Window.Restore());
+        Assert.Equal([(false, false), (false, true), (true, true), (false, true), (false, false)], seen);
+
+        ui.Window.IsHidden = true;
+        Assert.True(ui.View.IsHidden);
+        ui.Window.Activate();
+        Assert.False(ui.Window.IsHidden);
+        Assert.False(ui.View.IsHidden);
+        Assert.True(ui.View.IsFocused);
+
+        // Opened hidden, it shows once the app says so.
+        var window = new Window { IsHidden = true, Content = new TestBox(10, 10, Colors.Red) };
+        Assert.Throws<InvalidOperationException>(() => window.Activate());
+        Assert.Throws<InvalidOperationException>(() => window.Minimize());
+        window.Open(ui.Platform, ui.Fonts);
+        var view = ui.Platform.Views[^1];
+        Assert.True(view.IsHidden);
+        window.IsHidden = false;
+        Assert.False(view.IsHidden);
+        window.Close();
+    }
+
+    [Fact]
     public void The_placement_follows_the_window_and_a_kept_one_opens_it_where_it_was()
     {
         using var ui = new UIHarness(new TestBox(10, 10, Colors.Red));
