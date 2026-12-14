@@ -316,7 +316,7 @@ internal static partial class ShapingCases
     }
 
     /// <summary>
-    /// The legacy kern table in its forms (aat_fonts.py). <see cref="ShapingCase.Changes"/> says whether the table
+    /// The legacy kern table in its forms (AatTestFonts). <see cref="ShapingCase.Changes"/> says whether the table
     /// changes what HarfBuzz makes of the group: the reference checks it, so a table HarfBuzz rejects can't pass for
     /// one it applies.
     /// </summary>
@@ -359,7 +359,7 @@ internal static partial class ShapingCases
     }
 
     /// <summary>
-    /// Apple's kerx table (with ankr) in its forms (aat_fonts.py), and when it takes GPOS's place. The changes say which
+    /// Apple's kerx table (with ankr) in its forms (AatTestFonts), and when it takes GPOS's place. The changes say which
     /// tables change what HarfBuzz makes of the group, as for the kern table.
     /// </summary>
     private static List<ShapingCase> KerxCases()
@@ -412,7 +412,7 @@ internal static partial class ShapingCases
     }
 
     /// <summary>
-    /// Apple's morx and mort tables in their forms (aat_fonts.py), with features through the feat table, and when they
+    /// Apple's morx and mort tables in their forms (AatTestFonts), with features through the feat table, and when they
     /// take GSUB's place. The changes say which tables change what HarfBuzz makes of the group, as for the kern table.
     /// </summary>
     private static List<ShapingCase> MorxCases()
@@ -470,7 +470,7 @@ internal static partial class ShapingCases
     }
 
     /// <summary>
-    /// Apple's trak table (aat_fonts.py) at sizes on, between and beyond those it lists. It applies only with a STAT
+    /// Apple's trak table (AatTestFonts) at sizes on, between and beyond those it lists. It applies only with a STAT
     /// table, so the changes name both, as for the kern table; at 12 points, the size when none is given, the main
     /// font's tracking is 0.
     /// </summary>
@@ -495,7 +495,7 @@ internal static partial class ShapingCases
     }
 
     /// <summary>
-    /// A GDEF HarfBuzz ignores by the lengths of the face's tables (aat_fonts.py): the letter x it classes a mark keeps
+    /// A GDEF HarfBuzz ignores by the lengths of the face's tables (AatTestFonts): the letter x it classes a mark keeps
     /// its advance and takes no mark position, as the twin font's doesn't, and a real mark is still placed by GPOS.
     /// Without GPOS the lengths no longer match, and the GDEF counts. The changes are checked as for the kern table.
     /// </summary>

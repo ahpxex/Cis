@@ -4,7 +4,8 @@ namespace Cis.Text.Tests;
 
 /// <summary>
 /// The checks on <c>trak</c> and <c>STAT</c> that decide whether a face is tracked, part by part. The shaping reference
-/// shows HarfBuzz rejecting a whole table for one bad part of each kind (aat_fonts.py); these reach every bound.
+/// shows HarfBuzz rejecting a whole table for one bad part of each kind (Cis.Generators' AatTestFonts); these reach
+/// every bound.
 /// </summary>
 public class TrackingTableTests
 {

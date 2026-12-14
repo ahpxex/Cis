@@ -57,7 +57,7 @@ namespace Cis.Testing;
 /// and in some a GPOS that attaches the marks (and a GSUB), plus legacy <c>kern</c> tables and Apple's <c>kerx</c>,
 /// <c>ankr</c>, <c>morx</c>, <c>mort</c>, <c>feat</c> and <c>trak</c> tables (with <c>STAT</c>) assembled byte by byte in
 /// each form and subtable type, some malformed on purpose, and two with a GDEF that classes a letter a mark, one padded
-/// to lengths that HarfBuzz ignores such a GDEF by (<c>aat_fonts.py</c>, run by <c>make_shaping_reference.py</c>).</item>
+/// to lengths that HarfBuzz ignores such a GDEF by (<c>Cis.Generators shaping-fonts</c>, from <c>AatTestFonts</c>).</item>
 /// <item><c>VariationTest-*.ttf</c>: the same glyphs with two variation axes, and GSUB and GPOS whose feature variations
 /// fontTools can't write, assembled byte by byte (<c>variation_fonts.py</c>, also run by
 /// <c>make_shaping_reference.py</c>).</item>

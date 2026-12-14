@@ -1,10 +1,12 @@
+using Cis.Generators.OpenType;
+
 namespace Cis.Generators;
 
 /// <summary>
 /// The test fonts with Apple layout tables (kerx, ankr, morx, mort, feat, ltag, trak) and the legacy kern table
 /// (AatTest-*.ttf), for the shaping reference; two more are built on the same glyphs: one whose GDEF HarfBuzz ignores
 /// by its tables' lengths, and its twin. This is their data: the glyph set, the feature files their GDEF, GPOS and
-/// GSUB are compiled from, and their Apple tables, assembled byte by byte.
+/// GSUB are compiled from, and their Apple tables, assembled byte by byte; and the font files built from it.
 /// </summary>
 /// <remarks>
 /// The fonts are made here from nothing, so they carry no one else's license: simple rectangles for ASCII letters, a
@@ -1612,5 +1614,106 @@ internal static class AatTestFonts
             for (var shift = bits - 8; shift >= 0; shift -= 8) _bytes.Add((byte)(value >> shift));
             return this;
         }
+    }
+
+    // --- the font files ---
+
+    /// <summary>Every AatTest font, by file name, and how it is built.</summary>
+    public static IEnumerable<(string Name, Func<byte[]> Build)> Fonts()
+    {
+        foreach (var font in KernFonts())
+        {
+            yield return (font.Name, () =>
+            {
+                var builder = BaseFont(font.Gpos);
+                builder.SetTable("kern", font.Kern);
+                return builder.Build();
+            }
+            );
+        }
+        foreach (var font in KerxFonts())
+        {
+            yield return (font.Name, () =>
+            {
+                var builder = BaseFont(font.Gpos);
+                if (font.Gsub) builder.AddFeatures(GsubFea, ["GSUB"]);
+                builder.SetTable("kerx", font.Kerx);
+                if (font.Ankr is not null) builder.SetTable("ankr", font.Ankr);
+                if (font.Kern is not null) builder.SetTable("kern", font.Kern);
+                return builder.Build();
+            }
+            );
+        }
+        foreach (var font in MorxFonts())
+        {
+            yield return (font.Name, () =>
+            {
+                var builder = BaseFont(font.Gpos);
+                if (font.Gsub) builder.AddFeatures(MorxGsubFea, ["GSUB"]);
+                foreach (var (tag, data) in font.Tables) builder.SetTable(tag, data);
+                foreach (var (tag, length) in font.Pad ?? [])
+                {
+                    if (!font.Tables.Any(t => t.Tag == tag)) Pad(builder, tag, length);
+                }
+                return builder.Build();
+            }
+            );
+        }
+        foreach (var font in GdefFonts())
+        {
+            yield return (font.Name, () =>
+            {
+                var builder = BaseFont(gpos: true);
+                builder.RemoveTable("GDEF");
+                builder.AddFeatures(GdefXMarkFea, ["GDEF", "GSUB"]);
+                foreach (var (tag, length) in font.Pad ?? []) Pad(builder, tag, length);
+                return builder.Build();
+            }
+            );
+        }
+        foreach (var font in TrakFonts())
+        {
+            yield return (font.Name, () =>
+            {
+                var builder = BaseFont(font.Gpos);
+                builder.SetTable("trak", font.Trak);
+                builder.SetTable("STAT", font.Stat);
+                return builder.Build();
+            }
+            );
+        }
+    }
+
+    /// <summary>
+    /// The glyphs, character map and metrics every font has, with <see cref="GposFea"/>'s GPOS and GDEF when
+    /// <paramref name="gpos"/>, else <see cref="GdefFea"/>'s GDEF.
+    /// </summary>
+    private static FontBuilder BaseFont(bool gpos)
+    {
+        var builder = new FontBuilder(Glyphs)
+        {
+            Timestamp = 3880000000,
+            CharacterMap = CharacterMap(),
+            Glyphs = Glyphs.ToDictionary(g => g, g => Box(g) is var (xMin, yMin, xMax, yMax) ? TrueTypeGlyph.Rectangle(xMin, yMin, xMax, yMax) : TrueTypeGlyph.Empty),
+            Metrics = Glyphs.ToDictionary(g => g, g => (Advance(g), LeftSideBearing(g))),
+            Ascender = 900,
+            Descender = -200,
+            TypoAscender = 900,
+            TypoDescender = -200,
+            WinAscent = 900,
+            WinDescent = 200,
+        };
+        builder.AddName("Cis AAT Test", 1);
+        builder.AddName("Regular", 2);
+        builder.AddFeatures(gpos ? GposFea : GdefFea, ["GSUB", "GPOS", "GDEF"]);
+        return builder;
+    }
+
+    /// <summary>The font's table <paramref name="tag"/> followed by zeros to <paramref name="length"/> bytes.</summary>
+    private static void Pad(FontBuilder builder, string tag, int length)
+    {
+        var data = builder.Table(tag) ?? throw new GeneratorException($"no {tag} to pad");
+        if (data.Length > length) throw new GeneratorException($"{tag} is {data.Length} bytes, more than the {length} to pad it to");
+        builder.SetTable(tag, [.. data, .. new byte[length - data.Length]]);
     }
 }

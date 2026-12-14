@@ -16,6 +16,7 @@ internal static class ShapingFonts
     /// <summary>Every font, by file name, and how it is built.</summary>
     public static IEnumerable<(string Name, Func<byte[]> Build)> All() =>
     [
+        .. AatTestFonts.Fonts(),
         (IndicTestFonts.New, () => IndicTestFonts.Build(old: false)),
         (IndicTestFonts.Old, () => IndicTestFonts.Build(old: true)),
         (UseTestFonts.Full, UseTestFonts.BuildFull),

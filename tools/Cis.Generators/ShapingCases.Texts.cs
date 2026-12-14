@@ -292,7 +292,7 @@ internal static partial class ShapingCases
         "\u1811\u1812 \u1800\u1820 \u1802 \u1803 \u1820\u1806\u1820",
     ];
 
-    // For the kern test fonts (aat_fonts.py): the pairs each subtable kerns, marks between them, the state machine's T
+    // For the kern test fonts (AatTestFonts): the pairs each subtable kerns, marks between them, the state machine's T
     // and vowels (with a hyphen it steps back over), the glyphs it raises and drops across the line, and pairs none kerns.
     private static readonly string[] s_kernText =
     [
@@ -312,7 +312,7 @@ internal static partial class ShapingCases
         "oT eT aW aY .Y aK oK oF ,F aL eToT dcb",
     ];
 
-    // For the morx and mort test fonts (aat_fonts.py): each subtable's state machine (rearranging p..q, r and v
+    // For the morx and mort test fonts (AatTestFonts): each subtable's state machine (rearranging p..q, r and v
     // stretches, substituting f..g and a marked h at the end, forming ligatures of x y z, x y and s t u with marks
     // between, inserting around m..n, n, i and k, and endlessly at Z and R), the features' glyphs (a to e, o, j, n), the
     // directions W..L and K..E run in, and texts with and without the glyphs that start each subtable, under four glyphs (where HarfBuzz looks
@@ -336,7 +336,7 @@ internal static partial class ShapingCases
         "\u6C49\u5B57 ABC 123", "\u65E5\u672C\u8A9E\u306E\u30C6\u30AD\u30B9\u30C8", "\uD55C\uAD6D\uC5B4",
     ];
 
-    // For the trak test fonts (aat_fonts.py): graphemes of a letter and its marks, which advance by the tracking once,
+    // For the trak test fonts (AatTestFonts): graphemes of a letter and its marks, which advance by the tracking once,
     // one that starts with a mark, spaces, and graphemes that go on with characters other than marks (an emoji modifier,
     // a second regional indicator, a halfwidth sound mark), which the font lacks.
     private static readonly string[] s_trakText =
