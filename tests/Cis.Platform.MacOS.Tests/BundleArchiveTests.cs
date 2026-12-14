@@ -116,6 +116,25 @@ public sealed class BundleArchiveTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0b111_111_111, 0b111_101_101)]
+    [InlineData(0b110_110_110, 0b110_100_100)]
+    [InlineData(0b111_111_101, 0b111_101_101)]
+    [InlineData(0b110_100_110, 0b110_100_100)]
+    public void No_mode_from_the_archive_lets_the_group_or_others_write(int mode, int expected)
+    {
+        var unpacked = Extract(Zip(
+            ("A.app/", 0x4000 | mode, ""),
+            ("A.app/Contents/", 0x4000 | mode, ""),
+            ("A.app/Contents/f", 0x8000 | mode, "f")));
+
+        Assert.Equal((UnixFileMode)expected, File.GetUnixFileMode(System.IO.Path.Combine(unpacked, "Contents", "f")));
+        // A folder is the owner's to write into besides.
+        var folder = (UnixFileMode)expected | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Assert.Equal(folder, File.GetUnixFileMode(System.IO.Path.Combine(unpacked, "Contents")));
+        Assert.Equal(folder, File.GetUnixFileMode(unpacked));
+    }
+
+    [Theory]
     [InlineData("../escape")]
     [InlineData("A.app/../../escape")]
     [InlineData("/escape")]

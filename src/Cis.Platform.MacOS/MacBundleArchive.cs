@@ -43,6 +43,9 @@ internal static class MacBundleArchive
     private const int TypeFile = 0x8000;
     private const int TypeLink = 0xA000;
 
+    // rwxr-xr-x: the most an archive's mode gives a file or folder.
+    private const int MaxPermissions = 0b111_101_101;
+
     private enum Kind : byte
     {
         Directory,
@@ -160,8 +163,9 @@ internal static class MacBundleArchive
             if (kind != Kind.Directory && name.EndsWith('/')) throw Invalid($"'{path}' is named as a folder but isn't one");
             var permissions = (mode & TypeMask) == 0
                 ? kind == Kind.Directory ? (UnixFileMode)0b111_101_101 : (UnixFileMode)0b110_100_100
-                // Permissions only: no setuid, setgid or sticky bit comes from an archive.
-                : (UnixFileMode)(mode & 0b111_111_111);
+                // Permissions only, 0755 at most: no setuid, setgid or sticky bit comes from an archive, nor write
+                // access for the group or others (who could then change the app after its signature was checked).
+                : (UnixFileMode)(mode & MaxPermissions);
             var item = new Item(path, entry, kind, permissions);
             if (!byPath.TryAdd(path, item)) throw Invalid($"it has '{path}' twice");
             items.Add(item);
