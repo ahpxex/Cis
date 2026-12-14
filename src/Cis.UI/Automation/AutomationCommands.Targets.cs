@@ -201,19 +201,13 @@ internal sealed partial class AutomationCommands
     /// </summary>
     private static IAccessibilityNode FindNode(Window window, JsonElement request)
     {
-        var query = NodeQuery.From(request, "find");
+        var query = Query(request, "find");
         var found = FindNodes(window, query, out var driver, out var nodes);
         if (found.Count == 1) return found[0];
-        if (found.Count > 1)
-        {
-            var count = found.Count.ToString(CultureInfo.InvariantCulture);
-            throw new AutomationException(
-                $"{count} nodes in the window are {query.Sought}:\n  {string.Join("\n  ", found.Select(WindowDriver.DescribeNode))}\n" +
-                "Tell them apart with role, value, checked, selected, expanded or level, or name one by its element id (\"elements\" lists them).");
-        }
-        var near = query.Near(nodes);
-        throw new AutomationException(
-            $"Nothing in the window is {query.Sought}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}\nThe window has:\n{driver.DescribeTree()}");
+        var why = driver.DescribeSearch(query, found, nodes);
+        throw new AutomationException(found.Count == 0
+            ? why
+            : why + "\nTell them apart with role, value, checked, selected, expanded or level, or name one by its element id (\"elements\" lists them).");
     }
 
     private static List<IAccessibilityNode> FindNodes(Window window, NodeQuery query, out WindowDriver driver, out List<IAccessibilityNode> nodes)

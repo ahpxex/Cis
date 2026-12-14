@@ -349,7 +349,7 @@ internal sealed partial class AutomationCommands : IDisposable
                     var (text, count) = await Ui(() =>
                     {
                         var current = Current(window);
-                        var query = NodeQuery.From(request, "find");
+                        var query = Query(request, "find");
                         var found = FindNodes(current, query, out _, out _);
                         if (found.Count == 0) FindNode(current, request);
                         return (string.Join("\n", found.Select(WindowDriver.DescribeNode)), found.Count);

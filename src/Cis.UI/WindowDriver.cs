@@ -60,15 +60,52 @@ public sealed class WindowDriver
     }
 
     /// <summary>The nodes read as <paramref name="label"/> (any, if null) with <paramref name="role"/> (any, if null), in reading order.</summary>
-    public List<IAccessibilityNode> FindAll(string? label = null, AccessibilityRole? role = null) =>
-        Nodes().Where(node => Matches(node, label, role)).ToList();
+    public List<IAccessibilityNode> FindAll(string? label = null, AccessibilityRole? role = null) => FindAll(NodeQuery.For(label, role));
+
+    /// <summary>The nodes <paramref name="query"/> accepts, in reading order.</summary>
+    public List<IAccessibilityNode> FindAll(NodeQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return Nodes().Where(query.Accepts).ToList();
+    }
 
     /// <summary>The one node read as <paramref name="label"/>, with <paramref name="role"/> if given.</summary>
-    /// <exception cref="InvalidOperationException">None is, or more than one is; the message lists what the window has.</exception>
+    /// <exception cref="InvalidOperationException">None is, or more than one is; the message says what is close and what the window has (see <see cref="Find(NodeQuery)"/>).</exception>
     public IAccessibilityNode Find(string label, AccessibilityRole? role = null)
     {
         ArgumentNullException.ThrowIfNull(label);
-        return Find(node => Matches(node, label, role), Sought(label, role));
+        return Find(NodeQuery.For(label, role));
+    }
+
+    /// <summary>The one node <paramref name="query"/> accepts.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// None is, or more than one is. For none, the message lists the nodes close to it with how each differs
+    /// (<see cref="NodeQuery.Near"/>), then the window's tree; for several, each of them.
+    /// </exception>
+    public IAccessibilityNode Find(NodeQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var nodes = Nodes();
+        var found = nodes.Where(query.Accepts).ToList();
+        return found.Count == 1 ? found[0] : throw new InvalidOperationException(DescribeSearch(query, found, nodes));
+    }
+
+    /// <summary>
+    /// Why a search for one node found <paramref name="found"/> rather than one: none, with the nodes close to it
+    /// (among <paramref name="nodes"/>, the window's) and the window's tree; or several, each of them.
+    /// </summary>
+    public string DescribeSearch(NodeQuery query, IReadOnlyList<IAccessibilityNode> found, IReadOnlyList<IAccessibilityNode> nodes)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(found);
+        ArgumentNullException.ThrowIfNull(nodes);
+        if (found.Count > 0)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{found.Count} nodes in the window are {query}:\n  {string.Join("\n  ", found.Select(DescribeNode))}");
+        }
+        var near = query.Near(nodes);
+        return $"Nothing in the window is {query}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}\nThe window has:\n{DescribeTree()}";
     }
 
     /// <summary>The one node <paramref name="match"/> accepts, described as <paramref name="sought"/> in the error if there isn't one.</summary>
@@ -94,35 +131,31 @@ public sealed class WindowDriver
     /// <exception cref="InvalidOperationException">More than one is.</exception>
     public IAccessibilityNode? TryFind(string label, AccessibilityRole? role = null)
     {
-        var all = FindAll(label, role);
+        ArgumentNullException.ThrowIfNull(label);
+        var query = NodeQuery.For(label, role);
+        var nodes = Nodes();
+        var all = nodes.Where(query.Accepts).ToList();
         return all.Count switch
         {
             0 => null,
             1 => all[0],
-            _ => throw new InvalidOperationException($"{all.Count} nodes in the window are {Sought(label, role)}. It has:\n{Describe(Nodes())}"),
+            _ => throw new InvalidOperationException(DescribeSearch(query, all, nodes)),
         };
     }
 
     /// <summary>Whether a node is read as <paramref name="label"/>, with <paramref name="role"/> if given.</summary>
-    public bool Has(string label, AccessibilityRole? role = null) => Nodes().Any(node => Matches(node, label, role));
+    public bool Has(string label, AccessibilityRole? role = null)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        var query = NodeQuery.For(label, role);
+        return Nodes().Any(query.Accepts);
+    }
 
     /// <summary>The labels of the nodes with <paramref name="role"/>, in reading order.</summary>
     public List<string?> Labels(AccessibilityRole role) => [.. Nodes().Where(node => node.Role == role).Select(node => node.Label)];
 
     /// <summary>The node that has keyboard focus, or null.</summary>
     public IAccessibilityNode? Focused() => ((IViewHandler)Window).Accessibility?.Focused;
-
-    private static bool Matches(IAccessibilityNode node, string? label, AccessibilityRole? role) =>
-        (label is null || node.Label == label) && (role is null || node.Role == role);
-
-    private static string Sought(string? label, AccessibilityRole? role) =>
-        (label, role) switch
-        {
-            (null, null) => "anything",
-            (null, { } r) => $"a {r}",
-            ({ } l, null) => $"read as \"{l}\"",
-            ({ } l, { } r) => $"a {r} read as \"{l}\"",
-        };
 
     /// <summary>
     /// The window's accessibility tree as text, one node a line, indented by depth: its role, the label in quotes, the

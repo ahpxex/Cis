@@ -22,11 +22,12 @@ public class WindowDriverTests
         Assert.Equal(["Save", "Cancel"], driver.Labels(AccessibilityRole.Button));
 
         var none = Assert.Throws<InvalidOperationException>(() => driver.Find("Delete", AccessibilityRole.Button));
-        Assert.StartsWith("Nothing in the window is a Button read as \"Delete\". It has:\n  Button \"Save\" (0,0 ", none.Message, StringComparison.Ordinal);
-        Assert.Contains("\n  Button \"Cancel\" (", none.Message, StringComparison.Ordinal);
-        Assert.Contains("\n  Text \"Save\" (", none.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Nothing in the window is read as \"Delete\" with role Button.\nThe window has:\n", none.Message, StringComparison.Ordinal);
+        Assert.Contains("Button \"Save\" (0,0 ", none.Message, StringComparison.Ordinal);
+        Assert.Contains("Button \"Cancel\" (", none.Message, StringComparison.Ordinal);
+        Assert.Contains("Text \"Save\" (", none.Message, StringComparison.Ordinal);
         var two = Assert.Throws<InvalidOperationException>(() => driver.Find("Save"));
-        Assert.StartsWith("2 nodes in the window are read as \"Save\". It has:\n", two.Message, StringComparison.Ordinal);
+        Assert.StartsWith("2 nodes in the window are read as \"Save\":\n  Button \"Save\" (", two.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
