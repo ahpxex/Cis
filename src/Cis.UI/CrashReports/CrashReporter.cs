@@ -146,8 +146,9 @@ public sealed class CrashReporter : IDisposable
             _pending.Reset(reports);
             LeaveMarker(now);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e)
         {
+            // Whatever is in the folder (a file of the user's, one of another version's) never stops the app starting.
             Console.Error.WriteLine($"cis: crash reports are off for this run: {e.Message}");
         }
         _consoleListener = ConsoleCapture.Listen(KeepLine);
@@ -443,8 +444,9 @@ public sealed class CrashReporter : IDisposable
             {
                 systemLog = find(executable, start);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception)
             {
+                // A log that can't be looked for is left out: the run is reported all the same.
             }
         }
         var text = new StringBuilder();
@@ -474,8 +476,10 @@ public sealed class CrashReporter : IDisposable
         var marker = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         try
         {
+            // Not flushed to the disk, which would cost every launch a sync: a run ended by the power going off is the
+            // system's ending, not the app's, and if its marker is lost with it, so is nothing of the app's.
             marker.Write(Encoding.UTF8.GetBytes(_runHeader));
-            marker.Flush(flushToDisk: true);
+            marker.Flush();
         }
         catch
         {

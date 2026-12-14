@@ -6,10 +6,18 @@ using static Cis.UI.Markup;
 namespace Cis.UI.Tests;
 
 /// <summary>
+/// The tests that follow what the app writes to its console (<see cref="Automation.ConsoleCapture"/>), whose writers are
+/// the process's: one test putting its own writer in while another listens would see the other's.
+/// </summary>
+[CollectionDefinition(nameof(ConsoleTests))]
+public sealed class ConsoleTests;
+
+/// <summary>
 /// Crash reports (<see cref="CrashReporter"/>): what a report of a failure holds, a run's marker and what the next run
 /// makes of it, how many are kept, and the reports of earlier runs handed to the app (<see cref="Application.CrashReports"/>).
 /// Each test's runs share a temporary folder; a run is a reporter, as each process has one.
 /// </summary>
+[Collection(nameof(ConsoleTests))]
 public sealed class CrashReporterTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("cis-crash-").FullName;
@@ -274,6 +282,25 @@ public sealed class CrashReporterTests : IDisposable
         Assert.Empty(run.Pending);
         Assert.Null(run.MarkerPath);
         Assert.Null(run.Report(Thrown()));
+        run.Exited();
+    }
+
+    [Fact]
+    public void What_else_is_in_the_folder_never_stops_a_run_starting()
+    {
+        // A marker of a run that wrote nothing in it, one of another kind of file, a report that isn't one, a folder named as a report.
+        File.WriteAllText(Path.Combine(_folder, ".run-1-empty"), "");
+        File.WriteAllText(Path.Combine(_folder, ".run-2-junk"), "Executable: \nRun started: 2026-12-15T00:00:00Z\n\u0000\u0001");
+        File.WriteAllBytes(Path.Combine(_folder, "crash-junk.txt"), [0xFF, 0xFE, 0x00, 0x41]);
+        Directory.CreateDirectory(Path.Combine(_folder, "crash-folder.txt"));
+        // As MacPlatform.FindCrashLog throws for an empty name.
+        using var run = Run(findSystemCrashLog: (executable, since) => throw new ArgumentException("No executable named."));
+        run.Start();
+        Assert.NotNull(run.MarkerPath);
+        // The two markers are reported (without what they don't say), the junk report read as best it can be.
+        Assert.Equal(3, run.Pending.Count);
+        Assert.Equal(2, run.Pending.Count(r => r.Kind == CrashReportKind.EndedWithoutExiting));
+        Assert.All(run.Pending, r => Assert.Null(r.SystemCrashLog));
         run.Exited();
     }
 

@@ -14,6 +14,7 @@ namespace Cis.UI.Tests;
 /// The automation server, driven by a client over its socket as an agent drives it: the app runs on the headless
 /// platform, whose UI thread is the test's, pumped while the client waits for each reply on another thread.
 /// </summary>
+[Collection(nameof(ConsoleTests))]
 public sealed class AutomationServerTests : IDisposable
 {
     private readonly string _folder;
