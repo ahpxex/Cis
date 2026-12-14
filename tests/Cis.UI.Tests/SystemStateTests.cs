@@ -140,6 +140,48 @@ public class SystemStateTests
     }
 
     [Fact]
+    public void A_global_shortcut_takes_the_platforms_shortcut_modifier_says_why_it_was_refused_and_is_given_up_on_exit()
+    {
+        Assert.Throws<InvalidOperationException>(() => new Application().TryRegisterGlobalShortcut(new KeyGesture(Key.F13), () => { }, out _));
+        var spotlight = new MenuShortcut(Key.Space, KeyModifiers.Meta);
+        var (app, platform) = Launch(new HeadlessOptions { SystemShortcuts = [spotlight] });
+        Assert.True(app.SupportsGlobalShortcuts);
+        var heard = 0;
+        var gesture = KeyGesture.Shortcut(Key.K, KeyModifiers.Shift);
+        var held = app.TryRegisterGlobalShortcut(gesture, () => heard++, out var status);
+        Assert.Equal(GlobalShortcutStatus.Registered, status);
+        Assert.NotNull(held);
+        Assert.Equal(gesture, held.Gesture);
+        Assert.Same(held, Assert.Single(app.GlobalShortcuts));
+        var shortcut = new MenuShortcut(Key.K, gesture.ModifiersFor(platform.KeyBindings));
+        Assert.True(platform.GlobalShortcuts!.Press(shortcut));
+        Assert.Equal(1, heard);
+
+        Assert.Null(app.TryRegisterGlobalShortcut(gesture, () => { }, out status));
+        Assert.Equal(GlobalShortcutStatus.TakenByThisApp, status);
+        Assert.Null(app.TryRegisterGlobalShortcut(new KeyGesture(Key.Space, KeyModifiers.Meta), () => { }, out status));
+        Assert.Equal(GlobalShortcutStatus.TakenBySystem, status);
+        Assert.Throws<ArgumentException>(() => app.TryRegisterGlobalShortcut(new KeyGesture(Key.A), () => { }, out _));
+        Assert.Single(app.GlobalShortcuts);
+
+        held.Dispose();
+        Assert.False(held.IsHeld);
+        Assert.Empty(app.GlobalShortcuts);
+        Assert.False(platform.GlobalShortcuts.Press(shortcut));
+        held = app.TryRegisterGlobalShortcut(gesture, () => heard++, out _);
+        Assert.True(platform.Exit());
+        Assert.False(held!.IsHeld);
+        Assert.Empty(app.GlobalShortcuts);
+        Assert.Empty(platform.GlobalShortcuts.Registered);
+
+        // A platform without them says so.
+        var (bare, _) = Launch(new HeadlessOptions { HasGlobalShortcuts = false });
+        Assert.False(bare.SupportsGlobalShortcuts);
+        Assert.Null(bare.TryRegisterGlobalShortcut(gesture, () => { }, out status));
+        Assert.Equal(GlobalShortcutStatus.NotSupported, status);
+    }
+
+    [Fact]
     public void Quitting_asks_the_windows_and_running_on_without_any_is_kept_from_before_launch()
     {
         var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));

@@ -388,6 +388,7 @@ public partial class Application : IApplication
         {
             DetachShell();
             ReleaseSleepPreventions();
+            ReleaseGlobalShortcuts();
         }
     }
 
