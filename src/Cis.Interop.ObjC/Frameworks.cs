@@ -17,6 +17,7 @@ internal static class Frameworks
     public const string Security = "/System/Library/Frameworks/Security.framework/Security";
     public const string ServiceManagement = "/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement";
     public const string AVFoundation = "/System/Library/Frameworks/AVFoundation.framework/AVFoundation";
+    public const string AVFAudio = "/System/Library/Frameworks/AVFAudio.framework/AVFAudio";
     public const string LocalAuthentication = "/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication";
     public const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
     public const string ScreenCaptureKit = "/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit";
@@ -36,6 +37,7 @@ internal static class Frameworks
     private static readonly Lazy<nint> s_security = new(() => NativeLibrary.Load(Security));
     private static readonly Lazy<nint> s_serviceManagement = new(() => NativeLibrary.Load(ServiceManagement));
     private static readonly Lazy<nint> s_avFoundation = new(() => NativeLibrary.Load(AVFoundation));
+    private static readonly Lazy<nint> s_avfAudio = new(() => NativeLibrary.Load(AVFAudio));
     private static readonly Lazy<nint> s_localAuthentication = new(() => NativeLibrary.Load(LocalAuthentication));
     private static readonly Lazy<nint> s_applicationServices = new(() => NativeLibrary.Load(ApplicationServices));
     private static readonly Lazy<nint> s_screenCaptureKit = new(() => NativeLibrary.Load(ScreenCaptureKit));
@@ -64,6 +66,9 @@ internal static class Frameworks
     /// capture sessions the media backend uses; loading it makes its classes visible (AVFAudio's too, which it re-exports).
     /// </summary>
     public static nint AVFoundationHandle => s_avFoundation.Value;
+
+    /// <summary>AVFAudio, whose <c>AVAudioRecorder</c> records the microphone and whose constants name its settings.</summary>
+    public static nint AVFAudioHandle => s_avfAudio.Value;
 
     /// <summary>Loads LocalAuthentication, whose <c>LAContext</c> asks the user to authenticate.</summary>
     public static void EnsureLocalAuthenticationLoaded() => _ = s_localAuthentication.Value;

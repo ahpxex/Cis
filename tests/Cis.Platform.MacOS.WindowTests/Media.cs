@@ -45,6 +45,9 @@ internal sealed partial class WindowScript
             ReleaseFrame(first);
         }
 
+        // A quarter of the speed: the three seconds last twelve, so that a machine busy enough to give the script few
+        // frames still sees pictures come and pauses before the end.
+        player.Rate = 0.25f;
         player.Play();
         Check(player.State == MediaState.Playing, $"playing: {player.State}");
         var version = player.Video.Version;
@@ -52,8 +55,9 @@ internal sealed partial class WindowScript
         Check(await WithinTime(limit, () =>
         {
             player.UpdateVideo();
-            return player.Video.Version >= version + 10;
+            return player.Video.Version >= version + 3;
         }), $"pictures follow as it plays: {player.Video.Version - version} came, {Describe(player)}");
+        Check(player.State == MediaState.Playing, $"still playing at a quarter of the speed: {Describe(player)}");
         Check(player.Position > TimeSpan.Zero, $"the position advances: {player.Position}");
 
         player.Pause();
@@ -94,6 +98,79 @@ internal sealed partial class WindowScript
 
         player.Close();
         Check(player.State == MediaState.Idle && player.Source is null, $"closed, it is idle: {player.State}");
+
+        Cameras((MacMedia)media);
+        Recorder((MacMedia)media);
+    }
+
+    /// <summary>
+    /// A recorder doesn't record the microphone the user hasn't allowed, whatever the system would say: the status read
+    /// is forced, so nothing records and nothing asks, and no file is made.
+    /// </summary>
+    private void Recorder(MacMedia media)
+    {
+        Step("recorder without permission");
+        var system = MacPermissions.Read(PermissionKind.Microphone);
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"cis-window-tests-{Environment.ProcessId}.m4a");
+        using var recorder = media.CreateAudioRecorder();
+        try
+        {
+            foreach (var status in new[] { PermissionStatus.NotDetermined, PermissionStatus.Denied, PermissionStatus.Restricted })
+            {
+                media.ReadPermission = _ => status;
+                try
+                {
+                    recorder.Start(path);
+                    Check(false, $"a microphone {status} doesn't record");
+                    recorder.Stop();
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        finally
+        {
+            media.ReadPermission = MacPermissions.Read;
+            File.Delete(path);
+        }
+        Check(recorder.State == RecorderState.Stopped && recorder.Path is null && recorder.Level == AudioLevel.Silence,
+            $"it stays stopped, silent and without a file: {recorder.State}, {recorder.Path}");
+        Check(MacPermissions.Read(PermissionKind.Microphone) == system, $"nothing was asked: the microphone's permission reads {system} as before");
+    }
+
+    /// <summary>
+    /// The cameras are listed, and one the user hasn't allowed doesn't start, whatever the system would say: the status
+    /// read is forced, so that no camera turns on and nothing asks, and the system's own status stays as it was.
+    /// </summary>
+    private void Cameras(MacMedia media)
+    {
+        Step("cameras without permission");
+        var system = MacPermissions.Read(PermissionKind.Camera);
+        var cameras = media.Cameras;
+        Check(cameras.Select(camera => camera.Id).Distinct().Count() == cameras.Count, $"each camera listed once: {string.Join(", ", cameras)}");
+        var surface = new VideoSurface();
+        try
+        {
+            foreach (var status in new[] { PermissionStatus.NotDetermined, PermissionStatus.Denied, PermissionStatus.Restricted })
+            {
+                media.ReadPermission = _ => status;
+                try
+                {
+                    using var session = media.StartCamera(surface);
+                    Check(false, $"a camera {status} doesn't start");
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        finally
+        {
+            media.ReadPermission = MacPermissions.Read;
+        }
+        Check(!surface.HasFrame, "no picture came");
+        Check(MacPermissions.Read(PermissionKind.Camera) == system, $"nothing was asked: the camera's permission reads {system} as before");
     }
 
     private static double WaitScale =>

@@ -187,6 +187,55 @@ public sealed unsafe class MediaTests
         }
     }
 
+    [Fact]
+    public void Only_a_granted_camera_or_microphone_may_be_used_and_the_rest_says_what_to_do()
+    {
+        foreach (var permission in new[] { PermissionKind.Camera, PermissionKind.Microphone })
+        {
+            MacMedia.Authorize(PermissionStatus.Granted, permission);
+            var what = permission == PermissionKind.Camera ? "camera" : "microphone";
+            Assert.Contains("ask first", Assert.Throws<UnauthorizedAccessException>(() => MacMedia.Authorize(PermissionStatus.NotDetermined, permission)).Message,
+                StringComparison.Ordinal);
+            Assert.Contains($"refused the app the {what}", Assert.Throws<UnauthorizedAccessException>(() => MacMedia.Authorize(PermissionStatus.Denied, permission)).Message,
+                StringComparison.Ordinal);
+            Assert.Contains("policy", Assert.Throws<UnauthorizedAccessException>(() => MacMedia.Authorize(PermissionStatus.Restricted, permission)).Message,
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Cameras_are_listed_built_in_first_without_asking_anything()
+    {
+        var before = MacPermissions.Read(PermissionKind.Camera);
+        // Listing the devices opens none: the system asks only when a device input is made.
+        var cameras = MacCameraSession.Discover();
+        Assert.Equal(cameras.Count, cameras.Select(camera => camera.Id).Distinct().Count());
+        Assert.All(cameras, camera => Assert.False(string.IsNullOrWhiteSpace(camera.Name)));
+        Assert.Equal(cameras.OrderBy(camera => camera.IsExternal), cameras);
+        Assert.Equal(before, MacPermissions.Read(PermissionKind.Camera));
+
+        CameraDevice[] given = [new("usb", "USB Camera", true), new("built-in", "FaceTime HD Camera", false), new("phone", "iPhone Camera", true)];
+        Assert.Equal(["built-in", "usb", "phone"], MacCameraSession.BuiltInFirst(given).Select(camera => camera.Id));
+    }
+
+    [Fact]
+    public void The_recorders_settings_are_the_sdks_values()
+    {
+        // CoreAudioBaseTypes.h: kAudioFormatMPEG4AAC = 'aac ', a four-character code read big-endian.
+        Assert.Equal(MacAudioRecorder.FormatMpeg4Aac, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian("aac "u8));
+        // AVAudioSettings.h: AVAudioQualityHigh = 0x60.
+        Assert.Equal(0x60, MacAudioRecorder.QualityHigh);
+        Assert.Equal(44_100, MacAudioRecorder.SampleRate);
+    }
+
+    [Theory]
+    [InlineData(-20f, -12f, -20f, -12f)]
+    [InlineData(0f, 3f, 0f, 0f)]
+    [InlineData(-200f, -170f, -160f, -160f)]
+    [InlineData(float.NaN, float.NegativeInfinity, -160f, -160f)]
+    public void A_meters_powers_read_as_a_level_within_silence_and_full_scale(float average, float peak, float expectedAverage, float expectedPeak) =>
+        Assert.Equal(new AudioLevel(expectedAverage, expectedPeak), MacAudioRecorder.Meter(average, peak));
+
     private static nint CreateBuffer(int width, int height, Func<int, int, (byte B, byte G, byte R, byte A)> pixel)
     {
         nint buffer = 0;
