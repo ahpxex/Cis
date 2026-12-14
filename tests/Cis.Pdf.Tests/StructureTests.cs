@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Cis.Graphics;
 using Cis.Testing;
+using Cis.Text;
 
 namespace Cis.Pdf.Tests;
 
@@ -89,6 +90,40 @@ public class StructureTests
         // Nothing given: no date (the file is the same whenever it is made), Cis as the producer.
         var plain = PdfStructure.Read(Pdfs.Write(ReferenceScenes.Get("rectangles").Record(), new Size(96, 48)));
         Assert.DoesNotContain("/CreationDate", plain.Objects[plain.TrailerRef("Info")], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The structure reader's text (which other projects' tests read the PDFs they make with) is the text shown: each
+    /// page's own, each piece of text shown (a run of one font) a line of its own, the text inside a layer too.
+    /// </summary>
+    [Fact]
+    public void The_reader_gets_each_pages_text()
+    {
+        using var stream = new MemoryStream();
+        var writer = new PdfWriter(stream);
+        writer.AddPage(Layouts.Page("First page", new Size(200, 60)), new Size(200, 60));
+        writer.AddPage(Layouts.Page("Hello world, 汉字排版测试.", new Size(300, 60)), new Size(300, 60));
+        var faded = new DrawingContext();
+        var layout = new TextLayout(Layouts.Library) { MaxWidth = 184 };
+        layout.SetText("In a layer", new TextStyle(FontDescription.Default, 16, ""));
+        using (faded.PushOpacity(0.5f))
+        {
+            // Overlapping, so the group is a layer of its own.
+            faded.FillRectangle(new Rect(0, 0, 100, 40), Colors.Red);
+            layout.Draw(faded, new Point(8, 8), Colors.Black);
+        }
+        var layer = new Scene();
+        faded.FinishScene(layer, Colors.White);
+        writer.AddPage(layer, new Size(200, 60));
+        writer.Finish();
+
+        var texts = PdfStructure.Read(stream.ToArray()).PageTexts();
+        Assert.Equal(3, texts.Count);
+        Assert.Equal("First page", texts[0]);
+        // Latin and CJK are set in fonts of their own: two pieces, in order.
+        Assert.Equal("Hello world, 汉字排版测试.", texts[1].Replace("\n", "", StringComparison.Ordinal));
+        Assert.Contains('\n', texts[1]);
+        Assert.Equal("In a layer", texts[2]);
     }
 
     [Fact]
