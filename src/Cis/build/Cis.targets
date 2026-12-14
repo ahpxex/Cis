@@ -106,12 +106,59 @@
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
+  <!--
+    The texts the Info.plist and the entitlements carry, escaped for XML one item at a time. Each is put in a property
+    and changed with the property's functions: written into a function's arguments itself ('%(Item.Text)'), an
+    apostrophe in it would end the argument, and the function would be left unrun. A ';' is escaped for MSBuild (%3B),
+    as the files are written as lines, which are split at each ';'.
+  -->
+  <Target Name="_CisDocumentTypeTexts" Outputs="%(CisDocumentType.Identity)">
+    <PropertyGroup>
+      <_CisText>%(CisDocumentType.Identity)</_CisText>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisDocumentType Include="@(CisDocumentType)"
+                        NameXml="$(_CisText.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;').Replace(';', '%3B'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_CisImportedTypeTexts" Outputs="%(CisImportedType.Identity)">
+    <PropertyGroup>
+      <_CisText>%(CisImportedType.Description)</_CisText>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisImportedType Include="@(CisImportedType)"
+                        DescriptionXml="$(_CisText.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;').Replace(';', '%3B'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Strings is split at its ';' after it's escaped, skipping the ';' that ends each escape. -->
+  <Target Name="_CisEntitlementTexts" Outputs="%(CisEntitlement.Identity)">
+    <PropertyGroup>
+      <_CisText>%(CisEntitlement.String)</_CisText>
+      <_CisStrings>%(CisEntitlement.Strings)</_CisStrings>
+      <_CisStrings>$([System.Text.RegularExpressions.Regex]::Replace($(_CisStrings), '(\s*;\s*)+', ';').Trim().Trim(';'))</_CisStrings>
+      <_CisStrings>$(_CisStrings.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</_CisStrings>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CisEntitlement Include="@(CisEntitlement)">
+        <ValueXml Condition="'%(CisEntitlement.String)' == '' and '%(CisEntitlement.Strings)' == '' and '%(CisEntitlement.Value)' != 'false'">&lt;true/&gt;</ValueXml>
+        <ValueXml Condition="'%(CisEntitlement.Value)' == 'false'">&lt;false/&gt;</ValueXml>
+        <ValueXml Condition="'%(CisEntitlement.String)' != ''">&lt;string&gt;$(_CisText.Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;').Replace(';', '%3B'))&lt;/string&gt;</ValueXml>
+        <ValueXml Condition="'%(CisEntitlement.Strings)' != ''">&lt;array&gt;&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace($(_CisStrings), '(?&lt;!&amp;amp|&amp;lt|&amp;gt);', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;&lt;/array&gt;</ValueXml>
+      </_CisEntitlement>
+    </ItemGroup>
+  </Target>
+
   <Target Name="CisAppBundle" AfterTargets="Publish"
+          DependsOnTargets="_CisDocumentTypeTexts;_CisImportedTypeTexts;_CisEntitlementTexts"
           Condition="'$(CisAppBundle)' == 'true' and $(RuntimeIdentifier.StartsWith('osx'))">
     <Error Condition="'$(CisBundleIdentifier)' == ''"
            Text="An app bundle needs an identifier: set CisBundleIdentifier, a reverse-DNS name such as org.example.books." />
     <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(CisBundleIdentifier)', '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'))"
            Text="CisBundleIdentifier '$(CisBundleIdentifier)' is not a bundle identifier: letters, digits and hyphens, in parts joined by dots." />
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($(CisAppName), '[;/:]'))"
+           Text="CisAppName '$(CisAppName)' has a ';', '/' or ':', which a bundle's file name can't hold." />
     <Error Condition="'$(CisAppIcon)' != '' and !Exists('$(CisAppIcon)')" Text="CisAppIcon names '$(CisAppIcon)', which doesn't exist." />
 
     <!-- Identifiers, extensions and MIME types are checked to need no escaping; names and descriptions are escaped. -->
@@ -152,31 +199,19 @@
            Text="CisUrlScheme '%(CisUrlScheme.Identity)' has Role '%(CisUrlScheme.Role)': Viewer, Editor or None." />
 
     <ItemGroup>
-      <!-- Each list as the plist's strings, and the texts escaped for XML (metadata qualified: some items lack some). -->
-      <_CisDocumentType Include="@(CisDocumentType)" />
-      <_CisImportedType Include="@(CisImportedType)" />
+      <!-- Each list as the plist's strings, the texts escaped above (metadata qualified: some items lack some). -->
       <_CisUrlScheme Include="@(CisUrlScheme)" />
       <_CisUrlScheme>
         <RoleValue Condition="'%(_CisUrlScheme.Role)' == ''">Viewer</RoleValue>
         <RoleValue Condition="'%(_CisUrlScheme.Role)' != ''">%(_CisUrlScheme.Role)</RoleValue>
       </_CisUrlScheme>
-      <_CisEntitlement Include="@(CisEntitlement)" />
-      <!-- Strings is escaped for XML before it's split, so the split skips the ';' that ends each escape. -->
-      <_CisEntitlement>
-        <ValueXml Condition="'%(_CisEntitlement.String)' == '' and '%(_CisEntitlement.Strings)' == '' and '%(_CisEntitlement.Value)' != 'false'">&lt;true/&gt;</ValueXml>
-        <ValueXml Condition="'%(_CisEntitlement.Value)' == 'false'">&lt;false/&gt;</ValueXml>
-        <ValueXml Condition="'%(_CisEntitlement.String)' != ''">&lt;string&gt;$([System.String]::Copy('%(_CisEntitlement.String)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))&lt;/string&gt;</ValueXml>
-        <ValueXml Condition="'%(_CisEntitlement.Strings)' != ''">&lt;array&gt;&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace($([System.Text.RegularExpressions.Regex]::Replace('%(_CisEntitlement.Strings)', '(\s*;\s*)+', ';').Trim().Trim(';').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;')), '(?&lt;!&amp;amp|&amp;lt|&amp;gt);', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;&lt;/array&gt;</ValueXml>
-      </_CisEntitlement>
       <_CisDocumentType>
-        <NameXml>$([System.String]::Copy('%(_CisDocumentType.Identity)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</NameXml>
         <TypesXml>&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisDocumentType.ContentTypes)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;</TypesXml>
         <RoleValue Condition="'%(_CisDocumentType.Role)' == ''">Viewer</RoleValue>
         <RoleValue Condition="'%(_CisDocumentType.Role)' != ''">%(_CisDocumentType.Role)</RoleValue>
         <RankXml Condition="'%(_CisDocumentType.Rank)' != ''">&lt;key&gt;LSHandlerRank&lt;/key&gt;&lt;string&gt;%(_CisDocumentType.Rank)&lt;/string&gt;</RankXml>
       </_CisDocumentType>
       <_CisImportedType>
-        <DescriptionXml>$([System.String]::Copy('%(_CisImportedType.Description)').Replace('&amp;', '&amp;amp;').Replace('&lt;', '&amp;lt;').Replace('&gt;', '&amp;gt;'))</DescriptionXml>
         <ConformsXml>&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedType.ConformsTo)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;</ConformsXml>
         <ExtensionsXml Condition="'%(_CisImportedType.Extensions)' != ''">&lt;key&gt;public.filename-extension&lt;/key&gt;&lt;array&gt;&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedType.Extensions)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;&lt;/array&gt;</ExtensionsXml>
         <MimeTypesXml Condition="'%(_CisImportedType.MimeTypes)' != ''">&lt;key&gt;public.mime-type&lt;/key&gt;&lt;array&gt;&lt;string&gt;$([System.Text.RegularExpressions.Regex]::Replace('%(_CisImportedType.MimeTypes)', '\s*;\s*', ';').Trim().Trim(';').Replace(';', '&lt;/string&gt;&lt;string&gt;'))&lt;/string&gt;&lt;/array&gt;</MimeTypesXml>
@@ -238,17 +273,20 @@
   &lt;key&gt;%(Identity)&lt;/key&gt;%(ValueXml)', '')
 &lt;/dict&gt;
 &lt;/plist&gt;</_CisEntitlements>
-      <_CisEntitlementsOption>--entitlements &quot;$(_CisEntitlementsFile)&quot; </_CisEntitlementsOption>
     </PropertyGroup>
     <Error Condition="!Exists('$(_CisPublishDir)$(_CisExecutable)')" Text="The published executable $(_CisPublishDir)$(_CisExecutable) isn't there to bundle." />
 
     <ItemGroup>
-      <!-- What was published, but not a bundle made before, nor the debug symbols, which stay beside the bundle. -->
+      <!-- What was published, but not a bundle made before, nor the debug symbols, which stay beside the bundle; where
+           each goes is metadata, as a path in a transform's quotes would end at an apostrophe in the app's name. -->
       <_CisBundleFile Include="$(_CisPublishDir)**/*" Exclude="$(_CisPublishDir)*.app/**;$(_CisPublishDir)*.dSYM/**" />
+      <_CisBundleFile>
+        <Destination>$(_CisBundle)/Contents/MacOS/%(_CisBundleFile.RecursiveDir)%(_CisBundleFile.Filename)%(_CisBundleFile.Extension)</Destination>
+      </_CisBundleFile>
     </ItemGroup>
 
     <RemoveDir Directories="$(_CisBundle)" />
-    <Copy SourceFiles="@(_CisBundleFile)" DestinationFiles="@(_CisBundleFile->'$(_CisBundle)/Contents/MacOS/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(_CisBundleFile)" DestinationFiles="@(_CisBundleFile->'%(Destination)')" />
     <Copy SourceFiles="$(CisAppIcon)" DestinationFiles="$(_CisBundle)/Contents/Resources/AppIcon.icns" Condition="'$(CisAppIcon)' != ''" />
     <WriteLinesToFile File="$(_CisBundle)/Contents/Info.plist" Lines="$(_CisPlist)" Overwrite="true" />
     <WriteLinesToFile File="$(_CisEntitlementsFile)" Lines="$(_CisEntitlements)" Overwrite="true" Condition="'$(_CisEntitlementsFile)' != ''" />
@@ -261,11 +299,16 @@
            Microsoft) keeps its signature. -->
       <_CisBundledCode Include="$(_CisBundle)/Contents/MacOS/**/*" Exclude="$(_CisBundle)/Contents/MacOS/$(_CisExecutable)" />
     </ItemGroup>
-    <Exec Command="for f in @(_CisBundledCode->'&quot;%(FullPath)&quot;', ' '); do codesign --verify &quot;$f&quot; 2&gt;/dev/null || codesign --sign - &quot;$f&quot; || exit 1; done"
+    <!-- The paths reach the shell in its environment, not in the command, so no character of the app's name is read
+         by the shell. -->
+    <Exec Command="cd &quot;$CIS_BUNDLE/Contents/MacOS&quot; &amp;&amp; for f in @(_CisBundledCode->'&quot;%(RecursiveDir)%(Filename)%(Extension)&quot;', ' '); do codesign --verify &quot;$f&quot; 2&gt;/dev/null || codesign --sign - &quot;$f&quot; || exit 1; done"
+          EnvironmentVariables="CIS_BUNDLE=$(_CisBundle)"
           Condition="$([MSBuild]::IsOSPlatform('OSX')) and '@(_CisBundledCode)' != ''" />
     <!-- Copying kept the executable's own signature; signing the bundle seals Info.plist and the resources with it,
          and gives the executable the entitlements. -->
-    <Exec Command="codesign --force --sign - $(_CisEntitlementsOption)&quot;$(_CisBundle)&quot;" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+    <Exec Command="codesign --force --sign - ${CIS_ENTITLEMENTS:+--entitlements &quot;$CIS_ENTITLEMENTS&quot;} &quot;$CIS_BUNDLE&quot;"
+          EnvironmentVariables="CIS_BUNDLE=$(_CisBundle);CIS_ENTITLEMENTS=$(_CisEntitlementsFile)"
+          Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
     <Warning Condition="!$([MSBuild]::IsOSPlatform('OSX'))"
              Text="$(CisAppName).app is not signed: codesign runs on macOS only, and macOS won't open an unsigned bundle on Apple silicon until it is." />
     <Message Importance="high" Text="$(MSBuildProjectName) -&gt; $(_CisBundle)" />
