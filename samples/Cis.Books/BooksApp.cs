@@ -83,6 +83,19 @@ public sealed class BooksApp : Application
     }
 
     /// <summary>
+    /// The app was started again on this library while it runs (<see cref="CommandLine.InstanceId"/>): the books that run
+    /// was given are opened here, as from the Finder, and the window comes forward.
+    /// </summary>
+    protected override void OnSecondInstance(SecondInstance instance)
+    {
+        base.OnSecondInstance(instance);
+        // The library is this one's (the run's id says so): only its books matter.
+        var books = CommandLine.Parse(instance.Arguments, instance.WorkingDirectory, defaultLibrary: "").Books;
+        if (State is { } state && books.Count > 0) _ = state.OpenFiles([.. books.Select(path => new PickedFile(path))]);
+        MainWindow?.Activate();
+    }
+
+    /// <summary>
     /// The window has closed and the app ends: what the library still has queued (the last reading position) is written
     /// before the process exits, which it may do as soon as this returns (when macOS ends the app at log out).
     /// </summary>

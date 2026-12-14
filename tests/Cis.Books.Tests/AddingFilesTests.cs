@@ -194,6 +194,37 @@ public sealed class AddingFilesTests : IDisposable
     }
 
     [Fact]
+    public void A_book_the_app_is_started_with_again_is_read_in_the_running_one()
+    {
+        var walden = MakeBook("Walden", "Henry David Thoreau");
+        MakeBook("Emma", "Jane Austen");
+        using var ui = new BooksHarness(Library);
+        ui.WaitUntil(() => ui.State.Library.Peek() is not null);
+
+        // Started again with a book, by a path relative to where it was started: read here.
+        ui.Platform.StartSecondInstance(["--offline", Path.GetFileName(walden)], _folder.FullName);
+        ui.WaitUntil(() => ui.State.Reading.Peek() is { Book.Title: "Walden" } session && session.Shown.Peek() is not null);
+        Assert.Equal(1, Count(ui));
+
+        // Started again with nothing: the window comes forward, as it is.
+        ui.Platform.StartSecondInstance([], _folder.FullName);
+        ui.Frames();
+        Assert.Equal("Walden", ui.State.Reading.Peek()?.Book.Title);
+        Assert.Equal(1, Count(ui));
+    }
+
+    [Fact]
+    public void The_command_line_names_the_library_and_the_books_from_where_the_app_was_started()
+    {
+        var line = CommandLine.Parse(["--library", "Scratch", "--offline", "a.epub", "/books/b.epub", ""], "/Users/someone", "/default");
+        Assert.Equal("/Users/someone/Scratch", line.Library);
+        Assert.True(line.Offline);
+        Assert.Equal(["/Users/someone/a.epub", "/books/b.epub"], line.Books);
+        Assert.Equal("io.github.ahpxex.cis.books:/Users/someone/Scratch", line.InstanceId);
+        Assert.Equal("/default", CommandLine.Parse([], "/", "/default").Library);
+    }
+
+    [Fact]
     public void Books_opened_together_are_added_to_the_shelf_shown_with_nothing_over_it()
     {
         var shelf = Directory.CreateDirectory(Path.Combine(_folder.FullName, "Shelf"));
