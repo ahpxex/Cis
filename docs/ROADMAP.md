@@ -853,7 +853,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 20. 自动更新：读应用的更新源，下载，校验签名（发布者的密钥和代码签名都要对），替换 bundle 并重新启动；不用第三方库。
 21. 崩溃报告：应用失败时写下报告（异常、栈、版本、系统），下次启动交给应用决定怎么处理。
 
-进度（2026-12-15）：第 1 到 15 项和第 20、21 项已做；第 16 项做了窗口形态本身，弹出层伸到窗口外还没做；其余还没做。
+进度（2026-12-15）：第 1 到 15 项和第 19、20、21 项已做；第 16 项做了窗口形态本身，弹出层伸到窗口外还没做；其余还没做。
 
 - 已做：
   - 窗口状态与选项：最小化、缩放、还原，隐藏和显示，激活，最大尺寸，能否改大小、最小化、缩放、关闭，代理图标和“已编辑”标记，窗口标签页。状态随 `WindowPlacement` 告知，`Window` 上可跟踪。Settings 记下窗口是否缩放，下次照样打开。
@@ -874,6 +874,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - 窗口形态：`ViewOptions` 的 `Kind`（普通、工具面板 `Utility`、不激活应用的面板 `NonActivating`）、`Owner`（属于另一个窗口：随它移动、隐藏、最小化，先于它关闭）、`Borderless`（没有系统的边框、标题栏和阴影，最小化、缩放、全屏都不行）、`Transparent`（视图没画的地方透出后面）、`Backdrop`（系统的材质：窗口、侧栏、菜单、HUD），`TitleBarStyle.None`（有边框没有标题栏和按钮）；没有系统标题栏时按下由 `HitTestWindow` 决定拖窗口还是交给内容，`Cis.UI` 里元素标 `movesWindow:`，用到按下的控件照旧交给内容。平台做不到时 `IsTransparent`、`Backdrop` 如实说出，窗口照不透明的画。macOS 上是 `NSPanel`（浮动、`hidesOnDeactivate`，不激活的加 `CanJoinAllSpaces`、`FullScreenAuxiliary`）、能取键盘的无边框子类、`NSVisualEffectView` 和子窗口。`Cis.UI` 的 `Window(kind:, owner:, borderless:, transparent:, backdrop:)`，透明时画在透明上；参考场景加了画在透明上的一张，两个渲染器的 alpha 都比较。Todo 的快速添加（⌃⌥Space）是浮在别的应用前面的无边框透明面板：自己画卡片和阴影，回车加一条今天的提醒，Esc 或转到别处关上，标题那行拖动它。
   - 自动更新：新库 `Cis.Updates`（纯 C#：feed 的格式和签名（ECDSA P-384，用平台自带的密码库验证）、下载、解包，签名工具 `tools/Cis.UpdateTool` 的 `cis-update`）。`IPlatform.Updates`（macOS 是运行中 bundle 的安装器：核对新 bundle 的代码签名满足当前的 designated requirement、同一个团队，ad hoc 签名的只认 feed 给的 SHA-256，解包出的文件最多 0755，用 `renamex_np` 换上；不在 `.app` 里是 null；Headless 有记下所给参数、可按测试拒绝、不碰磁盘的安装器）；`Application.Updates`（`UpdateCenter`：查 feed、带进度下载、可停可续，用 feed 给的 SHA-256 暂存，核对 bundle 版本和 feed 版本，启动时在 UI 线程外清掉以前留下的，下载目录只有本用户能进、结束时删掉；更新在 `OnExiting` 后安装，只有用户选了“重启安装”、而且装成了才重新打开）；Todo 给了 `--update-feed`、`--update-key` 时应用菜单里有“检查更新…”和一组对话框（已是最新、新版本和说明、下载进度、重启安装、出错）。测试：Headless 上用环回服务器和测试自己的签名 key，`UpdateCenterTests` 27 项，Todo 端到端 7 项，Headless 安装器 4 项，macOS 单元测试查签名要求和解包；WindowTests 查过不在 `.app` 里时 `Updates` 是 null。
   - 崩溃报告：`CrashReporter`（`DesktopOptions.CrashReports` 打开）在运行开始时留下标记，正常退出（含 `Main` 返回、`Environment.Exit`、SIGTERM 和 SIGINT）时拿掉；应用失败时写下报告（异常、栈、版本、系统、最后的控制台输出），没正常退出又没写报告的运行（被杀、原生崩溃）下次启动时找系统的崩溃日志附上；下次启动交给应用（`Application.CrashReports`，应用标为已处理）。Todo 启动时说出上次意外退出，可以看报告、复制，或忽略。
+  - 截屏和录屏：`IPlatform.ScreenCapture`（macOS 14 起用 ScreenCaptureKit）列出显示器和各应用的窗口（自己的窗口要求时才列）、截一张图、录屏的帧在 UI 线程上只给最新的一帧，帧的像素来自 `BitmapPool` 复用（Metal 每个缓冲一张纹理）；没有屏幕录制权限时直接拒绝、从不弹系统询问；`Application.ScreenCapture` 的 `ScreenRecorder` 让 `Image` 跟着最新帧显示，应用退出、来源关闭、权限收回、用户停止时结束并说出原因；设置示例的隐私页可以截主显示器。
 - 示例里用上：Gallery 的浮层组加了“Windows”一页（第 50 页），把示例里没有自然位置的都放在那里：这个窗口的代理图标（选一个文件）、“已编辑”标记、用户能做什么（改大小、最小化、缩放、关闭），别的形态的窗口（属于它的工具面板、HUD 材质上不激活应用的面板、无边框透明的便签、成组的文档标签），提示音，激活策略（在程序坞里或只在菜单栏），应用收到的系统事件；离开这页时窗口照原样、开的窗口都关上。
 - WindowTests 新加的几步：窗口状态、系统状态、隐藏应用、没有窗口时运行和 `Quit`、废纸篓、分享菜单，消息框（sheet 的按钮、按键、毁掉东西的标记，按下按钮回答；关窗口；应用模态的从投递的工作里按下）、颜色面板、字体面板（经面板自己的 `modifyFontViaPanel:` 选字体），2026-12-15 夜里以 0 退出过一次（只有一项因窗口在前台而没检查）。其中分享菜单那步在调到文件面板之后的位置上还没有完整跑通过；调之前的位置上跑通过（分享菜单是 `_NSPopoverWindow`）。2026-12-15 夜里多次运行以 4 退出：看门狗列出的盖在上面的窗口是铺满屏幕的终端和别的会话开的浏览器，不是测试自己的窗口。
 - 第 9 项的 WindowTests：从外部打开的那步同时检查链接（`application:openURLs:` 里的 https 和 `cis-test://` 链接作为链接、文件作为文件交给应用，文件在前；不在 bundle 里时 `UrlSchemes` 为空），2026-12-15 凌晨通过。
@@ -883,6 +884,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
 - 第 13 项的测试：macOS 的书签在 `Cis.Platform.MacOS.Tests` 里对临时文件真的建、解析（移动到别的文件夹并改名后解析到新位置，重做的不过期，删掉后是 null，乱给的字节是 null；原子写换掉文件再移动后旧书签是 null、换掉后重做的那份找得到，这是 `UseBookmarkAsync` 每次重做的依据；测试进程不在沙盒里，所以只查书签本身，不查访问权）；Headless、`Cis.UI` 和 Todo 的测试走移动、过期换新、找不到、访问在工作做完后结束（包括工作抛异常时）、平台没有书签时。`CisEntitlement` 的检查（键的格式、值、给了两种值、重复）和转义（`&`、`<`、`>`，`Strings` 里的 `&amp;` 不被当作分隔）用一个临时项目跑过，写出的文件 `plutil -lint` 通过。沙盒版 Todo 真的发布、运行过：签名带着三个 entitlements，`codesign --verify --strict` 通过；运行时数据写进 `~/Library/Containers/io.github.ahpxex.cis.todo`，单实例的锁也在容器里；一开始它拒绝启动（单实例的 socket 路径超过 104 字节），这就是上面缩短名字、放不下时照常运行的由来；改了之后在沙盒里再跑一份带 `cis-todo://show/flagged`，它以 0 退出，开着的那份显示旗标。`CIS_AUTOMATION` 指向容器外时沙盒不让建 socket，应用照旧以异常退出（明确要了自动操作却开不了）；指向容器里的文件夹（0700）就能用 `cis-automate --socket` 操作它。
 - 第 14 项的测试：`Cis.Platform.MacOS.Tests` 里只读：四样权限的状态、生物识别的种类和能不能验证都读得出来且是合法的值，状态和结果码的对照表（AVFoundation 的四种状态，LAError 的各个码），不在 bundle 里时请求摄像头和麦克风被拒绝（不弹提示）、理由为空被拒绝；WindowTests 加了“permissions”一步做同样的只读检查，2026-12-15 早上通过（那次运行后来在“placement”一步以 4 退出，屏幕没锁、没睡，是别的窗口盖住了脚本窗口）。真的请求、真的验证都会弹系统的提示，测试里不做，Headless、`Cis.UI` 和 Settings 的测试由测试回答提示。用途说明的检查（不是这几种键、没有文字、重复、沙盒里少了 entitlement）和转义（撇号、引号、`&`、`<`、`;`、反引号，名字里的 `$`）用临时的属性文件发布 Counter 跑过，`plutil -lint` 和 `codesign --verify --strict` 都通过。
 - 第 15 项的测试：Headless 的拼写检查按给定的词表查（大小写不论，撇号在字母之间算词的一部分），建议按 OSA 距离；`Cis.UI` 测标记的位置和移动、只在有焦点时查、密码和只读不查、文字不再是那份时丢掉结果、右键菜单的各项和学习后所有文本框都去掉标记，虚拟列表滚动时不查，一张快照（看过：点在拼错的词下面）；macOS 单元测试读语言、从 `NSTextCheckingResult` 取出拼错的范围；WindowTests 加了“text services”一步：服务经私有 pasteboard（`pasteboardWithUniqueName`）写出和读回、旧类型名、只读和密码，查词手势经 `quickLookWithEvent:`，真的 `NSSpellChecker` 查一句英文和自动语言、建议里有正确的词、忽略只在这份文档里、不知道的语言什么都不查（不调 `learnWord:`，免得写进用户的词典），2026-12-15 早上以 0 退出两次。
+- 第 19 项的测试：Headless 上的契约测试和 Cis.UI 测试（每帧检查，长时间录制只用几个缓冲、不按帧分配像素，隐藏再显示时显示最新帧），Metal 上缓冲纹理数和显存预算，macOS 的像素转换等单元测试；WindowTests 用读作未授权的 capture 检查拒绝且不询问，本机已授权时只截自己的窗口一次（只在内存里），录自己窗口的帧和随运行结束停下另在本机临时跑过。
 分享菜单那步排在文件面板之前时，存文件面板开出两帧后就确认，6 次里有 3 次给出 `~/Documents` 而不是给它的文件夹；不分享时 4 次都对。原因还不知道：成功那次读到的 `directoryURL` 是给它的文件夹，失败的几次没读到。现在分享排在文件面板之后，之后又有一次运行在分享之前就给出了 `~/Documents`，所以“分享引起的”这个猜测站不住；更可能同选文件夹那步一样，是面板的服务（另一个进程）还没跟上就被确认，那步已经等服务选中给的文件夹再确认，存文件那步还没有可读的信号。应用里会不会落到 `~/Documents`（用户看着面板选，服务早已跟上），要查清楚。
 - 还没在真实环境里查过，要手动做：
   - 真的电源变化（拔插电源）、真的睡眠和唤醒、锁屏和解锁（WindowTests 只往应用自己的通知中心发通知）。
@@ -903,6 +905,7 @@ Gallery 加了文本框一节，自绘元素有名称；测试遍历无障碍树
   - 自动更新：用 Developer ID 签名的真实更新从头到尾走一遍（更高的 `-p:Version` 发布、`ditto` 打包、`cis-update` 签名、https 提供，检查、下载、重启安装）；真正退出后重新打开，`open -n` 是否把它调到最前；ad hoc 签名的发布版 Todo 更新到 ad hoc 构建；被转移运行（translocated）和只读卷时说出原因；不是 APFS 的卷上没有 `renamex_np` 交换时的退路。
   - 窗口形态：快速添加面板透明的边上真的透出桌面，在那里点击是否落到后面的窗口；面板在全屏的应用上、在别的桌面上照样出来；拖它的标题行真的移动它。毛玻璃背景（`Backdrop`）的材质在浅色、深色下看一眼。子窗口随父窗口最小化、移到别的屏幕。
   - 崩溃报告：原生崩溃（比如 `kill -SEGV`）后再开，报告里附上系统的崩溃日志。（收到 SIGTERM 时拿掉标记在 JIT 和 NativeAOT 发布的 Todo 上都查过。）
+  - 截屏和录屏：授权后截显示器和窗口、录一个窗口看帧更新、录制中收回权限（看是读作权限收回还是系统结束应用）、从菜单栏停止录制（读作用户停止）、授权后不重启 `IsAllowed` 是否跟上、发布的 `Cis Settings.app` 单独授权后截屏；macOS 15 起是否定期弹出系统的“绕过窗口选择器”提示。
   - 发布的 Books.app 的最近文档：`MacRecentDocuments` 的三个调用在 WindowTests 里都没走到（那里不在声明了文档类型的 bundle 里，列表是 null）。要看程序坞菜单列出读过的书、选一项打开它、“清除菜单”之后列表为空；“只有声明了文档类型才有列表”也是推断，要一并确认。
 
 **退出条件**：每项都有接口、Headless 的实现和测试、macOS 的实现和 WindowTests（只能手动查的列进手动检查），`Cis.UI` 有写法，示例用上；全部测试、计时测试、冒烟、soak、walk 和 WindowTests 通过，NativeAOT 发布零警告。
