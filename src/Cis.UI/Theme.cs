@@ -189,6 +189,72 @@ public sealed record Theme
     public static Theme For(ColorScheme scheme) => scheme == ColorScheme.Dark ? Dark : Light;
 
     /// <summary>
+    /// This theme drawn in <paramref name="accent"/> (the user's system accent color, or the app's brand color): the
+    /// accent, the focus ring and the selection, each as translucent as this theme has it. The contrast this theme keeps
+    /// stays: the accent reads as text on <see cref="Background"/>, <see cref="Surface"/> and <see cref="Muted"/>
+    /// (4.5:1), and <see cref="AccentForeground"/> reads on it (4.5:1 in a light theme, 3:1 in a dark one, as large text
+    /// and controls need). A color that falls short keeps its hue and saturation and is made as much lighter or darker as
+    /// it takes; translucency is dropped.
+    /// </summary>
+    public Theme WithAccent(Color accent)
+    {
+        var fitted = FitAccent(accent with { A = 1 });
+        return this with
+        {
+            Accent = fitted,
+            FocusRing = fitted.WithAlpha(FocusRing.A),
+            Selection = fitted.WithAlpha(Selection.A),
+        };
+    }
+
+    /// <summary>
+    /// <paramref name="accent"/>, or the nearest in lightness to it with the same hue and saturation that keeps this
+    /// theme's contrast (see <see cref="WithAccent"/>); this theme's own accent if none does.
+    /// </summary>
+    private Color FitAccent(Color accent)
+    {
+        if (KeepsContrast(accent)) return accent;
+        var (hue, saturation, lightness) = ToHsl(accent);
+        // Outwards from its lightness, a step at a time either way: the first that keeps the contrast is the nearest.
+        const float Step = 1f / 512;
+        for (var d = Step; d <= 1; d += Step)
+        {
+            foreach (var l in (ReadOnlySpan<float>)[lightness - d, lightness + d])
+            {
+                if (l is < 0 or > 1) continue;
+                var candidate = Color.FromHsl(hue, saturation, l);
+                if (KeepsContrast(candidate)) return candidate;
+            }
+        }
+        return Accent;
+    }
+
+    private bool KeepsContrast(Color accent)
+    {
+        var onAccent = ColorScheme == ColorScheme.Dark ? 3f : 4.5f;
+        return Color.ContrastRatio(AccentForeground, accent) >= onAccent
+            && Color.ContrastRatio(accent, Background) >= 4.5f
+            && Color.ContrastRatio(accent, Surface) >= 4.5f
+            && Color.ContrastRatio(accent, Muted) >= 4.5f;
+    }
+
+    /// <summary>Hue in degrees, saturation and lightness in [0, 1]: the inverse of <see cref="Color.FromHsl"/>.</summary>
+    private static (float Hue, float Saturation, float Lightness) ToHsl(Color color)
+    {
+        var max = MathF.Max(color.R, MathF.Max(color.G, color.B));
+        var min = MathF.Min(color.R, MathF.Min(color.G, color.B));
+        var lightness = (max + min) / 2;
+        var delta = max - min;
+        if (delta <= 0) return (0, 0, lightness);
+        var saturation = lightness > 0.5f ? delta / (2 - max - min) : delta / (max + min);
+        float hue;
+        if (max == color.R) hue = ((color.G - color.B) / delta) + (color.G < color.B ? 6 : 0);
+        else if (max == color.G) hue = ((color.B - color.R) / delta) + 2;
+        else hue = ((color.R - color.G) / delta) + 4;
+        return (hue * 60, saturation, lightness);
+    }
+
+    /// <summary>
     /// A light theme: neutral grays with a blue accent. Every text color is readable (WCAG 2, 4.5:1) on
     /// <see cref="Background"/>, <see cref="Surface"/> and <see cref="Muted"/>, and so is white on <see cref="Accent"/>.
     /// </summary>

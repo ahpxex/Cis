@@ -43,6 +43,46 @@ public class ThemeTests
         Assert.True(Color.ContrastRatio(theme.ErrorForeground, theme.ErrorFill) >= 4.5f, $"{theme.ErrorForeground} on {theme.ErrorFill}");
     }
 
+    [Theory]
+    [InlineData(ColorScheme.Light, 4.5f)]
+    [InlineData(ColorScheme.Dark, 3f)]
+    public void A_theme_in_another_accent_keeps_its_contrast_and_the_hue_it_was_given(ColorScheme scheme, float least)
+    {
+        var theme = Theme.For(scheme);
+        // macOS's accent colors, and colors that fall short either way: too light, too dark, gray, translucent.
+        var accents = new[]
+        {
+            Color.FromRgb(0x00, 0x7A, 0xFF), Color.FromRgb(0x95, 0x3D, 0x96), Color.FromRgb(0xF7, 0x4F, 0x9E), Color.FromRgb(0xE0, 0x38, 0x3E),
+            Color.FromRgb(0xF7, 0x82, 0x1B), Color.FromRgb(0xFF, 0xC7, 0x00), Color.FromRgb(0x62, 0xBA, 0x46), Color.FromRgb(0x8C, 0x8C, 0x8C),
+            Colors.White, Colors.Black, Color.FromRgba(0x00, 0x7A, 0xFF, 40),
+        };
+        foreach (var accent in accents)
+        {
+            var themed = theme.WithAccent(accent);
+            var fitted = themed.Accent;
+            Assert.True(fitted.IsOpaque, $"{accent} became {fitted}");
+            Assert.True(Color.ContrastRatio(themed.AccentForeground, fitted) >= least, $"{themed.AccentForeground} on {fitted}, from {accent}");
+            foreach (var surface in new[] { theme.Background, theme.Surface, theme.Muted })
+            {
+                Assert.True(Color.ContrastRatio(fitted, surface) >= 4.5f, $"{fitted} on {surface}, from {accent}");
+            }
+            Assert.Equal(fitted.WithAlpha(theme.FocusRing.A), themed.FocusRing);
+            Assert.Equal(fitted.WithAlpha(theme.Selection.A), themed.Selection);
+            // The hue stays (a gray stays a gray), within what rounding to 8 bits a channel moves it.
+            var (r, g, b) = (accent.R, accent.G, accent.B);
+            if (r != g || g != b)
+            {
+                Assert.Equal(MathF.Atan2(MathF.Sqrt(3) * (g - b), (2 * r) - g - b), MathF.Atan2(MathF.Sqrt(3) * (fitted.G - fitted.B), (2 * fitted.R) - fitted.G - fitted.B), 0.05f);
+            }
+            else
+            {
+                Assert.True(MathF.Abs(fitted.R - fitted.G) < 0.01f && MathF.Abs(fitted.G - fitted.B) < 0.01f, $"{accent} became {fitted}");
+            }
+        }
+        // One that keeps the contrast already is kept as it is.
+        Assert.Equal(theme.Accent, theme.WithAccent(theme.Accent).Accent);
+    }
+
     [Fact]
     public void An_elements_theme_reaches_its_subtree_and_nothing_else_and_clearing_it_inherits_again()
     {
