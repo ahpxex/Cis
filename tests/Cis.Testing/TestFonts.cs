@@ -42,8 +42,9 @@ namespace Cis.Testing;
 /// Engine and for joining in it; their blocks (Sinhala's with Sinhala Archaic Numbers and the dandas, Mongolian's with
 /// the Mongolian Supplement and U+202F), ASCII, U+00A0, the joiners and U+25CC.</item>
 /// <item><c>NotoSansDevanagari-Old.ttf</c>, <c>NotoSansMalayalam-Old.ttf</c>, <c>NotoSansKannada-Old.ttf</c>: those
-/// fonts with only the old Indic script tags (<c>deva</c>, <c>mlym</c>; Kannada's <c>knd2</c> renamed <c>knda</c>),
-/// subset to the characters of their texts (by <c>make_shaping_reference.py</c>).</item>
+/// fonts with only the old Indic script tags (<c>deva</c>, <c>mlym</c>; Kannada's <c>knd2</c> renamed <c>knda</c>, the
+/// script records sorted again), then <c>pyftsubset</c> to the characters of their texts in the shaping reference's
+/// cases, U+0020 and U+25CC (keeping every layout feature and script, without hinting).</item>
 /// <item><c>NotoSansThai-Pua.ttf</c>: <c>NotoSansThai-Subset.ttf</c> without GSUB, mapping the private-use characters of
 /// old Thai fonts to Latin letters (by <c>make_shaping_reference.py</c>).</item>
 /// <item><c>NotoSans-Synthetic.ttf</c>: <c>NotoSans-Subset.ttf</c> with its layout tables replaced by ones compiled from

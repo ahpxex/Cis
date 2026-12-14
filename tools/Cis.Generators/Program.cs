@@ -14,9 +14,9 @@ namespace Cis.Generators;
 /// Run from anywhere in the repository (the output goes to its fixed place in it):
 /// <code>dotnet run -c Release --project tools/Cis.Generators -- &lt;generator&gt; &lt;arguments&gt;</code>
 /// HarfBuzz's sources are its release tarball, unpacked (<c>&lt;harfbuzz&gt;</c>), or the <c>src</c> directory in it; the UCD is
-/// UCD.zip, unpacked. Two commands make test data rather than tables: <c>language-tag-reference</c> asks the HarfBuzz
-/// library, and <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for make_shaping_reference.py. <c>walk-book</c>
-/// writes the book the books app's walk script reads, and <c>app-icons</c> draws the samples' app icons.
+/// UCD.zip, unpacked. Three commands make test data rather than tables: <c>language-tag-reference</c> asks the HarfBuzz
+/// library, <c>shaping-reference</c> asks hb-shape, and <c>inhouse-cases</c> prepares HarfBuzz's in-house tests for it.
+/// <c>walk-book</c> writes the book the books app's walk script reads, and <c>app-icons</c> draws the samples' app icons.
 /// </remarks>
 internal static class Program
 {
@@ -33,6 +33,7 @@ internal static class Program
         new("cmap-tables", "<harfbuzz/src>", CmapTables.Run),
         new("language-tag-reference", "<harfbuzz>", LanguageTagReference.Run),
         new("inhouse-cases", "<harfbuzz> <ucd> <cases.json>", InhouseCases.Run),
+        new("shaping-reference", "<hb-shape> [<cases.json> <output.txt.gz>]", ShapingReference.Run),
         new("markup-functions", "", MarkupFunctions.Run),
         new("xhtml-entities", "<directory of xhtml-lat1.ent, xhtml-symbol.ent, xhtml-special.ent>", XhtmlEntities.Run),
         new("hyphenation-patterns", "<directory of hyph-en-us.tex>", HyphenationPatterns.Run),

@@ -8,18 +8,18 @@ using System.Text.Json;
 namespace Cis.Generators;
 
 /// <summary>
-/// Turns HarfBuzz's in-house shaping tests into case groups for make_shaping_reference.py's local mode. Takes an
+/// Turns HarfBuzz's in-house shaping tests into case groups for <see cref="ShapingReference"/>'s local mode. Takes an
 /// unpacked HarfBuzz source of the version hb-shape is, an unpacked UCD.zip of the version Cis.Text's character data
 /// is, and the JSON file to write:
 /// <code>
 /// dotnet run -c Release --project tools/Cis.Generators -- inhouse-cases /path/to/harfbuzz /path/to/ucd cases.json
-/// python3 -I tests/Cis.Text.Tests/Shaping/make_shaping_reference.py cases.json inhouse.txt.gz
+/// dotnet run -c Release --project tools/Cis.Generators -- shaping-reference /path/to/hb-shape cases.json inhouse.txt.gz
 /// CIS_SHAPING_REFERENCE=$PWD/inhouse.txt.gz dotnet test tests/Cis.Text.Tests -- --filter-method '*local_fonts'
 /// </code>
 /// </summary>
 /// <remarks>
 /// The tests' fonts are HarfBuzz's to distribute, not ours, so the data is made and checked locally like the system's
-/// fonts. The expected glyphs come from hb-shape run the way make_shaping_reference.py runs it, not from the tests' own
+/// fonts. The expected glyphs come from hb-shape run the way the reference runs it, not from the tests' own
 /// expectations: those name glyphs and leave out what the test doesn't check, while the reference has every glyph's id,
 /// cluster, advance, offsets and unsafe-to-break flag.
 /// <para>
@@ -57,14 +57,14 @@ internal static class InhouseCases
         "--shapers", "--font-funcs", "--not-found-variation-selector-glyph",
     ];
 
-    /// <summary>Options that only change what hb-shape prints, or that make_shaping_reference.py always sets.</summary>
+    /// <summary>Options that only change what hb-shape prints, or that the reference always sets.</summary>
     private static readonly HashSet<string> s_outputOnly =
     [
         "--font-funcs", "--no-glyph-names", "--no-positions", "--no-clusters", "--ned", "--show-flags", "--show-extents",
         "--unsafe-to-concat",
     ];
 
-    /// <summary>Options that shape with something Cis doesn't have, or that make_shaping_reference.py can't pass on.</summary>
+    /// <summary>Options that shape with something Cis doesn't have, or that the reference can't pass on.</summary>
     private static readonly HashSet<string> s_unsupported =
     [
         "--cluster-level", "--face-index", "--font-slant", "--font-bold", "--font-size", "--remove-default-ignorables",
@@ -81,7 +81,7 @@ internal static class InhouseCases
     /// <summary>Characters hb-shape's --text-file takes as the end of a line.</summary>
     private static readonly HashSet<int> s_lineBreaks = [0x0A, 0x0B, 0x0C, 0x0D, 0x1C, 0x1D, 0x1E, 0x85, 0x2028, 0x2029];
 
-    /// <summary>A group of texts shaped alike: what make_shaping_reference.py reads.</summary>
+    /// <summary>A group of texts shaped alike: what the reference's local mode reads.</summary>
     private sealed record Case(string Font, string Script, string Direction, string? Language, string? Features,
         List<(string Axis, double Value)>? Variations, double? PointSize, bool Bot, bool Eot, string? Before, string? After)
     {

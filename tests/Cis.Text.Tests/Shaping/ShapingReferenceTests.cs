@@ -9,13 +9,13 @@ using Cis.Testing;
 namespace Cis.Text.Tests;
 
 /// <summary>
-/// Shapes the texts of the reference data (<c>make_shaping_reference.py</c>, from HarfBuzz's hb-shape) and checks every
+/// Shapes the texts of the reference data (Cis.Generators <c>shaping-reference</c>, from HarfBuzz's hb-shape) and checks every
 /// glyph: its id, cluster, advance, offsets and unsafe-to-break flag. Each text is shaped as HarfBuzz shapes it, then
 /// with the clusters merged into order (<see cref="TextShaper.OrderClusters"/>), which must change nothing but the
 /// clusters HarfBuzz leaves out of order.
 /// </summary>
 /// <remarks>
-/// Setting <c>CIS_SHAPING_REFERENCE</c> to a file the script wrote for other fonts (by absolute path) checks those
+/// Setting <c>CIS_SHAPING_REFERENCE</c> to a file the generator wrote for other fonts (by absolute path) checks those
 /// too: that is how the system's fonts, which can't be committed, are compared locally.
 /// </remarks>
 public class ShapingReferenceTests
@@ -162,7 +162,7 @@ public class ShapingReferenceTests
 
     /// <summary>
     /// The sfnt <paramref name="font"/> without the tables <paramref name="drop"/> names, every other table's bytes
-    /// unchanged: what <c>make_shaping_reference.py</c>'s <c>without_tables</c> writes for hb-shape.
+    /// unchanged: what Cis.Generators' <c>Sfnt.WithoutTables</c> writes for hb-shape.
     /// </summary>
     internal static byte[] WithoutTables(byte[] font, string[] drop)
     {
