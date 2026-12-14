@@ -7,12 +7,13 @@ namespace Cis.Testing;
 
 /// <summary>A scene with a baseline image, rendered by every renderer: the reference renderer must reproduce the
 /// baseline (it writes it), others must come within their tolerance of it.</summary>
-public sealed record ReferenceScene(string Name, float Width, float Height, float Scale, Action<DrawingContext> Draw)
+/// <param name="Background">What the scene is drawn on: white, unless given (transparent for a see-through window's).</param>
+public sealed record ReferenceScene(string Name, float Width, float Height, float Scale, Action<DrawingContext> Draw, Color? Background = null)
 {
     public Size Size => new(Width, Height);
 
-    /// <summary>Records the scene on a white background.</summary>
-    public Scene Record() => TestScenes.Record(Draw, Colors.White);
+    /// <summary>Records the scene on its background.</summary>
+    public Scene Record() => TestScenes.Record(Draw, Background ?? Colors.White);
 
     public override string ToString() => Name;
 }
@@ -223,6 +224,20 @@ public static class ReferenceScenes
                 }
             }
         }),
+        // A see-through window's: drawn on nothing, every pixel's alpha is what the content leaves there (translucent
+        // fills, a shadow fading out, a group's opacity, antialiased edges), as the window server composites it.
+        new("transparent", 120, 48, 1, ctx =>
+        {
+            ctx.DrawBoxShadow(new Rect(8, 8, 32, 30), 8, new BoxShadow(Color.FromRgba(0, 0, 0, 120), 0, 3, 6));
+            ctx.FillRectangle(new Rect(8, 8, 32, 30), Color.FromRgba(255, 255, 255, 210), 8);
+            ctx.FillCircle(new Point(24, 23), 8.5f, Colors.Blue);
+            ctx.FillRectangle(new Rect(48, 6, 30, 36), Brush.LinearGradient(new(48, 0), new(78, 0), Color.FromRgba(255, 0, 0, 255), Color.FromRgba(255, 0, 0, 0)), 6);
+            using (ctx.PushOpacity(0.5f))
+            {
+                ctx.FillRectangle(new Rect(86, 6, 22, 22), Colors.Green);
+                ctx.FillRectangle(new Rect(94, 16, 22, 26), Colors.Purple, 4);
+            }
+        }, Background: Colors.Transparent),
         new("everything_1x", 100, 76, 1, Everything),
         new("everything_2x", 100, 76, 2, Everything),
         new("everything_1_5x", 100, 76, 1.5f, Everything),

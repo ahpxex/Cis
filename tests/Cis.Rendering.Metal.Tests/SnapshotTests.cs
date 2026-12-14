@@ -30,6 +30,7 @@ public class SnapshotTests
         ["arcs"] = 30,
         ["box_shadows"] = 20,
         ["box_shadows_outside"] = 18,
+        ["transparent"] = 30,
         ["paths"] = 2,
         ["text"] = 2,
         ["latin_text"] = 2,
