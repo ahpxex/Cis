@@ -77,8 +77,10 @@ internal sealed partial class WindowScript
             }
             else
             {
-                // The sheet had the keyboard while it was up, and gave it back to the window.
-                Check(handler.Calls is ["unfocused", "focused"], $"the view lost focus to the sheet and got it back: {handler.Describe()}");
+                // The sheet had the keyboard while it was up, and gave it back to the window. Only the focus is looked at:
+                // the real pointer, wherever the user left it, may enter or leave the view as the sheet comes and goes.
+                Check(handler.Calls.Where(c => c is "unfocused" or "focused").SequenceEqual(["unfocused", "focused"]),
+                    $"the view lost focus to the sheet and got it back: {handler.Describe()}");
             }
 
             await SavePanel(window);
