@@ -68,7 +68,7 @@ public static class MediaPage
             });
             Example("Stretching", () =>
             {
-                Note("The same player in boxes twice as wide as they are tall: each view brings in the pictures it shows.");
+                Note("The same player in square boxes, which a wide picture has to be fitted to: each view brings in the pictures it shows.");
                 Variants(() =>
                 {
                     foreach (var (stretch, caption) in new[]
@@ -80,18 +80,18 @@ public static class MediaPage
                     })
                     {
                         Variant(caption, () =>
-                            Box(width: 160, height: 80, cornerRadius: 6, clipToBounds: true, background: Themed(t => t.ControlFill), content: () =>
+                            Box(width: 100, height: 100, cornerRadius: 6, clipToBounds: true, background: Themed(t => t.ControlFill), content: () =>
                                 VideoView(player: player, stretch: stretch, accessibilityLabel: $"{VideoName}, {caption}")));
                     }
                 });
             });
             Example("Can't play", () =>
             {
-                // A file that isn't there: the player fails with the system's reason.
+                // A file that isn't there: the player fails, saying why.
                 var missing = UseMediaPlayer(new Uri(Path.Combine(AppContext.BaseDirectory, "missing.mp4")));
                 StackPanel(spacing: 8, horizontalAlignment: Alignment.Start, content: () =>
                 {
-                    Box(width: 160, height: 90, cornerRadius: 6, clipToBounds: true, background: Themed(t => t.ControlFill), content: () =>
+                    Box(width: 160, height: 90, cornerRadius: 6, clipToBounds: true, horizontalAlignment: Alignment.Start, background: Themed(t => t.ControlFill), content: () =>
                         VideoView(player: missing, accessibilityLabel: "A missing clip"));
                     Note(() => missing.State.Value == MediaState.Failed ? $"Failed: {missing.Error.Value}" : "Loading…");
                 });
