@@ -47,6 +47,18 @@ public sealed record HeadlessOptions
     /// <summary>Whether the platform keeps bookmarks of files (<see cref="IPlatform.FileBookmarks"/>).</summary>
     public bool HasFileBookmarks { get; init; } = true;
 
+    /// <summary>
+    /// The words the spell checker knows (<see cref="IPlatform.SpellChecker"/>), whatever their case; null (unless set)
+    /// for no spell checker, so that text boxes mark nothing.
+    /// </summary>
+    public IReadOnlyCollection<string>? SpellingWords { get; init; }
+
+    /// <summary>The languages the spell checker checks (<see cref="ISpellChecker.Languages"/>), in each of which it knows <see cref="SpellingWords"/>: English unless set.</summary>
+    public IReadOnlyList<string> SpellingLanguages { get; init; } = ["en"];
+
+    /// <summary>Whether views show what the system knows of a word (<see cref="IPlatformView.TryLookUp"/>).</summary>
+    public bool SupportsLookUp { get; init; } = true;
+
     /// <summary>Whether the platform asks the user for permissions (<see cref="IPlatform.Permissions"/>).</summary>
     public bool HasPermissions { get; init; } = true;
 

@@ -11,6 +11,7 @@ public sealed partial class HeadlessPlatform
     private HeadlessLaunchAtLogin? _launchAtLogin;
     private HeadlessFileBookmarks? _fileBookmarks;
     private HeadlessPermissions? _permissions;
+    private HeadlessSpellChecker? _spellChecker;
     private HeadlessUserAuthentication? _userAuthentication;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
@@ -109,6 +110,18 @@ public sealed partial class HeadlessPlatform
     }
 
     IFileBookmarks? IPlatform.FileBookmarks => FileBookmarks;
+
+    /// <summary>The spell checker, knowing the words of <see cref="HeadlessOptions.SpellingWords"/>; null without them.</summary>
+    public HeadlessSpellChecker? SpellChecker
+    {
+        get
+        {
+            if (Options.SpellingWords is not { } words) return null;
+            lock (_servicesLock) return _spellChecker ??= new HeadlessSpellChecker(this, words);
+        }
+    }
+
+    ISpellChecker? IPlatform.SpellChecker => SpellChecker;
 
     /// <summary>The permissions the user grants the app, kept in memory; null without <see cref="HeadlessOptions.HasPermissions"/>.</summary>
     public HeadlessPermissions? Permissions

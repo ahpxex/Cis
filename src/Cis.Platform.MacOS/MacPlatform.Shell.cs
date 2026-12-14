@@ -9,6 +9,7 @@ public sealed unsafe partial class MacPlatform
 
     private readonly MacFileBookmarks _fileBookmarks = new();
     private MacPermissions? _permissions;
+    private MacSpellChecker? _spellChecker;
     private MacUserAuthentication? _userAuthentication;
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
@@ -130,6 +131,12 @@ public sealed unsafe partial class MacPlatform
     public IFileBookmarks FileBookmarks => _fileBookmarks;
 
     IFileBookmarks? IPlatform.FileBookmarks => FileBookmarks;
+
+    /// <inheritdoc/>
+    /// <remarks><c>NSSpellChecker</c> (<see cref="MacSpellChecker"/>).</remarks>
+    public ISpellChecker SpellChecker => _spellChecker ??= new MacSpellChecker(this);
+
+    ISpellChecker? IPlatform.SpellChecker => SpellChecker;
 
     /// <inheritdoc/>
     /// <remarks>TCC's privacy permissions (<see cref="MacPermissions"/>).</remarks>

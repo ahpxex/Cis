@@ -61,6 +61,12 @@ public enum GestureKind : byte
 
     /// <summary>Two-finger rotation: <see cref="GestureEvent.Delta"/> is the change of angle in radians, clockwise.</summary>
     Rotate,
+
+    /// <summary>
+    /// Look up what is at <see cref="GestureEvent.Position"/> (a three-finger tap or a force click on a Mac's trackpad):
+    /// a word there is shown with what the system knows of it (<see cref="IPlatformView.TryLookUp"/>). Delta is zero.
+    /// </summary>
+    LookUp,
 }
 
 /// <summary>

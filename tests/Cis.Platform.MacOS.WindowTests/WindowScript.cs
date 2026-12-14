@@ -193,6 +193,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         OpenedFiles();
         await GlobalShortcuts();
         await TextInput(view);
+        await TextServices(view);
         await Automation(view);
         await FrameAtATime(view);
         ReadAccessibility(view);
@@ -830,9 +831,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnScroll(in ScrollEvent e) => _scrolls.Add(e);
 
-    public void OnGesture(in GestureEvent e)
-    {
-    }
+    public void OnGesture(in GestureEvent e) => _gestures.Add(e);
 
     public DropEffects OnDrag(in DragEvent e)
     {

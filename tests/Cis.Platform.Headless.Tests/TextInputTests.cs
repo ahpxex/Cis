@@ -383,4 +383,55 @@ public class TextInputTests
         Assert.Null(TextKeyBindings.Lookup(Down(Key.ArrowLeft, KeyModifiers.Control | KeyModifiers.Alt), KeyBindingStyle.Pc));
         Assert.Null(TextKeyBindings.Lookup(new KeyEvent(KeyEventKind.Up, Key.Backspace, Key.Backspace, KeyModifiers.None, false, TimeSpan.Zero), KeyBindingStyle.Pc));
     }
+    [Fact]
+    public void A_service_reads_the_selection_and_what_it_returns_replaces_it_where_the_text_can_be_edited()
+    {
+        var (view, _) = Open();
+        var client = new Editable();
+        client.Text.Append("hello world");
+        view.SetTextInput(client);
+        string? read = null;
+
+        // Nothing selected: no service is offered.
+        Assert.False(view.UseService(text => read = text));
+        Assert.Null(read);
+
+        client.Selection = new TextRange(6, 11);
+        Assert.True(view.UseService(text => read = text));
+        Assert.Equal("world", read);
+        Assert.True(view.UseService(text => text.ToUpperInvariant(), returnsText: true));
+        Assert.Equal("hello WORLD", client.Text.ToString());
+        Assert.Equal(TextRange.Caret(11), client.Selection);
+
+        // Read-only: services read it, but give nothing back.
+        client.Selection = new TextRange(0, 5);
+        view.SetTextInput(client, new TextInputOptions { IsReadOnly = true });
+        Assert.False(view.UseService(text => "bye", returnsText: true));
+        Assert.True(view.UseService(text => read = text));
+        Assert.Equal("hello", read);
+
+        // A password: never offered.
+        client.IsPassword = true;
+        view.SetTextInput(client, new TextInputOptions { Kind = TextInputKind.Password });
+        Assert.False(view.UseService(text => read = text));
+        Assert.Equal("hello", read);
+    }
+
+    [Fact]
+    public void Looking_up_text_is_recorded_unless_the_platform_has_no_such_thing()
+    {
+        var (view, _) = Open();
+        var word = new LookUpText("serendipity", new Point(10, 20), 13);
+        Assert.True(view.SupportsLookUp);
+        Assert.True(view.TryLookUp(word));
+        Assert.Equal([word], view.LookUps);
+        Assert.Throws<ArgumentException>(() => { _ = view.TryLookUp(word with { Text = "" }); });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = view.TryLookUp(word with { FontSize = 0 }); });
+
+        var platform = new HeadlessPlatform(new HeadlessOptions { SupportsLookUp = false });
+        var without = (HeadlessView)platform.CreateView(new ViewOptions(), new KeyHandler());
+        Assert.False(without.SupportsLookUp);
+        Assert.False(without.TryLookUp(word));
+        Assert.Empty(without.LookUps);
+    }
 }

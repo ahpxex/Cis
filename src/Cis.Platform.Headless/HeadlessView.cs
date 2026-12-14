@@ -1429,6 +1429,51 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         _platform.Dispatcher.Post(() => share.SetResult(service));
     }
 
+    private readonly List<LookUpText> _lookUps = new();
+
+    /// <summary>What the app had the system show what it knows of (<see cref="TryLookUp"/>), in order.</summary>
+    public IReadOnlyList<LookUpText> LookUps => _lookUps;
+
+    /// <inheritdoc/>
+    public bool SupportsLookUp => _platform.Options.SupportsLookUp;
+
+    /// <inheritdoc/>
+    /// <remarks>Nothing shows: the text is recorded in <see cref="LookUps"/>; false without <see cref="HeadlessOptions.SupportsLookUp"/>.</remarks>
+    public bool TryLookUp(LookUpText text)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(text.Text);
+        if (!(text.FontSize > 0)) throw new ArgumentOutOfRangeException(nameof(text), "The font's size is positive.");
+        ThrowIfClosed();
+        _platform.Dispatcher.VerifyAccess();
+        if (!SupportsLookUp) return false;
+        _lookUps.Add(text);
+        return true;
+    }
+
+    /// <summary>
+    /// Uses one of the system's services on the selection of the active text input, as the user would from the
+    /// Services menu: <paramref name="service"/> reads the selected text and, when <paramref name="returnsText"/>, gives
+    /// the text that replaces it (null for none). As on macOS, a service is offered only for selected text that isn't a
+    /// password, and one that returns text only where the text can be edited: false, without calling it, otherwise.
+    /// </summary>
+    public bool UseService(Func<string, string?> service, bool returnsText = false)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        ThrowIfClosed();
+        string? result;
+        TextRange selection;
+        using (_platform.EnterAppCode())
+        {
+            if (TextInput is not { } client || TextInputOptions.Kind == TextInputKind.Password) return false;
+            if (returnsText && TextInputOptions.IsReadOnly) return false;
+            selection = client.Selection;
+            if (selection.IsEmpty) return false;
+            result = service(client.GetText(selection));
+        }
+        if (returnsText && result is not null) SendText(result, selection);
+        return true;
+    }
+
     private void ThrowIfDialogUp()
     {
         if (IsDialogUp) throw new InvalidOperationException("A dialog is up on the view: it takes no input until it is answered.");

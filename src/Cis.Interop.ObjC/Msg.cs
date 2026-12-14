@@ -38,6 +38,7 @@ internal static unsafe class Msg
     public static nint Send(nint obj, nint sel, nint a, nint b, nint c, nint d, nint e) =>
         ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint, nint>)Handle)(obj, sel, a, b, c, d, e);
     public static nint Send(nint obj, nint sel, double a) => ((delegate* unmanaged<nint, nint, double, nint>)Handle)(obj, sel, a);
+    public static nint Send(nint obj, nint sel, nint a, double b) => ((delegate* unmanaged<nint, nint, nint, double, nint>)Handle)(obj, sel, a, b);
     public static nint Send(nint obj, nint sel, double a, double b, double c, double d) =>
         ((delegate* unmanaged<nint, nint, double, double, double, double, nint>)Handle)(obj, sel, a, b, c, d);
     public static nint Send(nint obj, nint sel, nint a, nint b, nint c, double d) =>
@@ -79,6 +80,7 @@ internal static unsafe class Msg
     public static void SendVoid(nint obj, nint sel, CGSize a) => ((delegate* unmanaged<nint, nint, CGSize, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, CGPoint a) => ((delegate* unmanaged<nint, nint, CGPoint, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, nint a, NSRange b) => ((delegate* unmanaged<nint, nint, nint, NSRange, void>)Handle)(obj, sel, a, b);
+    public static void SendVoid(nint obj, nint sel, nint a, CGPoint b) => ((delegate* unmanaged<nint, nint, nint, CGPoint, void>)Handle)(obj, sel, a, b);
 
     // ---- scalar results ----------------------------------------------------------------------------------
 
@@ -156,6 +158,12 @@ internal static unsafe class Msg
     {
         var sup = new ObjCSuper(obj, superClass);
         return ((delegate* unmanaged<ObjCSuper*, nint, nint, nint>)SuperHandle)(&sup, sel, a);
+    }
+
+    public static nint SendSuper(nint obj, nint superClass, nint sel, nint a, nint b)
+    {
+        var sup = new ObjCSuper(obj, superClass);
+        return ((delegate* unmanaged<ObjCSuper*, nint, nint, nint, nint>)SuperHandle)(&sup, sel, a, b);
     }
 
     public static void SendSuperVoid(nint obj, nint superClass, nint sel)

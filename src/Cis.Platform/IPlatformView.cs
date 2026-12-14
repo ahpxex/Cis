@@ -356,6 +356,15 @@ public interface IPlatformView : IDisposable
     /// <summary>Whether the system has ways of sharing for <see cref="ShareAsync"/>.</summary>
     bool SupportsSharing { get; }
 
+    /// <summary>Whether the system shows what it knows of words for <see cref="TryLookUp"/>.</summary>
+    bool SupportsLookUp { get; }
+
+    /// <summary>
+    /// Shows what the system knows of <paramref name="text"/> (on macOS the dictionary's definition, beside the word,
+    /// which it draws again highlighted where the view shows it); false where the platform has no such thing.
+    /// </summary>
+    bool TryLookUp(LookUpText text);
+
     /// <summary>
     /// Starts dragging what <paramref name="drag"/> says from the view, to other apps (as they read its content) and to
     /// this app's views (which see its <see cref="DragStart.LocalData"/> too); the system moves it with the pointer

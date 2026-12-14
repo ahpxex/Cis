@@ -382,6 +382,9 @@ public interface IPlatform
     /// <summary>Lasting access to files and folders the user chose, kept as bookmarks; null where the platform has none.</summary>
     IFileBookmarks? FileBookmarks { get; }
 
+    /// <summary>The system's spell checker; null where the platform has none.</summary>
+    ISpellChecker? SpellChecker { get; }
+
     /// <summary>The permissions the user grants the app (camera, microphone, screen recording, accessibility); null where the platform asks none.</summary>
     IPermissions? Permissions { get; }
 

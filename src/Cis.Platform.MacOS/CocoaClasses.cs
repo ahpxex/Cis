@@ -51,6 +51,7 @@ internal static unsafe class CocoaClasses
             .AddMethod("scrollWheel:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollWheel, VoidObject)
             .AddMethod("magnifyWithEvent:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Magnify, VoidObject)
             .AddMethod("rotateWithEvent:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&Rotate, VoidObject)
+            .AddMethod("quickLookWithEvent:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&QuickLook, VoidObject)
             .AddMethod("keyDown:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&KeyDown, VoidObject)
             .AddMethod("keyUp:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&KeyUp, VoidObject)
             .AddMethod("flagsChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FlagsChanged, VoidObject)
@@ -113,6 +114,10 @@ internal static unsafe class CocoaClasses
                 (nint)(delegate* unmanaged<nint, nint, nint, CGPoint, nuint, void>)&DragEnded, "v@:@" + TypeEncodings.CGPoint + "Q")
             // The share menu's delegate (NSSharingServicePickerDelegate): the service chosen, or nil once it was dismissed.
             .AddMethod("sharingServicePicker:didChooseSharingService:", (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&ShareServiceChosen, "v@:@@")
+            // The Services menu (NSServicesMenuRequestor), served from the editable's selection.
+            .AddMethod("validRequestorForSendType:returnType:", (nint)(delegate* unmanaged<nint, nint, nint, nint, nint>)&ValidRequestor, "@@:@@")
+            .AddMethod("writeSelectionToPasteboard:types:", (nint)(delegate* unmanaged<nint, nint, nint, nint, byte>)&WriteSelection, "c@:@@")
+            .AddMethod("readSelectionFromPasteboard:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&ReadSelection, BoolObject)
             // Accessibility: the handler's nodes are the view's children (the view itself is ignored, as an NSView is).
             .AddMethod("accessibilityChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&AccessibilityChildren, "@@:")
             .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&AccessibilityHitTest, "@@:" + TypeEncodings.CGPoint)
@@ -278,6 +283,63 @@ internal static unsafe class CocoaClasses
         catch (Exception ex)
         {
             MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void QuickLook(nint self, nint cmd, nint e)
+    {
+        try
+        {
+            ViewPeer(self)?.OnLookUpGesture(e);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    // The view serves the service itself, or the responders after it may.
+    [UnmanagedCallersOnly]
+    private static nint ValidRequestor(nint self, nint cmd, nint sendType, nint returnType)
+    {
+        try
+        {
+            if (ViewPeer(self)?.ServesService(sendType, returnType) == true) return self;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+        return Msg.SendSuper(self, View.SuperClass, cmd, sendType, returnType);
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte WriteSelection(nint self, nint cmd, nint pasteboard, nint types)
+    {
+        try
+        {
+            return ViewPeer(self)?.WriteSelection(pasteboard, types) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static byte ReadSelection(nint self, nint cmd, nint pasteboard)
+    {
+        try
+        {
+            return ViewPeer(self)?.ReadSelection(pasteboard) == true ? (byte)1 : (byte)0;
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+            return 0;
         }
     }
 

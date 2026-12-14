@@ -862,6 +862,9 @@ public sealed partial class MacPlatform : IPlatform
         var services = NewMenu("Services");
         AddSubmenu(appMenu, services, "Services");
         Msg.SendVoid(_app, Sel.Get("setServicesMenu:"), services);
+        // The view serves services plain text (MacView.ServesService).
+        var stringTypes = Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("arrayWithObject:"), MacView.StringType);
+        Msg.SendVoid(_app, Sel.Get("registerServicesMenuSendTypes:returnTypes:"), stringTypes, stringTypes);
         AddSeparator(appMenu);
         AddItem(appMenu, $"Hide {name}", "hide:", "h");
         var hideOthers = AddItem(appMenu, "Hide Others", "hideOtherApplications:", "h");
