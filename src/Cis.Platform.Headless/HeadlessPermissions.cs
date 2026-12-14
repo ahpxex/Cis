@@ -100,10 +100,14 @@ public sealed class HeadlessPermissions : IPermissions
         _platform.Dispatcher.Post(() => asking.SetResult(status));
     }
 
-    /// <summary>The user changes <paramref name="permission"/> in the system's settings (or a policy does).</summary>
+    /// <summary>
+    /// The user changes <paramref name="permission"/> in the system's settings (or a policy does): screen recording
+    /// taken away ends the recordings going on (<see cref="RecordingEndReason.PermissionRevoked"/>).
+    /// </summary>
     public void SetStatus(PermissionKind permission, PermissionStatus status)
     {
         lock (_lock) _statuses[permission] = status;
+        if (permission == PermissionKind.ScreenRecording) _platform.PermissionChanged();
     }
 
     private static string Name(PermissionKind permission) => permission switch

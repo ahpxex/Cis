@@ -400,6 +400,13 @@ public interface IPlatform
     IUpdateInstaller? Updates { get; }
 
     /// <summary>
+    /// Capturing what the screens show: images of displays and windows, and recordings whose frames come to the app;
+    /// null where the platform can't (on macOS before 14). Needs the user's permission
+    /// (<see cref="PermissionKind.ScreenRecording"/>), which it never asks for itself.
+    /// </summary>
+    IScreenCapture? ScreenCapture { get; }
+
+    /// <summary>
     /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app
     /// taking no other input until it is answered. For a question about one window's content, use the view's
     /// (<see cref="IPlatformView.ShowAlertAsync"/>). The task completes in work posted to the UI dispatcher.

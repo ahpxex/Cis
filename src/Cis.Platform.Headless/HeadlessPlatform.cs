@@ -92,6 +92,12 @@ public sealed record HeadlessOptions
     /// </summary>
     public bool UpdatesSignedAdHoc { get; init; } = true;
 
+    /// <summary>
+    /// Whether the platform can capture the screens (<see cref="IPlatform.ScreenCapture"/>), which needs
+    /// <see cref="PermissionKind.ScreenRecording"/> granted (<see cref="PermissionStatuses"/>).
+    /// </summary>
+    public bool HasScreenCapture { get; init; } = true;
+
     /// <summary>Whether the platform can ask the user to authenticate (<see cref="IPlatform.UserAuthentication"/>).</summary>
     public bool HasUserAuthentication { get; init; } = true;
 

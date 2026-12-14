@@ -170,6 +170,8 @@ public sealed unsafe partial class MacPlatform
         }
     }
 
+    IScreenCapture? IPlatform.ScreenCapture => null;
+
     private static string[] ReadUrlSchemes()
     {
         using var pool = AutoreleasePool.Push();

@@ -14,6 +14,7 @@ public sealed partial class HeadlessPlatform
     private HeadlessSpellChecker? _spellChecker;
     private HeadlessUserAuthentication? _userAuthentication;
     private HeadlessUpdateInstaller? _updates;
+    private HeadlessScreenCapture? _screenCapture;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -153,6 +154,26 @@ public sealed partial class HeadlessPlatform
     }
 
     IUpdateInstaller? IPlatform.Updates => Updates;
+
+    /// <summary>Capturing the screens, played by the test; null without <see cref="HeadlessOptions.HasScreenCapture"/>.</summary>
+    public HeadlessScreenCapture? ScreenCapture
+    {
+        get
+        {
+            if (!Options.HasScreenCapture) return null;
+            lock (_servicesLock) return _screenCapture ??= new HeadlessScreenCapture(this);
+        }
+    }
+
+    IScreenCapture? IPlatform.ScreenCapture => ScreenCapture;
+
+    /// <summary>A permission changed (<see cref="HeadlessPermissions.SetStatus"/>): what depends on it follows.</summary>
+    internal void PermissionChanged()
+    {
+        HeadlessScreenCapture? capture;
+        lock (_servicesLock) capture = _screenCapture;
+        capture?.PermissionChanged();
+    }
 
     private static void CheckFullPath(string path)
     {

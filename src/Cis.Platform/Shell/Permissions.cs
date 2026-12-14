@@ -64,6 +64,16 @@ public interface IPermissions
     void OpenSettings(PermissionKind permission);
 }
 
+/// <summary>
+/// The user hasn't allowed the app what a call needs (<see cref="Permission"/>): the app asks with
+/// <see cref="IPermissions.RequestAsync"/>, or leads the user to the system's settings (<see cref="IPermissions.OpenSettings"/>).
+/// </summary>
+public sealed class PermissionRequiredException(PermissionKind permission, string message) : UnauthorizedAccessException(message)
+{
+    /// <summary>The permission the call needs.</summary>
+    public PermissionKind Permission { get; } = permission;
+}
+
 /// <summary>The biometric sensor the user can authenticate with (<see cref="IUserAuthentication.Biometry"/>).</summary>
 public enum Biometry
 {
