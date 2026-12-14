@@ -161,21 +161,34 @@ internal sealed partial class WindowScript
                 !Msg.SendBool(panel, Sel.Get("allowsMultipleSelection")) && Msg.SendBool(panel, Sel.Get("canCreateDirectories")),
                 "the folder panel chooses one folder, no files, and lets the user make a folder");
             Check(NSString.ToManaged(Msg.Send(panel, Sel.Get("message"))) == "Add a folder of books", "the folder panel shows what it asks for");
+            Check(StartsIn(panel, folder), $"the folder panel starts in the folder asked for: {DirectoryOf(panel) ?? "none"}");
             await Frames(2);
 
-            // The panel's service selects the folder it starts in a moment after it shows.
-            for (var wait = 0; wait < 120 && !Selects(panel, folder); wait++) await Frames(1);
-            Msg.SendVoid(window.Window, Sel.Get("endSheet:returnCode:"), panel, 1);
-            var done = await Completes(picked, "the confirmed folder dialog's task");
-            var chosen = done ? picked.Result : null;
-            if (done && chosen is null)
+            // The panel's service, in another process, selects the folder it starts in a while after it shows, later
+            // when the machine is busy; until it has, confirming chooses whatever the service last showed, which says
+            // nothing about this code. So the choice is read only once the service has caught up.
+            var waiting = Stopwatch.GetTimestamp();
+            while (!Selects(panel, folder) && Stopwatch.GetElapsedTime(waiting) < TimeSpan.FromSeconds(10)) await Frames(1);
+            if (!Selects(panel, folder))
             {
-                NotChecked("reading the folder chosen: the open panel, ended as confirmed, chose nothing for the folder set in code");
+                NotChecked($"reading the folder chosen: the open panel's service hadn't selected the folder it starts in after 10 s, showing {DirectoryOf(panel) ?? "nothing"}");
+                Msg.SendVoid(panel, Sel.Get("cancel:"), 0);
+                _ = await Completes(picked, "the cancelled folder dialog's task");
             }
             else
             {
-                Check(chosen is { Path: { } path } && System.IO.Path.GetFileName(path) == System.IO.Path.GetFileName(folder) && Directory.Exists(path),
-                    $"the confirmed folder dialog gives the folder chosen: {chosen?.Path ?? "nothing"}");
+                Msg.SendVoid(window.Window, Sel.Get("endSheet:returnCode:"), panel, 1);
+                var done = await Completes(picked, "the confirmed folder dialog's task");
+                var chosen = done ? picked.Result : null;
+                if (done && chosen is null)
+                {
+                    NotChecked("reading the folder chosen: the open panel, ended as confirmed, chose nothing for the folder set in code");
+                }
+                else
+                {
+                    Check(chosen is { Path: { } path } && System.IO.Path.GetFileName(path) == System.IO.Path.GetFileName(folder) && Directory.Exists(path),
+                        $"the confirmed folder dialog gives the folder chosen: {chosen?.Path ?? "nothing"}");
+                }
             }
             if (Msg.Send(window.Window, Sel.Get("attachedSheet")) is var left and not 0) Msg.SendVoid(left, Sel.Get("cancel:"), 0);
             await Frames(2);
@@ -189,6 +202,18 @@ internal sealed partial class WindowScript
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    /// <summary>Whether <paramref name="panel"/> was told to start in <paramref name="folder"/>, read from the panel itself.</summary>
+    private static bool StartsIn(nint panel, string folder) =>
+        DirectoryOf(panel) is { } shown && System.IO.Path.GetFileName(shown) == System.IO.Path.GetFileName(folder);
+
+    /// <summary>The path of the folder <paramref name="panel"/> shows, or null when it has none.</summary>
+    private static string? DirectoryOf(nint panel)
+    {
+        using var pool = AutoreleasePool.Push();
+        var url = Msg.Send(panel, Sel.Get("directoryURL"));
+        return url == 0 ? null : NSString.ToManaged(Msg.Send(url, Sel.Get("path")));
     }
 
     /// <summary>Whether <paramref name="panel"/>, an open panel, has the folder <paramref name="folder"/> selected.</summary>
