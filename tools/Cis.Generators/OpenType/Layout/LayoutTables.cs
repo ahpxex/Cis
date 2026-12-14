@@ -725,9 +725,15 @@ internal sealed record ScriptRecord(string Tag, LangSys? DefaultLangSys, IReadOn
 
 internal sealed record FeatureRecord(string Tag, IReadOnlyList<int> Lookups);
 
-/// <summary>GSUB or GPOS, version 1.0.</summary>
+/// <summary>
+/// GSUB or GPOS: version 1.0, or 1.1 with a null offset to feature variations (for feature variations put after the
+/// table once it is compiled).
+/// </summary>
 internal sealed class LayoutHeader(IReadOnlyList<ScriptRecord> scripts, IReadOnlyList<FeatureRecord> features, IReadOnlyList<Lookup> lookups) : LayoutTable
 {
+    /// <summary>Version 1.1, with the offset to feature variations (null) at byte 10.</summary>
+    public bool HasFeatureVariations { get; init; }
+
     public IReadOnlyList<ScriptRecord> Scripts { get; } = scripts;
 
     public IReadOnlyList<FeatureRecord> Features { get; } = features;
@@ -737,7 +743,7 @@ internal sealed class LayoutHeader(IReadOnlyList<ScriptRecord> scripts, IReadOnl
     public override void Write(TableWriter writer, GlyphMap glyphs)
     {
         writer.DontShare = true;
-        writer.U32(0x00010000);
+        writer.U32(HasFeatureVariations ? 0x00010001u : 0x00010000u);
         writer.Table("ScriptList", new Records(w =>
         {
             w.U16(Scripts.Count);
@@ -775,6 +781,7 @@ internal sealed class LayoutHeader(IReadOnlyList<ScriptRecord> scripts, IReadOnl
             w.U16(Lookups.Count);
             w.Tables("Lookup", Lookups, glyphs);
         }), glyphs);
+        if (HasFeatureVariations) writer.NullOffset(4);
     }
 
     /// <summary>A table written by a function.</summary>

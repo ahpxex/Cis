@@ -1688,7 +1688,7 @@ internal static class AatTestFonts
     /// The glyphs, character map and metrics every font has, with <see cref="GposFea"/>'s GPOS and GDEF when
     /// <paramref name="gpos"/>, else <see cref="GdefFea"/>'s GDEF.
     /// </summary>
-    private static FontBuilder BaseFont(bool gpos)
+    public static FontBuilder BaseFont(bool gpos)
     {
         var builder = new FontBuilder(Glyphs)
         {

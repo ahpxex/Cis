@@ -85,9 +85,9 @@ internal sealed class FontBuilder
     /// <summary>
     /// Compiles a feature file into the font, as fontTools' <c>addOpenTypeFeaturesFromString</c> does: each of
     /// <paramref name="tables"/> (of GSUB, GPOS and GDEF) is the one compiled, or is removed when the file makes nothing
-    /// for it; usMaxContext is then that of the font's GSUB and GPOS, when it has either.
+    /// for it; usMaxContext is then that of the font's GSUB and GPOS, when it has either. Returns the tables compiled.
     /// </summary>
-    public void AddFeatures(string featureFile, IReadOnlyCollection<string> tables, bool writeGpos7 = false)
+    public Dictionary<string, LayoutTable?> AddFeatures(string featureFile, IReadOnlyCollection<string> tables, bool writeGpos7 = false)
     {
         var glyphs = new GlyphMap(GlyphOrder);
         var compiled = FeatureCompiler.Compile(featureFile, glyphs, tables, writeGpos7);
@@ -97,6 +97,7 @@ internal sealed class FontBuilder
             else _tables.Remove(tag);
         }
         if (HasTable("GSUB") || HasTable("GPOS")) MaxContext = Layout.MaxContext.Of(Table("GSUB"), Table("GPOS"));
+        return compiled;
     }
 
     /// <summary>The font file.</summary>

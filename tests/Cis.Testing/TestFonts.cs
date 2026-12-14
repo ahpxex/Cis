@@ -59,8 +59,8 @@ namespace Cis.Testing;
 /// each form and subtable type, some malformed on purpose, and two with a GDEF that classes a letter a mark, one padded
 /// to lengths that HarfBuzz ignores such a GDEF by (<c>Cis.Generators shaping-fonts</c>, from <c>AatTestFonts</c>).</item>
 /// <item><c>VariationTest-*.ttf</c>: the same glyphs with two variation axes, and GSUB and GPOS whose feature variations
-/// fontTools can't write, assembled byte by byte (<c>variation_fonts.py</c>, also run by
-/// <c>make_shaping_reference.py</c>).</item>
+/// fontTools can't write, assembled byte by byte (<c>Cis.Generators shaping-fonts</c>, from
+/// <c>VariationTestFonts</c>).</item>
 /// <item><c>IndicTest-New.ttf</c>, <c>IndicTest-Old.ttf</c>: rectangles for a few letters and signs of each script of
 /// the Indic shaper, with a GSUB (under the new script tags in one, the old in the other) whose lookups reach the
 /// shaper's steps that real fonts leave alone (<c>Cis.Generators shaping-fonts</c>, from <c>IndicTestFonts</c>).</item>

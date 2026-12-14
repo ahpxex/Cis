@@ -397,7 +397,7 @@ internal static partial class ShapingCases
     }
 
     /// <summary>
-    /// The lookup variations of feature variations version 1.1 (variation_fonts.py), at locations where each condition
+    /// The lookup variations of feature variations version 1.1 (VariationTestFonts), at locations where each condition
     /// holds and doesn't, with the features they vary turned on and off.
     /// </summary>
     private static List<ShapingCase> LookupVariationCases()

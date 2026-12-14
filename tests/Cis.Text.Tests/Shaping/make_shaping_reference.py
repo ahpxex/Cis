@@ -8,12 +8,11 @@ from):
 
 It compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into NotoSans-Synthetic.ttf;
 synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into NotoSansArabic-Synthetic.ttf, and
-synthetic-myanmar.fea likewise onto NotoSansMyanmar-Subset.ttf into NotoSansMyanmar-Synthetic.ttf; makes
-NotoSansThai-Pua.ttf; and builds the font of variation_fonts.py.
+synthetic-myanmar.fea likewise onto NotoSansMyanmar-Subset.ttf into NotoSansMyanmar-Synthetic.ttf; and makes
+NotoSansThai-Pua.ttf.
 """
 
 import os
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "..", "..", "Cis.Testing", "Fonts")
@@ -39,11 +38,6 @@ THAI_PUA_CHARACTERS = {
 def build_synthetic_fonts():
     from fontTools.feaLib.builder import addOpenTypeFeatures
     from fontTools.ttLib import TTFont
-
-    sys.path.insert(0, HERE)
-    sys.dont_write_bytecode = True
-    import variation_fonts
-    variation_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
                                         ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC),

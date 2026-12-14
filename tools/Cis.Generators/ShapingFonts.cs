@@ -21,6 +21,7 @@ internal static class ShapingFonts
         (IndicTestFonts.Old, () => IndicTestFonts.Build(old: true)),
         (UseTestFonts.Full, UseTestFonts.BuildFull),
         (UseTestFonts.Dev3, UseTestFonts.BuildDev3),
+        (VariationTestFonts.Lookups, VariationTestFonts.Build),
     ];
 
     public static string Run(string[] args)
