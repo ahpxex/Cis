@@ -111,6 +111,18 @@ public sealed class SettingsTests
         Assert.False(ui.IsChecked("Blue", AccessibilityRole.RadioButton));
         Assert.Equal(Preferences.ColorOf(AccentColor.Green, ColorScheme.Dark), ui.Window.Theme.Accent);
 
+        // A custom accent, picked in the system's color panel: chosen as the panel opens, each pick the theme's at once.
+        ui.Click("Pick a Custom Accent Color", AccessibilityRole.Button);
+        Assert.True(ui.IsChecked("Custom", AccessibilityRole.RadioButton));
+        Assert.True(ui.Platform.ColorPanel!.IsOpen);
+        Assert.Equal(Preferences.DefaultCustomAccent, ui.Platform.ColorPanel.Value);
+        ui.Platform.ColorPanel.Pick(Color.FromRgb(200, 40, 90));
+        ui.Session.Settle();
+        Assert.Equal(Color.FromRgb(200, 40, 90), ui.Preferences.CustomAccent.Peek());
+        Assert.Equal(Preferences.ColorOf(AccentColor.Custom, ColorScheme.Dark, custom: Color.FromRgb(200, 40, 90)), ui.Window.Theme.Accent);
+        ui.Platform.ColorPanel.Close();
+        ui.Click("Green", AccessibilityRole.RadioButton);
+
         // The text size, from the slider's keys: the window's text grows with it.
         var title = ui.Driver.Find("Accent color", AccessibilityRole.Text).Bounds.Height;
         ui.Driver.Click("Text size", AccessibilityRole.Slider);

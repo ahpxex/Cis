@@ -54,6 +54,9 @@ public sealed class PreferencesStorage(string path)
             p.Channel.Value = Enum(root, "updateChannel", UpdateChannel.Stable);
             p.Appearance.Value = Enum(root, "appearance", Appearance.System);
             p.Accent.Value = Enum(root, "accent", AccentColor.Blue);
+            p.CustomAccent.Value = String(root, "customAccent") is { } custom && Color.TryParse(custom, out var picked)
+                ? picked.WithAlpha(1)
+                : Preferences.DefaultCustomAccent;
             p.TextSize.Value = Number(root, "textSize") is { } size && size >= Preferences.MinTextSize && size <= Preferences.MaxTextSize
                 ? Math.Round(size)
                 : Preferences.DefaultTextSize;
@@ -85,6 +88,7 @@ public sealed class PreferencesStorage(string path)
             json.WriteString("updateChannel", p.Channel.Value.ToString());
             json.WriteString("appearance", p.Appearance.Value.ToString());
             json.WriteString("accent", p.Accent.Value.ToString());
+            json.WriteString("customAccent", p.CustomAccent.Value.ToString());
             json.WriteNumber("textSize", p.TextSize.Value);
             json.WriteBoolean("notifications", p.Notifications.Value);
             json.WriteString("previews", p.Previews.Value.ToString());

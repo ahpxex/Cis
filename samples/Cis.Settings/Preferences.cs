@@ -25,6 +25,9 @@ public enum AccentColor
 
     /// <summary>The user's choice for the whole system (on macOS, in Appearance settings), kept readable on the app's surfaces.</summary>
     System,
+
+    /// <summary>A color the user picked in the system's color panel (<see cref="Preferences.CustomAccent"/>).</summary>
+    Custom,
 }
 
 /// <summary>When a notification shows what it says.</summary>
@@ -71,6 +74,15 @@ public sealed class Preferences
     // Appearance.
     public Signal<Appearance> Appearance { get; } = new(Settings.Appearance.System);
     public Signal<AccentColor> Accent { get; } = new(AccentColor.Blue);
+
+    /// <summary>
+    /// The color <see cref="AccentColor.Custom"/> is, as the user picked it in the system's color panel: opaque, made
+    /// as light or dark as the theme needs when drawn (<see cref="ColorOf"/>).
+    /// </summary>
+    public Signal<Color> CustomAccent { get; } = new(DefaultCustomAccent);
+
+    /// <summary>The custom accent until the user picks one: a teal none of the named accents is.</summary>
+    public static readonly Color DefaultCustomAccent = Color.FromRgb(0, 128, 128);
     public Signal<double> TextSize { get; } = new(DefaultTextSize);
 
     // Notifications.
@@ -128,15 +140,16 @@ public sealed class Preferences
     /// <paramref name="accent"/> as it is drawn in <paramref name="scheme"/>, the system's as the user has it now
     /// (reading it tracks the user's choice, as <see cref="SystemColors"/> does).
     /// </summary>
-    public Color AccentColorOf(AccentColor accent, ColorScheme scheme) => ColorOf(accent, scheme, SystemColors?.Invoke(scheme));
+    public Color AccentColorOf(AccentColor accent, ColorScheme scheme) =>
+        ColorOf(accent, scheme, accent == AccentColor.System ? SystemColors?.Invoke(scheme) : null, accent == AccentColor.Custom ? CustomAccent.Value : null);
 
     /// <summary>
     /// <paramref name="accent"/> as it is drawn in <paramref name="scheme"/>: a little lighter on dark backgrounds, and
     /// made as light or dark as the theme's contrast needs (<see cref="Theme.WithAccent"/>: it reads as text on the
     /// window, and white text reads on it). Blue is the framework's own; the system's is <paramref name="system"/>'s,
-    /// else blue.
+    /// else blue; the custom one is <paramref name="custom"/>, else <see cref="DefaultCustomAccent"/>, opaque.
     /// </summary>
-    public static Color ColorOf(AccentColor accent, ColorScheme scheme, SystemColors? system = null)
+    public static Color ColorOf(AccentColor accent, ColorScheme scheme, SystemColors? system = null, Color? custom = null)
     {
         var dark = scheme == ColorScheme.Dark;
         var theme = Theme.For(scheme);
@@ -150,6 +163,7 @@ public sealed class Preferences
             AccentColor.Orange => dark ? Color.FromRgb(222, 120, 30) : Color.FromRgb(204, 98, 16),
             AccentColor.Green => dark ? Color.FromRgb(60, 160, 90) : Color.FromRgb(30, 138, 72),
             AccentColor.Graphite => dark ? Color.FromRgb(130, 130, 140) : Color.FromRgb(82, 82, 91),
+            AccentColor.Custom => (custom ?? DefaultCustomAccent).WithAlpha(1) is var picked && dark ? picked.Lighten(0.2f) : picked,
             _ => throw new ArgumentOutOfRangeException(nameof(accent), accent, null),
         };
         return theme.WithAccent(color).Accent;
@@ -159,7 +173,8 @@ public sealed class Preferences
     public bool IsDefault =>
         DisplayName.Value.Length == 0 && Language.Value == DefaultLanguage && !OpenAtLogin.Value && AutomaticUpdates.Value
         && Channel.Value == UpdateChannel.Stable
-        && Appearance.Value == Settings.Appearance.System && Accent.Value == AccentColor.Blue && TextSize.Value == DefaultTextSize
+        && Appearance.Value == Settings.Appearance.System && Accent.Value == AccentColor.Blue && CustomAccent.Value == DefaultCustomAccent
+        && TextSize.Value == DefaultTextSize
         && Notifications.Value && Previews.Value == Settings.Previews.WhenUnlocked && Sounds.Value && Badges.Value
         && !QuietHours.Value && QuietFrom.Value == DefaultQuietFrom && QuietTo.Value == DefaultQuietTo
         && !ShareUsage.Value && CrashReports.Value;
@@ -174,6 +189,7 @@ public sealed class Preferences
         p.Channel.Value = UpdateChannel.Stable;
         p.Appearance.Value = Settings.Appearance.System;
         p.Accent.Value = AccentColor.Blue;
+        p.CustomAccent.Value = DefaultCustomAccent;
         p.TextSize.Value = DefaultTextSize;
         p.Notifications.Value = true;
         p.Previews.Value = Settings.Previews.WhenUnlocked;

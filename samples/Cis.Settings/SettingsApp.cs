@@ -54,7 +54,7 @@ public sealed class SettingsApp(Preferences preferences, PreferencesStorage? sto
                 });
             });
         }
-        window = SettingsWindow.Create(preferences, ((SettingsApp)app).Section, onClosed: () => save?.Dispose());
+        window = SettingsWindow.Create(preferences, ((SettingsApp)app).Section, app, onClosed: () => save?.Dispose());
         return window;
     }
 

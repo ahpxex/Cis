@@ -18,8 +18,11 @@ public static class SettingsWindow
     /// <summary>The smallest the window goes: the sidebar beside a page that scrolls each way, the rows on it still usable.</summary>
     public static readonly Size MinSize = new(420, 360);
 
-    /// <summary>Opens the window where it last was (<see cref="Preferences.Placement"/>), which it keeps up to date.</summary>
-    public static Window Create(Preferences preferences, Signal<Section> section, Action? onClosed = null) =>
+    /// <summary>
+    /// Opens the window where it last was (<see cref="Preferences.Placement"/>), which it keeps up to date; the custom
+    /// accent is picked in <paramref name="app"/>'s color panel, where the system has one.
+    /// </summary>
+    public static Window Create(Preferences preferences, Signal<Section> section, Application app, Action? onClosed = null) =>
         Window("Settings", theme: preferences.ThemeFor, size: DefaultSize, minSize: MinSize, placement: preferences.Placement.Peek(), onClosed: onClosed, content: () =>
             Grid(columns: [Auto, Fill()], content: () =>
             {
@@ -38,7 +41,7 @@ public static class SettingsWindow
                             General(preferences);
                             break;
                         case Section.Appearance:
-                            Looks(preferences);
+                            Looks(preferences, app);
                             break;
                         case Section.Notifications:
                             Notifications(preferences);
@@ -104,7 +107,7 @@ public static class SettingsWindow
             });
         });
 
-    private static void Looks(Preferences p) =>
+    private static void Looks(Preferences p, Application app) =>
         Page(Section.Appearance, () =>
         {
             Group(content: () =>
@@ -119,6 +122,13 @@ public static class SettingsWindow
                 FormRow("Accent color", content: () =>
                     SwatchPicker(p.Accent, Enum.GetValues<AccentColor>(), (accent, theme) => p.AccentColorOf(accent, theme.ColorScheme),
                         swatchSize: 26, spacing: 6, accessibilityLabel: "Accent color"));
+                // The system's color panel, beside the window: each color picked is the accent at once.
+                FormRow("Custom color", description: "Any color, picked in the system's color panel.", visible: app.HasColorPanel, content: () =>
+                    Button("Pick…", accessibilityLabel: "Pick a Custom Accent Color", onClick: () =>
+                    {
+                        p.Accent.Value = AccentColor.Custom;
+                        app.ShowColorPanel(p.CustomAccent);
+                    }));
                 FormRow("Text size", content: () =>
                     Flex(spacing: 10, alignItems: Alignment.Center, content: () =>
                     {

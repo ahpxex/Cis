@@ -102,7 +102,7 @@ public sealed class PreferencesTests : IDisposable
         {
             p => p.DisplayName.Value = "Ada", p => p.Language.Value = "Deutsch", p => p.OpenAtLogin.Value = true,
             p => p.AutomaticUpdates.Value = false, p => p.Channel.Value = UpdateChannel.Beta, p => p.Appearance.Value = Appearance.Dark,
-            p => p.Accent.Value = AccentColor.Pink, p => p.TextSize.Value = 15, p => p.Notifications.Value = false,
+            p => p.Accent.Value = AccentColor.Pink, p => p.CustomAccent.Value = Color.FromRgb(200, 40, 90), p => p.TextSize.Value = 15, p => p.Notifications.Value = false,
             p => p.Previews.Value = Previews.Never, p => p.Sounds.Value = false, p => p.Badges.Value = false,
             p => p.QuietHours.Value = true, p => p.QuietFrom.Value = 21, p => p.QuietTo.Value = 6,
             p => p.ShareUsage.Value = true, p => p.CrashReports.Value = false,
@@ -117,6 +117,29 @@ public sealed class PreferencesTests : IDisposable
             Assert.False(loaded.IsDefault);
             Assert.Equal(PreferencesStorage.Serialize(p), PreferencesStorage.Serialize(loaded));
         }
+    }
+
+    [Fact]
+    public void The_custom_accent_is_the_color_picked_opaque_and_read_back_as_written()
+    {
+        var p = new Preferences();
+        p.Accent.Value = AccentColor.Custom;
+        p.CustomAccent.Value = Color.FromRgb(200, 40, 90).WithAlpha(0.5f);
+        Assert.Equal(Preferences.ColorOf(AccentColor.Custom, ColorScheme.Light, custom: Color.FromRgb(200, 40, 90)), p.ThemeFor(ColorScheme.Light).Accent);
+        var loaded = RoundTrip(p);
+        Assert.Equal(AccentColor.Custom, loaded.Accent.Value);
+        Assert.Equal(Color.FromRgb(200, 40, 90), loaded.CustomAccent.Value);
+
+        // Picked while another accent is chosen, the theme doesn't change.
+        var runs = 0;
+        p.Accent.Value = AccentColor.Green;
+        using var effect = new Effect(() =>
+        {
+            _ = p.ThemeFor(ColorScheme.Light);
+            runs++;
+        });
+        p.CustomAccent.Value = Color.FromRgb(10, 120, 200);
+        Assert.Equal(1, runs);
     }
 
     [Theory]
@@ -158,6 +181,7 @@ public sealed class PreferencesTests : IDisposable
               "updateChannel": "Nightly",
               "appearance": "2",
               "accent": "Purple",
+              "customAccent": "teal",
               "textSize": 40,
               "previews": "Never",
               "quietHours": true,
@@ -174,6 +198,7 @@ public sealed class PreferencesTests : IDisposable
         // An enum's number isn't one of its names.
         Assert.Equal(Appearance.System, p.Appearance.Value);
         Assert.Equal(AccentColor.Purple, p.Accent.Value);
+        Assert.Equal(Preferences.DefaultCustomAccent, p.CustomAccent.Value);
         Assert.Equal(Preferences.DefaultTextSize, p.TextSize.Value);
         Assert.Equal(Previews.Never, p.Previews.Value);
         Assert.True(p.QuietHours.Value);
