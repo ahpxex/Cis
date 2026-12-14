@@ -105,7 +105,19 @@ public sealed class WindowDriver
                 $"{found.Count} nodes in the window are {query}:\n  {string.Join("\n  ", found.Select(DescribeNode))}");
         }
         var near = query.Near(nodes);
-        return $"Nothing in the window is {query}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}\nThe window has:\n{DescribeTree()}";
+        return $"Nothing in the window is {query}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}{DescribeModal()}\nThe window has:\n{DescribeTree()}";
+    }
+
+    /// <summary>
+    /// When a modal element is open (<see cref="Window.ActiveModal"/>: a dialog, a popover that took the keyboard, a
+    /// menu), a line saying so: the tree is what is in it, and nothing behind it can be found, pointed at or given the
+    /// keyboard until it closes. Empty when none is.
+    /// </summary>
+    public string DescribeModal()
+    {
+        if (Window.ActiveModal is not { } modal) return "";
+        var name = modal.AccessibilityLabel is { Length: > 0 } label ? $"{modal.GetType().Name} \"{label}\"" : modal.GetType().Name;
+        return $"\nA modal {name} is open: only what is in it can be reached, and the rest of the window is behind it until it closes (Escape, or a button of its own).";
     }
 
     /// <summary>The one node <paramref name="match"/> accepts, described as <paramref name="sought"/> in the error if there isn't one.</summary>
@@ -159,8 +171,10 @@ public sealed class WindowDriver
 
     /// <summary>
     /// The window's accessibility tree as text, one node a line, indented by depth: its role, the label in quotes, the
-    /// value after "=", a range's value and limits, its states and actions in brackets, and its bounds (logical units, in
-    /// the window). A password's value is bullets, as assistive technology reads it.
+    /// value after "=" (its first 80 characters, with how many there are when it has more), a range's value and limits,
+    /// its states in brackets, and its bounds (logical units, in the window); line breaks in the words are written
+    /// <c>\n</c>, so each node keeps to its line. A password's value is bullets, as assistive technology reads it. While
+    /// a modal element is open the tree is what is in it, as assistive technology reads it (<see cref="DescribeModal"/>).
     /// </summary>
     public string DescribeTree()
     {
@@ -197,9 +211,9 @@ public sealed class WindowDriver
     {
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         text.Append(node.Role);
-        if (node.Label is { } label) text.Append(" \"").Append(label).Append('"');
-        if (node.Value is { Length: > 0 } value) text.Append(" = \"").Append(value).Append('"');
-        if (node.Help is { } help) text.Append(" (help \"").Append(help).Append("\")");
+        if (node.Label is { } label) AppendQuoted(text.Append(' '), label, int.MaxValue);
+        if (node.Value is { Length: > 0 } value) AppendValue(text.Append(" = "), value, 0);
+        if (node.Help is { } help) AppendQuoted(text.Append(" (help "), help, int.MaxValue).Append(')');
         if (node.Range is { } range) text.Append(invariant, $" ({range.Value:0.###} in {range.Minimum:0.###}…{range.Maximum:0.###})");
         if (node.ItemCount > 0) text.Append(invariant, $" ({node.ItemCount} item{(node.ItemCount == 1 ? "" : "s")})");
         if (node.ItemIndex >= 0) text.Append(invariant, $" (item {node.ItemIndex})");
@@ -214,6 +228,56 @@ public sealed class WindowDriver
         if (flags.Count > 0) text.Append(" [").AppendJoin(", ", flags).Append(']');
         var b = node.Bounds;
         text.Append(invariant, $" ({b.X:0.##},{b.Y:0.##} {b.Width:0.##}×{b.Height:0.##})");
+    }
+
+    /// <summary>
+    /// How much of a value a description shows: a text area's value is all its text (a chapter, a document), and the
+    /// tree is for finding things in; the whole is the node's <see cref="IAccessibilityNode.Value"/>.
+    /// </summary>
+    public const int ValueShown = 80;
+
+    /// <summary>
+    /// <paramref name="value"/> as a description shows it: in quotes on one line (line breaks written as <c>\n</c>),
+    /// and if long, the <see cref="ValueShown"/> characters from <paramref name="from"/> with an ellipsis where it goes
+    /// on, then how long it is.
+    /// </summary>
+    /// <param name="value">A node's value, or any text a description quotes.</param>
+    /// <param name="from">Where in it to start showing it, for the part of a long value that matters (where it differs from what was expected).</param>
+    public static string DescribeValue(string value, int from = 0)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return AppendValue(new StringBuilder(), value, from).ToString();
+    }
+
+    private static StringBuilder AppendValue(StringBuilder text, string value, int from)
+    {
+        if (value.Length <= ValueShown) return AppendQuoted(text, value, ValueShown);
+        from = Math.Clamp(from, 0, Math.Max(0, value.Length - ValueShown));
+        if (from > 0) text.Append('…');
+        AppendQuoted(text, value[from..], ValueShown);
+        return text.Append(System.Globalization.CultureInfo.InvariantCulture, $" ({value.Length} characters)");
+    }
+
+    /// <summary>
+    /// <paramref name="words"/> in quotes on one line, its line breaks and tabs written as <c>\n</c> and <c>\t</c> (as
+    /// a C# string writes them), cut short with an ellipsis after <paramref name="most"/> characters.
+    /// </summary>
+    private static StringBuilder AppendQuoted(StringBuilder text, string words, int most)
+    {
+        text.Append('"');
+        var shown = Math.Min(words.Length, most);
+        for (var i = 0; i < shown; i++)
+        {
+            _ = words[i] switch
+            {
+                '\n' => text.Append("\\n"),
+                '\r' => text.Append("\\r"),
+                '\t' => text.Append("\\t"),
+                var c => text.Append(c),
+            };
+        }
+        if (shown < words.Length) text.Append('…');
+        return text.Append('"');
     }
 
     /// <summary>The nodes, one a line: role, label, value, help and bounds.</summary>

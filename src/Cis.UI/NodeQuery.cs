@@ -96,7 +96,7 @@ public sealed record NodeQuery
         if (Label is not null)
         {
             text.Append("read as ");
-            text.Append(Match switch { LabelMatch.Prefix => "starting with ", LabelMatch.Contains => "containing ", _ => "" });
+            text.Append(Describe(Match));
             text.Append('"').Append(Label).Append('"');
             if (Role is { } r) text.Append(" with role ").Append(r);
         }
@@ -118,17 +118,24 @@ public sealed record NodeQuery
 
     private bool RoleMatches(IAccessibilityNode node) => Role is not { } role || node.Role == role;
 
-    private bool LabelMatches(IAccessibilityNode node)
+    private bool LabelMatches(IAccessibilityNode node) => Label is null || Matches(node.Label, Label, Match);
+
+    /// <summary>Whether <paramref name="text"/> (a label, a value; none is empty) is <paramref name="sought"/> as <paramref name="match"/> says.</summary>
+    public static bool Matches(string? text, string sought, LabelMatch match)
     {
-        if (Label is null) return true;
-        var label = node.Label ?? "";
-        return Match switch
+        ArgumentNullException.ThrowIfNull(sought);
+        text ??= "";
+        return match switch
         {
-            LabelMatch.Prefix => label.StartsWith(Label, StringComparison.Ordinal),
-            LabelMatch.Contains => label.Contains(Label, StringComparison.Ordinal),
-            _ => label == Label,
+            LabelMatch.Prefix => text.StartsWith(sought, StringComparison.Ordinal),
+            LabelMatch.Contains => text.Contains(sought, StringComparison.Ordinal),
+            _ => text == sought,
         };
     }
+
+    /// <summary>How <paramref name="match"/> reads before what is sought: "starting with ", "containing ", or nothing.</summary>
+    public static string Describe(LabelMatch match) =>
+        match switch { LabelMatch.Prefix => "starting with ", LabelMatch.Contains => "containing ", _ => "" };
 
     /// <summary>How <paramref name="node"/> differs from the state sought (value, checked, selected, expanded, level), or null if it doesn't.</summary>
     private string? Differs(IAccessibilityNode node)
