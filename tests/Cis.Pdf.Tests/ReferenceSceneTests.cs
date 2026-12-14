@@ -62,6 +62,7 @@ public class ReferenceSceneTests
         ["latin_text"] = (new(2, 64), true),
         ["cjk_text"] = (new(2, 62), true),
         ["color_text"] = (new(8, 120), true),
+        ["transparent"] = (new(4, 16), false),
         ["everything_1x"] = (new(5, 134), true),
         ["everything_2x"] = (new(12, 212), true),
         ["everything_1_5x"] = (new(5, 130), true),
