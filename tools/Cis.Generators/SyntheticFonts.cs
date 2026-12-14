@@ -34,6 +34,7 @@ internal static partial class SyntheticFonts
         ("match-variable.ttf", MatchVariable),
         ("match-variable-italic.ttf", MatchVariableItalic),
         ("symbols.ttf", Symbols),
+        .. CmapFonts(),
     ];
 
     public static string Run(string[] args)

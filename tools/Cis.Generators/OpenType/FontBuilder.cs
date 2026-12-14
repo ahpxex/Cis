@@ -69,12 +69,12 @@ internal sealed class FontBuilder
     public int WinAscent { get; init; }
     public int WinDescent { get; init; }
 
-    public int Os2Version { get; init; } = 3;
+    public int Os2Version { get; set; } = 3;
     public int WeightClass { get; init; } = 400;
     public int WidthClass { get; init; } = 5;
 
     /// <summary>OS/2's fsSelection.</summary>
-    public int Selection { get; init; }
+    public int Selection { get; set; }
 
     /// <summary>OS/2's usMaxContext, which fontTools' feature compiler sets from the layout it compiled.</summary>
     public int MaxContext { get; set; }
@@ -375,11 +375,15 @@ internal sealed class FontBuilder
     }
 
     /// <summary>
-    /// The cmap of <paramref name="subtables"/>, in their order, as fontTools lays it out: the subtables after the
-    /// records, in order, a subtable with the same bytes as one before it written once and shared.
+    /// The cmap of <paramref name="subtables"/> as fontTools lays it out: the records sorted by platform and encoding
+    /// (stably), the subtables after them in that order, a subtable with the same bytes as one before it written once
+    /// and shared.
     /// </summary>
     public static byte[] CmapTable(IReadOnlyList<(int Platform, int Encoding, byte[] Data)> subtables)
     {
+        subtables = [.. subtables.OrderBy(s => s.Platform).ThenBy(s => s.Encoding)];
+        if (subtables.Zip(subtables.Skip(1)).Any(p => (p.First.Platform, p.First.Encoding) == (p.Second.Platform, p.Second.Encoding)))
+            throw new GeneratorException("cmap subtables with the same platform and encoding");
         var head = new ByteWriter().U16(0).U16(subtables.Count);
         var body = new ByteWriter();
         var placed = new List<(byte[] Data, int Offset)>();
@@ -395,6 +399,68 @@ internal sealed class FontBuilder
             head.U16(platform).U16(encoding).I32(offset);
         }
         return [.. head.ToArray(), .. body.ToArray()];
+    }
+
+    /// <summary>A format 0 subtable: a glyph id byte for each of the 256 codes.</summary>
+    public static byte[] CmapFormat0(IReadOnlyDictionary<int, int> map)
+    {
+        var data = new ByteWriter().U16(0).U16(262).U16(0);
+        for (var code = 0; code < 256; code++) data.U8(map.GetValueOrDefault(code));
+        if (map.Keys.Any(c => c is < 0 or > 255)) throw new GeneratorException("format 0 maps codes 0 to 255 only");
+        return data.ToArray();
+    }
+
+    /// <summary>A format 6 subtable: a glyph id for every code from the first mapped to the last.</summary>
+    public static byte[] CmapFormat6(IReadOnlyDictionary<int, int> map)
+    {
+        var first = map.Count == 0 ? 0 : map.Keys.Min();
+        var count = map.Count == 0 ? 0 : map.Keys.Max() - first + 1;
+        var data = new ByteWriter().U16(6).U16(10 + 2 * count).U16(0).U16(first).U16(count);
+        for (var code = first; code < first + count; code++) data.U16(map.GetValueOrDefault(code));
+        return data.ToArray();
+    }
+
+    /// <summary>
+    /// A format 14 subtable of Unicode variation sequences, as fontTools compiles it: for each selector in order, the
+    /// characters that take their default glyph (in ranges) and those that take a glyph of their own.
+    /// </summary>
+    /// <param name="sequences">Each selector's characters, with their own glyph or null for the default.</param>
+    public static byte[] CmapFormat14(IReadOnlyDictionary<int, IReadOnlyList<(int Character, int? Glyph)>> sequences)
+    {
+        var selectors = sequences.Keys.Order().ToList();
+        var offset = 10 + selectors.Count * 11;
+        var records = new ByteWriter();
+        var data = new ByteWriter();
+        foreach (var selector in selectors)
+        {
+            var defaults = sequences[selector].Where(e => e.Glyph is null).Select(e => e.Character).Order().ToList();
+            var defaultOffset = 0;
+            if (defaults.Count > 0)
+            {
+                defaultOffset = offset;
+                var ranges = new List<(int Start, int Additional)>();
+                foreach (var character in defaults)
+                {
+                    if (ranges.Count > 0 && ranges[^1].Start + ranges[^1].Additional + 1 == character) ranges[^1] = (ranges[^1].Start, ranges[^1].Additional + 1);
+                    else ranges.Add((character, 0));
+                }
+                data.U32(ranges.Count);
+                foreach (var (start, additional) in ranges) data.U8(start >> 16).U16(start & 0xFFFF).U8(additional);
+                offset += 4 + ranges.Count * 4;
+            }
+            var own = sequences[selector].Where(e => e.Glyph is not null).OrderBy(e => e.Character).ThenBy(e => e.Glyph).ToList();
+            var ownOffset = 0;
+            if (own.Count > 0)
+            {
+                ownOffset = offset;
+                data.U32(own.Count);
+                foreach (var (character, glyph) in own) data.U8(character >> 16).U16(character & 0xFFFF).U16(glyph!.Value);
+                offset += 4 + own.Count * 5;
+            }
+            records.U8(selector >> 16).U16(selector & 0xFFFF).U32(defaultOffset).U32(ownOffset);
+        }
+        var body = records.ToArray().Concat(data.ToArray()).ToArray();
+        return [.. new ByteWriter().U16(14).U32(10 + body.Length).U32(selectors.Count).ToArray(), .. body];
     }
 
     /// <summary>A format 4 subtable, its segments split where glyph ids run on as fontTools' <c>splitRange</c> splits them.</summary>
@@ -523,17 +589,23 @@ internal sealed class FontBuilder
     }
 
     /// <summary>A format 12 subtable: groups of consecutive characters with consecutive glyph ids.</summary>
-    public static byte[] CmapFormat12(IReadOnlyDictionary<int, int> map)
+    public static byte[] CmapFormat12(IReadOnlyDictionary<int, int> map) => CmapGroups(12, map);
+
+    /// <summary>A format 13 subtable: groups of consecutive characters with the same glyph.</summary>
+    public static byte[] CmapFormat13(IReadOnlyDictionary<int, int> map) => CmapGroups(13, map);
+
+    private static byte[] CmapGroups(int format, IReadOnlyDictionary<int, int> map)
     {
+        var step = format == 12 ? 1 : 0;
         var groups = new List<(int Start, int End, int Glyph)>();
         foreach (var code in map.Keys.Order())
         {
-            if (groups.Count > 0 && groups[^1].End + 1 == code && groups[^1].Glyph + (code - groups[^1].Start) == map[code])
+            if (groups.Count > 0 && groups[^1].End + 1 == code && groups[^1].Glyph + (step * (code - groups[^1].Start)) == map[code])
                 groups[^1] = (groups[^1].Start, code, groups[^1].Glyph);
             else
                 groups.Add((code, code, map[code]));
         }
-        var data = new ByteWriter().U16(12).U16(0).U32(16 + 12 * groups.Count).U32(0).U32(groups.Count);
+        var data = new ByteWriter().U16(format).U16(0).U32(16 + 12 * groups.Count).U32(0).U32(groups.Count);
         foreach (var (start, end, glyph) in groups) data.U32(start).U32(end).U32(glyph);
         return data.ToArray();
     }
