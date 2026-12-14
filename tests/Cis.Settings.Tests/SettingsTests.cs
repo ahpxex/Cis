@@ -18,10 +18,20 @@ public sealed class SettingsTests
 {
     private sealed class Harness : IDisposable
     {
-        public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null)
+        public Harness(ColorScheme colorScheme = ColorScheme.Light, Preferences? preferences = null, PreferencesStorage? storage = null,
+            bool hasLaunchAtLogin = true, bool loginNeedsApproval = false, bool refusesLogin = false)
         {
             App = new SettingsApp(preferences ?? new Preferences(), storage);
-            Ui = AppSession.Launch(App, new AppSessionOptions { Platform = TestSystemFonts.With(new HeadlessOptions { ColorScheme = colorScheme }) });
+            Ui = AppSession.Launch(App, new AppSessionOptions
+            {
+                Platform = TestSystemFonts.With(new HeadlessOptions
+                {
+                    ColorScheme = colorScheme,
+                    HasLaunchAtLogin = hasLaunchAtLogin,
+                    LaunchAtLoginNeedsApproval = loginNeedsApproval,
+                    RefusesLaunchAtLogin = refusesLogin,
+                }),
+            });
         }
 
         public AppSession Ui { get; }
@@ -240,6 +250,67 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void Opening_at_login_is_the_systems_setting_the_switch_shows_and_asks_to_change()
+    {
+        using var ui = new Harness();
+        var login = Assert.IsType<HeadlessLaunchAtLogin>(ui.Platform.LaunchAtLogin);
+        Assert.False(ui.IsChecked("Open at login", AccessibilityRole.Switch));
+        Assert.False(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+
+        ui.Click("Open at login", AccessibilityRole.Switch);
+        Assert.Equal(LaunchAtLoginStatus.On, login.Status);
+        Assert.True(ui.IsChecked("Open at login", AccessibilityRole.Switch));
+
+        // The user turns it off in System Settings, which macOS then reports as waiting for them; the app reads it as
+        // it comes back to the front, and offers the way there.
+        login.TurnOffInSettings();
+        ui.Platform.SetActive(false);
+        ui.Platform.SetActive(true);
+        ui.Ui.Frames();
+        Assert.True(ui.Driver.Has("Allow it in System Settings, in General > Login Items.", AccessibilityRole.Text));
+        ui.Click("Open Login Items…", AccessibilityRole.Button);
+        Assert.Equal(1, login.SettingsOpened);
+
+        ui.Click("Open at login", AccessibilityRole.Switch);
+        Assert.Equal(LaunchAtLoginStatus.Off, login.Status);
+        Assert.False(ui.IsChecked("Open at login", AccessibilityRole.Switch));
+        Assert.False(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+        // It isn't one of the app's own settings: starting over leaves it alone.
+        Assert.True(ui.Preferences.IsDefault);
+    }
+
+    [Fact]
+    public void Opening_at_login_waits_for_the_user_says_a_refusal_and_is_off_where_the_app_cant_ask()
+    {
+        using (var ui = new Harness(loginNeedsApproval: true))
+        {
+            ui.Click("Open at login", AccessibilityRole.Switch);
+            Assert.True(ui.IsChecked("Open at login", AccessibilityRole.Switch));
+            Assert.True(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+            Assert.IsType<HeadlessLaunchAtLogin>(ui.Platform.LaunchAtLogin).Approve();
+            ui.Platform.SetActive(false);
+            ui.Platform.SetActive(true);
+            ui.Ui.Frames();
+            Assert.False(ui.Driver.Has("Open Login Items…", AccessibilityRole.Button));
+            Assert.True(ui.IsChecked("Open at login", AccessibilityRole.Switch));
+        }
+
+        using (var ui = new Harness(refusesLogin: true))
+        {
+            ui.Click("Open at login", AccessibilityRole.Switch);
+            var toast = Assert.Single(ui.Window.Toasts);
+            Assert.StartsWith("Couldn't change opening at login.", toast.Message);
+            Assert.False(ui.IsChecked("Open at login", AccessibilityRole.Switch));
+        }
+
+        using (var ui = new Harness(hasLaunchAtLogin: false))
+        {
+            Assert.True(ui.Driver.Has("Only the app installed from its .app can open at login.", AccessibilityRole.Text));
+            Assert.Equal(AccessibilityStates.Disabled, ui.Driver.Find("Open at login", AccessibilityRole.Switch).States & AccessibilityStates.Disabled);
+        }
+    }
+
+    [Fact]
     public void A_save_that_fails_is_told_in_the_window_and_can_be_tried_again()
     {
         var folder = Directory.CreateTempSubdirectory("cis-settings-app-").FullName;
@@ -250,7 +321,7 @@ public sealed class SettingsTests
             File.WriteAllText(blocker, "");
             var storage = new PreferencesStorage(Path.Combine(blocker, "settings.json"));
             using var ui = new Harness(storage: storage);
-            ui.Click("Open at login", AccessibilityRole.Switch);
+            ui.Click("Automatic updates", AccessibilityRole.Switch);
             ui.Platform.AdvanceTime(SettingsApp.SaveDelay);
             ui.Session.WaitUntil(() => ui.Window.Toasts.Count > 0);
             var toast = Assert.Single(ui.Window.Toasts);
@@ -262,7 +333,7 @@ public sealed class SettingsTests
             Assert.Empty(ui.Window.Toasts);
             var saved = new Preferences();
             storage.Load(saved);
-            Assert.True(saved.OpenAtLogin.Peek());
+            Assert.False(saved.AutomaticUpdates.Peek());
         }
         finally
         {
@@ -308,12 +379,12 @@ public sealed class SettingsTests
         {
             var storage = new PreferencesStorage(Path.Combine(folder, "settings.json"));
             using var ui = new Harness(storage: storage);
-            ui.Click("Open at login", AccessibilityRole.Switch);
+            ui.Click("Automatic updates", AccessibilityRole.Switch);
             Assert.False(storage.Exists);
             ui.Platform.AdvanceTime(SettingsApp.SaveDelay);
             // Written off the UI thread, which hears nothing of a write that went well.
             Assert.True(SpinWait.SpinUntil(() => storage.Exists, HeadlessPlatform.DefaultWait), "The change was never written.");
-            Assert.True(Read(storage).OpenAtLogin.Peek());
+            Assert.False(Read(storage).AutomaticUpdates.Peek());
 
             ui.Show(Section.Privacy);
             ui.Click("Send crash reports", AccessibilityRole.Switch);
@@ -325,7 +396,7 @@ public sealed class SettingsTests
             var reopened = new Preferences();
             storage.Load(reopened);
             using var again = new Harness(preferences: reopened, storage: storage);
-            Assert.True(again.IsChecked("Open at login", AccessibilityRole.Switch));
+            Assert.False(again.IsChecked("Automatic updates", AccessibilityRole.Switch));
         }
         finally
         {

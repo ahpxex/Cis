@@ -49,7 +49,6 @@ public sealed class PreferencesStorage(string path)
             var p = preferences;
             p.DisplayName.Value = String(root, "displayName") ?? "";
             p.Language.Value = String(root, "language") is { } language && Preferences.Languages.Contains(language) ? language : Preferences.DefaultLanguage;
-            p.OpenAtLogin.Value = Bool(root, "openAtLogin", false);
             p.AutomaticUpdates.Value = Bool(root, "automaticUpdates", true);
             p.Channel.Value = Enum(root, "updateChannel", UpdateChannel.Stable);
             p.Appearance.Value = Enum(root, "appearance", Appearance.System);
@@ -83,7 +82,6 @@ public sealed class PreferencesStorage(string path)
             json.WriteNumber("version", Version);
             json.WriteString("displayName", p.DisplayName.Value);
             json.WriteString("language", p.Language.Value);
-            json.WriteBoolean("openAtLogin", p.OpenAtLogin.Value);
             json.WriteBoolean("automaticUpdates", p.AutomaticUpdates.Value);
             json.WriteString("updateChannel", p.Channel.Value.ToString());
             json.WriteString("appearance", p.Appearance.Value.ToString());

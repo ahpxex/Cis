@@ -67,7 +67,6 @@ public sealed class Preferences
     // General.
     public Signal<string> DisplayName { get; } = new("");
     public Signal<string> Language { get; } = new(DefaultLanguage);
-    public Signal<bool> OpenAtLogin { get; } = new(false);
     public Signal<bool> AutomaticUpdates { get; } = new(true);
     public Signal<UpdateChannel> Channel { get; } = new(UpdateChannel.Stable);
 
@@ -171,7 +170,7 @@ public sealed class Preferences
 
     /// <summary>Whether every setting is as it starts. Reading it tracks them all.</summary>
     public bool IsDefault =>
-        DisplayName.Value.Length == 0 && Language.Value == DefaultLanguage && !OpenAtLogin.Value && AutomaticUpdates.Value
+        DisplayName.Value.Length == 0 && Language.Value == DefaultLanguage && AutomaticUpdates.Value
         && Channel.Value == UpdateChannel.Stable
         && Appearance.Value == Settings.Appearance.System && Accent.Value == AccentColor.Blue && CustomAccent.Value == DefaultCustomAccent
         && TextSize.Value == DefaultTextSize
@@ -184,7 +183,6 @@ public sealed class Preferences
     {
         p.DisplayName.Value = "";
         p.Language.Value = DefaultLanguage;
-        p.OpenAtLogin.Value = false;
         p.AutomaticUpdates.Value = true;
         p.Channel.Value = UpdateChannel.Stable;
         p.Appearance.Value = Settings.Appearance.System;

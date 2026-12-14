@@ -100,7 +100,7 @@ public sealed class PreferencesTests : IDisposable
     {
         var setters = new Action<Preferences>[]
         {
-            p => p.DisplayName.Value = "Ada", p => p.Language.Value = "Deutsch", p => p.OpenAtLogin.Value = true,
+            p => p.DisplayName.Value = "Ada", p => p.Language.Value = "Deutsch",
             p => p.AutomaticUpdates.Value = false, p => p.Channel.Value = UpdateChannel.Beta, p => p.Appearance.Value = Appearance.Dark,
             p => p.Accent.Value = AccentColor.Pink, p => p.CustomAccent.Value = Color.FromRgb(200, 40, 90), p => p.TextSize.Value = 15, p => p.Notifications.Value = false,
             p => p.Previews.Value = Previews.Never, p => p.Sounds.Value = false, p => p.Badges.Value = false,
@@ -193,7 +193,6 @@ public sealed class PreferencesTests : IDisposable
             """);
         Assert.Equal("", p.DisplayName.Value);
         Assert.Equal(Preferences.DefaultLanguage, p.Language.Value);
-        Assert.False(p.OpenAtLogin.Value);
         Assert.Equal(UpdateChannel.Stable, p.Channel.Value);
         // An enum's number isn't one of its names.
         Assert.Equal(Appearance.System, p.Appearance.Value);
@@ -256,7 +255,6 @@ public sealed class PreferencesTests : IDisposable
         var p = new Preferences();
         p.DisplayName.Value = "Ada Lovelace";
         p.Language.Value = "日本語";
-        p.OpenAtLogin.Value = true;
         p.AutomaticUpdates.Value = false;
         p.Channel.Value = UpdateChannel.Beta;
         p.Appearance.Value = Appearance.Dark;

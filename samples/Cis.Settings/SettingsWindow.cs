@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
@@ -38,7 +39,7 @@ public static class SettingsWindow
                     switch (shown)
                     {
                         case Section.General:
-                            General(preferences);
+                            General(preferences, app);
                             break;
                         case Section.Appearance:
                             Looks(preferences, app);
@@ -83,7 +84,7 @@ public static class SettingsWindow
 
     // ---- The pages --------------------------------------------------------------------------------------------------
 
-    private static void General(Preferences p) =>
+    private static void General(Preferences p, Application app) =>
         Page(Section.General, () =>
         {
             Group(header: "Profile", content: () =>
@@ -93,8 +94,7 @@ public static class SettingsWindow
                 FormRow("Language", description: "The language the app is shown in.", content: () =>
                     ComboBox(p.Language, Preferences.Languages, accessibilityLabel: "Language"));
             });
-            Group(header: "Startup", content: () =>
-                SwitchRow("Open at login", "Start the app when you log in to your Mac.", p.OpenAtLogin));
+            Startup(app);
             Group(header: "Updates", content: () =>
             {
                 SwitchRow("Automatic updates", "Download and install new versions as they come out.", p.AutomaticUpdates);
@@ -106,6 +106,44 @@ public static class SettingsWindow
                     }));
             });
         });
+
+    /// <summary>
+    /// Whether the system opens the app at login: the system's own setting, which the switch shows and asks to change
+    /// (it isn't kept with the app's settings, as the user can change it in System Settings too). Where the user has to
+    /// allow it there first, the row says so and a button takes them there.
+    /// </summary>
+    private static void Startup(Application app) =>
+        Group(header: "Startup", content: () =>
+        {
+            var window = UseWindow();
+            FormRow("Open at login",
+                description: Bind(() => app.LaunchAtLogin switch
+                {
+                    null => "Only the app installed from its .app can open at login.",
+                    LaunchAtLoginStatus.NeedsApproval => "Allow it in System Settings, in General > Login Items.",
+                    _ => "Start the app when you log in to your Mac.",
+                }),
+                enabled: Bind(() => app.LaunchAtLogin is not null),
+                content: () => CheckBox(
+                    new Binding<bool>(() => app.LaunchAtLogin is LaunchAtLoginStatus.On or LaunchAtLoginStatus.NeedsApproval, on => OpenAtLogin(app, window, on)),
+                    style: CheckBoxStyle.Switch, accessibilityLabel: "Open at login"));
+            FormRow("Login items", description: "Where the system keeps the apps that open at login.",
+                visible: Bind(() => app.LaunchAtLogin == LaunchAtLoginStatus.NeedsApproval), content: () =>
+                    Button("Open Login Items…", onClick: app.OpenLoginItemsSettings));
+        });
+
+    /// <summary>Asks the system to open the app at login or not; a refusal is said in the window.</summary>
+    private static void OpenAtLogin(Application app, Window? window, bool on)
+    {
+        try
+        {
+            app.SetLaunchAtLogin(on);
+        }
+        catch (InvalidOperationException e)
+        {
+            window?.ShowToast(new Toast($"Couldn't change opening at login. {e.Message}") { Style = NoticeStyle.Error });
+        }
+    }
 
     private static void Looks(Preferences p, Application app) =>
         Page(Section.Appearance, () =>
