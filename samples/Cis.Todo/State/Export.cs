@@ -123,12 +123,12 @@ public static class Export
             : new Toast(exported) { Style = NoticeStyle.Success, ActionText = "Show in Finder", Action = () => window.RevealFile(path) };
     }
 
-    private static void Tell(Window window, Toast toast)
+    internal static void Tell(Window window, Toast toast)
     {
         if (window.IsOpen) window.ShowToast(toast);
     }
 
-    private static void Write(SaveDestination destination, byte[] content)
+    internal static void Write(SaveDestination destination, byte[] content)
     {
         if (destination.Path is { } path)
         {

@@ -22,6 +22,9 @@ public class ShellTests
               ---
               "Export Reminders…" Control+E
               "Export Again" Shift, Control+E (disabled)
+              ---
+              "Export as PDF…"
+              "Print…" Control+P
             [Edit menu]
             "View"
               ✓ "Today" Control+Digit1

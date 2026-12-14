@@ -49,11 +49,13 @@ internal sealed class TodoHarness : IDisposable
     /// <param name="spellingWords">The words the platform's spell checker knows; none means the platform checks no spelling.</param>
     /// <param name="crashReporter">The app's crash reporter, started, on a folder of the test's: the reports of earlier runs it shows.</param>
     /// <param name="updates">The app's updates, from a feed of the test's; the platform then has an installer, which records what it is given.</param>
+    /// <param name="supportsPrinting">Whether the platform prints (shows its print panel).</param>
     public TodoHarness(TodoStore? store = null, Size? size = null, TodoStorage? storage = null, bool checkFrames = true,
         ColorScheme colorScheme = ColorScheme.Light, KeyBindingStyle keyBindings = KeyBindingStyle.Pc,
         bool followClock = false, DateTimeOffset? startTime = null, bool alerts = false, bool grantsNotifications = true,
         IReadOnlyList<MenuShortcut>? systemShortcuts = null, bool fileBookmarks = true,
-        IReadOnlyList<string>? spellingWords = null, CrashReporter? crashReporter = null, UpdateCenter? updates = null)
+        IReadOnlyList<string>? spellingWords = null, CrashReporter? crashReporter = null, UpdateCenter? updates = null,
+        bool supportsPrinting = true)
     {
         App = new TodoApp(store ?? Sample(), storage, followClock, alerts) { CrashReporter = crashReporter, Updates = updates };
         _checkFrames = checkFrames;
@@ -72,6 +74,7 @@ internal sealed class TodoHarness : IDisposable
                 SpellingWords = spellingWords,
                 HasUpdateInstaller = updates is not null,
                 UpdateAppPath = "/Applications/Cis Todo.app",
+                SupportsPrinting = supportsPrinting,
             }),
             Size = size,
             CheckFrames = checkFrames,

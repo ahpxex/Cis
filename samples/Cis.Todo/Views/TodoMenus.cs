@@ -6,11 +6,12 @@ using static Cis.UI.Markup;
 namespace Cis.Todo;
 
 /// <summary>
-/// The app's menu bar, as Apple's Reminders has it: File makes reminders and lists, View chooses a smart list (Command
-/// and its number) or goes to the search box, Reminder acts on the chosen reminder, and the platform's Edit and Window
-/// menus sit where the convention puts them. Its commands act on the window open (<c>view</c>), and are
-/// disabled while there is none; their keys work in the window wherever the platform shows no menu bar too. Today's
-/// reminders make the menu of the Dock icon and of the item at the right of the menu bar (<see cref="DueToday"/>).
+/// The app's menu bar, as Apple's Reminders has it: File makes reminders and lists, exports them, and saves or prints
+/// what the window shows; View chooses a smart list (Command and its number) or goes to the search box, Reminder acts
+/// on the chosen reminder, and the platform's Edit and Window menus sit where the convention puts them. Its commands
+/// act on the window open (<c>view</c>), and are disabled while there is none; their keys work in the window wherever
+/// the platform shows no menu bar too. Today's reminders make the menu of the Dock icon and of the item at the right of
+/// the menu bar (<see cref="DueToday"/>).
 /// </summary>
 public static class TodoMenus
 {
@@ -43,6 +44,16 @@ public static class TodoMenus
                 {
                     if (window() is { IsOpen: true } open && view.Peek() is { } v) _ = Export.Again(open, v.Store);
                 });
+            MenuSeparator();
+            MenuItem("Export as PDF…", enabled: Bind(() => view.Value is not null), onClick: () =>
+            {
+                if (window() is { IsOpen: true } open && view.Peek() is { } v) _ = Printout.SavePdf(open, v);
+            });
+            // Where the system can't print, printing says so.
+            MenuItem("Print…", shortcut: KeyGesture.Shortcut(Key.P), enabled: Bind(() => view.Value is not null), onClick: () =>
+            {
+                if (window() is { IsOpen: true } open && view.Peek() is { } v) _ = Printout.Print(open, v);
+            });
         });
         EditMenu();
         MenuItem("View", submenu: () =>
