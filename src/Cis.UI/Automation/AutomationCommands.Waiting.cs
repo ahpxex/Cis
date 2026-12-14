@@ -85,11 +85,12 @@ internal sealed partial class AutomationCommands
             {
                 if (!window.IsOpen) return (Closed: true, Busy: false, Animating: false);
                 var requested = window.IsFrameRequested;
-                var animating = window.IsAnimating;
-                if (requested) Capture(window).DrawFrame();
                 // What animates for good doesn't keep it from settling; an animation moving to a target does, until it
                 // arrives, even beside one that animates for good.
-                return (Closed: false, Busy: requested && (!animating || window.IsTransitioning), Animating: animating);
+                var busy = !window.IsSettled;
+                var animating = window.IsAnimating;
+                if (requested) Capture(window).DrawFrame();
+                return (Closed: false, Busy: busy, Animating: animating);
             }, cancellation).ConfigureAwait(false);
             if (state.Closed)
             {

@@ -835,10 +835,21 @@ public partial class Window : IViewHandler
     /// <summary>Runs <paramref name="handler"/> at the start of every frame, with the <see cref="Rendering"/> handlers, until removed: for an <see cref="Animation{T}"/> while it moves.</summary>
     internal void AddTransition(Action<FrameTiming> handler) => _transitions.Add(handler);
 
-    /// <summary>Whether an animation is moving to a target: the window asks for frames until it arrives, whatever else animates.</summary>
-    internal bool IsTransitioning => !_transitions.IsEmpty;
+    /// <summary>
+    /// Whether an animation is moving to a target (a switch's knob, a fade, an <see cref="Animation{T}"/>): the window
+    /// asks for frames until it arrives, whatever else animates. A test that runs the clock itself moves it on while
+    /// this holds, as time passes for a user who waits.
+    /// </summary>
+    public bool IsTransitioning => !_transitions.IsEmpty;
 
     internal void RemoveTransition(Action<FrameTiming> handler) => _transitions.Remove(handler);
+
+    /// <summary>
+    /// Whether the window shows everything it was told: it asks for no frame, or asks only because something animates
+    /// for as long as it runs (a spinner, a <see cref="Rendering"/> handler) while nothing moves to a target. What
+    /// waits for a window to be still (automation's <c>settle</c>, a test session's steps) waits for this.
+    /// </summary>
+    public bool IsSettled => !IsFrameRequested || (IsAnimating && !IsTransitioning);
 
     public void RequestFrame() => Ask("RequestFrame was called");
 
