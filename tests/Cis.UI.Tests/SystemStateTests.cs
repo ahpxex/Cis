@@ -231,6 +231,91 @@ public class SystemStateTests
     }
 
     [Fact]
+    public async Task A_bookmarked_file_is_reached_again_where_it_was_moved_and_its_stale_bookmark_made_again()
+    {
+        var folder = Directory.CreateTempSubdirectory("cis-ui-bookmarks-");
+        try
+        {
+            var (app, platform) = Launch();
+            Assert.True(app.KeepsBookmarks);
+            var file = System.IO.Path.Combine(folder.FullName, "Reminders.json");
+            File.WriteAllText(file, "first");
+            var made = app.CreateBookmarkAsync(file);
+            platform.RunUntil(() => made.IsCompleted);
+            var bookmark = await made;
+
+            var moved = System.IO.Path.Combine(folder.FullName, "Kept.json");
+            platform.FileBookmarks!.Move(file, moved);
+            var used = app.UseBookmarkAsync(bookmark, path =>
+            {
+                Assert.Equal(1, platform.FileBookmarks.OpenAccesses);
+                File.WriteAllText(path, "again");
+                return path.Length;
+            });
+            platform.RunUntil(() => used.IsCompleted);
+            var result = (await used)!;
+            Assert.Equal(moved, result.Path);
+            Assert.Equal(moved.Length, result.Result);
+            Assert.True(result.Renewed);
+            Assert.NotEqual(bookmark, result.Bookmark);
+            Assert.Equal("again", File.ReadAllText(moved));
+            Assert.Equal(0, platform.FileBookmarks.OpenAccesses);
+
+            // Made again after each use, as the work may have replaced the file; one of a file that's gone is null.
+            var renewed = app.UseBookmarkAsync(result.Bookmark, File.ReadAllText);
+            platform.RunUntil(() => renewed.IsCompleted);
+            var renewedResult = (await renewed)!;
+            Assert.Equal("again", renewedResult.Result);
+            Assert.True(renewedResult.Renewed);
+            Assert.NotEqual(result.Bookmark, renewedResult.Bookmark);
+            // The work removed the item: the bookmark given is kept.
+            var removed = app.UseBookmarkAsync(renewedResult.Bookmark, path =>
+            {
+                File.Delete(path);
+                return true;
+            });
+            platform.RunUntil(() => removed.IsCompleted);
+            Assert.False((await removed)!.Renewed);
+            Assert.Same(renewedResult.Bookmark, (await removed)!.Bookmark);
+            File.WriteAllText(moved, "again");
+            File.Delete(moved);
+            var gone = app.UseBookmarkAsync(result.Bookmark, File.ReadAllText);
+            platform.RunUntil(() => gone.IsCompleted);
+            Assert.Null(await gone);
+
+            // What the app's work throws fails the task, and the access still ends.
+            File.WriteAllText(file, "back");
+            var again = app.CreateBookmarkAsync(file);
+            platform.RunUntil(() => again.IsCompleted);
+            var failing = app.UseBookmarkAsync<int>(await again, _ => throw new IOException("disk full"));
+            platform.RunUntil(() => failing.IsCompleted);
+            Assert.Equal("disk full", (await Assert.ThrowsAsync<IOException>(() => failing)).Message);
+            Assert.Equal(0, platform.FileBookmarks.OpenAccesses);
+
+            var missing = app.CreateBookmarkAsync(System.IO.Path.Combine(folder.FullName, "none.json"));
+            platform.RunUntil(() => missing.IsCompleted);
+            await Assert.ThrowsAsync<IOException>(() => missing);
+            Assert.Throws<ArgumentException>(() => { _ = app.CreateBookmarkAsync("Reminders.json"); });
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Without_bookmarks_on_the_platform_the_app_is_told_so()
+    {
+        var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));
+        Assert.False(app.KeepsBookmarks);
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions { HasFileBookmarks = false }));
+        platform.Launch(app);
+        Assert.False(app.KeepsBookmarks);
+        Assert.Throws<InvalidOperationException>(() => { _ = app.CreateBookmarkAsync("/tmp/a.json"); });
+        Assert.Throws<InvalidOperationException>(() => { _ = app.UseBookmarkAsync([1], File.ReadAllText); });
+    }
+
+    [Fact]
     public void Quitting_asks_the_windows_and_running_on_without_any_is_kept_from_before_launch()
     {
         var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));
