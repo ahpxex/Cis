@@ -2,12 +2,18 @@ using Cis.Platform;
 
 namespace Cis.UI;
 
-// The permissions the user grants the app (IPlatform.Permissions) and asking the user to authenticate
-// (IPlatform.UserAuthentication).
+// The permissions the user grants the app (IPlatform.Permissions), capturing the screen they allow
+// (IPlatform.ScreenCapture) and asking the user to authenticate (IPlatform.UserAuthentication).
 public partial class Application
 {
     /// <summary>The permissions the user grants the app: the camera, microphone, screen recording, accessibility.</summary>
     public PermissionCenter Permissions { get; }
+
+    /// <summary>
+    /// Captures what the screen shows: images of displays and windows, and recordings whose latest frame a window shows.
+    /// Needs <see cref="PermissionKind.ScreenRecording"/>, which it never asks for itself.
+    /// </summary>
+    public ScreenCaptureCenter ScreenCapture { get; }
 
     /// <summary>
     /// The biometric sensor the user can authenticate with (<see cref="AuthenticateUserAsync"/>): Touch ID on a Mac

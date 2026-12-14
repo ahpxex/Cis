@@ -33,6 +33,7 @@ public partial class Application : IApplication
         Tile = new AppTile(this);
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
+        ScreenCapture = new ScreenCaptureCenter(this);
     }
 
     /// <param name="createMainWindow">
@@ -46,6 +47,7 @@ public partial class Application : IApplication
         Tile = new AppTile(this);
         Notifications = new NotificationCenter(this);
         Permissions = new PermissionCenter(this);
+        ScreenCapture = new ScreenCaptureCenter(this);
     }
 
     /// <summary>The running platform.</summary>
@@ -406,6 +408,7 @@ public partial class Application : IApplication
             DetachShell();
             ReleaseSleepPreventions();
             ReleaseGlobalShortcuts();
+            ScreenCapture.StopAll();
         }
     }
 
