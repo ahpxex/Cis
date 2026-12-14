@@ -109,6 +109,13 @@ public sealed record HeadlessOptions
     public IReadOnlyList<SystemFont> FallbackFonts { get; init; } = [];
 
     /// <summary>
+    /// The fonts <see cref="IPlatform.Fonts"/> lists, answering for themselves: a real platform's installed fonts (a test
+    /// of an app on the machine's fonts), in place of <see cref="Fonts"/>, <see cref="InterfaceFont"/> and
+    /// <see cref="FallbackFonts"/>, which must then be left empty.
+    /// </summary>
+    public ISystemFonts? SystemFonts { get; init; }
+
+    /// <summary>
     /// Whose key conventions the platform follows (<see cref="IPlatform.KeyBindings"/>): the modifier of app shortcuts,
     /// and the bindings that turn keys the handler leaves into editing commands while text input is active (see
     /// <see cref="HeadlessView.SendKey"/>).
@@ -189,7 +196,9 @@ public sealed partial class HeadlessPlatform : IPlatform
     {
         Options = options ?? new HeadlessOptions();
         if (!(Options.Scale > 0)) throw new ArgumentOutOfRangeException(nameof(options), "Scale must be positive.");
-        Fonts = new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont, [.. Options.FallbackFonts]);
+        if (Options.SystemFonts is not null && (Options.Fonts.Count > 0 || Options.InterfaceFont is not null || Options.FallbackFonts.Count > 0))
+            throw new ArgumentException("Give the fonts as SystemFonts or as Fonts, InterfaceFont and FallbackFonts, not both.", nameof(options));
+        Fonts = Options.SystemFonts ?? new HeadlessFonts([.. Options.Fonts], Options.InterfaceFont, [.. Options.FallbackFonts]);
         _clock = new HeadlessClock(Options.StartTime);
         // Posted work runs when the test moves the platform on (RunPending, AdvanceTime, RenderFrames); a post wakes
         // only a test waiting for work from other threads (RunUntil).
@@ -428,7 +437,7 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// a decode, a query finishing) as an event loop sleeps until it is woken. The condition is checked after each pass
     /// and before each wait, so one that already holds returns at once. The clock doesn't move
     /// (<see cref="AdvanceTime"/>), so work that waits on a dispatcher timer needs the clock moved instead (or
-    /// <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/>). An exception posted work throws comes out of this call.
+    /// <see cref="RunInRealTime(Func{bool}, TimeSpan?, bool, string?)"/>). An exception posted work throws comes out of this call.
     /// </summary>
     /// <param name="timeout">
     /// How long to wait in real time before giving up, which fails: <see cref="DefaultWait"/> unless given, and a given
@@ -487,15 +496,15 @@ public sealed partial class HeadlessPlatform : IPlatform
     }
 
     /// <summary>
-    /// Runs in real time as <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/> does until
+    /// Runs in real time as <see cref="RunInRealTime(Func{bool}, TimeSpan?, bool, string?)"/> does until
     /// <paramref name="task"/> is done, woken by its completion (see <see cref="RunUntil(Task, TimeSpan?, bool, string?)"/>).
     /// </summary>
     /// <exception cref="TimeoutException">The task wasn't done within <paramref name="timeout"/>.</exception>
-    public void RunInRealTime(Task task, TimeSpan? timeout = null, [CallerArgumentExpression(nameof(task))] string? expression = null)
+    public void RunInRealTime(Task task, TimeSpan? timeout = null, bool frames = false, [CallerArgumentExpression(nameof(task))] string? expression = null)
     {
         ArgumentNullException.ThrowIfNull(task);
         WakeWhenDone(task);
-        RunInRealTime(() => task.IsCompleted, timeout, $"{expression ?? "the task"} to be done");
+        RunInRealTime(() => task.IsCompleted, timeout, frames, $"{expression ?? "the task"} to be done");
     }
 
     // Wakes a wait once the task is done, on whatever thread finishes it.
@@ -511,15 +520,18 @@ public sealed partial class HeadlessPlatform : IPlatform
     /// clock moving with real time, so each dispatcher timer fires when it falls due (a pause after typing, a delayed
     /// save). For an app driven in real time from another thread, as an automation client drives it; tests that
     /// decide what time it is move the clock themselves (<see cref="AdvanceTime"/>) and wait with <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/>.
-    /// Frames aren't produced (<see cref="RenderFrames"/>). An exception posted work or a timer throws comes out of
-    /// this call.
+    /// An exception posted work or a timer throws comes out of this call.
     /// </summary>
     /// <param name="timeout">
     /// How long to run before giving up, which fails: <see cref="DefaultWait"/> unless given, and a given limit is
     /// multiplied by <see cref="WaitScaleVariable"/> as the default is.
     /// </param>
+    /// <param name="frames">
+    /// Whether the views' frames are produced too, as a display asks for them: after each pass, and a refresh interval
+    /// apart while a view keeps asking. Without, only work and timers run (<see cref="RenderFrames"/> isn't called).
+    /// </param>
     /// <exception cref="TimeoutException">The condition didn't hold within <paramref name="timeout"/>.</exception>
-    public void RunInRealTime(Func<bool> condition, TimeSpan? timeout = null,
+    public void RunInRealTime(Func<bool> condition, TimeSpan? timeout = null, bool frames = false,
         [CallerArgumentExpression(nameof(condition))] string? expression = null)
     {
         ArgumentNullException.ThrowIfNull(condition);
@@ -531,6 +543,7 @@ public sealed partial class HeadlessPlatform : IPlatform
             // The clock catches up with real time, firing what fell due on the way; then what was posted runs.
             var now = start + real.Elapsed;
             AdvanceTime(now > _clock.Now ? now - _clock.Now : TimeSpan.Zero);
+            if (frames) RenderFrames();
             if (condition()) return;
             var left = limit - real.Elapsed;
             if (left <= TimeSpan.Zero)
@@ -540,6 +553,7 @@ public sealed partial class HeadlessPlatform : IPlatform
             }
             // Sleep until work is posted, the next timer is due, or the time is up.
             var sleep = _clock.NextDue is { } due ? Min(left, due - _clock.Now) : left;
+            if (frames && NextFrameDue() is { } frame) sleep = Min(sleep, frame > _clock.Now ? frame - _clock.Now : TimeSpan.Zero);
             lock (_wakeLock)
             {
                 if (!_woken && sleep > TimeSpan.Zero) Monitor.Wait(_wakeLock, sleep);
@@ -550,8 +564,21 @@ public sealed partial class HeadlessPlatform : IPlatform
         static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 
+    /// <summary>When the next frame a view asked for is due: a refresh interval on for one asked for now, or the time one asked for.</summary>
+    private TimeSpan? NextFrameDue()
+    {
+        TimeSpan? next = null;
+        foreach (var view in _views)
+        {
+            if (view.IsClosed) continue;
+            var due = view.IsFrameRequested ? _clock.Now + Options.RefreshInterval : view.FrameDueAt;
+            if (due is { } at && (next is null || at < next)) next = at;
+        }
+        return next;
+    }
+
     /// <summary>
-    /// The environment variable that multiplies every limit <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/> and <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/> wait
+    /// The environment variable that multiplies every limit <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/> and <see cref="RunInRealTime(Func{bool}, TimeSpan?, bool, string?)"/> wait
     /// for, the default and given ones alike: <c>CIS_WAIT_SCALE=3</c> on a slow or busy machine.
     /// </summary>
     public const string WaitScaleVariable = "CIS_WAIT_SCALE";
@@ -560,7 +587,7 @@ public sealed partial class HeadlessPlatform : IPlatform
     private static readonly double s_waitScale = WaitScale();
 
     /// <summary>
-    /// How long <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/> and <see cref="RunInRealTime(Func{bool}, TimeSpan?, string?)"/> wait unless told: 10 seconds, times
+    /// How long <see cref="RunUntil(Func{bool}, TimeSpan?, bool, string?)"/> and <see cref="RunInRealTime(Func{bool}, TimeSpan?, bool, string?)"/> wait unless told: 10 seconds, times
     /// <see cref="WaitScaleVariable"/> when that is set to a positive number. Waits only bound tests that would otherwise
     /// hang, so a longer one changes no result, only how soon a hang is reported.
     /// </summary>
@@ -628,6 +655,9 @@ public sealed partial class HeadlessPlatform : IPlatform
         _clock.AdvanceTo(_clock.Now + delta, _runPending);
         Dispatcher.RunPending();
     }
+
+    /// <summary>When the next dispatcher timer falls due on <see cref="Time"/>, or null if none is pending: what a wait that doesn't move the clock can say it is waiting on.</summary>
+    public TimeSpan? NextTimerDue => _clock.NextDue;
 
     /// <summary>Moves the app to the background: frames stop until <see cref="Resume"/>, though requests are kept.</summary>
     public void Suspend()

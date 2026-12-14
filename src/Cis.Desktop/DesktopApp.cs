@@ -40,6 +40,15 @@ public static class DesktopApp
         }
     }
 
+    /// <summary>
+    /// The fonts installed on this machine, as the backend <see cref="Run"/> picks lists them, readable from any thread
+    /// without running an app: for a test that runs an app on the headless platform with the machine's fonts.
+    /// </summary>
+    /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
+    public static ISystemFonts InstalledFonts => OperatingSystem.IsMacOS()
+        ? MacPlatform.InstalledFonts
+        : throw new PlatformNotSupportedException($"Cis has no backend for {Environment.OSVersion} yet.");
+
     /// <summary>Brings another process's app to the front, as the active app may for the user (see <see cref="DevToolsLauncher"/>).</summary>
     private static bool ActivateProcess(int processId) => !OperatingSystem.IsMacOS() || MacPlatform.ActivateProcess(processId);
 }

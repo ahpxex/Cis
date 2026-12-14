@@ -82,6 +82,12 @@ public sealed partial class MacPlatform : IPlatform
     }
 
     /// <summary>
+    /// The installed fonts as CoreText lists them, the same as a running platform's <see cref="IPlatform.Fonts"/>:
+    /// usable from any thread without the event loop (a test giving a headless platform the machine's fonts).
+    /// </summary>
+    public static ISystemFonts InstalledFonts { get; } = new MacSystemFonts();
+
+    /// <summary>
     /// Runs <paramref name="application"/> on the calling thread, which must be the process's main thread. Returns once
     /// its last view closed (the user closed the windows or chose Quit, or the application disposed them). Once it
     /// returned, it may be called again, with the same application or another.
@@ -151,7 +157,7 @@ public sealed partial class MacPlatform : IPlatform
 
     public IClipboard Clipboard => _clipboard ??= MacClipboard.General();
 
-    public ISystemFonts Fonts { get; } = new MacSystemFonts();
+    public ISystemFonts Fonts => InstalledFonts;
 
     public Dispatcher Dispatcher => _dispatcher ?? throw new InvalidOperationException("The platform is not running.");
 
