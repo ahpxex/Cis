@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="../Cis.Platform/Cis.Platform.csproj" />
     <ProjectReference Include="../Cis.Text/Cis.Text.csproj" />
+    <!-- Automatic updates (UpdateCenter): the feed, its signatures and the download. -->
+    <ProjectReference Include="../Cis.Updates/Cis.Updates.csproj" />
   </ItemGroup>
 
   <ItemGroup>

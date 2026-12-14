@@ -310,6 +310,7 @@ public partial class Application : IApplication
         Tile.Attach(platform);
         foreach (var item in _statusItems.ToArray()) item.Attach();
         ReadSystem(platform);
+        _updates?.Attach(this, platform);
         if (_dataTypes.Count > 0) platform.RegisterDataTypes(_dataTypes);
         OnStarted();
     }
@@ -400,6 +401,8 @@ public partial class Application : IApplication
         }
         finally
         {
+            // After the app's own: what it saved as it ended goes with the version it saved it with.
+            _updates?.OnExiting();
             DetachShell();
             ReleaseSleepPreventions();
             ReleaseGlobalShortcuts();
