@@ -1,0 +1,350 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using Cis.Platform;
+
+namespace Cis.Desktop;
+
+/// <summary>
+/// One run of an app per id at a time (<see cref="DesktopOptions.SingleInstance"/>): the first run holds a lock file
+/// and serves a socket beside it, in the user's private folder (<see cref="PrivateFolder"/>); a later run, finding the
+/// lock held, hands its arguments and folder over the socket (<see cref="SecondInstance"/>), learns the first one's
+/// process, and doesn't run.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The lock is an exclusive lock on the file (<c>flock</c> on Unix), which the system lets go of when the process ends,
+/// however it ends; the socket's presence decides nothing. A run that was killed leaves its socket file behind, which
+/// the next first run removes; two runs starting together can't both hold the lock. A run that quits closes its socket
+/// before it lets go of the lock, so a run started meanwhile waits for one or the other (<see cref="Claim"/>) rather
+/// than hand itself to a run that is going.
+/// </para>
+/// <para>
+/// Only the user's processes can reach the socket (the folder is theirs alone, the socket mode 600), but any of those
+/// can: a message is read within limits (<see cref="SecondInstance.MaxArguments"/>, <see cref="SecondInstance.MaxBytes"/>)
+/// and a time, as UTF-8 that must be valid, and one that isn't is dropped without stopping the server.
+/// </para>
+/// </remarks>
+internal sealed class SingleInstance : IDisposable
+{
+    /// <summary>How long a client may take to send its message, or wait for the answer.</summary>
+    internal static readonly TimeSpan MessageTime = TimeSpan.FromSeconds(5);
+
+    // A socket's path is limited by sockaddr_un (104 bytes on macOS, 108 on Linux), less the terminating zero.
+    private const int MaxPathBytes = 103;
+    private static ReadOnlySpan<byte> Magic => "CIS1"u8;
+    private static readonly UTF8Encoding s_strictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    private readonly FileStream _lock;
+    private readonly Socket _listener;
+    private readonly Task _accepting;
+    private readonly Lock _gate = new();
+    private readonly List<SecondInstance> _waiting = new();
+    private Action<SecondInstance>? _deliver;
+    // Cancels the wait for the next run: closing the socket doesn't wake a thread blocked in accept on macOS.
+    private readonly CancellationTokenSource _stop = new();
+    private bool _disposed;
+
+    private SingleInstance(FileStream held, Socket listener, string socketPath)
+    {
+        _lock = held;
+        _listener = listener;
+        SocketPath = socketPath;
+        _accepting = Task.Run(AcceptAsync);
+    }
+
+    /// <summary>Where this run serves the runs that start after it.</summary>
+    public string SocketPath { get; }
+
+    /// <summary>The files' name in the folder for <paramref name="id"/>: a hash of it, so any id makes a short, safe name.</summary>
+    internal static string NameOf(string id) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..32];
+
+    /// <summary>
+    /// Makes this run the one for <paramref name="id"/>, or hands <paramref name="arguments"/> and
+    /// <paramref name="workingDirectory"/> over to the run that is: tries for the lock, and while another run holds it,
+    /// for that run's socket, until <paramref name="wait"/> is up.
+    /// </summary>
+    /// <param name="folder">The user's private folder (<see cref="PrivateFolder.TryCreate"/>), where the lock and socket go.</param>
+    /// <param name="otherProcess">The run handed over to: its process id, or 0 if it didn't say.</param>
+    /// <returns>This run's hold, serving later runs; null once handed over.</returns>
+    /// <exception cref="ArgumentException">More arguments, or longer ones, than a run hands over (<see cref="SecondInstance.MaxBytes"/>).</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Another run holds the lock but didn't answer within <paramref name="wait"/>, or the folder's path leaves no room
+    /// for a socket's.
+    /// </exception>
+    public static SingleInstance? Claim(string id, string folder, IReadOnlyList<string> arguments, string workingDirectory, TimeSpan wait, out int otherProcess)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var name = NameOf(id);
+        var lockPath = Path.Combine(folder, name + ".lock");
+        var socketPath = Path.Combine(folder, name + ".sock");
+        if (Encoding.UTF8.GetByteCount(socketPath) > MaxPathBytes)
+            throw new InvalidOperationException($"The temporary folder's path is too long for a socket in it: {socketPath}.");
+        var message = Encode(arguments, workingDirectory);
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            if (TryLock(lockPath) is { } held)
+            {
+                otherProcess = 0;
+                return Serve(held, socketPath);
+            }
+            if (TryHandOver(socketPath, message, out otherProcess)) return null;
+            if (Stopwatch.GetElapsedTime(started) > wait)
+                throw new InvalidOperationException($"Another run of the app holds {lockPath} but doesn't answer at {socketPath}.");
+            Thread.Sleep(50);
+        }
+    }
+
+    /// <summary>
+    /// From now, hands each later run to <paramref name="deliver"/> (on the thread that serves: it posts to the UI
+    /// thread), those that came before first, in order.
+    /// </summary>
+    public void Deliver(Action<SecondInstance> deliver)
+    {
+        ArgumentNullException.ThrowIfNull(deliver);
+        SecondInstance[] waiting;
+        lock (_gate)
+        {
+            _deliver = deliver;
+            waiting = [.. _waiting];
+            _waiting.Clear();
+        }
+        foreach (var instance in waiting) deliver(instance);
+    }
+
+    /// <summary>Stops serving and removes the socket, then lets go of the lock, for the next run to be the first.</summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _deliver = null;
+        }
+        _stop.Cancel();
+        _listener.Dispose();
+        _accepting.Wait();
+        _stop.Dispose();
+        try
+        {
+            File.Delete(SocketPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The next first run removes it.
+        }
+        _lock.Dispose();
+    }
+
+    private static FileStream? TryLock(string path)
+    {
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.OpenOrCreate,
+                Access = FileAccess.ReadWrite,
+                // Exclusive: on Unix an flock the system lets go of with the process.
+                Share = FileShare.None,
+            };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            return new FileStream(path, options);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static SingleInstance Serve(FileStream held, string socketPath)
+    {
+        Socket? listener = null;
+        try
+        {
+            // Holding the lock, no run serves here: what is left is a killed run's.
+            if (File.Exists(socketPath)) File.Delete(socketPath);
+            listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            listener.Bind(new UnixDomainSocketEndPoint(socketPath));
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            listener.Listen(16);
+            return new SingleInstance(held, listener, socketPath);
+        }
+        catch
+        {
+            listener?.Dispose();
+            held.Dispose();
+            throw;
+        }
+    }
+
+    private static bool TryHandOver(string socketPath, byte[] message, out int otherProcess)
+    {
+        otherProcess = 0;
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        try
+        {
+            socket.Connect(new UnixDomainSocketEndPoint(socketPath));
+        }
+        catch (SocketException)
+        {
+            // Nobody serves there yet (the run holding the lock is starting, or going): try again.
+            return false;
+        }
+        socket.SendTimeout = (int)MessageTime.TotalMilliseconds;
+        socket.ReceiveTimeout = (int)MessageTime.TotalMilliseconds;
+        try
+        {
+            socket.Send(message);
+            Span<byte> answer = stackalloc byte[4];
+            if (ReadExactly(socket, answer)) otherProcess = BinaryPrimitives.ReadInt32LittleEndian(answer);
+        }
+        catch (SocketException)
+        {
+            // Sent, or partly: the run that took the connection has it, or is gone; don't hand over twice.
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Takes each later run in turn, off the UI thread; one that is slow to send waits its time (<see cref="MessageTime"/>)
+    /// before the next is taken.
+    /// </summary>
+    private async Task AcceptAsync()
+    {
+        var answer = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(answer, Environment.ProcessId);
+        while (!_stop.IsCancellationRequested)
+        {
+            Socket client;
+            try
+            {
+                client = await _listener.AcceptAsync(_stop.Token).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is SocketException or ObjectDisposedException or OperationCanceledException)
+            {
+                return;
+            }
+            using (client)
+            {
+                if (Read(client) is not { } instance) continue;
+                Action<SecondInstance>? deliver;
+                lock (_gate)
+                {
+                    deliver = _deliver;
+                    if (deliver is null && !_disposed) _waiting.Add(instance);
+                }
+                deliver?.Invoke(instance);
+                try
+                {
+                    client.Send(answer);
+                }
+                catch (SocketException)
+                {
+                    // The other run stopped waiting: it was handed over all the same.
+                }
+            }
+        }
+    }
+
+    /// <summary>A client's message, or null when it isn't one, too big, or too slow.</summary>
+    private static SecondInstance? Read(Socket client)
+    {
+        client.ReceiveTimeout = (int)MessageTime.TotalMilliseconds;
+        client.SendTimeout = (int)MessageTime.TotalMilliseconds;
+        try
+        {
+            Span<byte> header = stackalloc byte[8];
+            if (!ReadExactly(client, header) || !header[..4].SequenceEqual(Magic)) return null;
+            var length = BinaryPrimitives.ReadInt32LittleEndian(header[4..]);
+            if (length < 0 || length > MaxPayload) return null;
+            var payload = new byte[length];
+            return ReadExactly(client, payload) ? Decode(payload) : null;
+        }
+        catch (SocketException)
+        {
+            return null;
+        }
+    }
+
+    // The strings' bytes, and a length before each and before the count.
+    private const int MaxPayload = SecondInstance.MaxBytes + 4 * (SecondInstance.MaxArguments + 2);
+
+    /// <summary>The message a later run sends: "CIS1", the payload's length, then the arguments and the folder.</summary>
+    internal static byte[] Encode(IReadOnlyList<string> arguments, string workingDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(workingDirectory);
+        if (arguments.Count > SecondInstance.MaxArguments)
+            throw new ArgumentException($"A run hands over at most {SecondInstance.MaxArguments} arguments, not {arguments.Count}.", nameof(arguments));
+        var bytes = Encoding.UTF8.GetByteCount(workingDirectory);
+        foreach (var argument in arguments) bytes += Encoding.UTF8.GetByteCount(argument);
+        if (bytes > SecondInstance.MaxBytes)
+            throw new ArgumentException($"A run hands over at most {SecondInstance.MaxBytes} bytes of arguments and folder, not {bytes}.", nameof(arguments));
+        var payload = 4 * (arguments.Count + 2) + bytes;
+        var message = new byte[8 + payload];
+        Magic.CopyTo(message);
+        BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(4), payload);
+        var at = 8;
+        BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(at), arguments.Count);
+        at += 4;
+        foreach (var argument in arguments) at = Write(message, at, argument);
+        Write(message, at, workingDirectory);
+        return message;
+
+        static int Write(byte[] into, int at, string text)
+        {
+            var length = Encoding.UTF8.GetBytes(text, into.AsSpan(at + 4));
+            BinaryPrimitives.WriteInt32LittleEndian(into.AsSpan(at), length);
+            return at + 4 + length;
+        }
+    }
+
+    /// <summary>The run a payload describes, or null when it doesn't describe one within the limits.</summary>
+    internal static SecondInstance? Decode(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length < 8) return null;
+        var count = BinaryPrimitives.ReadInt32LittleEndian(payload);
+        if (count < 0 || count > SecondInstance.MaxArguments) return null;
+        var at = 4;
+        var arguments = new string[count];
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (ReadString(payload, ref at) is not { } argument) return null;
+                arguments[i] = argument;
+            }
+            if (ReadString(payload, ref at) is not { } folder || at != payload.Length || !Path.IsPathFullyQualified(folder)) return null;
+            return new SecondInstance(arguments, folder);
+        }
+        catch (DecoderFallbackException)
+        {
+            return null;
+        }
+
+        static string? ReadString(ReadOnlySpan<byte> payload, ref int at)
+        {
+            if (payload.Length - at < 4) return null;
+            var length = BinaryPrimitives.ReadInt32LittleEndian(payload[at..]);
+            at += 4;
+            if (length < 0 || length > payload.Length - at) return null;
+            var text = s_strictUtf8.GetString(payload.Slice(at, length));
+            at += length;
+            return text.Contains('\0') ? null : text;
+        }
+    }
+
+    private static bool ReadExactly(Socket socket, Span<byte> into)
+    {
+        while (into.Length > 0)
+        {
+            var read = socket.Receive(into);
+            if (read == 0) return false;
+            into = into[read..];
+        }
+        return true;
+    }
+}

@@ -217,6 +217,20 @@ public class SystemStateTests
     }
 
     [Fact]
+    public void A_later_run_of_the_app_is_heard_with_its_arguments_and_folder()
+    {
+        var (app, platform) = Launch();
+        var heard = new List<SecondInstance>();
+        app.SecondInstanceStarted += heard.Add;
+        platform.StartSecondInstance(["notes.txt", "/tmp/other.txt"], "/Users/someone/Documents");
+        var instance = Assert.Single(heard);
+        Assert.Equal(["notes.txt", "/tmp/other.txt"], instance.Arguments);
+        Assert.Equal("/Users/someone/Documents/notes.txt", instance.ResolvePath(instance.Arguments[0]));
+        Assert.Equal("/tmp/other.txt", instance.ResolvePath(instance.Arguments[1]));
+        Assert.Throws<ArgumentException>(() => instance.ResolvePath(""));
+    }
+
+    [Fact]
     public void Quitting_asks_the_windows_and_running_on_without_any_is_kept_from_before_launch()
     {
         var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));

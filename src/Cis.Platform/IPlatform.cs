@@ -105,6 +105,21 @@ public interface IApplication
     void OnOpenUrls(IReadOnlyList<Uri> urls);
 
     /// <summary>
+    /// Another run of the app started while this one runs and handed over what it was started with, then quit: an app
+    /// that runs one instance at a time (on the desktop, <c>DesktopOptions.SingleInstance</c>), started again from a
+    /// shell, a script, or a second copy the system opened. On the UI thread, after <see cref="OnLaunched"/>: runs that
+    /// started meanwhile come once it has launched, in the order they did. The other run gave this one's process the
+    /// chance to come to the front; the app shows what the user asked for (the files among the arguments), or its
+    /// window.
+    /// </summary>
+    /// <remarks>
+    /// Any process of the user's can hand a run over: read the arguments as untrusted input, as from a command line.
+    /// Files and links the system itself opens with the app go to <see cref="OnOpenFiles"/> and
+    /// <see cref="OnOpenUrls"/> of the run that has them, as ever.
+    /// </remarks>
+    void OnSecondInstance(SecondInstance instance);
+
+    /// <summary>
     /// The system told the app something that changed: screens, colors, whether the app is in front, sleep, the session's
     /// lock, power. On the UI thread, after <see cref="OnLaunched"/>; what it is now is read from <see cref="IPlatform"/>
     /// (<see cref="IPlatform.Screens"/>, <see cref="IPlatform.Power"/>...). A platform tells only what it knows of.

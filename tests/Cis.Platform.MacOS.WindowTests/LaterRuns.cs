@@ -373,6 +373,8 @@ internal sealed class RecordingApp(Action<RecordingApp> launched) : IApplication
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => Calls.Add($"open links {string.Join(", ", urls)}");
 
+    public void OnSecondInstance(SecondInstance instance) => Calls.Add($"second instance {string.Join(" ", instance.Arguments)}");
+
     public void OnSystemEvent(SystemEvent e)
     {
     }

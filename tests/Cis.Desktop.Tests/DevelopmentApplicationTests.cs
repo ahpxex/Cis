@@ -61,6 +61,10 @@ public sealed class DevelopmentApplicationTests : IDisposable
         {
         }
 
+        public void OnSecondInstance(SecondInstance instance)
+        {
+        }
+
         public void OnSystemEvent(SystemEvent e)
         {
         }

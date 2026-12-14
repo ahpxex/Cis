@@ -189,6 +189,18 @@ public partial class Application : IApplication
     public event Action<IReadOnlyList<Uri>>? UrlsOpened;
 
     /// <summary>
+    /// Another run of the app started while this one runs and handed over its arguments and folder, then quit (an app
+    /// run as a single instance: on the desktop, <c>DesktopOptions.SingleInstance</c>). Raised by
+    /// <see cref="OnSecondInstance"/>, on the UI thread; a run started before launch is told once the app has launched.
+    /// </summary>
+    /// <remarks>
+    /// Show what the user asked for: open the files among the arguments (<see cref="SecondInstance.ResolvePath"/>), or
+    /// bring a window forward (<see cref="Window.Activate"/>). Any process of the user's can hand a run over: read the
+    /// arguments as untrusted input.
+    /// </remarks>
+    public event Action<SecondInstance>? SecondInstanceStarted;
+
+    /// <summary>
     /// The URL schemes the system sends the app links of (<see cref="UrlsOpened"/>), in lower case: those its bundle
     /// declares. Empty before launch, where it declares none, or run outside its bundle.
     /// </summary>
@@ -426,6 +438,18 @@ public partial class Application : IApplication
     {
         ArgumentNullException.ThrowIfNull(urls);
         if (urls.Count > 0) OnOpenUrls(urls);
+    }
+
+    /// <summary>
+    /// Another run of the app handed itself over (<see cref="IApplication.OnSecondInstance"/>): the default raises
+    /// <see cref="SecondInstanceStarted"/>.
+    /// </summary>
+    protected virtual void OnSecondInstance(SecondInstance instance) => SecondInstanceStarted?.Invoke(instance);
+
+    void IApplication.OnSecondInstance(SecondInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        OnSecondInstance(instance);
     }
 
     /// <inheritdoc/>

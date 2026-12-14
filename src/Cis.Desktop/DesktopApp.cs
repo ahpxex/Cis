@@ -13,7 +13,8 @@ public static class DesktopApp
 
     /// <summary>
     /// Runs <paramref name="application"/> on the calling thread, which must be the process's main thread, until its
-    /// last view closes.
+    /// last view closes. With <see cref="DesktopOptions.SingleInstance"/>, while another run of the app holds the same
+    /// id, hands this run's arguments over to it, brings it to the front, and returns at once instead.
     /// </summary>
     /// <exception cref="PlatformNotSupportedException">No backend exists yet for this operating system.</exception>
     /// <exception cref="Exception">
@@ -23,20 +24,60 @@ public static class DesktopApp
     public static void Run(IApplication application, DesktopOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(application);
+        if (!OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException($"Cis has no backend for {Environment.OSVersion} yet.");
         var development = DevelopmentApplication.For(application, options, Environment.GetEnvironmentVariable, AppContext.GetData, ActivateProcess);
         if (development is not null) application = development;
+        SingleInstanceApplication? single = null;
         try
         {
-            if (OperatingSystem.IsMacOS())
+            if (options?.SingleInstance is { } id)
             {
-                MacPlatform.Run(application);
-                return;
+                if (!ClaimInstance(id, out var held)) return;
+                if (held is not null) application = single = new SingleInstanceApplication(application, held);
             }
-            throw new PlatformNotSupportedException($"Cis has no backend for {Environment.OSVersion} yet.");
+            MacPlatform.Run(application);
         }
         finally
         {
+            single?.Dispose();
             development?.Dispose();
+        }
+    }
+
+    /// <summary>How long a run waits for one holding its id to answer, or to let go of it as it quits.</summary>
+    internal static readonly TimeSpan InstanceWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Makes this run the one for <paramref name="id"/> (<paramref name="held"/>), or hands it over to the run that is
+    /// and brings that one forward (false: don't run). Where there is no private folder for it, says so and runs.
+    /// </summary>
+    private static bool ClaimInstance(string id, out SingleInstance? held)
+    {
+        held = null;
+        var folder = DevelopmentServer.Folder(Path.GetTempPath(), Environment.UserName);
+        if (!PrivateFolder.TryCreate(folder, out var problem))
+        {
+            Console.Error.WriteLine($"cis: running as another instance: {problem}.");
+            return true;
+        }
+        try
+        {
+            held = SingleInstance.Claim(id, folder, Environment.GetCommandLineArgs()[1..], Environment.CurrentDirectory, InstanceWait, out var other);
+            if (held is not null) return true;
+            // This run, if it is the active app (the user opened it), hands activation on to the one it handed over to,
+            // once that one has finished launching (it answers from the start).
+            if (other != 0)
+            {
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                while (!ActivateProcess(other) && System.Diagnostics.Stopwatch.GetElapsedTime(started) < InstanceWait) Thread.Sleep(50);
+            }
+            return false;
+        }
+        catch (InvalidOperationException e)
+        {
+            // Another run holds the id but doesn't answer: running beside it is what the app said not to do.
+            Console.Error.WriteLine($"cis: not running: {e.Message}");
+            return false;
         }
     }
 
@@ -133,6 +174,8 @@ internal sealed class DevelopmentApplication(Application app, string? socket, De
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => ((IApplication)app).OnOpenUrls(urls);
 
+    public void OnSecondInstance(SecondInstance instance) => ((IApplication)app).OnSecondInstance(instance);
+
     public void OnSystemEvent(SystemEvent e) => ((IApplication)app).OnSystemEvent(e);
 
     // Through the interface, so that the automation server hears of it as well as the app.
@@ -182,4 +225,26 @@ public sealed class DesktopOptions
     /// <see cref="DesktopApp.AutomationVariable"/> is served either way.
     /// </summary>
     public bool AllowDeveloperTools { get; init; } = true;
+
+    /// <summary>
+    /// Runs the app as a single instance under this id: while a run holds it, a run started with the same id hands its
+    /// command-line arguments and working directory over to that one (<see cref="IApplication.OnSecondInstance"/>,
+    /// <c>Application.SecondInstanceStarted</c>), gives it the chance to come to the front, and quits without opening
+    /// anything. Null (the default): every run runs.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Make the id the app's (its bundle identifier) and the data it works on: runs on other data (a library or a data
+    /// folder given on the command line) then run side by side, and a run on data of its own alone (sample data in
+    /// memory, a test's temporary folder) gives none, so that it never hands itself to the user's.
+    /// </para>
+    /// <para>
+    /// On macOS, opening the app's <c>.app</c> again already comes to the running one (with the files and links it
+    /// is asked to open, <see cref="IApplication.OnOpenFiles"/>); this covers the rest: the executable run from a shell
+    /// or script, <c>open -n</c>, <c>dotnet run</c>. A run that hands over brings the other forward only if it is the
+    /// active app itself (from macOS 14 an app hands activation on only then); started from a terminal, the other one
+    /// stays where it is unless it asks itself.
+    /// </para>
+    /// </remarks>
+    public string? SingleInstance { get; init; }
 }

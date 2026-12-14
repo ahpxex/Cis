@@ -461,6 +461,22 @@ public sealed partial class HeadlessPlatform : IPlatform
         Open(application => application.OnOpenUrls(copy));
     }
 
+    /// <summary>
+    /// Plays another run of the app started while this one runs, handing over <paramref name="arguments"/> and
+    /// <paramref name="workingDirectory"/> (<see cref="IApplication.OnSecondInstance"/>): the application hears of it
+    /// now, or, before <see cref="Launch"/>, once it has launched, in order with what the system asked it to open.
+    /// </summary>
+    /// <param name="workingDirectory">Where the other run started: a full path; the test's current folder unless given.</param>
+    public void StartSecondInstance(IReadOnlyList<string> arguments, string? workingDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        workingDirectory ??= Environment.CurrentDirectory;
+        if (!System.IO.Path.IsPathFullyQualified(workingDirectory))
+            throw new ArgumentException($"\"{workingDirectory}\" is relative: a run hands over the full path of its folder.", nameof(workingDirectory));
+        var instance = new SecondInstance([.. arguments], workingDirectory);
+        Open(application => application.OnSecondInstance(instance));
+    }
+
     /// <summary>The schemes of <see cref="HeadlessOptions.UrlSchemes"/>, in lower case.</summary>
     public IReadOnlyList<string> UrlSchemes => _urlSchemes ??= [.. Options.UrlSchemes.Select(scheme => scheme.ToLowerInvariant()).Distinct()];
 

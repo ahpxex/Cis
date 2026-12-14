@@ -1102,6 +1102,9 @@ public partial class HeadlessTests
 
         public void OnOpenUrls(IReadOnlyList<Uri> urls) => Calls.Add($"open links {string.Join(", ", urls)}");
 
+        public void OnSecondInstance(SecondInstance instance) =>
+            Calls.Add($"second instance {string.Join(" ", instance.Arguments)} in {instance.WorkingDirectory}");
+
         public void OnSystemEvent(SystemEvent e) => Calls.Add($"system {e}");
     }
 }

@@ -277,6 +277,21 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void A_later_run_reaches_the_app_once_it_launched_in_order_with_what_the_system_opens()
+    {
+        var app = new RecordingApplication();
+        var platform = new HeadlessPlatform(new HeadlessOptions { UrlSchemes = ["cis-todo"] });
+        platform.StartSecondInstance(["--open", "Walden.epub"], "/Users/someone");
+        platform.OpenUrls(new Uri("cis-todo://show/today"));
+        Assert.Empty(app.Calls);
+        platform.Launch(app);
+        Assert.Equal(["launched", "second instance --open Walden.epub in /Users/someone", "open links cis-todo://show/today"], app.Calls);
+        platform.StartSecondInstance([]);
+        Assert.Equal($"second instance  in {Environment.CurrentDirectory}", app.Calls[^1]);
+        Assert.Throws<ArgumentException>(() => platform.StartSecondInstance([], "relative"));
+    }
+
+    [Fact]
     public void Files_the_system_asks_to_open_reach_the_app_once_it_launched_in_order()
     {
         var folder = Directory.CreateTempSubdirectory("cis-open-");

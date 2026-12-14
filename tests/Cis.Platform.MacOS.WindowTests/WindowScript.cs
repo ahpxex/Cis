@@ -915,6 +915,8 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     public void OnOpenUrls(IReadOnlyList<Uri> urls) => _opened.Add([.. urls.Select(url => "link " + url.AbsoluteUri)]);
 
+    public void OnSecondInstance(SecondInstance instance) => _opened.Add(["second instance " + string.Join(" ", instance.Arguments)]);
+
     public void OnSystemEvent(SystemEvent e) => _systemEvents.Add(e);
 
     public void OnUnhandledException(Exception exception)

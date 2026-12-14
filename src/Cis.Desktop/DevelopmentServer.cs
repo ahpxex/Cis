@@ -33,19 +33,9 @@ internal static class DevelopmentServer
             Console.Error.WriteLine($"cis: DevTools is off: the temporary folder's path is too long for a socket in it ({folder}).");
             return null;
         }
-        try
+        if (!PrivateFolder.TryCreate(folder, out var problem))
         {
-            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
-            else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            if (new DirectoryInfo(folder).LinkTarget is not null)
-            {
-                Console.Error.WriteLine($"cis: DevTools is off: {folder} is a link, not a folder of the user's own.");
-                return null;
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"cis: DevTools is off: no folder to serve automation in ({e.Message}).");
+            Console.Error.WriteLine($"cis: DevTools is off: {problem}.");
             return null;
         }
         var name = SocketName(appName, room);

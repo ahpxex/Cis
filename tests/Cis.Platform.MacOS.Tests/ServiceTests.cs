@@ -190,6 +190,10 @@ public class ServiceTests
         {
         }
 
+        public void OnSecondInstance(SecondInstance instance)
+        {
+        }
+
         public void OnSystemEvent(SystemEvent e)
         {
         }
