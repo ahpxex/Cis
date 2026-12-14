@@ -671,13 +671,16 @@ public sealed partial class MacPlatform : IPlatform
     }
 
     /// <summary>
-    /// Takes down what the app showed outside its windows, as the run ends: its status items, its menus and commands in
-    /// the menu bar, the Dock's badge, progress and menu, and the notification center's delegate; and the main menu.
+    /// Takes down what the app showed outside its windows, as the run ends: its status items, its global shortcuts, its
+    /// menus and commands in the menu bar, the Dock's badge, progress and menu, and the notification center's delegate;
+    /// and the main menu.
     /// </summary>
     private void TakeDownShell()
     {
         foreach (var item in _statusItems.ToArray()) item.Dispose();
         TakeDownPanels();
+        _globalShortcuts?.ReleaseAll();
+        _globalShortcuts = null;
         _menuBar?.ReleaseAll();
         _menuBar = null;
         _appTile?.Reset();

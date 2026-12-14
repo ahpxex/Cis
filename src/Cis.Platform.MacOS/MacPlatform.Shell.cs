@@ -9,6 +9,7 @@ public sealed unsafe partial class MacPlatform
 
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
+    private MacGlobalShortcuts? _globalShortcuts;
     private bool _recentDocumentsChecked;
 
     /// <inheritdoc/>
@@ -97,6 +98,12 @@ public sealed unsafe partial class MacPlatform
     /// <inheritdoc/>
     /// <remarks>Read once from the main bundle's Info.plist: each <c>CFBundleURLTypes</c> entry's <c>CFBundleURLSchemes</c>.</remarks>
     public IReadOnlyList<string> UrlSchemes => _urlSchemes ??= ReadUrlSchemes();
+
+    /// <inheritdoc/>
+    /// <remarks>Carbon's hot keys (<see cref="MacGlobalShortcuts"/>).</remarks>
+    public IGlobalShortcuts GlobalShortcuts => _globalShortcuts ??= new MacGlobalShortcuts(this);
+
+    IGlobalShortcuts? IPlatform.GlobalShortcuts => GlobalShortcuts;
 
     private static string[] ReadUrlSchemes()
     {

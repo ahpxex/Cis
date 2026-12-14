@@ -4,6 +4,10 @@ using Cis.Platform.MacOS.WindowTests;
 // Exit codes: 0 every check made passed (a line starting "NOT CHECKED:" names each that could not be made here); 1 a
 // check failed; 2 the backend threw; 3 stalled (a hang); 4 the window stayed hidden (the screen is locked or asleep), so
 // nothing could be checked.
+// Run again by the global shortcuts step, to be another app holding a hot key.
+if (args is [WindowScript.HoldHotKeyArgument, var code, var modifiers])
+    return WindowScript.HoldHotKey(uint.Parse(code, System.Globalization.CultureInfo.InvariantCulture), uint.Parse(modifiers, System.Globalization.CultureInfo.InvariantCulture));
+
 var script = new WindowScript();
 using (new Timer(_ => script.CheckProgress(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
 {

@@ -6,6 +6,7 @@ public sealed partial class HeadlessPlatform
     private readonly List<string> _openedFiles = new();
     private readonly List<HeadlessTrashedItem> _trashed = new();
     private HeadlessRecentDocuments? _recentDocuments;
+    private HeadlessGlobalShortcuts? _globalShortcuts;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -79,6 +80,12 @@ public sealed partial class HeadlessPlatform
         Options.RecentDocumentCapacity is { } capacity ? _recentDocuments ??= new HeadlessRecentDocuments(this, capacity) : null;
 
     IRecentDocuments? IPlatform.RecentDocuments => RecentDocuments;
+
+    /// <summary>The global shortcuts, held in memory; null without <see cref="HeadlessOptions.HasGlobalShortcuts"/>.</summary>
+    public HeadlessGlobalShortcuts? GlobalShortcuts =>
+        Options.HasGlobalShortcuts ? _globalShortcuts ??= new HeadlessGlobalShortcuts(this) : null;
+
+    IGlobalShortcuts? IPlatform.GlobalShortcuts => GlobalShortcuts;
 
     private static void CheckFullPath(string path)
     {

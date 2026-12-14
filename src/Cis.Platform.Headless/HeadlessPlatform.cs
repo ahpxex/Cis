@@ -32,6 +32,15 @@ public sealed record HeadlessOptions
     /// </summary>
     public IReadOnlyList<string> UrlSchemes { get; init; } = [];
 
+    /// <summary>Whether the platform has global shortcuts (<see cref="IPlatform.GlobalShortcuts"/>).</summary>
+    public bool HasGlobalShortcuts { get; init; } = true;
+
+    /// <summary>
+    /// The system's own shortcuts, turned on, which the app can't register as global ones
+    /// (<see cref="GlobalShortcutStatus.TakenBySystem"/>). None unless set.
+    /// </summary>
+    public IReadOnlyList<MenuShortcut> SystemShortcuts { get; init; } = [];
+
     /// <summary>Whether views offer the system's ways of sharing (<see cref="IPlatformView.ShareAsync"/>).</summary>
     public bool SupportsSharing { get; init; } = true;
 
@@ -821,6 +830,7 @@ public sealed partial class HeadlessPlatform : IPlatform
         HasExited = true;
         Dispatcher.Shutdown();
         ReleaseSleepPreventions();
+        _globalShortcuts?.ReleaseAll();
         application.OnExiting();
         return true;
     }

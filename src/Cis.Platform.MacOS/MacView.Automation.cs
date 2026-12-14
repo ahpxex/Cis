@@ -201,30 +201,9 @@ internal sealed partial class MacView : IViewInput, IViewCapture
         else
         {
             if (key is >= Key.Numpad0 and <= Key.NumpadComma) flags |= NS.ModifierNumericPad;
-            e = SyntheticEvents.KeyFromLayout(type, CodeFor(key, windowNumber), flags, windowNumber);
+            e = SyntheticEvents.KeyFromLayout(type, SyntheticEvents.CodeInLayout(key, windowNumber), flags, windowNumber);
         }
         return Dispatch(e, flags);
-    }
-
-    /// <summary>
-    /// The virtual key code of the key the active layout has <paramref name="key"/> on: a letter, digit or punctuation
-    /// key is looked for among the keys whose meaning the layout gives (on a French layout, A is where a US one has
-    /// Q); a key the layout doesn't have (a Latin letter on a Cyrillic layout), and every other key, is at its US
-    /// position.
-    /// </summary>
-    private static ushort CodeFor(Key key, nint windowNumber)
-    {
-        if (KeyCodes.TypesCharacter(key))
-        {
-            foreach (var code in KeyCodes.CharacterCodes())
-            {
-                var characters = SyntheticEvents.Characters(SyntheticEvents.Key(NS.EventTypeKeyDown, (ushort)code, 0, "", "", windowNumber), 0);
-                if (characters.Length > 0 && KeyCodes.FromCharacter(characters[0]) == key) return (ushort)code;
-            }
-        }
-        var position = KeyCodes.CodeOf(key);
-        if (position < 0) throw new ArgumentException($"No key of a Mac keyboard is {key}.", nameof(key));
-        return (ushort)position;
     }
 
     /// <summary>Gives a key event to the window as the application gives it to a key window, and says whether it was used.</summary>

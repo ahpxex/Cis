@@ -191,6 +191,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         await Dragging(view);
         OpenedFiles();
+        await GlobalShortcuts();
         await TextInput(view);
         await Automation(view);
         await FrameAtATime(view);

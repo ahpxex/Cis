@@ -43,6 +43,27 @@ internal static unsafe partial class SyntheticEvents
         return Key(type, keyCode, flags, characters, ignoring, windowNumber);
     }
 
+    /// <summary>
+    /// The virtual key code of the key the active layout has <paramref name="key"/> on: a letter, digit or punctuation
+    /// key is looked for among the keys whose meaning the layout gives (on a French layout, A is where a US one has
+    /// Q); a key the layout doesn't have (a Latin letter on a Cyrillic layout), and every other key, is at its US
+    /// position.
+    /// </summary>
+    public static ushort CodeInLayout(Key key, nint windowNumber = 0)
+    {
+        if (KeyCodes.TypesCharacter(key))
+        {
+            foreach (var code in KeyCodes.CharacterCodes())
+            {
+                var characters = Characters(Key(NS.EventTypeKeyDown, (ushort)code, 0, "", "", windowNumber), 0);
+                if (characters.Length > 0 && KeyCodes.FromCharacter(characters[0]) == key) return (ushort)code;
+            }
+        }
+        var position = KeyCodes.CodeOf(key);
+        if (position < 0) throw new ArgumentException($"No key of a Mac keyboard is {key}.", nameof(key));
+        return (ushort)position;
+    }
+
     /// <summary>What the active layout types on <paramref name="keyEvent"/>'s key with <paramref name="flags"/>; empty for a dead key.</summary>
     public static string Characters(nint keyEvent, nint flags) =>
         NSString.ToManaged(Msg.Send(keyEvent, Sel.Get("charactersByApplyingModifiers:"), flags));

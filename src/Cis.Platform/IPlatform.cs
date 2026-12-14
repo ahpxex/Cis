@@ -353,6 +353,12 @@ public interface IPlatform
     IReadOnlyList<string> UrlSchemes { get; }
 
     /// <summary>
+    /// Shortcuts the app hears pressed while another app is in front too; null where the platform has none (a phone).
+    /// Those the app holds are given up as its run ends.
+    /// </summary>
+    IGlobalShortcuts? GlobalShortcuts { get; }
+
+    /// <summary>
     /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app
     /// taking no other input until it is answered. For a question about one window's content, use the view's
     /// (<see cref="IPlatformView.ShowAlertAsync"/>). The task completes in work posted to the UI dispatcher.

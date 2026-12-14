@@ -184,6 +184,66 @@ public partial class HeadlessTests
     }
 
     [Fact]
+    public void A_global_shortcut_is_heard_while_held_refused_when_held_elsewhere_and_given_up_as_the_app_exits()
+    {
+        var quickAdd = new MenuShortcut(Key.Space, KeyModifiers.Control | KeyModifiers.Alt);
+        var spotlight = new MenuShortcut(Key.Space, KeyModifiers.Meta);
+        var record = new MenuShortcut(Key.R, KeyModifiers.Meta | KeyModifiers.Shift);
+        var app = new RecordingApplication();
+        var platform = new HeadlessPlatform(new HeadlessOptions { SystemShortcuts = [spotlight] });
+        platform.Launch(app);
+        var shortcuts = platform.GlobalShortcuts!;
+        var heard = new List<string>();
+
+        var held = shortcuts.TryRegister(quickAdd, () => heard.Add("quick add"), out var status);
+        Assert.NotNull(held);
+        Assert.Equal(GlobalShortcutStatus.Registered, status);
+        Assert.Equal(quickAdd, held.Shortcut);
+        Assert.Equal([quickAdd], shortcuts.Registered);
+        Assert.True(shortcuts.Press(quickAdd));
+        Assert.False(shortcuts.Press(record));
+        Assert.Equal(["quick add"], heard);
+
+        // Held already: by the app, the system or another app.
+        Assert.Null(shortcuts.TryRegister(quickAdd, () => heard.Add("again"), out status));
+        Assert.Equal(GlobalShortcutStatus.TakenByThisApp, status);
+        Assert.Null(shortcuts.TryRegister(spotlight, () => heard.Add("spotlight"), out status));
+        Assert.Equal(GlobalShortcutStatus.TakenBySystem, status);
+        shortcuts.HoldInAnotherApp(record);
+        Assert.Null(shortcuts.TryRegister(record, () => heard.Add("record"), out status));
+        Assert.Equal(GlobalShortcutStatus.TakenByAnotherApp, status);
+        shortcuts.ReleaseInAnotherApp(record);
+        var recording = shortcuts.TryRegister(record, () => heard.Add("record"), out status);
+        Assert.Equal(GlobalShortcutStatus.Registered, status);
+
+        // Given up: no longer heard, and free to register again.
+        held.Dispose();
+        held.Dispose();
+        Assert.False(shortcuts.Press(quickAdd));
+        Assert.Equal([record], shortcuts.Registered);
+        held = shortcuts.TryRegister(quickAdd, () => heard.Add("quick add again"), out status);
+        Assert.Equal(GlobalShortcutStatus.Registered, status);
+        Assert.True(shortcuts.Press(quickAdd));
+        Assert.Equal(["quick add", "quick add again"], heard);
+
+        // Keys every app uses, and modifiers alone, can't be global shortcuts.
+        Assert.Throws<ArgumentException>(() => shortcuts.TryRegister(new MenuShortcut(Key.A, KeyModifiers.None), () => { }, out _));
+        Assert.Throws<ArgumentException>(() => shortcuts.TryRegister(new MenuShortcut(Key.Enter, KeyModifiers.Shift), () => { }, out _));
+        Assert.Throws<ArgumentException>(() => shortcuts.TryRegister(new MenuShortcut(Key.ShiftLeft, KeyModifiers.Meta), () => { }, out _));
+        Assert.Throws<ArgumentException>(() => shortcuts.TryRegister(new MenuShortcut(Key.Fn, KeyModifiers.Control), () => { }, out _));
+        Assert.Throws<ArgumentException>(() => shortcuts.TryRegister(new MenuShortcut(Key.Unidentified, KeyModifiers.Control), () => { }, out _));
+        Assert.NotNull(shortcuts.TryRegister(new MenuShortcut(Key.F13, KeyModifiers.None), () => { }, out _));
+        Assert.NotNull(shortcuts.TryRegister(new MenuShortcut(Key.F5, KeyModifiers.Shift), () => { }, out _));
+
+        // As the app exits it gives every one up.
+        Assert.True(platform.Exit());
+        Assert.Empty(shortcuts.Registered);
+        Assert.False(shortcuts.Press(record));
+        recording!.Dispose();
+        Assert.Null(new HeadlessPlatform(new HeadlessOptions { HasGlobalShortcuts = false }).GlobalShortcuts);
+    }
+
+    [Fact]
     public void Files_the_system_asks_to_open_reach_the_app_once_it_launched_in_order()
     {
         var folder = Directory.CreateTempSubdirectory("cis-open-");
