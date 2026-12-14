@@ -138,4 +138,28 @@ public class SystemStateTests
         app.Beep();
         Assert.Equal(1, platform.Beeps);
     }
+
+    [Fact]
+    public void Quitting_asks_the_windows_and_running_on_without_any_is_kept_from_before_launch()
+    {
+        var app = new Application(() => Window("System", size: new Size(300, 200), content: () => Label("Hello")));
+        Assert.Throws<InvalidOperationException>(() => app.Quit());
+        Assert.True(app.QuitsWhenLastWindowCloses);
+        app.QuitsWhenLastWindowCloses = false;
+        var platform = new HeadlessPlatform(TestSystemFonts.With(new HeadlessOptions()));
+        platform.Launch(app);
+        Assert.False(platform.QuitsWithLastView);
+        Assert.False(app.QuitsWhenLastWindowCloses);
+
+        // A window refusing to close keeps the app, and every window, open.
+        var refuse = true;
+        app.MainWindow!.Closing += request => request.Cancel = refuse;
+        Assert.False(app.Quit());
+        Assert.False(platform.HasExited);
+        Assert.Single(platform.Views);
+        refuse = false;
+        Assert.True(app.Quit());
+        Assert.True(platform.HasExited);
+        Assert.Empty(platform.Views);
+    }
 }

@@ -16,6 +16,7 @@ public partial class Application
     // Bumped when the user's system colors change, so what reads them reads them again.
     private readonly Signal<int> _systemColors = new(0);
     private ActivationPolicy _activationPolicy;
+    private bool _quitsWhenLastWindowCloses = true;
     private readonly List<KeepAwake> _keepAwake = [];
 
     /// <summary>
@@ -74,9 +75,13 @@ public partial class Application
 
     /// <summary>
     /// How the app shows itself: an ordinary app in the Dock and the app switcher, one of the menu bar's right
-    /// (<see cref="ActivationPolicy.Accessory"/>, with a status item), or not at all. Set before launch, the app starts
-    /// so; where the platform can't change it, it stays <see cref="ActivationPolicy.Regular"/>.
+    /// (<see cref="ActivationPolicy.Accessory"/>, with a status item), or not at all. Set before launch, the app takes it
+    /// as it launches; where the platform can't change it, it stays <see cref="ActivationPolicy.Regular"/>.
     /// </summary>
+    /// <remarks>
+    /// A published macOS app that is an accessory from the start declares it in its bundle (<c>CisAppAccessory</c>,
+    /// which <c>Cis.targets</c> writes as <c>LSUIElement</c>), so it never shows in the Dock, not even as it launches.
+    /// </remarks>
     public ActivationPolicy ActivationPolicy
     {
         get => _platform?.ActivationPolicy ?? _activationPolicy;
@@ -87,6 +92,30 @@ public partial class Application
             _ = _platform?.TrySetActivationPolicy(value);
         }
     }
+
+    /// <summary>
+    /// Whether the app ends once its last window closed (true unless set), as an app of windows does. False keeps it
+    /// running without any: an app of the menu bar's right (a status item), or one that opens a window again when the
+    /// user asks for it (<see cref="SystemEvent.Reopened"/>, as clicking its Dock icon). It then ends with
+    /// <see cref="Quit"/>, the user's Quit or the system's ending it. Set before launch, it holds from launch.
+    /// </summary>
+    public bool QuitsWhenLastWindowCloses
+    {
+        get => _platform?.QuitsWithLastView ?? _quitsWhenLastWindowCloses;
+        set
+        {
+            _quitsWhenLastWindowCloses = value;
+            if (_platform is { } platform) platform.QuitsWithLastView = value;
+        }
+    }
+
+    /// <summary>
+    /// Ends the app as the user choosing Quit does: every window is asked whether it may close (<see cref="Window.Closing"/>);
+    /// if all agree they close and the app ends.
+    /// </summary>
+    /// <returns>Whether the app is ending: false if a window refused to close, which leaves them all open.</returns>
+    /// <exception cref="InvalidOperationException">The app hasn't launched yet.</exception>
+    public bool Quit() => (_platform ?? throw new InvalidOperationException("The app hasn't launched yet.")).Quit();
 
     /// <summary>Whether the user's session is locked, or switched away from: the user isn't at the app. Tracked.</summary>
     public bool IsSessionLocked => _sessionLocked.Value;
@@ -138,6 +167,7 @@ public partial class Application
     {
         _screens.Value = [.. platform.Screens];
         if (_activationPolicy != ActivationPolicy.Regular) _ = platform.TrySetActivationPolicy(_activationPolicy);
+        if (!_quitsWhenLastWindowCloses) platform.QuitsWithLastView = false;
         ReadState(platform);
     }
 
