@@ -1,3 +1,4 @@
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.Text;
 using Cis.UI;
@@ -122,6 +123,10 @@ public static class ReminderPane
     }
 
     /// <summary>The reminders, section by section, or what to say when there are none.</summary>
+    /// <remarks>
+    /// Text or reminders dragged in from elsewhere (another app, another copy of this one) and dropped among them are
+    /// made as a paste makes them; one of the window's own dropped below the rows of a list goes to its end.
+    /// </remarks>
     private static void Reminders(ViewState view, int row)
     {
         Grid(row: row, content: () =>
@@ -134,12 +139,36 @@ public static class ReminderPane
                     else view.Selected.Value = null;
                     e.Handled = true;
                 },
+                onDragOver: e => Take(view, e),
+                onDrop: e =>
+                {
+                    if (!Take(view, e)) return;
+                    if (e.LocalData is Reminder reminder) view.MoveTo(reminder, Untracked(() => view.ShownList) ?? reminder.List);
+                    else if (e.Content is { } content) view.Accept(content);
+                },
                 content: () => StackPanel(padding: new Thickness(0, 0, 0, 60), content: () =>
                     For(() => view.Sections.Value, section => SectionView(view, section.Key), key: section => section.Key)));
             Label(() => view.IsSearching ? "No Results" : "No Reminders", fontSize: 18, horizontalAlignment: Alignment.Center,
                 verticalAlignment: Alignment.Center, margin: new Thickness(0, 0, 0, 80),
                 visible: Bind(() => view.Sections.Value.All(section => section.Items.IsEmpty)), foreground: Themed(t => t.DisabledForeground));
         });
+    }
+
+    /// <summary>
+    /// Whether a drop among the reminders (not on a row) does something, setting what: a move of the window's own to the
+    /// end of the list shown, a copy of text or reminders from elsewhere where the view takes new ones.
+    /// </summary>
+    private static bool Take(ViewState view, DragEventArgs e)
+    {
+        if (e.LocalData is Reminder)
+        {
+            e.Effect = Untracked(() => view.CanReorder && view.ShownList is not null) ? e.AllowedEffects & DropEffects.Move : DropEffects.None;
+        }
+        else if (e.HasData(ReminderTransfer.DataType) || (e.Formats & ClipboardFormats.Text) != 0)
+        {
+            e.Effect = Untracked(() => view.CanAdd) ? e.AllowedEffects & DropEffects.Copy : DropEffects.None;
+        }
+        return e.Effect != DropEffects.None;
     }
 
     /// <summary>A section: its heading, if it has one, and its reminders, which follow it as it changes.</summary>

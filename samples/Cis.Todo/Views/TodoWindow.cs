@@ -26,11 +26,36 @@ public static class TodoWindow
 
     private static void Content(ViewState view)
     {
-        Grid(columns: [GridLength.Pixels(Sidebar.Width), Fill()], onKeyDown: e => OnKey(view, e), content: () =>
+        var window = UseWindow();
+        Grid(columns: [GridLength.Pixels(Sidebar.Width), Fill()], onKeyDown: e => OnKey(view, e), onEditCommand: e => OnEditCommand(view, window, e),
+            content: () =>
         {
             Sidebar.Build(view, column: 0);
             ReminderPane.Build(view, column: 1);
         });
+    }
+
+    /// <summary>
+    /// Edit &gt; Copy and Cut (and their shortcuts) with a reminder chosen and no text being typed: it goes on the
+    /// clipboard, as its title for any app and in full for this one; Cut deletes it too. Paste makes reminders of
+    /// what is there, after the chosen one (<see cref="ViewState.Paste"/>).
+    /// </summary>
+    private static void OnEditCommand(ViewState view, Window window, EditCommandEventArgs e)
+    {
+        if (window.Clipboard is not { } clipboard) return;
+        switch (e.Command)
+        {
+            case EditCommand.Copy or EditCommand.Cut when view.Selected.Peek() is { } chosen && !chosen.IsBlank:
+                e.Handled = true;
+                if (!e.Performs) return;
+                view.Copy(clipboard);
+                if (e.Command == EditCommand.Cut) view.Delete(chosen);
+                break;
+            case EditCommand.Paste when view.CanPaste(clipboard):
+                e.Handled = true;
+                if (e.Performs) window.Dispatcher.Observe(view.Paste(clipboard));
+                break;
+        }
     }
 
     private static void OnKey(ViewState view, KeyEventArgs e)

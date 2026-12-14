@@ -1,3 +1,5 @@
+using Cis.Platform;
+using Cis.Reactive;
 using Cis.UI;
 using static Cis.UI.Markup;
 
@@ -62,6 +64,10 @@ public static class Sidebar
     /// The lists the user made, under their heading: each its icon in its color, its name and how many are left in it.
     /// One stop for Tab, the arrow keys showing another; none is chosen during a search, and showing one ends it.
     /// </summary>
+    /// <remarks>
+    /// A reminder of another list dragged onto one moves into it; text or reminders dragged in from elsewhere (another
+    /// app, another copy of this one) make reminders in it. The list a drop would go to is filled as the pointer is over it.
+    /// </remarks>
     private static void Lists(ViewState view)
     {
         var chosen = new Binding<Showing?>(() => view.Chosen, showing => view.Show(showing!));
@@ -69,9 +75,36 @@ public static class Sidebar
         {
             NavigationHeader("My Lists");
             For(view.Store.Lists, list =>
+            {
+                var over = new Signal<bool>(false);
                 NavigationItem(chosen, new Showing.Custom(list), Bind(() => list.Name.Value), count: Bind<int?>(() => view.Store.Count(list)),
-                    content: () => TodoIcons.Disc(TodoIcons.List, 24, disc: Bind(() => Palette.Of(list.Color.Value)))),
-                key: list => list.Id);
+                    background: Themed(t => over.Value ? t.SelectedFill : Colors.Transparent),
+                    onDragOver: e => over.Value = Take(e, list), onDragLeave: () => over.Value = false,
+                    onDrop: e =>
+                    {
+                        if (!Take(e, list)) return;
+                        if (e.LocalData is Reminder reminder) view.MoveTo(reminder, list);
+                        else if (e.Content is { } content) view.Accept(content, list);
+                    },
+                    content: () => TodoIcons.Disc(TodoIcons.List, 24, disc: Bind(() => Palette.Of(list.Color.Value))));
+            }, key: list => list.Id);
         });
+    }
+
+    /// <summary>
+    /// Whether a drop on <paramref name="list"/> does something, setting what: a move of a reminder of this app's from
+    /// another list, a copy of text or reminders from elsewhere.
+    /// </summary>
+    private static bool Take(DragEventArgs e, ReminderList list)
+    {
+        if (e.LocalData is Reminder reminder)
+        {
+            e.Effect = reminder.List != list ? e.AllowedEffects & DropEffects.Move : DropEffects.None;
+        }
+        else if (e.HasData(ReminderTransfer.DataType) || (e.Formats & ClipboardFormats.Text) != 0)
+        {
+            e.Effect = e.AllowedEffects & DropEffects.Copy;
+        }
+        return e.Effect != DropEffects.None;
     }
 }

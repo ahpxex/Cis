@@ -14,55 +14,100 @@ namespace Cis.Todo;
 /// The keyboard, with the row chosen: Up and Down choose the next row, Enter edits the title, Space ticks it, Delete
 /// or Backspace deletes it, Escape lets it go. In the title, Enter makes the next reminder (or, when the title is
 /// blank, ends it), Escape goes back to the row, and a title left blank deletes the reminder.
+/// <para>
+/// Dragged by the row itself (not its title, where a drag selects words), a reminder goes before or after the row it
+/// is dropped on, whichever half of it the pointer is over, and shows where by a line; dragged out of the app it is
+/// its title, as text and in HTML, and in full as the app's own kind for another copy of the app.
+/// </para>
 /// </remarks>
 public static class ReminderRow
 {
     /// <summary>How far the title is from the row's left edge: where the line under it starts.</summary>
     private const float TextIndent = 40;
 
+    /// <summary>Where a reminder dragged over the row would go.</summary>
+    private enum DropSide
+    {
+        None,
+        Before,
+        After,
+    }
+
     public static void Build(ViewState view, Reminder reminder)
     {
         var chosen = Bind(() => view.Selected.Value == reminder);
         var hovered = new Signal<bool>(false);
         var label = Bind(() => reminder.IsBlank ? "New Reminder" : reminder.Title.Value);
-        StackPanel(content: () =>
+        var dropSide = new Signal<DropSide>(DropSide.None);
+        Element? row = null;
+        // The line showing where a dragged reminder goes lies over the row, not in its layout: rows don't move under the pointer.
+        row = Grid(onDragOver: e => dropSide.Value = Take(e) ? Side(e) : DropSide.None, onDragLeave: () => dropSide.Value = DropSide.None,
+            onDrop: e =>
+            {
+                if (Take(e) && e.LocalData is Reminder dragged) view.MoveNextTo(dragged, reminder, after: Side(e) == DropSide.After);
+            }, content: () =>
         {
-            Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 10, padding: new Thickness(8, 7, 8, 7), cornerRadius: 8,
-                focusable: true, focused: view.Focus.Is(new Focus.Row(reminder)),
-                background: Themed(t => chosen.Value ? Palette.RowSelection(t) : Colors.Transparent),
-                // The row takes the keyboard, so assistive technology reads it: as an item of the list, by its title.
-                accessibilityRole: AccessibilityRole.ListItem, accessibilityLabel: label, accessibilitySelected: chosen,
-                onPointerEnter: () => hovered.Value = true, onPointerLeave: () => hovered.Value = false,
-                onKeyDown: e => OnKey(view, reminder, e),
-                // A click on the row itself (not its boxes and buttons) chooses it; a double click edits the title.
-                onPointerDown: e =>
-                {
-                    view.Choose(reminder, edit: e.ClickCount == 2);
-                    e.Handled = true;
-                },
-                content: () =>
-                {
-                    CheckBox(new Binding<bool>(() => reminder.IsDone, done => view.SetDone(reminder, done)), style: CheckBoxStyle.Round,
-                        theme: Themed(t => t with { Accent = Palette.Of(reminder.List.Color.Value) }), verticalAlignment: Alignment.Start,
-                        accessibilityLabel: label);
-                    StackPanel(column: 1, spacing: 3, content: () =>
+            StackPanel(content: () =>
+            {
+                Grid(columns: [Auto, Fill(), Auto, Auto], columnSpacing: 10, padding: new Thickness(8, 7, 8, 7), cornerRadius: 8,
+                    focusable: true, focused: view.Focus.Is(new Focus.Row(reminder)),
+                    background: Themed(t => chosen.Value ? Palette.RowSelection(t) : Colors.Transparent),
+                    dragSource: () => reminder.IsBlank ? null : new DragData
                     {
-                        Title(view, reminder);
-                        TextBox(reminder.Notes, multiline: true, style: TextBoxStyle.Plain, placeholder: "Notes", fontSize: 12.5f,
-                            accessibilityLabel: "Notes", foreground: Themed(Palette.Secondary),
-                            visible: Bind(() => reminder.Notes.Value.Length > 0 || chosen.Value), onGotFocus: () => view.Selected.Value = reminder);
-                        Facts(view, reminder);
-                        Show(() => chosen.Value, () => Details(view, reminder));
+                        Content = ReminderTransfer.Content([reminder]),
+                        LocalData = reminder,
+                        AllowedWithin = DropEffects.Move,
+                    },
+                    // The row takes the keyboard, so assistive technology reads it: as an item of the list, by its title.
+                    accessibilityRole: AccessibilityRole.ListItem, accessibilityLabel: label, accessibilitySelected: chosen,
+                    onPointerEnter: () => hovered.Value = true, onPointerLeave: () => hovered.Value = false,
+                    onKeyDown: e => OnKey(view, reminder, e),
+                    // A click on the row itself (not its boxes and buttons) chooses it; a double click edits the title.
+                    onPointerDown: e =>
+                    {
+                        view.Choose(reminder, edit: e.ClickCount == 2);
+                        e.Handled = true;
+                    },
+                    content: () =>
+                    {
+                        CheckBox(new Binding<bool>(() => reminder.IsDone, done => view.SetDone(reminder, done)), style: CheckBoxStyle.Round,
+                            theme: Themed(t => t with { Accent = Palette.Of(reminder.List.Color.Value) }), verticalAlignment: Alignment.Start,
+                            accessibilityLabel: label);
+                        StackPanel(column: 1, spacing: 3, content: () =>
+                        {
+                            Title(view, reminder);
+                            TextBox(reminder.Notes, multiline: true, style: TextBoxStyle.Plain, placeholder: "Notes", fontSize: 12.5f,
+                                accessibilityLabel: "Notes", foreground: Themed(Palette.Secondary),
+                                visible: Bind(() => reminder.Notes.Value.Length > 0 || chosen.Value), onGotFocus: () => view.Selected.Value = reminder);
+                            Facts(view, reminder);
+                            Show(() => chosen.Value, () => Details(view, reminder));
+                        });
+                        Icon(Icons.Flag, size: 14, foreground: Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
+                            margin: new Thickness(0, 2, 0, 0), visible: reminder.Flagged);
+                        Button(column: 3, style: ButtonStyle.Borderless, verticalAlignment: Alignment.Start, padding: new Thickness(2),
+                            visible: Bind(() => hovered.Value || chosen.Value), accessibilityLabel: Bind(() => $"Details of {label.Value}"),
+                            onClick: () => view.ToggleChosen(reminder),
+                            content: () => Icon(Icons.Info, foreground: Bind(() => Palette.Of(reminder.List.Color.Value)), verticalAlignment: Alignment.Center));
                     });
-                    Icon(Icons.Flag, size: 14, foreground: Palette.FlagColor, column: 2, verticalAlignment: Alignment.Start,
-                        margin: new Thickness(0, 2, 0, 0), visible: reminder.Flagged);
-                    Button(column: 3, style: ButtonStyle.Borderless, verticalAlignment: Alignment.Start, padding: new Thickness(2),
-                        visible: Bind(() => hovered.Value || chosen.Value), accessibilityLabel: Bind(() => $"Details of {label.Value}"),
-                        onClick: () => view.ToggleChosen(reminder),
-                        content: () => Icon(Icons.Info, foreground: Bind(() => Palette.Of(reminder.List.Color.Value)), verticalAlignment: Alignment.Center));
-                });
-            Box(height: 1, margin: new Thickness(TextIndent, 0, 0, 0), background: Themed(Palette.Separator));
+                Box(height: 1, margin: new Thickness(TextIndent, 0, 0, 0), background: Themed(Palette.Separator));
+            });
+            Box(height: 2, cornerRadius: 1, margin: new Thickness(TextIndent - 4, 0, 0, 0), background: Themed(t => t.Accent),
+                verticalAlignment: Bind(() => dropSide.Value == DropSide.After ? Alignment.End : Alignment.Start),
+                visible: Bind(() => dropSide.Value != DropSide.None));
         });
+
+        // Another reminder of this window's, where the view keeps the order it is put in: it moves here. This one,
+        // over itself, stays where it is: nothing further up takes it (the pane would move it to the end).
+        bool Take(DragEventArgs e)
+        {
+            if (e.LocalData == reminder) e.Handled = true;
+            if (e.LocalData is not Reminder dragged || dragged == reminder || (e.AllowedEffects & DropEffects.Move) == 0 || !Untracked(() => view.CanReorder)) return false;
+            e.Effect = DropEffects.Move;
+            return true;
+        }
+
+        DropSide Side(DragEventArgs e) =>
+            row is not null && e.GetPosition(row).Y > row.Bounds.Height / 2 ? DropSide.After : DropSide.Before;
     }
 
     /// <summary>

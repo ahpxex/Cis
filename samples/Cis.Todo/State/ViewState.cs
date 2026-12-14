@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Cis.Platform;
 using Cis.Reactive;
 using static Cis.Reactive.Reactive;
 
@@ -191,8 +192,7 @@ public sealed class ViewState
         Batch(() =>
         {
             var shown = Shown.Peek();
-            var list = after?.List ?? (shown as Showing.Custom)?.List ?? Store.Lists.Peek().FirstOrDefault() ?? Store.AddList("Reminders");
-            made = Store.AddReminder(list, "", after);
+            made = Store.AddReminder(ListForNew(after), "", after);
             if (shown is Showing.Smart { List: SmartList.Today or SmartList.Scheduled }) made.Due.Value = after?.Due.Peek() ?? Store.Today.Peek();
             if (shown is Showing.Smart { List: SmartList.Flagged }) made.Flagged.Value = true;
             Kept.Value = Kept.Peek().Add(made);
@@ -226,6 +226,110 @@ public sealed class ViewState
             FocusChosen();
         });
     }
+
+    // ---- Moving, copying and pasting reminders ------------------------------------------------------------------
+
+    /// <summary>
+    /// Whether reminders can be put in another order here by dragging them: not in a search's results, nor among the
+    /// completed (in the order they were done).
+    /// </summary>
+    public bool CanReorder => !IsSearching && Shown.Value is not Showing.Smart { List: SmartList.Completed };
+
+    /// <summary>
+    /// Puts <paramref name="dragged"/> just before <paramref name="target"/> (or just after, <paramref name="after"/>):
+    /// where it was dropped among the rows. Where the view groups reminders by list it also takes the target's list,
+    /// and among the days to come the target's day.
+    /// </summary>
+    public void MoveNextTo(Reminder dragged, Reminder target, bool after)
+    {
+        if (dragged == target) return;
+        var shown = Shown.Peek();
+        var list = !IsSearching && shown is Showing.Custom or Showing.Smart { List: SmartList.All } ? target.List : dragged.List;
+        var before = (Reminder?)target;
+        if (after)
+        {
+            // What comes after the target in the store's order (the dragged one aside); none puts it after everything.
+            var all = Store.Reminders.Peek();
+            var next = all.IndexOf(target) + 1;
+            if (next < all.Count && all[next] == dragged) next++;
+            before = next < all.Count ? all[next] : null;
+        }
+        Batch(() =>
+        {
+            Kept.Value = Kept.Peek().Add(dragged);
+            Store.Move(dragged, list, before);
+            if (!IsSearching && shown is Showing.Smart { List: SmartList.Scheduled }) dragged.Due.Value = target.Due.Peek();
+        });
+    }
+
+    /// <summary>
+    /// Moves <paramref name="reminder"/> to the end of <paramref name="list"/>: dropped on the list in the sidebar, or
+    /// below the rows of the list shown.
+    /// </summary>
+    public void MoveTo(Reminder reminder, ReminderList list) => Store.Move(reminder, list);
+
+    /// <summary>Makes reminders of what was dropped on <paramref name="list"/> from elsewhere (text, or reminders of another copy of the app).</summary>
+    public IReadOnlyList<Reminder> Accept(ClipboardContent content, ReminderList list) => Store.Add(list, ReminderTransfer.From(content));
+
+    /// <summary>
+    /// Makes reminders of what was dropped among the reminders from elsewhere, as a paste does (<see cref="AddHere"/>).
+    /// </summary>
+    public IReadOnlyList<Reminder> Accept(ClipboardContent content) => AddHere(ReminderTransfer.From(content));
+
+    /// <summary>Copies the chosen reminder to <paramref name="clipboard"/>; whether one was chosen.</summary>
+    public bool Copy(IClipboard clipboard)
+    {
+        if (Selected.Peek() is not { } chosen) return false;
+        clipboard.Set(ReminderTransfer.Content([chosen]));
+        return true;
+    }
+
+    /// <summary>Whether a paste here makes reminders: the view takes new ones, and the clipboard holds reminders or text.</summary>
+    public bool CanPaste(IClipboard clipboard) =>
+        Untracked(() => CanAdd) && (clipboard.HasData(ReminderTransfer.DataType) || (clipboard.Formats & ClipboardFormats.Text) != 0);
+
+    /// <summary>
+    /// Makes reminders of what is on <paramref name="clipboard"/> (reminders copied in full, else a line of text each)
+    /// as <see cref="AddHere"/> does.
+    /// </summary>
+    public async Task Paste(IClipboard clipboard)
+    {
+        var drafts = clipboard.HasData(ReminderTransfer.DataType) && await clipboard.GetDataAsync(ReminderTransfer.DataType) is { } data
+            ? ReminderTransfer.Read(data)
+            : await clipboard.GetTextAsync() is { } text ? ReminderTransfer.FromText(text) : [];
+        AddHere(drafts);
+    }
+
+    /// <summary>
+    /// Makes reminders of <paramref name="drafts"/> after the chosen one, in its list or the view's, and chooses the last;
+    /// as a new one does, those without a day take today's in Today and Scheduled, and are flagged in Flagged. None
+    /// where the view takes no new ones.
+    /// </summary>
+    private IReadOnlyList<Reminder> AddHere(IReadOnlyList<ReminderDraft> drafts)
+    {
+        if (drafts.Count == 0 || !Untracked(() => CanAdd)) return [];
+        var after = Selected.Peek() is { } chosen && Untracked(Ordered).Contains(chosen) ? chosen : null;
+        var shown = Shown.Peek();
+        var today = Store.Today.Peek();
+        var fitted = drafts.Select(draft => shown switch
+        {
+            Showing.Smart { List: SmartList.Today or SmartList.Scheduled } when draft.Due is null => draft with { Due = after?.Due.Peek() ?? today },
+            Showing.Smart { List: SmartList.Flagged } => draft with { Flagged = true },
+            _ => draft,
+        });
+        IReadOnlyList<Reminder> made = [];
+        Batch(() =>
+        {
+            made = Store.Add(ListForNew(after), fitted, after);
+            Kept.Value = Kept.Peek().Union(made);
+            Choose(made[^1]);
+        });
+        return made;
+    }
+
+    /// <summary>The list a new reminder goes in: <paramref name="after"/>'s, the view's, or the first (made if there is none).</summary>
+    private ReminderList ListForNew(Reminder? after) =>
+        after?.List ?? (Shown.Peek() as Showing.Custom)?.List ?? Store.Lists.Peek().FirstOrDefault() ?? Store.AddList("Reminders");
 
     /// <summary>Removes <paramref name="reminder"/> if its title was left blank: one never meant.</summary>
     public void DropIfBlank(Reminder reminder)

@@ -17,10 +17,12 @@ public enum Priority
 /// </summary>
 public sealed class Reminder
 {
+    private readonly Signal<ReminderList> _list;
+
     internal Reminder(int id, ReminderList list, string title, DateTimeOffset created)
     {
         Id = id;
-        List = list;
+        _list = new Signal<ReminderList>(list);
         Title = new Signal<string>(title);
         Created = created;
     }
@@ -28,8 +30,12 @@ public sealed class Reminder
     /// <summary>Tells reminders apart, also two with the same title: rows showing them are kept by it.</summary>
     public int Id { get; }
 
-    /// <summary>The list it is in.</summary>
-    public ReminderList List { get; }
+    /// <summary>The list it is in (moved through <see cref="TodoStore.Move"/>); read while tracking, it ties the reader to a move.</summary>
+    public ReminderList List
+    {
+        get => _list.Value;
+        internal set => _list.Value = value;
+    }
 
     public DateTimeOffset Created { get; }
 

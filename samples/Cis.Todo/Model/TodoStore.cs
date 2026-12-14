@@ -77,6 +77,52 @@ public sealed class TodoStore
 
     public void Remove(Reminder reminder) => Reminders.Remove(reminder);
 
+    /// <summary>
+    /// Puts <paramref name="reminder"/> in <paramref name="list"/>, just before <paramref name="before"/> in the store's
+    /// order (which every list's and smart list's follows), or after every reminder.
+    /// </summary>
+    public void Move(Reminder reminder, ReminderList list, Reminder? before = null)
+    {
+        ArgumentNullException.ThrowIfNull(reminder);
+        ArgumentNullException.ThrowIfNull(list);
+        if (before == reminder) return;
+        if (before is not null && !Reminders.Peek().Contains(before)) throw new ArgumentException("The reminder to go before isn't in the store.", nameof(before));
+        var all = Reminders.Peek();
+        var from = all.IndexOf(reminder);
+        if (from < 0) throw new ArgumentException("The reminder isn't in the store.", nameof(reminder));
+        // Where it goes once taken out from where it is.
+        var to = before is null ? all.Count - 1 : all.IndexOf(before) - (all.IndexOf(before) > from ? 1 : 0);
+        Reactive.Reactive.Batch(() =>
+        {
+            reminder.List = list;
+            Reminders.Move(from, to);
+        });
+    }
+
+    /// <summary>
+    /// Makes reminders in <paramref name="list"/> from <paramref name="drafts"/> (what was copied or dragged in), in
+    /// order, right after <paramref name="after"/> or after all.
+    /// </summary>
+    public IReadOnlyList<Reminder> Add(ReminderList list, IEnumerable<ReminderDraft> drafts, Reminder? after = null)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(drafts);
+        var made = new List<Reminder>();
+        Reactive.Reactive.Batch(() =>
+        {
+            foreach (var draft in drafts)
+            {
+                var reminder = AddReminder(list, draft.Title, made.Count > 0 ? made[^1] : after);
+                reminder.Notes.Value = draft.Notes;
+                reminder.Due.Value = draft.Due;
+                reminder.Flagged.Value = draft.Flagged;
+                reminder.Priority.Value = draft.Priority;
+                made.Add(reminder);
+            }
+        });
+        return made;
+    }
+
     /// <summary>Ticks a reminder off (now) or puts it back to do.</summary>
     public void SetDone(Reminder reminder, bool done)
     {
