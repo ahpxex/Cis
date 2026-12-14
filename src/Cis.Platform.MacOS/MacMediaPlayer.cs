@@ -384,7 +384,11 @@ internal sealed unsafe class MacMediaPlayer : IMediaPlayer
         Msg.SendVoid(_player, Sel.Get("pause"));
         _state = MediaState.Failed;
         _playWhenReady = false;
-        Error = MacMedia.Describe(error, "The media couldn't be played.");
+        // AVFoundation tells a file that isn't there only as an unknown error (-11800, OSStatus -17913), with nothing
+        // underneath it that says why; looked at as it fails, the missing file is the reason.
+        Error = Source is { IsFile: true } source && !File.Exists(source.LocalPath)
+            ? $"There's no file at {source.LocalPath}."
+            : MacMedia.Describe(error, "The media couldn't be played.");
         Raise();
     }
 

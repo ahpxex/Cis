@@ -95,6 +95,9 @@ internal sealed partial class WindowScript
         {
             File.Delete(notMedia);
         }
+        player.Open(new Uri(notMedia));
+        await WithinTime(limit, () => player.State is not MediaState.Loading);
+        Check(player.State == MediaState.Failed && player.Error == $"There's no file at {notMedia}.", $"a file that isn't there fails, saying so: {Describe(player)}");
 
         player.Close();
         Check(player.State == MediaState.Idle && player.Source is null, $"closed, it is idle: {player.State}");
