@@ -25,13 +25,15 @@ public sealed class Locator
 
     private readonly Locator? _scope;
     private readonly int? _index;
+    private readonly Locator[] _has;
 
-    internal Locator(AppSession session, NodeQuery query, Locator? scope, int? index)
+    internal Locator(AppSession session, NodeQuery query, Locator? scope, int? index, Locator[]? has = null)
     {
         Session = session;
         Query = query;
         _scope = scope;
         _index = index;
+        _has = has ?? [];
     }
 
     public AppSession Session { get; }
@@ -71,7 +73,20 @@ public sealed class Locator
     /// The <paramref name="index"/>th of what this locator finds, in reading order, from 0; a negative one counts from
     /// the end (-1 is the last).
     /// </summary>
-    public Locator Nth(int index) => new(Session, Query, _scope, index);
+    public Locator Nth(int index) => new(Session, Query, _scope, index, _has);
+
+    /// <summary>
+    /// Those of what this locator finds that hold something <paramref name="inner"/> finds: the row holding the text
+    /// "Pears" is <c>list.GetByRole(AccessibilityRole.ListItem).Has(session.GetByText("Pears"))</c>, for a row read by
+    /// what is in it rather than by a name of its own.
+    /// </summary>
+    public Locator Has(Locator inner)
+    {
+        ArgumentNullException.ThrowIfNull(inner);
+        if (!ReferenceEquals(inner.Session, Session)) throw new ArgumentException("The inner locator is another session's.", nameof(inner));
+        if (_index is not null) throw new InvalidOperationException("Narrow by what a node holds before picking one by its index (Has, then Nth).");
+        return new Locator(Session, Query, _scope, null, [.. _has, inner]);
+    }
 
     /// <summary>The first of what this locator finds.</summary>
     public Locator First => Nth(0);
@@ -83,6 +98,7 @@ public sealed class Locator
     public override string ToString()
     {
         var text = Query.ToString();
+        foreach (var inner in _has) text += $", holding {inner}";
         if (_index is { } index)
         {
             text = index switch
@@ -106,6 +122,11 @@ public sealed class Locator
         {
             var scopes = _scope.Resolve(nodes);
             found = found.Where(node => scopes.Any(scope => Inside(node, scope)));
+        }
+        foreach (var inner in _has)
+        {
+            var held = inner.Resolve(nodes);
+            found = found.Where(node => held.Any(each => Inside(each, node)));
         }
         var list = found.ToList();
         if (_index is not { } index) return list;
@@ -132,9 +153,9 @@ public sealed class Locator
         if (found.Count > 1)
         {
             return (null, string.Create(CultureInfo.InvariantCulture,
-                $"{found.Count} nodes are {this}:\n  {string.Join("\n  ", found.Select(WindowDriver.DescribeNode))}\nNarrow it: a role, a state, a locator it is inside (outer.GetByRole(...)), or Nth."));
+                $"{found.Count} nodes are {this}:\n  {string.Join("\n  ", found.Select(WindowDriver.DescribeNode))}\nNarrow it: a role, a state, a locator it is inside (outer.GetByRole(...)), what it holds (Has), or Nth."));
         }
-        if (_scope is null && _index is null) return (null, driver.DescribeSearch(Query, found, nodes));
+        if (_scope is null && _index is null && _has.Length == 0) return (null, driver.DescribeSearch(Query, found, nodes));
         var near = Query.Near(nodes);
         return (null, $"Nothing is {this}.{(near.Count > 0 ? $"\nClose to it:\n  {string.Join("\n  ", near)}" : "")}\nThe window has:\n{driver.DescribeTree()}");
     }
@@ -165,21 +186,21 @@ public sealed class Locator
     public bool IsVisible => FindOne().Node is { } node && IsShown(node, Session.Window);
 
     /// <summary>Whether the one node is checked, now.</summary>
-    public bool IsChecked => Has(AccessibilityStates.Checked);
+    public bool IsChecked => InState(AccessibilityStates.Checked);
 
     /// <summary>Whether the one node is enabled, now.</summary>
-    public bool IsEnabled => !Has(AccessibilityStates.Disabled);
+    public bool IsEnabled => !InState(AccessibilityStates.Disabled);
 
     /// <summary>Whether the one node has the keyboard, now.</summary>
-    public bool IsFocused => Has(AccessibilityStates.Focused);
+    public bool IsFocused => InState(AccessibilityStates.Focused);
 
     /// <summary>Whether the one node is selected, now.</summary>
-    public bool IsSelected => Has(AccessibilityStates.Selected);
+    public bool IsSelected => InState(AccessibilityStates.Selected);
 
     /// <summary>Whether the one node is expanded, now.</summary>
-    public bool IsExpanded => Has(AccessibilityStates.Expanded);
+    public bool IsExpanded => InState(AccessibilityStates.Expanded);
 
-    private bool Has(AccessibilityStates state) => (Node.States & state) != 0;
+    private bool InState(AccessibilityStates state) => (Node.States & state) != 0;
 
     /// <summary>
     /// Whether <paramref name="node"/> shows in <paramref name="window"/>: alive, with some of its bounds inside the
