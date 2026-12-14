@@ -126,8 +126,8 @@ internal sealed class PrintPages
             pieces.Clear();
             foreach (var (element, top, cut) in pages[i])
             {
-                // The element's parent (the flow) placed so that the page's top in it is at the top margin.
-                pieces.Add(new PagePiece(element, margins.Left + flow.Bounds.X, margins.Top + flow.Bounds.Y - top, cut ? content : null));
+                // The element's parent (the flow, which its bounds are in) placed so that the page's top in it is at the top margin.
+                pieces.Add(new PagePiece(element, margins.Left, margins.Top - top, cut ? content : null));
             }
             if (document.Footer is not null)
             {
