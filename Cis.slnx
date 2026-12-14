@@ -22,6 +22,7 @@
     <Project Path="src/Cis.UI.Testing.Xunit/Cis.UI.Testing.Xunit.csproj" />
     <Project Path="src/Cis.UI.Testing/Cis.UI.Testing.csproj" />
     <Project Path="src/Cis.UI/Cis.UI.csproj" />
+    <Project Path="src/Cis.Updates/Cis.Updates.csproj" />
     <Project Path="src/Cis/Cis.csproj" />
   </Folder>
   <Folder Name="/tools/">
@@ -55,5 +56,6 @@
     <Project Path="tests/Cis.DevTools.Tests/Cis.DevTools.Tests.csproj" />
     <Project Path="tests/Cis.UI.Testing.Tests/Cis.UI.Testing.Tests.csproj" />
     <Project Path="tests/Cis.UI.Tests/Cis.UI.Tests.csproj" />
+    <Project Path="tests/Cis.Updates.Tests/Cis.Updates.Tests.csproj" />
   </Folder>
 </Solution>

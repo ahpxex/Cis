@@ -33,6 +33,7 @@
     <ProjectReference Include="../Cis.Platform.Headless/Cis.Platform.Headless.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.Desktop/Cis.Desktop.csproj" PrivateAssets="all" />
     <ProjectReference Include="../Cis.UI.Testing/Cis.UI.Testing.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Cis.Updates/Cis.Updates.csproj" PrivateAssets="all" />
     <!-- The analyzers load into the app's compiler, so they go in analyzers/dotnet/cs (PackAnalyzers), not lib/. -->
     <ProjectReference Include="../Cis.Analyzers/Cis.Analyzers.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" CisAnalyzer="true" />
   </ItemGroup>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsCisLibrary>true</IsCisLibrary>
+    <Description>Automatic updates for Cis apps: the signed update feed, versions, choosing an update, and downloading and verifying its archive.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cis.Updates.Tests" />
+  </ItemGroup>
+
+</Project>
