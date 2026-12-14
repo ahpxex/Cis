@@ -40,6 +40,7 @@ internal static partial class SyntheticFonts
         ("gvar-long.ttf", GvarLong),
         ("gvar-work.ttf", GvarWork),
         ("sbix.ttf", Sbix),
+        .. ColrFonts(),
     ];
 
     public static string Run(string[] args)
