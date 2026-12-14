@@ -208,6 +208,7 @@ public sealed partial class MetalRenderer : IRenderer
             if (drawable != 0) _presenter!.Committed(commandBuffer);
         }
         RetireIdleLayerPages();
+        RetireIdleVideo();
         ReleaseRetired();
         return result;
     }

@@ -25,6 +25,23 @@ public class CacheTests
     }
 
     [Fact]
+    public void Lru_peeks_at_the_least_recently_used_entry_without_using_it()
+    {
+        var cache = new LruCache<string, int>(10);
+        Assert.False(cache.TryPeekLeastRecent(out _, out _));
+        cache.Add("a", 1, 2);
+        cache.Add("b", 2, 2);
+        Assert.True(cache.TryPeekLeastRecent(out var key, out var value));
+        Assert.Equal(("a", 1), (key, value));
+        // Peeking didn't use it: still the least recent.
+        Assert.True(cache.TryPeekLeastRecent(out key, out _));
+        Assert.Equal("a", key);
+        Assert.True(cache.TryGet("a", out _));
+        Assert.True(cache.TryPeekLeastRecent(out key, out _));
+        Assert.Equal("b", key);
+    }
+
+    [Fact]
     public void Lru_rejects_entries_larger_than_the_budget()
     {
         var cache = new LruCache<string, int>(10);

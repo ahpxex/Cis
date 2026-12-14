@@ -29,6 +29,9 @@ public sealed partial class MetalRenderer
     /// </summary>
     private const long VideoBudget = 256L << 20;
 
+    /// <summary>How many frames a video surface's texture is kept without being drawn (see <see cref="RetireIdleVideo"/>).</summary>
+    internal const int VideoIdleFrames = 120;
+
     private readonly MaskCache _masks;
     private readonly ColorGlyphCache _colors;
     private readonly LruCache<PathMaskKey, MaskTexture> _largeMasks;
@@ -1063,6 +1066,7 @@ public sealed partial class MetalRenderer
             // Over budget on its own: used for this frame only.
             if (!_videoTextures.Add(id, video, (long)frame.Stride * frame.Height * (FramesInFlight + 1))) RetireVideo(video);
         }
+        video.LastFrame = _frameIndex;
         if (frame.Sequence <= video.Sequence) return video.Texture;
         video.Sequence = frame.Sequence;
         var size = (long)frame.Stride * frame.Height;
@@ -1076,6 +1080,20 @@ public sealed partial class MetalRenderer
         // The upload holds a reference of its own, given up once encoded (the command buffer keeps the buffer until the GPU is done).
         _uploads.Add(new Upload(video.Texture, new PixelRect(0, 0, frame.Width, frame.Height), 0, frame.Stride, ObjCRuntime.objc_retain(staging)));
         return video.Texture;
+    }
+
+    /// <summary>
+    /// After a frame is committed, gives up the textures of video surfaces not drawn for <see cref="VideoIdleFrames"/>
+    /// frames: a player closed, a view gone, a page left. The least recently drawn go first, as long as they are that
+    /// old. A surface shown again (a paused video in a part of the window redrawn later) goes up again from the frame
+    /// its view holds.
+    /// </summary>
+    private void RetireIdleVideo()
+    {
+        while (_videoTextures.TryPeekLeastRecent(out var id, out var video) && _frameIndex - video.LastFrame > VideoIdleFrames)
+        {
+            _videoTextures.Remove(id);
+        }
     }
 
     /// <summary>How many video surfaces have a texture kept, for tests.</summary>
@@ -1102,6 +1120,8 @@ public sealed partial class MetalRenderer
         public int Width { get; } = width;
         public int Height { get; } = height;
         public long Sequence { get; set; }
+        // The renderer's frame that last drew it.
+        public int LastFrame { get; set; }
         public nint[] Staging { get; } = new nint[FramesInFlight];
     }
 

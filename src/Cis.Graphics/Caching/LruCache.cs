@@ -54,6 +54,19 @@ public sealed class LruCache<TKey, TValue>
         return true;
     }
 
+    /// <summary>The entry used least recently, without marking it used; false when the cache is empty.</summary>
+    public bool TryPeekLeastRecent(out TKey key, out TValue value)
+    {
+        if (_order.Last is not { } last)
+        {
+            key = default!;
+            value = default!;
+            return false;
+        }
+        (key, value) = (last.Value.Key, last.Value.Value);
+        return true;
+    }
+
     public bool Remove(TKey key)
     {
         if (!_map.TryGetValue(key, out var node)) return false;

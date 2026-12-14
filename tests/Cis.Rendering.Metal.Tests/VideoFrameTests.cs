@@ -104,4 +104,41 @@ public class VideoFrameTests
         var kept = GpuMemory.Settled(device) - before;
         Assert.InRange(kept, 320 * 240 * 4 * 3, 640 * 360 * 4 * 2);
     }
+
+    [Fact]
+    public void A_surface_not_drawn_for_a_while_gives_up_its_texture_and_goes_up_again_when_drawn()
+    {
+        using var renderer = Gpu.CreateRenderer();
+        var device = renderer.Device;
+        var plain = TestScenes.Record(ctx => ctx.FillRectangle(new Rect(0, 0, 10, 10), Colors.Teal), Colors.White);
+        var surface = new VideoSurface();
+        surface.Write(640, 360, (byte)90, static (pixels, v) =>
+        {
+            pixels.Fill(v);
+            for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        });
+        var frame = surface.Acquire()!;
+        var video = TestScenes.Record(ctx => ctx.DrawVideoFrame(frame, VideoPlayback.Damage), Colors.White);
+        renderer.Render(video, VideoPlayback.Size, 2, null);
+        Assert.Equal(1, renderer.VideoTextureCount);
+        renderer.Render(plain, VideoPlayback.Size, 2, null);
+        Assert.True(renderer.FinishFrames());
+        var held = GpuMemory.Settled(device);
+
+        // Kept while other frames are drawn, up to the limit; then given up, its memory with it.
+        for (var i = 1; i < MetalRenderer.VideoIdleFrames; i++) renderer.Render(plain, VideoPlayback.Size, 2, null);
+        Assert.Equal(1, renderer.VideoTextureCount);
+        renderer.Render(plain, VideoPlayback.Size, 2, null);
+        Assert.Equal(0, renderer.VideoTextureCount);
+        for (var i = 0; i < 4; i++) renderer.Render(plain, VideoPlayback.Size, 2, null);
+        Assert.True(renderer.FinishFrames());
+        // The texture and its upload buffer (1.8 MB) are given up; the frames' own buffers stay as they were.
+        Assert.InRange(held - GpuMemory.Settled(device), 640 * 360 * 4 * 2, 640 * 360 * 4 * 3);
+
+        // The frame its view still holds goes up again.
+        renderer.Render(video, VideoPlayback.Size, 2, null);
+        var shown = Gpu.Read(renderer);
+        Assert.Equal(90, shown.Pixels[((30 * shown.Width) + 40) * 4]);
+        Assert.Equal(1, renderer.VideoTextureCount);
+    }
 }
