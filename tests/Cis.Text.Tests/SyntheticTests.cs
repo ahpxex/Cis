@@ -4,9 +4,10 @@ using Cis.Graphics;
 namespace Cis.Text.Tests;
 
 /// <summary>
-/// The synthetic fonts from <c>Synthetic/make_synthetic.py</c> whose expected results fontTools cannot give (it does
-/// not run the charstring arithmetic operators, apply a font matrix, map a symbol font, or blend a charstring with
-/// the variation data its private DICT selects), and the malformed ones aimed at the reader's limits. The valid ones fontTools can draw are checked in <see cref="ReferenceTests"/>.
+/// The synthetic fonts (built by Cis.Generators <c>synthetic-fonts</c>) whose expected results fontTools cannot give
+/// (it does not run the charstring arithmetic operators, apply a font matrix, map a symbol font, or blend a charstring
+/// with the variation data its private DICT selects), and the malformed ones aimed at the reader's limits. The valid
+/// ones fontTools can draw are checked in <see cref="ReferenceTests"/>.
 /// </summary>
 public sealed class SyntheticTests
 {

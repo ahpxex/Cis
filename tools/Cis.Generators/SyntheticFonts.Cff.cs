@@ -253,14 +253,10 @@ internal static partial class SyntheticFonts
     }
 
     /// <summary>
-    /// fdselect-unknown.otf, malformed: cid-fdselect0.otf with the format byte of its FDSelect changed to 5, a format
-    /// that does not exist (SyntheticTests). Only that byte changes, so the font's checksums are those of the original.
+    /// fdselect-unknown.otf, malformed: cid-fdselect0.otf (one of the <see cref="Frozen"/> fonts) with the format byte of
+    /// its FDSelect changed to 5, a format that does not exist (SyntheticTests). Only that byte changes, so the font's
+    /// checksums are those of the original.
     /// </summary>
-    /// <remarks>
-    /// cid-fdselect0.otf is not built here but committed as fontTools 4.63's subsetter made it: NotoSansCJKsc-Subset.otf
-    /// from the test fonts subset to "永国A" (no layout features, the .notdef outline kept), its FDSelect forced to
-    /// format 0. cff2-fdselect4.otf was made the same way from NotoSansCJKsc-VF-Subset.otf with FDSelect format 4.
-    /// </remarks>
     private static byte[] FdSelectUnknown()
     {
         var file = File.ReadAllBytes(Sources.InRepository(Directory + "cid-fdselect0.otf"));
@@ -273,9 +269,9 @@ internal static partial class SyntheticFonts
     }
 
     /// <summary>
-    /// cff2-no-fdselect.otf, malformed: cff2-fdselect4.otf (committed as fontTools' subsetter made it, see
-    /// <see cref="FdSelectUnknown"/>), which has several font DICTs, with its CFF2 written again without the FDSelect, as
-    /// fontTools writes a CFF2 it has read (SyntheticTests). The other tables are kept, but for head's modified time,
+    /// cff2-no-fdselect.otf, malformed: cff2-fdselect4.otf (one of the <see cref="Frozen"/> fonts), which has several
+    /// font DICTs, with its CFF2 written again without the FDSelect, as fontTools writes a CFF2 it has read
+    /// (SyntheticTests). The other tables are kept, but for head's modified time,
     /// which fontTools stamped as it saved.
     /// </summary>
     private static byte[] Cff2NoFdSelect()

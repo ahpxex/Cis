@@ -8,7 +8,7 @@ namespace Cis.Text.Tests;
 
 /// <summary>
 /// The color glyph checks fontTools cannot make: malformed <c>COLR</c> data (from <c>colr-malformed.ttf</c>, which
-/// <c>Synthetic/make_synthetic.py</c> builds and then patches), paints that use values COLR has not defined yet, and
+/// Cis.Generators <c>synthetic-fonts</c> builds and then patches), paints that use values COLR has not defined yet, and
 /// tables whose lists break the order the reader's lookups depend on. Valid paint is checked against fontTools in
 /// <see cref="ColorReferenceTests"/>.
 /// </summary>

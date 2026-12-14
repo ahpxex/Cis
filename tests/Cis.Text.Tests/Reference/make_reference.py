@@ -34,7 +34,7 @@ CASES = {
     "SourceSans3-Subset.otf": [{}],
     "NotoSansCJKsc-Subset.otf": [{}],
     "NotoSansCJKsc-VF-Subset.otf": [{}, {"wght": 400}, {"wght": 900}, {"wght": 550}],
-    # Synthetic fonts (Synthetic/make_synthetic.py) for what the real ones never use.
+    # Synthetic fonts (built by Cis.Generators synthetic-fonts) for what the real ones never use.
     "composites.ttf": [{}],
     "cff-operators.otf": [{}],
     "cff-seac-charset0.otf": [{}],

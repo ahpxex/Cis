@@ -6,7 +6,9 @@ namespace Cis.Generators;
 /// Builds the small synthetic fonts in <c>tests/Cis.Text.Tests/Synthetic</c> that reach what the real test fonts never
 /// use: outlines, character maps, variations, color glyphs, bitmaps and names in each form the reader takes, fonts
 /// malformed one way each, and families for font matching. Each is built as fontTools 4.63 first built it, so the files
-/// come out unchanged; Cis.Generators.Tests checks they do.
+/// come out unchanged (but for sbix.ttf's PNG images, written by <see cref="StablePng"/> to the same pixels);
+/// Cis.Generators.Tests checks they do, and that every font in the directory is built here or listed in
+/// <see cref="Frozen"/>.
 /// </summary>
 /// <remarks>
 /// <code>dotnet run -c Release --project tools/Cis.Generators -- synthetic-fonts</code>
@@ -23,6 +25,25 @@ internal static partial class SyntheticFonts
     /// in seconds since 1904.
     /// </summary>
     private const ulong Timestamp = 2082844800;
+
+    /// <summary>
+    /// The fonts in the directory that are not built here but kept as fontTools 4.63's subsetter (<c>pyftsubset</c>) made
+    /// them, which is not ported: the test fonts' real CID-keyed outlines cut down to a few glyphs.
+    /// </summary>
+    /// <remarks>
+    /// Each was subset with no layout features, the .notdef outline kept, from the test fonts in
+    /// <c>tests/Cis.Testing/Fonts</c>:
+    /// <list type="bullet">
+    /// <item>cid-fdselect0.otf: NotoSansCJKsc-Subset.otf to "永国A", its FDSelect forced to format 0 (ReferenceTests;
+    /// fdselect-unknown.otf is made from it).</item>
+    /// <item>cff2-fdselect4.otf: NotoSansCJKsc-VF-Subset.otf to "永国A", its FDSelect forced to format 4 (ReferenceTests;
+    /// cff2-no-fdselect.otf is made from it).</item>
+    /// <item>instances.ttc: SourceSans3-Subset.otf and NotoSans-VF-Subset.ttf to "Aa" and NotoSansCJKsc-VF-Subset.otf to
+    /// "永A", every name kept so the named instances keep their PostScript names, saved as one collection: a static face
+    /// and two variable ones as system collections hold them (LoadingTests, FuzzTests).</item>
+    /// </list>
+    /// </remarks>
+    public static readonly string[] Frozen = ["cid-fdselect0.otf", "cff2-fdselect4.otf", "instances.ttc"];
 
     /// <summary>Every font, by file name, and how it is built.</summary>
     public static IEnumerable<(string Name, Func<byte[]> Build)> All() =>
