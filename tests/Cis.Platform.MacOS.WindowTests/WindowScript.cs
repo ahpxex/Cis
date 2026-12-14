@@ -291,9 +291,6 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         await OverlaidTitleBar();
         await OpenPanel();
-        // After the file panels: with the share menu shown before them, the save panel confirmed two frames after it
-        // opened gave ~/Documents rather than the folder it was given in 3 runs of 6 (none of 4 without it); why is open
-        // (roadmap 1.17).
         await FilesAndSharing();
         await SystemDialogs();
 

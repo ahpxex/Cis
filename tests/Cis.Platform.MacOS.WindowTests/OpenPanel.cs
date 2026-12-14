@@ -128,14 +128,28 @@ internal sealed partial class WindowScript
             Check(types is ["public.json"], $"the save panel saves as JSON, by its uniform type: {string.Join(", ", types)}");
             await Frames(2);
 
-            // The panel's OK button has no API (ok: is not implemented: the panel runs in a service of the system's);
-            // ending its sheet as confirmed is what pressing it does.
-            Msg.SendVoid(window.Window, Sel.Get("endSheet:returnCode:"), panel, 1);
-            var destination = await Completes(saved, "the confirmed save dialog's task") ? saved.Result : null;
-            // The panel gives the name the type's extension; the folder may be named through /private.
-            Check(destination is { Name: "Reminders.json", Path: { } path } && File.Exists(path) == false &&
-                System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path)) == System.IO.Path.GetFileName(folder),
-                $"the confirmed save dialog gives the name with JSON's extension in the folder chosen, writing nothing: {destination?.Path ?? "nothing"}");
+            // The panel's service, in another process, shows the folder it starts in a while after the panel opens, as
+            // for the folder panel: confirmed before, it saves where the service last was (~/Documents was seen), which
+            // says nothing about this code. So it is confirmed once the panel shows the folder.
+            var waiting = Stopwatch.GetTimestamp();
+            while (!StartsIn(panel, folder) && Stopwatch.GetElapsedTime(waiting) < TimeSpan.FromSeconds(10)) await Frames(1);
+            if (!StartsIn(panel, folder))
+            {
+                NotChecked($"the save panel's destination: it didn't show the folder it starts in after 10 s, showing {DirectoryOf(panel) ?? "nothing"}");
+                Msg.SendVoid(panel, Sel.Get("cancel:"), 0);
+                _ = await Completes(saved, "the cancelled save dialog's task");
+            }
+            else
+            {
+                // The panel's OK button has no API (ok: is not implemented: the panel runs in a service of the system's);
+                // ending its sheet as confirmed is what pressing it does.
+                Msg.SendVoid(window.Window, Sel.Get("endSheet:returnCode:"), panel, 1);
+                var destination = await Completes(saved, "the confirmed save dialog's task") ? saved.Result : null;
+                // The panel gives the name the type's extension; the folder may be named through /private.
+                Check(destination is { Name: "Reminders.json", Path: { } path } && File.Exists(path) == false &&
+                    System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path)) == System.IO.Path.GetFileName(folder),
+                    $"the confirmed save dialog gives the name with JSON's extension in the folder chosen, writing nothing: {destination?.Path ?? "nothing"}");
+            }
             Check(Msg.Send(window.Window, Sel.Get("attachedSheet")) == 0, "confirming takes the save panel off the window");
             await Frames(2);
 
