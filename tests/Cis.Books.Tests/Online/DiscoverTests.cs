@@ -206,21 +206,27 @@ public sealed class DiscoverTests : IDisposable
     }
 
     [Fact]
-    public void The_dock_icon_shows_how_far_the_books_coming_are_and_bounces_once_they_have_come()
+    public void The_dock_icon_shows_how_far_the_books_coming_are_the_computer_stays_awake_and_it_bounces_once_they_have_come()
     {
         var catalog = new Catalog { Gate = new SemaphoreSlim(0) };
         using var ui = Open(Library, catalog);
         var tile = ui.Platform.AppTile!;
         Assert.Null(tile.Progress);
+        Assert.Empty(ui.Platform.SleepPreventions);
         ui.Show("Project Gutenberg");
         ui.WaitUntil(() => ui.Has("Get Emma"));
         ui.Click("Get Emma");
         ui.WaitUntil(() => tile.Progress == 0.5);
         Assert.Empty(tile.AttentionRequests);
+        // The computer stays awake while the book comes (the screens may sleep).
+        var awake = Assert.Single(ui.Platform.SleepPreventions);
+        Assert.Equal(SleepPrevention.System, awake.What);
+        Assert.False(awake.IsReleased);
 
         catalog.Gate.Release();
         ui.WaitUntil(() => ui.Has("Read Emma"));
         Assert.Null(tile.Progress);
+        Assert.True(awake.IsReleased);
         // The Dock asks for the user once (the system bounces only while the app is behind another).
         Assert.Equal([AttentionRequest.Informational], tile.AttentionRequests);
     }

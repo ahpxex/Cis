@@ -6,7 +6,8 @@ namespace Cis.Books;
 
 /// <summary>
 /// The e-book reader: one window over the library in a folder, which opens in the background; the books named are
-/// added once it has. The Dock icon shows how far the books coming from the catalogs are.
+/// added once it has. The Dock icon shows how far the books coming from the catalogs are, and the computer doesn't sleep
+/// while they come.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
     Justification = "An app ends with the platform's run, not when disposed: it stops following the downloads as it exits (OnExiting).")]
@@ -29,6 +30,7 @@ public sealed class BooksApp : Application
 
     private Effect? _downloadsEnded;
     private IDisposable? _attention;
+    private IDisposable? _awake;
 
     /// <summary>The state of the app's window, once it is open.</summary>
     public AppState? State { get; private set; }
@@ -37,8 +39,8 @@ public sealed class BooksApp : Application
     {
         Icon = AppIcon.Load();
         base.OnStarted();
-        // The books coming from the catalogs, over the Dock icon; once they have all come (or stopped), a bounce if the
-        // user is in another app.
+        // The books coming from the catalogs, over the Dock icon, the computer kept awake while they come; once they
+        // have all come (or stopped), a bounce if the user is in another app.
         var progress = new Computed<double?>(() => State?.Downloads.Value?.Progress);
         Tile.Progress = progress;
         var underWay = new Computed<bool>(() => progress.Value is not null);
@@ -46,8 +48,15 @@ public sealed class BooksApp : Application
         _downloadsEnded = new Effect(() =>
         {
             var now = underWay.Value;
-            if (wasUnderWay && !now)
+            if (now == wasUnderWay) return;
+            if (now)
             {
+                _awake = PreventSleep("Downloading books");
+            }
+            else
+            {
+                _awake?.Dispose();
+                _awake = null;
                 _attention?.Dispose();
                 _attention = Tile.RequestAttention();
             }
@@ -75,6 +84,7 @@ public sealed class BooksApp : Application
         // The downloads stop as the library closes: that isn't them having come.
         _downloadsEnded?.Dispose();
         _attention?.Dispose();
+        _awake?.Dispose();
         State?.Finish().GetAwaiter().GetResult();
     }
 }
