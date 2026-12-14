@@ -38,13 +38,13 @@ public sealed class ReadingSessionTests : IDisposable
 
     private T Wait<T>(Task<T> task)
     {
-        _platform.RunUntil(() => task.IsCompleted);
+        _platform.RunUntil(task);
         return task.GetAwaiter().GetResult();
     }
 
     private void Wait(Task task)
     {
-        _platform.RunUntil(() => task.IsCompleted);
+        _platform.RunUntil(task);
         task.GetAwaiter().GetResult();
     }
 

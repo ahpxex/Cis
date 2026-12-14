@@ -87,7 +87,7 @@ public sealed class CatalogBrowserTests : IDisposable
         WaitAsked(2);
         Assert.Equal("search emma", _catalog[1].Asked);
         _catalog[1].Answer.SetResult(Page(null, "2"));
-        _platform.RunUntil(() => searched.IsCompleted);
+        _platform.RunUntil(searched);
         Assert.Equal(["2"], Shown());
         Assert.Equal(2, _catalog.Count);
     }
@@ -106,7 +106,7 @@ public sealed class CatalogBrowserTests : IDisposable
         Assert.Equal("page https://example.com/2", _catalog[1].Asked);
         // Book 2 moved down past the end of the first page as the catalog's order changed.
         _catalog[1].Answer.SetResult(Page(null, "2", "3"));
-        _platform.RunUntil(() => more.IsCompleted);
+        _platform.RunUntil(more);
         Assert.Equal(["1", "2", "3"], Shown());
         Assert.False(_browser.HasMore.Peek());
     }
@@ -117,13 +117,13 @@ public sealed class CatalogBrowserTests : IDisposable
         var first = _browser.Search("emma");
         WaitAsked(1);
         _catalog[0].Answer.SetResult(Page(null, "1"));
-        _platform.RunUntil(() => first.IsCompleted);
+        _platform.RunUntil(first);
 
         var again = _browser.Search("emma");
         Assert.Equal(["1"], Shown());
         WaitAsked(2);
         _catalog[1].Answer.SetResult(Page(null, "1", "4"));
-        _platform.RunUntil(() => again.IsCompleted);
+        _platform.RunUntil(again);
         Assert.Equal(["1", "4"], Shown());
     }
 
@@ -139,14 +139,14 @@ public sealed class CatalogBrowserTests : IDisposable
         Assert.Equal("search ", _catalog[1].Asked);
         _catalog[0].Answer.SetResult(Page(null, "old"));
         _catalog[1].Answer.SetResult(Page(null, "new"));
-        _platform.RunUntil(() => changed.IsCompleted);
+        _platform.RunUntil(changed);
         Assert.Equal(["new"], Shown());
 
         // A catalog that can no longer be searched shows what it features instead of the search.
         var searched = _browser.Search("emma");
         WaitAsked(3);
         _catalog[2].Answer.SetResult(Page(null, "emma"));
-        _platform.RunUntil(() => searched.IsCompleted);
+        _platform.RunUntil(searched);
         _browser.Query.Value = "emma";
         _catalog.CanSearch = false;
         changed = _browser.Changed();
@@ -154,7 +154,7 @@ public sealed class CatalogBrowserTests : IDisposable
         WaitAsked(4);
         Assert.Equal("search ", _catalog[3].Asked);
         _catalog[3].Answer.SetResult(Page(null, "featured"));
-        _platform.RunUntil(() => changed.IsCompleted);
+        _platform.RunUntil(changed);
         Assert.Equal(["featured"], Shown());
     }
 
@@ -171,7 +171,7 @@ public sealed class CatalogBrowserTests : IDisposable
         WaitAsked(2);
         // The client's own time limit, not another search taking over.
         _catalog[1].Answer.SetCanceled(new CancellationToken(true));
-        _platform.RunUntil(() => retried.IsCompleted);
+        _platform.RunUntil(retried);
         Assert.Equal("Test Catalog took too long to answer. Try again in a while.", _browser.Problem.Peek());
         Assert.Empty(Shown());
     }

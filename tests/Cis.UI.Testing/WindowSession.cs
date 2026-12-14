@@ -128,7 +128,7 @@ public sealed class WindowSession
     public void WaitFor(Task task)
     {
         ArgumentNullException.ThrowIfNull(task);
-        Platform.RunUntil(() => task.IsCompleted, frames: true);
+        Platform.RunUntil(task, frames: true);
         task.GetAwaiter().GetResult();
         Frames();
     }

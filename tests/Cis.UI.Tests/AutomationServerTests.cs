@@ -697,7 +697,7 @@ public sealed class AutomationServerTests : IDisposable
         var dispatcher = _platform.Dispatcher;
         _ = task.ContinueWith(_ => dispatcher.Post(static () => { }), CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        _platform.RunUntil(() => task.IsCompleted, TimeSpan.FromSeconds(20));
+        _platform.RunUntil(task, TimeSpan.FromSeconds(20));
         return task.GetAwaiter().GetResult();
     }
 

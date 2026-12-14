@@ -12,7 +12,7 @@ namespace Cis.UI.Testing;
 /// <remarks>
 /// The client runs on another thread; the test's thread is the app's UI thread, and runs the work the server posts
 /// to it until the script ends, with the platform's clock following real time
-/// (<see cref="HeadlessPlatform.RunInRealTime"/>), so the app's timers (a pause after typing, a delayed save) fire as
+/// (<see cref="HeadlessPlatform.RunInRealTime(Func{bool}, TimeSpan?, string?)"/>), so the app's timers (a pause after typing, a delayed save) fire as
 /// they do in a real window.
 /// </remarks>
 public static class AutomationWalk
@@ -58,7 +58,7 @@ public static class AutomationWalk
             _ = walk.ContinueWith(_ => platform.Dispatcher.Post(() => { }), TaskScheduler.Default);
             try
             {
-                platform.RunInRealTime(() => walk.IsCompleted, timeout ?? TimeSpan.FromMinutes(2));
+                platform.RunInRealTime(walk, timeout ?? TimeSpan.FromMinutes(2));
             }
             catch (TimeoutException ex)
             {

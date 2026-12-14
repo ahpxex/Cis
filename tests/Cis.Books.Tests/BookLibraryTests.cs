@@ -18,13 +18,13 @@ public sealed class BookLibraryTests : IDisposable
     /// <summary>Runs the UI thread's work until <paramref name="task"/> is done, and gives its result.</summary>
     private T Wait<T>(Task<T> task)
     {
-        _platform.RunUntil(() => task.IsCompleted);
+        _platform.RunUntil(task);
         return task.GetAwaiter().GetResult();
     }
 
     private void Wait(Task task)
     {
-        _platform.RunUntil(() => task.IsCompleted);
+        _platform.RunUntil(task);
         task.GetAwaiter().GetResult();
     }
 

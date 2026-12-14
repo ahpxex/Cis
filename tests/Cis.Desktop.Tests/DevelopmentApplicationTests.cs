@@ -213,7 +213,7 @@ public sealed class DevelopmentApplicationTests : IDisposable
         var dispatcher = platform.Dispatcher;
         _ = task.ContinueWith(_ => dispatcher.Post(static () => { }), CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        platform.RunUntil(() => task.IsCompleted);
+        platform.RunUntil(task);
         return task.GetAwaiter().GetResult();
     }
 }

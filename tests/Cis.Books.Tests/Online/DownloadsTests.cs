@@ -29,7 +29,7 @@ public sealed class DownloadsTests : IDisposable
 
     private T Wait<T>(Task<T> task)
     {
-        _platform.RunUntil(() => task.IsCompleted);
+        _platform.RunUntil(task);
         return task.GetAwaiter().GetResult();
     }
 
@@ -426,7 +426,7 @@ public sealed class DownloadsTests : IDisposable
         foreach (var library in _libraries)
         {
             var closing = library.Close();
-            _platform.RunUntil(() => closing.IsCompleted);
+            _platform.RunUntil(closing);
         }
         _folder.Delete(recursive: true);
     }
