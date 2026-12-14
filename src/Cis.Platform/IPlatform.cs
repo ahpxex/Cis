@@ -322,6 +322,20 @@ public interface IPlatform
     /// keep one (on macOS, outside an app bundle that declares the documents it opens).
     /// </summary>
     IRecentDocuments? RecentDocuments { get; }
+
+    /// <summary>
+    /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app
+    /// taking no other input until it is answered. For a question about one window's content, use the view's
+    /// (<see cref="IPlatformView.ShowAlertAsync"/>). The task completes in work posted to the UI dispatcher.
+    /// </summary>
+    /// <exception cref="ArgumentException">The options aren't an alert (<see cref="AlertOptions.Validate"/>).</exception>
+    Task<AlertResult> ShowAlertAsync(AlertOptions options);
+
+    /// <summary>The system's color panel; null where there is none (a phone, which has the app pick its own).</summary>
+    IColorPanel? ColorPanel { get; }
+
+    /// <summary>The system's font panel; null where there is none.</summary>
+    IFontPanel? FontPanel { get; }
 }
 
 /// <summary>

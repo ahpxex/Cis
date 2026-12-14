@@ -29,6 +29,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether views offer the system's ways of sharing (<see cref="IPlatformView.ShareAsync"/>).</summary>
     public bool SupportsSharing { get; init; } = true;
 
+    /// <summary>Whether the platform has the system's color and font panels (<see cref="IPlatform.ColorPanel"/>, <see cref="IPlatform.FontPanel"/>).</summary>
+    public bool HasSystemPanels { get; init; } = true;
+
     /// <summary>Device pixels per logical unit of every new view.</summary>
     public float Scale { get; init; } = 1;
 

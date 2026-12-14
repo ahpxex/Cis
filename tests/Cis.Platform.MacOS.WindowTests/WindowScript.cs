@@ -295,6 +295,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         // opened gave ~/Documents rather than the folder it was given in 3 runs of 6 (none of 4 without it); why is open
         // (roadmap 1.17).
         await FilesAndSharing();
+        await SystemDialogs();
 
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.

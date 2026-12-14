@@ -1059,9 +1059,9 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
     // Whether the view's window has the keyboard; the view has it unless a file dialog is up.
     private bool _windowFocused;
 
-    private void UpdateFocus()
+    internal void UpdateFocus()
     {
-        var focused = _windowFocused && !IsDialogUp;
+        var focused = _windowFocused && !IsDialogUp && _platform.AlertRequest is null;
         if (focused == IsFocused) return;
         IsFocused = focused;
         _handler.OnFocusChanged(focused);
@@ -1127,11 +1127,46 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         return result.Task;
     }
 
+    private TaskCompletionSource<AlertResult>? _alert;
+
+    /// <summary>
+    /// The alert up on the view now (<see cref="IPlatformView.ShowAlertAsync"/>), or null: answer it with
+    /// <see cref="AnswerAlert"/>, or <see cref="CancelDialog"/> for its cancel button.
+    /// </summary>
+    public AlertOptions? AlertRequest { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>The alert stays up (<see cref="AlertRequest"/>) until a test answers it; it is one of the view's dialogs (<see cref="IsDialogUp"/>).</remarks>
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        var result = BeginDialog(new AlertResult(-1, false), () => AlertRequest = options);
+        _alert = result;
+        return result.Task;
+    }
+
+    /// <summary>
+    /// Presses the button at <paramref name="button"/> of the alert up now, as the user would, the suppression check box
+    /// checked or not; the task completes in posted work.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// No alert is up, the button isn't one of its, or the check box is checked on an alert without one.
+    /// </exception>
+    public void AnswerAlert(int button, bool suppressed = false)
+    {
+        var request = AlertRequest ?? throw new InvalidOperationException(DialogMismatch("an alert"));
+        if ((uint)button >= (uint)request.Buttons.Count)
+            throw new InvalidOperationException($"The alert has {request.Buttons.Count} buttons ({string.Join(", ", request.Buttons.Select(b => b.Text))}), not one at {button}.");
+        if (suppressed && request.SuppressionText is null) throw new InvalidOperationException("The alert has no suppression check box to check.");
+        EndDialog(_alert!, new AlertResult(button, suppressed));
+    }
+
     /// <summary>Puts a dialog up (<paramref name="ask"/> says which), whose task <paramref name="nothing"/> completes when cancelled.</summary>
     private TaskCompletionSource<T> BeginDialog<T>(T nothing, Action ask)
     {
         ThrowIfClosed();
-        if (IsDialogUp) throw new InvalidOperationException("A file dialog of this view is up already.");
+        if (IsDialogUp) throw new InvalidOperationException("A dialog of this view (a file dialog or an alert) is up already.");
         var result = new TaskCompletionSource<T>();
         _cancelDialog = () => EndDialog(result, nothing);
         ask();
@@ -1240,14 +1275,26 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     /// <summary>Cancels the dialog up now, as the user would: its task completes with nothing, as posted work.</summary>
     /// <exception cref="InvalidOperationException">No dialog is up.</exception>
-    public void CancelDialog() => (_cancelDialog ?? throw new InvalidOperationException("No file dialog is up."))();
+    /// <remarks>An alert is cancelled with its cancel button (Escape); one without such a button can't be.</remarks>
+    public void CancelDialog()
+    {
+        if (AlertRequest is { } alert)
+        {
+            var cancel = alert.Buttons.ToList().FindIndex(b => b.IsCancel);
+            if (cancel < 0) throw new InvalidOperationException("The alert up has no cancel button: Escape does nothing; press one of its buttons (AnswerAlert).");
+            AnswerAlert(cancel);
+            return;
+        }
+        (_cancelDialog ?? throw new InvalidOperationException("No dialog is up."))();
+    }
 
     /// <summary>Why an answer for <paramref name="wanted"/> doesn't fit: which dialog is up, if any.</summary>
     private string DialogMismatch(string wanted) =>
         OpenFileRequest is not null ? $"The dialog up is an open-file dialog, not {wanted}." :
         SaveFileRequest is not null ? $"The dialog up is a save dialog, not {wanted}." :
         OpenFolderRequest is not null ? $"The dialog up is a folder dialog, not {wanted}." :
-        $"No file dialog is up, so there is no {wanted} to answer.";
+        AlertRequest is not null ? $"The dialog up is an alert, not {wanted}." :
+        $"No dialog is up, so there is no {wanted} to answer.";
 
     /// <summary>Takes the dialog down; its task completes with <paramref name="value"/> in posted work.</summary>
     private void EndDialog<T>(TaskCompletionSource<T> result, T value)
@@ -1260,6 +1307,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         OpenFileRequest = null;
         SaveFileRequest = null;
         OpenFolderRequest = null;
+        _alert = null;
+        AlertRequest = null;
         // Posted, as on a real backend: the code awaiting the answer runs as UI work of its own.
         _platform.Dispatcher.Post(() => result.SetResult(value));
         if (!IsClosed) UpdateFocus();
@@ -1320,7 +1369,8 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
 
     private void ThrowIfDialogUp()
     {
-        if (IsDialogUp) throw new InvalidOperationException("A file dialog is up: the view takes no input until it is answered.");
+        if (IsDialogUp) throw new InvalidOperationException("A dialog is up on the view: it takes no input until it is answered.");
+        if (_platform.AlertRequest is not null) throw new InvalidOperationException("The app's alert is up: no window takes input until it is answered.");
     }
 
     /// <summary>

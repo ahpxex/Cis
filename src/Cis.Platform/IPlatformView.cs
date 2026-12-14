@@ -355,6 +355,19 @@ public interface IPlatformView : IDisposable
 
     /// <summary>Whether the system has ways of sharing for <see cref="ShareAsync"/>.</summary>
     bool SupportsSharing { get; }
+
+    /// <summary>
+    /// Asks the user with the system's message box, attached to the window (a sheet on macOS): the window takes no input
+    /// until it is answered, the app's other windows still do, and nothing waits in a nested event loop.
+    /// </summary>
+    /// <remarks>
+    /// The task completes with the button pressed, or -1 when the view closed first, in work posted to the UI
+    /// dispatcher. The view loses focus while the alert is up, as for <see cref="OpenFilesAsync"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The options aren't an alert (<see cref="AlertOptions.Validate"/>).</exception>
+    /// <exception cref="InvalidOperationException">A dialog of this view (a file dialog or an alert) is up already.</exception>
+    /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    Task<AlertResult> ShowAlertAsync(AlertOptions options);
 }
 
 /// <summary>

@@ -762,24 +762,44 @@ internal sealed partial class MacView : IPlatformView
         return ShowFilePanel(MacFilePanel.ShowFolder(_platform, StartFilePanel(), options));
     }
 
+    // The alert attached to the window, while it is up.
+    private MacAlert? _alert;
+
+    /// <summary>Whether a sheet of the view's is up: a file dialog or an alert.</summary>
+    internal bool IsSheetUp => _filePanel is { IsOpen: true } || _alert is { IsOpen: true };
+
     /// <summary>The window to attach a file dialog to, once checked that one may be.</summary>
     private nint StartFilePanel()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
-        if (_filePanel is { IsOpen: true }) throw new InvalidOperationException("A file dialog of this window is up already.");
+        if (IsSheetUp) throw new InvalidOperationException("A dialog of this window (a file dialog or an alert) is up already.");
         return _window;
+    }
+
+    public Task<AlertResult> ShowAlertAsync(AlertOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        _alert = MacAlert.ShowSheet(_platform, StartFilePanel(), options);
+        GiveKeyboardToSheet();
+        return _alert.Result;
     }
 
     private Task<T> ShowFilePanel<T>(MacFilePanel<T> panel)
     {
         _filePanel = panel;
-        // The dialog has the keyboard now, also over focus the view held for automation.
+        GiveKeyboardToSheet();
+        return panel.Result;
+    }
+
+    /// <summary>The sheet has the keyboard now, also over focus the view held for automation.</summary>
+    private void GiveKeyboardToSheet()
+    {
         if (_heldFocus)
         {
             _heldFocus = false;
             UpdateFocus();
         }
-        return panel.Result;
     }
 
     // The share menu while it is up (+1 reference), and what completes once the user chose or dismissed it.
@@ -1294,6 +1314,8 @@ internal sealed partial class MacView : IPlatformView
         // A sheet still up ends with the window; its task completes with nothing.
         _filePanel?.Abandon(_window);
         _filePanel = null;
+        _alert?.Abandon(_window);
+        _alert = null;
         CloseShare();
         EndTextInput();
         EndAccessibility();

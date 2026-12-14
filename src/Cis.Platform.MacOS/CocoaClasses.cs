@@ -148,6 +148,10 @@ internal static unsafe class CocoaClasses
             .AddMethod("cisScreenUnlocked:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScreenNotification, VoidObject)
             .AddMethod("cisScrollerStyleChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ScrollerStyleChanged, VoidObject)
             .AddMethod("cisDisplayOptionsChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DisplayOptionsChanged, VoidObject)
+            // The color and font panels' changes (their target is the delegate) and their closing.
+            .AddMethod("cisColorChanged:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&ColorChanged, VoidObject)
+            .AddMethod("changeFont:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&FontChanged, VoidObject)
+            .AddMethod("cisPanelWillClose:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&PanelWillClose, VoidObject)
             // Key-value observing of NSApp's effectiveAppearance, the only key path the delegate observes.
             .AddMethod("observeValueForKeyPath:ofObject:change:context:",
                 (nint)(delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&ObservedValueChanged, "v@:@@@^v")
@@ -1052,6 +1056,45 @@ internal static unsafe class CocoaClasses
         {
             MacPlatform.ReportFailure(ex);
             return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void ColorChanged(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            PlatformPeer(self)?.ColorPanelInUse?.OnChanged();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void FontChanged(nint self, nint cmd, nint sender)
+    {
+        try
+        {
+            PlatformPeer(self)?.FontPanelInUse?.OnChanged();
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void PanelWillClose(nint self, nint cmd, nint notification)
+    {
+        try
+        {
+            PlatformPeer(self)?.OnPanelWillClose(Msg.Send(notification, Sel.Get("object")));
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
         }
     }
 

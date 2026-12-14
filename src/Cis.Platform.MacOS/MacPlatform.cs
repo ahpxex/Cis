@@ -638,6 +638,7 @@ public sealed partial class MacPlatform : IPlatform
     private void TakeDownShell()
     {
         foreach (var item in _statusItems.ToArray()) item.Dispose();
+        TakeDownPanels();
         _menuBar?.ReleaseAll();
         _menuBar = null;
         _appTile?.Reset();
