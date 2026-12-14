@@ -75,7 +75,7 @@ dotnet run -c Release --project tools/Cis.Generators -- <生成器> <参数>  # 
   - CIS0001（错误）：标了 `[RequiresContentBlock]` 的函数（控件函数、`Show`、`Switch`、`For`、`UseTheme`、`UseWindow`、`OnCleanup`、`Themed`、`Animate`、`Load`、`Popover`、`Dialog`、`Confirm`）在不是块的 lambda 里调用。事件处理器、`Bind`、定时器里建元素都属于这种。
   - CIS0003（警告）：应用自己的组件在这样的 lambda 里调用。组件是方法体直接或经别的方法调用控件函数的方法，在编译结束时推断。
   - CIS0002（警告）：在建块的地方读 signal 的 `.Value`（或 `ReactiveList` 的 `Count`、下标、`IndexOf`、`Contains`、`foreach`）。这里只读一次，建出的东西不跟着变：传 signal 或函数（`Bind(() => ...)`），有意只读一次就写 `Peek()`。
-  - CIS0004（警告）：用 `new` 建 Cis.UI 的控件（`new Button(...)`、目标类型的 `new()`），要调同名的控件函数。`new` 出来的元素不放进正在建的块，参数也不跟着 signal 变。`Cis.UI.Markup` 里有同名、返回它的公开静态函数的类型才算控件，从编译里读出，不另列名单（`Window` 算；`Column` 建的 `TableColumn<T>`、菜单栏的项不算）。应用自己的类型（继承了控件的也一样）不报；继承 `Element` 的类型自己的代码里也不报：自己写的控件像 Cis.UI 的控件那样 `new` 自己的子元素，那里没有块。
+  - CIS0004（警告）：用 `new` 建 Cis.UI 的控件（`new Button(...)`、目标类型的 `new()`），要调同名的控件函数。`new` 出来的元素不放进正在建的块，参数也不跟着 signal 变。`Cis.UI` 命名空间里、`Cis.UI.Markup` 有同名公开静态函数的类才算控件，从编译里读出，不另列名单（`Window`、`Dialog`、`Popover` 也算；`Column` 建的 `TableColumn<T>`、菜单栏的项不算）。应用自己的类型（继承了控件的也一样）不报；继承 `Element` 的类型自己的代码里也不报：自己写的控件像 Cis.UI 的控件那样 `new` 自己的子元素，那里没有块。
   
   编译不过的调用（参数名写错、类型不对、调用的东西不存在）里的 lambda 没被转成委托，是不是块无从判断，CIS0001、CIS0003 都不报：一处编译错误不会再带出一串规则的错误，先看编译器的那一个。
 
