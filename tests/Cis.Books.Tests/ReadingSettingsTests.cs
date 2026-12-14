@@ -82,6 +82,41 @@ public sealed class ReadingSettingsTests : IDisposable
     }
 
     [Fact]
+    public void Another_family_is_picked_in_the_systems_font_panel_and_kept_for_next_time()
+    {
+        using (var ui = Open())
+        {
+            ui.Click("Reading Settings", AccessibilityRole.Button);
+            ui.Click("Choose a Font", AccessibilityRole.Button);
+            var panel = ui.Platform.FontPanel!;
+            Assert.True(panel.IsOpen);
+            Assert.Equal(new FontChoice("New York", 400, false, 19), panel.Value);
+
+            // Each pick sets the book at once, in the family and at the size picked; the serif faces stand in after it.
+            panel.Pick(new FontChoice("Palatino", 700, true, 22.4f));
+            ui.WaitUntil(() => SizeShown(ui) == 22);
+            var settings = ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings;
+            Assert.Equal(["Palatino", "New York", "Iowan Old Style", "Georgia", "Times New Roman"], settings.BodyFamilies);
+            Assert.True(ui.Has("Palatino"));
+            Assert.Equal(BookFace.Other, ui.State.Preferences.Face.Peek());
+
+            // Serif again, from the panel: the family picked is still there to go back to.
+            ui.Click("Serif", AccessibilityRole.RadioButton);
+            ui.WaitUntil(() => ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings.BodyFamilies[0] == "New York");
+            Assert.True(ui.Has("Other fonts"));
+            panel.Pick(new FontChoice("Palatino", 400, false, 22));
+            ui.WaitUntil(() => ui.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings.BodyFamilies[0] == "Palatino");
+            panel.Close();
+            ui.Platform.AdvanceTime(AppState.PreferenceSaveDelay);
+            ui.Frames();
+        }
+
+        using var again = Open();
+        Assert.Equal(BookFace.Other, again.State.Preferences.Face.Peek());
+        Assert.Equal("Palatino", again.State.Reading.Peek()!.Shown.Peek()!.Layout.Settings.BodyFamilies[0]);
+    }
+
+    [Fact]
     public void A_choice_made_just_before_the_window_closes_is_kept()
     {
         using (var ui = Open())
@@ -110,6 +145,11 @@ public sealed class ReadingSettingsTests : IDisposable
         Assert.Equal(PageLook.Paper, preferences.Look.Peek());
         Assert.True(preferences.Justify.Peek());
         Assert.Equal(BookFace.Serif, preferences.Face.Peek());
+
+        // Another family, without the family saved, can't be: the face stays.
+        preferences.Load(new Dictionary<string, string> { ["face"] = "Other", ["other-family"] = " " });
+        Assert.Equal(BookFace.Serif, preferences.Face.Peek());
+        Assert.Null(preferences.OtherFamily.Peek());
 
         // A size out of bounds is brought within them.
         preferences.Load(new Dictionary<string, string> { ["text-size"] = "400", ["page-look"] = "Night" });

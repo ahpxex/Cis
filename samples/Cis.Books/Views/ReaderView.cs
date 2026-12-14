@@ -129,7 +129,7 @@ public static class ReaderView
                 // too, from the toolbar's end, where the settings do.
                 Popover(settingsOpen, settingsButton!, alignment: PopupAlignment.End, width: SettingsWidth, spacing: 14,
                     background: Bind(() => page.Value.Panel), borderBrush: Bind(() => page.Value.Border), accessibilityLabel: "Reading Settings",
-                    content: () => Settings(preferences, windowTheme));
+                    content: () => Settings(preferences, windowTheme, window.Application));
                 Popover(searchOpen, searchButton!, alignment: PopupAlignment.End, width: SearchWidth, padding: new Thickness(12, 12, 4, 8), spacing: 8,
                     background: Bind(() => page.Value.Panel), borderBrush: Bind(() => page.Value.Border), accessibilityLabel: "Search Book",
                     content: () => SearchPanel(session));
@@ -228,7 +228,7 @@ public static class ReaderView
     /// The reading settings, on a popover under their button: the text's size, the page's look, the face, and justified
     /// lines; each takes effect at once.
     /// </summary>
-    private static void Settings(ReadingPreferences preferences, IReadOnlySignal<Theme> windowTheme)
+    private static void Settings(ReadingPreferences preferences, IReadOnlySignal<Theme> windowTheme, Application? app)
     {
         Grid(columns: [Auto, Fill(), Auto], columnSpacing: 10, content: () =>
         {
@@ -245,6 +245,16 @@ public static class ReaderView
         });
         SegmentedControl(preferences.Face, [BookFace.Serif, BookFace.Sans], itemText: static face => face == BookFace.Serif ? "Serif" : "Sans Serif",
             horizontalAlignment: Alignment.Stretch, accessibilityLabel: "Font");
+        // Any other family, picked in the system's font panel beside the window: each pick sets the book at once.
+        if (app is { HasFontPanel: true })
+        {
+            Flex(spacing: 8, alignItems: Alignment.Center, content: () =>
+            {
+                Label(Bind(() => preferences.Face.Value == BookFace.Other && preferences.OtherFamily.Value is { } family ? family : "Other fonts"),
+                    style: LabelStyle.Secondary, maxLines: 1, grow: 1, shrink: 1);
+                Button("Choose…", accessibilityLabel: "Choose a Font", onClick: () => app.ShowFontPanel(preferences.Shown(), preferences.Pick));
+            });
+        }
         CheckBox(preferences.Justify, text: "Justify Lines");
     }
 

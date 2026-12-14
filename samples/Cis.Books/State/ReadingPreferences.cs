@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cis.Platform;
 using Cis.Reactive;
 using Cis.Text;
 
@@ -25,6 +26,9 @@ public enum BookFace
 
     /// <summary>The system's face without serifs.</summary>
     Sans,
+
+    /// <summary>A family the reader picked in the system's font panel (<see cref="ReadingPreferences.OtherFamily"/>).</summary>
+    Other,
 }
 
 /// <summary>
@@ -53,12 +57,63 @@ public sealed class ReadingPreferences
     public Signal<BookFace> Face { get; } = new(BookFace.Serif);
 
     /// <summary>
+    /// The family <see cref="BookFace.Other"/> sets books in, as the reader picked it in the system's font panel; null
+    /// until they have. Where a text needs what the family lacks, the serif faces stand in.
+    /// </summary>
+    public Signal<string?> OtherFamily { get; } = new(null);
+
+    // The families for OtherFamily, made again only when it changes: FlowSettings compares families by reference.
+    private string? _otherFamily;
+    private string[] _otherFamilies = s_serif;
+
+    /// <summary>
+    /// Takes a font the reader picked in the system's font panel: its family sets books from now on, at its size; its
+    /// weight and slant are the book's to say, as for the other faces.
+    /// </summary>
+    public void Pick(FontChoice font)
+    {
+        if (string.IsNullOrWhiteSpace(font.Family)) return;
+        Reactive.Reactive.Batch(() =>
+        {
+            OtherFamily.Value = font.Family;
+            Face.Value = BookFace.Other;
+            if (font.Size > 0) TextSize.Value = Math.Clamp(Math.Round(font.Size), MinTextSize, MaxTextSize);
+        });
+    }
+
+    /// <summary>What the font panel opens on: the family books are set in now, at their size.</summary>
+    public FontChoice Shown() => new(
+        Face.Peek() switch
+        {
+            BookFace.Sans => s_sans[0],
+            BookFace.Other when OtherFamily.Peek() is { } family => family,
+            _ => s_serif[0],
+        },
+        400, false, (float)TextSize.Peek());
+
+    private string[] OtherFamilies(string? family)
+    {
+        if (family is null) return s_serif;
+        if (family != _otherFamily)
+        {
+            _otherFamily = family;
+            _otherFamilies = [family, .. s_serif];
+        }
+        return _otherFamilies;
+    }
+
+    /// <summary>
     /// How books are set by these choices. Reactive. Settings for the same choices are equal (<see cref="FlowSettings"/>
     /// compares its families by reference, and these are always the same lists).
     /// </summary>
     public FlowSettings Settings() => new()
     {
-        BodyFamilies = Face.Value == BookFace.Sans ? s_sans : s_serif,
+        BodyFamilies = Face.Value switch
+        {
+            BookFace.Sans => s_sans,
+            BookFace.Other => OtherFamilies(OtherFamily.Value),
+            _ => s_serif,
+        },
         MonospaceFamilies = s_monospace,
         Size = (float)Math.Clamp(TextSize.Value, MinTextSize, MaxTextSize),
         LineHeight = 1.45f,
@@ -75,6 +130,7 @@ public sealed class ReadingPreferences
         ("page-look", Look.Value.ToString()),
         ("justify", Justify.Value ? "true" : "false"),
         ("face", Face.Value.ToString()),
+        ("other-family", OtherFamily.Value ?? ""),
     ];
 
     /// <summary>Takes the choices saved in <paramref name="saved"/>; what is missing or can't be read is left as it is.</summary>
@@ -88,6 +144,11 @@ public sealed class ReadingPreferences
         }
         if (saved.TryGetValue("page-look", out var look) && Enum.TryParse<PageLook>(look, out var pageLook) && Enum.IsDefined(pageLook)) Look.Value = pageLook;
         if (saved.TryGetValue("justify", out var justify) && bool.TryParse(justify, out var justified)) Justify.Value = justified;
-        if (saved.TryGetValue("face", out var face) && Enum.TryParse<BookFace>(face, out var bookFace) && Enum.IsDefined(bookFace)) Face.Value = bookFace;
+        if (saved.TryGetValue("other-family", out var family)) OtherFamily.Value = string.IsNullOrWhiteSpace(family) ? null : family;
+        if (saved.TryGetValue("face", out var face) && Enum.TryParse<BookFace>(face, out var bookFace) && Enum.IsDefined(bookFace)
+            && (bookFace != BookFace.Other || OtherFamily.Peek() is not null))
+        {
+            Face.Value = bookFace;
+        }
     }
 }
