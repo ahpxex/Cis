@@ -261,4 +261,77 @@ public class VideoViewTests
             for (var i = 0; i < 10; i++) Frame();
         }));
     }
+
+    private static HeadlessOptions CameraAllowed() => new()
+    {
+        PermissionStatuses = new Dictionary<PermissionKind, PermissionStatus> { [PermissionKind.Camera] = PermissionStatus.Granted },
+    };
+
+    [Fact]
+    public void A_camera_the_user_hasnt_allowed_doesnt_start_and_says_why()
+    {
+        CameraFeed? camera = null;
+        using var ui = new UIHarness(Window("Camera", size: new Size(200, 120), content: () =>
+        {
+            camera = UseCamera(start: true);
+            VideoView(source: camera.Video);
+        }));
+        ui.Frames();
+        Assert.False(camera!.IsRunning.Peek());
+        Assert.Contains("hasn't allowed the app the camera", camera.Error.Peek(), StringComparison.Ordinal);
+        Assert.Empty(ui.Platform.Media!.CameraSessions);
+        // Nothing asked the user.
+        Assert.Empty(ui.Platform.Permissions!.Asking);
+    }
+
+    [Fact]
+    public void A_camera_feed_shows_the_pictures_the_camera_takes_on_its_thread_until_it_stops()
+    {
+        CameraFeed? camera = null;
+        VideoView? view = null;
+        var shown = new Signal<bool>(true);
+        using var ui = new UIHarness(Window("Camera", size: new Size(200, 120), content: () =>
+            Show(() => shown.Value, () =>
+            {
+                camera = UseCamera();
+                view = VideoView(source: camera.Video, horizontalAlignment: Alignment.Start, verticalAlignment: Alignment.Start);
+            })), CameraAllowed());
+        ui.Frames();
+        Assert.False(camera!.IsRunning.Peek());
+        Assert.Empty(ui.Platform.Media!.CameraSessions);
+
+        camera.Start();
+        Assert.True(camera.IsRunning.Peek());
+        Assert.Null(camera.Error.Peek());
+        Assert.Equal("Headless Camera", camera.Camera.Peek()?.Name);
+        var session = Assert.Single(ui.Platform.Media.CameraSessions);
+
+        var pixels = new byte[40 * 30 * 4];
+        for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (255, 0, 0, 255);
+        ui.Platform.RunUntil(Task.Run(() => session.Deliver(40, 30, pixels), TestContext.Current.CancellationToken));
+        ui.Platform.RunUntil(() => view!.BoundsInWindow.Width > 0, frames: true);
+        ui.Frames();
+        Assert.Equal(new Rect(0, 0, 40, 30), view!.BoundsInWindow);
+        Assert.Equal(Color.FromRgb(0, 0, 255), PixelAt(ui, 20, 15));
+
+        // The system stops it: the feed says why, and its picture goes.
+        session.Fail("The camera was disconnected.");
+        ui.Frames();
+        Assert.False(camera.IsRunning.Peek());
+        Assert.Equal("The camera was disconnected.", camera.Error.Peek());
+        Assert.Equal(0, view.BoundsInWindow.Width);
+
+        // Started again and stopped by the app: no error; then started and gone with its block.
+        camera.Start();
+        Assert.True(camera.IsRunning.Peek());
+        camera.Stop();
+        Assert.False(camera.IsRunning.Peek());
+        Assert.Null(camera.Error.Peek());
+        Assert.Empty(ui.Platform.Media.CameraSessions);
+        camera.Start();
+        Assert.Single(ui.Platform.Media.CameraSessions);
+        shown.Value = false;
+        ui.Frames();
+        Assert.Empty(ui.Platform.Media.CameraSessions);
+    }
 }

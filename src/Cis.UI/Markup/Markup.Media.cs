@@ -1,6 +1,8 @@
+using Cis.Platform;
+
 namespace Cis.UI;
 
-// Playing media in a block.
+// Playing media and showing a camera in a block.
 public static partial class Markup
 {
     /// <summary>
@@ -28,5 +30,28 @@ public static partial class Markup
         OnCleanup(player.Dispose);
         window.WhenOpened(_ => player.Attach(window.Platform ?? throw new InvalidOperationException("An open window has a platform.")));
         return player;
+    }
+
+    /// <summary>
+    /// A camera's pictures for the block (<see cref="CameraFeed"/>): <c>var camera = UseCamera(); VideoView(source:
+    /// camera.Video); Button("Start", onClick: () =&gt; camera.Start())</c>.
+    /// </summary>
+    /// <remarks>
+    /// It belongs to the block: when what the block built goes, the camera stops. It comes to life when the window
+    /// opens; with <paramref name="start"/> the camera starts then, which needs the user's permission
+    /// (<see cref="PermissionKind.Camera"/>) asked for before: the feed asks nothing.
+    /// </remarks>
+    /// <param name="start">Whether the camera starts as soon as the window is open.</param>
+    /// <param name="camera">Which camera <paramref name="start"/> starts; the system's first when null.</param>
+    /// <exception cref="InvalidOperationException">Called outside a content block, or in one not built for a window.</exception>
+    [RequiresContentBlock]
+    public static CameraFeed UseCamera(bool start = false, CameraDevice? camera = null)
+    {
+        var window = UseWindow();
+        var feed = new CameraFeed();
+        if (start) feed.Start(camera);
+        OnCleanup(feed.Dispose);
+        window.WhenOpened(_ => feed.Attach(window.Platform ?? throw new InvalidOperationException("An open window has a platform.")));
+        return feed;
     }
 }
