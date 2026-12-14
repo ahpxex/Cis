@@ -193,6 +193,26 @@ public class DrawingContextTests
     }
 
     [Fact]
+    public void A_glyph_run_that_draws_nothing_stays_only_to_say_its_text()
+    {
+        var face = new ResourceTests.BoxTypeface();
+        var ctx = new DrawingContext();
+        using (ctx.PushOpacity(0.5f))
+        {
+            ctx.DrawGlyphRun(new GlyphRun(face, 20, [new(1, 0, 0)], "a", [0]), new Point(0, 20), Colors.Black);
+            ctx.DrawGlyphRun(new GlyphRun(face, 20, [new(0, 0, 0)], " ", [0]), new Point(10, 20), Colors.Black);
+            ctx.DrawGlyphRun(new GlyphRun(face, 20, [new(0, 0, 0)]), new Point(20, 20), Colors.Black);
+        }
+        var ops = ctx.FinishDisplayList().Ops.ToArray();
+        // The space stays, as it says its text; the run that says none goes.
+        Assert.Equal([SceneOpKind.PushOpacity, SceneOpKind.GlyphRun, SceneOpKind.GlyphRun, SceneOpKind.PopOpacity], ops.Select(o => o.Kind));
+        Assert.Equal(" ", ((GlyphRun)ops[2].Payload!).Text.ToString());
+        // It covers nothing and is no primitive: the group is the letter's bounds, and one letter fades without a layer.
+        Assert.Equal(Rect.FromLTRB(0, 4, 10, 24), ops[0].Rect);
+        Assert.False(ops[0].RequiresLayer);
+    }
+
+    [Fact]
     public void Fading_a_nested_list_needs_a_layer_when_its_content_overlaps()
     {
         var ctx = new DrawingContext();

@@ -239,15 +239,22 @@ public sealed class DrawingContext
     /// Under a transform that only scales uniformly and translates, renderers snap each glyph's device position to a
     /// quarter pixel horizontally and a whole pixel vertically, so rasterized glyph masks can be reused (see
     /// <see cref="Rasterization.MaskCache"/>). Other transforms rasterize the outlines exactly where they fall.
+    /// <para>
+    /// A run whose glyphs draw nothing (a space set in a run of its own, between words in different fonts or scripts)
+    /// stays in the scene when it says which text it shows, for what reads the scene's text (a PDF's text layer gets
+    /// the space between the words); it covers nothing, so it adds no bounds and counts as no primitive.
+    /// </para>
     /// </remarks>
     public void DrawGlyphRun(GlyphRun run, Point origin, Brush brush)
     {
-        if (run.Bounds.IsEmpty || brush.IsTransparent) return;
+        if (brush.IsTransparent) return;
+        var inkless = run.Bounds.IsEmpty;
+        if (inkless && run.Text.IsEmpty) return;
         AddPrimitiveInRoot(
             new SceneOp { Kind = SceneOpKind.GlyphRun, Payload = run, Offset = origin, Brush = brush },
-            run.Bounds.Offset(origin).TransformBounds(CurrentTransform),
-            1,
-            run.HasOverlappingGlyphs);
+            inkless ? Rect.Empty : run.Bounds.Offset(origin).TransformBounds(CurrentTransform),
+            inkless ? 0 : 1,
+            !inkless && run.HasOverlappingGlyphs);
     }
 
     /// <summary>Draws (part of) a bitmap scaled into <paramref name="destination"/>.</summary>
