@@ -46,10 +46,10 @@ public sealed partial class FlowDocumentReaderTests
     }
 
     private static (UIHarness Ui, FlowDocumentReader Reader) Open(Size size, FlowDocument? document = null, bool checkFrames = true,
-        ReadingMode mode = ReadingMode.Paged, KeyBindingStyle keys = KeyBindingStyle.Pc)
+        ReadingMode mode = ReadingMode.Paged, KeyBindingStyle keys = KeyBindingStyle.Pc, bool reducesMotion = false)
     {
         var reader = new FlowDocumentReader { PageMargins = s_margins, Mode = mode };
-        var ui = new UIHarness(reader, size, new HeadlessOptions { KeyBindings = keys }, checkFrames);
+        var ui = new UIHarness(reader, size, new HeadlessOptions { KeyBindings = keys, ReducesMotion = reducesMotion }, checkFrames);
         reader.Layout = new FlowDocumentLayout(document ?? Book(), ui.Fonts, s_settings, 300, 300);
         ui.Settle();
         Assert.True(reader.Focus());
@@ -142,6 +142,34 @@ public sealed partial class FlowDocumentReaderTests
         other.Settle();
         Assert.Equal(1, otherReader.Page.Value);
         Assert.Equal(other.View.Pixels.ToArray(), turned);
+    }
+
+    [Fact]
+    public void While_the_user_asks_for_less_motion_a_turn_shows_the_page_at_once_and_a_swipe_still_follows_the_fingers()
+    {
+        var (ui, reader) = Open(new Size(400, 300), reducesMotion: true);
+        using var __ = ui;
+        var (other, otherReader) = Open(new Size(400, 300));
+        using var ___ = other;
+        otherReader.Position = otherReader.Layout!.Pages[1].Start;
+        other.Settle();
+
+        // One frame, with the page in its place, and no more asked for.
+        ui.Press(Key.ArrowRight);
+        Assert.Equal(1, ui.Platform.RenderFrames());
+        Assert.False(ui.View.IsFrameRequested, ui.Window.DescribeFrameRequests());
+        Assert.Equal(1, reader.Page.Value);
+        Assert.Equal(other.View.Pixels.ToArray(), ui.View.Pixels.ToArray());
+
+        // The pages move under the fingers (that is the user's own motion), and go straight back when let go short.
+        Swipe(ui, 10, 0, GesturePhase.Began);
+        Swipe(ui, 20, 0, GesturePhase.Changed);
+        ui.Platform.RenderFrames();
+        Assert.NotEqual(other.View.Pixels.ToArray(), ui.View.Pixels.ToArray());
+        Swipe(ui, 0, 0, GesturePhase.Ended);
+        Assert.Equal(1, ui.Platform.RenderFrames());
+        Assert.False(ui.View.IsFrameRequested, ui.Window.DescribeFrameRequests());
+        Assert.Equal(other.View.Pixels.ToArray(), ui.View.Pixels.ToArray());
     }
 
     [Fact]

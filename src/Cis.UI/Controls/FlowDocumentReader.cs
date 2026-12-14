@@ -66,6 +66,9 @@ public sealed partial class FlowDocumentReader : Element
     /// <summary>How long a page takes to slide into place after a turn.</summary>
     public static readonly TimeSpan TurnDuration = TimeSpan.FromMilliseconds(280);
 
+    // Easing out as a cube, 1 - (1 - t)³, exactly: quick to leave, gentle to settle.
+    private static readonly Easing s_turnEasing = Easing.CubicBezier(1 / 3f, 1, 2 / 3f, 1);
+
     private static readonly Func<ImageSource, Size, Bitmap?> s_noImages = static (_, _) => null;
 
     private readonly PageStrip _strip;
@@ -73,7 +76,8 @@ public sealed partial class FlowDocumentReader : Element
     private readonly Signal<int> _page = new(0);
     private readonly Signal<int> _pageCount = new(1);
     private readonly Signal<int> _pagesShown = new(1);
-    private readonly Action<FrameTiming> _onRendering;
+    private readonly Action<float> _onSlid;
+    private readonly Action _onSlideArrived;
     private readonly Action<FrameTiming> _onEdgeScroll;
     private readonly Action _onLayoutUpdated;
     private readonly List<Rect> _rects = new();
@@ -99,12 +103,11 @@ public sealed partial class FlowDocumentReader : Element
     private bool _restore = true;
     private bool _arranging;
 
-    // A turn sliding into place: how far the pages are from where they rest, from where it started, and when.
-    // How far the pages are drawn from their place (to the right when positive), as they slide or are dragged.
+    // How far the pages are drawn from their place (to the right when positive), as they slide or are dragged; and
+    // what slides them into place after a turn, or back after a swipe that didn't turn them (motion, so straight there
+    // while the user asks for less), made while the reader is in a window: out of one, pages don't slide.
     private float _slide;
-    private float _slideFrom;
-    private TimeSpan? _slideStart;
-    private Window? _renderingWindow;
+    private Animation<float>? _slider;
     private Window? _layoutWindow;
     private bool _geometryChanged;
 
@@ -117,7 +120,8 @@ public sealed partial class FlowDocumentReader : Element
     {
         Focusable = true;
         ClipToBounds = true;
-        _onRendering = OnWindowRendering;
+        _onSlid = OnSlid;
+        _onSlideArrived = OnSlideArrived;
         _onEdgeScroll = OnEdgeScrollFrame;
         _onLayoutUpdated = OnWindowLayoutUpdated;
         _client = new Client(this);
@@ -489,56 +493,41 @@ public sealed partial class FlowDocumentReader : Element
 
     private void StartSlide(float from)
     {
-        // Out of a window there are no frames to slide in: the pages go straight to their place.
-        if (Window is not { } window)
+        if (_slider is not { } slider)
         {
             EndSlide();
             return;
         }
-        _slideFrom = from;
-        _slide = from;
-        _slideStart = null;
-        if (_renderingWindow is null)
-        {
-            _renderingWindow = window;
-            window.Rendering += _onRendering;
-        }
-        window.RequestFrame();
+        slider.JumpTo(from);
+        slider.Target = 0;
     }
 
     private void EndSlide()
     {
-        _slideStart = null;
         _dragging = false;
+        _slider?.JumpTo(0);
         if (_slide != 0)
         {
             _slide = 0;
             _strip.InvalidateArrange();
         }
-        if (_renderingWindow is { } window)
-        {
-            window.Rendering -= _onRendering;
-            _renderingWindow = null;
-        }
     }
 
-    /// <summary>At the start of each frame while pages slide: moves them on, easing out, until they rest.</summary>
-    private void OnWindowRendering(FrameTiming timing)
+    /// <summary>Whether pages slide into place now.</summary>
+    private bool Sliding => _slider is { IsMoving: true };
+
+    /// <summary>Each frame of a slide: the pages move with it.</summary>
+    private void OnSlid(float slide)
     {
-        if (_dragging) return;
-        _slideStart ??= timing.TargetTime;
-        var t = (float)((timing.TargetTime - _slideStart.Value).TotalSeconds / TurnDuration.TotalSeconds);
-        if (t >= 1 || _slideFrom == 0)
-        {
-            EndSlide();
-            // A drag selecting text that turned the pages (at an edge) reaches onto them, now they rest.
-            if (_selecting) PagesRestedUnderDrag();
-            return;
-        }
-        var eased = 1 - MathF.Pow(1 - t, 3);
-        _slide = _slideFrom * (1 - eased);
+        _slide = slide;
         _strip.InvalidateArrange();
-        _renderingWindow?.RequestFrame();
+    }
+
+    /// <summary>The pages came to rest at the end of a slide.</summary>
+    private void OnSlideArrived()
+    {
+        // A drag selecting text that turned the pages (at an edge) reaches onto them, now they rest.
+        if (_selecting) PagesRestedUnderDrag();
     }
 
     // ---- The frame -------------------------------------------------------------------------------------------
@@ -549,11 +538,21 @@ public sealed partial class FlowDocumentReader : Element
         _layoutWindow = Window;
         _layoutWindow?.LayoutUpdated += _onLayoutUpdated;
         _paint = null;
+        if (Window is { } window)
+        {
+            _slider = new Animation<float>(window, 0, TurnDuration, s_turnEasing, static (from, to, t) => Interpolate.Number(from, to, t),
+                "a reader's pages sliding into place")
+            { IsMotion = true };
+            _slider.ValueChanged += _onSlid;
+            _slider.Arrived += _onSlideArrived;
+        }
     }
 
     protected override void OnDetached()
     {
         EndSlide();
+        _slider?.Dispose();
+        _slider = null;
         StopEdgeDrag();
         _edgeTimer?.Dispose();
         _edgeTimer = null;

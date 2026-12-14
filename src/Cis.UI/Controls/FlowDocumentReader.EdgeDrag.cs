@@ -81,7 +81,7 @@ public sealed partial class FlowDocumentReader
         if (_mode == ReadingMode.Paged)
         {
             // While pages slide, the moment at the edge counts from when they rest (PagesRestedUnderDrag).
-            if (Window is not { } window || _renderingWindow is not null) return;
+            if (Window is not { } window || Sliding) return;
             _edgeTimer ??= window.Dispatcher.CreateTimer(OnEdgeTimer);
             if (!_edgeTimer.IsScheduled) _edgeTimer.Start(EdgeTurnDelay);
         }
@@ -123,8 +123,8 @@ public sealed partial class FlowDocumentReader
         if (spread < 0 || spread >= SpreadCount()) return;
         GoToSpread(spread, animate: true);
         // The selection reaches onto the new pages once they rest, and the next moment at the edge counts from then:
-        // at the end of the slide (OnWindowRendering), or now if they went straight to their place.
-        if (_renderingWindow is null) PagesRestedUnderDrag();
+        // at the end of the slide (OnSlideArrived), or now if they went straight to their place.
+        if (!Sliding) PagesRestedUnderDrag();
     }
 
     /// <summary>Pages a drag selecting text turned came to rest: the selection reaches onto them, and another moment at the edge turns them again.</summary>

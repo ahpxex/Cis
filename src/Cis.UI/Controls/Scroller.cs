@@ -475,7 +475,8 @@ public abstract class Scroller : Element
         // Whether the content ran past the viewport along the thumb at the last arrange.
         private bool _needed;
         private DispatcherTimer? _hold;
-        private TimeSpan? _fadeStart;
+        // Its opacity, which fades out once held long enough; made while it is in a window.
+        private Animation<float>? _fade;
 
         public ScrollThumb(Scroller owner, Orientation orientation)
         {
@@ -506,8 +507,7 @@ public abstract class Scroller : Element
         public void Reveal()
         {
             if (!Overlaid) return;
-            _fadeStart = null;
-            IsAnimating = false;
+            _fade?.JumpTo(1);
             Opacity = 1;
             Hold();
         }
@@ -523,21 +523,15 @@ public abstract class Scroller : Element
         private void Fade()
         {
             if (_hovered || _dragging || !Overlaid) return;
-            _fadeStart = null;
-            IsAnimating = true;
+            _fade?.Target = 0;
         }
 
-        protected override void OnAnimationFrame(in FrameTiming timing)
+        protected override void OnAttached()
         {
-            _fadeStart ??= timing.TargetTime;
-            var faded = (float)((timing.TargetTime - _fadeStart.Value) / FadeTime);
-            if (faded >= 1 || !Overlaid)
-            {
-                IsAnimating = false;
-                Opacity = Overlaid ? 0 : 1;
-                return;
-            }
-            Opacity = 1 - faded;
+            base.OnAttached();
+            if (Window is not { } window) return;
+            _fade = new Animation<float>(window, Opacity, FadeTime, Easing.Linear, static (from, to, t) => Interpolate.Number(from, to, t), "a scroll bar fading out");
+            _fade.ValueChanged += opacity => Opacity = opacity;
         }
 
         protected override void OnDetached()
@@ -545,8 +539,9 @@ public abstract class Scroller : Element
             base.OnDetached();
             _hold?.Dispose();
             _hold = null;
+            _fade?.Dispose();
+            _fade = null;
             _hovered = false;
-            IsAnimating = false;
             if (Overlaid) Opacity = 0;
         }
 
@@ -568,7 +563,7 @@ public abstract class Scroller : Element
             if (!Overlaid)
             {
                 _hold?.Stop();
-                IsAnimating = false;
+                _fade?.JumpTo(1);
                 Opacity = 1;
             }
             if (!IsVisible) return new Rect(content.X, content.Y, 0, 0);

@@ -291,7 +291,7 @@ public sealed partial class FlowDocumentReader
                     _swipeVertical = MathF.Abs(e.Delta.Y) > MathF.Abs(e.Delta.X);
                     // Catching pages still sliding: the swipe goes on from where they are.
                     _swipe = -_slide * Flow;
-                    _slideStart = null;
+                    _slider?.JumpTo(_slide);
                 }
                 _swipe += _swipeVertical ? e.Delta.Y : e.Delta.X * Flow;
                 // Past the first or last spread, the pages only give a little.

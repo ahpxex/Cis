@@ -327,13 +327,13 @@ public class ScrollTests
         ui.Platform.AdvanceTime(TimeSpan.FromSeconds(0.9));
         ui.Settle();
         Assert.Equal(1, thumb.Opacity);
-        // After the hold it animates: drawn so in one frame, it starts fading in the next, and is halfway through
-        // at half the fade's time (a frame at a time, as it animates).
+        // After the hold it fades, as an animation does: its first frame already a refresh interval on, and halfway
+        // through at half the fade's time.
         ui.Platform.AdvanceTime(TimeSpan.FromSeconds(0.1));
         ui.Platform.RenderFrames();
-        ui.Platform.RenderFrames();
-        Assert.Equal(1, thumb.Opacity);
-        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(150));
+        var interval = ui.Platform.Options.RefreshInterval;
+        Assert.Equal(1 - (float)(interval / TimeSpan.FromMilliseconds(300)), thumb.Opacity, 1e-4f);
+        ui.Platform.AdvanceTime(TimeSpan.FromMilliseconds(150) - interval);
         ui.Platform.RenderFrames();
         Assert.InRange(thumb.Opacity, 0.3f, 0.7f);
         ui.Settle();

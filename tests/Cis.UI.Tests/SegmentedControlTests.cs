@@ -40,6 +40,28 @@ public class SegmentedControlTests
         Columns,
     }
 
+    [Fact]
+    public void The_pill_slides_to_the_choice_unless_the_user_asks_for_less_motion()
+    {
+        foreach (var reduces in new[] { false, true })
+        {
+            var chosen = new Signal<string>("Day");
+            using var ui = new UIHarness(Window("Segments", size: new Size(300, 80), content: () =>
+                SegmentedControl(chosen, ["Day", "Week", "Month"], accessibilityLabel: "Range")), new HeadlessOptions { ReducesMotion = reduces });
+            ui.Frames();
+            var before = ui.View.Pixels.ToArray();
+            chosen.Value = "Month";
+            Assert.Equal(1, ui.Platform.RenderFrames());
+            var first = ui.View.Pixels.ToArray();
+            ui.Settle();
+            var rest = ui.View.Pixels.ToArray();
+            Assert.NotEqual(before, rest);
+            // Sliding, the first frame shows the pill on its way; with less motion, already where it rests.
+            if (reduces) Assert.Equal(rest, first);
+            else Assert.NotEqual(rest, first);
+        }
+    }
+
     /// <summary>Texts, icons with texts, icons alone, none chosen, and a disabled one: in both themes at 2×.</summary>
     [Fact]
     public void Segmented_controls_draw_in_both_themes()

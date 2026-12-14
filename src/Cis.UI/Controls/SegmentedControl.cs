@@ -145,7 +145,8 @@ public class SegmentedControl : Element
         if (Window is { } window)
         {
             _pill ??= new Animation<float>(window, Math.Max(0, _selectedIndex), SlideTime, Easing.EaseInOut,
-                static (from, to, t) => Interpolate.Number(from, to, t), "a segmented control's pill");
+                static (from, to, t) => Interpolate.Number(from, to, t), "a segmented control's pill")
+            { IsMotion = true };
         }
     }
 
