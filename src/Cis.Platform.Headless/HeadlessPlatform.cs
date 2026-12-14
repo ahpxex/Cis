@@ -44,6 +44,9 @@ public sealed record HeadlessOptions
     /// <summary>Whether the system refuses to open the app at login, as macOS refuses an app not signed as it requires.</summary>
     public bool RefusesLaunchAtLogin { get; init; }
 
+    /// <summary>Whether the platform keeps bookmarks of files (<see cref="IPlatform.FileBookmarks"/>).</summary>
+    public bool HasFileBookmarks { get; init; } = true;
+
     /// <summary>
     /// The system's own shortcuts, turned on, which the app can't register as global ones
     /// (<see cref="GlobalShortcutStatus.TakenBySystem"/>). None unless set.

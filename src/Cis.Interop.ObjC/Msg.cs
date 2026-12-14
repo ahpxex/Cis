@@ -35,6 +35,8 @@ internal static unsafe class Msg
     public static nint Send(nint obj, nint sel, nint a, nint b) => ((delegate* unmanaged<nint, nint, nint, nint, nint>)Handle)(obj, sel, a, b);
     public static nint Send(nint obj, nint sel, nint a, nint b, nint c) => ((delegate* unmanaged<nint, nint, nint, nint, nint, nint>)Handle)(obj, sel, a, b, c);
     public static nint Send(nint obj, nint sel, nint a, nint b, nint c, nint d) => ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint>)Handle)(obj, sel, a, b, c, d);
+    public static nint Send(nint obj, nint sel, nint a, nint b, nint c, nint d, nint e) =>
+        ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint, nint>)Handle)(obj, sel, a, b, c, d, e);
     public static nint Send(nint obj, nint sel, double a) => ((delegate* unmanaged<nint, nint, double, nint>)Handle)(obj, sel, a);
     public static nint Send(nint obj, nint sel, double a, double b, double c, double d) =>
         ((delegate* unmanaged<nint, nint, double, double, double, double, nint>)Handle)(obj, sel, a, b, c, d);

@@ -379,6 +379,9 @@ public interface IPlatform
     /// </summary>
     ILaunchAtLogin? LaunchAtLogin { get; }
 
+    /// <summary>Lasting access to files and folders the user chose, kept as bookmarks; null where the platform has none.</summary>
+    IFileBookmarks? FileBookmarks { get; }
+
     /// <summary>
     /// Asks the user with the system's message box, of the app rather than a window: in front of every window, the app
     /// taking no other input until it is answered. For a question about one window's content, use the view's

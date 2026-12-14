@@ -7,6 +7,7 @@ public sealed unsafe partial class MacPlatform
     // NSCocoaErrorDomain's NSFileNoSuchFileError (FoundationErrors.h).
     private const nint NSFileNoSuchFileError = 4;
 
+    private readonly MacFileBookmarks _fileBookmarks = new();
     private MacRecentDocuments? _recentDocuments;
     private string[]? _urlSchemes;
     private MacGlobalShortcuts? _globalShortcuts;
@@ -121,6 +122,12 @@ public sealed unsafe partial class MacPlatform
             return _launchAtLogin;
         }
     }
+
+    /// <inheritdoc/>
+    /// <remarks>Security-scoped bookmarks (<see cref="MacFileBookmarks"/>).</remarks>
+    public IFileBookmarks FileBookmarks => _fileBookmarks;
+
+    IFileBookmarks? IPlatform.FileBookmarks => FileBookmarks;
 
     private static string[] ReadUrlSchemes()
     {

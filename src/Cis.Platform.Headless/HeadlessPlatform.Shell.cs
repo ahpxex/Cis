@@ -5,9 +5,11 @@ public sealed partial class HeadlessPlatform
     private readonly List<string> _revealedFiles = new();
     private readonly List<string> _openedFiles = new();
     private readonly List<HeadlessTrashedItem> _trashed = new();
+    private readonly Lock _fileBookmarksLock = new();
     private HeadlessRecentDocuments? _recentDocuments;
     private HeadlessGlobalShortcuts? _globalShortcuts;
     private HeadlessLaunchAtLogin? _launchAtLogin;
+    private HeadlessFileBookmarks? _fileBookmarks;
 
     /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
     public IReadOnlyList<string> RevealedFiles => _revealedFiles;
@@ -93,6 +95,18 @@ public sealed partial class HeadlessPlatform
         Options.HasLaunchAtLogin ? _launchAtLogin ??= new HeadlessLaunchAtLogin(this) : null;
 
     ILaunchAtLogin? IPlatform.LaunchAtLogin => LaunchAtLogin;
+
+    /// <summary>Bookmarks of files, kept in memory; null without <see cref="HeadlessOptions.HasFileBookmarks"/>.</summary>
+    public HeadlessFileBookmarks? FileBookmarks
+    {
+        get
+        {
+            if (!Options.HasFileBookmarks) return null;
+            lock (_fileBookmarksLock) return _fileBookmarks ??= new HeadlessFileBookmarks();
+        }
+    }
+
+    IFileBookmarks? IPlatform.FileBookmarks => FileBookmarks;
 
     private static void CheckFullPath(string path)
     {
