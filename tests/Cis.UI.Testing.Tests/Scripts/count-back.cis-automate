@@ -1,0 +1,5 @@
+# Counts up once, then back to nothing.
+click label=Add role=Button
+wait label=1 role=Text
+click label=Clear role=Button
+wait label=0 role=Text

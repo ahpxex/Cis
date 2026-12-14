@@ -1,0 +1,5 @@
+# Counts up twice from nothing.
+wait label=0 role=Text
+click label=Add role=Button
+click label=Add role=Button
+wait label=2 role=Text
