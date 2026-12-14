@@ -33,6 +33,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
     private const nint FlagsChanged = 12;
 
     private readonly List<string> _failures = [];
+
+    /// <summary>The steps begun, in order: what a run cut short got through.</summary>
+    private readonly List<string> _steps = [];
     private readonly List<string> _notChecked = [];
     private readonly List<PointerEvent> _pointers = [];
     private readonly List<KeyEvent> _keys = [];
@@ -912,6 +915,7 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
     private void Step(string name)
     {
+        lock (_failures) _steps.Add(name);
         _step = name;
         Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
     }
@@ -1070,6 +1074,21 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
         }
     }
 
+    /// <summary>
+    /// What a run cut short by the watchdog got through: the steps begun, and the checks that failed or couldn't be made
+    /// by then, so the steps before the one it stopped in count for what they checked.
+    /// </summary>
+    private void ReportCutShort()
+    {
+        lock (_failures)
+        {
+            Console.Error.WriteLine($"window tests: steps begun before it stopped: {string.Join(", ", _steps)}");
+            foreach (var failure in _failures) Console.Error.WriteLine($"FAILED: {failure}");
+            foreach (var what in _notChecked) Console.WriteLine($"NOT CHECKED: {what}");
+            if (_failures.Count == 0) Console.Error.WriteLine("window tests: no check had failed by then");
+        }
+    }
+
     /// <summary>Called periodically on a thread pool thread; exits the process when the script stalled.</summary>
     public void CheckProgress()
     {
@@ -1079,11 +1098,13 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
             if (hidden < HiddenLimit) return;
             Console.Error.WriteLine($"window tests: the window stayed hidden for {hidden.TotalSeconds:F0} s during '{_step}' (covered by other windows, or the screen locked or asleep?)");
             Console.Error.WriteLine($"window tests: on screen, front to back, down to this process's windows:{Environment.NewLine}{OnScreenWindows.DescribeDownToOurs()}");
+            ReportCutShort();
             Environment.Exit(4);
         }
         var idle = Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
         if (idle < StallLimit) return;
         Console.Error.WriteLine($"window tests: no progress for {idle.TotalSeconds:F0} s during '{_step}' after {Volatile.Read(ref _frames)} frames");
+        ReportCutShort();
         Environment.Exit(3);
     }
 
