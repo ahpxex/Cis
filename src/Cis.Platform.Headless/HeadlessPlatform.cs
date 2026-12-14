@@ -17,6 +17,18 @@ public sealed record HeadlessOptions
     /// <summary>Whether the system is taken to have an app for every URL the app opens (<see cref="IPlatform.OpenUrl"/>).</summary>
     public bool OpensUrls { get; init; } = true;
 
+    /// <summary>
+    /// Where items moved to the trash go (<see cref="IPlatform.MoveToTrashAsync"/>): a folder the test owns. Null: a
+    /// folder of the temporary directory, shared as the system's trash is.
+    /// </summary>
+    public string? TrashFolder { get; init; }
+
+    /// <summary>How many recent documents the platform keeps (<see cref="IPlatform.RecentDocuments"/>): 10 unless set; null for no list.</summary>
+    public int? RecentDocumentCapacity { get; init; } = 10;
+
+    /// <summary>Whether views offer the system's ways of sharing (<see cref="IPlatformView.ShareAsync"/>).</summary>
+    public bool SupportsSharing { get; init; } = true;
+
     /// <summary>Device pixels per logical unit of every new view.</summary>
     public float Scale { get; init; } = 1;
 

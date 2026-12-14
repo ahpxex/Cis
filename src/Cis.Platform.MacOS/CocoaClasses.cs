@@ -106,6 +106,8 @@ internal static unsafe class CocoaClasses
             .AddMethod("draggingUpdated:", (nint)(delegate* unmanaged<nint, nint, nint, nuint>)&DraggingUpdated, "Q@:@")
             .AddMethod("draggingExited:", (nint)(delegate* unmanaged<nint, nint, nint, void>)&DraggingExited, VoidObject)
             .AddMethod("performDragOperation:", (nint)(delegate* unmanaged<nint, nint, nint, byte>)&PerformDragOperation, BoolObject)
+            // The share menu's delegate (NSSharingServicePickerDelegate): the service chosen, or nil once it was dismissed.
+            .AddMethod("sharingServicePicker:didChooseSharingService:", (nint)(delegate* unmanaged<nint, nint, nint, nint, void>)&ShareServiceChosen, "v@:@@")
             // Accessibility: the handler's nodes are the view's children (the view itself is ignored, as an NSView is).
             .AddMethod("accessibilityChildren", (nint)(delegate* unmanaged<nint, nint, nint>)&AccessibilityChildren, "@@:")
             .AddMethod("accessibilityHitTest:", (nint)(delegate* unmanaged<nint, nint, CGPoint, nint>)&AccessibilityHitTest, "@@:" + TypeEncodings.CGPoint)
@@ -1050,6 +1052,19 @@ internal static unsafe class CocoaClasses
         {
             MacPlatform.ReportFailure(ex);
             return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static void ShareServiceChosen(nint self, nint cmd, nint picker, nint service)
+    {
+        try
+        {
+            ViewPeer(self)?.OnShareServiceChosen(picker, service);
+        }
+        catch (Exception ex)
+        {
+            MacPlatform.ReportFailure(ex);
         }
     }
 

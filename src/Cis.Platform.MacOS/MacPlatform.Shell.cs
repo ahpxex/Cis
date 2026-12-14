@@ -1,0 +1,154 @@
+using Cis.Interop.ObjC;
+
+namespace Cis.Platform.MacOS;
+
+public sealed unsafe partial class MacPlatform
+{
+    // NSCocoaErrorDomain's NSFileNoSuchFileError (FoundationErrors.h).
+    private const nint NSFileNoSuchFileError = 4;
+
+    private MacRecentDocuments? _recentDocuments;
+    private bool _recentDocumentsChecked;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>-[NSWorkspace activateFileViewerSelectingURLs:]</c>: the Finder opens a window on the folder holding the item,
+    /// the item selected, and comes forward.
+    /// </remarks>
+    public bool RevealFile(string path)
+    {
+        CheckFullPath(path);
+        Dispatcher.VerifyAccess();
+        if (!File.Exists(path) && !Directory.Exists(path)) return false;
+        using var pool = AutoreleasePool.Push();
+        var urls = Msg.Send(ObjCRuntime.GetClass("NSArray"), Sel.Get("arrayWithObject:"), FileUrl(path));
+        Msg.SendVoid(Workspace, Sel.Get("activateFileViewerSelectingURLs:"), urls);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>-[NSWorkspace openURL:]</c> with the file's URL, asked first which app that is
+    /// (<c>URLForApplicationToOpenURL:</c>), as <see cref="OpenUrl"/> is: for a file no app opens, <c>openURL:</c> would
+    /// put up the system's alert, which is the app's to say or not.
+    /// </remarks>
+    public bool OpenFile(string path)
+    {
+        CheckFullPath(path);
+        Dispatcher.VerifyAccess();
+        if (!File.Exists(path) && !Directory.Exists(path)) return false;
+        using var pool = AutoreleasePool.Push();
+        var url = FileUrl(path);
+        if (Msg.Send(Workspace, Sel.Get("URLForApplicationToOpenURL:"), url) == 0) return false;
+        return Msg.SendBool(Workspace, Sel.Get("openURL:"), url);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>-[NSFileManager trashItemAtURL:resultingItemURL:error:]</c> on the thread pool (the default file manager may be
+    /// used from any thread): the item goes to the Trash of its volume, renamed there as the Finder renames one whose
+    /// name is taken, and can be put back from it.
+    /// </remarks>
+    public Task<string?> MoveToTrashAsync(string path)
+    {
+        CheckFullPath(path);
+        Dispatcher.VerifyAccess();
+        return Dispatcher.Complete(Task.Run(() => Trash(path)));
+    }
+
+    private static string? Trash(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path)) throw new FileNotFoundException($"There is nothing at \"{path}\" to move to the trash.", path);
+        using var pool = AutoreleasePool.Push();
+        var manager = Msg.Send(ObjCRuntime.GetClass("NSFileManager"), Sel.Get("defaultManager"));
+        nint resulting = 0, error = 0;
+        if (Msg.SendBool(manager, Sel.Get("trashItemAtURL:resultingItemURL:error:"), FileUrl(path), &resulting, &error))
+            return resulting == 0 ? null : MacFilePanel.PathOf(resulting);
+        var description = error == 0 ? "no reason given" : NSString.ToManaged(Msg.Send(error, Sel.Get("localizedDescription")));
+        if (error != 0 && Msg.Send(error, Sel.Get("code")) == NSFileNoSuchFileError
+            && NSString.ToManaged(Msg.Send(error, Sel.Get("domain"))) == "NSCocoaErrorDomain")
+        {
+            throw new FileNotFoundException($"There is nothing at \"{path}\" to move to the trash: {description}", path);
+        }
+        throw new IOException($"\"{path}\" couldn't be moved to the Trash: {description}");
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The shared <c>NSDocumentController</c>'s list, which the Dock menu, the Finder's Recent and the Apple menu's Recent
+    /// Items show. AppKit lists only documents of the types the bundle declares (<c>CFBundleDocumentTypes</c>), so outside
+    /// a bundle that declares some there is no list.
+    /// </remarks>
+    public IRecentDocuments? RecentDocuments
+    {
+        get
+        {
+            if (_recentDocumentsChecked) return _recentDocuments;
+            _recentDocumentsChecked = true;
+            using var pool = AutoreleasePool.Push();
+            var bundle = Msg.Send(ObjCRuntime.GetClass("NSBundle"), Sel.Get("mainBundle"));
+            var types = Msg.Send(bundle, Sel.Get("objectForInfoDictionaryKey:"), NSString.Create("CFBundleDocumentTypes"));
+            if (types != 0 && Msg.Send(types, Sel.Get("count")) > 0) _recentDocuments = new MacRecentDocuments(this);
+            return _recentDocuments;
+        }
+    }
+
+    private static nint Workspace => Msg.Send(ObjCRuntime.GetClass("NSWorkspace"), Sel.Get("sharedWorkspace"));
+
+    /// <summary>An autoreleased file URL of <paramref name="path"/>.</summary>
+    internal static nint FileUrl(string path) => Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("fileURLWithPath:"), NSString.Create(path));
+
+    private static void CheckFullPath(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!Path.IsPathFullyQualified(path)) throw new ArgumentException($"\"{path}\" is not a full path.", nameof(path));
+    }
+}
+
+/// <summary>The recent documents (<see cref="IRecentDocuments"/>): the shared <c>NSDocumentController</c>'s.</summary>
+internal sealed class MacRecentDocuments(MacPlatform platform) : IRecentDocuments
+{
+    private static nint Controller => Msg.Send(ObjCRuntime.GetClass("NSDocumentController"), Sel.Get("sharedDocumentController"));
+
+    public IReadOnlyList<string> Paths
+    {
+        get
+        {
+            platform.Dispatcher.VerifyAccess();
+            using var pool = AutoreleasePool.Push();
+            var urls = Msg.Send(Controller, Sel.Get("recentDocumentURLs"));
+            var count = urls == 0 ? 0 : (int)Msg.Send(urls, Sel.Get("count"));
+            var paths = new List<string>(count);
+            for (var i = 0; i < count; i++)
+            {
+                if (MacFilePanel.PathOf(Msg.Send(urls, Sel.Get("objectAtIndex:"), i)) is { } path) paths.Add(path);
+            }
+            return paths;
+        }
+    }
+
+    public int Capacity
+    {
+        get
+        {
+            platform.Dispatcher.VerifyAccess();
+            return Math.Max(1, (int)Msg.Send(Controller, Sel.Get("maximumRecentDocumentCount")));
+        }
+    }
+
+    public void Add(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!Path.IsPathFullyQualified(path)) throw new ArgumentException($"\"{path}\" is not a full path.", nameof(path));
+        platform.Dispatcher.VerifyAccess();
+        if (!File.Exists(path) && !Directory.Exists(path)) return;
+        using var pool = AutoreleasePool.Push();
+        Msg.SendVoid(Controller, Sel.Get("noteNewRecentDocumentURL:"), MacPlatform.FileUrl(path));
+    }
+
+    public void Clear()
+    {
+        platform.Dispatcher.VerifyAccess();
+        Msg.SendVoid(Controller, Sel.Get("clearRecentDocuments:"), 0);
+    }
+}

@@ -782,6 +782,80 @@ internal sealed partial class MacView : IPlatformView
         return panel.Result;
     }
 
+    // The share menu while it is up (+1 reference), and what completes once the user chose or dismissed it.
+    private nint _sharePicker;
+    private TaskCompletionSource<string?>? _share;
+
+    /// <inheritdoc/>
+    public bool SupportsSharing => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// An <c>NSSharingServicePicker</c> of the content (an <c>NSString</c>, an <c>NSURL</c>, file URLs) shown below the
+    /// anchor, the view its delegate. Where AppKit shows the picker as a menu it tracks it before this returns, the
+    /// dispatcher's work running meanwhile, as in any menu.
+    /// </remarks>
+    public Task<string?> ShareAsync(ShareContent content, Rect anchor)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        content.Validate();
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _platform.Dispatcher.VerifyAccess();
+        if (_share is not null) throw new InvalidOperationException("A share menu of this view is up already.");
+        using var pool = AutoreleasePool.Push();
+        var items = Msg.Send(ObjCRuntime.GetClass("NSMutableArray"), Sel.Get("array"));
+        if (!string.IsNullOrEmpty(content.Text)) Msg.SendVoid(items, Sel.Get("addObject:"), NSString.Create(content.Text));
+        if (content.Url is { } url)
+        {
+            var nsUrl = Msg.Send(ObjCRuntime.GetClass("NSURL"), Sel.Get("URLWithString:"), NSString.Create(url.AbsoluteUri));
+            if (nsUrl != 0) Msg.SendVoid(items, Sel.Get("addObject:"), nsUrl);
+        }
+        foreach (var file in content.Files) Msg.SendVoid(items, Sel.Get("addObject:"), MacPlatform.FileUrl(file));
+        var share = new TaskCompletionSource<string?>();
+        _share = share;
+        _sharePicker = Msg.Send(Msg.Send(ObjCRuntime.GetClass("NSSharingServicePicker"), Sel.Get("alloc")), Sel.Get("initWithItems:"), items);
+        Msg.SendVoid(_sharePicker, Sel.Get("setDelegate:"), _view);
+        var rect = new CGRect(anchor.X, anchor.Y, Math.Max(1, anchor.Width), Math.Max(1, anchor.Height));
+        // The view is flipped: its larger y is lower on screen, so the menu opens below the anchor.
+        Msg.SendVoid(_sharePicker, Sel.Get("showRelativeToRect:ofView:preferredEdge:"), rect, _view, NSRectEdgeMaxY);
+        return share.Task;
+    }
+
+    // NSRectEdgeMaxY (NSGeometry.h).
+    private const nint NSRectEdgeMaxY = 3;
+
+    /// <summary>The share menu's delegate heard the user choose <paramref name="service"/>, or dismiss it (0).</summary>
+    internal void OnShareServiceChosen(nint picker, nint service)
+    {
+        if (picker != _sharePicker || _share is not { } share) return;
+        var name = service == 0 ? null : NSString.ToManaged(Msg.Send(service, Sel.Get("title")));
+        EndShare(close: false);
+        _platform.Dispatcher.Post(() => share.SetResult(name));
+    }
+
+    /// <summary>Takes the share menu down as the view closes: the task completes with nothing.</summary>
+    private void CloseShare()
+    {
+        if (_share is not { } share) return;
+        EndShare(close: true);
+        _platform.Dispatcher.Post(() => share.SetResult(null));
+    }
+
+    /// <summary>
+    /// Lets the share menu go, its delegate cleared first so that nothing more is told; <paramref name="close"/> takes its
+    /// UI down too (<c>-[NSSharingServicePicker close]</c>, macOS 13; before it, the menu goes with the window).
+    /// </summary>
+    private void EndShare(bool close)
+    {
+        var picker = _sharePicker;
+        _sharePicker = 0;
+        _share = null;
+        if (picker == 0) return;
+        Msg.SendVoid(picker, Sel.Get("setDelegate:"), 0);
+        if (close && Msg.SendBool(picker, Sel.Get("respondsToSelector:"), Sel.Get("close"))) Msg.SendVoid(picker, Sel.Get("close"));
+        Msg.SendVoid(picker, Sel.Get("release"));
+    }
+
     /// <summary>Closes the window without asking the handler.</summary>
     public void Dispose()
     {
@@ -1220,6 +1294,7 @@ internal sealed partial class MacView : IPlatformView
         // A sheet still up ends with the window; its task completes with nothing.
         _filePanel?.Abandon(_window);
         _filePanel = null;
+        CloseShare();
         EndTextInput();
         EndAccessibility();
         if (_displayLink != 0)

@@ -291,6 +291,9 @@ internal sealed partial class WindowScript : IApplication, IViewHandler
 
         await OverlaidTitleBar();
         await OpenPanel();
+        // After the file panels: the share picker's remote services, once started, may keep a save panel from taking the
+        // folder it is given in time.
+        await FilesAndSharing();
 
         Step("screens asleep");
         // As when the displays sleep: AppKit reports no occlusion, the platform's own observer must hide the view.

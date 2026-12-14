@@ -285,6 +285,68 @@ public interface IPlatform
     /// </summary>
     /// <returns>Whether the app is ending: false if a view refused to close, which leaves every view open.</returns>
     bool Quit();
+
+    /// <summary>
+    /// Shows the file or folder at <paramref name="path"/> in the system's file manager (the Finder on macOS, Explorer on
+    /// Windows), selected in the folder that holds it, the file manager brought forward. Called on the UI thread.
+    /// </summary>
+    /// <param name="path">The full path of a file or folder.</param>
+    /// <returns>False when there is nothing at the path, or no file manager to show it in (a phone).</returns>
+    bool RevealFile(string path);
+
+    /// <summary>
+    /// Opens the file at <paramref name="path"/> with the app the system has for its type, as a double-click on it in
+    /// the file manager does: returns once the system has it, not once it is open. Called on the UI thread.
+    /// </summary>
+    /// <param name="path">
+    /// The full path of a file or folder (a folder opens in the file manager). An app, a script or an installer named
+    /// opens or runs as from the file manager: what is opened is the app's to decide.
+    /// </param>
+    /// <returns>False when there is nothing at the path or nothing to open it with, without the system saying so itself.</returns>
+    bool OpenFile(string path);
+
+    /// <summary>
+    /// Moves the file or folder at <paramref name="path"/> into the trash (the Recycle Bin on Windows), from where the
+    /// user can put it back, renamed there if the trash holds one of the same name. The move happens off the UI thread;
+    /// the task completes in work posted to the UI dispatcher.
+    /// </summary>
+    /// <param name="path">The full path of a file or folder.</param>
+    /// <returns>Where the item is in the trash now: null where the platform doesn't say (and a phone, which has none, deletes it).</returns>
+    /// <exception cref="FileNotFoundException">(Through the task.) There is nothing at the path.</exception>
+    /// <exception cref="IOException">(Through the task.) The system couldn't move it: the item stays where it was.</exception>
+    Task<string?> MoveToTrashAsync(string path);
+
+    /// <summary>
+    /// The documents the user opened with the app lately, which the system lists for it (on macOS, in its Dock menu and
+    /// at the top of Finder's Recent; on Windows, the jump list): null where there is no such list, or the app can't
+    /// keep one (on macOS, outside an app bundle that declares the documents it opens).
+    /// </summary>
+    IRecentDocuments? RecentDocuments { get; }
+}
+
+/// <summary>
+/// The documents the user opened with the app lately (<see cref="IPlatform.RecentDocuments"/>), kept by the system
+/// across the app's runs, the latest first. Choosing one where the system lists it opens it with the app as files
+/// from outside are (<see cref="IApplication.OnOpenFiles"/>). Called on the UI thread.
+/// </summary>
+public interface IRecentDocuments
+{
+    /// <summary>The full paths of the documents, the latest first, as many as the system keeps (<see cref="Capacity"/>).</summary>
+    IReadOnlyList<string> Paths { get; }
+
+    /// <summary>How many the system keeps: the user's choice on macOS (General settings), at least one.</summary>
+    int Capacity { get; }
+
+    /// <summary>
+    /// Puts the document at <paramref name="path"/> first: the user opened or saved it. One already listed moves up; the
+    /// oldest falls off past <see cref="Capacity"/>.
+    /// </summary>
+    /// <param name="path">The full path of a file or folder that exists.</param>
+    /// <exception cref="ArgumentException">The path is not a full path.</exception>
+    void Add(string path);
+
+    /// <summary>Empties the list, as the user does with Clear Menu.</summary>
+    void Clear();
 }
 
 /// <summary>Initial settings of a view. Desktop backends apply them to the window; mobile backends ignore them.</summary>

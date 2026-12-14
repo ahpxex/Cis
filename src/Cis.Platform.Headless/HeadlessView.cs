@@ -1265,6 +1265,59 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         if (!IsClosed) UpdateFocus();
     }
 
+    private TaskCompletionSource<string?>? _share;
+
+    /// <summary>
+    /// The share menu up now (<see cref="IPlatformView.ShareAsync"/>): what is shared and where the menu points, or null.
+    /// Answer it with <see cref="ChooseShareService"/> or <see cref="DismissShare"/>.
+    /// </summary>
+    public (ShareContent Content, Rect Anchor)? ShareRequest { get; private set; }
+
+    /// <inheritdoc/>
+    public bool SupportsSharing => _platform.Options.SupportsSharing;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The menu stays up (<see cref="ShareRequest"/>) until a test answers it; without
+    /// <see cref="HeadlessOptions.SupportsSharing"/> the task completes with null at once.
+    /// </remarks>
+    public Task<string?> ShareAsync(ShareContent content, Rect anchor)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        content.Validate();
+        ThrowIfClosed();
+        _platform.Dispatcher.VerifyAccess();
+        if (!SupportsSharing) return Task.FromResult<string?>(null);
+        if (_share is not null) throw new InvalidOperationException("A share menu of this view is up already.");
+        _share = new TaskCompletionSource<string?>();
+        ShareRequest = (content, anchor);
+        return _share.Task;
+    }
+
+    /// <summary>
+    /// Chooses <paramref name="service"/> in the share menu up now, as the user would: the menu goes and the task
+    /// completes with the service's name, in posted work.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No share menu is up.</exception>
+    public void ChooseShareService(string service)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(service);
+        EndShare(service);
+    }
+
+    /// <summary>Dismisses the share menu up now, as the user would: the task completes with null, in posted work.</summary>
+    /// <exception cref="InvalidOperationException">No share menu is up.</exception>
+    public void DismissShare() => EndShare(null);
+
+    private void EndShare(string? service)
+    {
+        var share = _share ?? throw new InvalidOperationException("No share menu is up.");
+        using var app = _platform.EnterAppCode();
+        _share = null;
+        ShareRequest = null;
+        _platform.Dispatcher.Post(() => share.SetResult(service));
+    }
+
     private void ThrowIfDialogUp()
     {
         if (IsDialogUp) throw new InvalidOperationException("A file dialog is up: the view takes no input until it is answered.");
@@ -1308,6 +1361,7 @@ public sealed class HeadlessView : IPlatformView, IViewInput, IViewCapture
         IsClosed = true;
         // A dialog still up closes with the view, choosing nothing.
         _cancelDialog?.Invoke();
+        if (_share is not null) EndShare(null);
         IsFrameRequested = false;
         FrameDueAt = null;
         TextInput = null;

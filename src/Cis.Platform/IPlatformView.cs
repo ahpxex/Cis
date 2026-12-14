@@ -337,6 +337,56 @@ public interface IPlatformView : IDisposable
     /// <exception cref="InvalidOperationException">A dialog of this view is up already.</exception>
     /// <exception cref="ObjectDisposedException">The view is closed.</exception>
     Task<PickedFolder?> OpenFolderAsync(OpenFolderOptions options);
+
+    /// <summary>
+    /// Offers <paramref name="content"/> to the system's ways of sharing (Mail, Messages, AirDrop, Notes on macOS; the
+    /// share sheet on Windows and phones), in its menu next to <paramref name="anchor"/>: the service the user chooses
+    /// takes the content and goes on in its own window. Call it in answer to the user, as a press.
+    /// </summary>
+    /// <param name="anchor">The part of the view the menu points at, in logical units (the button pressed).</param>
+    /// <returns>
+    /// The name of the service the user chose, as the system shows it, or null when the menu was dismissed, the view
+    /// closed meanwhile, or the platform has no sharing (<see cref="SupportsSharing"/>), in work posted to the UI dispatcher.
+    /// </returns>
+    /// <exception cref="ArgumentException">The content is empty.</exception>
+    /// <exception cref="InvalidOperationException">A share menu of this view is up already.</exception>
+    /// <exception cref="ObjectDisposedException">The view is closed.</exception>
+    Task<string?> ShareAsync(ShareContent content, Rect anchor);
+
+    /// <summary>Whether the system has ways of sharing for <see cref="ShareAsync"/>.</summary>
+    bool SupportsSharing { get; }
+}
+
+/// <summary>
+/// What is shared (<see cref="IPlatformView.ShareAsync"/>): text, a link, files, any of them together. The services
+/// offered are those that take all of it.
+/// </summary>
+public sealed record ShareContent
+{
+    /// <summary>Text, shared as it is (a note, a message's body).</summary>
+    public string? Text { get; init; }
+
+    /// <summary>A link: an absolute URL.</summary>
+    public Uri? Url { get; init; }
+
+    /// <summary>The full paths of files that exist, shared as the files (attached, sent with AirDrop).</summary>
+    public IReadOnlyList<string> Files { get; init; } = [];
+
+    /// <summary>Whether there is nothing to share.</summary>
+    public bool IsEmpty => string.IsNullOrEmpty(Text) && Url is null && Files.Count == 0;
+
+    /// <summary>Throws unless the content is something to share, of what the contract allows.</summary>
+    /// <exception cref="ArgumentException">Empty, a relative URL, or a file that isn't a full path of something that exists.</exception>
+    public void Validate()
+    {
+        if (IsEmpty) throw new ArgumentException("There is nothing to share: give text, a URL or files.");
+        if (Url is { IsAbsoluteUri: false }) throw new ArgumentException($"'{Url}' is not an absolute URL.");
+        foreach (var file in Files)
+        {
+            if (!System.IO.Path.IsPathFullyQualified(file) || !(File.Exists(file) || Directory.Exists(file)))
+                throw new ArgumentException($"\"{file}\" is not the full path of a file that exists.");
+        }
+    }
 }
 
 /// <summary>What a point of a view is to its window (<see cref="IViewHandler.HitTestWindow"/>).</summary>

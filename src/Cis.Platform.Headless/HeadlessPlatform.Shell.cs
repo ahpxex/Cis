@@ -1,0 +1,140 @@
+namespace Cis.Platform.Headless;
+
+public sealed partial class HeadlessPlatform
+{
+    private readonly List<string> _revealedFiles = new();
+    private readonly List<string> _openedFiles = new();
+    private readonly List<HeadlessTrashedItem> _trashed = new();
+    private HeadlessRecentDocuments? _recentDocuments;
+
+    /// <summary>The files and folders the app showed in the file manager (<see cref="IPlatform.RevealFile"/>), in order.</summary>
+    public IReadOnlyList<string> RevealedFiles => _revealedFiles;
+
+    /// <summary>The files the app opened with the system's app for them (<see cref="IPlatform.OpenFile"/>), in order.</summary>
+    public IReadOnlyList<string> OpenedFiles => _openedFiles;
+
+    /// <summary>What the app moved to the trash (<see cref="IPlatform.MoveToTrashAsync"/>), in order: where from and where to.</summary>
+    public IReadOnlyList<HeadlessTrashedItem> Trashed => _trashed;
+
+    /// <inheritdoc/>
+    /// <remarks>Nothing shows: the path is recorded in <see cref="RevealedFiles"/> if something is there.</remarks>
+    public bool RevealFile(string path)
+    {
+        CheckFullPath(path);
+        Dispatcher.VerifyAccess();
+        if (!File.Exists(path) && !Directory.Exists(path)) return false;
+        _revealedFiles.Add(path);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Nothing opens: the path is recorded in <see cref="OpenedFiles"/> if something is there, and the answer is
+    /// <see cref="HeadlessOptions.OpensUrls"/> (whether the system has an app for what the app opens).
+    /// </remarks>
+    public bool OpenFile(string path)
+    {
+        CheckFullPath(path);
+        Dispatcher.VerifyAccess();
+        if (!File.Exists(path) && !Directory.Exists(path)) return false;
+        _openedFiles.Add(path);
+        return Options.OpensUrls;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The item is moved into <see cref="HeadlessOptions.TrashFolder"/> (a folder of the temporary directory unless
+    /// set), renamed as a real trash renames one whose name it holds already, and recorded in <see cref="Trashed"/>
+    /// once moved. The move happens on the thread pool; the task completes in posted work.
+    /// </remarks>
+    public Task<string?> MoveToTrashAsync(string path)
+    {
+        CheckFullPath(path);
+        Dispatcher.VerifyAccess();
+        var folder = Options.TrashFolder ?? Path.Combine(Path.GetTempPath(), "cis-headless-trash");
+        return Dispatcher.Complete(Task.Run(() => MoveInto(path, folder)), where =>
+        {
+            _trashed.Add(new HeadlessTrashedItem(path, where));
+            return (string?)where;
+        });
+    }
+
+    /// <summary>Moves <paramref name="path"/> into <paramref name="folder"/>, under a name not taken there.</summary>
+    private static string MoveInto(string path, string folder)
+    {
+        var isFile = File.Exists(path);
+        if (!isFile && !Directory.Exists(path)) throw new FileNotFoundException($"There is nothing at \"{path}\" to move to the trash.", path);
+        Directory.CreateDirectory(folder);
+        var name = Path.GetFileNameWithoutExtension(path);
+        var extension = Path.GetExtension(path);
+        var where = Path.Combine(folder, name + extension);
+        for (var copy = 2; File.Exists(where) || Directory.Exists(where); copy++) where = Path.Combine(folder, $"{name} {copy}{extension}");
+        if (isFile) File.Move(path, where);
+        else Directory.Move(path, where);
+        return where;
+    }
+
+    /// <summary>The recent documents, kept in memory; null without <see cref="HeadlessOptions.RecentDocumentCapacity"/>.</summary>
+    public HeadlessRecentDocuments? RecentDocuments =>
+        Options.RecentDocumentCapacity is { } capacity ? _recentDocuments ??= new HeadlessRecentDocuments(this, capacity) : null;
+
+    IRecentDocuments? IPlatform.RecentDocuments => RecentDocuments;
+
+    private static void CheckFullPath(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!Path.IsPathFullyQualified(path)) throw new ArgumentException($"\"{path}\" is not a full path.", nameof(path));
+    }
+}
+
+/// <summary>An item the app moved to the trash (<see cref="HeadlessPlatform.Trashed"/>).</summary>
+/// <param name="Path">Where it was.</param>
+/// <param name="TrashedPath">Where it is in the trash.</param>
+public readonly record struct HeadlessTrashedItem(string Path, string TrashedPath);
+
+/// <summary>
+/// The recent documents of a <see cref="HeadlessPlatform"/>, kept in memory for the platform's life, as the system keeps
+/// them across runs (<see cref="IRecentDocuments"/>).
+/// </summary>
+public sealed class HeadlessRecentDocuments : IRecentDocuments
+{
+    private readonly HeadlessPlatform _platform;
+    private readonly List<string> _paths = new();
+
+    internal HeadlessRecentDocuments(HeadlessPlatform platform, int capacity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+        _platform = platform;
+        Capacity = capacity;
+    }
+
+    public IReadOnlyList<string> Paths => _paths;
+
+    public int Capacity { get; }
+
+    public void Add(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!Path.IsPathFullyQualified(path)) throw new ArgumentException($"\"{path}\" is not a full path.", nameof(path));
+        _platform.Dispatcher.VerifyAccess();
+        // Only what exists is listed, as the system lists it.
+        if (!File.Exists(path) && !Directory.Exists(path)) return;
+        _ = _paths.Remove(path);
+        _paths.Insert(0, path);
+        if (_paths.Count > Capacity) _paths.RemoveAt(_paths.Count - 1);
+    }
+
+    public void Clear()
+    {
+        _platform.Dispatcher.VerifyAccess();
+        _paths.Clear();
+    }
+
+    /// <summary>Chooses the document at <paramref name="path"/> where the system lists it: the app is asked to open it.</summary>
+    /// <exception cref="InvalidOperationException">It isn't listed.</exception>
+    public void Choose(string path)
+    {
+        if (!_paths.Contains(path)) throw new InvalidOperationException($"\"{path}\" is not among the recent documents: {string.Join(", ", _paths)}.");
+        _platform.OpenFiles(path);
+    }
+}

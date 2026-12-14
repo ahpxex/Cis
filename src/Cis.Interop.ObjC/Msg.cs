@@ -66,6 +66,7 @@ internal static unsafe class Msg
     public static void SendVoid(nint obj, nint sel, float a) => ((delegate* unmanaged<nint, nint, float, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, CGRect a) => ((delegate* unmanaged<nint, nint, CGRect, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, CGRect a, bool b) => ((delegate* unmanaged<nint, nint, CGRect, byte, void>)Handle)(obj, sel, a, b ? (byte)1 : (byte)0);
+    public static void SendVoid(nint obj, nint sel, CGRect a, nint b, nint c) => ((delegate* unmanaged<nint, nint, CGRect, nint, nint, void>)Handle)(obj, sel, a, b, c);
     public static void SendVoid(nint obj, nint sel, CGSize a) => ((delegate* unmanaged<nint, nint, CGSize, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, CGPoint a) => ((delegate* unmanaged<nint, nint, CGPoint, void>)Handle)(obj, sel, a);
     public static void SendVoid(nint obj, nint sel, nint a, NSRange b) => ((delegate* unmanaged<nint, nint, nint, NSRange, void>)Handle)(obj, sel, a, b);
@@ -76,6 +77,7 @@ internal static unsafe class Msg
     public static bool SendBool(nint obj, nint sel, nint a) => ((delegate* unmanaged<nint, nint, nint, byte>)Handle)(obj, sel, a) != 0;
     public static bool SendBool(nint obj, nint sel, nint a, nint b) => ((delegate* unmanaged<nint, nint, nint, nint, byte>)Handle)(obj, sel, a, b) != 0;
     public static bool SendBool(nint obj, nint sel, nint a, nint b, nint c) => ((delegate* unmanaged<nint, nint, nint, nint, nint, byte>)Handle)(obj, sel, a, b, c) != 0;
+    public static bool SendBool(nint obj, nint sel, nint a, nint* b, nint* c) => ((delegate* unmanaged<nint, nint, nint, nint*, nint*, byte>)Handle)(obj, sel, a, b, c) != 0;
     public static double SendDouble(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, double>)Handle)(obj, sel);
     public static float SendFloat(nint obj, nint sel) => ((delegate* unmanaged<nint, nint, float>)Handle)(obj, sel);
 
