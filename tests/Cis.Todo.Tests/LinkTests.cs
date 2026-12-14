@@ -64,6 +64,21 @@ public class LinkTests
     }
 
     [Fact]
+    public void A_later_run_hands_its_links_to_the_running_one_which_otherwise_comes_forward()
+    {
+        using var ui = new TodoHarness();
+        ui.Platform.StartSecondInstance(["--data", "/tmp/elsewhere", "cis-todo://show/flagged", "https://example.org/"]);
+        ui.Frames();
+        Assert.Equal("Flagged", ui.PaneTexts()[0]);
+
+        var activations = ui.View.Activations;
+        ui.Platform.StartSecondInstance([]);
+        ui.Frames();
+        Assert.Equal(activations + 1, ui.View.Activations);
+        Assert.Equal("Flagged", ui.PaneTexts()[0]);
+    }
+
+    [Fact]
     public void A_reminder_a_link_offers_is_added_once_the_user_says_so()
     {
         using var ui = new TodoHarness();

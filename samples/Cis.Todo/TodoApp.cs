@@ -117,6 +117,21 @@ public sealed class TodoApp(TodoStore store, TodoStorage? storage = null, bool f
         _ = Dispatcher.Observe(OpenLinks(window, view, urls));
     }
 
+    /// <summary>
+    /// The app was started again on the same reminders while it runs: the links of the app's scheme on that run's
+    /// command line are opened here (as Linux and Windows hand an app its scheme's links), else the window comes forward.
+    /// </summary>
+    protected override void OnSecondInstance(SecondInstance instance)
+    {
+        base.OnSecondInstance(instance);
+        Uri[] links = [.. instance.Arguments
+            .Select(argument => Uri.TryCreate(argument, UriKind.Absolute, out var url) ? url : null)
+            .OfType<Uri>()
+            .Where(url => url.Scheme == TodoLink.Scheme)];
+        if (links.Length > 0) OnOpenUrls(links);
+        else MainWindow?.Activate();
+    }
+
     private async Task OpenLinks(Window window, ViewState view, IReadOnlyList<Uri> urls)
     {
         foreach (var url in urls)
