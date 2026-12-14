@@ -9,7 +9,7 @@ from):
 It compiles synthetic.fea onto NotoSans-Subset.ttf's glyphs, replacing its layout tables, into NotoSans-Synthetic.ttf;
 synthetic-arabic.fea onto NotoSansArabic-Subset.ttf, replacing only its GSUB, into NotoSansArabic-Synthetic.ttf, and
 synthetic-myanmar.fea likewise onto NotoSansMyanmar-Subset.ttf into NotoSansMyanmar-Synthetic.ttf; makes
-NotoSansThai-Pua.ttf; and builds the fonts of aat_fonts.py, variation_fonts.py and use_fonts.py.
+NotoSansThai-Pua.ttf; and builds the fonts of aat_fonts.py and variation_fonts.py.
 """
 
 import os
@@ -43,11 +43,9 @@ def build_synthetic_fonts():
     sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     import aat_fonts
-    import use_fonts
     import variation_fonts
     aat_fonts.build(FONTS)
     variation_fonts.build(FONTS)
-    use_fonts.build(FONTS)
 
     for source, fea, tables, target in (("NotoSans-Subset.ttf", "synthetic.fea", ("GSUB", "GPOS", "GDEF"), SYNTHETIC),
                                         ("NotoSansArabic-Subset.ttf", "synthetic-arabic.fea", ("GSUB",), SYNTHETIC_ARABIC),

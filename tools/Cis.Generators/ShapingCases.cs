@@ -278,7 +278,7 @@ internal static partial class ShapingCases
         cases.Add(new() { Font = Mongolian, Script = "Mong", Features = "fina[1:2]=0", Texts = s_mongolianText });
         // The marks font has no script of these, so the default shaper takes them, and gives no dotted circles.
         cases.Add(new() { Font = Marks, Script = "Newa", Texts = s_newaText });
-        // The steps of the Universal Shaping Engine that real fonts leave alone (use_fonts.py), and the topographical
+        // The steps of the Universal Shaping Engine that real fonts leave alone (UseTestFonts), and the topographical
         // forms with the features turned on and off by the text, everywhere and over a range.
         var devanagari = UseTestFonts.Texts(UseTestFonts.Letters, UseTestFonts.Devanagari);
         var malayalam = UseTestFonts.Texts(UseTestFonts.MalayalamLetters, UseTestFonts.Malayalam);

@@ -18,6 +18,8 @@ internal static class ShapingFonts
     [
         (IndicTestFonts.New, () => IndicTestFonts.Build(old: false)),
         (IndicTestFonts.Old, () => IndicTestFonts.Build(old: true)),
+        (UseTestFonts.Full, UseTestFonts.BuildFull),
+        (UseTestFonts.Dev3, UseTestFonts.BuildDev3),
     ];
 
     public static string Run(string[] args)
