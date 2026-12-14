@@ -1,7 +1,6 @@
 using System.Net;
 using Cis.Platform;
 using Cis.Platform.Headless;
-using Cis.Testing;
 
 namespace Cis.Books.Tests.Online;
 
@@ -18,10 +17,7 @@ public sealed class StandardEbooksTests : IDisposable
 
     private string Library => Path.Combine(_folder.FullName, "Library");
 
-    /// <summary>"member@example.com:" in Base64, as HTTP Basic sends it.</summary>
-    private const string Member = "bWVtYmVyQGV4YW1wbGUuY29tOg==";
-
-    private readonly List<string> _asked = [];
+    private readonly StandardEbooksServer _server = new();
 
     private readonly HeadlessSecretStore _secrets = new();
 
@@ -38,47 +34,7 @@ public sealed class StandardEbooksTests : IDisposable
         return Directory.EnumerateFiles(Library, "Library.sqlite*").Any(file => File.ReadAllBytes(file).AsSpan().IndexOf(bytes) >= 0);
     }
 
-    private FakeHttp Server() => new(request =>
-    {
-        var uri = request.RequestUri!;
-        lock (_asked) _asked.Add(uri.PathAndQuery);
-        if (uri.AbsolutePath == "/feeds/atom/new-releases")
-            return FakeHttp.Ok(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Online", "StandardEbooksNewReleases.xml")), "application/atom+xml");
-        if (uri.AbsolutePath.StartsWith("/feeds/opds/", StringComparison.Ordinal))
-        {
-            if (request.Headers.Authorization is not { Scheme: "Basic", Parameter: Member })
-            {
-                var refused = new HttpResponseMessage(HttpStatusCode.Unauthorized);
-                refused.Headers.WwwAuthenticate.ParseAdd("Basic realm=\"Enter your Patrons Circle email address and leave the password empty.\"");
-                return refused;
-            }
-            return FakeHttp.Ok(uri.Query.Contains("query=emma", StringComparison.Ordinal)
-                ? Feed(("emma", "Emma", "Jane Austen"))
-                : Feed(("emma", "Emma", "Jane Austen"), ("persuasion", "Persuasion", "Jane Austen"), ("the-italian", "The Italian", "Ann Radcliffe"),
-                    ("middlemarch", "Middlemarch", "George Eliot")), "application/atom+xml");
-        }
-        if (uri.AbsolutePath.EndsWith("/cover-thumbnail.jpg", StringComparison.Ordinal)) return FakeHttp.Ok(Solid(70, 105), "image/png");
-        return new HttpResponseMessage(HttpStatusCode.NotFound);
-    });
-
-    private static string Feed(params (string Id, string Title, string Author)[] books) => $"""
-        <feed xmlns="http://www.w3.org/2005/Atom">
-          <title>Standard Ebooks</title>
-          {string.Concat(books.Select(b => $"""
-            <entry>
-              <id>https://standardebooks.org/ebooks/{b.Id}</id><title>{b.Title}</title><author><name>{b.Author}</name></author>
-              <link rel="http://opds-spec.org/acquisition/open-access" type="application/epub+zip" href="/ebooks/{b.Id}/downloads/{b.Id}.epub"/>
-            </entry>
-            """))}
-        </feed>
-        """;
-
-    private static byte[] Solid(int width, int height)
-    {
-        var rgba = new byte[width * height * 4];
-        for (var i = 0; i < rgba.Length; i += 4) (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = (120, 40, 40, 255);
-        return Png.Encode(width, height, rgba);
-    }
+    private FakeHttp Server() => _server.Http();
 
     private BooksHarness Open(FakeHttp server)
     {
@@ -109,7 +65,7 @@ public sealed class StandardEbooksTests : IDisposable
             ui.WaitUntil(() => catalog.Books.Peek().Count == 3 && !catalog.Loading.Peek());
             Assert.Equal(["When We Were Very Young", "The Italian", "An Enquiry Concerning the Principles of Morals"], ui.Books());
             Assert.True(ui.Has("The newest books"));
-            Assert.Equal(["/feeds/atom/new-releases"], _asked.Where(a => a.StartsWith("/feeds/", StringComparison.Ordinal)));
+            Assert.Equal(["/feeds/atom/new-releases"], _server.Asked.Where(a => a.StartsWith("/feeds/", StringComparison.Ordinal)));
             // Nothing to search with, here or from the library's search.
             Assert.False(ui.Has("Search Standard Ebooks"));
             Assert.True(ui.Has("These are Standard Ebooks’ newest books. Members of its Patrons Circle can search everything it has. "
@@ -143,7 +99,7 @@ public sealed class StandardEbooksTests : IDisposable
             ui.Press(Key.Enter);
             ui.WaitUntil(() => !catalog.Loading.Peek());
             Assert.Equal(["Emma"], ui.Books());
-            Assert.Contains("/feeds/opds/all?query=emma", _asked);
+            Assert.Contains("/feeds/opds/all?query=emma", _server.Asked);
         }
 
         // The address is the member's credential: nowhere in the library.
