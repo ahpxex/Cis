@@ -488,7 +488,7 @@ wait "label=Notes: the view" match=prefix role=Text  # the view coming is there 
 settle                                               # and the one going has faded out and gone
 wait "label=Photos: the view" match=prefix role=Text gone=true
 audit
-screenshot path=${OUT}/gallery-animation-transition.png
+screenshot path=${OUT}/gallery-animation-transition.png "label=Notes: the view" match=prefix role=Text reveal=true pad=80
 click "label=Document reader" role=ListItem reveal=true
 wait "label=At character 0 of" match=prefix role=Text
 click "label=Pride and Prejudice, the first chapters" role=TextArea
